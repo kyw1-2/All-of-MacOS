@@ -290,6 +290,8 @@ struct AnnotationEditorView: View {
     @State var zoom: CGFloat? = nil
     @State var moveOriginals: [AnnotationObject] = []
     @State var moveHasChanged = false
+    /// A slider of the selection's is held.
+    @State var sliding = false
     @State var resizeOriginal: AnnotationObject?
     @State var cropHandleOriginal: CGRect?
     @State var cropAspect: CGFloat = 0
@@ -384,6 +386,7 @@ struct AnnotationEditorView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .onChange(of: selectedID) { _, new in
             if let new { extraSelection.remove(new) } else { extraSelection.removeAll() }
+            document.endJoining()
         }
         .aomSheet(item: $placementRequest) { request in
             AnnotationPlacementChooser(thumbnail: request.image, choose: { placement in

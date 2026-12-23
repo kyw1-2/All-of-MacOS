@@ -53,8 +53,7 @@ extension AnnotationEditorView {
                             TextField("Text", text: Binding(
                                 get: { object.text },
                                 set: { newValue in
-                                    document.beginChange()
-                                    var updated = object; updated.text = newValue; document.update(fittedText(updated))
+                                    setText(newValue, of: object)
                                 }), axis: .vertical)
                             .lineLimit(2...6)
                             .textFieldStyle(.roundedBorder)
@@ -158,7 +157,7 @@ extension AnnotationEditorView {
         HStack {
             Slider(value: Binding(get: { Double(value.wrappedValue) },
                                   set: { value.wrappedValue = CGFloat($0); applyStyleToSelection() }),
-                   in: Double(range.lowerBound)...Double(range.upperBound))
+                   in: Double(range.lowerBound)...Double(range.upperBound), onEditingChanged: slide)
             Text(label).font(AOMFont.caption).monospacedDigit().frame(width: 52, alignment: .trailing)
         }
     }
@@ -168,7 +167,7 @@ extension AnnotationEditorView {
         HStack {
             Slider(value: Binding(get: { value.wrappedValue },
                                   set: { value.wrappedValue = $0; applyStyleToSelection() }),
-                   in: range)
+                   in: range, onEditingChanged: slide)
             Text(label).font(AOMFont.caption).monospacedDigit().frame(width: 52, alignment: .trailing)
         }
     }
@@ -178,12 +177,28 @@ extension AnnotationEditorView {
     func applyStyleToSelection() {
         guard let id = selectedID, var object = document.objects.first(where: { $0.id == id }) else { return }
         guard object.style != style else { return }
-        document.beginChange()
+        document.beginChange(joining: sliding ? "slider" : nil)
         object.style = style
         if object.kind == .counter, let val = Int(object.text) {
             object.text = (style.counterStyle ?? .numbers).format(val)
         }
         document.update(fittedText(object))
+    }
+
+    /// A slider was taken or let go: what it does in between is one step.
+    func slide(_ held: Bool) {
+        sliding = held
+        document.endJoining()
+    }
+
+    /// The letters typed into one object are one step, until the field is
+    /// left or something else is changed.
+    func setText(_ text: String, of object: AnnotationObject) {
+        guard text != object.text else { return }
+        document.beginChange(joining: "text \(object.id)")
+        var updated = object
+        updated.text = text
+        document.update(fittedText(updated))
     }
 
     // MARK: - 3.3.3 text styles, eraser, image layers
@@ -269,12 +284,12 @@ extension AnnotationEditorView {
         eraserCount = 0
     }
 
-    /// Sets an image layer's rotation (one undo step per change).
+    /// Sets an image layer's rotation (one undo step per change or drag).
     func setRotation(of id: UUID, radians: CGFloat) {
         guard var object = document.objects.first(where: { $0.id == id }) else { return }
         let value = AnnotationTransformGeometry.normalized(radians)
         guard value != object.resolvedRotation else { return }
-        document.beginChange()
+        document.beginChange(joining: sliding ? "slider" : nil)
         object.rotation = value == 0 ? nil : value
         document.update(object)
     }

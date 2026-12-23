@@ -381,12 +381,12 @@ extension AnnotationEditorView {
             TextField("Text", text: Binding(
                 get: { object.text },
                 set: { newValue in
-                    document.beginChange()
-                    var updated = object; updated.text = newValue; document.update(fittedText(updated))
+                    setText(newValue, of: object)
                 }), axis: .vertical)
             .lineLimit(1)
             .textFieldStyle(.roundedBorder)
             .focused($textFieldFocused)
+            .onChange(of: textFieldFocused) { _, _ in document.endJoining() }
             .frame(width: 200)
             .help("Text (⌥↩ starts a new line; More Tool Options shows every line)")
             .accessibilityLabel("Text content")
@@ -553,7 +553,7 @@ extension AnnotationEditorView {
             Text(title).foregroundStyle(AOMColor.textGuide)
             Slider(value: Binding(get: { Double(value.wrappedValue) },
                                   set: { value.wrappedValue = CGFloat($0); applyStyleToSelection() }),
-                   in: Double(range.lowerBound)...Double(range.upperBound))
+                   in: Double(range.lowerBound)...Double(range.upperBound), onEditingChanged: slide)
                 .frame(width: width)
                 .accessibilityLabel(title)
                 .accessibilityValue(label)

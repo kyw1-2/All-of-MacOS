@@ -195,4 +195,53 @@ final class AOM91AnnotationRenderTests: XCTestCase {
         }
         XCTAssertNil(document.renderObjectsImage(ids: [], scale: scale))
     }
+
+    // MARK: 9.2, the steps of Undo
+
+    func testOneDragOfASliderIsOneStep() throws {
+        var document = AnnotationDocument(baseImage: try base())
+        var arrow = object(.arrow, CGRect(x: 20, y: 20, width: 60, height: 40))
+        document.add(arrow)
+        for thickness in 1...80 {
+            document.beginChange(joining: "slider")
+            arrow.style.thickness = CGFloat(thickness)
+            document.update(arrow)
+        }
+        document.undo()
+        XCTAssertEqual(document.objects.first?.style.thickness, object(.arrow, .zero).style.thickness)
+        document.undo()
+        XCTAssertTrue(document.objects.isEmpty, "what came before the drag can still be undone")
+        document.redo(); document.redo()
+        XCTAssertEqual(document.objects.first?.style.thickness, 80)
+    }
+
+    func testAnotherChangeEndsTheStep() throws {
+        var document = AnnotationDocument(baseImage: try base())
+        var text = object(.text, CGRect(x: 20, y: 20, width: 100, height: 30))
+        document.add(text)
+        func type(_ letters: String) {
+            for letter in letters {
+                document.beginChange(joining: "text")
+                text.text.append(letter)
+                document.update(text)
+            }
+        }
+        text.text = ""
+        type("one")
+        document.add(object(.rectangle, CGRect(x: 5, y: 5, width: 9, height: 9)))
+        type(" two")
+        document.endJoining()
+        type(" three")
+        XCTAssertEqual(document.objects.first?.text, "one two three")
+        document.undo()
+        XCTAssertEqual(document.objects.first?.text, "one two")
+        document.undo()
+        XCTAssertEqual(document.objects.first?.text, "one")
+        XCTAssertEqual(document.objects.count, 2)
+        // A step that was undone is not added to.
+        text = try XCTUnwrap(document.objects.first)
+        type("!")
+        document.undo()
+        XCTAssertEqual(document.objects.first?.text, "one")
+    }
 }

@@ -32,6 +32,8 @@ public struct AnnotationDocument {
         set { (objects, cropRect, baseImage, background) = newValue }
     }
     private let undoLimit = 50
+    /// The change the last step belongs to, while more of it may follow.
+    private var joined: String?
 
     public init(baseImage: CGImage) {
         self.baseImage = baseImage
@@ -85,12 +87,21 @@ public struct AnnotationDocument {
 
     // MARK: - Mutation
 
-    public mutating func beginChange() {
+    /// One step back from here. What follows under the same `joining` name
+    /// belongs to that step, until it ends or anything else is changed. 9.2:
+    /// one drag of a slider was as many steps as it had values, which is all
+    /// 50, and each letter of a text was one.
+    public mutating func beginChange(joining name: String? = nil) {
+        if let name, name == joined { return }
+        joined = name
         undoStack.append(snapshot)
         if undoStack.count > undoLimit { undoStack.removeFirst() }
         // A new edit invalidates the redo branch.
         redoStack.removeAll()
     }
+
+    /// What comes next is a step of its own.
+    public mutating func endJoining() { joined = nil }
 
     public mutating func add(_ object: AnnotationObject) {
         beginChange()
@@ -264,12 +275,14 @@ public struct AnnotationDocument {
 
     public mutating func undo() {
         guard let previous = undoStack.popLast() else { return }
+        joined = nil
         redoStack.append(snapshot)
         snapshot = previous
     }
 
     public mutating func redo() {
         guard let next = redoStack.popLast() else { return }
+        joined = nil
         undoStack.append(snapshot)
         snapshot = next
     }
