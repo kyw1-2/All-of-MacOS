@@ -110,6 +110,7 @@
 - A scene opens its apps together and waits eight seconds at most for all of their windows, not for each; the apps it closes are asked together too.
 - Comparing two large files, and adding one to an archive, takes a megabyte of memory and not the size of the files.
 - Copy Missing in Compare Folders no longer stops AOM at the end when thousands of items were copied.
+- Copying many files in the two-pane browser reads the folder again twice a second, not after every file.
 
 ## [9.1.0] - 2026-12-22 — A quieter look, Today as two lists, honest states, and far less work while idle
 

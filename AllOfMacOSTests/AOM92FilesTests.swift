@@ -136,4 +136,23 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertEqual(after.count(.leftOnly), 1)
         XCTAssertEqual(after.items.first { $0.status == .same }?.right?.url.lastPathComponent, missing[0].left?.url.lastPathComponent)
     }
+
+    @MainActor
+    func testAFolderThatKeepsChangingIsSaidTwiceASecond() {
+        let queue = FilesTransferQueue()
+        let folder = URL(fileURLWithPath: "/tmp/aom92-panes", isDirectory: true)
+        var said = 0
+        let token = NotificationCenter.default.addObserver(forName: FilesTransferQueue.didFinish, object: nil, queue: nil) { note in
+            if (note.object as? URL)?.path == folder.path { said += 1 }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+        queue.changed([folder])
+        XCTAssertEqual(said, 1, "the first at once")
+        for _ in 0..<50 { queue.changed([folder]) }
+        XCTAssertEqual(said, 1)
+        let later = expectation(description: "the rest together")
+        DispatchQueue.main.asyncAfter(deadline: .now() + FilesTransferQueue.announcementGap + 0.3) { later.fulfill() }
+        wait(for: [later], timeout: 5)
+        XCTAssertEqual(said, 2)
+    }
 }

@@ -211,14 +211,43 @@ public final class FilesTransferQueue: ObservableObject {
                 if let leftover, let row = self.jobs.firstIndex(where: { $0.id == job.id }) { self.jobs[row].leftover = leftover }
                 Self.record(state, for: job.id, in: &self.jobs)
                 self.working = false
-                NotificationCenter.default.post(name: Self.didFinish, object: job.folder)
-                if job.move { NotificationCenter.default.post(name: Self.didFinish, object: job.source.deletingLastPathComponent()) }
+                self.changed(job.move ? [job.folder, job.source.deletingLastPathComponent()] : [job.folder])
                 self.runNext()
             }
         }
     }
 
+    /// A folder's contents changed; its URL is the object.
     public static let didFinish = Notification.Name("AOMFilesTransferDidFinish")
+
+    private var unannounced = Set<URL>()
+    private var announcedAt = -TimeInterval.infinity
+    private var announces = false
+    static let announcementGap: TimeInterval = 0.5
+
+    /// 9.2: said at once, and then twice a second at most while more finish. A
+    /// pane reads its whole folder again each time, and copying a thousand
+    /// files said so a thousand times.
+    func changed(_ folders: [URL]) {
+        unannounced.formUnion(folders.map(\.standardizedFileURL))
+        guard !announces else { return }
+        let wait = announcedAt + Self.announcementGap - ProcessInfo.processInfo.systemUptime
+        guard wait > 0 else { announce(); return }
+        announces = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            MainActor.assumeIsolated {
+                self.announces = false
+                self.announce()
+            }
+        }
+    }
+
+    private func announce() {
+        announcedAt = ProcessInfo.processInfo.systemUptime
+        let folders = unannounced
+        unannounced = []
+        for folder in folders { NotificationCenter.default.post(name: Self.didFinish, object: folder) }
+    }
 
     public nonisolated static func perform(_ job: FilesTransferJob, trash: (URL) throws -> Void = {
         try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
