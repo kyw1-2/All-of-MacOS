@@ -378,9 +378,11 @@ class AppState: ObservableObject {
         save()
     }
 
-    func removeTrigger(_ trigger: Trigger) {
-        currentPreset.removeTrigger(id: trigger.id)
-        if selectedTrigger?.id == trigger.id {
+    func removeTrigger(_ trigger: Trigger) { removeTriggers([trigger.id]) }
+
+    func removeTriggers(_ ids: Set<UUID>) {
+        for id in ids { currentPreset.removeTrigger(id: id) }
+        if let shown = selectedTrigger?.id, ids.contains(shown) {
             selectedTrigger = nil
             selectedAction = nil
         }

@@ -40,7 +40,9 @@ struct ModernGesturesWorkspace: View {
     /// 7.0: the steps drawn as a recipe (kept per Mac).
     @AppStorage("AOMAutomationShowsRecipe") private var showsRecipe = false
     @Environment(\.aomPageActivity) private var pageActivity
-    @State private var explicitSelection: AutomationEditorID?
+    /// 9.3 (U2): what is chosen, by the rules every list has. Each knows its
+    /// preset: another one can have automations with the same names.
+    @State private var selection = AOMListSelection<AutomationEditorID>()
     @State private var editorMemory: [AutomationEditorID: AutomationEditorDraft] = [:]
     @State private var stepDragSession = UUID()
     @State private var sortOrder: [KeyPathComparator<Trigger>] = []
@@ -222,22 +224,80 @@ struct ModernGesturesWorkspace: View {
         return sortOrder.isEmpty ? base : base.sorted(using: sortOrder)
     }
 
+    // MARK: Selection
+
+    /// The one that is chosen by itself: the editor shows it, and Run and the
+    /// keys are about it. While several are picked there is none.
+    private var explicitSelection: AutomationEditorID? { selection.isPicking ? nil : selection.single }
+    private var choosesSeveral: Bool { selection.isPicking || selection.chosen.count > 1 }
+
     private func select(_ id: UUID?) {
         let trigger = id.flatMap { id in filteredTriggers.first { $0.id == id } }
-        explicitSelection = trigger.map(identity)
-        appState.selectedTrigger = trigger
+        selection = AOMListSelection(trigger.map(identity))
+        selectionChanged(opens: true)
+    }
+
+    /// The editor and the sheets that add a step follow the one that is chosen.
+    /// `opens`: in a narrow window its editor takes the list's place.
+    private func selectionChanged(opens: Bool) {
+        let one = explicitTrigger
         appState.selectedAction = nil
-        if trigger != nil { compactShowsEditor = true }
+        guard opens || arrangement != .drillIn else {
+            appState.selectedTrigger = nil
+            return
+        }
+        appState.selectedTrigger = one
+        if one != nil { compactShowsEditor = true }
+    }
+
+    /// Several are picked from here on, one after the other: `trigger` is the
+    /// first of them, or none yet. While they are being picked it is taken or
+    /// left like by a click.
+    private func choose(_ trigger: Trigger? = nil) {
+        if let trigger, selection.isPicking {
+            selection.click(identity(trigger), in: order)
+        } else {
+            selection.startPicking(with: trigger.map(identity))
+        }
+        selectionChanged(opens: false)
+        listFocused = true
+    }
+
+    private func click(_ trigger: Trigger) {
+        let held = NSApp.currentEvent?.modifierFlags ?? []
+        let command = held.contains(.command), shift = held.contains(.shift)
+        selection.click(identity(trigger), command: command, shift: shift, in: order)
+        selectionChanged(opens: !command && !shift)
+        listFocused = true
+    }
+
+    /// From the first to the last as they are listed now.
+    private var order: [AutomationEditorID] {
+        (viewMode == .table ? rows : listed(rows)).map(identity)
+    }
+
+    /// The groups that are open first, then the rest.
+    private func listed(_ triggers: [Trigger]) -> [Trigger] {
+        let groups = Dictionary(grouping: triggers, by: { Self.deviceGroup(for: $0) ?? "" })
+        let searching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return Self.deviceGroups.flatMap { group -> [Trigger] in
+            searching || expandedDeviceGroups.contains(group) ? groups[group] ?? [] : []
+        } + (groups[""] ?? [])
+    }
+
+    private var chosenTriggers: [Trigger] { chosen(in: rows) }
+
+    private func chosen(in visible: [Trigger]) -> [Trigger] {
+        selection.chosen.isEmpty ? [] : visible.filter { selection.contains(identity($0)) }
     }
 
     /// The table reads this many times over: it filters nothing again.
-    private func tableSelection(_ page: Presentation) -> Binding<UUID?> {
-        let shown = Set(page.filteredIDs)
-        return Binding(get: {
-            guard let chosen = explicitSelection, chosen.preset == appState.currentPreset.id,
-                  shown.contains(chosen.trigger) else { return nil }
-            return chosen.trigger
-        }, set: select)
+    private func tableSelection(_ page: Presentation) -> Binding<Set<UUID>> {
+        Binding(get: { page.chosen }, set: { ids in
+            let preset = appState.currentPreset.id
+            selection.adopt(Set(ids.map { AutomationEditorID(preset: preset, trigger: $0) }), in: order)
+            selectionChanged(opens: true)
+        })
     }
 
     private var explicitTrigger: Trigger? { explicit(in: filteredTriggers) }
@@ -250,6 +310,7 @@ struct ModernGesturesWorkspace: View {
     /// A preview can follow an external Reveal request or the first visible row,
     /// but never supplies the Delete/Run shortcut's actionable selection.
     private var selectedTrigger: Trigger? {
+        guard !choosesSeveral else { return nil }
         let visible = rows
         return preview(in: visible, chosen: explicit(in: visible))
     }
@@ -271,6 +332,7 @@ struct ModernGesturesWorkspace: View {
         let scoped: [Trigger]
         let filteredIDs: [UUID]
         let ordered: [Trigger]
+        let chosen: Set<UUID>
         let explicit: Trigger?
         let selected: Trigger?
         /// The selected automation's steps, containers opened up.
@@ -290,12 +352,12 @@ struct ModernGesturesWorkspace: View {
         let scoped = scopedTriggers
         let matches = filtered(in: scoped)
         let ordered = sortOrder.isEmpty ? matches : matches.sorted(using: sortOrder)
-        let chosen = explicit(in: ordered)
-        let selected = preview(in: ordered, chosen: chosen)
+        let explicit = explicit(in: ordered)
+        let selected = choosesSeveral ? nil : preview(in: ordered, chosen: explicit)
         let steps = selected.map { ActionTree.rows($0.actions) } ?? []
         let step = selected.flatMap { editorMemory[identity($0)]?.inspectedStep }
         return Presentation(scoped: scoped, filteredIDs: matches.map(\.id), ordered: ordered,
-                            explicit: chosen, selected: selected, steps: steps,
+                            chosen: Set(chosen(in: ordered).map(\.id)), explicit: explicit, selected: selected, steps: steps,
                             inspectedStep: step.flatMap { id in steps.contains { $0.id == id } ? id : nil },
                             inputs: AutomationInputIndex(appState.currentPreset.triggers))
     }
@@ -352,7 +414,7 @@ struct ModernGesturesWorkspace: View {
                 // an old selection or a filter would keep it out of view.
                 searchQuery = ""
                 if selectedDeviceCategory != .all { selectedDeviceCategory = trigger.input.category }
-                explicitSelection = identity(trigger)
+                selection = AOMListSelection(identity(trigger))
                 appState.selectedAction = nil
                 compactShowsEditor = true
             }
@@ -396,11 +458,12 @@ struct ModernGesturesWorkspace: View {
             let key = identity(trigger)
             editorMemory[key]?.reconcileSteps(Set(ids))
         }
-        .aomPageDeleteCommand {
-            if let id = explicitSelection, let trigger = actionable(id) { delete(trigger) }
+        .onChange(of: viewMode) { _, _ in
+            // The table has macOS's own way to choose several.
+            if selection.isPicking { selection = AOMListSelection(selection.chosen, cursor: selection.cursor) }
         }
-        .aomBarContext(id: BarContextKey(preset: appState.currentPreset.id, trigger: page.explicit,
-                                         running: explicitSelection.map { runStates[$0] == .running } ?? false)) { barContext() }
+        .aomPageDeleteCommand { delete(chosenTriggers) }
+        .aomBarContext(id: barKey(page)) { barContext() }
     }
 
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
@@ -685,25 +748,31 @@ struct ModernGesturesWorkspace: View {
     }
 
     private func reconcileSelection() {
-        if let id = explicitSelection, explicitTrigger == nil {
-            explicitSelection = nil
-            if appState.selectedTrigger?.id == id.trigger { appState.selectedTrigger = nil }
-            appState.selectedAction = nil
-            if arrangement == .drillIn { compactShowsEditor = false }
+        if !selection.chosen.isEmpty || selection.isPicking {
+            let before = selection
+            selection.reconcile(with: rows.map(identity))
+            if selection != before {
+                if let id = before.single, selection.chosen.isEmpty {
+                    if appState.selectedTrigger?.id == id.trigger { appState.selectedTrigger = nil }
+                    appState.selectedAction = nil
+                    if arrangement == .drillIn { compactShowsEditor = false }
+                } else {
+                    selectionChanged(opens: false)
+                }
+            }
         }
         let preset = appState.currentPreset
         let live = Set(preset.triggers.map(\.id))
         editorMemory = editorMemory.filter { $0.key.preset == preset.id && live.contains($0.key.trigger) }
     }
 
-    private func actionable(_ id: AutomationEditorID, fromRow: Bool = false) -> Trigger? {
-        guard pageActivity.isActive, id.preset == appState.currentPreset.id,
-              fromRow || explicitSelection == id else { return nil }
+    private func actionable(_ id: AutomationEditorID) -> Trigger? {
+        guard pageActivity.isActive, id.preset == appState.currentPreset.id else { return nil }
         return filteredTriggers.first { $0.id == id.trigger }
     }
 
-    /// A direct edit is a deliberate selection. Keyboard Run/Delete still
-    /// require explicitSelection and never act on a passive preview.
+    /// A direct edit is a deliberate selection. The keys that run or delete
+    /// are about what is chosen and never act on a passive preview.
     private func beginEditing(_ id: AutomationEditorID) -> Trigger? {
         if explicitSelection == id { return actionable(id) }
         guard pageActivity.isActive, let visible = selectedTrigger, identity(visible) == id else { return nil }
@@ -777,13 +846,11 @@ struct ModernGesturesWorkspace: View {
             if !current.isEmpty { listSummary(current) }
             // The list's + − ⋯ bar (design-3.4.0 b.2, System Settings #230).
             AOMAddRemoveBar(addLabel: "New Automation", add: { presentAddTrigger(selectedDeviceCategory) },
-                            removeLabel: "Delete Automation",
-                            remove: explicitSelection.map { id in { if let trigger = actionable(id) { delete(trigger) } } }) {
-                if let trigger = page.explicit {
-                    let id = identity(trigger)
-                    Button("Duplicate") { if let current = actionable(id) { duplicate(current) } }
-                    Button(trigger.isFavorite ? "Unpin from Today" : "Pin to Today") {
-                        if let current = actionable(id) { appState.toggleFavorite(current) }
+                            removeLabel: AutomationWords.delete(max(1, page.chosen.count)),
+                            remove: page.chosen.isEmpty ? nil : { delete(chosenTriggers) }) {
+                if viewMode == .list {
+                    Button(selection.isPicking ? "Done Selecting" : "Select Automations") {
+                        if selection.isPicking { endPicking() } else { choose() }
                     }
                     Divider()
                 }
@@ -813,6 +880,8 @@ struct ModernGesturesWorkspace: View {
                              membership: .init(visible: rows, all: appState.currentPreset.triggers))
     }
 
+    private static let deviceGroups = ["Ulanzi Deck", "UGREEN Mouse"]
+
     // Presentation only: never combine, rewrite or re-order the underlying triggers.
     static func deviceGroup(for trigger: Trigger) -> String? {
         let name = trigger.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -826,6 +895,7 @@ struct ModernGesturesWorkspace: View {
         let inputs = page.inputs
         let selectedID = page.explicit?.id
         let previewID = arrangement != .drillIn && selectedID == nil ? page.selected?.id : nil
+        let marks = choosesSeveral
         let stats = GestureStatistics.shared
         let appNames = Dictionary(appState.currentPreset.appTargets.compactMap { target in
             target.bundleID.map { ($0, target.name) } }, uniquingKeysWith: { first, _ in first })
@@ -841,27 +911,23 @@ struct ModernGesturesWorkspace: View {
         let groups = Dictionary(grouping: current, by: { Self.deviceGroup(for: $0) ?? "" })
         let ungrouped = groups[""] ?? []
         let searching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let visible = ["Ulanzi Deck", "UGREEN Mouse"].flatMap { group -> [Trigger] in
-            guard searching || expandedDeviceGroups.contains(group) else { return [] }
-            return groups[group] ?? []
-        } + ungrouped
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    ForEach(["Ulanzi Deck", "UGREEN Mouse"], id: \.self) { group in
+                    ForEach(Self.deviceGroups, id: \.self) { group in
                         if let members = groups[group], !members.isEmpty {
                             let expanded = searching || expandedDeviceGroups.contains(group)
                             deviceGroupHeader(group, members: members, expanded: expanded, searching: searching)
                             if expanded {
                                 ForEach(members) { trigger in
-                                    automationListRow(trigger, selectedID: selectedID, previewID: previewID, scope: scope(trigger), stats: stats, inputs: inputs)
+                                    automationListRow(trigger, chosen: page.chosen, marks: marks, previewID: previewID, scope: scope(trigger), stats: stats, inputs: inputs)
                                         .padding(.leading, AOMSpace.x3)
                                 }
                             }
                         }
                     }
                     ForEach(ungrouped) { trigger in
-                        automationListRow(trigger, selectedID: selectedID, previewID: previewID, scope: scope(trigger), stats: stats, inputs: inputs)
+                        automationListRow(trigger, chosen: page.chosen, marks: marks, previewID: previewID, scope: scope(trigger), stats: stats, inputs: inputs)
                     }
                 }
                 .padding(.horizontal, AOMSpace.x2)
@@ -873,9 +939,9 @@ struct ModernGesturesWorkspace: View {
             .focused($listFocused)
             // 7.40.2: the keys act here, so the ring shows where they go.
             .aomFocusRing(listFocused, radius: AOMRadius.control)
-            .onKeyPress(.downArrow) { moveSelection(1, in: visible, proxy: proxy); return .handled }
-            .onKeyPress(.upArrow) { moveSelection(-1, in: visible, proxy: proxy); return .handled }
-            .onKeyPress(phases: .down) { press in filterFromCollection(press, focused: listFocused) }
+            .onKeyPress(phases: [.down, .repeat]) { press in
+                handleKey(press, focused: listFocused) { proxy.scrollTo($0.trigger, anchor: nil) }
+            }
             .onChange(of: selectedID ?? appState.selectedTrigger?.id) { _, id in
                 if let id {
                     if let trigger = current.first(where: { $0.id == id }), let group = Self.deviceGroup(for: trigger) {
@@ -896,8 +962,11 @@ struct ModernGesturesWorkspace: View {
             if searching { return }
             if expanded {
                 expandedDeviceGroups.remove(group)
-                if let selected = explicitTrigger, Self.deviceGroup(for: selected) == group {
-                    select(nil)
+                // What isn't listed isn't chosen.
+                let hidden = Set(members.map(identity))
+                if !selection.chosen.isDisjoint(with: hidden) {
+                    selection.reconcile(with: order.filter { !hidden.contains($0) })
+                    selectionChanged(opens: false)
                 }
             } else { expandedDeviceGroups.insert(group) }
         } label: {
@@ -918,27 +987,75 @@ struct ModernGesturesWorkspace: View {
         .accessibilityValue(expanded ? "Expanded" : "Collapsed")
     }
 
-    private func automationListRow(_ trigger: Trigger, selectedID: UUID?, previewID: UUID?, scope: String?, stats: GestureStatistics,
-                                   inputs: AutomationInputIndex) -> some View {
-        AutomationListRow(trigger: trigger, isSelected: selectedID == trigger.id,
+    /// `marks`: several are chosen, or being picked.
+    private func automationListRow(_ trigger: Trigger, chosen: Set<UUID>, marks: Bool, previewID: UUID?, scope: String?,
+                                   stats: GestureStatistics, inputs: AutomationInputIndex) -> some View {
+        let isChosen = chosen.contains(trigger.id)
+        return AutomationListRow(trigger: trigger, isSelected: isChosen,
+                          mark: marks && (isChosen || selection.isPicking) ? isChosen : nil,
+                          isAtCursor: selection.isPicking && selection.cursor == identity(trigger),
                           isPreviewed: previewID == trigger.id, sharedInput: inputs.shared(trigger),
                           lastRun: stats.lastRun(of: trigger.id, input: trigger.input.displayName,
                                                  sharedInput: inputs.sharedNames.contains(trigger.input.displayName)),
                           scope: scope,
-                          setEnabled: { appState.setTriggerEnabled($0, triggerID: trigger.id) })
+                          setEnabled: { appState.setTriggerEnabled($0, triggerID: trigger.id) },
+                          actions: { actions(on: trigger) })
             .equatable()
             .modifier(FiredFlash(triggerID: trigger.id))
             .id(trigger.id)
-            .aomTapTarget(isSelected: selectedID == trigger.id) { select(trigger.id); listFocused = true }
-            .contextMenu { triggerMenu(trigger) }
+            .aomTapTarget(isSelected: isChosen) { click(trigger) }
     }
 
-    private func moveSelection(_ step: Int, in list: [Trigger], proxy: ScrollViewProxy) {
-        guard !list.isEmpty else { return }
-        let index = list.firstIndex { $0.id == (explicitSelection?.trigger ?? appState.selectedTrigger?.id) } ?? (step > 0 ? -1 : list.count)
-        let next = min(max(index + step, 0), list.count - 1)
-        select(list[next].id)
-        proxy.scrollTo(list[next].id, anchor: nil)
+    /// The arrows move, Space picks (⇧ takes all up to it), Return opens the
+    /// editor, Esc goes out one level. Every other key belongs to an action,
+    /// and is looked up in the list the bar and the menu are made from; what
+    /// is left filters. `scroll`: nil for the table, which moves by itself.
+    private func handleKey(_ press: KeyPress, focused: Bool, scroll: ((AutomationEditorID) -> Void)? = nil) -> KeyPress.Result {
+        guard pageActivity.isActive, focused, !nameFieldFocused, !checkingShortcut else { return .ignored }
+        let modifiers = press.modifiers.intersection([.command, .option, .control, .shift])
+        let key = press.shortcutKey
+        if let scroll, [.upArrow, .downArrow, .home, .end].contains(key), modifiers.isEmpty || modifiers == .shift {
+            let ids = order
+            let from = selection.cursor ?? selectedTrigger.map(identity)
+            guard let index = ClipboardBoardCursor.destination(key, from: from.flatMap(ids.firstIndex(of:)), count: ids.count,
+                                                               columns: 1, rtl: false) else { return .ignored }
+            selection.move(to: ids[index], extending: modifiers == .shift, in: ids)
+            selectionChanged(opens: false)
+            scroll(ids[index])
+            return .handled
+        }
+        // Held down, the rest would be done over and over.
+        guard press.phase == .down else { return .ignored }
+        switch key {
+        case .escape:
+            guard modifiers.isEmpty, choosesSeveral else { return .ignored }
+            endPicking()
+            return .handled
+        case .space:
+            guard scroll != nil, modifiers.isEmpty || modifiers == .shift else { return .ignored }
+            selection.pick(extending: modifiers == .shift, in: order)
+            selectionChanged(opens: false)
+            return .handled
+        case .return:
+            guard modifiers.isEmpty, let one = explicitTrigger else { break }
+            select(one.id)
+            return .handled
+        default:
+            break
+        }
+        if scroll != nil, modifiers == .command, key == "a" {
+            selection.chooseAll(in: order)
+            selectionChanged(opens: false)
+            return .handled
+        }
+        if actionList(chosenTriggers)?.actions.answer(press) == true { return .handled }
+        return filterFromCollection(press, focused: focused)
+    }
+
+    private func endPicking() {
+        selection.end()
+        selectionChanged(opens: false)
+        if viewMode == .list { listFocused = true }
     }
 
     private func table(_ rows: [Trigger], page: Presentation, previewID: UUID?) -> some View {
@@ -987,12 +1104,12 @@ struct ModernGesturesWorkspace: View {
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .focused($tableFocused)
-        .onKeyPress(phases: .down) { press in filterFromCollection(press, focused: tableFocused) }
+        .onKeyPress(phases: .down) { press in handleKey(press, focused: tableFocused) }
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: UUID.self) { ids in
-            if let id = ids.first, let trigger = appState.currentPreset.triggers.first(where: { $0.id == id }) {
-                triggerMenu(trigger)
-            }
+            // macOS says which: the one that was clicked, or all that are
+            // chosen when it is one of them.
+            AOMActionLines(actions: actionList(rows.filter { ids.contains($0.id) })?.actions ?? [])
         } primaryAction: { ids in
             if ids.first != nil { compactShowsEditor = true }
         }
@@ -1008,114 +1125,110 @@ struct ModernGesturesWorkspace: View {
         return .handled
     }
 
-    /// Flat, no shortcuts, unavailable items hidden (b.4). Delete doesn't
-    /// ask: it undoes (toast Undo, ⌘Z).
-    @ViewBuilder private func triggerMenu(_ trigger: Trigger, fromRow: Bool = true) -> some View {
-        let id = identity(trigger)
-        if trigger.canRunEditorSteps {
-            Button("Run") { run(id, fromRow: fromRow) }
-        }
-        if trigger.valueBindingIssue == nil {
-            Button(trigger.isEnabled ? "Turn Off" : "Turn On") {
-                if let current = actionable(id, fromRow: fromRow) { appState.toggleTrigger(current) }
-            }
-        }
-        Button(trigger.isFavorite ? "Unpin from Today" : "Pin to Today") {
-            if let current = actionable(id, fromRow: fromRow) { appState.toggleFavorite(current) }
-        }
-        Button("Duplicate") { if let current = actionable(id, fromRow: fromRow) { duplicate(current) } }
-        Divider()
-        Button("Delete", role: .destructive) { if let current = actionable(id, fromRow: fromRow) { delete(current) } }
+    // MARK: - Actions (9.3: one list for the bar, the menus and the keys)
+
+    /// What the bar's words and its buttons depend on.
+    private struct BarKey: Equatable {
+        let automations: AutomationSelectionSnapshot?
+        let isPicking: Bool
     }
 
-    private struct BarContextKey: Equatable {
-        var id: UUID?
-        var enabled = false
-        var favorite = false
-        var runnable = false
-        var bindingBlocked = false
-        var name = ""
-        var running = false
-        var steps = 0
-        let preset: UUID
-        init(preset: UUID, trigger: Trigger?, running: Bool = false) {
-            self.preset = preset
-            self.running = running
-            steps = trigger?.actions.count ?? 0
-            id = trigger?.id
-            enabled = trigger?.isEnabled ?? false
-            favorite = trigger?.isFavorite ?? false
-            runnable = trigger?.canRunEditorSteps ?? false
-            bindingBlocked = trigger?.valueBindingIssue != nil
-            name = trigger?.displayName ?? ""
-        }
+    private func barKey(_ page: Presentation) -> BarKey {
+        BarKey(automations: snapshot(page.chosen.isEmpty ? [] : page.ordered.filter { page.chosen.contains($0.id) }),
+               isPicking: selection.isPicking)
+    }
+
+    private func snapshot(_ triggers: [Trigger]) -> AutomationSelectionSnapshot? {
+        AutomationSelectionSnapshot(triggers, preset: appState.currentPreset.id) { runStates[$0] == .running }
+    }
+
+    /// What a right-click on `trigger` or its "…" offers: about all the chosen
+    /// ones when it is one of several.
+    private func actions(on trigger: Trigger) -> [AOMBarAction] {
+        let isOneOfSeveral = selection.chosen.count > 1 && selection.contains(identity(trigger))
+        return actionList(isOneOfSeveral ? chosenTriggers : [trigger])?.actions ?? []
+    }
+
+    /// Each action looks at them again: a menu can stay open over an edit, a
+    /// search or a deletion.
+    private func actionList(_ triggers: [Trigger]) -> AutomationActionList? {
+        guard let automations = snapshot(triggers) else { return nil }
+        let choose: @MainActor (Trigger) -> Void = { choose($0) }
+        return AutomationActionList(
+            automations: automations,
+            isPicked: selection.isPicking && selection.chosen.isSuperset(of: automations.ids),
+            page: AutomationActionList.Page(
+                run: { run(identity($0)) },
+                turn: { triggers, on in for trigger in triggers { appState.setTriggerEnabled(on, triggerID: trigger.id) } },
+                pin: { triggers, on in for trigger in triggers where trigger.isFavorite != on { appState.toggleFavorite(trigger) } },
+                rename: { rename($0) },
+                duplicate: { duplicate($0) },
+                choose: viewMode == .list ? choose : nil,
+                delete: { delete($0) }),
+            live: {
+                guard pageActivity.isActive else { return nil }
+                return automations.current(in: filteredTriggers, preset: appState.currentPreset.id)
+            })
+    }
+
+    private func barContext() -> AOMBarContext? {
+        let list = actionList(chosenTriggers)
+        guard list != nil || selection.isPicking else { return nil }
+        let end: @MainActor () -> Void = { endPicking() }
+        return AOMBarContext(title: list?.automations.title ?? "Select automations", details: list?.automations.details ?? [],
+                             target: "Automation", actions: list?.actions ?? [], end: choosesSeveral ? end : nil)
     }
 
     private func latest(_ id: UUID, presetID: UUID) -> Trigger? {
         AutomationEditorID(preset: presetID, trigger: id).latest(in: appState.currentPreset)
     }
 
-    private func barContext() -> AOMBarContext? {
-        guard let id = explicitSelection, let trigger = actionable(id) else { return nil }
-        let hue = AOMModule.automation.hue
-        var actions: [AOMBarAction] = []
-        if trigger.canRunEditorSteps {
-            actions.append(AOMBarAction(id: "auto.test", title: runStates[id] == .running ? "Running…" : "Run",
-                                        identity: AOMIdentity(symbol: "play.fill", color: hue),
-                                        run: { run(id) },
-                                        key: SwiftUI.KeyboardShortcut(.return, modifiers: .command), isBound: true))
-        }
-        if trigger.valueBindingIssue == nil {
-            actions.append(AOMBarAction(id: "auto.toggle", title: trigger.isEnabled ? "Turn Off" : "Turn On",
-                                        identity: AOMIdentity(symbol: trigger.isEnabled ? "pause.fill" : "play.circle", color: hue),
-                                        run: { if let now = actionable(id) { appState.toggleTrigger(now) } }))
-        }
-        actions.append(AOMBarAction(id: "auto.duplicate", title: "Duplicate",
-                                    identity: AOMIdentity(symbol: "plus.square.on.square", color: hue),
-                                    run: { if let now = actionable(id) { duplicate(now) } }))
-        actions.append(AOMBarAction(id: "auto.pin", title: trigger.isFavorite ? "Unpin from Today" : "Pin to Today",
-                                    identity: AOMIdentity(symbol: trigger.isFavorite ? "pin.slash" : "pin", color: hue),
-                                    run: { if let now = actionable(id) { appState.toggleFavorite(now) } }))
-        actions.append(AOMBarAction(id: "auto.delete", title: "Delete",
-                                    identity: AOMIdentity(symbol: "trash", color: AOMColor.danger),
-                                    shortcut: "⌫", run: { if let now = actionable(id) { delete(now) } }, role: .destructive))
-        return AOMBarContext(title: trigger.displayName, actions: actions)
+    /// In its editor, where the name is.
+    private func rename(_ trigger: Trigger) {
+        select(trigger.id)
+        let memory = draft(trigger)
+        memory.name.wrappedValue = trigger.name
+        memory.restoreNameFocus.wrappedValue = true
     }
 
-    private func duplicate(_ trigger: Trigger) {
-        let copy = TriggerClipboard.duplicate(trigger)
-        appState.addTrigger(copy)
-        select(copy.id)
-        toast.show("Duplicated “\(trigger.displayName)”")
+    private func duplicate(_ triggers: [Trigger]) {
+        guard !triggers.isEmpty else { return }
+        let copies = triggers.map(TriggerClipboard.duplicate)
+        copies.forEach(appState.addTrigger)
+        selection = AOMListSelection(Set(copies.map(identity)), cursor: copies.last.map(identity))
+        selectionChanged(opens: true)
+        toast.show(AutomationWords.done("Duplicated", triggers))
     }
 
-    /// Deletes without asking; Undo puts the automation back where it was
+    /// Deletes without asking; Undo puts the automations back where they were
     /// (same position and order), from the toast or Edit › Undo (#103–#105).
-    private func delete(_ trigger: Trigger) {
-        guard let index = appState.currentPreset.triggers.firstIndex(where: { $0.id == trigger.id }) else { return }
-        let saved = appState.currentPreset.triggers[index]
-        let visible = rows
-        let next = visible.firstIndex { $0.id == saved.id }.flatMap { position -> Trigger? in
-            visible.indices.contains(position + 1) ? visible[position + 1] : (position > 0 ? visible[position - 1] : nil)
+    private func delete(_ triggers: [Trigger]) {
+        let ids = Set(triggers.map(\.id)), state = appState, preset = state.currentPreset.id
+        let saved = Array(state.currentPreset.triggers.enumerated()).filter { ids.contains($0.element.id) }
+        guard pageActivity.isActive, !saved.isEmpty else { return }
+        let listed = order.map(\.trigger)
+        let next = listed.lastIndex(where: ids.contains).flatMap { last in
+            listed[last...].first { !ids.contains($0) } ?? listed[..<last].last { !ids.contains($0) }
         }
-        let id = identity(saved)
-        let wasSelected = selectedTrigger?.id == saved.id
-        let state = appState
+        let wasShown = choosesSeveral || selectedTrigger.map { ids.contains($0.id) } == true
         let revert: @MainActor () -> Void = {
-            guard state.currentPreset.id == id.preset, id.latest(in: state.currentPreset) == nil else { return }
-            state.currentPreset.triggers.insert(saved, at: min(index, state.currentPreset.triggers.count))
+            guard state.currentPreset.id == preset else { return }
+            for (index, trigger) in saved where !state.currentPreset.triggers.contains(where: { $0.id == trigger.id }) {
+                state.currentPreset.triggers.insert(trigger, at: min(index, state.currentPreset.triggers.count))
+            }
             state.save()
         }
-        AOMUndo.perform("Delete Automation", undoManager: undoManager, perform: {
-            guard let live = id.latest(in: state.currentPreset) else { return }
-            if explicitSelection == id { explicitSelection = nil }
-            state.removeTrigger(live)
+        let name = AutomationWords.delete(saved.count)
+        AOMUndo.perform(name, undoManager: undoManager, perform: {
+            guard state.currentPreset.id == preset else { return }
+            selection.reconcile(with: rows.filter { !ids.contains($0.id) }.map(identity))
+            state.removeTriggers(ids)
             // The neighbouring row is a preview only, never actionable.
-            if wasSelected, let next { state.selectedTrigger = state.currentPreset.triggers.first { $0.id == next.id } }
+            if wasShown, let next { state.selectedTrigger = state.currentPreset.triggers.first { $0.id == next } }
         }, revert: revert)
         let manager = undoManager
-        toast.show("Deleted “\(saved.displayName)”", action: {
-            if let manager, manager.canUndo, manager.undoActionName == "Delete Automation" { manager.undo() } else { revert() }
+        toast.show(AutomationWords.done("Deleted", saved.map(\.element)), action: {
+            if let manager, manager.canUndo, manager.undoActionName == name { manager.undo() } else { revert() }
         })
     }
 
@@ -1158,6 +1271,14 @@ struct ModernGesturesWorkspace: View {
                 .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
             }
             .id(identity(current))
+        } else if choosesSeveral {
+            // What can be done to them is in the bar below.
+            let automations = snapshot(page.ordered.filter { page.chosen.contains($0.id) })
+            AOMEmptyState(automations.map { "\(AutomationWords.automations($0.ids.count)) selected" } ?? "Select automations",
+                          systemImage: "checkmark.circle",
+                          message: automations?.isSingle == false ? automations?.details.aomMetaLine() ?? ""
+                              : "Click automations, or press Space on them. Esc ends it.")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             AOMEmptyState("No Automation Selected", systemImage: "bolt",
                           message: "Select an automation to edit what starts it and what it does.")
@@ -1265,26 +1386,14 @@ struct ModernGesturesWorkspace: View {
         return HStack(spacing: AOMSpace.x3) {
             if !trigger.actions.isEmpty {
                 Button {
-                    if beginEditing(id) != nil { run(id, fromRow: true) }
+                    if beginEditing(id) != nil { run(id) }
                 } label: {
                     Label("Run", systemImage: "play.fill")
                 }
                 .disabled(!canRun)
                 .help(trigger.valueBindingIssue ?? ActionTree.problem(trigger.actions) ?? "Runs these steps now, for real (⌘↩)")
             }
-            Menu { triggerMenu(trigger) } label: {
-                Image(systemName: "ellipsis")
-                    .aomText(AOMFont.body.weight(.bold), AOMColor.textGuide)
-                    .frame(width: AOMButtonMetrics.height(.regular), height: AOMButtonMetrics.height(.regular))
-                    .background(AOMColor.sunken, in: Circle())
-                    .contentShape(Circle())
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Pin, duplicate or delete")
-            .accessibilityLabel("More for \(trigger.displayName)")
+            AOMActionsButton("Automation Actions") { actionList([trigger])?.actions ?? [] }
             Toggle("Enabled", isOn: Binding(get: { trigger.isEnabled }, set: { enabled in
                 guard beginEditing(id) != nil else { return }
                 appState.setTriggerEnabled(enabled, triggerID: trigger.id)
@@ -1486,7 +1595,7 @@ struct ModernGesturesWorkspace: View {
                     scopeLabel: recipeScope(trigger),
                     conditionChips: recipeConditions(trigger),
                     steps: Self.recipeSteps(trigger.actions, runState: runState),
-                    onRun: { if beginEditing(id) != nil { run(id, fromRow: true) } },
+                    onRun: { if beginEditing(id) != nil { run(id) } },
                     onAddStep: { addAction(for: id) },
                     onRecord: { recordSteps(for: id) },
                     scrolls: false,
@@ -1778,8 +1887,8 @@ struct ModernGesturesWorkspace: View {
 
     /// All Run entry points validate the current preset and the latest saved
     /// actions at execution, never the value captured by an older menu.
-    private func run(_ id: AutomationEditorID, fromRow: Bool = false) {
-        guard !PresetManager.isUIPreview, actionable(id, fromRow: fromRow) != nil,
+    private func run(_ id: AutomationEditorID) {
+        guard !PresetManager.isUIPreview, actionable(id) != nil,
               runStates[id] != .running, let trigger = latest(id.trigger, presetID: id.preset),
               trigger.canRunEditorSteps else { return }
         runStates[id] = .running

@@ -78,16 +78,27 @@ struct AutomationPreviewIndicator: View {
 struct AutomationListRow: View, Equatable {
     let trigger: Trigger
     let isSelected: Bool
+    /// Whether it is among those being picked; nil: nothing is.
+    var mark: Bool?
+    /// The keys are on it while others are picked.
+    var isAtCursor = false
     var isPreviewed = false
     var sharedInput = false
     var lastRun: Date?
     var scope: String?
     let setEnabled: (Bool) -> Void
+    /// The menu.
+    let actions: @MainActor () -> [AOMBarAction]
+    @State private var isHovered = false
+    @State private var isMenuOpen = false
+    /// "…" is.
+    @State private var isListOpen = false
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.trigger == rhs.trigger && lhs.isSelected == rhs.isSelected
             && lhs.lastRun == rhs.lastRun && lhs.scope == rhs.scope
             && lhs.isPreviewed == rhs.isPreviewed && lhs.sharedInput == rhs.sharedInput
+            && lhs.mark == rhs.mark && lhs.isAtCursor == rhs.isAtCursor
     }
 
     /// 6.11: the gesture itself for trackpad and mouse rows (BTT), the
@@ -120,6 +131,7 @@ struct AutomationListRow: View, Equatable {
         let enabled = trigger.isEnabled
         HStack(alignment: .center, spacing: AOMSpace.x3) {
             AOMIconTile(symbol, tint: trigger.input.category.tint, size: AOMIcon.launcherTile, active: enabled)
+                .overlay(alignment: .bottomTrailing) { AOMPickMark(isPicked: mark).offset(x: AOMSpace.x1, y: AOMSpace.x1) }
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
                     if trigger.isFavorite {
@@ -150,6 +162,13 @@ struct AutomationListRow: View, Equatable {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // The switch is always there, so "…" lies over the end of the words.
+            .overlay(alignment: .trailing) {
+                if mark == nil, isHovered || isListOpen {
+                    AOMRowActions(target: "Automation", isOpen: $isListOpen, actions: actions)
+                        .background(AOMColor.raised, in: Circle())
+                }
+            }
             Toggle("Enabled", isOn: Binding(get: { enabled }, set: setEnabled))
                 .labelsHidden()
                 .toggleStyle(.switch)
@@ -167,9 +186,14 @@ struct AutomationListRow: View, Equatable {
                 shape.fill(AOMColor.rowHover)
             }
         }
+        .overlay {
+            if isMenuOpen || isAtCursor { shape.strokeBorder(AOMColor.accent, lineWidth: 2) }
+        }
         .contentShape(shape)
+        .onHover { isHovered = $0 }
         .help(detail)
         .accessibilityElement(children: .combine)
+        .aomActionMenu(isOpen: $isMenuOpen, actions)
         .accessibilityLabel(trigger.aomListTitle)
         .accessibilityValue("\(isPreviewed ? "Shown in editor, not selected, " : "")\(enabled ? "On" : "Off"), \(detail)\(sharedInput ? ", shared input" : "")")
         .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
