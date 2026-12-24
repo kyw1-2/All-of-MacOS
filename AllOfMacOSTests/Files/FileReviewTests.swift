@@ -228,6 +228,7 @@ final class AOM76Tests: XCTestCase {
 
     func testSEC01PrivateCopyIsMarkedAndExpiresOnlyIfUntouched() {
         let board = NSPasteboard(name: NSPasteboard.Name("AOM76-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
         ClipboardMCPSettings.copyPrivately("AOM_MCP_TOKEN=dummy", seconds: 0.05, pasteboard: board)
         let types = board.pasteboardItems?.first?.types.map(\.rawValue) ?? []
         XCTAssertTrue(types.contains("org.nspasteboard.ConcealedType"))

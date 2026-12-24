@@ -27,6 +27,14 @@ final class AOM73Tests: XCTestCase {
         return url
     }
 
+    /// Settings of their own, gone with the test.
+    private func freshDefaults() -> UserDefaults {
+        let suite = "AOM73-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return defaults
+    }
+
     private func text(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
     private func names() throws -> Set<String> { Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)) }
 
@@ -364,7 +372,7 @@ final class AOM73Tests: XCTestCase {
 
     @MainActor
     func testModuleSwitchesPersistAndCount() {
-        let defaults = UserDefaults(suiteName: "AOM73-\(UUID().uuidString)")!
+        let defaults = freshDefaults()
         let switches = AOMModuleSwitches(defaults: defaults)
         XCTAssertTrue(AOMModuleSwitch.allCases.filter { !$0.isOptIn }.allSatisfy(switches.isOn), "everything is on by default")
         XCTAssertTrue(AOMModuleSwitch.optIn.allSatisfy { !switches.isOn($0) }, "7.4 modules wait to be turned on")
@@ -441,7 +449,7 @@ final class AOM73Tests: XCTestCase {
 
     @MainActor
     func testShortcutUsagesShowTheAppScope() {
-        let store = PaletteHotkeyStore(defaults: UserDefaults(suiteName: "AOM73-\(UUID().uuidString)")!)
+        let store = PaletteHotkeyStore(defaults: freshDefaults())
         let key = KeyboardShortcut(keyCode: 46, modifiers: [.command, .control, .option])
         var scoped = Trigger(name: "Mail macro", input: .keyboardShortcut(key))
         scoped.appBundleID = "com.apple.mail"
@@ -479,6 +487,9 @@ final class AOM73Tests: XCTestCase {
 
     @MainActor
     func testOpeningASavedChatOfAnotherProviderSendsItsTurns() {
+        // The model chosen is a setting; it goes back after the test.
+        let chosen = UserDefaults.standard.object(forKey: "AOMAIModel")
+        defer { UserDefaults.standard.set(chosen, forKey: "AOMAIModel") }
         let chat = PaletteAIChat()
         chat.model = AOMAIModelRef(provider: .apple, model: "default")
         let record = AOMAIChatHistory.Record(id: UUID(), title: "Earlier", date: Date(), model: "deepSeek:deepseek-chat",
@@ -515,7 +526,7 @@ final class AOM73Tests: XCTestCase {
 
     @MainActor
     func testShortcutFinderKeepsTheBindingsOwnTitle() throws {
-        let store = PaletteHotkeyStore(defaults: UserDefaults(suiteName: "AOM73-\(UUID().uuidString)")!)
+        let store = PaletteHotkeyStore(defaults: freshDefaults())
         let key = KeyboardShortcut(keyCode: 2, modifiers: [.command, .option, .control])
         try store.set(key, for: "capture.area", title: "Capture Area")
         let usage = try XCTUnwrap(store.usages(of: key, triggers: []).first)
@@ -536,7 +547,7 @@ final class AOM73Tests: XCTestCase {
 
     @MainActor
     func testLauncherHidesAModuleThatIsOff() {
-        let switches = AOMModuleSwitches(defaults: UserDefaults(suiteName: "AOM73-\(UUID().uuidString)")!)
+        let switches = AOMModuleSwitches(defaults: freshDefaults())
         let rows = [("rules.preview", "Rule Preview"), ("go.\(AOMMainTab.folderRules.rawValue)", "Folder Rules page"), ("capture.area", "Capture")]
         XCTAssertEqual(AOMModuleSwitches.gated(rows.map { ($0.0, $0.1) }, isSearching: true, switches: switches, turnOnRow: { "on \($0.rawValue)" }),
                        ["Rule Preview", "Folder Rules page", "Capture", "on menuBarHider", "on memoryWatch", "on meetingAlerts", "on weather"],
@@ -546,7 +557,7 @@ final class AOM73Tests: XCTestCase {
                                             mark: { $0 += " (Off)" }, turnOnRow: { "on \($0.rawValue)" })
         XCTAssertEqual(gated, ["Folder Rules page (Off)", "Capture", "on folderRules", "on menuBarHider", "on memoryWatch", "on meetingAlerts", "on weather"],
                        "the tool goes, the page stays marked, Turn On is found")
-        XCTAssertEqual(AOMModuleSwitches.gated(rows.map { ($0.0, $0.1) }, isSearching: false, switches: AOMModuleSwitches(defaults: UserDefaults(suiteName: "AOM73-\(UUID().uuidString)")!),
+        XCTAssertEqual(AOMModuleSwitches.gated(rows.map { ($0.0, $0.1) }, isSearching: false, switches: AOMModuleSwitches(defaults: freshDefaults()),
                                                turnOnRow: { "on \($0.rawValue)" }), ["Rule Preview", "Folder Rules page", "Capture"], "no Turn On rows without a search")
     }
 
@@ -584,7 +595,7 @@ final class AOM73Tests: XCTestCase {
         let hits = (1...2_000).map { PaletteFileHit(url: folder.appendingPathComponent("A-report-\($0).txt"), date: nil, isFolder: false) }
             + [PaletteFileHit(url: folder.appendingPathComponent("report"), date: nil, isFolder: false)]
         XCTAssertEqual(PaletteLauncherData.folderMatches(hits, query: "report").hits.first?.name, "report")
-        let favorites = PaletteFolderFavorites(defaults: UserDefaults(suiteName: "AOM73-\(UUID().uuidString)")!)
+        let favorites = PaletteFolderFavorites(defaults: freshDefaults())
         for index in 1...30 { XCTAssertNil(favorites.add(folder.appendingPathComponent("Fav\(index)"), query: "")) }
         XCTAssertEqual(favorites.add(folder.appendingPathComponent("Fav31"), query: "")?.name, "Fav1")
     }

@@ -193,7 +193,9 @@ final class AOM712Tests: XCTestCase {
 
     @MainActor
     func testSavedSearchesKeepConditionsNotResults() {
-        let defaults = UserDefaults(suiteName: "AOM712-\(UUID().uuidString)")!
+        let suite = "AOM712-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
         let store = PaletteSavedSearches(defaults: defaults)
         store.save("이번 주 견적서", query: PaletteFileQuery.parse("kind:pdf modified:7d 견적"))
         store.save("이번 주 견적서", query: PaletteFileQuery.parse("kind:pdf modified:14d 견적"))
