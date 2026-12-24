@@ -90,7 +90,9 @@ extension QuickCommandPalette {
             return board.setString(answer, forType: .string)
         }
         guard host == .launcher, let target, AXIsProcessTrusted() else {
-            screens.show(write() ? "Answer copied" : "Couldn't copy the answer")
+            // 9.3.1: in a HUD. The launcher has closed by now, and with it the
+            // line that said so.
+            GestureHUD.shared.show(title: write() ? "Answer Copied" : "Couldn't Copy the Answer")
             return
         }
         AOMLauncherController.shared.dismiss(restoringFocus: true) {

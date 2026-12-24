@@ -134,7 +134,8 @@ extension QuickCommandPalette {
     func insertSnippet(_ snippet: PaletteSnippets.Snippet, arguments: [String: String], erase: Int, targetPID: pid_t?, typed: String = "") {
         guard case .success(let render) = SnippetTemplate.render(text: snippet.text, syntax: snippet.syntax,
                                                                  context: .init(arguments: arguments)) else {
-            screens.show("This snippet's text has a mistake — fix it in Automation")
+            // 9.3.1: in a HUD; the launcher that would say it has closed.
+            GestureHUD.shared.show(title: "Snippet Not Inserted", detail: "Its text has a mistake. Fix it in Automation.")
             return
         }
         let delay = host == .launcher ? 0.15 : 0
@@ -672,7 +673,9 @@ extension QuickCommandPalette {
                       primary: PaletteAction(title: "Copy") { copyToClipboard(text, announce: payload.title) }),
         ]
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let url = URL(string: trimmedText), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) {
+        // 9.3.1: a link with words after it isn't one; macOS 14 takes the spaces into the address.
+        if !trimmedText.contains(where: \.isWhitespace), let url = URL(string: trimmedText),
+           let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) {
             items.insert(screenRow("send.open", "Open Link", url.host ?? trimmedText, icon: "safari", group: "Send",
                                    primary: PaletteAction(title: "Open") { NSWorkspace.shared.open(url) }), at: 0)
         } else if trimmedText.hasPrefix("/"), FileManager.default.fileExists(atPath: trimmedText) {
