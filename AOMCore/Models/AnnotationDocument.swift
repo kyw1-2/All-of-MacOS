@@ -649,18 +649,22 @@ public struct AnnotationDocument {
         context.setAlpha(CGFloat(object.style.opacity))
 
         let rect = Self.pixelRect(object, in: imageRect, scale: scale)
+        let corner = min(object.resolvedCornerRadius * scale, max(0, min(rect.width, rect.height) / 2))
 
         switch object.kind {
         case .rectangle:
             context.setStrokeColor(color.cgColor)
             context.setLineWidth(object.style.thickness * scale)
-            context.stroke(rect)
+            // 9.3.1: with its corners. The slider was there and did nothing.
+            if corner > 0 {
+                context.addPath(CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil))
+                context.strokePath()
+            } else {
+                context.stroke(rect)
+            }
         case .filledRectangle:
             context.setFillColor(color.cgColor)
-            // 7.27: clamped; a radius over half the shorter side is a
-            // CoreGraphics assertion failure.
-            let radius = min(max(0, object.style.cornerRadius * scale), max(0, min(rect.width, rect.height) / 2))
-            let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            let path = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
             context.addPath(path); context.fillPath()
         case .ellipse:
             context.setStrokeColor(color.cgColor)

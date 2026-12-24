@@ -80,9 +80,10 @@ struct DraftOverlay: View {
         Group {
             switch object.kind {
             case .rectangle:
-                Rectangle().path(in: rect).stroke(color, lineWidth: object.style.thickness * fit)
+                RoundedRectangle(cornerRadius: object.resolvedCornerRadius * fit, style: .circular).path(in: rect)
+                    .stroke(color, lineWidth: object.style.thickness * fit)
             case .filledRectangle:
-                Rectangle().path(in: rect).fill(color)
+                RoundedRectangle(cornerRadius: object.resolvedCornerRadius * fit, style: .circular).path(in: rect).fill(color)
             case .ellipse:
                 Ellipse().path(in: rect).stroke(color, lineWidth: object.style.thickness * fit)
             case .line:

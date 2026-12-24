@@ -138,4 +138,22 @@ final class AOM931Read19Tests: XCTestCase {
         XCTAssertEqual(AnnotationCropPreset.matching(1.6, imageSize: CGSize(width: 900, height: 1_000)), .freeform)
         XCTAssertEqual(AnnotationCropPreset.matching(1, imageSize: CGSize(width: 500, height: 500)), .square, "a fixed one wins over Original")
     }
+
+    // MARK: What is drawn
+
+    func testARectangleHasTheCornersThatWereSet() throws {
+        func red(_ radius: CGFloat, at x: Int, _ y: Int) throws -> Bool {
+            var box = AnnotationObject(kind: .rectangle, rect: CGRect(x: 4, y: 4, width: 40, height: 24))
+            box.style.thickness = 2
+            box.style.cornerRadius = radius
+            var document = AnnotationDocument(baseImage: try picture())
+            document.add(box)
+            let pixels = try XCTUnwrap(AnnotationSecureRedaction.rgba(try XCTUnwrap(document.render(scale: 1)))), i = (y * pixels.width + x) * 4
+            return pixels.pixels[i + 2] < 128
+        }
+        XCTAssertTrue(try red(0, at: 4, 4))
+        XCTAssertFalse(try red(10, at: 4, 4), "rounded off")
+        XCTAssertTrue(try red(10, at: 24, 4), "the side is there")
+        XCTAssertFalse(try red(500, at: 4, 4), "more than there is room for is half the shorter side")
+    }
 }
