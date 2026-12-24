@@ -38,10 +38,26 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
             window.setFrameTopLeftPoint(NSPoint(x: last.frame.minX + 24, y: last.frame.maxY - 24))
         } else if !restored {
             window.center()
+        } else {
+            // 9.3.1: windows of one kind share the frame that is kept. A second
+            // ZIP or comparison came up exactly over the first.
+            let own = NSPoint(x: window.frame.minX, y: window.frame.maxY)
+            let place = Self.free(own, among: windows.values.map { NSPoint(x: $0.frame.minX, y: $0.frame.maxY) })
+            if place != own { window.setFrameTopLeftPoint(place) }
         }
         window.delegate = self
         windows[key] = window
         AOMOverlayActivation.present(window)
+    }
+
+    /// Pure: the top left corner for a window that would lie over one of `others`.
+    static func free(_ corner: NSPoint, among others: [NSPoint]) -> NSPoint {
+        var place = corner
+        while others.contains(where: { abs($0.x - place.x) < 12 && abs($0.y - place.y) < 12 }) {
+            place.x += 24
+            place.y -= 24
+        }
+        return place
     }
 
     func windowWillClose(_ notification: Notification) {
