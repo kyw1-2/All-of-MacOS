@@ -1,0 +1,112 @@
+import AppKit
+import AVFoundation
+import ImageIO
+import XCTest
+@testable import AOMCore
+@testable import AllOfMacOS
+
+/// 9.3.1, reader 21: recordings and their export, the selection overlay, the
+/// ruler, scrolling capture and Capture Text.
+@MainActor
+final class AOM931Read21Tests: XCTestCase {
+    private func folder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom-read21-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    private func picture(gray: CGFloat, width: Int = 64, height: Int = 40) throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: gray, green: gray, blue: gray, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    // MARK: GIF
+
+    private func delay(_ source: CGImageSource, _ index: Int) throws -> Double {
+        let properties = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any])
+        let gif = try XCTUnwrap(properties[kCGImagePropertyGIFDictionary] as? [CFString: Any])
+        return try XCTUnwrap(gif[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
+    }
+
+    private func brightness(_ source: CGImageSource, _ index: Int) throws -> CGFloat {
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, index, nil))
+        return try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: image.width / 2, y: image.height / 2)?.usingColorSpace(.deviceRGB)).redComponent
+    }
+
+    func testAGIFKeepsItsPicturesAndTheirSpeed() throws {
+        let url = try folder().appendingPathComponent("three.gif")
+        let writer = try AOMGIFWriter(url: url, loops: true)
+        let grays: [CGFloat] = [0, 0.5, 1]
+        for (index, gray) in grays.enumerated() {
+            try writer.add(try picture(gray: gray), hundredths: AOMGIFWriter.hundredths(of: index, fps: 30))
+        }
+        try writer.finish()
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+        XCTAssertEqual(CGImageSourceGetStatus(source), .statusComplete)
+        XCTAssertEqual(CGImageSourceGetCount(source), 3)
+        XCTAssertEqual(try (0..<3).map { try delay(source, $0) }.reduce(0, +), 0.1, accuracy: 0.001)
+        for (index, gray) in grays.enumerated() { XCTAssertEqual(try brightness(source, index), gray, accuracy: 0.08) }
+        let first = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual([first.width, first.height], [64, 40])
+    }
+
+    func testThirtyPicturesASecondLastASecond() {
+        for fps in [1, 7, 8, 15, 24, 30] {
+            XCTAssertEqual((0..<fps).map { AOMGIFWriter.hundredths(of: $0, fps: fps) }.reduce(0, +), 100, "\(fps) a second")
+        }
+        XCTAssertEqual((0..<3).map { AOMGIFWriter.hundredths(of: $0, fps: 30) }, [3, 4, 3])
+    }
+
+    func testWhatIsNoGIFIsNotTakenForOne() {
+        XCTAssertNil(AOMGIFWriter.frame(of: Data(), hundredths: 3))
+        XCTAssertNil(AOMGIFWriter.frame(of: Data("GIF89a".utf8) + Data(repeating: 0xFF, count: 40), hundredths: 3))
+    }
+
+    /// Ten pictures, a tenth of a second each, from black to nearly white.
+    private func movie(in folder: URL) async throws -> URL {
+        let url = folder.appendingPathComponent("movie.mp4")
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 128, AVVideoHeightKey: 72])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 128, kCVPixelBufferHeightKey as String: 72])
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting(), "\(String(describing: writer.error))")
+        writer.startSession(atSourceTime: .zero)
+        let pool = try XCTUnwrap(adaptor.pixelBufferPool)
+        for frame in 0..<10 {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+            let pixels = try XCTUnwrap(buffer)
+            CVPixelBufferLockBaseAddress(pixels, [])
+            memset(CVPixelBufferGetBaseAddress(pixels), Int32(frame * 25), CVPixelBufferGetDataSize(pixels))
+            CVPixelBufferUnlockBaseAddress(pixels, [])
+            XCTAssertTrue(adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10)))
+        }
+        input.markAsFinished()
+        writer.endSession(atSourceTime: CMTime(value: 10, timescale: 10))
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed, "\(String(describing: writer.error))")
+        return url
+    }
+
+    func testARecordingAsAGIF() async throws {
+        let movie = try await movie(in: try folder())
+        // The last part is in it twice, and the first comes after it.
+        let clips = [AOMStudioClip(start: 0.8, end: 1), AOMStudioClip(start: 0.8, end: 1), AOMStudioClip(start: 0, end: 0.4)]
+        let gif = try await RecordingExportService.gif(source: movie, start: 0, end: 1, fps: 10, clips: clips, loops: false)
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(gif as CFURL, nil))
+        XCTAssertEqual(CGImageSourceGetCount(source), 8)
+        XCTAssertEqual(try (0..<8).map { try delay(source, $0) }.reduce(0, +), 0.8, accuracy: 0.001)
+        XCTAssertGreaterThan(try brightness(source, 0), 0.6)
+        XCTAssertEqual(try brightness(source, 0), try brightness(source, 2), accuracy: 0.05)
+        XCTAssertLessThan(try brightness(source, 4), 0.2)
+        XCTAssertGreaterThan(try brightness(source, 7), try brightness(source, 5))
+    }
+}

@@ -305,8 +305,8 @@ public enum RecordingExportService {
         let side = CGFloat(min(1600, max(320, maxDimension)))
         let worker = Task.detached(priority: .userInitiated) {
             try Task.checkCancellation()
-            return try generateGIF(source: source, clips: selected, fps: fps, studio: studio,
-                                   maximumSize: CGSize(width: side, height: side), loops: loops)
+            return try await generateGIF(source: source, clips: selected, fps: fps, studio: studio,
+                                         maximumSize: CGSize(width: side, height: side), loops: loops)
         }
         return try await withTaskCancellationHandler {
             try await worker.value
@@ -317,7 +317,9 @@ public enum RecordingExportService {
 
     private static func generateGIF(source: URL, clips: [AOMStudioClip], fps: Int,
                                     studio: AOMStudioSettings, maximumSize: CGSize = CGSize(width: 960, height: 960),
-                                    loops: Bool = true) throws -> URL {
+                                    loops: Bool = true) async throws -> URL {
+        // 9.3.1: as after a movie; a GIF made without the editor kept them.
+        defer { AOMStudioRenderer.forgetPlates() }
         let target = outputURL(for: source, suffix: "Animated", extension: "gif")
         let temporary = target.deletingLastPathComponent()
             .appendingPathComponent(".\(UUID().uuidString).gif")
@@ -340,35 +342,158 @@ public enum RecordingExportService {
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.5 / Double(fps), preferredTimescale: 600)
         let length = clips.reduce(0) { $0 + $1.duration }
         let frames = max(1, Int((length * Double(fps)).rounded(.up)))
-        guard let destination = CGImageDestinationCreateWithURL(temporary as CFURL,
-                                                                UTType.gif.identifier as CFString,
-                                                                frames, nil) else {
-            throw ExportError.failed("Could not initialize the GIF encoder.")
-        }
-        // Loop count 0 repeats forever; 1 plays the animation once.
-        let loop: [CFString: Any] = [kCGImagePropertyGIFLoopCount: loops ? 0 : 1]
-        CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: loop] as CFDictionary)
-        let delay = 1 / Double(fps)
-        let properties: [CFString: Any] = [
-            kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: delay]
-        ]
-
-        for index in 0..<frames {
+        let times = (0..<frames).map { index -> CMTime in
             let sample = AOMStudioClip.sourceTime(at: min(length - 0.001, Double(index) / Double(fps)), clips: clips) ?? clips[0].start
-            guard sample >= 0 else { continue }
-            let time = CMTime(seconds: sample, preferredTimescale: 600)
+            return CMTime(seconds: max(0, sample), preferredTimescale: 600)
+        }
+        let writer = try AOMGIFWriter(url: temporary, loops: loops)
+        for first in stride(from: 0, to: frames, by: framesAtOnce) {
             try Task.checkCancellation()
-            try autoreleasepool {
-                let frame = try generator.copyCGImage(at: time, actualTime: nil)
-                CGImageDestinationAddImage(destination, frame, properties as CFDictionary)
+            let last = min(frames, first + framesAtOnce)
+            let read = try await pictures(at: Array(times[first..<last]), from: generator)
+            for index in first..<last {
+                try Task.checkCancellation()
+                guard let picture = read[key(times[index])] else { throw ExportError.failed("A picture of the recording could not be read.") }
+                try autoreleasepool { try writer.add(picture, hundredths: AOMGIFWriter.hundredths(of: index, fps: fps)) }
             }
         }
-        try Task.checkCancellation()
-        guard CGImageDestinationFinalize(destination) else {
-            throw ExportError.failed("Failed to finalize GIF frames.")
-        }
+        try writer.finish()
         try Task.checkCancellation()
         try FileManager.default.moveItem(at: temporary, to: target)
         return target
     }
+
+    /// 9.3.1: the pictures of a GIF are asked for sixteen at a time, in their
+    /// order, which AVFoundation reads in one go. One by one, each went back to
+    /// the last whole picture of the movie and was unpacked from there.
+    private static let framesAtOnce = 16
+
+    private static func key(_ time: CMTime) -> Int { Int((CMTimeGetSeconds(time) * 600).rounded()) }
+
+    private static func pictures(at times: [CMTime], from generator: AVAssetImageGenerator) async throws -> [Int: CGImage] {
+        // A range that is in the cut twice asks for the same picture twice.
+        var seen = Set<Int>()
+        let wanted = times.filter { seen.insert(key($0)).inserted }.sorted { CMTimeCompare($0, $1) < 0 }
+        let state = AOMLocked<(found: [Int: CGImage], left: Int, failure: Error?)>(([:], wanted.count, nil))
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[Int: CGImage], Error>) in
+            generator.generateCGImagesAsynchronously(forTimes: wanted.map { NSValue(time: $0) }) { requested, image, _, _, error in
+                let done = state.withValue { state -> (found: [Int: CGImage], failure: Error?)? in
+                    if let image { state.found[key(requested)] = image }
+                    else if state.failure == nil { state.failure = error ?? ExportError.failed("A picture of the recording could not be read.") }
+                    state.left -= 1
+                    if state.left > 0 { return nil }
+                    return (found: state.found, failure: state.failure)
+                }
+                guard let done else { return }
+                if let failure = done.failure { continuation.resume(throwing: failure) } else { continuation.resume(returning: done.found) }
+            }
+        }
+    }
+}
+
+/// 9.3.1: an animated GIF written picture by picture. ImageIO holds each
+/// picture of one, unpacked, until the file is finished: a minute at ten a
+/// second is 600 of them, more than a gigabyte. Here ImageIO encodes one at a
+/// time, and its colours and pixels go into the file at once.
+final class AOMGIFWriter {
+    private var file: FileHandle?
+    private let loops: Bool
+    private var hasBegun = false
+
+    init(url: URL, loops: Bool) throws {
+        guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+        file = try FileHandle(forWritingTo: url)
+        self.loops = loops
+    }
+
+    deinit { try? file?.close() }
+
+    func add(_ picture: CGImage, hundredths: Int) throws {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, 1, nil) else {
+            throw RecordingExportService.ExportError.failed("Could not initialize the GIF encoder.")
+        }
+        CGImageDestinationAddImage(destination, picture, nil)
+        guard CGImageDestinationFinalize(destination), let frame = Self.frame(of: data as Data, hundredths: hundredths) else {
+            throw RecordingExportService.ExportError.failed("Failed to finalize GIF frames.")
+        }
+        if !hasBegun {
+            hasBegun = true
+            try file?.write(contentsOf: Self.head(size: frame.size, loops: loops))
+        }
+        try file?.write(contentsOf: frame.data)
+    }
+
+    func finish() throws {
+        try file?.write(contentsOf: Data([0x3B]))
+        try file?.close()
+        file = nil
+    }
+
+    /// Pure: how long picture `index` stays, in the hundredths of a second a
+    /// GIF counts in. Thirty a second are 3, 4 and 3 of them in turn: with 3
+    /// for each, a GIF ran a tenth faster than its recording.
+    static func hundredths(of index: Int, fps: Int) -> Int {
+        func end(_ count: Int) -> Int { Int((Double(count) * 100 / Double(max(1, fps))).rounded()) }
+        return end(index + 1) - end(index)
+    }
+
+    /// Pure: the start of the file. Without the loop block it plays once.
+    static func head(size: (width: Int, height: Int), loops: Bool) -> Data {
+        var head = Data("GIF89a".utf8) + low(size.width) + low(size.height) + Data([0x70, 0, 0])
+        if loops { head += Data([0x21, 0xFF, 0x0B]) + Data("NETSCAPE2.0".utf8) + Data([3, 1, 0, 0, 0]) }
+        return head
+    }
+
+    /// Pure: the one picture of `gif` as a picture of a longer one, with the
+    /// file's colours as its own. Nil when the bytes are no whole GIF.
+    static func frame(of gif: Data, hundredths: Int) -> (size: (width: Int, height: Int), data: Data)? {
+        let bytes = [UInt8](gif)
+        guard bytes.count > 13, bytes.starts(with: Array("GIF8".utf8)) else { return nil }
+        let size = (width: Int(bytes[6]) | Int(bytes[7]) << 8, height: Int(bytes[8]) | Int(bytes[9]) << 8)
+        /// The table of 2, 4 … 256 colours that a packed byte announces.
+        func colors(_ packed: UInt8, at start: Int) -> ArraySlice<UInt8>? {
+            let length = 3 << (Int(packed & 7) + 1)
+            return start + length <= bytes.count ? bytes[start..<(start + length)] : nil
+        }
+        /// The place after a run of data blocks, which ends with an empty one.
+        func afterBlocks(from start: Int) -> Int? {
+            var at = start
+            while at < bytes.count {
+                if bytes[at] == 0 { return at + 1 }
+                at += Int(bytes[at]) + 1
+            }
+            return nil
+        }
+        var at = 13, table: ArraySlice<UInt8>?, packed = bytes[10], clear: UInt8?
+        if packed & 0x80 != 0 {
+            guard let shared = colors(packed, at: at) else { return nil }
+            table = shared
+            at = shared.endIndex
+        }
+        while at + 10 < bytes.count {
+            if bytes[at] == 0x21 {
+                // Of the extensions only the see-through colour matters.
+                if bytes[at + 1] == 0xF9, bytes[at + 3] & 1 != 0 { clear = bytes[at + 6] }
+                guard let next = afterBlocks(from: at + 2) else { return nil }
+                at = next
+            } else if bytes[at] == 0x2C {
+                var descriptor = Array(bytes[at..<(at + 10)]), pixels = at + 10
+                if descriptor[9] & 0x80 != 0 {
+                    guard let own = colors(descriptor[9], at: pixels) else { return nil }
+                    table = own; packed = descriptor[9]; pixels = own.endIndex
+                }
+                guard let table, let end = afterBlocks(from: pixels + 1) else { return nil }
+                descriptor[9] = 0x80 | (descriptor[9] & 0x40) | (packed & 7)
+                // A see-through picture clears what was there before it.
+                let control = Data([0x21, 0xF9, 4, clear == nil ? 0x04 : 0x09]) + low(hundredths) + Data([clear ?? 0, 0])
+                return (size, control + Data(descriptor) + Data(table) + Data(bytes[pixels..<end]))
+            } else {
+                return nil
+            }
+        }
+        return nil
+    }
+
+    private static func low(_ value: Int) -> Data { Data([UInt8(value & 0xFF), UInt8(value >> 8 & 0xFF)]) }
 }
