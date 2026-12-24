@@ -172,6 +172,11 @@ struct ClipboardCardView: View, Equatable {
             DispatchQueue.main.async { if state.renameRequestID == id { state.renameRequestID = nil } }
             beginTitleEdit()
         }
+        // 9.3.1: scrolled away or filtered out while its title was typed, the
+        // card left the shelf waiting for a field that was gone: no key and no
+        // click did anything until it was closed. Leaving it saves, as a click
+        // elsewhere does.
+        .onDisappear { commitTitle() }
     }
 
     private var header: some View {
@@ -438,9 +443,9 @@ struct ClipboardCardView: View, Equatable {
     func commitTitle() {
         guard isEditingTitle else { return }
         let trimmed = editedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { store.rename(entryID: entry.id, title: trimmed) }
+        if !trimmed.isEmpty, trimmed != entry.title { store.rename(entryID: entry.id, title: trimmed) }
         isEditingTitle = false
-        state.editingTitleID = nil
+        if state.editingTitleID == entry.id { state.editingTitleID = nil }
         titleFocused = false
     }
 

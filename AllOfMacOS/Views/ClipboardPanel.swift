@@ -333,7 +333,13 @@ final class ClipboardPanelController {
     func closePreview() {
         previewNavigationGeneration += 1
         state.preview = nil
+        // 9.3.1: a title still being typed went with the preview, and every
+        // key and click on the shelf waited for it to be finished.
+        if state.editingTitleID != nil { state.editingTitleID = nil }
         state.searchFieldActive = false
+        // Editing a colour from the detached preview comes here too, and
+        // brought back a shelf that no key or click could close.
+        guard isVisible else { return }
         panel?.makeKeyAndOrderFront(nil)
         _ = panel?.makeFirstResponder(nil)
     }
