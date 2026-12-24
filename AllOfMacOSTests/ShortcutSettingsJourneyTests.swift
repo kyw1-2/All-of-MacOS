@@ -42,7 +42,7 @@ final class ShortcutSettingsJourneyTests: XCTestCase {
         }
         // This is the existing, explicit external Open action, not Show.
         XCTAssertFalse(try XCTUnwrap(items.first { $0.id == "privacySettings" }).navigationOnly)
-        XCTAssertNil(SettingsSearchReveal.target(category: .ai, rowID: "ai-model", sheetOpen: false)?.rowID)
+        XCTAssertNil(SettingsSearchReveal.target(category: .permissions, rowID: "permissions", sheetOpen: false)?.rowID)
         XCTAssertNil(SettingsSearchReveal.target(category: .shortcuts, rowID: "unknown", sheetOpen: false)?.rowID)
         XCTAssertNil(Target.Visit(rowID: "unknown", token: 1))
         XCTAssertNil(Target.Visit(rowID: nil, token: 1))

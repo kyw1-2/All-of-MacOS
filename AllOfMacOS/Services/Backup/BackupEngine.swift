@@ -414,11 +414,12 @@ enum BackupEngine {
 
         func reading(_ found: Int) { report(AOMJobProgress("Reading", done: Int64(found), unit: .items)) }
         let sourceScan = scanReport(source, isCancelled: isCancelled, found: reading)
-        let destinationScan = scanReport(destination, skipping: safetyNetFolder, isCancelled: isCancelled) {
+        var destinationScan = scanReport(destination, skipping: safetyNetFolder, isCancelled: isCancelled) {
             reading(sourceScan.entries.count + $0)
         }
         // Part of a folder is no plan: a file that wasn't reached would count as removed.
         guard !sourceScan.stopped, !destinationScan.stopped else { return BackupResult(cancelled: true) }
+        respell(&destinationScan.entries, like: sourceScan.entries, in: destination)
         let plan = BackupPlanner.plan(source: sourceScan, destination: destinationScan, mode: set.mode)
         let available = freeSpace(at: destination)
         guard BackupPlanner.hasRoom(needed: plan.bytesToCopy, available: available) else {
@@ -538,6 +539,32 @@ enum BackupEngine {
             size = item.st_size
             changedSeconds = item.st_ctimespec.tv_sec
             changedNanos = item.st_ctimespec.tv_nsec
+        }
+    }
+
+    /// 9.3.1: most disks take "Docs" and "docs" for one name and keep the
+    /// spelling they were first given. Once a folder's capitals had changed, a
+    /// mirror copied its files over the old ones, took the old spelling for
+    /// files that were gone and moved the copies it had just made to
+    /// SafetyNet, at every run. The backup takes the source's spelling first.
+    static func respell(_ entries: inout [String: BackupEntry], like source: [String: BackupEntry], in root: URL) {
+        let strays = entries.keys.filter { source[$0] == nil }
+        guard !strays.isEmpty else { return }
+        var wanted: [String: String] = [:]
+        for path in source.keys where entries[path] == nil { wanted[path.lowercased()] = path }
+        for old in strays {
+            // The same file by both names: a disk that tells them apart has two, or none.
+            guard let new = wanted[old.lowercased()],
+                  let there = try? CopyLeaf(root.appendingPathComponent(old)),
+                  there == (try? CopyLeaf(root.appendingPathComponent(new))) else { continue }
+            var folder = root
+            for (was, now) in zip(old.split(separator: "/"), new.split(separator: "/")) {
+                let to = folder.appendingPathComponent(String(now))
+                // One that can't be renamed is still the same file.
+                if was != now { _ = rename(folder.appendingPathComponent(String(was)).path, to.path) }
+                folder = to
+            }
+            entries[new] = entries.removeValue(forKey: old)
         }
     }
 

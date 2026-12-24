@@ -5,16 +5,15 @@ import UniformTypeIdentifiers
 
 /// 7.28: Settings › General rows of the roadmap-16 features.
 struct WindowDimSettingsView: View {
-    @State private var enabled = WindowDimmer.shared.isEnabled
+    /// 9.3.1: a shortcut turns it on and off too; the switch kept what it had
+    /// when the page was made.
+    @AppStorage(WindowDimmer.enabledKey) private var enabled = false
     @AppStorage(WindowDimmer.intensityKey) private var intensity = WindowDimmer.defaultIntensity
     @State private var excluded = WindowDimmer.shared.excluded
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Toggle("Dim everything behind the front window", isOn: Binding(get: { enabled }, set: {
-                enabled = $0
-                WindowDimmer.shared.setEnabled($0)
-            }))
+            Toggle("Dim everything behind the front window", isOn: Binding(get: { enabled }, set: { WindowDimmer.shared.setEnabled($0) }))
             HStack {
                 Text("Strength")
                 Slider(value: $intensity, in: WindowDimmer.intensityRange, step: 0.05)
@@ -79,6 +78,7 @@ struct PresenterSettingsView: View {
 struct ScratchpadSettingsView: View {
     @AppStorage(ScratchpadController.edgeKey) private var edge = false
     @AppStorage(ScratchpadController.keepOpenKey) private var keepOpen = false
+    @ObservedObject private var store = ScratchpadStore.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -86,7 +86,7 @@ struct ScratchpadSettingsView: View {
             Toggle("Keep open when another app is used", isOn: $keepOpen)
             HStack {
                 Button("Show Scratchpad") { ScratchpadController.shared.show() }
-                Text("\(ScratchpadStore.shared.notes.count) notes").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                Text(store.notes.count == 1 ? "1 note" : "\(store.notes.count) notes").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             AOMFootnote("A line ending in = shows its answer", detail: "A line ending in = shows its answer. Drag a note to Finder to save it as a Markdown file.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)

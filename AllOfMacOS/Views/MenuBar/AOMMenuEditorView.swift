@@ -189,9 +189,12 @@ enum AOMMenuEditorNavigation {
     static let selectTarget = Notification.Name("AOMMenuEditorSelectTarget")
 
     static func open(target: AOMMenuEditorView.Target = .menu) {
-        if let window, window.isVisible {
+        // 9.3.1: in the Dock it isn't visible either, and a second editor opened
+        // beside the one with the changes.
+        if let window {
             // Switch only the editor pane, never reload an unapplied draft.
             NotificationCenter.default.post(name: selectTarget, object: target.rawValue)
+            if window.isMiniaturized { window.deminiaturize(nil) }
             AOMOverlayActivation.present(window)
             return
         }
@@ -335,7 +338,9 @@ struct AOMMenuEditorView: View {
         }
         .onAppear { if baseRevision < 0 { load() } }
         .focusedSceneValue(\.pageFind, AOMPageFind { field = .search })
-        .onReceive(aliases.$aliases) { _ in loadCatalog() }
+        // 9.3.1: once the names have changed. Told of a change as it began, the
+        // list was made with the names from before it.
+        .onChange(of: aliases.aliases) { loadCatalog() }
         .onReceive(NotificationCenter.default.publisher(for: AOMMenuEditorNavigation.selectTarget)) { request in
             guard inWindow, let name = request.object as? String, let next = Target(rawValue: name) else { return }
             target = next

@@ -19,8 +19,7 @@ import Foundation
 ///
 /// Separate from the backup list (`PresetManager`): a backup carries the
 /// user's choices to another Mac, a reset brings this one back to its
-/// defaults. `N333PreferenceResetTests` checks the two agree on every setting,
-/// or that the difference is listed here with its reason.
+/// defaults.
 enum PreferenceResetRegistry {
     /// Preferences older than the "AOM" prefix. The login item itself is a
     /// macOS setting (`SMAppService`) and stays as it is.
@@ -60,12 +59,47 @@ enum PreferenceResetRegistry {
             ("AOMAnnotationBackgroundPresets", "\(made) (annotation backgrounds)"),
             ("AOMAnnotationMyColors", "\(made) (annotation colors)"),
             (TextCaptureSettings.Key.customWords, "\(made) (words taught to text recognition)"),
+            // 9.3.1: nothing had been added here since 3.4, so a reset took the
+            // folder backups, servers, favorites, link rules and names made
+            // since with it, while its question said that what one made stays.
+            ("AOMBackupSets", "\(made) (folder backups)"),
+            ("AOMRemoteConnections", "\(made) (servers in Files)"),
+            ("AOMFilesWorkspaces", "\(made) (saved pairs of folders)"),
+            ("AOMFilesFavorites", "\(made) (favorite folders)"),
+            ("AOMSystemToolsFavorites", "\(made) (favorite system tools)"),
+            ("AOMSidebarFavorites", "\(made) (favorite pages)"),
+            ("AOMMenuShelfPinnedItems", "\(made) (menu bar items kept in the shelf)"),
+            ("AOMLauncherFavorites.v1", "\(made) (favorites in the launcher)"),
+            ("AOMLauncherFolderFavorites.v1", "\(made) (favorite folders in the launcher)"),
+            ("AOMLauncherAliases.v1", "\(made) (the launcher's aliases)"),
+            (AOMQuickKeys.storageKey, "\(made) (the launcher's Quick Keys)"),
+            ("AOMLauncherSavedSearches", "\(made) (saved searches)"),
+            (PaletteLinkRouterSettings.storageKey, "\(made) (link rules)"),
+            ("AOMColorShelf", "\(made) (picked colors)"),
+            (AOMDesktopNames.key, "\(made) (names of desktops)"),
+            (PanelCalendar.clocksKey, "\(made) (world clocks)"),
+            (DDayPin.storageKey, "\(made) (D-days)"),
+            (AOMMenuBarAliasStore.key, "\(made) (names and symbols given to menu bar items)"),
+            (MenuBarPresets.listKey, "\(made) (menu bar presets)"),
+            (DictationSettings.vocabularyKey, "\(made) (words taught to dictation)"),
+            ("AOMAICustomInstructions", "\(made) (instructions for Ask AI)"),
+            (CleanupIgnoreList.defaultsKey, "what Free Up Space never lists"),
+            (AOMAIRecordsMode.key, "\(consent) (what a question may read of this Mac)"),
+            ("AOMQuickTimers", "timers that still have to ring"),
+            // What AOM changed on this Mac and has to put back.
+            ("AOMBatteryTopUpRestore", "the charge limit to put back after a full charge"),
+            ("AOMCaptureDesktopIconsRestore", "whether the desktop's icons come back after a recording"),
+            ("AOMPointerAccelerationRecovery", "each mouse's acceleration before AOM changed it"),
+            ("AOMKeyRemapDisplacedPairs", "the key remaps AOM's own took the place of"),
+            ("AOMAirplaneMode.v1", "which radios come back on"),
             ("AOMGestureEvents", history), ("AOMGestureStatistics_fired", history),
             ("AOMGestureStatistics_total", history), ("AOMGestureStatistics.v2", history),
             ("AOMActionRecents.v1", history), ("AOMAnnotationRecentColors", history), ("AOMSessionStart", history),
             // 3.4.0: the input source each app used last, and whether
             // Downloads was read once (macOS has asked already).
             ("AOMSystemToolsRecent", history),
+            ("AOMPaletteKnowledge.v1", "\(history) (what is picked in the launcher)"),
+            ("AOMAutomationsRanBeforeReset", history),
             (AppInputSourcesSettings.memoryKey, "\(history) (the input source each app used last)"),
             (AppInputSourcesSettings.memoryOrderKey, "\(history) (the input source each app used last)"),
             ("AOMFilesDownloadsRead", "\(runtime) (Downloads was read once)"),

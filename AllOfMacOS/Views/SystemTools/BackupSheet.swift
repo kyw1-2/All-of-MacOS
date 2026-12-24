@@ -6,6 +6,8 @@ import SwiftUI
 struct BackupSheet: View {
     @ObservedObject var model: BackupModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.undoManager) private var undoManager
+    @StateObject private var toast = AOMToastModel()
     @State private var editing: BackupSet?
     @State private var confirmingFirst: BackupSet?
     /// Why a set can't run, looked up when the folders change.
@@ -45,6 +47,7 @@ struct BackupSheet: View {
         }
         .padding(AOMSpace.x5)
         .frame(width: 620)
+        .aomToast(toast)
         .onDisappear { model.windowClosed() }
         .task(id: model.sets.map { [$0.id.uuidString, $0.source, $0.destination] }) {
             problems = await BackupPlanner.problems(in: model.sets)
@@ -80,6 +83,10 @@ struct BackupSheet: View {
                 Text("\((set.source as NSString).abbreviatingWithTildeInPath) → \((set.destination as NSString).abbreviatingWithTildeInPath)")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
                 if let job { AOMJobFoot(job: job, isStatusLine: false) { story(of: set) } } else { story(of: set) }
+                // 9.3.1: "Back Up Now" was dimmed without a word.
+                if job == nil, let problem = problems[set.id] {
+                    Text(problem).aomText(AOMFont.caption, AOMColor.dangerText)
+                }
             }
             Spacer(minLength: 0)
             // One that had trouble offers to try that again.
@@ -92,13 +99,33 @@ struct BackupSheet: View {
             if !model.isBusy(set.id) {
                 AOMIconMenu(label: "More for \(set.name)") {
                     Button("Edit…") { editing = set }
-                    Button("Show Destination") { NSWorkspace.shared.open(URL(fileURLWithPath: set.destination)) }
+                    Button("Show Destination") { showDestination(of: set) }
                     Divider()
-                    Button("Remove", role: .destructive) { model.sets.removeAll { $0.id == set.id } }
+                    Button("Remove", role: .destructive) { remove(set) }
                 }
             }
         }
         .aomContentCard(radius: AOMRadius.card, padding: AOMSpace.x3)
+    }
+
+    /// 9.3.1: with the disk unplugged nothing happened.
+    private func showDestination(of set: BackupSet) {
+        guard !NSWorkspace.shared.open(URL(fileURLWithPath: set.destination)) else { return }
+        let reason = !BackupPlanner.isConnected(set.destination) ? "Its disk isn't connected"
+            : set.lastRun == nil ? "The first backup makes this folder" : "The folder isn't there. The next backup makes it again."
+        toast.show(reason, tone: .warning)
+    }
+
+    /// 9.3.1: with Undo. Folders and a schedule went at one wrong click.
+    private func remove(_ set: BackupSet) {
+        guard let place = model.sets.firstIndex(where: { $0.id == set.id }) else { return }
+        AOMDelete.now("Remove Backup", said: "Removed “\(set.name)”. Its copies stay where they are.",
+                      undoManager: undoManager, toast: toast,
+                      perform: { [model] in model.sets.removeAll { $0.id == set.id } },
+                      revert: { [model] in
+                          guard !model.sets.contains(where: { $0.id == set.id }) else { return }
+                          model.sets.insert(set, at: min(place, model.sets.count))
+                      })
     }
 
     /// "Mirror, every day, last yesterday. 12 copied …"
