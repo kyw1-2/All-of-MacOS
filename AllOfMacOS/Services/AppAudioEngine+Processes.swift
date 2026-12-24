@@ -190,6 +190,9 @@ extension AppAudioEngine {
         return pids
     }
 
+    /// 9.3.1: numbers given out afresh (Core Audio restarted) name other processes.
+    static func forgetProcessIDs() { processPIDs.withLock { $0.removeAll() } }
+
     /// One pass over the process-object list with owner resolution memoised.
     /// Callers used to re-read the whole list, and re-scan every running app, once
     /// per pid, which is what made the once-a-second sweep expensive. Safe on

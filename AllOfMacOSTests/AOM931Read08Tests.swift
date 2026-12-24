@@ -69,4 +69,21 @@ final class AOM931Read08Tests: XCTestCase {
         memory.beforeMuteAll = nil
         XCTAssertNil(defaults.object(forKey: AudioMuteMemory.muteAllKey))
     }
+
+    // MARK: Core Audio restarted
+
+    @available(macOS 14.2, *)
+    func testProcessNumbersFromBeforeARestartAreForgotten() {
+        var asked = 0
+        func pid(_ object: AudioObjectID, _ value: pid_t) -> pid_t? {
+            let pids = AppAudioEngine.processIDs(of: [object]) { _ in asked += 1; return value }
+            return pids[object]
+        }
+        XCTAssertEqual(pid(931, 40), 40)
+        XCTAssertEqual(pid(931, 41), 40, "asked once for as long as it is listed")
+        AppAudioEngine.forgetProcessIDs()
+        XCTAssertEqual(pid(931, 41), 41, "the number names another process now")
+        XCTAssertEqual(asked, 2)
+        AppAudioEngine.forgetProcessIDs()
+    }
 }

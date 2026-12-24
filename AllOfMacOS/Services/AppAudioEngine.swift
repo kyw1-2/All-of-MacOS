@@ -256,33 +256,19 @@ final class AppAudioEngine {
         })
         sleepObservers.append(workspaceCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-                guard let self else { return }
-                // Stay suspended across *all* sync paths, including HAL
-                // callbacks, inline user actions and a pre-sleep gather.
-                self.syncGate.suspend()
-                // The output topology and tap process objects settle after wake.
-                // A delayed sync prevents immediately muting an app against a
-                // still-disconnected HomePod or Bluetooth endpoint.
-                self.wakeWork?.cancel()
-                let work = DispatchWorkItem { [weak self] in
-                    guard let self else { return }
-                    self.wakeWork = nil
-                    self.syncGate.resume()
-                    self.clearFailures()
-                    AudioOutputService.invalidateDeviceCache()
-                    self.rearmBackstop()
-                    if self.isEnabled || self.pendingPlaybackRefresh || self.pendingAnnounce { self.scheduleSync() }
-                }
-                self.wakeWork = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+                self?.syncOnceDevicesSettle()
         })
         // Process objects can exist before playback starts; the process-list
         // notification alone does not tell us when those streams become usable.
         for selector in [kAudioHardwarePropertyProcessObjectList,
                          kAudioHardwarePropertyDefaultOutputDevice,
-                         kAudioHardwarePropertyDevices] {
-            var address = AudioOutputService.address(selector)
+                         kAudioHardwarePropertyDevices,
+                         kAudioHardwarePropertyServiceRestarted] {
             let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+                if selector == kAudioHardwarePropertyServiceRestarted {
+                    self?.audioServiceRestarted()
+                    return
+                }
                 if selector == kAudioHardwarePropertyDevices || selector == kAudioHardwarePropertyDefaultOutputDevice {
                     AudioOutputService.invalidateDeviceCache()
                     // 3.3.3 (A03): route and device changes in the event log.
@@ -295,11 +281,9 @@ final class AppAudioEngine {
                 }
                 self?.scheduleSync()
             }
-            if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address,
-                                                   DispatchQueue.main, block) == noErr {
-                listeners.append((address, block))
-            }
+            listeners.append((AudioOutputService.address(selector), block))
         }
+        listenToSystem()
         // 7.27: every 2 s (the shortest sweep interval) instead of every
         // second; half the idle wake-ups, same sweeps.
         timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
@@ -328,6 +312,56 @@ final class AppAudioEngine {
         timer?.tolerance = 0.3
         if let timer { RunLoop.main.add(timer, forMode: .common) }
         rearmBackstop()
+    }
+
+    /// The engine's listeners on the system object. 9.3.1: again after macOS
+    /// restarted its audio service; removed first then, so none is told twice.
+    private func listenToSystem(again: Bool = false) {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        for (address, block) in listeners {
+            var address = address
+            if again { AudioObjectRemovePropertyListenerBlock(system, &address, DispatchQueue.main, block) }
+            AudioObjectAddPropertyListenerBlock(system, &address, DispatchQueue.main, block)
+        }
+    }
+
+    /// Stays suspended across *all* sync paths, including HAL callbacks,
+    /// inline user actions and a gather from before, and syncs afresh once the
+    /// devices are back. The output topology and tap process objects settle
+    /// after a wake: a delayed sync prevents immediately muting an app against
+    /// a still-disconnected HomePod or Bluetooth endpoint.
+    private func syncOnceDevicesSettle() {
+        syncGate.suspend()
+        wakeWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.wakeWork = nil
+            self.syncGate.resume()
+            self.clearFailures()
+            Self.forgetProcessIDs()
+            AudioOutputService.invalidateDeviceCache()
+            self.rearmBackstop()
+            if self.isEnabled || self.pendingPlaybackRefresh || self.pendingAnnounce { self.scheduleSync() }
+        }
+        wakeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
+
+    /// 9.3.1: macOS restarted its audio service, by itself after a fault or
+    /// from Restart Core Audio. Every tap, device and listener AOM had there is
+    /// gone, and object numbers are given out afresh. Sessions over them were
+    /// kept: an app that was silent at that moment played at its own level
+    /// from then on, a muted one too, and a new process could be taken for
+    /// the app that had its number before.
+    private func audioServiceRestarted() {
+        AudioEventLog.shared.record(.outputStopped, source: "system", detail: "Core Audio restarted: process taps and output graphs are made again")
+        AudioOutputService.invalidateDeviceCache()
+        processListeners.removeAll()
+        listenToSystem(again: true)
+        stopAll()
+        syncOnceDevicesSettle()
+        rearmBackstop()
+        NotificationCenter.default.post(name: .aomAudioAppsChanged, object: nil)
     }
 
     /// Whether an app with a session of ours makes sound.
