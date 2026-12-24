@@ -29,6 +29,25 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.3.0
+        Item(version: "9.3.0", symbol: "list.bullet.rectangle", title: "One List of Tasks",
+             detail: "Backups, transfers, conversions and archives go on when their window is closed. A list in the toolbar and in the menu bar panel shows how far each is, with Stop and Retry.",
+             note: "New"),
+        Item(version: "9.3.0", symbol: "ellipsis.circle", title: "The Same Actions Everywhere",
+             detail: "The bar at the foot, the right-click menu and “…” have the same words, order and keys. Choose several captures, clips, automations or files and do it to all of them.",
+             note: "Improved"),
+        Item(version: "9.3.0", symbol: "space", title: "Space Chooses in the Galleries",
+             detail: "Space starts choosing captures or clips, and ⌘Y shows one large. The icon sidebar moved to ⌥⌘S, as ⌘S saves.",
+             note: "Changed"),
+        Item(version: "9.3.0", symbol: "arrow.uturn.backward", title: "Undo Instead of a Question",
+             detail: "What can come back is deleted at once, with Undo. A display mode or a fan setting waits 15 seconds to be kept.",
+             note: "Improved"),
+        Item(version: "9.3.0", symbol: "app.badge.checkmark", title: "Pick an App by Its Name",
+             detail: "Every field that asked for a bundle identifier has one list of open and installed apps. In a step's text, type / to use what the steps before it found.",
+             note: "New"),
+        Item(version: "9.3.0", symbol: "command", title: "Shortcuts That Don't Collide",
+             detail: "Settings says how many shortcuts do two things, and you give them new keys right there. F6 goes from the sidebar to the list, the inspector and the bar.",
+             note: "New"),
         // 9.2.1
         Item(version: "9.2.1", symbol: "photo.on.rectangle.angled", title: "Captures Along the Top",
              detail: "⇧⌘6 shows recent captures in a strip at the top of the screen, as ⇧⌘V shows clips at the bottom. Return pastes one, Space shows it large.",

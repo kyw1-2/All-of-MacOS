@@ -468,6 +468,22 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   click with ⌘ takes one more in or out, with ⇧ a run. Space starts picking, where a click or Space takes one in or out;
   in a list of files Space is Quick Look, as in Finder, and ⇧Space starts it. The ⇧⌘V shelf keeps Space for the large
   view too: it is there to paste one thing quickly. Esc ends it, and the bar says how.
+- since 9.3 a list whose order means something is reordered by its handle (`AOMReorderStack`, `AOMReorderHandle`): drag it,
+  press ↑ or ↓ on it, or use the menu, never a pair of arrow buttons. A list that is looked through is a
+  table with titles that sort (`AOMSortHeader`): up, down, and its own order again.
+- since 9.3 a warning or an error has the button that puts it right; `AOMNotice` doesn't compile without one. An empty
+  list says why in one of three ways (`AOMEmptyState`): nothing there yet, nothing found (with Clear Search), or it can't
+  be read (with Try Again).
+- since 9.3 what can come back is deleted at once, with Undo in its message and in the Edit menu. What can't come back asks
+  first (`AOMDelete`), and Return answers only for things that go to the Trash. A change that could leave the Mac hard to use, like a
+  display mode or the fans, waits 15 seconds to be kept (`AOMKeepOrRevert`).
+- since 9.3 Save is never dim (`AOMSaveButton`): pressed too early, it says what is missing and goes there. What a page keeps
+  by itself has no Save. A button that opens something names it, and the way back to how it came is "Restore Defaults".
+- since 9.3 an app is chosen in `AOMAppField` or `AOMAppsField`, by its icon and name; nobody types a bundle identifier. A
+  step's text field that takes values is `AOMValueField`: "/" lists what the steps before it set.
+- since 9.3 a key that can be changed is read and set through `AOMKey`, and recorded in `AOMKeyRecorder`; a test finds one
+  that is written into a screen. The foot of a gallery, the shelf and the launcher shows five keys at most (`AOMKeyHints`),
+  what is going on first. A part of a window says where it is (`aomWindowPart`), so F6 finds it.
 
 ## Retired rules (and why)
 
