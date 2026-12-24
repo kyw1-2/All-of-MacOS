@@ -19,7 +19,9 @@ struct StatisticsView: View {
     /// the chart (design-3.4.0 #169).
     @State private var selectedBucket: Date?
     /// 9.0-h: the heatmap's chosen hour; the log narrows to it.
-    @State private var heatHour: Date?
+    @State private var heatHour: AOMRecap.Slot?
+    /// 9.4 (U14): the hours in figures instead of dots.
+    @AppStorage("AOMInsightsHoursAsTable") private var hoursAsTable = false
     @Environment(\.colorScheme) private var colorScheme
     @State private var requestEventFind = false
     @State private var eventQuery = ""
@@ -48,6 +50,13 @@ struct StatisticsView: View {
             case .day: return 86_400
             case .week: return 7 * 86_400
             case .all: return nil
+            }
+        }
+        var span: AOMRecap.Span {
+            switch self {
+            case .day: .day
+            case .week: .week
+            case .all: .all
             }
         }
     }
@@ -211,7 +220,7 @@ struct StatisticsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .aomPage("Recap")
         .aomObserving(observation)
-        .onChange(of: period) { _, _ in selectedBucket = nil }
+        .onChange(of: period) { _, _ in selectedBucket = nil; heatHour = nil }
         .onChange(of: heatHour) { _, hour in if hour != nil { selectedBucket = nil } }
         .onChange(of: selectedBucket) { _, bucket in if bucket != nil { heatHour = nil } }
         .aomPageToolbar {
@@ -282,7 +291,7 @@ struct StatisticsView: View {
                                  width: CGFloat, hasInputs: Bool, hasLog: Bool, showNumbers: @escaping () -> Void) -> some View {
         let figures = snapshot.figures
         let series = snapshot.series
-        let week = recapSource.week(now: now)
+        let week = recapSource.week(period.span, now: now)
         let recap = week.recap
         return AOMPage {
             // 9.0-h (spec §7): this week's poster, then what ran hour by
@@ -298,7 +307,7 @@ struct StatisticsView: View {
                 if logRunsOnly || !hasInputs { noRuns(figures, hasInputs: hasInputs, showNumbers: showNumbers) }
             }
             if hasLog {
-                eventLogSection(snapshot, now: now, narrow: width < 620)
+                eventLogSection(snapshot, heat: week.heat, now: now, narrow: width < 620)
                     .id(Anchor.log)
             }
             DisclosureGroup(isExpanded: $showsTotals) {
@@ -637,29 +646,31 @@ struct StatisticsView: View {
 
     /// 9.0-h: the heatmap, and the way back to every hour once one is chosen.
     private func whatRanSection(_ heat: AOMRecap.Heat, now: Date) -> some View {
-        let detail = heatHour.map { "Log shows \($0.formatted(.dateTime.weekday(.wide).hour()))" } ?? "Last 7 days, by hour"
+        let detail = heatHour.map { "Log shows \(heat.name($0))" } ?? (period == .all ? "Every kept run, by weekday and hour" : "\(period.rawValue), by hour")
         return AOMSection("What Ran", detail: detail, padding: AOMSpace.x4) {
             if heatHour != nil {
                 Button("Show All Hours") { heatHour = nil }
                     .controlSize(.small)
                     .help("Show the whole log again")
             }
+            Button(hoursAsTable ? "Show as Dots" : "Show as Table") { hoursAsTable.toggle() }
+                .controlSize(.small)
         } content: {
-            AOMRecapHeatmap(heat: heat, now: now, chosen: $heatHour)
+            AOMRecapHeatmap(heat: heat, chosen: $heatHour, isTable: hoursAsTable)
         }
     }
 
-    private func eventLogSection(_ snapshot: ActivityProjection.Snapshot, now: Date, narrow: Bool) -> some View {
+    private func eventLogSection(_ snapshot: ActivityProjection.Snapshot, heat: AOMRecap.Heat, now: Date, narrow: Bool) -> some View {
         let series = snapshot.series
         let bucketStart = bucket(at: selectedBucket, in: series)?.start
-        let scope = heatHour.map { $0.formatted(.dateTime.weekday(.wide).hour()) }
+        let scope = heatHour.map(heat.name)
             ?? bucketStart.map(series.detailLabel(for:)) ?? (period == .all ? "Recent log" : period.rawValue)
         let hour = heatHour
         return EventLog(query: $eventQuery, requestFind: $requestEventFind, runsOnly: eventFilter,
                         scope: scope, now: now, narrow: narrow, focused: bucketStart != nil || hour != nil) { runs, query in
             if let hour {
-                return AOMActivityLog.events(stats.events, now: now, within: nil, bucketStart: hour, hourly: true,
-                                             runsOnly: runs, query: query)
+                return AOMActivityLog.events(stats.events.filter { heat.holds($0.timestamp, in: hour) }, now: now, within: nil,
+                                             bucketStart: nil, hourly: true, runsOnly: runs, query: query)
             }
             return projection.log(stats, snapshot: snapshot, period: period, now: now,
                                   bucketStart: bucketStart, runsOnly: runs, query: query)

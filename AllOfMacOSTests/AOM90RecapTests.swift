@@ -61,17 +61,19 @@ final class AOM90RecapTests: XCTestCase {
         XCTAssertEqual(heat.counts[5][23], 1)
         XCTAssertEqual(heat.counts.joined().reduce(0, +), 3, "a future run is not counted")
         XCTAssertEqual(heat.busiest, 2)
-        XCTAssertEqual(heat.peak?.day, 6)
+        XCTAssertEqual(heat.peak?.row, 6)
         XCTAssertEqual(heat.peak?.hour, 9)
-        XCTAssertEqual(heat.start(day: 6, hour: 9, calendar: calendar), today + 9 * 3_600)
-        XCTAssertNil(heat.start(day: 7, hour: 0, calendar: calendar))
-        XCTAssertTrue(AOMRecapHeatmap.cellLabel(start: today, count: 2).hasSuffix(": 2 runs"))
-        XCTAssertTrue(AOMRecapHeatmap.cellLabel(start: today, count: 0).hasSuffix(": no runs"))
+        XCTAssertEqual(heat.start(.init(row: 6, hour: 9), calendar: calendar), today + 9 * 3_600)
+        XCTAssertNil(heat.start(.init(row: 7, hour: 0), calendar: calendar))
+        XCTAssertTrue(heat.label(.init(row: 6, hour: 9)).hasSuffix(": 2 runs"))
+        XCTAssertTrue(heat.label(.init(row: 6, hour: 0)).hasSuffix(": no runs"))
     }
 
     /// The punch card's dots grow by area with the count, inside their cell.
     func testPunchCardDotsGrowWithTheCount() {
-        XCTAssertEqual(AOMRecapHeatmap.dot(count: 0, busiest: 9), 4)
+        XCTAssertEqual(AOMRecapHeatmap.dot(count: 0, busiest: 9), 0, "no runs, no dot")
+        let quarter = AOMRecapHeatmap.dot(count: 25, busiest: 100) / AOMSize.recapHeatCell
+        XCTAssertEqual(quarter * quarter, 0.25, accuracy: 0.001, "the area is the count")
         XCTAssertEqual(AOMRecapHeatmap.dot(count: 9, busiest: 9), AOMSize.recapHeatCell)
         XCTAssertGreaterThan(AOMRecapHeatmap.dot(count: 4, busiest: 9), AOMRecapHeatmap.dot(count: 1, busiest: 9))
         XCTAssertGreaterThan(AOMRecapHeatmap.dot(count: 1, busiest: 9), AOMRecapHeatmap.dot(count: 0, busiest: 9))
