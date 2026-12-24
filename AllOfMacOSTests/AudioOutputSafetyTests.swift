@@ -101,6 +101,7 @@ final class AudioOutputSafetyTests: XCTestCase {
         switchTo("A", "B")
         switchTo("B", "C")
         XCTAssertEqual(defaults.string(forKey: previousKey), "A")
+        XCTAssertEqual(defaults.string(forKey: appliedKey), "C")
         switchTo("C", "A")
         XCTAssertNil(defaults.string(forKey: appliedKey))
         switchTo("A", "B")

@@ -248,7 +248,9 @@ final class AOM76Tests: XCTestCase {
             kept.fulfill()
         }
         wait(for: [kept], timeout: 2)
-        XCTAssertFalse(ClipboardMCPSettings.instructions(for: .claudeCode, token: ClipboardMCPSettings.hiddenToken).snippet.contains("dummy"))
+        let shown = ClipboardMCPSettings.instructions(for: .claudeCode, token: ClipboardMCPSettings.hiddenToken).snippet
+        XCTAssertTrue(shown.contains("AOM_MCP_TOKEN=" + ClipboardMCPSettings.hiddenToken), "the screen says where the token is, not what it is")
+        XCTAssertFalse(shown.contains("dummy"))
     }
 
     func testSEC04LinksRunOnlyAllowedTriggerIDs() {
