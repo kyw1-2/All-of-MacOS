@@ -43,4 +43,24 @@ final class AOM931Read29Tests: XCTestCase {
             }
         }
     }
+
+    // MARK: AI
+
+    func testAResultOfTheAIPageOpensAtItsSection() {
+        let items = SettingsCatalog.items(sheet: .constant(nil)).filter { $0.category == .ai }
+        XCTAssertEqual(Set(items.map(\.id)), Set(AOMAISettingsSection.allCases.map(\.rawValue)))
+        for item in items {
+            XCTAssertEqual(SettingsSearchReveal.target(category: .ai, rowID: item.id, sheetOpen: false)?.rowID, item.id)
+        }
+        XCTAssertNil(SettingsSearchReveal.target(category: .ai, rowID: "unknown", sheetOpen: false)?.rowID)
+    }
+
+    func testAnAddressBeingTypedOutlivesAnotherChange() {
+        typealias Field = AOMAIAddressField
+        XCTAssertEqual(Field.shown(typed: "", saved: "", now: "http://a"), "http://a", "the first look")
+        XCTAssertEqual(Field.shown(typed: "http://a", saved: "http://a", now: "http://b"), "http://b", "saved elsewhere")
+        XCTAssertEqual(Field.shown(typed: "http://new", saved: "http://a", now: "http://a"), "http://new")
+        XCTAssertEqual(Field.shown(typed: " http://new ", saved: "http://a", now: "http://new"), "http://new", "saved without its spaces")
+        XCTAssertEqual(Field.shown(typed: " ", saved: "http://a", now: "http://default"), "http://default", "an empty one is the default")
+    }
 }

@@ -5,6 +5,8 @@ import SwiftUI
 /// and each provider's key, address and models. Keys go to the Keychain
 /// and are shown masked; nothing here is sent anywhere until a question is.
 struct AOMAISettingsView: View {
+    /// 9.3.1: the section a search result was opened for.
+    var visit: AOMAISettingsSection?
     @ObservedObject private var chat = PaletteAIChat.shared
     @State private var effort = AOMAIConfig.effort
     @State private var instructions = AOMAIConfig.customInstructions
@@ -16,9 +18,19 @@ struct AOMAISettingsView: View {
     @State private var savingInstructions: Task<Void, Never>?
 
     var body: some View {
+        ScrollViewReader { proxy in
+            sections
+                .onAppear {
+                    guard let visit else { return }
+                    DispatchQueue.main.async { proxy.scrollTo(visit, anchor: .top) }
+                }
+        }
+    }
+
+    private var sections: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                defaults
+                defaults.aiSection(.model, visit: visit)
                 VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
                     HStack {
                         AOMSectionTitle("Providers", detail: "Ready providers appear in the launcher's model menu (⌘P).")
@@ -49,6 +61,7 @@ struct AOMAISettingsView: View {
                     }
                     .aomContentCard(radius: AOMRadius.card, padding: 0)
                 }
+                .aiSection(.providers, visit: visit)
                 VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
                     AOMSectionTitle("Your Instructions", detail: "Added to every question (tone, language, what you do).")
                     TextEditor(text: $instructions)
@@ -59,6 +72,7 @@ struct AOMAISettingsView: View {
                         .aomContentCard(radius: AOMRadius.card, padding: 0)
                         .onChange(of: instructions) { _, _ in saveInstructionsSoon() }
                 }
+                .aiSection(.instructions, visit: visit)
                 VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
                     AOMSectionTitle("Your Mac's Records", detail: "What a question may read — only what it names.")
                     VStack(alignment: .leading, spacing: AOMSpace.x2) {
@@ -86,9 +100,11 @@ struct AOMAISettingsView: View {
                     .padding(AOMSpace.x3)
                     .aomContentCard(radius: AOMRadius.card, padding: 0)
                 }
+                .aiSection(.records, visit: visit)
                 AOMFootnote("Agents use your own subscription, read-only here", detail: "Agents (Claude Code, Codex) use your own subscription through their CLI and stay read-only in the launcher; ⌘J continues the conversation in Terminal, where they can edit and run with your permission. AOM never reads their sign-in.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
+                    .aiSection(.agents, visit: visit)
             }
             .aomSettingsSheetContent()
         }
@@ -119,7 +135,9 @@ struct AOMAISettingsView: View {
                 HStack {
                     Text("Model")
                     Spacer()
-                    AOMAIModelMenu(chat: chat, model: chat.model)
+                    // 9.3.1: made again by itself. With the card made again at
+                    // each change, Effort lost the keyboard after one arrow key.
+                    AOMAIModelMenu(chat: chat, model: chat.model).id(refresh)
                 }
                 Divider()
                 HStack {
@@ -137,7 +155,30 @@ struct AOMAISettingsView: View {
             }
             .aomContentCard(radius: AOMRadius.card, padding: 14)
         }
-        .id(refresh)
+    }
+}
+
+/// The sections of Settings › AI, by the ids search knows them by.
+enum AOMAISettingsSection: String, CaseIterable {
+    case model = "ai-model", providers = "ai-providers", instructions = "ai-instructions"
+    case records = "ai-records", agents = "ai-agents"
+}
+
+enum AOMAIAddressField {
+    /// Pure: what the field shows once the settings changed. 9.3.1: an address
+    /// that isn't saved yet stays; saving the key, or another provider's change,
+    /// put the saved one back over it.
+    static func shown(typed: String, saved: String, now: String) -> String {
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty || typed == saved || text == now ? now : typed
+    }
+}
+
+private extension View {
+    /// A place search leads to, marked while it is the one asked for.
+    func aiSection(_ section: AOMAISettingsSection, visit: AOMAISettingsSection?) -> some View {
+        background(visit == section ? AOMColor.accent.opacity(0.12) : .clear)
+            .id(section)
     }
 }
 
@@ -190,8 +231,9 @@ private struct AOMAIProviderSettingsRow: View {
     /// at every letter typed in it, looked for the app and its program on the
     /// disk and read its models.
     private func read() {
-        savedURL = AOMAIConfig.baseURL(for: provider)
-        baseURL = savedURL
+        let url = AOMAIConfig.baseURL(for: provider)
+        baseURL = AOMAIAddressField.shown(typed: baseURL, saved: savedURL, now: url)
+        savedURL = url
         models = AOMAIConfig.models(for: provider)
         ready = AOMAIConfig.isReady(provider)
         hasKey = hasDetails && AOMAIKeychain.hasKey(for: provider)
@@ -204,9 +246,9 @@ private struct AOMAIProviderSettingsRow: View {
         switch provider {
         case .apple: return AOMAppleIntelligence.status
         case .anthropic, .openAI, .deepSeek:
-            return AOMAIKeychain.key(for: provider).map { "Key saved (\(AOMAIKeychain.masked($0))) · \(models.count) models" } ?? "No API key"
+            return AOMAIKeychain.key(for: provider).map { "Key saved (\(AOMAIKeychain.masked($0))) · \(Self.count(models.count))" } ?? "No API key"
         case .localProxy: return ready ? "Answering at \(savedURL)" : "Nothing at \(savedURL)"
-        case .ollama: return ready ? "\(models.count) local models" : "Not running, or no models fetched"
+        case .ollama: return ready ? "\(models.count) local model\(models.count == 1 ? "" : "s")" : "Not running, or no models fetched"
         case .claudeCode: return PaletteAIProvider.claude.executable.map { "Installed — \($0)" } ?? "Not installed"
         case .codex: return PaletteAIProvider.codex.executable.map { "Installed — \($0)" } ?? "Not installed"
         case .deepSeekHarness: return AOMDeepSeekHarness.appURL.map { "Installed — \($0.path) · \(AOMDeepSeekHarness.version)" } ?? "Not installed"
@@ -222,7 +264,9 @@ private struct AOMAIProviderSettingsRow: View {
                         .onSubmit(saveKey)
                     Button("Save", action: saveKey).disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
                     if hasKey {
-                        Button("Remove") { AOMAIKeychain.setKey(nil, for: provider); message = "Key removed" }
+                        Button("Remove") {
+                            message = AOMAIKeychain.setKey(nil, for: provider) ? "Key removed" : "The Keychain kept the key. Try again."
+                        }
                     }
                 }
                 if let url = provider.keyHelpURL {
@@ -233,8 +277,8 @@ private struct AOMAIProviderSettingsRow: View {
                 TextField("Address", text: $baseURL)
                     .textFieldStyle(.roundedBorder)
                     .font(AOMFont.callout.monospaced())
-                    .onSubmit { AOMAIConfig.setBaseURL(baseURL, for: provider) }
-                Button("Use") { AOMAIConfig.setBaseURL(baseURL, for: provider); message = "Address saved" }
+                    .onSubmit(saveAddress)
+                Button("Use", action: saveAddress)
                     .disabled(baseURL == savedURL)
                 Button("Fetch Models") { fetchModels() }.disabled(fetching)
                 if fetching { ProgressView().controlSize(.small) }
@@ -250,9 +294,19 @@ private struct AOMAIProviderSettingsRow: View {
 
     private func saveKey() {
         let saved = AOMAIKeychain.setKey(key, for: provider)
-        message = saved ? "Saved to the Keychain" : "The Keychain refused the key"
-        key = ""
+        message = saved ? "Saved to the Keychain" : "The Keychain refused the key. Try again."
+        // 9.3.1: one that wasn't saved is still there to try again.
+        if saved { key = "" }
     }
+
+    private func saveAddress() {
+        AOMAIConfig.setBaseURL(baseURL, for: provider)
+        message = "Address saved"
+        // The line above it says whether the proxy answers: at the new address.
+        if provider == .localProxy { Task { await AOMAIConfig.probeLocalProxy() } }
+    }
+
+    private static func count(_ models: Int) -> String { models == 1 ? "1 model" : "\(models) models" }
 
     private func fetchModels() {
         AOMAIConfig.setBaseURL(baseURL, for: provider)
@@ -261,7 +315,7 @@ private struct AOMAIProviderSettingsRow: View {
             do {
                 let models = try await AOMAIClient.fetchModels(provider)
                 if !models.isEmpty { AOMAIConfig.setFetchedModels(models, for: provider) }
-                message = models.isEmpty ? "No chat models listed" : "\(models.count) models"
+                message = models.isEmpty ? "No chat models listed" : Self.count(models.count)
                 if provider == .localProxy { await AOMAIConfig.probeLocalProxy() }
             } catch {
                 message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

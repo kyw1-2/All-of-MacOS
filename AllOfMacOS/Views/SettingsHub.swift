@@ -129,6 +129,8 @@ enum SettingsSearchReveal {
     static func target(category: SettingsCategory, rowID: String, sheetOpen: Bool) -> Target? {
         guard !sheetOpen else { return nil }
         let anchored = category == .shortcuts && ShortcutSettingsDestination(rawValue: rowID) != nil
+            // 9.3.1: AI's five results all opened its page at the top.
+            || category == .ai && AOMAISettingsSection(rawValue: rowID) != nil
         return Target(category: category, rowID: category.isDashboard && !anchored ? nil : rowID)
     }
 }
@@ -1562,7 +1564,7 @@ struct SettingsHubView: View {
                 case .shortcuts:
                     ShortcutsSettingsView(showsBanner: false,
                                           visit: ShortcutSettingsDestination.Visit(rowID: revealedRowID, token: revealFocusToken))
-                case .ai: AOMAISettingsView()
+                case .ai: AOMAISettingsView(visit: revealedRowID.flatMap(AOMAISettingsSection.init(rawValue:)))
                 default: PermissionsSettingsView()
                 }
             }
