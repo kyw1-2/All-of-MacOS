@@ -243,10 +243,24 @@ public enum PaletteMenuReader {
         AOMAX.attribute(parent, kAXChildrenAttribute) as? [AXUIElement]
     }
 
+    /// How long a press waits for the app's answer.
+    static let pressSeconds: TimeInterval = 0.6
+
     /// Presses a menu item (the same as choosing it).
     public static func press(_ element: AXUIElement) -> AXError {
-        AXUIElementSetMessagingTimeout(element, 0.6)
-        return AXUIElementPerformAction(element, kAXPressAction as CFString)
+        AXUIElementSetMessagingTimeout(element, Float(pressSeconds))
+        let asked = ProcessInfo.processInfo.systemUptime
+        let answer = AXUIElementPerformAction(element, kAXPressAction as CFString)
+        return outcome(answer, waited: ProcessInfo.processInfo.systemUptime - asked)
+    }
+
+    /// Pure (9.3.1): many apps answer only once the command has run, or once
+    /// the dialog it opened is closed. No answer in the whole time means the
+    /// press got there; read as "the app didn't respond", the item was found
+    /// and chosen a second time (two new windows, two exports). An answer that
+    /// fails at once is an old element, and is looked for again.
+    static func outcome(_ answer: AXError, waited: TimeInterval) -> AXError {
+        answer == .cannotComplete && waited >= pressSeconds * 0.8 ? .success : answer
     }
 }
 
