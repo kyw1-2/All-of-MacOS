@@ -46,8 +46,34 @@ final class AOM7292Tests: XCTestCase {
         return (old, new)
     }
 
+    /// The same pairs on every run, so that one that fails is there again the next time.
+    private struct SeededGenerator: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+    }
+
+    /// How many lines two texts share at most, in order.
+    private func longestShared(_ a: [String], _ b: [String]) -> Int {
+        var row = [Int](repeating: 0, count: b.count + 1)
+        for x in a {
+            var diagonal = 0
+            for (index, y) in b.enumerated() {
+                let above = row[index + 1]
+                row[index + 1] = x == y ? diagonal + 1 : max(above, row[index])
+                diagonal = above
+            }
+        }
+        return row[b.count]
+    }
+
     func testDiffScriptsRebuildBothSidesAndStayMinimal() {
-        var generator = SystemRandomNumberGenerator()
+        var generator = SeededGenerator(state: 7_292)
         for _ in 0..<500 {
             let old = (0..<Int.random(in: 0...30, using: &generator)).map { _ in String(Int.random(in: 0..<4, using: &generator)) }
             let new = (0..<Int.random(in: 0...30, using: &generator)).map { _ in String(Int.random(in: 0..<4, using: &generator)) }
@@ -55,6 +81,7 @@ final class AOM7292Tests: XCTestCase {
             let sides = rebuilt(script)
             XCTAssertEqual(sides.old, old)
             XCTAssertEqual(sides.new, new)
+            XCTAssertEqual(script.count, old.count + new.count - longestShared(old, new), "minimal for \(old) → \(new)")
         }
         // Minimal: one changed line in the middle is one removal and one addition.
         let base = (0..<1_000).map { "line \($0)" }
@@ -69,11 +96,13 @@ final class AOM7292Tests: XCTestCase {
         let base = (0..<200_000).map { "line \($0)" }
         var edited = base
         edited.insert("new", at: 100_000)
-        let start = Date()
+        // This thread's own time: a busy Mac makes the clock run on.
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         let counts = TextDiff.counts(TextDiff.diff(base, edited, tracePositions: 100)!)
+        let seconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1_000_000_000
         XCTAssertEqual(counts.added, 1)
         XCTAssertEqual(counts.removed, 0)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+        XCTAssertLessThan(seconds, 2)
     }
 
     // MARK: Archives

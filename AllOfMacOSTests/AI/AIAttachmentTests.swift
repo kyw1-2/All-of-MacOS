@@ -36,8 +36,11 @@ final class AOM74Tests: XCTestCase {
         }
         XCTAssertEqual(ok.text, "error: file not found")
         XCTAssertTrue(ok.sent.contains("Text read from Xcode:\n```\nerror: file not found\n```"))
-        let long = String(repeating: "a", count: AOMAIAttachment.limit + 50)
-        if case .success(let cut) = AOMAIAttachment.screenText(long, label: "Screen", heading: "h") { XCTAssertEqual(cut.text.count, AOMAIAttachment.limit) }
+        let long = String(repeating: "one more line of text\n", count: AOMAIAttachment.limit / 10)
+        guard case .success(let cut) = AOMAIAttachment.screenText(long, label: "Screen", heading: "h") else {
+            return XCTFail("long text refused")
+        }
+        XCTAssertEqual(cut.text.count, AOMAIAttachment.limit)
     }
 
     func testReceiptNamesEveryAttachment() {
@@ -83,6 +86,7 @@ final class AOM74Tests: XCTestCase {
     func testDesktopRowsUseNamesAndStayUnique() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM74Desktops"))
         defaults.removePersistentDomain(forName: "AOM74Desktops")
+        defer { defaults.removePersistentDomain(forName: "AOM74Desktops") }
         AOMDesktopNames.setName("  Mail  ", for: 2, defaults: defaults)
         XCTAssertEqual(AOMDesktopNames.name(2, defaults: defaults), "Mail")
         AOMDesktopNames.setName("", for: 2, defaults: defaults)
@@ -99,6 +103,7 @@ final class AOM74Tests: XCTestCase {
     func testOptInModulesStartOffAndTurnOn() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM74Modules"))
         defaults.removePersistentDomain(forName: "AOM74Modules")
+        defer { defaults.removePersistentDomain(forName: "AOM74Modules") }
         // An old "off" list naming an opt-in module doesn't turn it on or off.
         defaults.set(["files", "memoryWatch"], forKey: AOMModuleSwitches.key)
         let switches = AOMModuleSwitches(defaults: defaults)

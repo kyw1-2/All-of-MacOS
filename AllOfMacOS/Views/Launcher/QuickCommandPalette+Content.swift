@@ -540,13 +540,14 @@ extension QuickCommandPalette {
         return Self.upNext(events, now: now).map { eventRow($0, group: nil, now: now) }
     }
 
-    /// Pure: at most two timed events today that are on now or start
-    /// within `window`.
+    /// Pure: at most two timed events that are on now or start within
+    /// `window`. 9.3.1: also across midnight, where the one at 00:10 was
+    /// missing at 23:50; an event over several days shows on its first.
     static func upNext(_ events: [PaletteSchedule.Event], now: Date, window: TimeInterval = 3600,
                        calendar: Calendar = .current) -> [PaletteSchedule.Event] {
         Array(events.filter {
             !$0.isAllDay && $0.end > now && $0.start <= now.addingTimeInterval(window)
-                && calendar.isDate($0.start, inSameDayAs: now)
+                && (calendar.isDate($0.start, inSameDayAs: now) || $0.start > now.addingTimeInterval(-6 * 3600))
         }.prefix(2))
     }
 

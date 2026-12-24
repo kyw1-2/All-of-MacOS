@@ -1,4 +1,5 @@
 import AppKit
+import Security
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -31,13 +32,25 @@ final class AOM729Tests: XCTestCase {
         XCTAssertEqual(TOTP.base32Decode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"), Data("12345678901234567890".utf8))
     }
 
+    /// One secret for every account, never the login keychain.
+    private struct OneSecret: TwoFactorSecretStore {
+        func read(_ account: String) -> (OSStatus, Data?) { (errSecSuccess, Data("12345678901234567890".utf8)) }
+        func set(_ data: Data?, account: String, label: String) -> OSStatus { errSecSuccess }
+    }
+
+    /// 9.3.1: with an account. An empty vault holds no secret at any time.
     func testVaultSecretsLeaveMemoryWhenTheUnlockEnds() async throws {
-        let vault = TwoFactorVault(fileURL: try temporaryFolder().appendingPathComponent("accounts.json"))
+        let vault = TwoFactorVault(fileURL: try temporaryFolder().appendingPathComponent("accounts.json"), keychain: OneSecret())
+        let account = try vault.add(link: "otpauth://totp/GitHub:me?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=GitHub")
         let unlocked = await vault.unlock()
         XCTAssertTrue(unlocked)
         XCTAssertTrue(vault.isUnlocked)
+        XCTAssertNotNil(vault.code(for: account))
+        XCTAssertEqual(vault.cachedSecretCount, 1)
         vault.expireIfNeeded(now: Date().addingTimeInterval(TwoFactorVault.unlockLifetime + 1))
         XCTAssertFalse(vault.isUnlocked)
+        XCTAssertEqual(vault.cachedSecretCount, 0)
+        XCTAssertNil(vault.code(for: account), "nor is one read again while it is locked")
         XCTAssertEqual(vault.cachedSecretCount, 0)
     }
 

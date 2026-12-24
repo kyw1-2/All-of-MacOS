@@ -46,6 +46,7 @@ final class AOM815Tests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom815-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = ClipboardStore(directory: folder)
+        await store.ready() // the read of the empty folder counts as a change too, whenever it ends
         let board = store.createBoard(name: "Invoices").id
         for number in 0..<230 { store.createTextItem(number < 5 ? "Invoice \(number)" : "Something else \(number)") }
         let count = store.entries.count

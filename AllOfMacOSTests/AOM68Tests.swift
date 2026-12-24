@@ -79,6 +79,8 @@ final class AOM68Tests: XCTestCase {
         flow.confirmTrash(selection)
         waitFor { if case .done = flow.phase { return true }; return false }
         guard case .done(let outcome) = flow.phase else { return XCTFail("\(flow.phase)") }
+        // It went to the real Trash: nothing of it stays there on somebody's Mac.
+        defer { for item in outcome.trashed { try? FileManager.default.removeItem(at: item.inTrash) } }
         XCTAssertTrue(FileManager.default.fileExists(atPath: app.path), "the app stays")
         XCTAssertEqual(outcome.moved.map(\.lastPathComponent), [plist.lastPathComponent])
         XCTAssertEqual(outcome.failures.count, 1)

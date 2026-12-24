@@ -50,6 +50,7 @@ final class AOM810Tests: XCTestCase {
     func testIdleUntouchedAppTapIsReleasedAfterAnHour() {
         let defaults = UserDefaults(suiteName: "aom.test.810.idle")!
         defaults.removePersistentDomain(forName: "aom.test.810.idle")
+        defer { defaults.removePersistentDomain(forName: "aom.test.810.idle") }
         XCTAssertTrue(AudioEffectsIdlePolicy.shouldDetachAppSpecific(muted: false, gain: 1, playing: false, idleSeconds: 3600, defaults: defaults))
         XCTAssertFalse(AudioEffectsIdlePolicy.shouldDetachAppSpecific(muted: false, gain: 1, playing: false, idleSeconds: 3599, defaults: defaults))
         XCTAssertFalse(AudioEffectsIdlePolicy.shouldDetachAppSpecific(muted: false, gain: 1, playing: true, idleSeconds: 7200, defaults: defaults))
@@ -58,6 +59,7 @@ final class AOM810Tests: XCTestCase {
     func testMutedOrQuieterAppKeepsItsTap() {
         let defaults = UserDefaults(suiteName: "aom.test.810.keep")!
         defaults.removePersistentDomain(forName: "aom.test.810.keep")
+        defer { defaults.removePersistentDomain(forName: "aom.test.810.keep") }
         XCTAssertFalse(AudioEffectsIdlePolicy.shouldDetachAppSpecific(muted: true, gain: 1, playing: false, idleSeconds: 7200, defaults: defaults))
         XCTAssertFalse(AudioEffectsIdlePolicy.shouldDetachAppSpecific(muted: false, gain: 0.5, playing: false, idleSeconds: 7200, defaults: defaults))
         XCTAssertFalse(AudioEffectsIdlePolicy.shouldDetachAppSpecific(muted: false, gain: 1.5, playing: false, idleSeconds: 7200, defaults: defaults))
