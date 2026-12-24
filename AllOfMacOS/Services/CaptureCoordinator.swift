@@ -620,8 +620,18 @@ final class CaptureCoordinator {
         if CaptureSettings.playsSound { playCaptureSound() }
 
         let action = actionOverride ?? CaptureSettings.afterCapture
-        let result = await Self.applyingAutomaticBackground(captured, action: action)
+        // 9.3.1: not for Capture Text, whose picture is only read: it was drawn on
+        // the preset's canvas, shadow and wallpaper included, for the history.
+        let result: CaptureResult
+        if actionOverride == .doNothing {
+            result = captured
+        } else {
+            result = await Self.applyingAutomaticBackground(captured, action: action)
+        }
         let stored = CaptureHistory.shared.add(result, url: nil)
+        // 9.3.1: its file is noted with the history off as well. The card said
+        // that a saved capture wasn't, and saving it there wrote it twice.
+        let target = CaptureHistory.shared.exportTarget(for: stored)
 
         switch action {
         case .doNothing:
@@ -642,7 +652,7 @@ final class CaptureCoordinator {
         case .saveToDisk:
             do {
                 let url = try await ScreenCaptureService.shared.writeToDiskAsync(result)
-                CaptureHistory.shared.attachFile(url, to: stored.id)
+                CaptureHistory.shared.attachFile(url, ifCurrent: target)
                 GestureHUD.shared.show(title: "Saved", detail: url.lastPathComponent)
                 if QuickAccessPolicy.showsOverlayAfterCapture(action: action, overlayEnabled: CaptureSettings.overlayEnabled,
                         alsoAfterCopyOrSave: CaptureSettings.overlayAfterCopyOrSave, actionSucceeded: true) {
@@ -660,7 +670,7 @@ final class CaptureCoordinator {
             AnnotationEditorController.shared.open(capture: stored, url: nil)
             Task { @MainActor in
                 do {
-                    CaptureHistory.shared.attachFile(try await ScreenCaptureService.shared.writeToDiskAsync(result), to: stored.id)
+                    CaptureHistory.shared.attachFile(try await ScreenCaptureService.shared.writeToDiskAsync(result), ifCurrent: target)
                 } catch {
                     GestureHUD.shared.show(title: "Original Save Failed", detail: error.localizedDescription)
                 }
