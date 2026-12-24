@@ -263,9 +263,11 @@ extension QuickCommandPalette {
             money.refreshIfStale()
             answer = AOMCurrency.answer(request, home: money.home, rates: money.rates, date: money.day)
             if answer == nil {
-                return [PaletteItem(id: "calculator.world", title: "Getting Exchange Rates…",
-                                    subtitle: "The ECB's daily rates · needs the internet once", icon: "dollarsign.circle",
-                                    section: .calculator, primary: PaletteAction(title: "Wait", effect: .stay) {},
+                // 9.3.1: without the internet it went on "getting" them for good.
+                return [PaletteItem(id: "calculator.world", title: money.failed ? "No Exchange Rates" : "Getting Exchange Rates…",
+                                    subtitle: money.failed ? "The ECB couldn't be reached · tries again in ten minutes"
+                                        : "The ECB's daily rates · needs the internet once", icon: "dollarsign.circle",
+                                    section: .calculator, primary: PaletteAction(title: money.failed ? "Unavailable" : "Wait", effect: .stay) {},
                                     placement: .pinned, accessory: "Currency", isDimmed: true)]
             }
         }
@@ -374,7 +376,7 @@ extension QuickCommandPalette {
                 primary: PaletteAction(title: "Start") {
                     close()
                     if AOMTimers.shared.start(seconds: seconds, label: label) == nil {
-                        GestureHUD.shared.show(title: "Timer", detail: "\(AOMTimers.limit) timers are running already", icon: "timer")
+                        GestureHUD.shared.show(title: "Timer", detail: "\(AOMTimers.limit) timers are running already", icon: "timer", kind: .busy)
                     }
                 },
                 placement: .pinned)

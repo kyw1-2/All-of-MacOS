@@ -22,7 +22,7 @@ extension QuickCommandPalette {
                                    detail: "Type part of a name. Narrow it with in:~/Documents, kind:pdf and modified:7d (종류:, 수정:, 폴더: too), then Save This Search to find it again next week.")
             case .searching:
                 return RouteHeader(symbol: "doc.text.magnifyingglass", tint: AOMModule.files.hue, title: "Searching…",
-                                   detail: "Spotlight, in your home folder.", busy: true)
+                                   detail: "Spotlight, in \(data.fileQuery.folder ?? "your home folder").", busy: true)
             case .done(let total) where total == 0:
                 let parsed = data.fileQuery
                 return RouteHeader(symbol: "doc.text.magnifyingglass", tint: AOMModule.files.hue,

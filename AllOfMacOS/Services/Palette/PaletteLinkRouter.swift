@@ -229,14 +229,14 @@ final class PaletteLinkRouter {
     var isDefaultBrowser: Bool {
         guard let probe = URL(string: "https://example.com"),
               let handler = NSWorkspace.shared.urlForApplication(toOpen: probe) else { return false }
-        return Bundle(url: handler)?.bundleIdentifier == Bundle.main.bundleIdentifier
+        return PaletteAppInfo.value("CFBundleIdentifier", of: handler) == Bundle.main.bundleIdentifier
     }
 
     /// The browser that opens web links now, when it is not AOM.
     var currentBrowserBundleID: String? {
         guard let probe = URL(string: "https://example.com"),
               let handler = NSWorkspace.shared.urlForApplication(toOpen: probe),
-              let id = Bundle(url: handler)?.bundleIdentifier,
+              let id = PaletteAppInfo.value("CFBundleIdentifier", of: handler),
               !AOMApp.isOwn(id) else { return nil }
         return id
     }

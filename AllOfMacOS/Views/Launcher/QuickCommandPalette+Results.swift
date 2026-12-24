@@ -572,7 +572,7 @@ extension QuickCommandPalette {
     /// actually got (macOS's confirmation or refusal), when it arrives.
     func batteryItems() -> [PaletteItem] {
         let battery = HardwareCareModel.shared
-        let report: (String) -> Void = { text in GestureHUD.shared.show(title: "Battery", detail: text) }
+        let report: (String) -> Void = { text in GestureHUD.shared.show(title: "Battery", detail: text, kind: .explicit) }
         func row(_ id: String, _ title: String, _ subtitle: String, _ icon: String, _ aliases: [String],
                  _ run: @escaping (@escaping (String) -> Void) -> Void) -> PaletteItem {
             var item = screenRow(id, title, subtitle, icon: icon, group: "Battery",
@@ -646,7 +646,9 @@ extension QuickCommandPalette {
             var row = screenRow(item.id, item.title, [item.appName, item.detail].compactMap { $0 }.aomMetaLine(), icon: "menubar.rectangle",
                                 group: item.x > 0 ? "Menu bar, right to left" : "Not placed on screen",
                                 primary: PaletteAction(title: "Open Its Menu", symbol: "cursorarrow.click") {
-                                    if !PaletteMenuBarItems.press(item) {
+                                    // Another app is asked, which can take its time.
+                                    Task.detached(priority: .userInitiated) {
+                                        guard !PaletteMenuBarItems.press(item) else { return }
                                         GestureHUD.shared.show(title: "Couldn't Open \(item.title)", detail: "\(item.appName) didn't answer through Accessibility.")
                                     }
                                 },

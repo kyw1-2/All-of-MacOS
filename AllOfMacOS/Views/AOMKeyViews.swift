@@ -104,7 +104,8 @@ struct AOMKeyRecorder: View {
         KeyboardMonitor.beginShortcutRecording()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard !event.isARepeat else { return nil }
-            take(KeyboardShortcut(keyCode: event.keyCode, modifiers: event.modifierFlags))
+            // Without the fn an arrow brings along: ⌃⌥←, not ⌃⌥fn← (9.3.1).
+            take(QuickCommandPalette.pressedKeys(event.keyCode, event.modifierFlags))
             return nil
         }
     }

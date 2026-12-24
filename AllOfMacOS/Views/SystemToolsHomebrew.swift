@@ -70,6 +70,9 @@ final class HomebrewModel: ObservableObject {
     @Published var searchText = ""
     /// What `searchResults` are for: the field may say something else by now.
     private(set) var searchedText = ""
+    /// What the last search was for when brew couldn't do it (9.3.1): the
+    /// launcher went on saying "Searching…".
+    @Published private(set) var failedSearch: String?
     @Published private(set) var job: Job?
     let log = HomebrewLog()
     @Published private(set) var logTitle: String?
@@ -179,10 +182,11 @@ final class HomebrewModel: ObservableObject {
         }
         guard !isBusy else { toasts.show(busyMessage, tone: .warning); return }
         searchResults = nil
+        failedSearch = nil
         searchedText = text
         run(.search(text, .formula), logs: false) { [weak self] formulae in
             guard let self else { return }
-            guard formulae.succeeded || formulae.status == 1 else { self.failed(.search(text, .formula), formulae); return }
+            guard formulae.succeeded || formulae.status == 1 else { self.failedSearch = text; self.failed(.search(text, .formula), formulae); return }
             let found = Homebrew.parseSearch(formulae.stdout).map { Homebrew.Package(kind: .formula, name: $0) }
             self.run(.search(text, .cask), logs: false) { casks in
                 let more = casks.succeeded ? Homebrew.parseSearch(casks.stdout).map { Homebrew.Package(kind: .cask, name: $0) } : []

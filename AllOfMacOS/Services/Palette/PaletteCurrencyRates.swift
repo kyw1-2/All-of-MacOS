@@ -14,6 +14,8 @@ final class PaletteCurrencyRates: ObservableObject {
     private static let maxAge: TimeInterval = 12 * 3600
 
     @Published private(set) var rates: [String: Double]
+    /// The last fetch brought nothing; cleared by one that does.
+    @Published private(set) var failed = false
     private(set) var day: String?
     private var fetchedAt: Date
     private var loading = false
@@ -50,6 +52,7 @@ final class PaletteCurrencyRates: ObservableObject {
 
     private func finish(_ fresh: [String: Double], day: String?) {
         loading = false
+        if failed != fresh.isEmpty { failed = fresh.isEmpty }
         // A failed fetch keeps the old rates and tries again after a while.
         fetchedAt = fresh.isEmpty ? Date().addingTimeInterval(-Self.maxAge + 600) : Date()
         guard !fresh.isEmpty else { return }

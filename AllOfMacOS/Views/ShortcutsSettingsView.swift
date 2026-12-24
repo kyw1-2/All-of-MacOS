@@ -490,7 +490,8 @@ struct LauncherOptionsSettings: View {
                             subtitle: "In the launcher, select a command, app, quicklink, script or snippet and choose ⌘K › Set Hotkey…") { EmptyView() }
             } else {
                 ForEach(hotkeys.bindings.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) { binding in
-                    HubRowShell(icon: "keyboard", tint: .indigo, title: binding.title, subtitle: "Works from any app") {
+                    HubRowShell(icon: "keyboard", tint: .indigo, title: binding.title,
+                                subtitle: hotkeys.refused.contains(binding.itemID) ? "Not working: another app uses this key" : "Works from any app") {
                         HStack(spacing: 8) {
                             HStack(spacing: 3) {
                                 ForEach(Array(AOMShortcutKeys.parts(binding.display).enumerated()), id: \.offset) { AOMKeycap(text: $0.element) }

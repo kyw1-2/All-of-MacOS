@@ -206,6 +206,9 @@ extension QuickCommandPalette {
         case .search where brew.searchResults?.isEmpty == true && brew.searchText == LauncherTool.packageQuery(trimmed):
             return RouteHeader(symbol: "magnifyingglass", tint: tint, title: "Nothing Called “\(trimmed)”",
                                detail: "brew search found no formula or cask with that name.")
+        case .search where brew.failedSearch != nil && brew.failedSearch == LauncherTool.packageQuery(trimmed):
+            return RouteHeader(symbol: "exclamationmark.triangle", tint: AOMColor.warning, title: "Couldn't Search",
+                               detail: brew.log.lines.last?.text ?? "brew search failed. Type the name again to try once more.")
         case .search where brew.searchText == LauncherTool.packageQuery(trimmed) && brew.searchResults == nil && Homebrew.isValidSearchText(brew.searchText):
             return RouteHeader(symbol: "magnifyingglass", tint: tint, title: "Searching…", detail: "brew search \(brew.searchText)", busy: true)
         default:

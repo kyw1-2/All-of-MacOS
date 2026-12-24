@@ -96,6 +96,9 @@ final class PaletteHotkeyStore: ObservableObject {
     }
 
     @Published private(set) var bindings: [PaletteHotkey] = []
+    /// Rows whose key macOS wouldn't give at launch or after a recording:
+    /// another app has it. 9.3.1: only the log said so.
+    @Published private(set) var refused: Set<String> = []
 
     private let defaults: UserDefaults?
     private var refs: [String: EventHotKeyRef] = [:]
@@ -238,6 +241,7 @@ final class PaletteHotkeyStore: ObservableObject {
         }
         bindings.removeAll { $0.itemID == itemID }
         bindings.append(binding)
+        refused.remove(itemID)
         save()
         return binding
     }
@@ -245,6 +249,7 @@ final class PaletteHotkeyStore: ObservableObject {
     func remove(_ itemID: String) {
         unregister(itemID)
         bindings.removeAll { $0.itemID == itemID }
+        refused.remove(itemID)
         save()
     }
 
@@ -264,7 +269,10 @@ final class PaletteHotkeyStore: ObservableObject {
         guard handlerRef != nil, !suspended else { return }
         for binding in bindings where refs[binding.itemID] == nil {
             let status = register(binding)
-            if status != noErr {
+            if status == noErr {
+                if refused.contains(binding.itemID) { refused.remove(binding.itemID) }
+            } else {
+                if !refused.contains(binding.itemID) { refused.insert(binding.itemID) }
                 GestureLog.shared.logFromAnyThread("Launcher hotkey \(binding.display) for \(binding.title) not registered (\(status))", level: .error)
             }
         }
