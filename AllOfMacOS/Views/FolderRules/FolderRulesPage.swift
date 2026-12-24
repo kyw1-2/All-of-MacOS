@@ -313,7 +313,7 @@ struct FolderRulesNotices: View {
         if let problem = engine.memoryProblem {
             AOMNotice(.warning, "Automatic runs are waiting", detail: problem) {
                 Button("Try Again") { engine.retryMemory() }
-                Button("Start a New List…") { engine.startNewMemory() }
+                Button("Start a New List…") { startNewList() }
                     .help("Rules may act again on files they handled before")
             }
         }
@@ -329,6 +329,16 @@ struct FolderRulesNotices: View {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([setAside]) }
             }
         }
+    }
+
+    /// 9.3.1: asks, as its three dots say.
+    private func startNewList() {
+        let alert = NSAlert()
+        alert.messageText = "Start a new list of handled files?"
+        alert.informativeText = "Rules may act again on files they handled before. The old list is kept beside the new one if it is damaged."
+        alert.addButton(withTitle: "Start New List")
+        alert.addButton(withTitle: "Cancel")
+        if AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn { engine.startNewMemory() }
     }
 
     static func names(_ names: [String]) -> String {

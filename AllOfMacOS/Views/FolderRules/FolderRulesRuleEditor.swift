@@ -321,9 +321,11 @@ struct FolderRulesTurnOnPreview: View {
         let waiting = preview.items.filter { $0.state == .waiting }.count
         if waiting > 0 { parts.append("\(waiting) still changing, handled once \(waiting == 1 ? "it settles" : "they settle").") }
         let earlier = preview.items.filter { if case .earlierRule = $0.state { return true } else { return false } }.count
-        if earlier > 0 { parts.append("\(earlier) go to an earlier rule.") }
+        if earlier > 0 { parts.append("\(earlier) \(earlier == 1 ? "goes" : "go") to an earlier rule.") }
         let uncertain = preview.items.filter { if case .needsReview = $0.state { return true } else { return false } }.count
-        if uncertain > 0 { parts.append("\(uncertain) need review.") }
+        if uncertain > 0 { parts.append("\(uncertain) \(uncertain == 1 ? "needs" : "need") review.") }
+        let cloud = preview.items.filter { if case .cloudOnly = $0.state { return true } else { return false } }.count
+        if cloud > 0 { parts.append("\(cloud) cloud-only.") }
         if !preview.willRun.isEmpty { parts.append("Turning it on approves the listed items.") }
         if let rule = model.draft, !rule.actionsNeedingApproval.isEmpty {
             parts.append(rule.needsApproval ? "Future matches ask first." : "Future matches run without asking. Replacing an installed app still asks.")
@@ -1033,7 +1035,7 @@ struct FolderRulesResultTable: View {
                 if let problem = preview.folderState.problem {
                     FolderRulesFolderProblem(state: preview.folderState, problem: problem) { model.refreshPreview() }
                 } else if preview.items.isEmpty {
-                    AOMInlineEmpty(symbol: "checkmark.circle", message: "Checked \(preview.scanned) items. Nothing will change.")
+                    AOMInlineEmpty(symbol: "checkmark.circle", message: "Checked \(preview.scanned) \(preview.scanned == 1 ? "item" : "items"). Nothing will change.")
                 } else if let tally {
                     results(preview, tally: tally, currentPicks: currentPicks)
                 }

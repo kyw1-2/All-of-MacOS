@@ -71,6 +71,10 @@ final class FolderRulesPageModel: ObservableObject {
     let engine: FolderRulesEngine
     let log = FolderRulesActivityLog()
 
+    /// 9.3.1: edits to a rule that is on, waiting for Apply Changes while another
+    /// rule is chosen. They went without a word.
+    private var parked: [UUID: (draft: FolderRule, base: FolderRule)] = [:]
+
     private var cancellables: Set<AnyCancellable> = []
     private var commitWork: DispatchWorkItem?
     private var previewTask: Task<Void, Never>?
@@ -82,6 +86,8 @@ final class FolderRulesPageModel: ObservableObject {
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.configChanged() } }
             .store(in: &cancellables)
         engine.$message
+            // 9.3.1: not the one of before the page was opened, hours ago.
+            .dropFirst()
             .compactMap { $0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] message in MainActor.assumeIsolated { self?.toast.show(message.text, tone: message.tone.aomTone) } }
@@ -130,6 +136,7 @@ final class FolderRulesPageModel: ObservableObject {
 
     private func selectionChanged() {
         flushCommit()
+        parkDraft()
         loadDraft()
         cancelTurnOn()
         editingNewRule = nil
@@ -144,6 +151,16 @@ final class FolderRulesPageModel: ObservableObject {
     private func loadDraft() {
         draft = selectedRule
         draftBase = draft
+        guard let saved = draft, let edits = parked.removeValue(forKey: saved.id) else { return }
+        draft = edits.draft
+        draftBase = edits.base
+        follow(saved)
+    }
+
+    private func parkDraft() {
+        guard let draft, let draftBase, draft != draftBase, config.rules.contains(where: { $0.id == draft.id }) else { return }
+        parked[draft.id] = (draft, draftBase)
+        toast.show("Your edits to “\(draft.name)” wait there until you apply them", tone: .info)
     }
 
     private func configChanged() {
@@ -154,6 +171,14 @@ final class FolderRulesPageModel: ObservableObject {
             return
         }
         if turnOnConfig != nil, turnOnConfig != config { cancelTurnOn() }
+        follow(saved)
+        // 9.3.1: the list says what would happen with the rules as they are. A
+        // switch turned on or off left "The rule changed. Refresh…" in its place.
+        if preview != nil || previewLoading, previewConfig != config, !hasUnappliedChanges { refreshPreview() }
+    }
+
+    /// Takes over what changed of the saved rule, unless the edits are in the way.
+    private func follow(_ saved: FolderRule) {
         if draft == draftBase || draft == nil || draft == saved {
             draft = saved
             draftBase = saved
@@ -164,8 +189,15 @@ final class FolderRulesPageModel: ObservableObject {
             guard base == saved else { return }
             draftBase = saved
             draft?.isEnabled = saved.isEnabled
+            // Off now: its edits save themselves, and there is no Apply Changes.
+            if !saved.isEnabled { scheduleCommit() }
         }
     }
+
+    /// 9.3.1: takes in what is still being typed. A number in a field counts once
+    /// the field is left, and a click on a button doesn't leave it, so "30 days"
+    /// was applied as the 3 it was before.
+    private func endEditing() { NSApplication.shared.keyWindow?.makeFirstResponder(nil) }
 
     /// Changes the draft. A rule that is off saves shortly after; one that is
     /// on waits for Apply Changes.
@@ -207,6 +239,7 @@ final class FolderRulesPageModel: ObservableObject {
     }
 
     func applyChanges() {
+        endEditing()
         guard let rule = draft, let base = draftBase, base == selectedRule, rule.id == base.id else {
             toast.show("The saved rule changed. Reload it before applying edits.", tone: .warning)
             return
@@ -232,6 +265,7 @@ final class FolderRulesPageModel: ObservableObject {
 
     /// The rule's switch: on shows the preview in place first.
     func setEnabled(_ on: Bool) {
+        endEditing()
         cancelTurnOn()
         guard let rule = draft else { return }
         if !on {
@@ -278,6 +312,8 @@ final class FolderRulesPageModel: ObservableObject {
         let keys = Set(shown.willRun.map(\.id))
         engine.setRule(rule.id, enabled: true, approving: keys)
         cancelTurnOn()
+        // Once it has run, the list says so.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.refreshPreview() }
         let count = shown.willRun.count
         toast.show(count == 0 ? "“\(rule.name)” is on" : "“\(rule.name)” is on and handles \(count) \(count == 1 ? "item" : "items") now")
     }
@@ -423,46 +459,42 @@ final class FolderRulesPageModel: ObservableObject {
     /// Clears the activity list; Edit › Undo and the toast's Undo bring it back.
     func clearActivity(undoManager: UndoManager?) {
         var removed: [FolderRuleActivity] = []
-        AOMUndo.perform("Clear Activity", undoManager: undoManager, perform: { [weak self] in
+        let change = AOMUndo.change("Clear Activity", undoManager: undoManager, perform: { [weak self] in
             removed = self?.engine.clearActivity() ?? []
         }, revert: { [weak self] in
             self?.engine.restoreActivity(removed)
         })
-        toast.show("Activity cleared", tone: .neutral, actionTitle: "Undo") { [weak self] in
-            self?.engine.restoreActivity(removed)
-        }
+        toast.show("Activity cleared", tone: .neutral, actionTitle: "Undo", undoRegistered: undoManager != nil) { change.undo() }
     }
 
     func deleteRule(_ id: UUID, undoManager: UndoManager?) {
         guard let rule = config.rules.first(where: { $0.id == id }) else { return }
         var removed: (rule: FolderRule, index: Int)?
-        AOMUndo.perform("Delete Rule", undoManager: undoManager, perform: { [weak self] in
+        let change = AOMUndo.change("Delete Rule", undoManager: undoManager, perform: { [weak self] in
             removed = self?.engine.delete(id)
             if self?.selection == .rule(id) { self?.selection = .folder(rule.folderID) }
         }, revert: { [weak self] in
             if let removed { self?.engine.restore(removed.rule, at: removed.index) }
             self?.selection = .rule(id)
         })
-        toast.show("Deleted “\(rule.name)”", actionTitle: "Undo") { [weak self] in
-            if let removed { self?.engine.restore(removed.rule, at: removed.index) }
-            self?.selection = .rule(id)
-        }
+        toast.show("Deleted “\(rule.name)”", actionTitle: "Undo", undoRegistered: undoManager != nil) { change.undo() }
     }
 
     func removeFolder(_ id: UUID, undoManager: UndoManager?) {
         guard let folder = config.folder(id) else { return }
         var removed: (folder: FolderRuleFolder, index: Int, rules: [FolderRule])?
-        let restore: () -> Void = { [weak self] in
+        let change = AOMUndo.change("Remove Folder", undoManager: undoManager, perform: { [weak self] in
+            // Looked up while it is there: one of its rules may be the one chosen.
+            let isChosen = self?.selectedFolder?.id == id
+            removed = self?.engine.removeFolder(id)
+            if isChosen { self?.selection = nil }
+        }, revert: { [weak self] in
             if let removed { self?.engine.restoreFolder(removed.folder, at: removed.index, rules: removed.rules) }
             self?.selection = .folder(id)
-        }
-        AOMUndo.perform("Remove Folder", undoManager: undoManager, perform: { [weak self] in
-            removed = self?.engine.removeFolder(id)
-            if self?.selectedFolder?.id == id || self?.selection == .folder(id) { self?.selection = nil }
-        }, revert: restore)
+        })
         let count = removed?.rules.count ?? 0
         toast.show("Stopped watching \(folder.name)" + (count > 0 ? " and removed \(count) \(count == 1 ? "rule" : "rules")" : ""),
-                   actionTitle: "Undo", action: restore)
+                   actionTitle: "Undo", undoRegistered: undoManager != nil) { change.undo() }
     }
 
     func removeSelection(undoManager: UndoManager?) {
