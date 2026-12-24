@@ -109,9 +109,13 @@ struct ScreenRecordingBarView: View {
             .accessibilityLabel(confirmingDiscard ? "Confirm Discard Recording" : "Discard Recording")
             .onChange(of: service.isRecording) { _, recording in if !recording { confirmingDiscard = false } }
         }
+        // 9.3.1: as wide as its words. In 300 points "Discard?" and "PAUSED"
+        // were cut off.
+        .frame(minWidth: 272)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .aomFloatingSurface(.hud, radius: AOMRadius.panel)
         .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
+        .fixedSize()
     }
 }

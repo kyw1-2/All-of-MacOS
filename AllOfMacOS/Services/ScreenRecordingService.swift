@@ -331,7 +331,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             startCursorSampling()
             startClickMonitoring()
             // A picture each tick of its own clock, menus and sliders or not.
-            pipeline.start(framesPerSecond: CaptureSettings.recordingFPS); ScreenRecordingBarController.shared.show()
+            pipeline.start(framesPerSecond: CaptureSettings.recordingFPS); ScreenRecordingBarController.shared.show(for: globalRect)
             if ownApp != nil {
                 ScreenRecordingBarController.shared.showRegionBorder(globalRect)
             }

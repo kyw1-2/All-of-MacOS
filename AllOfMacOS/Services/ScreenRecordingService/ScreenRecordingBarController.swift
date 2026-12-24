@@ -16,10 +16,16 @@ final class ScreenRecordingBarController: NSObject {
     private var panel: NSPanel?
     private var regionBorder: NSPanel?
 
-    func show() {
+    /// Wider than the bar, which grows with "PAUSED", an hour or "Discard?";
+    /// what is clear of the panel lets clicks through.
+    private static let size = CGSize(width: 440, height: 44)
+
+    /// 9.3.1: on the display that is recorded, where its border is. It came up
+    /// on the one with the keyboard, which may be another.
+    func show(for recording: CGRect) {
         if panel == nil {
             let p = NSPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 300, height: 44),
+                contentRect: NSRect(origin: .zero, size: Self.size),
                 styleMask: [.borderless, .nonactivatingPanel],
                 backing: .buffered,
                 defer: false
@@ -31,13 +37,17 @@ final class ScreenRecordingBarController: NSObject {
             panel = p
         }
 
-        guard let panel, let screen = NSScreen.main else { return }
+        func covered(_ screen: NSScreen) -> CGFloat {
+            let part = screen.sckFrame.intersection(recording)
+            return part.isNull ? 0 : part.width * part.height
+        }
+        guard let panel, let screen = NSScreen.screens.max(by: { covered($0) < covered($1) }) ?? NSScreen.main else { return }
 
         let frame = NSRect(
-            x: screen.visibleFrame.midX - 150,
+            x: screen.visibleFrame.midX - Self.size.width / 2,
             y: screen.visibleFrame.maxY - 56,
-            width: 300,
-            height: 44
+            width: Self.size.width,
+            height: Self.size.height
         )
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
