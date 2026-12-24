@@ -135,6 +135,7 @@ struct ScratchpadView: View {
     @AppStorage(ScratchpadController.keepOpenKey) private var keepOpen = false
     @FocusState private var editorFocused: Bool
     @Environment(\.undoManager) private var undoManager
+    @StateObject private var toast = AOMToastModel()
 
     private var selected: ScratchpadStore.Note? { store.notes.first { $0.id == store.selection } }
 
@@ -158,6 +159,7 @@ struct ScratchpadView: View {
             }
         }
         .background(.regularMaterial)
+        .aomToast(toast)
         .onChange(of: store.selection) { _, _ in undoManager?.removeAllActions() }
     }
 
@@ -212,7 +214,7 @@ struct ScratchpadView: View {
                             AOMPlainText.write(note.text)
                         }
                         Divider()
-                        Button("Delete", role: .destructive) { store.remove(note.id) }
+                        Button("Delete", role: .destructive) { delete(note) }
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.aomSelected(note.id == store.selection))
@@ -221,6 +223,20 @@ struct ScratchpadView: View {
             .padding(6)
         }
         .frame(maxHeight: 150)
+    }
+
+    /// With Undo (9.3.1): a note was gone for good, one line under Copy Text.
+    private func delete(_ note: ScratchpadStore.Note) {
+        store.remove(note.id)
+        guard !note.text.allSatisfy(\.isWhitespace) else { return }
+        toast.show("Note deleted") { Self.restore(note, in: store) }
+    }
+
+    /// The note again, with its words, its colour and its pin.
+    static func restore(_ note: ScratchpadStore.Note, in store: ScratchpadStore) {
+        let back = store.add(note.text)
+        store.setColor(back.id, note.color)
+        if note.pinned { store.togglePin(back.id) }
     }
 
     private func editor(_ note: ScratchpadStore.Note) -> some View {

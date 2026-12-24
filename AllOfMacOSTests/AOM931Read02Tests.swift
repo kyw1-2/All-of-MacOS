@@ -54,4 +54,25 @@ final class AOM931Read02Tests: XCTestCase {
         XCTAssertNil(clock(1436, 10, [own]))
         XCTAssertNil(MenuBarNativeHiding.clock(at: CGPoint(x: 1430, y: 10), clocks: [], displays: [own]), "never read: nothing to press")
     }
+
+    // MARK: The Scratchpad
+
+    func testADeletedNoteComesBackAsItWas() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ScratchpadStore(fileURL: folder.appendingPathComponent("notes.json"))
+        let note = store.add("Room 21-404")
+        store.setColor(note.id, "blue")
+        store.togglePin(note.id)
+        let whole = try XCTUnwrap(store.notes.first)
+        store.remove(whole.id)
+        XCTAssertTrue(store.notes.isEmpty)
+        ScratchpadView.restore(whole, in: store)
+        let back = try XCTUnwrap(store.notes.first)
+        XCTAssertEqual([back.text, back.color], ["Room 21-404", "blue"])
+        XCTAssertTrue(back.pinned)
+        XCTAssertEqual(store.selection, back.id, "and is the one on screen")
+        store.saveNow()
+    }
 }
