@@ -1,0 +1,20 @@
+import AOMCore
+import XCTest
+@testable import AllOfMacOS
+
+/// 9.3.1, the line-by-line read of the menu bar's settings, the Bar, the
+/// weather and the small panels: what each fix there promises, where it can be
+/// asked without a screen.
+@MainActor
+final class AOM931Read02Tests: XCTestCase {
+    // MARK: The Bar
+
+    /// The list is read again while the Bar is open: the selection stays on
+    /// the icon chosen with the arrow keys, and never past the end.
+    func testTheBarsSelectionFollowsItsIcon() {
+        XCTAssertEqual(MenuBarStripController.selection(1, of: "b", in: ["new", "a", "b"]), 2)
+        XCTAssertEqual(MenuBarStripController.selection(2, of: "gone", in: ["a", "b"]), 1, "the last one, not a place with nothing")
+        XCTAssertEqual(MenuBarStripController.selection(0, of: nil, in: ["new", "a"]), 0, "nothing chosen yet: the first")
+        XCTAssertEqual(MenuBarStripController.selection(3, of: nil, in: []), 0)
+    }
+}
