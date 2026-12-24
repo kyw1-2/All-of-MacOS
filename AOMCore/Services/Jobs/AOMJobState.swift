@@ -325,6 +325,12 @@ public struct AOMJobState: Equatable, Sendable {
         }
     }
 
+    /// Under the pointer: the line whole, which a narrow list cuts off, and what
+    /// it is at. 9.3.1: one that had ended named the last file it was at.
+    public var hint: String {
+        showsBar && !progress.detail.isEmpty ? text + "\n" + progress.detail : text
+    }
+
     /// What Copy Details takes: the title, the line and what didn't work.
     public func details(of title: String) -> String {
         ([title, text] + (end?.failures ?? []).map { "\($0.item): \($0.reason)" }).joined(separator: "\n")
