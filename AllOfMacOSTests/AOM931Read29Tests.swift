@@ -117,4 +117,34 @@ final class AOM931Read29Tests: XCTestCase {
         XCTAssertEqual(answer(123, [.control, .option, .function]), .take)
         XCTAssertEqual(answer(53, []), .cancel)
     }
+
+    // MARK: Backups
+
+    /// Most disks take "Docs" and "docs" for one name: only the spelling changed.
+    func testAMirrorTakesANewSpellingWithoutLosingTheCopy() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("aom931-29-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: root) }
+        let source = root.appendingPathComponent("src"), destination = root.appendingPathComponent("dst")
+        let old = source.appendingPathComponent("docs"), new = source.appendingPathComponent("Docs")
+        try files.createDirectory(at: old, withIntermediateDirectories: true)
+        try Data("one".utf8).write(to: old.appendingPathComponent("a.txt"))
+        try Data("two".utf8).write(to: old.appendingPathComponent("b.txt"))
+        let set = BackupSet(name: "t", source: source.path, destination: destination.path, mode: .mirror)
+        XCTAssertEqual(try BackupEngine.run(set).copied, 2)
+
+        try files.moveItem(at: old, to: root.appendingPathComponent("aside"))
+        try files.moveItem(at: root.appendingPathComponent("aside"), to: new)
+        try Data("one, longer".utf8).write(to: new.appendingPathComponent("a.txt"))
+        let tellsThemApart = try destination.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames ?? false
+        let result = try BackupEngine.run(set)
+
+        XCTAssertFalse(result.failed)
+        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("Docs/a.txt"), encoding: .utf8), "one, longer")
+        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("Docs/b.txt"), encoding: .utf8), "two")
+        XCTAssertTrue(try files.contentsOfDirectory(atPath: destination.path).contains("Docs"), "the backup reads as the source does")
+        XCTAssertEqual(result.copied, tellsThemApart ? 2 : 1, "only what changed")
+        XCTAssertEqual(result.movedToSafetyNet, tellsThemApart ? 2 : 0)
+        XCTAssertEqual(try BackupEngine.run(set).copied, 0)
+    }
 }
