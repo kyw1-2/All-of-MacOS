@@ -37,7 +37,9 @@ final class PaletteSchedule: ObservableObject {
     @Published private(set) var totalCount = 0
     /// When the list was read (the empty launcher reads it again after five minutes).
     private(set) var loadedAt: Date?
-    private let store = EKEventStore()
+    /// Made when it is first asked (9.3.1): each opening of the launcher looks
+    /// here, also on a Mac whose calendars AOM may not read.
+    private lazy var store = EKEventStore()
     private var ticket = 0
 
     var access: Access {
@@ -255,7 +257,8 @@ final class PaletteContacts: ObservableObject {
     @Published private(set) var lastError: String?
     /// The address book holds more than the 5,000 read.
     @Published private(set) var truncated = false
-    private let store = CNContactStore()
+    /// Made when it is first asked, as the calendar's.
+    private lazy var store = CNContactStore()
     private var loading = false
     /// The address book changed while it was being read.
     private var changedMeanwhile = false
