@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import SwiftUI
 
 /// 9.3 (U8): says when a key of AOM's was changed, wherever it was.
@@ -8,8 +9,17 @@ final class AOMKeyChanges: ObservableObject {
     static let shared = AOMKeyChanges()
     @Published private(set) var revision = 0
     private var observers: [NSObjectProtocol] = []
+    private var automations: AnyCancellable?
 
     init() {
+        // 9.3.1: an automation's key as well. Settings went on naming one that
+        // had been changed or deleted since as the other use of a key.
+        automations = AppState.current?.$currentPreset
+            .map { AOMKey.automationKeys($0.triggers) }
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.changed() }
         for name in [CaptureShortcuts.didChange, ClipboardShortcuts.didChange] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.changed() }
