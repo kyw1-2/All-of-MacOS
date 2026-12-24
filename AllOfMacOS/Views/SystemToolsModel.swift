@@ -1445,7 +1445,7 @@ final class SystemToolsModel: ObservableObject {
     }
 
     private func duplicates(minimum: Int64) {
-        guard let folder = pickFolder(message: "Choose a folder to search for identical files. ~/Library, hidden items and package contents are skipped.") else { return }
+        guard let folder = pickFolder(message: "Choose a folder to search for identical files. ~/Library, hidden items, package contents and files that are only in iCloud are skipped.") else { return }
         duplicates(minimum: minimum, in: folder)
     }
 

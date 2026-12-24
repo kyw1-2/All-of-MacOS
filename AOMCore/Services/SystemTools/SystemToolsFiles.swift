@@ -89,7 +89,9 @@ public enum FileTools {
     }
 
     /// Regular files of at least `minimumBytes` under `root`, skipping hidden
-    /// items, package contents and ~/Library (like Large Files).
+    /// items, package contents and ~/Library (like Large Files). 9.3.1: and
+    /// files whose contents are only in iCloud (or with another provider): they
+    /// take no space here, and comparing them downloaded every one of them.
     public static func sizedFiles(in root: URL, minimumBytes: Int64, isCancelled: () -> Bool = { false }) -> [SizedFile] {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .creationDateKey]
         let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library").standardizedFileURL.path
@@ -106,10 +108,17 @@ public enum FileTools {
             if isCancelled() { finished = true; return }
             if url.standardizedFileURL.path == library { enumerator.skipDescendants(); return }
             guard let values = try? url.resourceValues(forKeys: keySet), values.isRegularFile == true,
-                  let size = values.fileSize, Int64(size) >= minimumBytes else { return }
+                  let size = values.fileSize, Int64(size) >= minimumBytes, !isCloudOnly(url) else { return }
             files.append(SizedFile(url: url, size: Int64(size), created: values.creationDate))
         } }
         return files
+    }
+
+    /// A placeholder: the file's data lives with its provider.
+    static func isCloudOnly(_ url: URL) -> Bool {
+        var status = stat()
+        guard lstat(url.path, &status) == 0 else { return false }
+        return FolderRuleFileReader.isCloudOnly(ubiquitous: false, status: nil, flags: UInt32(status.st_flags))
     }
 
     /// Review rows: every copy listed, the one to keep unchecked.
@@ -173,7 +182,7 @@ public enum FileTools {
                               isCancelled: () -> Bool = { false },
                               hash: (URL) throws -> String) -> [DuplicateSet] {
         var seen: [URL: (Fingerprint, String)] = [:]
-        let groups = duplicateGroups(alike(files, edges: edges, isCancelled: isCancelled)) { url in
+        let groups = duplicateGroups(alike(files, edges: edges, identity: { fingerprint($0)?.identity }, isCancelled: isCancelled)) { url in
             if isCancelled() { throw CancellationError() }
             guard let before = fingerprint(url) else { throw CocoaError(.fileNoSuchFile) }
             let digest = try hash(url)
@@ -190,11 +199,17 @@ public enum FileTools {
 
     /// The files that share their size with another and, when they are large,
     /// their first and last 64 KB too: the only ones that can be duplicates.
-    static func alike(_ files: [SizedFile], edges: (URL) throws -> String, isCancelled: () -> Bool = { false }) -> [SizedFile] {
+    /// 9.3.1: two names of one file (hard links, as pnpm makes them for every
+    /// project) are one file. They were read, offered as copies and counted as
+    /// space, though moving one frees nothing.
+    static func alike(_ files: [SizedFile], edges: (URL) throws -> String, identity: (URL) -> String? = { _ in nil },
+                      isCancelled: () -> Bool = { false }) -> [SizedFile] {
         var groups: [String: [SizedFile]] = [:]
+        var known = Set<String>()
         for (size, sameSize) in Dictionary(grouping: files.filter { $0.size > 0 }, by: \.size) where sameSize.count > 1 {
             for file in sameSize {
                 if isCancelled() { return [] }
+                if let one = identity(file.url), !known.insert(one).inserted { continue }
                 guard size > Int64(4 * edge) else { groups["\(size)", default: []].append(file); continue }
                 guard let ends = try? edges(file.url) else { continue }
                 groups["\(size) \(ends)", default: []].append(file)

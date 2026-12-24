@@ -152,4 +152,22 @@ final class AOM931Read04Tests: XCTestCase {
         XCTAssertTrue(SleepTimerService.isDue(date, now: date.addingTimeInterval(20)), "a busy moment")
         XCTAssertFalse(SleepTimerService.isDue(date, now: date.addingTimeInterval(3_600)))
     }
+
+    // MARK: Duplicates
+
+    /// A hard link is the same file under another name: not read twice, and no copy.
+    func testTwoNamesOfOneFileAreNoDuplicates() throws {
+        let bytes = Data(repeating: 7, count: 300_000)
+        let first = folder.appendingPathComponent("a"), link = folder.appendingPathComponent("b")
+        try bytes.write(to: first)
+        try FileManager.default.linkItem(at: first, to: link)
+        var read = 0
+        let hash = { (url: URL) throws -> String in read += 1; return try FileTools.sha256Hex(fileAt: url) }
+        XCTAssertTrue(FileTools.duplicateSets(FileTools.sizedFiles(in: folder, minimumBytes: 1), hash: hash).isEmpty)
+        XCTAssertEqual(read, 0)
+        try bytes.write(to: folder.appendingPathComponent("copy"))
+        let sets = FileTools.duplicateSets(FileTools.sizedFiles(in: folder, minimumBytes: 1), hash: hash)
+        XCTAssertEqual(sets.map(\.members.count), [2], "one name of the file, and its copy")
+        XCTAssertFalse(FileTools.isCloudOnly(first))
+    }
 }
