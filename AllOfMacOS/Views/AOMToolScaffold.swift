@@ -63,6 +63,7 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
                         if let focus {
                             Text(focus).font(focusFont).foregroundStyle(AOMColor.text)
                                 .lineLimit(1).truncationMode(.middle)
+                                .help(focus)
                                 .accessibilityAddTraits(.isHeader)
                                 .accessibilityLabel(focusLabel ?? focus)
                         }
