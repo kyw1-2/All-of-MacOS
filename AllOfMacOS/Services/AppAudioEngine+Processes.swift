@@ -190,6 +190,9 @@ extension AppAudioEngine {
         return pids
     }
 
+    /// 9.3.1: numbers given out afresh (Core Audio restarted) name other processes.
+    static func forgetProcessIDs() { processPIDs.withLock { $0.removeAll() } }
+
     /// One pass over the process-object list with owner resolution memoised.
     /// Callers used to re-read the whole list, and re-scan every running app, once
     /// per pid, which is what made the once-a-second sweep expensive. Safe on
@@ -469,8 +472,10 @@ extension AppAudioEngine {
             return true
         }
         // Persist quiet-app settings and arm once process objects are available.
-        // All attachment policy (including failed-start suppression) lives in sync.
-        syncActiveProcesses()
+        // All attachment policy (including failed-start suppression) lives in
+        // sync. 9.3.1: off the main thread. A shortcut that set an app's volume
+        // read the whole process table on it, for a session that is made later.
+        scheduleSync()
         return errors[pid] == nil
     }
 

@@ -56,6 +56,8 @@ final class AudioLevelListener {
     private func bind() {
         removeAll()
         let system = AudioObjectID(kAudioObjectSystemObject)
+        // 9.3.1: with a restart of macOS's audio service every listener is gone.
+        listen(system, AudioOutputService.address(kAudioHardwarePropertyServiceRestarted), rebinds: true)
         listen(system, AudioOutputService.address(kAudioHardwarePropertyDevices), rebinds: true)
         listen(system, AudioOutputService.address(side == .output ? kAudioHardwarePropertyDefaultOutputDevice
                                                                   : kAudioHardwarePropertyDefaultInputDevice), rebinds: true)

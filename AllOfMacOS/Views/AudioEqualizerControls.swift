@@ -112,9 +112,11 @@ struct AudioEqualizerControls: View {
                 .minimumScaleFactor(0.8)
             HStack(spacing: AOMSpace.x1) {
                 Button { onChange(band, max(-12, gain - 1)) } label: { Image(systemName: "minus") }
+                    .disabled(gain <= -12)
                     .help("Decrease \(Self.frequencyText(band)) by 1 dB")
                     .accessibilityLabel("Decrease \(Self.spokenFrequency(band)) by 1 decibel")
                 Button { onChange(band, min(12, gain + 1)) } label: { Image(systemName: "plus") }
+                    .disabled(gain >= 12)
                     .help("Increase \(Self.frequencyText(band)) by 1 dB")
                     .accessibilityLabel("Increase \(Self.spokenFrequency(band)) by 1 decibel")
             }

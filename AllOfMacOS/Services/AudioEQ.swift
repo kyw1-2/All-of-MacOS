@@ -224,6 +224,41 @@ final class AudioEQProcessor {
             z[0] = z1; z[1] = z2
         }
     }
+
+    /// In place over both channels at once (9.3.1). A band waits for its own
+    /// last result, so one channel after the other takes twice as long as the
+    /// two side by side. The same arithmetic for each, to the bit, and a
+    /// channel that overflows is silenced alone. The buffers must not overlap.
+    func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
+        guard sectionCount > 0, frames > 0 else { return }
+        for section in 0..<sectionCount {
+            let c = coefficients + section * 5
+            let b0 = c[0], b1 = c[1], b2 = c[2], a1 = c[3], a2 = c[4]
+            let l = state + section * 2, r = l + sectionCount * 2
+            var z1 = SIMD2<Float>(l[0], r[0]), z2 = SIMD2<Float>(l[1], r[1])
+            for frame in 0..<frames {
+                let x = SIMD2<Float>(left[frame], right[frame])
+                let y: SIMD2<Float> = b0 * x + z1
+                let feedback: SIMD2<Float> = b1 * x - a1 * y
+                z1 = feedback + z2
+                z2 = b2 * x - a2 * y
+                left[frame] = y.x; right[frame] = y.y
+            }
+            Self.keep(z1.x, z2.x, in: l, buffer: left, frames: frames)
+            Self.keep(z1.y, z2.y, in: r, buffer: right, frames: frames)
+        }
+    }
+
+    /// One channel's history after a block, or a fresh start (see `process`).
+    @inline(__always)
+    private static func keep(_ z1: Float, _ z2: Float, in state: UnsafeMutablePointer<Float>, buffer: UnsafeMutablePointer<Float>, frames: Int) {
+        guard z1.isFinite, z2.isFinite, buffer[frames - 1].isFinite else {
+            state[0] = 0; state[1] = 0
+            memset(buffer, 0, frames * MemoryLayout<Float>.stride)
+            return
+        }
+        state[0] = z1; state[1] = z2
+    }
 }
 
 // MARK: - Per-output EQ and AutoEQ import (3.3.3, parity S04)

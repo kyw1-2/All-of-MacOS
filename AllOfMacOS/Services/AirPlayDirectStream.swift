@@ -94,6 +94,35 @@ struct AudioDirectFade: Equatable {
     }
 }
 
+/// 9.3.1: when a stream whose app is paused needs no processing. The receiver's
+/// IO runs on for the five minutes a paused app keeps its stream, 375 cycles a
+/// second, and each one ran the EQ, the boost and the true-peak limiter over
+/// digital silence. After a second of silence every delay line and filter tail
+/// has run out, and a cycle is answered with silence alone. One cycle in 64
+/// still runs the chain, so a volume or an EQ changed meanwhile has settled
+/// before the app's next sound. Pure; render thread state.
+struct AudioSilenceRest: Equatable {
+    static let holdSeconds = 1.0
+    static let chainEvery = 64
+    let holdFrames: Int
+    private var silentFrames = 0
+    private var cycle = 0
+
+    init(sampleRate: Double) {
+        let rate = sampleRate.isFinite && sampleRate > 0 ? sampleRate : 48000
+        holdFrames = max(1, Int(rate * Self.holdSeconds))
+    }
+
+    /// Whether this cycle needs no processing. `steady`: no fade is running
+    /// (a start, a gap and a stop are always rendered).
+    mutating func skips(sound: Bool, steady: Bool, frames: Int) -> Bool {
+        guard !sound, steady else { silentFrames = 0; cycle = 0; return false }
+        guard silentFrames >= holdFrames else { silentFrames += max(0, frames); return false }
+        cycle = (cycle + 1) % Self.chainEvery
+        return cycle != 0
+    }
+}
+
 /// Which sessions the AirPlay direct path keeps: each one is a 128-frame IO
 /// thread on the receiver's clock, so only apps that play hold one. 7.28
 /// (audio review P0-2): a muted app holds only its tap. The tap is created
@@ -267,6 +296,7 @@ final class AirPlayDirectStream: AppAudioActivitySource {
     // IO thread only.
     private var gapDetector = AudioIOGapDetector()
     private var fade: AudioDirectFade
+    private var quiet: AudioSilenceRest
     // 7.38 (HomePod report, phase 1), IO thread only: a gap found this cycle,
     // pushed as one `.gapContext` record when the cycle ends (with its own
     // render time), and the cycle before's render time. Numbers only.
@@ -345,6 +375,7 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         requiresPlanarPair = inputs[offset] == 1 && inputs.count > offset + 1
         ioFrames = Int(Self.uint32(aggregateID, kAudioDevicePropertyBufferFrameSize) ?? 0)
         fade = AudioDirectFade(sampleRate: rate)
+        quiet = AudioSilenceRest(sampleRate: rate)
         limiter = AudioLookaheadLimiter(sampleRate: rate, ceiling: AppAudioRenderBus.networkCeiling, truePeak: true,
                                         releaseSeconds: AppAudioRenderBus.networkRelease)
         left = .allocate(capacity: Self.capacity); left.initialize(repeating: 0, count: Self.capacity)
@@ -539,6 +570,14 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         if inputFrames > 0 {
             framesCaptured.add(UInt64(inputFrames))
             lastInputTick.store(start)
+        }
+        // 9.3.1: nothing in, and nothing left in the chain.
+        if quiet.skips(sound: tap?.hasSound == true, steady: fade.isSteady, frames: frames) {
+            mixer.publishPeak(0)
+            peakBits.store(0)
+            Self.silence(outputs)
+            finishCycle(start: start, frames: frames)
+            return
         }
         Mixer.mix(input: tap, frames: frames, output: scratch.unsafeMutablePointer, box: mixer)
         limiter.process(left: left, right: right, frames: frames)
