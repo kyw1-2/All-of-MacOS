@@ -748,7 +748,7 @@ final class WindowManager: ObservableObject {
             }
             completion(success)
             // 9.4: what may go beside it (Settings › Windows).
-            if success, anchor != nil, SnapAssist.isOn, let actual = self.frame(of: target, within: Self.patience) {
+            if success, anchor != nil, EverydaySettings.snapAssist, let actual = self.frame(of: target, within: Self.patience) {
                 MainActor.assumeIsolated { SnapAssist.shared.landed(target, at: actual) }
             }
         }

@@ -7,7 +7,7 @@ struct SoundOutputOrderRow: View {
     static let detail = "When speakers or headphones come and go, sound goes to the first one there"
 
     @ObservedObject private var service = SoundOutputOrderService.shared
-    @State private var isOn = SoundOutputOrderService.isOn
+    @State private var isOn = EverydaySettings.soundOrder
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -16,7 +16,7 @@ struct SoundOutputOrderRow: View {
             }
             if isOn { list }
         }
-        .onChange(of: isOn) { _, value in SoundOutputOrderService.isOn = value; service.apply() }
+        .onChange(of: isOn) { _, value in EverydaySettings.soundOrder = value; service.apply() }
         .onAppear { if isOn { service.showPreviewSample() } }
     }
 

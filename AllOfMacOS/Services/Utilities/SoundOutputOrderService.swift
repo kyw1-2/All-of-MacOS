@@ -8,9 +8,7 @@ import CoreAudio
 @MainActor
 final class SoundOutputOrderService: ObservableObject {
     static let shared = SoundOutputOrderService()
-    nonisolated static let enabledKey = "AOMSoundOutputOrder"
     private static let listKey = "AOMSoundOutputOrderList"
-    @StoredFlag(SoundOutputOrderService.enabledKey) nonisolated static var isOn: Bool
 
     struct Row: Codable, Identifiable, Equatable {
         let uid: String
@@ -46,7 +44,7 @@ final class SoundOutputOrderService: ObservableObject {
 
     func apply() {
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
-        guard Self.isOn else { stop(); return }
+        guard EverydaySettings.soundOrder else { stop(); return }
         guard listeners.isEmpty else { return }
         rows = Self.load()
         let outputs = Self.outputs()

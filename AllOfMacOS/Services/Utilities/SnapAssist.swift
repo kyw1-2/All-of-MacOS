@@ -10,8 +10,6 @@ import SwiftUI
 @MainActor
 final class SnapAssist: ObservableObject {
     static let shared = SnapAssist()
-    nonisolated static let enabledKey = "AOMSnapAssist"
-    @StoredFlag(SnapAssist.enabledKey) nonisolated static var isOn: Bool
 
     struct Card: Identifiable {
         let id: CGWindowID
@@ -43,7 +41,7 @@ final class SnapAssist: ObservableObject {
 
     /// From every way AOM snaps a window; `frame` is where it really went.
     func landed(_ target: WindowManager.Target, at frame: CGRect) {
-        guard Self.isOn, !placing, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        guard EverydaySettings.snapAssist, !placing, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         dismiss()
         let screens = WindowManager.shared.screens()
         guard let index = WindowGeometry.screenIndex(for: frame, screens: screens.map(\.frame)),
