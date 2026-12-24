@@ -198,12 +198,12 @@ enum ClipboardMCPHandler {
                      isSecret: @escaping (ClipboardEntry) -> Bool) -> [ClipboardEntry] {
             let search = ClipboardSearchQuery(query, boards: boards), asksForContent = search.hasContentTerms
             let found = entries.filter { entry in
-                (kind == nil || entry.kind == kind)
-                    && (board.map { entry.pinboardIDs.contains($0) } ?? true)
-                    && (after.map { entry.lastCopiedAt >= $0 } ?? true)
-                    && (before.map { entry.lastCopiedAt < $0 } ?? true)
-                    && search.matches(entry, boards: boards, contentHidden: isSecret, isSecret: isSecret)
-                    && !(asksForContent && isSecret(entry))
+                if let kind, entry.kind != kind { return false }
+                if let board, !entry.pinboardIDs.contains(board) { return false }
+                if let after, entry.lastCopiedAt < after { return false }
+                if let before, entry.lastCopiedAt >= before { return false }
+                guard search.matches(entry, boards: boards, contentHidden: isSecret, isSecret: isSecret) else { return false }
+                return !(asksForContent && isSecret(entry))
             }
             return ClipboardStore.ordered(found, board: board, boards: boards)
         }

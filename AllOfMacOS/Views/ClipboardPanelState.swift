@@ -15,7 +15,7 @@ final class ClipboardPanelState: ObservableObject {
     }
     /// What Undo Delete brought back.
     nonisolated static func restoredStatus(items: Int, boards: Int) -> String {
-        let parts = [boards == 0 ? nil : "\(boards.formatted()) pinboard\(boards == 1 ? "" : "s")", items == 0 ? nil : ClipWords.items(items)]
+        let parts: [String?] = [boards == 0 ? nil : "\(boards.formatted()) pinboard\(boards == 1 ? "" : "s")", items == 0 ? nil : ClipWords.items(items)]
         let restored = parts.compactMap { $0 }.joined(separator: " and ")
         return restored.isEmpty ? "Nothing to restore." : "Restored \(restored)."
     }
