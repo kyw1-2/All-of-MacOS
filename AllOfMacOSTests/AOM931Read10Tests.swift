@@ -172,4 +172,32 @@ final class AOM931Read10Tests: XCTestCase {
         loop.parameters.children = [wait]
         XCTAssertEqual(ActionSummary.detail(loop), "2× · 1 step")
     }
+
+    func testAChangedStepKeepsTheStepsInsideIt() {
+        var group = TriggerAction(actionType: .actionGroup)
+        group.isEnabled = false
+        group.parameters.children = [TriggerAction(actionType: .playPause), TriggerAction(actionType: .nextTrack)]
+        let loop = group.changed(to: .repeatLoop)
+        XCTAssertEqual(loop.id, group.id)
+        XCTAssertFalse(loop.isEnabled)
+        XCTAssertEqual(loop.parameters.children, group.parameters.children)
+        XCTAssertEqual(loop.parameters.loopCount, 2, "with the new action's own options")
+        XCTAssertNil(ActionTree.problem([loop]))
+        XCTAssertNil(ActionTree.problem([group.changed(to: .playPause)]), "one that holds no steps has none")
+
+        var choice = group.changed(to: .ifElse)
+        choice.parameters.elseChildren = [TriggerAction(actionType: .previousTrack)]
+        XCTAssertEqual(choice.changed(to: .toggleOnOff).parameters.elseChildren, choice.parameters.elseChildren)
+        XCTAssertNil(ActionTree.problem([choice.changed(to: .actionGroup)]))
+    }
+
+    func testTheArrowsGoThroughTheActionsWhileSearching() {
+        let list: [ActionType] = [.playPause, .nextTrack, .previousTrack]
+        func go(_ type: ActionType?, _ offset: Int) -> ActionType? { BrowseActionsSheet.neighbour(of: type, in: list, by: offset) }
+        XCTAssertEqual(go(.playPause, 1), .nextTrack)
+        XCTAssertEqual(go(.previousTrack, 1), .previousTrack, "stops at the end")
+        XCTAssertEqual(go(.playPause, -1), .playPause)
+        XCTAssertEqual(go(.wait, 1), .playPause, "one that is no longer in the list")
+        XCTAssertNil(BrowseActionsSheet.neighbour(of: nil, in: [], by: 1))
+    }
 }

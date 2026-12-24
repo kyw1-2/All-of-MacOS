@@ -824,4 +824,16 @@ extension TriggerAction {
         let name = parameters.label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return name.isEmpty ? actionType.rawValue : name
     }
+
+    /// The same step doing something else, with that action's own options.
+    /// 9.3.1: the steps inside stay where the new action can hold them: a group
+    /// made into Repeat N Times lost them all.
+    func changed(to type: ActionType) -> TriggerAction {
+        var step = self
+        step.actionType = type
+        step.parameters = type.defaultParameters
+        if type.canContainChildren { step.parameters.children = parameters.children }
+        if type.canContainElseChildren { step.parameters.elseChildren = parameters.elseChildren }
+        return step
+    }
 }
