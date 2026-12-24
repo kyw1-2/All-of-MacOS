@@ -28,7 +28,16 @@ public struct FolderRuleConditionCheck: Equatable, Identifiable, Sendable {
     /// The whole rule's answer for this file, in the words the editor uses.
     public enum Overall: Equatable, Sendable { case matches, doesNotMatch, cannotCheck(String) }
 
+    /// 9.3.1: one condition can settle it, whatever another can't tell: a picture
+    /// that isn't there to be read as a PDF still has the name that is asked for.
     public static func overall(_ rule: FolderRule, _ checks: [FolderRuleConditionCheck]) -> Overall {
+        let passed = checks.contains { $0.verdict == .pass }
+        switch rule.match {
+        case .all where checks.contains(where: { $0.verdict == .fail }): return .doesNotMatch
+        case .none where passed: return .doesNotMatch
+        case .any where passed && checks.allSatisfy({ $0.verdict == .pass || $0.verdict == .fail || $0.verdict == .unknown(notAPDF) }): return .matches
+        default: break
+        }
         if let reason = checks.lazy.compactMap({ if case .unknown(let why) = $0.verdict { return why } else { return nil } }).first {
             return .cannotCheck(reason)
         }
@@ -41,6 +50,8 @@ public struct FolderRuleConditionCheck: Equatable, Identifiable, Sendable {
         }
         return hit ? .matches : .doesNotMatch
     }
+
+    private static let notAPDF = "Not a PDF, or its text wasn't read"
 
     /// One check per condition, in order. A file that is gone is "can't
     /// check", never ✗, so a vanished download doesn't read as a mismatch.
@@ -56,7 +67,7 @@ public struct FolderRuleConditionCheck: Equatable, Identifiable, Sendable {
             }
             if condition.attribute == .pdfText, seen.pdf?.state != .read {
                 return .init(id: condition.id, condition: text,
-                             verdict: .unknown(seen.pdf == nil ? "Not a PDF, or its text wasn't read" : "Its text couldn't be read"),
+                             verdict: .unknown(seen.pdf == nil ? notAPDF : "Its text couldn't be read"),
                              actual: "")
             }
             let pass = !outsideDepth && FolderRuleMatcher.matches(condition, seen, now: now)

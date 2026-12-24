@@ -240,7 +240,7 @@ public enum FolderRulePatterns {
     /// extension is kept, so "{name} {date:yyyy-MM-dd}" never drops ".pdf".
     /// Nil when the pattern leaves no usable name.
     public static func fileName(_ pattern: String, _ context: Context) -> String? {
-        var name = sanitized(expand(pattern, context))
+        var name = cleaned(expand(pattern, context))
         let keepsExtension = !tokens(in: pattern).contains { $0.name == "ext" }
         let ext = context.info.fileExtension
         if keepsExtension, !ext.isEmpty {
@@ -248,7 +248,7 @@ public enum FolderRulePatterns {
             name += "." + ext
         }
         while name.hasSuffix(".") { name.removeLast() }
-        name = sanitized(name)
+        name = sanitized(fitted(cleaned(name), keeping: ext))
         guard !name.isEmpty, name != ".", name != ".." else { return nil }
         return name
     }
@@ -257,15 +257,32 @@ public enum FolderRulePatterns {
     /// no leading dot (which would hide the item), no surrounding spaces,
     /// at most 255 UTF-8 bytes.
     public static func sanitized(_ component: String) -> String {
+        var text = cleaned(component)
+        while text.utf8.count > longestName { text.removeLast() }
+        return text
+    }
+
+    /// The most a volume takes, in bytes: 85 letters of Hangul.
+    static let longestName = 255
+
+    /// 9.3.1: a name that is too long gives way before its extension, with room
+    /// for a number. Cut at its end, "….pdf" was no PDF any more.
+    static func fitted(_ name: String, keeping ext: String) -> String {
+        let end = "." + ext
+        guard !ext.isEmpty, name.utf8.count > longestName, name.lowercased().hasSuffix(end.lowercased()) else { return name }
+        var stem = name.dropLast(end.count)
+        while !stem.isEmpty, stem.utf8.count + end.utf8.count > longestName - 5 { stem = stem.dropLast() }
+        return stem.trimmingCharacters(in: .whitespaces) + name.suffix(end.count)
+    }
+
+    private static func cleaned(_ component: String) -> String {
         var text = component.replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
             .replacingOccurrences(of: "\0", with: "")
             .components(separatedBy: .newlines).joined(separator: " ")
             .trimmingCharacters(in: .whitespaces)
         while text.hasPrefix(".") { text.removeFirst() }
-        text = text.trimmingCharacters(in: .whitespaces)
-        while text.utf8.count > 255 { text.removeLast() }
-        return text
+        return text.trimmingCharacters(in: .whitespaces)
     }
 
     /// Finder-style conflict names: "Report.pdf" → "Report 2.pdf", "Report 3.pdf".
