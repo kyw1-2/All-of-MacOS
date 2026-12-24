@@ -203,7 +203,7 @@ enum AnnotationClosePrompt {
     }
 }
 
-private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate {
+private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate, AOMUnsavedWork {
     var onClose: (() -> Void)?
     let capture: CaptureHistoryEntry
     let session = AnnotationEditorSession()
@@ -265,6 +265,10 @@ private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate
             }
         }
         return false
+    }
+
+    func unsavedWork(in window: NSWindow) -> String? {
+        session.isDirty() || session.isBusy() ? capture.displayName : nil
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }

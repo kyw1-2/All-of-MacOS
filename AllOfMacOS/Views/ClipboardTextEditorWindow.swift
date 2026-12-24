@@ -23,7 +23,7 @@ struct ClipboardTextEditorPresenter: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, NSWindowDelegate {
+    final class Coordinator: NSObject, NSWindowDelegate, AOMUnsavedWork {
         private var panel: NSPanel?
         private var requestID: UUID?
         private var editor: ClipboardRichTextModel?
@@ -59,6 +59,8 @@ struct ClipboardTextEditorPresenter: NSViewRepresentable {
             // It takes the keys by itself; the app at work stays in front.
             AOMHUDWindow.present(window, makeKey: true)
         }
+
+        func unsavedWork(in window: NSWindow) -> String? { editor?.hasChanges == true ? "Clipboard Text" : nil }
 
         func windowShouldClose(_ sender: NSWindow) -> Bool {
             guard let editor, editor.hasChanges else { finish(); return false }

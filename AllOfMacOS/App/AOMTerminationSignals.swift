@@ -24,7 +24,7 @@ enum AOMTerminationSignals {
             let source = DispatchSource.makeSignalSource(signal: number, queue: queue)
             source.setEventHandler {
                 queue.asyncAfter(deadline: .now() + graceSeconds) { _exit(0) }
-                DispatchQueue.main.async { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+                DispatchQueue.main.async { MainActor.assumeIsolated { AOMQuitQuestion.isSignalled = true; NSApp.terminate(nil) } }
             }
             source.resume()
             sources.append(source)

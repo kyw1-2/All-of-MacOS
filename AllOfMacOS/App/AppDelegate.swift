@@ -752,6 +752,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         return false
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated { AOMQuitQuestion.reply() }
+    }
+
     /// A software dim lives in the display's gamma table, which outlives the
     /// process. Without this, quitting while dimmed would leave the screen dark
     /// until the user changed the resolution or logged out.
@@ -1281,6 +1285,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     }
 
     @objc private func restartApp() {
+        guard MainActor.assumeIsolated({ AOMQuitQuestion.mayRestart() }) else { return }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
         task.arguments = AppRelaunch.arguments(pid: ProcessInfo.processInfo.processIdentifier,

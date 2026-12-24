@@ -1119,7 +1119,7 @@ struct RecordingProjectAssets {
 
 /// Direct Quick Access entry point; each movie keeps its own editing window.
 @MainActor
-final class RecordingExportEditorController: NSObject, NSWindowDelegate {
+final class RecordingExportEditorController: NSObject, NSWindowDelegate, AOMUnsavedWork {
     static let shared = RecordingExportEditorController()
     private var windows: [URL: NSWindow] = [:]
     /// Windows the user asked to close while they exported (Codex F12).
@@ -1155,6 +1155,11 @@ final class RecordingExportEditorController: NSObject, NSWindowDelegate {
             window.setFrameOrigin(NSPoint(x: visible.midX - window.frame.width / 2, y: visible.midY - window.frame.height / 2))
         }
         AOMOverlayActivation.present(window)
+    }
+
+    /// An export that hasn't finished; the cuts themselves are kept as they are made.
+    func unsavedWork(in window: NSWindow) -> String? {
+        windows.first { $0.value === window && RecordingExportEditor.exporting.contains($0.key) }?.key.lastPathComponent
     }
 
     /// An export writes from this window's state; closing waits for it.

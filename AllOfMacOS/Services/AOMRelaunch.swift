@@ -16,6 +16,7 @@ enum AOMRelaunch {
 
     @MainActor
     static func relaunch() {
+        guard AOMQuitQuestion.mayRestart() else { return }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
         task.arguments = arguments(pid: ProcessInfo.processInfo.processIdentifier,

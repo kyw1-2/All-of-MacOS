@@ -52,6 +52,37 @@ final class AOM931Read13Tests: XCTestCase {
         XCTAssertEqual(try PresetManager.prepareRestore(of: file, readSidecar: false).preset.triggers, preset.triggers)
     }
 
+    // MARK: Quitting
+
+    private final class Editor: NSObject, NSWindowDelegate, AOMUnsavedWork {
+        var name: String?
+        func unsavedWork(in window: NSWindow) -> String? { name }
+    }
+
+    func testQuittingNamesWhatIsNotSaved() {
+        let editors = ["Budget", nil, "Map"].map { name -> Editor in let editor = Editor(); editor.name = name; return editor }
+        let windows = editors.map { editor -> NSWindow in
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 80, height: 60), styleMask: .titled, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.delegate = editor
+            return window
+        }
+        let works = AOMQuitQuestion.unsaved(in: windows + [NSWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)])
+        XCTAssertEqual(works.map(\.name), ["Budget", "Map"])
+        XCTAssertTrue(works.first?.window === windows[0], "the one that Review brings up")
+        XCTAssertEqual(AOMQuitQuestion.question(["Budget"]), "“Budget” has changes that aren't saved.")
+        XCTAssertEqual(AOMQuitQuestion.question(["Budget", "Map"]), "2 windows have changes that aren't saved.")
+        XCTAssertEqual(AOMQuitQuestion.reply(), .terminateNow, "no question in the tests")
+    }
+
+    /// A script that installs the next version would wait for good.
+    func testOnlyAPersonIsAsked() {
+        XCTAssertTrue(AOMQuitQuestion.isAPersons("com.apple.dock"))
+        XCTAssertTrue(AOMQuitQuestion.isAPersons("com.apple.loginwindow"), "a log out")
+        XCTAssertFalse(AOMQuitQuestion.isAPersons(nil), "osascript")
+        XCTAssertFalse(AOMQuitQuestion.isAPersons("com.apple.Terminal"))
+    }
+
     // MARK: Touch frames
 
     private func fingers(_ count: Int, y: Float = 0.5) -> [TouchPoint] {

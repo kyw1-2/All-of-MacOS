@@ -131,12 +131,14 @@ struct FloatingMenuEditorDraft {
 /// 7.27: the controller is each window's delegate, so a panel or the editor
 /// closed with its close button leaves `panels`/`editor` and drops its
 /// SwiftUI content. They used to stay in memory, timelines still ticking.
-final class FloatingMenuController: NSObject, NSWindowDelegate {
+final class FloatingMenuController: NSObject, NSWindowDelegate, AOMUnsavedWork {
     static let shared = FloatingMenuController()
     private override init() { super.init() }
     private var panels: [UUID: NSPanel] = [:]
     private var editor: NSWindow?
     var draft: FloatingMenuEditorDraft?
+
+    func unsavedWork(in window: NSWindow) -> String? { window === editor ? draft?.unsaved() : nil }
 
     /// 9.3.1: choosing another menu asked about unsaved changes, and closing
     /// the window threw them away without a word.
