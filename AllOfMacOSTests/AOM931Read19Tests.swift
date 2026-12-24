@@ -169,4 +169,55 @@ final class AOM931Read19Tests: XCTestCase {
         XCTAssertEqual(CounterStyle.roman.value(of: "I"), 1)
         XCTAssertEqual(CounterStyle.numbers.value(of: "5000"), 5000)
     }
+
+    // MARK: Secure Blur
+
+    /// As it was before 9.3.1, a column at a time.
+    private func blurredBefore(_ buffer: AnnotationSecureRedaction.Buffer, radius: Int) -> [UInt8] {
+        let w = buffer.width, h = buffer.height, span = 2 * radius + 1
+        func at(_ value: Int, _ count: Int) -> Int { min(max(value, 0), count - 1) }
+        var across = buffer.pixels, out = buffer.pixels
+        for y in 0..<h {
+            for x in 0..<w {
+                for c in 0..<3 {
+                    let sum = (-radius...radius).reduce(0) { $0 + Int(buffer.pixels[(y * w + at(x + $1, w)) * 4 + c]) }
+                    across[(y * w + x) * 4 + c] = UInt8(sum / span)
+                }
+            }
+        }
+        for x in 0..<w {
+            for y in 0..<h {
+                for c in 0..<3 {
+                    let sum = (-radius...radius).reduce(0) { $0 + Int(across[(at(y + $1, h) * w + x) * 4 + c]) }
+                    out[(y * w + x) * 4 + c] = UInt8(sum / span)
+                }
+            }
+        }
+        for i in stride(from: 3, to: out.count, by: 4) { out[i] = 255 }
+        return out
+    }
+
+    func testTheBlurIsTheSameWhicheverWayItIsRead() {
+        var number: UInt32 = 7
+        for (width, height, radius) in [(23, 17, 1), (17, 23, 6), (9, 31, 12), (30, 1, 4), (1, 30, 4), (12, 12, 40)] {
+            var pixels = [UInt8](repeating: 0, count: width * height * 4)
+            for i in pixels.indices { number = number &* 1_664_525 &+ 1_013_904_223; pixels[i] = UInt8(number >> 24) }
+            let before = AnnotationSecureRedaction.Buffer(width: width, height: height, pixels: pixels)
+            var after = before
+            AnnotationSecureRedaction.boxBlur(&after, radius: radius)
+            XCTAssertEqual(after.pixels, blurredBefore(before, radius: radius), "\(width) × \(height), \(radius)")
+        }
+    }
+
+    func testSecureBlurLeavesNoPixelAsItWas() throws {
+        let source = try picture(64, 48, CGColor(red: 0.2, green: 0.5, blue: 0.7, alpha: 1))
+        let seed = try XCTUnwrap(UUID(uuidString: "6F1B2C3D-0000-4000-8000-0123456789AB"))
+        let output = try XCTUnwrap(AnnotationSecureRedaction.secureBlur(region: source, blockSize: 16, seed: seed))
+        let before = try XCTUnwrap(AnnotationSecureRedaction.rgba(source)).pixels, after = try XCTUnwrap(AnnotationSecureRedaction.rgba(output)).pixels
+        XCTAssertEqual(before.count, after.count)
+        for i in stride(from: 0, to: before.count, by: 4) {
+            XCTAssertFalse(before[i..<(i + 3)].elementsEqual(after[i..<(i + 3)]))
+            XCTAssertEqual(after[i + 3], 255)
+        }
+    }
 }

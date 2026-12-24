@@ -104,70 +104,91 @@ public enum AnnotationSecureRedaction {
     public static func mosaic(_ source: Buffer, block: Int) -> Buffer {
         var out = source
         let w = source.width, h = source.height
-        var by = 0
-        while by < h {
-            var bx = 0
-            let bh = min(block, h - by)
-            while bx < w {
-                let bw = min(block, w - bx)
-                var sum = (0, 0, 0)
-                for y in by..<(by + bh) {
-                    var i = (y * w + bx) * 4
-                    for _ in 0..<bw {
-                        sum.0 += Int(source.pixels[i]); sum.1 += Int(source.pixels[i + 1]); sum.2 += Int(source.pixels[i + 2])
-                        i += 4
+        source.pixels.withUnsafeBufferPointer { from in
+            out.pixels.withUnsafeMutableBufferPointer { to in
+                var by = 0
+                while by < h {
+                    var bx = 0
+                    let bh = min(block, h - by)
+                    while bx < w {
+                        let bw = min(block, w - bx)
+                        var sum = (0, 0, 0)
+                        for y in by..<(by + bh) {
+                            var i = (y * w + bx) * 4
+                            for _ in 0..<bw {
+                                sum.0 += Int(from[i]); sum.1 += Int(from[i + 1]); sum.2 += Int(from[i + 2])
+                                i += 4
+                            }
+                        }
+                        let count = bw * bh
+                        let avg = (UInt8(sum.0 / count), UInt8(sum.1 / count), UInt8(sum.2 / count))
+                        for y in by..<(by + bh) {
+                            var i = (y * w + bx) * 4
+                            for _ in 0..<bw {
+                                to[i] = avg.0; to[i + 1] = avg.1; to[i + 2] = avg.2; to[i + 3] = 255
+                                i += 4
+                            }
+                        }
+                        bx += block
                     }
+                    by += block
                 }
-                let count = bw * bh
-                let avg = (UInt8(sum.0 / count), UInt8(sum.1 / count), UInt8(sum.2 / count))
-                for y in by..<(by + bh) {
-                    var i = (y * w + bx) * 4
-                    for _ in 0..<bw {
-                        out.pixels[i] = avg.0; out.pixels[i + 1] = avg.1; out.pixels[i + 2] = avg.2; out.pixels[i + 3] = 255
-                        i += 4
-                    }
-                }
-                bx += block
             }
-            by += block
         }
         return out
     }
 
     /// Separable running-sum box blur on RGB with clamped edges.
+    ///
+    /// 9.3.1: the same numbers, read a row at a time. Down a column each pixel
+    /// lies in another part of the memory, and a large area, drawn anew with
+    /// every step while it is sized, held the editor up.
     public static func boxBlur(_ buffer: inout Buffer, radius: Int) {
         let w = buffer.width, h = buffer.height
         guard w > 1 || h > 1 else { return }
         var temp = buffer.pixels
+        var sums = [Int](repeating: 0, count: w * 3)
         let span = 2 * radius + 1
-        // Horizontal.
-        for y in 0..<h {
-            let row = y * w
-            for c in 0..<3 {
-                var sum = 0
-                for k in -radius...radius { sum += Int(buffer.pixels[(row + min(max(k, 0), w - 1)) * 4 + c]) }
-                for x in 0..<w {
-                    temp[(row + x) * 4 + c] = UInt8(sum / span)
-                    let outIndex = min(max(x - radius, 0), w - 1)
-                    let inIndex = min(max(x + radius + 1, 0), w - 1)
-                    sum += Int(buffer.pixels[(row + inIndex) * 4 + c]) - Int(buffer.pixels[(row + outIndex) * 4 + c])
+        buffer.pixels.withUnsafeMutableBufferPointer { pixels in
+            temp.withUnsafeMutableBufferPointer { across in
+                sums.withUnsafeMutableBufferPointer { sums in
+                    // Horizontal.
+                    for y in 0..<h {
+                        let row = y * w
+                        for c in 0..<3 {
+                            var sum = 0
+                            for k in -radius...radius { sum += Int(pixels[(row + min(max(k, 0), w - 1)) * 4 + c]) }
+                            for x in 0..<w {
+                                across[(row + x) * 4 + c] = UInt8(sum / span)
+                                let outIndex = min(max(x - radius, 0), w - 1)
+                                let inIndex = min(max(x + radius + 1, 0), w - 1)
+                                sum += Int(pixels[(row + inIndex) * 4 + c]) - Int(pixels[(row + outIndex) * 4 + c])
+                            }
+                        }
+                    }
+                    // Vertical: the running sums of a whole row side by side.
+                    for k in -radius...radius {
+                        let row = min(max(k, 0), h - 1) * w
+                        for x in 0..<w {
+                            for c in 0..<3 { sums[x * 3 + c] += Int(across[(row + x) * 4 + c]) }
+                        }
+                    }
+                    for y in 0..<h {
+                        let row = y * w
+                        let outRow = min(max(y - radius, 0), h - 1) * w
+                        let inRow = min(max(y + radius + 1, 0), h - 1) * w
+                        for x in 0..<w {
+                            for c in 0..<3 {
+                                let sum = sums[x * 3 + c]
+                                pixels[(row + x) * 4 + c] = UInt8(sum / span)
+                                sums[x * 3 + c] = sum + Int(across[(inRow + x) * 4 + c]) - Int(across[(outRow + x) * 4 + c])
+                            }
+                        }
+                    }
+                    for i in stride(from: 3, to: pixels.count, by: 4) { pixels[i] = 255 }
                 }
             }
         }
-        // Vertical.
-        for x in 0..<w {
-            for c in 0..<3 {
-                var sum = 0
-                for k in -radius...radius { sum += Int(temp[(min(max(k, 0), h - 1) * w + x) * 4 + c]) }
-                for y in 0..<h {
-                    buffer.pixels[(y * w + x) * 4 + c] = UInt8(sum / span)
-                    let outIndex = min(max(y - radius, 0), h - 1)
-                    let inIndex = min(max(y + radius + 1, 0), h - 1)
-                    sum += Int(temp[(inIndex * w + x) * 4 + c]) - Int(temp[(outIndex * w + x) * 4 + c])
-                }
-            }
-        }
-        for i in stride(from: 3, to: buffer.pixels.count, by: 4) { buffer.pixels[i] = 255 }
     }
 
     /// Deterministic ±`amplitude` noise (xorshift64*, seeded from the object id).
@@ -177,24 +198,29 @@ public enum AnnotationSecureRedaction {
         }
         if state == 0 { state = 0x9E37_79B9_7F4A_7C15 }
         let range = UInt64(2 * amplitude + 1)
-        for i in stride(from: 0, to: buffer.pixels.count, by: 4) {
-            for c in 0..<3 {
-                state ^= state >> 12; state ^= state << 25; state ^= state >> 27
-                let random = Int((state &* 2_685_821_657_736_338_717) % range) - amplitude
-                buffer.pixels[i + c] = UInt8(min(255, max(0, Int(buffer.pixels[i + c]) + random)))
+        buffer.pixels.withUnsafeMutableBufferPointer { pixels in
+            for i in stride(from: 0, to: pixels.count, by: 4) {
+                for c in 0..<3 {
+                    state ^= state >> 12; state ^= state << 25; state ^= state >> 27
+                    let random = Int((state &* 2_685_821_657_736_338_717) % range) - amplitude
+                    pixels[i + c] = UInt8(min(255, max(0, Int(pixels[i + c]) + random)))
+                }
+                pixels[i + 3] = 255
             }
-            buffer.pixels[i + 3] = 255
         }
     }
 
     /// Guarantees no output pixel equals the original pixel at that position.
     public static func breakIdentity(_ buffer: inout Buffer, original: Buffer) {
         guard buffer.pixels.count == original.pixels.count else { return }
-        for i in stride(from: 0, to: buffer.pixels.count, by: 4)
-        where buffer.pixels[i] == original.pixels[i] && buffer.pixels[i + 1] == original.pixels[i + 1]
-            && buffer.pixels[i + 2] == original.pixels[i + 2] {
-            let value = buffer.pixels[i]
-            buffer.pixels[i] = value >= 128 ? value - 3 : value + 3
+        original.pixels.withUnsafeBufferPointer { before in
+            buffer.pixels.withUnsafeMutableBufferPointer { pixels in
+                for i in stride(from: 0, to: pixels.count, by: 4)
+                where pixels[i] == before[i] && pixels[i + 1] == before[i + 1] && pixels[i + 2] == before[i + 2] {
+                    let value = pixels[i]
+                    pixels[i] = value >= 128 ? value - 3 : value + 3
+                }
+            }
         }
     }
 
