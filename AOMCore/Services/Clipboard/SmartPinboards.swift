@@ -149,6 +149,26 @@ public enum SmartPinboardEngine {
         return nil
     }
 
+    /// 9.3.1: a condition that nothing can match because its value is missing
+    /// or isn't a number. A rule made from “Copies from an App” filed nothing
+    /// and didn't say that the app was still to be named.
+    public static func gap(in rule: SmartPinboardRule) -> String? {
+        for condition in rule.conditions {
+            let value = condition.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch condition.field {
+            case .app, .linkHost:
+                if list(value).isEmpty { return "“\(condition.field.title)” is empty" }
+            case .textContains:
+                if value.isEmpty { return "“\(condition.field.title)” is empty" }
+            case .minLength, .maxLength:
+                if Int(value) == nil { return "“\(condition.field.title)” needs a whole number" }
+            case .kind, .pattern:
+                continue
+            }
+        }
+        return nil
+    }
+
     static func check(_ condition: SmartPinboardCondition, _ candidate: SmartPinboardCandidate) -> SmartPinboardVerdict {
         let value = condition.value.trimmingCharacters(in: .whitespacesAndNewlines)
         func result(_ hit: Bool) -> SmartPinboardVerdict { hit ? .matched : .noMatch }
@@ -194,12 +214,18 @@ public enum SmartPinboardEngine {
     }
 
     /// The host of the first http(s) link in the text ("evilgithub.com" is
-    /// not "github.com": hosts compare whole labels).
+    /// not "github.com": hosts compare whole labels). 9.3.1: the word "http"
+    /// before it isn't a link, and ended the search; a hundred of them do now.
     static func firstHost(in text: String?) -> String? {
-        guard let text, let start = text.range(of: "http", options: .caseInsensitive) else { return nil }
-        let tail = text[start.lowerBound...].prefix { !$0.isWhitespace && !"<>\"'".contains($0) }
-        guard let url = URLComponents(string: String(tail)), let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https" else { return nil }
-        return url.host
+        guard let text else { return nil }
+        var rest = text.startIndex..<text.endIndex
+        for _ in 0..<100 {
+            guard let start = text.range(of: "http", options: .caseInsensitive, range: rest) else { return nil }
+            let tail = text[start.lowerBound...].prefix(4_096).prefix { !$0.isWhitespace && !"<>\"'".contains($0) }
+            if let url = URLComponents(string: String(tail)), let scheme = url.scheme?.lowercased(),
+               scheme == "http" || scheme == "https", let host = url.host, !host.isEmpty { return host }
+            rest = start.upperBound..<text.endIndex
+        }
+        return nil
     }
 }
