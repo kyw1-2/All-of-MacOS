@@ -1290,6 +1290,7 @@ final class SystemToolsModel: ObservableObject {
                 _ = try CleanupTools.checkUninstallTarget(target.url, expectedID: target.bundleID) {
                     !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty
                 }
+                return CleanupTools.moveToTrash(app: target.url, andItsFiles: chosen)
             }
             return CleanupTools.moveToTrash(chosen)
         }) { outcome in

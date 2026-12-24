@@ -42,4 +42,39 @@ final class AOM931Read04Tests: XCTestCase {
         XCTAssertEqual(StorageMapModel.folder(["A", "Gone", "B"], in: root).name, "A")
         XCTAssertTrue(StorageMapModel.folder([], in: root) === root)
     }
+
+    // MARK: Uninstall
+
+    /// macOS keeps an app from the App Store in its place; its data stays with it.
+    func testAnAppThatCannotGoKeepsItsFiles() {
+        let app = URL(fileURLWithPath: "/Applications/Fixture.app")
+        let bundle = CleanupCandidate(url: app, size: 100, note: "App")
+        let data = ["Containers/a", "Preferences/b"].map { CleanupCandidate(url: URL(fileURLWithPath: "/Fixture/Library/\($0)"), size: 10, note: "") }
+        var asked: [[String]] = []
+        func trash(refusing refused: Set<String>) -> ([CleanupCandidate]) -> CleanupTools.TrashOutcome {
+            { items in
+                asked.append(items.map(\.url.lastPathComponent))
+                var outcome = CleanupTools.TrashOutcome()
+                for item in items {
+                    if refused.contains(item.id) { outcome.failures.append("\(item.url.lastPathComponent): no permission"); continue }
+                    outcome.moved.append(item.url)
+                    outcome.freed += item.size
+                }
+                return outcome
+            }
+        }
+        // The app is checked first wherever it stands in the list.
+        let kept = CleanupTools.moveToTrash(app: app, andItsFiles: data + [bundle], move: trash(refusing: [bundle.id]))
+        XCTAssertEqual(asked, [["Fixture.app"]], "its data went to the Trash with the app still there")
+        XCTAssertTrue(kept.moved.isEmpty)
+        XCTAssertEqual(kept.failures.count, 2)
+        asked = []
+        let gone = CleanupTools.moveToTrash(app: app, andItsFiles: data + [bundle], move: trash(refusing: []))
+        XCTAssertEqual(asked, [["Fixture.app"], ["a", "b"]])
+        XCTAssertEqual(gone.moved.count, 3)
+        XCTAssertEqual(gone.freed, 120)
+        asked = []
+        _ = CleanupTools.moveToTrash(app: app, andItsFiles: data, move: trash(refusing: []))
+        XCTAssertEqual(asked, [["a", "b"]], "the data alone, when that is what was checked")
+    }
 }
