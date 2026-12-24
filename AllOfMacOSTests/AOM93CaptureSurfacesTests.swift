@@ -94,7 +94,7 @@ final class AOM93CaptureSurfacesTests: XCTestCase {
         let list = CaptureActionList(captures: try XCTUnwrap(CaptureSelectionSnapshot([entry])),
                                      page: CaptureActionList.Page(copy: { _ in }, save: { _ in }, say: { _, _ in }, ending: { { ended.append($0) } }),
                                      live: { [entry] })
-        XCTAssertEqual(list.actions.compactMap(\.verb), [.copy, .annotate, .save, .saveAs, .pinToScreen, .share, .keep, .reopen])
+        XCTAssertEqual(list.actions.compactMap(\.verb), [.copy, .annotate, .save, .saveAs, .pinToScreen, .share, .keep, .reopen, .copyTable])
         XCTAssertEqual(ended, [], "nothing has begun")
         AOMActionChecks.follow(list.actions)
         XCTAssertEqual(list.actions.meant(by: try press(1, "s", .command))?.verb, .save)
