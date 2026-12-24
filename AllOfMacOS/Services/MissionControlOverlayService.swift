@@ -236,6 +236,9 @@ final class MissionControlOverlayService: ObservableObject {
         guard let target = MissionControlWindows.window(for: thumbnail) else {
             GestureLog.shared.logFromAnyThread("Mission Control: no single window matches \"\(thumbnail.title ?? "?")\"",
                                                level: .error)
+            // 9.3.1: the click did nothing and said nothing.
+            GestureHUD.shared.show(title: "Window Not Closed", detail: "AOM can’t tell which window this is. Open it, then press ⌘W.",
+                                   icon: "macwindow")
             return
         }
         guard target.pid != ProcessInfo.processInfo.processIdentifier,
@@ -243,6 +246,7 @@ final class MissionControlOverlayService: ObservableObject {
         else { return }
         if !MissionControlWindows.close(target.element) {
             GestureLog.shared.logFromAnyThread("Mission Control: the window has no close button", level: .error)
+            GestureHUD.shared.show(title: "Window Not Closed", detail: "It has no close button.", icon: "macwindow")
         }
     }
 
