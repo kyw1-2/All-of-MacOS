@@ -25,6 +25,9 @@ final class MediaConvertModel: ObservableObject {
     let key = "convert:" + UUID().uuidString
     @Published var jobs: [Job] = []
     @Published var presetID = ""
+    /// 9.3.1: what was dropped last and can't be converted; it was left out
+    /// without a word.
+    @Published private(set) var refused: [String] = []
     @Published private(set) var running = false
     /// 9.3 (U1): a run is a task, with its row over the buttons; it goes on when
     /// the window closes. It used to end with the file it was at.
@@ -47,6 +50,7 @@ final class MediaConvertModel: ObservableObject {
 
     func add(_ urls: [URL]) {
         var seen = Set(jobs.map(\.source))
+        refused = urls.filter { MediaConverter.kind(of: $0) == nil }.map(\.lastPathComponent)
         for url in urls where MediaConverter.kind(of: url) != nil && seen.insert(url).inserted {
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
             jobs.append(Job(source: url, size: size))
@@ -67,6 +71,12 @@ final class MediaConvertModel: ObservableObject {
         if !presets.contains(where: { $0.id == presetID }) { presetID = presets.first?.id ?? "" }
     }
 
+    /// Pure: "“notes.txt” isn't a video, sound or image"; nil with none.
+    nonisolated static func refusal(_ names: [String]) -> String? {
+        guard let first = names.first else { return nil }
+        return names.count == 1 ? "“\(first)” isn't a video, sound or image" : "\(names.count) files aren't videos, sounds or images"
+    }
+
     /// Pure: "4.2 MB to 1.1 MB, 74 % smaller"; just the new size when it grew
     /// or nothing is known of the original.
     nonisolated static func change(from old: Int64, to new: Int64) -> String {
@@ -81,6 +91,7 @@ final class MediaConvertModel: ObservableObject {
     func clear() {
         guard !running else { return }
         jobs = []
+        refused = []
         conversion?.dismiss()
         conversion = nil
     }
@@ -223,11 +234,8 @@ struct MediaConvertView: View {
             }
         }
         .onDrop(of: [UTType.fileURL], isTargeted: $targeted) { providers in
-            for provider in providers {
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    if let url { DispatchQueue.main.async { model.add([url]) } }
-                }
-            }
+            // All of them at once: what can't be converted is said together.
+            FilesDroppedURLs.load(providers) { model.add($0) }
             return true
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -243,6 +251,7 @@ struct MediaConvertView: View {
             VStack(spacing: AOMSpace.x1) {
                 Text("Drop videos, images or sounds").aomText(AOMFont.focus, AOMColor.text)
                 Text("Copies go next to the originals, which stay as they are").aomText(AOMFont.body, AOMColor.textGuide)
+                if let refusal = MediaConvertModel.refusal(model.refused) { Text(refusal).aomText(AOMFont.callout, AOMColor.warningText) }
             }
             Button("Add Files…") { addFiles() }.aomPrimaryButton().controlSize(.large)
         }
@@ -279,13 +288,18 @@ struct MediaConvertView: View {
             Button("Add…") { addFiles() }
             Button("Clear") { model.clear() }.disabled(model.running)
             Spacer(minLength: AOMSpace.x2)
-            Text(all).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
+            if let refusal = MediaConvertModel.refusal(model.refused) {
+                Text(refusal).aomText(AOMFont.callout, AOMColor.warningText).lineLimit(1).truncationMode(.middle).help(refusal)
+            } else {
+                Text(all).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
+            }
             // 7.53.7 (A38): it takes the new files; those that failed are tried
             // again from the task's row.
             Button("Convert") { model.start() }
                 .aomPrimaryButton()
                 .keyboardShortcut(.defaultAction)
                 .disabled(model.presets.isEmpty || pending == 0 || model.running)
+                .help(pending == 0 && !model.running ? "Every file here has been tried. Clear the list to start over." : "Saves a copy of each file next to it")
         }
         .controlSize(.large)
         .padding(AOMSpace.x4)

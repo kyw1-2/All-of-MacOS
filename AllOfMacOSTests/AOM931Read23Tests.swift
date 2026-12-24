@@ -142,4 +142,16 @@ final class AOM931Read23Tests: XCTestCase {
         XCTAssertEqual(layout.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }, kAudioChannelLayoutTag_DiscreteInOrder | 6)
         XCTAssertTrue(layout.dropFirst(4).allSatisfy { $0 == 0 })
     }
+
+    @MainActor func testAFileThatCannotBeConvertedIsNamed() {
+        let model = MediaConvertModel()
+        func url(_ name: String) -> URL { URL(fileURLWithPath: "/nowhere/" + name) }
+        model.add([url("a.mov"), url("notes.txt")])
+        XCTAssertEqual(model.jobs.map(\.source.lastPathComponent), ["a.mov"])
+        XCTAssertEqual(MediaConvertModel.refusal(model.refused), "“notes.txt” isn't a video, sound or image")
+        model.add([url("notes.txt"), url("b.zip")])
+        XCTAssertEqual(MediaConvertModel.refusal(model.refused), "2 files aren't videos, sounds or images")
+        model.add([url("b.mov")])
+        XCTAssertNil(MediaConvertModel.refusal(model.refused), "what was said of the files before is over")
+    }
 }
