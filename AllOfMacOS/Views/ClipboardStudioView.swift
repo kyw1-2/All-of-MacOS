@@ -654,6 +654,9 @@ struct ClipboardStudioView: View {
         .onChange(of: search.kind) { _, kind in savedKind = kind?.rawValue ?? "" }
         .aomSheet(isPresented: $showingNewTextSheet) { newTextSheet }
         .onAppear(perform: restoreClipboardFilters)
+        // 9.3.1: at launch the page is here before the saved pinboards are, so
+        // the one last shown was never found.
+        .onChange(of: store.isLoading) { _, isLoading in if !isLoading { restoreClipboardFilters() } }
     }
 
     private func restoreClipboardFilters() {
@@ -1211,6 +1214,13 @@ struct ClipboardStudioView: View {
         if let previewID, pending || !ids.contains(previewID) { self.previewID = nil }
     }
 
+    /// The pinboard on screen while its lock is closed: it was left open there
+    /// until its time ran out, or the page came back to it.
+    private var closedBoard: ClipboardPinboard? {
+        guard let id = search.scopeBoard(in: store), !store.isBoardOpen(id) else { return nil }
+        return store.boards.first { $0.id == id }
+    }
+
     /// 7.40.2: the shared empty state (symbol, title, sentence, one action),
     /// as the ⇧⌘V shelf has. An empty result can shed a filter or search;
     /// an empty store instead offers setup or recovery.
@@ -1242,6 +1252,15 @@ struct ClipboardStudioView: View {
         } else if store.entries.isEmpty {
             AOMEmptyState(state.title, systemImage: state.systemImage, message: state.message) {
                 storageActions(state)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let board = closedBoard {
+            // 9.3.1: its items are hidden, not gone; "Pinboard Is Empty" said so.
+            AOMEmptyState("“\(board.name)” Is Locked", systemImage: "lock",
+                          message: "Its items stay hidden until you unlock it.") {
+                Button("Unlock…") { openBoard(board.id) }.aomPrimaryButton()
+                Button("Show All Items") { search.board = nil }
+                    .buttonStyle(AOMSoftButtonStyle())
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let board = search.board, !search.query.isEmpty,
@@ -1836,7 +1855,9 @@ struct ClipboardStudioView: View {
                         selection = AOMListSelection(entry.id)
                         toast.show("Added “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
                     } else {
-                        toast.show("Couldn't add the text because history can't be saved right now", tone: .danger)
+                        // Nothing else keeps one out: it is kept in memory
+                        // while the history can't be saved.
+                        toast.show("Couldn't add the text because it is larger than 20 MB", tone: .danger)
                     }
                 }
                 .aomPrimaryButton()
@@ -2302,6 +2323,9 @@ extension ClipboardStudioCard {
                         .lineLimit(2)
                         .truncationMode(.middle)
                         .multilineTextAlignment(.center)
+                        // 9.3.1: which files they are; of several only the
+                        // first was named anywhere.
+                        .help(files.prefix(20).map(\.path).joined(separator: "\n") + (files.count > 20 ? "\n…" : ""))
                 }
                 .padding(AOMSpace.x2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2371,8 +2395,14 @@ final class ClipboardSnippet {
         cache.totalCostLimit = 4 * 1024 * 1024
         return cache
     }()
+    /// 9.3.1: they go three minutes after the last one shown. Colored code is
+    /// many small pieces of memory, which the limit above doesn't count.
+    private static let idle = ClipboardIdleClear(after: 180) {
+        Task { @MainActor in ClipboardSnippet.known.removeAllObjects() }
+    }
 
     static func of(_ entry: ClipboardEntry, limit: Int) -> ClipboardSnippet {
+        idle.touch()
         let key = "\(entry.contentVersion.uuidString):\(limit)" as NSString
         if let snippet = known.object(forKey: key) { return snippet }
         let snippet = ClipboardSnippet(entry.text ?? entry.previewText, limit: limit)

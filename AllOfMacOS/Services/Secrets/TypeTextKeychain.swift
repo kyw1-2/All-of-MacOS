@@ -90,6 +90,8 @@ struct TypeTextKeychainEditor: View {
     /// Nil until the Keychain has answered. 9.2 (re-review 04-32): it was
     /// asked at every pass of the editor, on the main thread.
     @State private var isStored: Bool?
+    /// The names in the Keychain while the sheet is open.
+    @State private var taken: Set<String> = []
 
     /// What the answer stands for: the item's name and the last change to it.
     private struct Asked: Hashable { var item: String?; var change: Int }
@@ -171,12 +173,24 @@ struct TypeTextKeychainEditor: View {
                 .textFieldStyle(.roundedBorder)
             SecureField("Value", text: $value)
                 .textFieldStyle(.roundedBorder)
-            Text("Only the name is saved in the preset.")
-                .aomText(AOMFont.caption, AOMColor.textGuide)
+            // 9.3.1: another step can type this item. Its value was replaced
+            // without a word when the name was used before.
+            if replacesAnother {
+                Label("“\(trimmedName)” is in the Keychain already. Store replaces its value for every step that types it.",
+                      systemImage: "exclamationmark.triangle")
+                    .aomText(AOMFont.caption, AOMColor.warningText)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Only the name is saved in the preset.")
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
+            }
             HStack {
                 Spacer()
-                Button("Cancel") { storing = false }
-                    .keyboardShortcut(.cancelAction)
+                Button("Cancel") {
+                    storing = false
+                    name = action.parameters.keychainItem ?? ""
+                }
+                .keyboardShortcut(.cancelAction)
                 Button("Store") { storeTyped() }.aomPrimaryButton()
                     .keyboardShortcut(.defaultAction)
                     .disabled(value.isEmpty || !TypeTextSecrets.isValidName(name))
@@ -184,10 +198,14 @@ struct TypeTextKeychainEditor: View {
         }
         .padding(AOMSpace.x5)
         .frame(width: 380)
+        .task { taken = await Task.detached { Set(TypeTextSecrets.names()) }.value }
     }
 
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var replacesAnother: Bool { trimmedName != action.parameters.keychainItem && taken.contains(trimmedName) }
+
     private func storeTyped() {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = trimmedName
         if let failure = TypeTextKeychainMigration.store(value, name: trimmed) {
             status = failure
         } else {

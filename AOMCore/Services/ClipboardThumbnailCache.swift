@@ -10,13 +10,20 @@ public final class ClipboardThumbnailCache: @unchecked Sendable {
         public let dimensions: String
         public init(image: CGImage?, dimensions: String) { self.image = image; self.dimensions = dimensions }
     }
-    private let cache = NSCache<NSString, Preview>()
+    private let cache: NSCache<NSString, Preview>
     private let queue: DispatchQueue
+    /// 9.3.1: the pictures go three minutes after the last look at one. Up to
+    /// 48 MB of them stayed for as long as macOS had memory to spare.
+    public static let idleSeconds: Double = 180
+    private let idle: ClipboardIdleClear
 
     public init(queue: DispatchQueue = DispatchQueue(label: "com.kyw.allofmacos.clipboard-thumbnails", qos: .userInitiated)) {
         self.queue = queue
+        let cache = NSCache<NSString, Preview>()
         cache.totalCostLimit = 48 * 1024 * 1024
         cache.countLimit = 150
+        self.cache = cache
+        idle = ClipboardIdleClear(after: Self.idleSeconds) { cache.removeAllObjects() }
     }
 
     /// A cancelled request skips queued work and discards results from an
@@ -30,6 +37,7 @@ public final class ClipboardThumbnailCache: @unchecked Sendable {
     public func cancellablePreview(id: UUID, revision: UUID? = nil, maximumPixels: Int,
                                    load: @escaping @Sendable () -> Data?) async -> Preview? {
         guard !Task.isCancelled else { return nil }
+        idle.touch()
         let pixels = min(max(1, maximumPixels), 600)
         let key = "\(id.uuidString):\((revision ?? id).uuidString):\(pixels)"
         if let cached = cache.object(forKey: key as NSString) { return cached }

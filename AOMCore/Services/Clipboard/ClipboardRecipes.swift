@@ -200,10 +200,12 @@ public enum ClipboardRecipeEngine {
     static func cleanURL(_ string: String) -> String {
         guard var components = URLComponents(string: string),
               let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let items = components.queryItems, !items.isEmpty else { return string }
-        let kept = items.filter { !isTracker($0.name) }
+              // 9.3.1: as they are written. Decoded and written again, %2B in
+              // a token or a phone number became a bare +, which means a space.
+              let items = components.percentEncodedQueryItems, !items.isEmpty else { return string }
+        let kept = items.filter { !isTracker($0.name.removingPercentEncoding ?? $0.name) }
         guard kept.count != items.count else { return string }
-        components.queryItems = kept.isEmpty ? nil : kept
+        components.percentEncodedQueryItems = kept.isEmpty ? nil : kept
         return components.string ?? string
     }
 

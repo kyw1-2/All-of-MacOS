@@ -91,7 +91,7 @@ struct SmartPinboardRulesSheet: View {
                     }
                 }
                 .fixedSize()
-                if let problem = SmartPinboardEngine.problem(in: rule.wrappedValue) {
+                if let problem = SmartPinboardEngine.problem(in: rule.wrappedValue) ?? SmartPinboardEngine.gap(in: rule.wrappedValue) {
                     Label(problem, systemImage: "exclamationmark.triangle")
                         .aomText(AOMFont.callout, AOMColor.warningText)
                 }
@@ -170,8 +170,9 @@ struct SmartPinboardRulesSheet: View {
         .padding(.vertical, AOMSpace.x3)
     }
 
+    /// Only what is in the history now. 9.3.1: it saved the rules as well, so
+    /// Cancel left them on for every copy to come.
     private func fileHistory() {
-        rules.setRules(draft, for: board.id)
         let live = draft.filter { $0.isEnabled && SmartPinboardEngine.problem(in: $0) == nil }
         isFiling = true
         Task {

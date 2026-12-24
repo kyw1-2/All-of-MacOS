@@ -339,9 +339,15 @@ final class ClipboardStore: ObservableObject {
 
     /// Skips every clipboard change until the returned closure is called
     /// (once; later calls do nothing). Holds nest.
+    ///
+    /// 9.3.1: a copy made just before is recorded all the same. One already
+    /// being read goes on (it reads only the change it was started for), and
+    /// one that wasn't looked at yet is on the clipboard again at the end.
+    /// Both were dropped: copying from a menu and using a Text Action within
+    /// half a second left the copy out of the history.
     func beginInternalSuppression() -> () -> Void {
+        if internalSuppressionCount == 0 { missedCopy = copyNotLookedAt() }
         internalSuppressionCount += 1
-        captureGeneration += 1
         lastChangeCount = pasteboard.changeCount
         var released = false
         return { [weak self] in
@@ -350,11 +356,26 @@ final class ClipboardStore: ObservableObject {
                 released = true
                 self.internalSuppressionCount = max(0, self.internalSuppressionCount - 1)
                 // What AOM wrote and restored meanwhile is not history.
-                self.captureGeneration += 1
                 self.lastChangeCount = self.pasteboard.changeCount
+                guard self.internalSuppressionCount == 0, let missed = self.missedCopy else { return }
+                self.missedCopy = nil
+                self.lastChangeCount -= 1
+                self.poll(sourceName: missed.name, sourceBundleID: missed.bundleID)
             }
         }
     }
+
+    private var missedCopy: (name: String?, bundleID: String?)?
+
+    /// The app of a copy that is still to be recorded. Nil for one marked as
+    /// private: what is put back may have lost the mark.
+    private func copyNotLookedAt() -> (name: String?, bundleID: String?)? {
+        guard timer != nil, settings.enabled, !paused, pasteboard.changeCount != lastChangeCount,
+              !AOMPasteboardPrivacy.isMarkedPrivate(pasteboard) else { return nil }
+        let app = isolated ? nil : NSWorkspace.shared.frontmostApplication
+        return (app?.localizedName, app?.bundleIdentifier)
+    }
+
     private var digests: [UUID: String] = [:]
     private var loadingTask: Task<Void, Never>?
     /// 7.27: keyed, and each task removes itself when done. Only poll()
@@ -631,8 +652,17 @@ final class ClipboardStore: ObservableObject {
             scheduleSave()
             if entries.contains(where: { $0.id == capturedID }) { onCapture?(capturedID) }
             scheduleImageIndexing()
+            tellApart(capturedID)
         }
         track(task)
+    }
+
+    /// 9.3.1: whether a new copy is a secret, and what kind of text it is, is
+    /// worked out now and off the main thread, not by the first card or search
+    /// that comes to it: that reads through the whole text, however long.
+    private func tellApart(_ id: UUID) {
+        guard !isolated, let entry = entries.first(where: { $0.id == id }) else { return }
+        ClipboardIntelligence.shared.prewarmClasses([entry], limit: 1)
     }
 
     enum PasteboardSnapshot {
@@ -1112,7 +1142,9 @@ final class ClipboardStore: ObservableObject {
     /// Plain text is always present; RTF is kept only when it adds formatting.
     static func textRepresentations(_ text: String, rtfData: Data?) -> [String: Data] {
         var item = [NSPasteboard.PasteboardType.string.rawValue: Data(text.utf8)]
-        if let rtfData, !rtfData.isEmpty, hasFormatting(rtfData) {
+        // 9.3.1: within an item's limit together. One item above it made the
+        // whole saved history count as unreadable at the next launch.
+        if let rtfData, !rtfData.isEmpty, text.utf8.count + rtfData.count <= maximumEntryBytes, hasFormatting(rtfData) {
             item[NSPasteboard.PasteboardType.rtf.rawValue] = rtfData
         }
         return item
@@ -1341,6 +1373,9 @@ final class ClipboardStore: ObservableObject {
             // A restored item gets a fresh retention period, so Undo is not
             // immediately undone by the next periodic expiration pass.
             entry.lastCopiedAt = now()
+            // 9.3.1: nor by a time of its own that is over: an item brought
+            // back after it expired left again within the minute.
+            if entry.hasExpired(at: entry.lastCopiedAt) { entry.expiresAt = nil }
             return entry
         }
         var updated = restored + entries
@@ -1621,18 +1656,28 @@ final class ClipboardStore: ObservableObject {
     @Published private(set) var lastBurnReceipt: DeletionReceipt?
 
     private func scheduleBurn(_ ids: [UUID], changeCount: Int) {
+        burnedCopy = changeCount
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(Self.burnDelay))
             guard let self else { return }
             let still = ids.filter { id in self.entries.contains { $0.id == id && $0.pastesOnce } }
             if !still.isEmpty { self.lastBurnReceipt = self.deleteRecordingReceipt(entryIDs: still) }
             try? await Task.sleep(for: .seconds(Self.burnClipboardDelay - Self.burnDelay))
-            // Only the copy AOM wrote: a newer copy by the user is never cleared.
-            if self.pasteboard.changeCount == changeCount {
-                self.pasteboard.clearContents()
-                self.lastChangeCount = self.pasteboard.changeCount
-            }
+            if self.burnedCopy == changeCount { self.clearBurnedCopy() }
         }
+    }
+
+    /// The clipboard's change count of a Paste Once copy that is still to be
+    /// taken off it.
+    private var burnedCopy: Int?
+
+    /// Only the copy AOM wrote: a newer copy by the user is never cleared.
+    private func clearBurnedCopy() {
+        guard let burnedCopy else { return }
+        self.burnedCopy = nil
+        guard pasteboard.changeCount == burnedCopy else { return }
+        pasteboard.clearContents()
+        lastChangeCount = pasteboard.changeCount
     }
 
     enum Lifetime: String, CaseIterable, Identifiable {
@@ -1699,12 +1744,18 @@ final class ClipboardStore: ObservableObject {
     func flushForQuit() {
         saveTask?.cancel()
         saveTask = nil
+        // 9.3.1: nobody would be there to take a Paste Once copy off the clipboard.
+        clearBurnedCopy()
         // A debounced save already writing (it cleared pendingSave and awaits
         // the queue) must land too: wait for it before the process exits.
         // 7.53.5: but never without end. The queue reads the archive key from
         // the keychain, and macOS can hold that read on a confirmation nobody
         // answers (a locked Mac): quitting then hung for good, waiting on it.
-        guard storageWritable, !isLoading, pendingSave else {
+        // 9.3.1: also after a deletion that is saved already. What was deleted
+        // stayed on disk for Undo Delete, which ends here: the files of erased
+        // pictures and long texts lay there until something changed after the
+        // next launch.
+        guard storageWritable, !isLoading, pendingSave || !deletionHistory.isEmpty else {
             _ = Self.run(on: queue, waitingAtMost: Self.quitWait) {}
             return
         }
@@ -1916,7 +1967,8 @@ final class ClipboardStore: ObservableObject {
                 updated.recognizedLines = recognition.lines
                 updated.recognizedImageDigest = digest
                 entries[index] = updated
-                scheduleSave()
+                scheduleSave(readsPictures: nextImageToIndex != nil)
+                tellApart(updated.id)
             }
         }
     }
@@ -1988,14 +2040,41 @@ final class ClipboardStore: ObservableObject {
         pendingLayouts = pendingLayouts.filter { ids.contains($0.key) }
     }
 
-    private func scheduleSave() {
+    /// `readsPictures`: words of a copied picture are still to come.
+    private func scheduleSave(readsPictures: Bool? = nil) {
         pendingSave = true
+        let uptime = ProcessInfo.processInfo.systemUptime
+        if unsavedSince == nil { unsavedSince = uptime }
         guard !isLoading, storageWritable else { return }
+        save(after: Self.saveDelay(readsPictures: readsPictures ?? (indexingTask != nil || nextImageToIndex != nil),
+                                   unsavedFor: uptime - (unsavedSince ?? uptime)))
+    }
+
+    private func save(after delay: TimeInterval) {
         saveTask?.cancel()
         saveTask = Task { [weak self] in
-            do { try await Task.sleep(nanoseconds: 800_000_000) } catch { return }
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             await self?.persist()
         }
+    }
+
+    /// Since when something isn't on disk yet, by the Mac's uptime.
+    private var unsavedSince: TimeInterval?
+    /// How many saves in a row couldn't be written.
+    private var failedSaves = 0
+
+    /// Pure: how long a save waits for the next change. 9.3.1: the words of a
+    /// copied picture follow it by a second or two, and the whole index was
+    /// written once for each; now they go together. And never longer than six
+    /// seconds in all: changes in quick succession put the save off each time.
+    nonisolated static func saveDelay(readsPictures: Bool, unsavedFor: TimeInterval) -> TimeInterval {
+        min(readsPictures ? 3 : 0.8, max(0, 6 - unsavedFor))
+    }
+
+    /// Pure: when a save that failed is tried again: half a minute later, then
+    /// twice as long each time, ten minutes at most.
+    nonisolated static func saveRetryDelay(failures: Int) -> TimeInterval {
+        min(600, 30 * pow(2, Double(max(0, min(failures, 10) - 1))))
     }
 
     /// 7.27 (history-v3): payloads over `blobThreshold` live in their own
@@ -2121,6 +2200,7 @@ final class ClipboardStore: ObservableObject {
     private func writePendingHistory() async -> Bool {
         guard storageWritable, !isLoading, pendingSave else { return false }
         pendingSave = false
+        unsavedSince = nil
         let document = Document(entries: entries, boards: boards)
         let directory = directory
         let encrypt = !isolated
@@ -2129,12 +2209,23 @@ final class ClipboardStore: ObservableObject {
         let sweeps = sweepDue || Date().timeIntervalSince(sweptAt) > 600
         if sweeps { sweepDue = false; sweptAt = Date() }
         let written = await onQueue { Self.writeIndex(document, directory: directory, encrypt: encrypt, retaining: retained, sweeps: sweeps) }
+        let problem = StoreError.storageUnavailable.localizedDescription
         guard let written else {
-            pendingSave = true
             sweepDue = true
-            lastError = StoreError.storageUnavailable.localizedDescription
+            failedSaves += 1
+            if lastError != problem { lastError = problem }
+            // 9.3.1: tried again by itself. A full disk or a folder that was
+            // away left everything since in memory until the next copy, though
+            // Erase History said that AOM keeps trying. A change made meanwhile
+            // has a save of its own waiting.
+            if !pendingSave {
+                pendingSave = true
+                save(after: Self.saveRetryDelay(failures: failedSaves))
+            }
             return false
         }
+        failedSaves = 0
+        if lastError == problem { lastError = nil }
         releaseWrittenPayloads(written)
         return true
     }
@@ -2455,6 +2546,37 @@ final class ClipboardStore: ObservableObject {
             }
             presenceObservers.append((center, token))
         }
+        // 9.3.1: a pinboard opened with Touch ID closes when the person goes,
+        // as was always meant. It stayed open for whoever came next, and over
+        // a sleep for longer still: its five minutes stand still meanwhile.
+        let departures: [(NotificationCenter, Notification.Name)] = [
+            (workspace, NSWorkspace.willSleepNotification),
+            (workspace, NSWorkspace.sessionDidResignActiveNotification),
+            (DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")),
+        ]
+        for (center, name) in departures {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.relockBoards() }
+            }
+            presenceObservers.append((center, token))
+        }
+        let left = workspace.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  let bundleID = app.bundleIdentifier else { return }
+            let name = app.localizedName ?? bundleID
+            MainActor.assumeIsolated { self?.pollLeaving(bundleID: bundleID, name: name) }
+        }
+        presenceObservers.append((workspace, left))
+    }
+
+    /// 9.3.1: what was copied with a menu or a button is found up to half a
+    /// second later, and counted as a copy of the app in front by then. After
+    /// a quick switch that was the next one: a copy from an excluded app got
+    /// into the history, and one made just before opening it was left out.
+    /// The app being left is looked at once more, as itself.
+    private func pollLeaving(bundleID: String, name: String) {
+        guard timer != nil else { return }
+        poll(sourceName: name, sourceBundleID: bundleID)
     }
 
     private func onReadQueue<T>(_ work: @escaping () -> T) async -> T {

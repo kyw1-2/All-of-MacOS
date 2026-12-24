@@ -371,7 +371,7 @@ public enum PasteRecipeEngine {
             return input.replacingOccurrences(of: "[“”„‟″]", with: "\"", options: .regularExpression)
                 .replacingOccurrences(of: "[‘’‚‛′]", with: "'", options: .regularExpression)
         case .normalizeBullets:
-            return input.replacingOccurrences(of: "(?m)^([ \t]*)[•◦▪▫‣⁃●○■□*·]\\s+", with: "$1- ", options: .regularExpression)
+            return input.replacingOccurrences(of: "(?m)^([ \t]*)[•◦▪▫‣⁃●○■□*·][ \t\u{00A0}\u{3000}]+", with: "$1- ", options: .regularExpression)
         case .removeHiddenCharacters: return Engine.removeHiddenCharacters(input)
         case .removeFootnotes:
             return input.replacingOccurrences(of: "\\[\\d{1,3}\\]|[¹²³⁴⁵⁶⁷⁸⁹⁰]+", with: "", options: .regularExpression)

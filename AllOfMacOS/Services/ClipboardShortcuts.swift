@@ -56,7 +56,11 @@ final class ClipboardShortcuts: ObservableObject {
             case .history: ClipboardPanelController.shared.toggle()
             case .stack: ClipboardPanelController.shared.showStack()
             case .next: ClipboardPanelController.shared.pasteNext()
-            case .pause: ClipboardStore.shared.paused.toggle()
+            case .pause:
+                let store = ClipboardStore.shared
+                store.paused.toggle()
+                // 9.3.1: whether copies are kept from here on was not to be seen.
+                GestureHUD.shared.show(title: store.paused ? "Clipboard History Paused" : "Clipboard History Resumed", kind: .completed)
             case .previousBoard: ClipboardPanelController.shared.navigateBoard(offset: -1)
             case .nextBoard: ClipboardPanelController.shared.navigateBoard(offset: 1)
             }

@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import SwiftUI
 
 @MainActor
@@ -16,6 +17,8 @@ struct ClipboardSettingsView: View {
     @State private var pendingRetention: Int?
     @State private var pendingBytes: Int?
     @State private var recoverConfirmation = false
+    /// Counts up when an app that answers to the same keys starts or quits.
+    @State private var conflictCheck = 0
     #if DEBUG || AOM_INTERNAL_PREVIEWS
     @State private var fixturePlainApps = ["com.apple.terminal", "com.microsoft.vscode"]
     private var previewPlainApps: Bool {
@@ -32,7 +35,7 @@ struct ClipboardSettingsView: View {
         .confirmationDialog("Delete the oldest items?", isPresented: Binding(get: { pendingLimit != nil },
                                                                              set: { if !$0 { pendingLimit = nil } })) {
             if let limit = pendingLimit {
-                Button("Delete \(store.itemsRemoved(byMaxEntries: limit)) Items and Apply", role: .destructive) {
+                Button("\(ClipWords.delete(store.itemsRemoved(byMaxEntries: limit))) and Apply", role: .destructive) {
                     store.applyMaxEntries(limit)
                     pendingLimit = nil
                 }
@@ -40,13 +43,13 @@ struct ClipboardSettingsView: View {
             Button("Cancel", role: .cancel) { pendingLimit = nil }
         } message: {
             if let limit = pendingLimit {
-                Text("A limit of \(limit) items deletes the \(store.itemsRemoved(byMaxEntries: limit)) oldest unpinned items now. Pinned items are kept, and Undo Delete brings them back.")
+                Text("A limit of \(limit.formatted()) items deletes \(Self.unpinned(store.itemsRemoved(byMaxEntries: limit), oldest: true)) now. Pinned items are kept, and Undo Delete brings the others back until you quit.")
             }
         }
         .confirmationDialog("Delete older history?", isPresented: Binding(get: { pendingRetention != nil },
                                                                           set: { if !$0 { pendingRetention = nil } })) {
             if let days = pendingRetention {
-                Button("Delete \(store.itemsRemoved(byRetentionDays: days)) Items and Apply", role: .destructive) {
+                Button("\(ClipWords.delete(store.itemsRemoved(byRetentionDays: days))) and Apply", role: .destructive) {
                     store.applyRetentionDays(days)
                     pendingRetention = nil
                 }
@@ -54,13 +57,13 @@ struct ClipboardSettingsView: View {
             Button("Cancel", role: .cancel) { pendingRetention = nil }
         } message: {
             if let days = pendingRetention {
-                Text("Keeping history for \(Self.retentionTitle(days)) deletes \(store.itemsRemoved(byRetentionDays: days)) unpinned items now. Pinned items are kept, and Undo Delete brings the others back until you quit.")
+                Text("Keeping history for \(Self.retentionTitle(days)) deletes \(Self.unpinned(store.itemsRemoved(byRetentionDays: days))) now. Pinned items are kept, and Undo Delete brings the others back until you quit.")
             }
         }
         .confirmationDialog("Delete the oldest items?", isPresented: Binding(get: { pendingBytes != nil },
                                                                              set: { if !$0 { pendingBytes = nil } })) {
             if let bytes = pendingBytes {
-                Button("Delete \(store.itemsRemoved(byMaxBytes: bytes)) Items and Apply", role: .destructive) {
+                Button("\(ClipWords.delete(store.itemsRemoved(byMaxBytes: bytes))) and Apply", role: .destructive) {
                     store.applyMaxBytes(bytes)
                     pendingBytes = nil
                 }
@@ -68,7 +71,7 @@ struct ClipboardSettingsView: View {
             Button("Cancel", role: .cancel) { pendingBytes = nil }
         } message: {
             if let bytes = pendingBytes {
-                Text("A storage limit of \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) deletes the \(store.itemsRemoved(byMaxBytes: bytes)) oldest unpinned items now. Pinned items are kept, and Undo Delete brings them back until you quit.")
+                Text("A storage limit of \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) deletes \(Self.unpinned(store.itemsRemoved(byMaxBytes: bytes), oldest: true)) now. Pinned items are kept, and Undo Delete brings the others back until you quit.")
             }
         }
         .confirmationDialog("Recover clipboard storage?", isPresented: $recoverConfirmation) {
@@ -244,7 +247,13 @@ struct ClipboardSettingsView: View {
 
     // MARK: - Keyboard shortcuts
 
+    private static let appChanges = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)
+        .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification))
+
     @ViewBuilder private var shortcutsSection: some View {
+        // Read here, so the notice goes once the other app has quit (9.3.1:
+        // its Quit button seemed to do nothing).
+        let _ = conflictCheck
         if let conflict = ShortcutConflicts.clipboardHistoryConflict(shortcut: shortcuts.shortcut(for: .history)) {
             AOMNotice(.warning, "\(conflict.appName) also uses \(conflict.shortcut.displayString)",
                       detail: "macOS sends it to \(conflict.appName), so choose another Clipboard History shortcut or quit \(conflict.appName).") {
@@ -263,6 +272,10 @@ struct ClipboardSettingsView: View {
                     for command in ClipboardShortcuts.Command.allCases { shortcuts.setShortcut(command.initial, for: command) }
                 }
             }
+        }
+        .onReceive(Self.appChanges) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if ShortcutConflicts.involves(app?.bundleIdentifier) { conflictCheck += 1 }
         }
     }
 
@@ -326,7 +339,7 @@ struct ClipboardSettingsView: View {
         }
         AOMSection("Saved Items", detail: Self.savedItemsCount(items: store.entries.count, pinboards: store.boards.count)) {
             AOMSettingRow("Undo the last deletion", detail: "Works until you quit AOM") {
-                Button("Undo Delete") { _ = store.undoLastDeletion() }.disabled(!store.canUndoDeletion)
+                Button("Undo Delete") { toast.show(Self.restored(store.undoLastDeletion())) }.disabled(!store.canUndoDeletion)
             }
             AOMSettingRow("Erase history", detail: "Pinned items are kept") {
                 Button("Erase History…", role: .destructive) { pendingHistoryErase = store.reviewHistoryErase() }
@@ -340,6 +353,20 @@ struct ClipboardSettingsView: View {
     /// is never "1 pinboards".
     static func savedItemsCount(items: Int, pinboards: Int) -> String {
         "\(items.formatted()) item\(items == 1 ? "" : "s") · \(pinboards.formatted()) pinboard\(pinboards == 1 ? "" : "s")"
+    }
+
+    /// "the 12 oldest unpinned items", and one is never "1 items".
+    static func unpinned(_ count: Int, oldest: Bool = false) -> String {
+        if oldest { return count == 1 ? "the oldest unpinned item" : "the \(count.formatted()) oldest unpinned items" }
+        return count == 1 ? "1 unpinned item" : "\(count.formatted()) unpinned items"
+    }
+
+    /// What Undo Delete brought back.
+    static func restored(_ result: ClipboardStore.UndoResult) -> String {
+        let boards = result.boardCount == 0 ? nil : result.boardCount == 1 ? "1 pinboard" : "\(result.boardCount) pinboards"
+        let items = result.entryIDs.isEmpty ? nil : ClipWords.items(result.entryIDs.count)
+        let parts = [boards, items].compactMap { $0 }
+        return parts.isEmpty ? "Nothing to restore" : "Restored " + parts.joined(separator: " and ")
     }
 
     static func retentionTitle(_ days: Int) -> String {
