@@ -86,6 +86,12 @@ final class AOM931Read03Tests: XCTestCase {
         XCTAssertNotEqual(NetworkThroughput.format(2_048), "0 KB/s")
     }
 
+    func testAConnectionAServerDroppedIsNotCalledOffline() {
+        XCTAssertEqual(ConnectFailureReason.classify(URLError(.notConnectedToInternet)), .offline)
+        XCTAssertNotEqual(ConnectFailureReason.classify(URLError(.networkConnectionLost)), .offline)
+        XCTAssertFalse(ConnectFailureReason.describe(URLError(.networkConnectionLost)).contains("offline"))
+    }
+
     func testAnEmptyListOfConnectionsSaysWhy() {
         XCTAssertNil(ConnectionMap.emptyLine(filter: "", hasRows: true, foundNone: false))
         XCTAssertEqual(ConnectionMap.emptyLine(filter: "443", hasRows: true, foundNone: false), "No app, address or port matches “443”")

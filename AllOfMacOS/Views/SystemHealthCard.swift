@@ -51,7 +51,8 @@ struct SystemHealthCard: View {
                          : "\(health.findings.count) thing\(health.findings.count == 1 ? "" : "s") to look at")
                         .aomText(AOMFont.body, AOMColor.textGuide)
                 }
-                ForEach(health.findings.prefix(3)) { finding in row(finding) }
+                // 9.3.1: as many as the line above counts (five at most); the fourth was left out.
+                ForEach(health.findings) { finding in row(finding) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

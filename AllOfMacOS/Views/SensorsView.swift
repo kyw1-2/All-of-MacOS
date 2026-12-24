@@ -139,6 +139,11 @@ private struct FanCurveEditor: View {
                 }
                 .textFieldStyle(.roundedBorder)
             }
+            // 9.3.1: why Save is dimmed.
+            if !curve.isValid {
+                Text("Temperatures from 25 to 90 °C, each above the one before. Speeds from 500 to 20,000 RPM, none below the one before.")
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.warningText).fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Button("Restore Defaults") { curve = .standard }
                 Spacer()
