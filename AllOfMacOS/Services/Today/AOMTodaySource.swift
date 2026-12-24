@@ -85,6 +85,22 @@ final class AOMTodaySource: ObservableObject {
         return AOMDayRibbon.blocks(events: events, focus: focusBlocks, day: now)
     }
 
+    /// Which app each part of the day went to (9.4); nothing while Time
+    /// Tracking is off.
+    func appRuns(now: Date = Date()) -> [AOMDayAppRun] {
+        let samples: [AOMDayAppRun]
+        if PresetManager.isUIPreview {
+            samples = Self.sampleApps(until: nowHour(now))
+        } else {
+            let tracker = TimeTracker.shared
+            guard tracker.isEnabled else { return [] }
+            samples = (tracker.segments(on: [TimeTracker.dayKey(now)]).first ?? []).map {
+                AOMDayAppRun(bundleID: $0.bundleID, app: $0.app, start: AOMDayRibbon.hour($0.start, day: now), end: AOMDayRibbon.hour($0.end, day: now))
+            }
+        }
+        return AOMDayRuler.runs(samples).filter { $0.end > AOMDayRibbon.hours.lowerBound }
+    }
+
     /// Where "now" sits on the ribbon, 06–24.
     func nowHour(_ now: Date = Date()) -> Double { AOMDayRibbon.hour(now, day: now) }
 
@@ -99,6 +115,15 @@ final class AOMTodaySource: ObservableObject {
             AOMDayEvent(id: "s3", title: "English homework", start: at(22.5), end: at(23), place: "Upload to the class page"),
             AOMDayEvent(id: "s4", title: "Codex task review", start: at(23.6), end: at(23.9), place: "Terminal 2"),
         ]
+    }
+
+    static func sampleApps(until now: Double) -> [AOMDayAppRun] {
+        let day: [(String, String, Double, Double)] = [
+            ("com.apple.mail", "Mail", 6.2, 6.6), ("com.apple.Safari", "Safari", 6.7, 8.1), ("com.apple.Notes", "Notes", 8.4, 9.3),
+            ("com.apple.TextEdit", "TextEdit", 9.4, 10.2), ("com.apple.Safari", "Safari", 10.3, 11.4), ("com.apple.Preview", "Preview", 12.1, 13.4),
+            ("com.apple.Notes", "Notes", 13.6, 15.2), ("com.apple.Safari", "Safari", 15.3, 17), ("com.apple.mail", "Mail", 17.2, 18),
+        ]
+        return day.filter { $0.2 < now }.map { AOMDayAppRun(bundleID: $0.0, app: $0.1, start: $0.2, end: min($0.3, now)) }
     }
 
     static func samplePins(now: Date) -> [DDayPin] {

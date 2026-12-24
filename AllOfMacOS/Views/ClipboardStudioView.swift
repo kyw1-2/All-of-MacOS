@@ -215,7 +215,8 @@ struct ClipboardStudioView: View {
     @State private var boardPendingDeletion: ClipboardStore.BoardDeletionReview?
     @StateObject private var toast = AOMToastModel()
     /// List + detail (design-3.4.0 b.2): the list column's width.
-    @AOMStoredWidth("AOMClipboardListWidth") private var listWidth: Double = 294
+    /// 9.4: a key of its own; the width kept before was for one-line rows.
+    @AOMStoredWidth("AOMClipboardItemsWidth") private var listWidth: Double = AOMSize.clipListIdeal
     /// Workbench 2 (D15, D09): the selected item's details in a trailing
     /// inspector when the window has room; in the detail otherwise.
     @AppStorage("AOMClipboardInspector") private var showsInspector = true
@@ -1026,7 +1027,8 @@ struct ClipboardStudioView: View {
         let terms = ClipboardCardTitle.highlightTerms(search.query)
         // AOMListDetail draws plain columns and protects the detail's
         // minimum width by temporarily narrowing the list.
-        return AOMListDetail(listWidth: $listWidth, listInset: AOMSpace.pageMargin,
+        return AOMListDetail(listWidth: $listWidth, listRange: AOMSize.clipListRange, listIdeal: AOMSize.clipListIdeal,
+                             listInset: AOMSpace.pageMargin,
                              showsInspector: $showsInspector, narrowInspector: .inDetail,
                              onArrangementChange: { inspectorBeside = $0.showsInspectorBeside }) {
             clipboardListColumn(entries, sections: sections, terms: terms, previewID: previewID)
@@ -1099,8 +1101,7 @@ struct ClipboardStudioView: View {
             .aomSoftSelection()
             .focused($listFocused)
             .scrollContentBackground(.hidden)
-            // Two-line rows (title over source and time), as Mail.
-            .environment(\.defaultMinListRowHeight, AOMSize.listRowDouble)
+            .environment(\.defaultMinListRowHeight, AOMSize.clipRowMin)
         let interactive = styled
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleKey(press, focused: listFocused) { proxy.scrollTo($0) }
@@ -1176,7 +1177,7 @@ struct ClipboardStudioView: View {
     private func presentedRow(_ entry: ClipboardEntry, matching terms: [String], previewID: UUID?, showsPin: Bool = true) -> some View {
         let isChosen = selection.contains(entry.id)
         return ClipboardLibraryRow(
-            entry: entry, title: ClipboardCardTitle.list(entry, matching: terms), source: Self.listSource(entry), showsPin: showsPin,
+            entry: entry, title: ClipboardCardTitle.list(entry, matching: terms), terms: terms, source: Self.listSource(entry), showsPin: showsPin,
             isSelected: isChosen || previewID == entry.id,
             isAtCursor: selection.isPicking && selection.cursor == entry.id,
             mark: selection.isPicking ? isChosen : isChosen && selection.chosen.count > 1 ? true : nil,
@@ -1326,7 +1327,12 @@ struct ClipboardStudioView: View {
             AOMDivider().padding(.horizontal, AOMSpace.x5)
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.x4) {
-                    readingSurface(entry, hidden: hidden)
+                    if !hidden, entry.kind == .color, let ink = entry.text.flatMap({ ClipboardColorEditor.color($0) }) {
+                        ClipColorDetail(ink: ink, written: entry.text ?? "") { toast.show("Copied \($0)") }
+                            .onDrag { liveEntry(entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
+                    } else {
+                        readingSurface(entry, hidden: hidden)
+                    }
                     // 8.17 (U02): the item's own note and tags.
                     ClipNotesTagsEditor(store: store, entry: entry, hidden: hidden)
                     if !hidden, !entry.fileURLs.isEmpty {

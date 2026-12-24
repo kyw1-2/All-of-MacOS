@@ -44,7 +44,8 @@ enum CapturePreviewSamples {
                 ? "프로젝트 검토 회의록 — 다음 릴리즈에서 다시 확인할 항목과 담당자 목록" : sample.1
             let result = CaptureResult(image: image, globalRect: CGRect(origin: .zero, size: sample.2), scale: 1,
                                        kind: sample.0, windowTitle: title,
-                                       capturedAt: now.addingTimeInterval(-Double(index) * 37 * 60))
+                                       // Half of them today, the others over two weeks (the day rail).
+                                       capturedAt: now.addingTimeInterval(-Double(index) * 37 * 60 - Double(max(0, index - 5) * 2) * 86_400))
             let entry = history.add(result, url: nil)
             if selectFirst && index == 0 { selected = entry.id }
             if index == 1 || index == 6 { history.togglePin(entry) }

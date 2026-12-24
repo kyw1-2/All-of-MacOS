@@ -285,7 +285,7 @@ class SnapshotPlanTests(unittest.TestCase):
 
             key = "workspace-customize"
             def sheet(title="Today", height=22, recent=False):
-                marker = dict(size=[180, 22], visible=[180, height], appearance="light", cards=7, recent=recent)
+                marker = dict(size=[180, 22], visible=[180, height], appearance="light", cards=9, recent=recent)
                 sample(key, "", [480, 420], sections={"workspace.customize": marker},
                        sheetParent={"title": title, "frame": [1320, 860]})
             sheet()

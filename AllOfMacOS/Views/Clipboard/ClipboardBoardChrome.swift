@@ -23,10 +23,15 @@ enum ClipboardCardTitle {
 
     static func list(_ entry: ClipboardEntry, matching terms: [String]) -> AttributedString {
         let title = ClipboardSecretDisplay.title(entry)
-        var result = AttributedString(title)
-        guard !terms.isEmpty, !ClipboardSecretDisplay.conceals(entry) else { return result }
+        return ClipboardSecretDisplay.conceals(entry) ? AttributedString(title) : marking(title, terms)
+    }
+
+    /// `words` with the first of each term set strong; for a value that is
+    /// shown, never for a concealed one.
+    static func marking(_ words: String, _ terms: [String]) -> AttributedString {
+        var result = AttributedString(words)
         for word in terms {
-            guard let range = title.range(of: word, options: [.caseInsensitive, .diacriticInsensitive]),
+            guard let range = words.range(of: word, options: [.caseInsensitive, .diacriticInsensitive]),
                   !range.isEmpty, let start = AttributedString.Index(range.lowerBound, within: result),
                   let end = AttributedString.Index(range.upperBound, within: result) else { continue }
             result[start..<end].inlinePresentationIntent = .stronglyEmphasized

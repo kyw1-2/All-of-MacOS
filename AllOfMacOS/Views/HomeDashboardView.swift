@@ -146,6 +146,15 @@ struct AOMHomeView: View {
     private func applyPreviewArguments() {
         AOMWorkbenchPreviewData.seedAutomations(into: appState)
         guard PresetManager.isUIPreview else { return }
+        // Today shows what was made, so its pictures need something that was.
+        if AOMWorkbenchPreviewData.enabled {
+            CapturePreviewSamples.seedIfRequested(into: .shared)
+            Task {
+                await ClipboardStore.shared.ready()
+                let samples = AOMWorkbenchPreviewData.clipboard()
+                ClipboardStore.shared.seedWorkbenchPreview(entries: samples.entries, boards: samples.boards)
+            }
+        }
         let args = ProcessInfo.processInfo.arguments
         if args.contains("--aom-preview-setup-guide") { showGuide() }
         guard AOMPreviewSection.enabled else { return }
@@ -179,11 +188,14 @@ struct AOMHomeView: View {
 
     private func today(_ hero: WorkspaceHeroState) -> some View {
         let running = sessions
-        return AOMTodaySection(listsSideBySide: fit.listsSideBySide, hasLive: stores.value.recording || !running.isEmpty,
+        return AOMTodaySection(fit: fit, shows: layout.shows, hasLive: stores.value.recording || !running.isEmpty,
                                blocker: blocker(hero), fixes: fixes(hero), customizeTitle: layout.customizeTitle,
-                               openPage: { appState.selectedMainTab = $0 }, customize: { showsCustomize = true }) {
+                               openPage: { appState.selectedMainTab = $0 }, newAutomation: newAutomation,
+                               customize: { showsCustomize = true }, say: { toast.show($0, tone: $1) }) {
             if stores.value.recording { AOMTodayRecordingLine(stop: stopRecording) }
             ForEach(running) { AOMTodayLiveLine(note: $0) }
+        } actions: {
+            quickActions
         } folded: {
             cards
         }
@@ -193,31 +205,30 @@ struct AOMHomeView: View {
 #endif
     }
 
-    /// What Customize Today turned on, in the order it lists them.
+    /// What Customize Today turned on beyond what the page starts with, in the
+    /// order it lists them.
     @ViewBuilder private var cards: some View {
-        if layout.shows(.day) { AOMTodayDayCard() }
-        if layout.shows(.quickActions) { quickActions }
-        focusAndMac
-        if layout.shows(.recent) {
-            AOMTodayRecentCard(openPage: { appState.selectedMainTab = $0 }) { toast.show($0, tone: $1) }
-        }
+        focusAndRecent
         if layout.shows(.suggestions) { suggestionCard }
         if layout.shows(.ready) { AOMTodayReadyCard { appState.selectedMainTab = .insights } }
     }
 
-    @ViewBuilder private var focusAndMac: some View {
-        let focus = layout.shows(.focus), mac = layout.shows(.thisMac)
-        if focus, mac, fit.cardsSideBySide {
+    @ViewBuilder private var focusAndRecent: some View {
+        let focus = layout.shows(.focus), recent = layout.shows(.recent)
+        if focus, recent, fit.listsSideBySide {
             // Cards in one row share its height.
-            HStack(alignment: .top, spacing: AOMSpace.x4) { focusCard; macCard }.fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: AOMSpace.x4) { focusCard.frame(maxWidth: AOMSize.todayFocus); recentCard }
+                .fixedSize(horizontal: false, vertical: true)
         } else {
             if focus { focusCard }
-            if mac { macCard }
+            if recent { recentCard }
         }
     }
 
     private var focusCard: some View { AOMTodayFocusCard { appState.selectedMainTab = .focus } }
-    private var macCard: some View { AOMTodayMacCard { appState.selectedMainTab = .tools } }
+    private var recentCard: some View {
+        AOMTodayRecentCard(openPage: { appState.selectedMainTab = $0 }) { toast.show($0, tone: $1) }
+    }
 
     @ViewBuilder private var suggestionCard: some View {
         let ideas = suggestions.filter { !layout.hidden.contains($0.id) }
@@ -386,9 +397,8 @@ struct AOMHomeView: View {
 
     private func pinTile(_ trigger: Trigger) -> some View {
         let command = WorkspacePinnedCommand(trigger)
-        let category = trigger.actions.first?.actionType.category
         return AOMTodayActionTile(title: trigger.displayName, symbol: trigger.actions.first?.actionType.iconName ?? "bolt.fill",
-                                  tint: category?.tint ?? .amber, active: command.canRun,
+                                  tint: AOMModule.automation.hue, active: command.canRun,
                                   note: command.shortcut ?? (command.canRun ? "Run" : "Open to edit"),
                                   state: runStates[trigger.id] ?? .idle, help: command.label) {
             if command.canRun { run(trigger) } else { open(trigger) }
@@ -413,7 +423,7 @@ struct AOMHomeView: View {
             if kind == .recordScreen && recording.isRecording { stopRecording() } else { kind.run() }
         }
         return AOMTodayActionTile(title: command.title, symbol: command.symbol,
-                                  tint: command.endsRecording ? .red : kind.module.tint,
+                                  tint: command.endsRecording ? AOMColor.recording : kind.module.hue,
                                   note: kind.shortcut ?? kind.module.title, help: command.help, action: perform)
             .modifier(AOMQuickActionReorder(kind: kind) { move($0, before: kind) })
             .contextMenu {

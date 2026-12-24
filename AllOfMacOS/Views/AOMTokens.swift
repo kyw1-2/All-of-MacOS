@@ -148,6 +148,15 @@ enum AOMSize {
     /// column, the detail minimum and the optional trailing inspector.
     static let moduleListRange: ClosedRange<Double> = 240...360
     static let moduleListIdeal: Double = 280
+    /// 9.4: the clipboard's list shows its items as what they are, so it is
+    /// wider than a list of names.
+    static let clipListRange: ClosedRange<Double> = 260...640
+    static let clipListIdeal: Double = 440
+    static let clipRowMin: CGFloat = 48
+    /// A way to capture in the page's bar.
+    static let captureTool: CGFloat = 40
+    static let clipSwatch = CGSize(width: 96, height: 40)
+    static let clipPicture = CGSize(width: 220, height: 92)
     static let detailMinimum: CGFloat = 420
     static let inspectorWidth: ClosedRange<CGFloat> = 260...360
     static let inspectorIdeal: CGFloat = 300
@@ -173,24 +182,42 @@ enum AOMSize {
     static let menuPanelWidth: CGFloat = 360
     static let tileUnit: CGFloat = 76
     static let tileRow: CGFloat = 88
-    /// Today's first line on its sky (9.0-p).
-    static let skyBand: CGFloat = 120
-    /// Today's two lists stand side by side from this width, the one of what
-    /// waits as wide as this at most.
+    /// Today's two lists stand side by side from this width.
     static let todayTwoColumns: CGFloat = 760
-    static let todayWaiting: CGFloat = 380
-    /// Its Focus clock and This Mac, once turned on, from this one.
+    /// Its Focus clock and Recent, once turned on, from this one, and so does
+    /// This Mac in one row.
     static let todayPair: CGFloat = 560
+    static let todayFocus: CGFloat = 380
+    /// 9.4: a reading as ticks of the day's ruler — one tick, from one to the
+    /// next, the row, and how high a share stands in it.
+    static let tick: CGFloat = 2
+    static let tickStep: CGFloat = 4
+    static let tickRow: CGFloat = 24
+    static let tickShare: CGFloat = 12
+    /// A length of time on a ruler of its own: from one minute to the next.
+    static let timeTick: CGFloat = 9
+    static let timeRuler: CGFloat = 76
+    /// A quick action on Today: a name over its keys.
+    static let actionRow: CGFloat = 50
     /// The day: a lane of blocks, the least width of an hour's column, and
     /// the line at now.
     static let dayLane: CGFloat = 24
     static let dayColumn: CGFloat = 30
     static let dayNow: CGFloat = 3
+    /// 9.4: the day as a ruler — the time on its line, the lane of apps, a
+    /// capture's picture on it, and the things made by then under it.
+    static let dayPill: CGFloat = 22
+    static let dayPillWidth: CGFloat = 58
+    static let dayAppLane: CGFloat = 18
+    static let dayThumb = CGSize(width: 28, height: 18)
+    static let madeTile = CGSize(width: 148, height: 96)
     static let ringSmall: CGFloat = 52
     static let ringCard: CGFloat = 108
     static let ringToday: CGFloat = 132
     static let ringHealth: CGFloat = 124
     static let focusRing: CGFloat = 232
+    /// The least width of its plan: a ruler over a sentence and Start (9.4).
+    static let focusPlan: CGFloat = 480
     /// The Focus clock's week: as wide as seven bars want, and their height.
     static let focusWeek = CGSize(width: 212, height: 96)
     static let focusWeekBar: CGFloat = 18
@@ -256,7 +283,11 @@ enum AOMSize {
     /// The island's status dot, value bar and action capsule.
     static let islandDot: CGFloat = 8
     static let islandBar = CGSize(width: 40, height: 4)
-    static let islandCapsule: CGFloat = 24
+    static let islandCapsule: CGFloat = 28
+    /// 9.4: the line of progress along its edge, and the small rows beside the
+    /// large figure.
+    static let islandEdge: CGFloat = 2.5
+    static let islandRows: CGFloat = 208
 }
 
 // MARK: - Type ramp (macOS text styles)
@@ -283,7 +314,10 @@ enum AOMFont {
     /// theirs so). A board row's time.
     static let boardValue = Font.system(.title2, design: .rounded).weight(.semibold).monospacedDigit()
     /// The island's compact figures (42:10, 37).
-    static let islandCompact = Font.system(.body, design: .rounded).weight(.semibold).monospacedDigit()
+    static let islandCompact = Font.system(.title3, design: .rounded).weight(.semibold).monospacedDigit()
+    /// The open island's one figure, or its one word (9.4).
+    static let islandFigure = Font.system(size: AOMDisplaySize.island, weight: .semibold, design: .rounded).monospacedDigit()
+    static let islandWord = Font.system(.largeTitle, design: .rounded).weight(.bold)
     /// Recap's big numbers, a ring's value, and Today's temperature and time.
     static let recapNumber = Font.system(size: AOMDisplaySize.number, weight: .bold, design: .rounded).monospacedDigit()
     /// The Focus ring's clock.
@@ -378,6 +412,8 @@ enum AOMDisplaySize {
     static let hourGlyph: CGFloat = 17
     /// 9.0: the time left inside the Focus ring.
     static let clock: CGFloat = 52
+    /// The open island's figure (9.4).
+    static let island: CGFloat = 48
     /// A meeting alert over the whole screen.
     static let alertGlyph: CGFloat = 44
     static let alertTitle: CGFloat = 34
@@ -513,6 +549,8 @@ enum AOMColor {
     static let hairline = Color(nsColor: .separatorColor)
     /// Edges under Increase Contrast.
     static let strongLine = Color(nsColor: .secondaryLabelColor)
+    /// A tick on a ruler that isn't reached (9.4). A mark, never words.
+    static let openTick = Color(nsColor: .tertiaryLabelColor)
 
     // Status (always with a glyph and text)
     static let success = Color(nsColor: .systemGreen)

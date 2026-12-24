@@ -326,6 +326,8 @@ struct AOMSidebar: View, Equatable {
     /// 9.0-d: groups folded by the person, and the 56 pt icon rail (⌥⌘S).
     @AppStorage(AOMSidebarDensity.collapsedKey) private var collapsedRaw = ""
     @AppStorage(AOMSidebarDensity.railKey) private var rail = false
+    /// 9.4: tiles that show what the tool last held, and a value beside them.
+    @AppStorage(AOMSidebarContent.key) private var showsContent = true
 
     /// The system's own sidebar header: a quiet semibold word, no capitals.
     private func sectionHeader(_ title: String) -> some View {
@@ -489,9 +491,10 @@ struct AOMSidebar: View, Equatable {
     /// Favorites, the icon rail and the setup guide: rarely used, so behind
     /// one button instead of three.
     private func moreMenu(_ pinned: [AOMMainTab]) -> some View {
-        AOMIconMenu(label: "Sidebar Options", help: "Favorites, icon sidebar and the setup guide") {
+        AOMIconMenu(label: "Sidebar Options", help: "Favorites, icon sidebar, sidebar content and the setup guide") {
             Menu("Favorites (\(pinned.count) of \(AOMSidebarFavorites.limit))") { favoriteChoices(pinned) }
             Button("Icon Sidebar") { withAnimation(AOMMotion.panelCurve) { rail.toggle() } }
+            Toggle("Show Content in Sidebar", isOn: $showsContent)
             Divider()
             Button("Setup Guide") { AOMGuideRequest.shared.show() }
         }
@@ -532,18 +535,19 @@ struct AOMSidebar: View, Equatable {
     @ViewBuilder
     private func statusBadge(for tab: AOMMainTab) -> some View {
         switch tab {
-        case .home: AOMWorkspaceSidebarBadge()
+        case .home: AOMWorkspaceSidebarBadge { AOMSidebarValue(tab: tab) }
         case .gestures:
             if !engineOn { AOMSidebarStatusBadge(text: "Paused", tone: .neutral) }
-        case .capture: AOMLiveSidebarBadge(.recording)
+        case .capture: AOMLiveSidebarBadge(.recording) { AOMSidebarValue(tab: tab) }
         case .clipboard:
-            if engineOn { AOMLiveSidebarBadge(.clipboard) }
+            if engineOn { AOMLiveSidebarBadge(.clipboard) { AOMSidebarValue(tab: tab) } }
             else { AOMSidebarStatusBadge(text: "Paused").accessibilityLabel("History paused with AOM") }
-        case .audio: AOMLiveSidebarBadge(.audio)
+        case .audio: AOMLiveSidebarBadge(.audio) { AOMSidebarValue(tab: tab) }
         case .folderRules, .textActions, .files, .focus:
             if let module = AOMModule(tab: tab), let status = AOMModuleStatusBoard.status(for: module) {
-                AOMModuleSidebarBadge(status: status)
+                AOMModuleSidebarBadge(status: status) { AOMSidebarValue(tab: tab) }
             }
+        case .tools: AOMSidebarValue(tab: tab)
         default: EmptyView()
         }
     }
@@ -630,7 +634,8 @@ struct AOMSidebar: View, Equatable {
             // 27 brought colour back to sidebar icons (N015, N019).
             // The smallest window has room for all thirteen pages only with
             // macOS's small icon: a row is its icon and the list's margins.
-            AOMIconTile(identity: tab.identity, size: short ? AOMIcon.row : AOMIcon.sidebarTile)
+            // 9.4: or what the tool last held (`AOMSidebarTile`).
+            AOMSidebarTile(tab: tab, size: short ? AOMIcon.row : AOMIcon.sidebarTile)
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .background {
@@ -757,6 +762,7 @@ private struct AOMSidebarRowTitle<Badge: View>: View {
                 .fontWeight(selected ? .semibold : .regular)
                 .lineLimit(1)
                 .frame(height: short ? AOMSize.sidebarRowShort - AOMSpace.x2 : nil)
+                .layoutPriority(1)
             Spacer(minLength: 0)
             badge
             if let shortcut, selected || hovering {
@@ -1209,10 +1215,12 @@ struct AOMShellCommandMenus: Commands {
     @FocusedValue(\.aomShellCommands) private var shell
     @AppStorage(AOMSidebarDensity.key) private var compactSidebar = false
     @AppStorage(AOMSidebarDensity.railKey) private var railSidebar = false
+    @AppStorage(AOMSidebarContent.key) private var sidebarContent = true
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
             Toggle("Compact Sidebar", isOn: $compactSidebar)
+            Toggle("Show Content in Sidebar", isOn: $sidebarContent)
             // 9.2 (re-review 15-32): a key of the menu, as macOS shows keys,
             // where the title spelled it out. Only while the main window is in
             // front. 9.3 (U2): with ⌥, as ⌘S saves what is chosen in every
@@ -1341,8 +1349,9 @@ private struct AOMSidebarStatusBadge: View {
 
 /// Workspace: the number of problems that need fixing now (missing
 /// permissions), polled like the Workspace hero does.
-private struct AOMWorkspaceSidebarBadge: View {
+private struct AOMWorkspaceSidebarBadge<Value: View>: View {
     @ObservedObject private var access = AOMAccessWatch.shared
+    @ViewBuilder let value: Value
 
     var body: some View {
         let missing = access.missing.count
@@ -1351,6 +1360,8 @@ private struct AOMWorkspaceSidebarBadge: View {
                 AOMSidebarStatusBadge(text: "\(missing)", tone: .warning, symbol: "exclamationmark.triangle.fill")
                     .accessibilityLabel("\(missing) to fix")
                     .help(missing == 1 ? "1 permission needs your attention" : "\(missing) permissions need your attention")
+            } else {
+                value
             }
         }
         // 7.12: only while the window is on screen. A hidden main window kept
@@ -1359,16 +1370,19 @@ private struct AOMWorkspaceSidebarBadge: View {
     }
 }
 
-/// A Productivity module: ⚠ while it needs something (its `attention`),
-/// A module that needs attention; nothing in the normal state.
-private struct AOMModuleSidebarBadge: View {
+/// A Productivity module: ⚠ while it needs something (its `attention`), and
+/// otherwise the value of its row, if it has one.
+private struct AOMModuleSidebarBadge<Value: View>: View {
     @ObservedObject var status: AOMModuleStatus
+    @ViewBuilder let value: Value
 
     var body: some View {
         if let attention = status.attention, !attention.isEmpty {
             AOMSidebarStatusBadge(text: "1", tone: .warning, symbol: "exclamationmark.triangle.fill")
                 .help(attention)
                 .accessibilityLabel("Needs attention: \(attention)")
+        } else {
+            value
         }
     }
 }
@@ -1406,15 +1420,19 @@ struct AOMSidebarSignal: Equatable {
     }
 }
 
-private struct AOMLiveSidebarBadge: View {
-    enum Source { case recording, clipboard, audio }
-    @StateObject private var display: WorkspaceValueProjection<AOMSidebarSignal?>
+private enum AOMSidebarSource { case recording, clipboard, audio }
 
-    init(_ source: Source) {
+/// A signal of the tool, or the value of its row while there is none.
+private struct AOMLiveSidebarBadge<Value: View>: View {
+    @StateObject private var display: WorkspaceValueProjection<AOMSidebarSignal?>
+    private let value: Value
+
+    init(_ source: AOMSidebarSource, @ViewBuilder value: () -> Value) {
         _display = StateObject(wrappedValue: Self.projection(source))
+        self.value = value()
     }
 
-    private static func projection(_ source: Source) -> WorkspaceValueProjection<AOMSidebarSignal?> {
+    private static func projection(_ source: AOMSidebarSource) -> WorkspaceValueProjection<AOMSidebarSignal?> {
         switch source {
         case .recording:
             let recorder = ScreenRecordingService.shared
@@ -1439,6 +1457,8 @@ private struct AOMLiveSidebarBadge: View {
             AOMSidebarStatusBadge(text: signal.text, tone: signal.tone)
                 .help(signal.detail)
                 .accessibilityLabel(signal.detail)
+        } else {
+            value
         }
     }
 }

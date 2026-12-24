@@ -16,7 +16,7 @@ enum AOMWorkbenchPreviewData {
         let now = Date()
         let strings: [(String, String, String, UUID?)] = [
             ("Release checklist\n\n• Review compact and split layouts\n• Check keyboard navigation\n• Confirm light and dark appearance", "Notes", "com.apple.Notes", work.id),
-            ("회의 메모\n다음 검토에서는 검색과 키보드 이동을 확인합니다.", "Notes", "com.apple.Notes", work.id),
+            ("회의 메모\n다음 검토에서는 검색과 키보드 이동을 확인합니다. 표지는 지난번 것을 그대로 쓰고, 표의 숫자만 새로 바꾸면 됩니다.", "Notes", "com.apple.Notes", work.id),
             ("https://developer.apple.com/design/human-interface-guidelines/", "Safari", "com.apple.Safari", work.id),
             ("#56796D", "Digital Color Meter", "com.apple.DigitalColorMeter", snippets.id),
             ("다음 주에 다시 확인할 항목", "TextEdit", "com.apple.TextEdit", snippets.id),
@@ -24,7 +24,7 @@ enum AOMWorkbenchPreviewData {
             ("A little room for the things you use every day.", "TextEdit", "com.apple.TextEdit", snippets.id),
             ("Reusable welcome message", "Notes", "com.apple.Notes", snippets.id),
             ("도구 모음에서 보기 옵션을 엽니다.", "Notes", "com.apple.Notes", nil),
-            ("Bring the current window to the left half.", "TextEdit", "com.apple.TextEdit", nil),
+            ("ffmpeg -i lecture.mov -vf \"fps=30\" \\\n  -c:v hevc_videotoolbox -b:v 6M \\\n  lecture-small.mov", "Terminal", "com.apple.Terminal", nil),
             ("Afternoon review agenda", "Notes", "com.apple.Notes", work.id),
             ("https://example.org/notes", "Safari", "com.apple.Safari", nil),
             ("발표 순서 확인", "TextEdit", "com.apple.TextEdit", nil)

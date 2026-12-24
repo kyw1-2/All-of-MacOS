@@ -3,9 +3,9 @@ import AppKit
 import SwiftUI
 
 /// The Focus page's session. 9.0 (second pass): one card with the clock as a
-/// large ring — the plan at rest, the time left while a round runs — and the
-/// few choices beside it as chips, as Clock's timer and Session put theirs.
-/// It was a form with three pop-ups and a small button at its foot.
+/// large ring while a round runs. 9.4: at rest it is the length on a ruler that
+/// is pulled, and the plan as a sentence whose words are the choices; it was
+/// sixteen buttons beside an empty ring.
 struct FocusSessionSection: View {
     @State private var plan = FocusSession.plan
     @State private var tick = 0
@@ -55,22 +55,60 @@ struct FocusSessionSection: View {
 
     private var idle: some View {
         let done = "Done at " + Self.finish(plan, from: Date()).formatted(date: .omitted, time: .shortened)
+        let start = { FocusSession.shared.startPlan() }
         return card {
-            face(progress: 0, isBreak: false, clock: AOMIslandModel.clock(plan.focusMinutes * 60), under: done,
-                 spoken: "\(FocusDurationFormat.spoken(TimeInterval(plan.focusMinutes * 60))) of focus. \(done)")
-        } side: {
-            VStack(alignment: .leading, spacing: AOMSpace.x4) {
-                choice("Focus", [25, 45, 50, 60, 90, 120], unit: "min", binding(\.focusMinutes))
-                choice("Break", [5, 10, 15, 20], unit: "min", binding(\.breakMinutes))
-                choice("Rounds", Array(1...6), unit: nil, binding(\.rounds))
-                Button { FocusSession.shared.startPlan() } label: {
-                    Label("Start Focus", systemImage: "play.fill")
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+                    Text("\(plan.focusMinutes)").aomText(AOMFont.ringClock, AOMColor.text).contentTransition(.numericText())
+                    Text("min").aomText(AOMFont.section, AOMColor.textGuide)
+                    Spacer(minLength: AOMSpace.x3)
+                    Text(done).aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
                 }
-                .aomPrimaryButton()
-                .controlSize(.extraLarge)
-                .keyboardShortcut(.return, modifiers: [.command])
+                .lineLimit(1)
+                .accessibilityElement(children: .combine)
+                AOMTimeRuler(title: "Focus", minutes: binding(\.focusMinutes), range: FocusSessionPlan.focusRange, submit: start)
+                HStack(spacing: AOMSpace.x3) {
+                    sentence
+                    Spacer(minLength: 0)
+                    Button(action: start) { Label("Start Focus", systemImage: "play.fill") }
+                        .aomPrimaryButton()
+                        .controlSize(.extraLarge)
+                        .keyboardShortcut(.return, modifiers: [.command])
+                }
+            }
+            .frame(minWidth: AOMSize.focusPlan, maxWidth: .infinity)
+        } side: { EmptyView() }
+    }
+
+    /// "4 rounds of 25 min with 5 min breaks": a word that can be changed is a
+    /// menu with the choices there have always been.
+    private var sentence: some View {
+        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+            word("Rounds", plan.rounds == 1 ? "1 round" : "\(plan.rounds) rounds", Array(1...6), binding(\.rounds)) { $0 == 1 ? "1 round" : "\($0) rounds" }
+            Text("of")
+            word("Focus", "\(plan.focusMinutes) min", [25, 45, 50, 60, 90, 120], binding(\.focusMinutes)) { "\($0) min" }
+            if plan.rounds > 1 {
+                Text("with")
+                word("Break", "\(plan.breakMinutes) min breaks", [5, 10, 15, 20], binding(\.breakMinutes)) { "\($0) min" }
             }
         }
+        .aomText(AOMFont.body, AOMColor.textGuide)
+        .lineLimit(1)
+        .fixedSize()
+    }
+
+    private func word(_ title: String, _ words: String, _ values: [Int], _ selection: Binding<Int>, name: @escaping (Int) -> String) -> some View {
+        Menu(words) {
+            Picker(title, selection: selection) {
+                // A length set elsewhere (37, 75) joins the list so it is never hidden.
+                ForEach(Array(Set(values + [selection.wrappedValue])).sorted(), id: \.self) { Text(name($0)).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+        .menuStyle(AOMSoftMenuStyle())
+        .accessibilityLabel(title)
+        .accessibilityValue(words)
     }
 
     /// The clock of a round as it stands at `now`.
@@ -171,15 +209,6 @@ struct FocusSessionSection: View {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("focus.session", ["running": FocusSession.shared.run != nil, "minutes": plan.focusMinutes, "rounds": plan.rounds])
 #endif
-    }
-
-    private func choice(_ title: String, _ values: [Int], unit: String?, _ selection: Binding<Int>) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-            Text(unit.map { "\(title), \($0)" } ?? title).aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
-            // A length set elsewhere (45, 75) joins the list so it is never hidden.
-            AOMChoiceChips(title, values: (values + [selection.wrappedValue]).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }.sorted(),
-                           selection: selection) { "\($0)" }
-        }
     }
 
     private func binding<Value>(_ path: WritableKeyPath<FocusSessionPlan, Value>) -> Binding<Value> {

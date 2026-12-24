@@ -2,10 +2,10 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-// The cards a person turns on in Customize Today: a Focus clock, how the Mac
-// is doing, what was captured and copied last, and ways to start something.
-// Each says one thing and has one action. And the lines the two lists above
-// them share.
+// What stands on Today beside its headline and instruments: ways to start
+// something, what AOM did, and the cards a person turns on in Customize Today —
+// a Focus clock, what was captured and copied last. Each says one thing. And
+// the lines its lists share.
 
 /// The Focus clock: the ring and one button. While a round runs it counts
 /// down once a second, only while the page is on screen.
@@ -88,57 +88,20 @@ struct AOMTodayFocusCard: View {
     }
 }
 
-/// How the Mac is doing: the health score in a word, then four rings with
-/// their figures. Sampled every two seconds only while the page is on screen.
-struct AOMTodayMacCard: View {
-    let openPage: () -> Void
-    @ObservedObject private var monitor = SystemStatusMonitor.shared
-    @ObservedObject private var battery = HardwareCareModel.shared
-
-    var body: some View {
-        let health = AOMPanelStatus.health(monitor)
-        AOMBentoCard("This Mac", detail: health.word, trailing: { AOMCardOpenButton("Open System Tools", action: openPage) }) {
-            AOMMeterRings(meters: AOMPanelStatus.meters(monitor, battery), beside: true).frame(maxHeight: .infinity)
-        }
-        .aomOnPageVisibilityChange { visible in
-            guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
-            monitor.follow("Today", visible)
-        }
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("today.mac", ["score": health.score, "word": health.word])
-#endif
-    }
-}
-
-/// Processor, memory, disk and battery as four small rings with their figures:
-/// Today's This Mac card (two by two, the figure beside its ring) and System
-/// Tools' health card (in a row, the figure under it).
+/// Processor, memory, disk and battery as four small rings in a row with their
+/// figures under them: System Tools' health card.
 struct AOMMeterRings: View {
     let meters: [AOMPanelStatus.Meter]
-    var beside = false
 
     var body: some View {
-        if beside {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x3), count: 2), alignment: .leading, spacing: AOMSpace.x4) {
-                ForEach(meters) { meter in
-                    HStack(spacing: AOMSpace.x3) {
-                        ring(meter)
-                        VStack(alignment: .leading, spacing: 0) { figures(meter) }
-                        Spacer(minLength: 0)
-                    }
-                    .modifier(Spoken(meter: meter))
+        HStack(alignment: .top, spacing: AOMSpace.x2) {
+            ForEach(meters) { meter in
+                VStack(spacing: AOMSpace.x0_5) {
+                    ring(meter).padding(.bottom, AOMSpace.x0_5)
+                    figures(meter)
                 }
-            }
-        } else {
-            HStack(alignment: .top, spacing: AOMSpace.x2) {
-                ForEach(meters) { meter in
-                    VStack(spacing: AOMSpace.x0_5) {
-                        ring(meter).padding(.bottom, AOMSpace.x0_5)
-                        figures(meter)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .modifier(Spoken(meter: meter))
-                }
+                .frame(maxWidth: .infinity)
+                .modifier(Spoken(meter: meter))
             }
         }
     }
@@ -284,6 +247,90 @@ struct AOMTodayRecentCard: View {
     }
 }
 
+// MARK: - What AOM did
+
+/// The automations that ran, the files the rules sorted, the captures and the
+/// copies of today, the latest first and each once with how often; on a day
+/// without any, the week's (9.4). Over them the tasks that take a while. With
+/// nothing at all, three things to begin with.
+struct AOMTodayWorkCard: View {
+    let work: AOMWorkToday.Work
+    let now: Date
+    let openPage: (AOMMainTab) -> Void
+    let newAutomation: () -> Void
+    @ObservedObject private var jobs = AOMJobs.shared
+
+    static let limit = 6
+    static let jobLimit = 2
+
+    var body: some View {
+        let tasks = Array(jobs.listed.prefix(Self.jobLimit))
+        let shown = Array(work.lines.prefix(Self.limit - tasks.count * 2))
+        AOMBentoCard(work.lines.isEmpty ? "What AOM Can Do" : work.isToday ? "What AOM Did Today" : "What AOM Did This Week", trailing: {
+            AOMCardOpenButton("Open Recap") { openPage(.insights) }
+        }) {
+            if !tasks.isEmpty { VStack(spacing: AOMSpace.x3) { ForEach(tasks) { AOMJobRow(job: $0) } } }
+            if shown.isEmpty, tasks.isEmpty {
+                VStack(spacing: AOMSpace.x1) { ForEach(starters) { AOMTodayNoteRow(note: $0) } }
+            } else {
+                // A row's own margin stands outside the card's, so its words
+                // begin under the title.
+                VStack(spacing: 0) { ForEach(shown) { row($0) } }.padding(.horizontal, -AOMSpace.x2)
+            }
+        }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("today.work", ["lines": work.lines.count, "shown": shown.count, "today": work.isToday])
+#endif
+    }
+
+    private func row(_ line: AOMWorkLine) -> some View {
+        let module = Self.module(line.kind), detail = Self.detail(line)
+        return Button { openPage(line.kind == .automation ? .insights : module.tab) } label: {
+            AOMBoardLine(time: work.isToday ? AOMDayRibbon.clock(AOMDayRibbon.hour(line.last, day: now)) : line.last.formatted(.dateTime.weekday(.abbreviated)),
+                         color: module.hue, title: line.title) {
+                Text(detail).aomText(AOMFont.callout.monospacedDigit(), line.failed > 0 ? AOMColor.dangerText : AOMColor.textGuide).lineLimit(1)
+            }
+        }
+        .buttonStyle(AOMRowButtonStyle())
+        .help("\(line.title): \(detail). Show it in \(line.kind == .automation ? "Recap" : module.title)")
+    }
+
+    static func module(_ kind: AOMWorkLine.Kind) -> AOMModule {
+        switch kind {
+        case .automation: .automation
+        case .files: .folderRules
+        case .capture: .capture
+        case .clip: .clipboard
+        }
+    }
+
+    /// Pure: "14 times", "4 files, 1 failed", "26 copies".
+    static func detail(_ line: AOMWorkLine) -> String {
+        let one = line.count == 1
+        let words = switch line.kind {
+        case .automation: one ? "once" : "\(line.count) times"
+        case .files: one ? "1 file" : "\(line.count) files"
+        case .capture: one ? "1 taken" : "\(line.count) taken"
+        case .clip: one ? "1 copy" : "\(line.count) copies"
+        }
+        return line.failed > 0 ? "\(words), \(line.failed) failed" : words
+    }
+
+    private var starters: [AOMTodayNote] {
+        let keys = ClipboardShortcuts.shared.shortcut(for: .history)?.displayString
+        return [
+            AOMTodayNote(id: "start.automation", symbol: "bolt.fill", tint: .amber, title: "Give a gesture or a key something to do",
+                         detail: "Swipe or press, and AOM runs it", button: "New…", run: newAutomation),
+            AOMTodayNote(id: "start.clipboard", symbol: AOMModule.clipboard.identity.symbol, tint: AOMModule.clipboard.tint, title: "What you copy is kept",
+                         detail: keys.map { "\($0) brings any of it back" } ?? "Clipboard History brings any of it back", button: "Open") {
+                ClipboardPanelController.shared.show()
+            },
+            AOMTodayNote(id: "start.rules", symbol: AOMModule.folderRules.identity.symbol, tint: AOMModule.folderRules.tint, title: "Let a folder sort itself",
+                         detail: "New files go where your rule says", button: "Set Up") { openPage(.folderRules) },
+        ]
+    }
+}
+
 // MARK: - Something to know, and what to do about it
 
 /// Something that waits, runs or could be tried, with the one button that
@@ -406,7 +453,8 @@ enum AOMTodayActionGrid {
     static func foldedCount(columns: Int) -> Int { columns >= 5 ? columns : columns * 2 }
 }
 
-/// Ways to start something, as Shortcuts draws its tiles.
+/// Ways to start something, one row of buttons under the Mac's instruments;
+/// a chevron at its end shows the rest.
 struct AOMTodayActions<Tiles: View>: View {
     let total: Int
     let columns: Int
@@ -417,20 +465,17 @@ struct AOMTodayActions<Tiles: View>: View {
 
     var body: some View {
         if total > 0 {
-            VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                HStack {
-                    Text("Quick Actions").aomText(AOMFont.cardTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
-                    if let expanded {
-                        Button(expanded.wrappedValue ? "Show Less" : "Show All (\(total))") {
-                            withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { expanded.wrappedValue.toggle() }
-                        }
-                        .controlSize(.small)
+            HStack(alignment: .top, spacing: AOMSpace.x1) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: columns),
+                          alignment: .leading, spacing: AOMSpace.x2) { tiles }
+                    .layoutPriority(1)
+                if let expanded {
+                    AOMIconButton(expanded.wrappedValue ? "chevron.up" : "chevron.down",
+                                  label: expanded.wrappedValue ? "Show Fewer Quick Actions" : "Show All \(total) Quick Actions") {
+                        withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { expanded.wrappedValue.toggle() }
                     }
+                    .frame(width: AOMIcon.hitArea, height: AOMSize.actionRow)
                 }
-                .padding(.horizontal, AOMSpace.x1)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x3), count: columns),
-                          alignment: .leading, spacing: AOMSpace.x3) { tiles }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Quick Actions")
@@ -441,11 +486,11 @@ struct AOMTodayActions<Tiles: View>: View {
     }
 }
 
-/// One quick action: the icon, the name, and its keys or the tool it is from.
+/// One quick action: its symbol, the name, and its keys or the tool it is from.
 struct AOMTodayActionTile: View {
     let title: String
     let symbol: String
-    let tint: AOMTint
+    let tint: Color
     var active = true
     let note: String
     var state: AOMRunState = .idle
@@ -456,26 +501,29 @@ struct AOMTodayActionTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                HStack {
-                    AOMIconTile(symbol, tint: tint, size: AOMIcon.actionTile, active: active)
-                    Spacer(minLength: 0)
+            HStack(spacing: AOMSpace.x2) {
+                Group {
                     if state == .running {
                         ProgressView().controlSize(.small)
-                    } else if failed {
-                        Image(systemName: AOMTone.danger.symbol).foregroundStyle(AOMColor.danger)
+                    } else {
+                        Image(systemName: failed ? AOMTone.danger.symbol : symbol)
+                            .font(AOMFont.section)
+                            .foregroundStyle(failed ? AOMColor.danger : active ? tint : AOMColor.textSecondary)
                     }
                 }
-                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text(title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text).lineLimit(1).minimumScaleFactor(0.85)
+                .frame(width: AOMIcon.tileBadge)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).aomText(AOMFont.headline, AOMColor.text)
                     Text(state == .running ? "Running" : failed ? "Last run failed" : note)
-                        .aomText(AOMFont.callout, failed ? AOMColor.dangerText : AOMColor.textGuide).lineLimit(1)
+                        .aomText(AOMFont.callout, failed ? AOMColor.dangerText : AOMColor.textGuide)
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
-            .padding(AOMSpace.x4)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.actionRow, alignment: .leading)
         }
-        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.card))
+        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.well))
         .help(help)
         .accessibilityLabel(title)
         .accessibilityValue(state == .running ? "Running" : failed ? "Last run failed" : note)
@@ -490,7 +538,7 @@ struct AOMQuickActionReorder: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .aomDropTarget(targeted, radius: AOMRadius.card)
+            .aomDropTarget(targeted, radius: AOMRadius.well)
             .draggable(kind.rawValue)
             .dropDestination(for: String.self) { items, _ in
                 guard let dragged = items.first.flatMap(WorkspaceQuickActionKind.init(rawValue:)), dragged != kind else { return false }

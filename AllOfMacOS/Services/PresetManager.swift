@@ -280,7 +280,7 @@ class PresetManager {
             HardwareCareModel.fanCurveKey,
             PaletteLinkRouterSettings.storageKey, PaletteQuicklinks.storageKey,
             "AOMPaletteShortcutSheetEnabled", "AOMPaletteShortcutSheetHoldSeconds", "AOMPaletteSwitcherGroupByApp",
-            AOMWorkspaceLayout.hiddenKey, AOMWorkspaceLayout.formerHiddenKey, AOMWorkspaceLayout.quickActionsKey
+            AOMWorkspaceLayout.hiddenKey, AOMWorkspaceLayout.knownKey, AOMWorkspaceLayout.formerHiddenKey, AOMWorkspaceLayout.quickActionsKey
         ]
         // Add per-gesture swipe velocity keys
         for gesture in TrackpadGesture.allCases {
@@ -342,7 +342,7 @@ class PresetManager {
             "AOMAudioShowAllApps": "window layout", "AOMAnnotationBackgroundPanelOpen": "window layout",
             "AOMAnnotationBackgroundPrevious": "window layout",
             // 3.4.0
-            "AOMClipboardListWidth": "window layout", "AOMFolderRulesListWidth": "window layout",
+            "AOMClipboardListWidth": "window layout", "AOMClipboardItemsWidth": "window layout", "AOMFolderRulesListWidth": "window layout",
             "AOMFolderRulesInspector": "window layout", "AOMTextActionsListWidth": "window layout",
             "AOMSidebarCollapsed": "window layout", "AOMLastPage": "window layout",
             "AOMAudioMixerShowsOutputEffects": "window layout",

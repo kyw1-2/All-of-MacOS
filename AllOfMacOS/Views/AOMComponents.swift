@@ -140,8 +140,8 @@ struct AOMStatus: Equatable {
     }
 }
 
-/// Shared module header: a distinct heading, wrapping context and status,
-/// with a visible control area. Long explanations remain readable at the
+/// Shared module header: one line of context, status and controls on a page
+/// (9.4), a heading above them in a pane or an editor of its own. Long explanations remain readable at the
 /// minimum window width. `help` adds optional supplemental information.
 struct AOMPageHeader<Trailing: View>: View {
     let title: String
@@ -170,27 +170,24 @@ struct AOMPageHeader<Trailing: View>: View {
     }
 
     var body: some View {
-        // The tool's name in Large Title with its symbol beside it, its state
-        // and one sentence. 9.0-o (N012, N025): the 52 pt tile said the same
-        // thing a third time, after the sidebar's and the toolbar's title.
-        // When the controls don't fit beside them they move underneath.
-        if identity, let pageTab {
+        // 9.4: a page's own header is one line — what it is doing, in one
+        // sentence, its state and its controls. The name stands in the toolbar
+        // above it and in the sidebar beside it, so it isn't written a third
+        // time, and the page starts on the thing it works on.
+        // When the controls don't fit beside the words they move underneath.
+        if identity, pageTab != nil {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: AOMSpace.x4) {
-                    HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
-                        AOMTitleMark(pageTab.identity.symbol, font: .title.weight(.semibold))
-                        toolText.frame(minWidth: 220, idealWidth: 320, maxWidth: .infinity, alignment: .leading)
-                    }
+                    toolText.frame(minWidth: 220, idealWidth: 320, maxWidth: .infinity, alignment: .leading)
                     trailingControls
                 }
-                VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                    HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
-                        AOMTitleMark(pageTab.identity.symbol, font: .title.weight(.semibold))
-                        toolText.frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    toolText.frame(maxWidth: .infinity, alignment: .leading)
                     trailingControls
                 }
             }
+            .frame(minHeight: AOMIcon.hitArea)
+            .padding(.horizontal, AOMSpace.x1)
             .accessibilityElement(children: .contain)
         } else {
             compact
@@ -216,16 +213,33 @@ struct AOMPageHeader<Trailing: View>: View {
         AOMHeaderDedup.visible(subtitle, id: subtitleID, alreadyShown: toolbarIDs + [headlineID, shownStatus?.semanticID].compactMap { $0 })
     }
 
-    /// The sentence under the name says what the tool does or what to do next,
-    /// so it is guide text (4.5:1); the longer explanation sits behind ⓘ.
+    /// A title that is only the page's name is left to the toolbar. One that
+    /// says more ("3 h 24 m tracked", "Selection Bar") starts the line.
+    private var ownHeadline: String? {
+        guard let headline = shownHeadline, headline != pageTab?.title else { return nil }
+        return headline
+    }
+
+    /// The sentence says what the tool does or what to do next, so it is guide
+    /// text (4.5:1); the longer explanation sits behind ⓘ.
     private var toolText: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-            headline(font: AOMFont.toolTitle)
+        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+            if let headline = ownHeadline {
+                Text(headline).font(AOMFont.section).foregroundStyle(AOMColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if let status = shownStatus { AOMStatusPill(status.text, tone: status.tone, symbol: status.symbol) }
             if let subtitle = shownSubtitle, !subtitle.isEmpty {
                 Text(guide: subtitle).font(AOMFont.body).foregroundStyle(AOMColor.textGuide)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+                    // The page's heading for VoiceOver still names the page.
+                    .accessibilityLabel(ownHeadline == nil ? Text("\(title). \(subtitle)") : Text(subtitle))
+                    .accessibilityAddTraits(ownHeadline == nil ? .isHeader : [])
             }
+            if let help { AOMInfoButton(help, topic: title) }
         }
     }
 

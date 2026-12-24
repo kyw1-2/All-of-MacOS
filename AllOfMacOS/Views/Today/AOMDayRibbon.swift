@@ -2,8 +2,8 @@ import AOMCore
 import SwiftUI
 
 /// The day from 06 to 24 as one short band of coloured blocks with a line at
-/// now — the menu bar's Now page. Today can show the full one
-/// (`AOMTodayDayCard`); both read `AOMDayRibbon`. VoiceOver reads it as one
+/// now — the menu bar's Now page. Today opens on the full one
+/// (`AOMDayRulerView`); both read `AOMDayRibbon`. VoiceOver reads it as one
 /// sentence: the lines above it name the next things (9.2).
 struct AOMDayRibbonView: View {
     let blocks: [AOMRibbonBlock]
