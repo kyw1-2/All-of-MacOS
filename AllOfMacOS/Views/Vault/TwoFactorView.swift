@@ -22,8 +22,13 @@ struct TwoFactorView: View {
         .frame(minWidth: 440, minHeight: 420)
         .background(AOMColor.canvas)
         .onDisappear { vault.lock() }
+        // 9.3.1: a secret pasted and not added stayed in the window's memory
+        // behind the lock, and its popover opened again with the next unlock.
+        .onChange(of: vault.unlockedUntil == nil) { _, isLocked in
+            if isLocked { link = ""; name = ""; adding = false }
+        }
         .alert("Remove this account?", isPresented: Binding(get: { confirmRemoval != nil }, set: { if !$0 { confirmRemoval = nil } })) {
-            Button("Remove", role: .destructive) { if let account = confirmRemoval { vault.remove(account) }; confirmRemoval = nil }
+            Button("Remove", role: .destructive) { if let account = confirmRemoval { remove(account) }; confirmRemoval = nil }
             Button("Cancel", role: .cancel) { confirmRemoval = nil }
         } message: {
             Text("Its secret is deleted from the keychain. Keep another way into the account before you remove it.")
@@ -111,8 +116,9 @@ struct TwoFactorView: View {
             Text("Or paste a link").aomText(AOMFont.callout, AOMColor.textGuide)
             TextField("otpauth:// link or secret", text: $link).textFieldStyle(.roundedBorder)
             TextField("Name", text: $name).textFieldStyle(.roundedBorder)
-            Button("Add") { add() }.disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Add") { add() }.disabled(!canAdd)
         }
+        .onSubmit { if canAdd { add() } }
         .padding(AOMSpace.x4)
         .frame(width: AOMSize.helpPopoverWidth)
     }
@@ -158,7 +164,7 @@ struct TwoFactorView: View {
     }
 
     private func copy(_ account: TwoFactorVault.Account) {
-        vault.copy(account)
+        guard vault.copy(account) else { return }
         copied = account.id
         Task {
             try? await Task.sleep(for: .seconds(2))
@@ -173,6 +179,16 @@ struct TwoFactorView: View {
             scanning = false
             adding = false
         }
+    }
+
+    private var canAdd: Bool { !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// 9.3.1: the line at the foot kept "Added GitHub." after it was removed,
+    /// and in front of the reason it couldn't be.
+    private func remove(_ account: TwoFactorVault.Account) {
+        status = nil
+        vault.message = nil
+        if vault.remove(account), vault.message == nil { status = "Removed \(account.title)." }
     }
 
     private func add() {
@@ -199,15 +215,18 @@ private struct TwoFactorFigure: View {
         TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { context in
             let remaining = TOTP.remaining(at: context.date, period: account.period)
             let ending = remaining <= 5
+            let code = vault.code(for: account, at: context.date)
+            // 9.3.1: VoiceOver heard the seconds and never the code; digit by digit.
+            let spoken: String = code.map { "Code \($0.map(String.init).joined(separator: " ")), \(remaining) seconds left" } ?? "Code missing"
             HStack(spacing: AOMSpace.x3) {
-                Text(vault.code(for: account, at: context.date).map(TOTP.grouped) ?? "missing")
+                Text(code.map(TOTP.grouped) ?? "missing")
                     .aomText(AOMFont.focusCode, ending ? AOMColor.warningText : AOMColor.text)
                     .contentTransition(.numericText())
                 AOMRing(fraction: Double(remaining) / Double(max(1, account.period)), tint: ending ? .amber : .blue, lineWidth: 3.5)
                     .frame(width: AOMSpace.x6, height: AOMSpace.x6)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(remaining) seconds left")
+            .accessibilityLabel(spoken)
         }
     }
 }
