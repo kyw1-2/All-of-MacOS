@@ -193,10 +193,12 @@ final class TextActionsController {
     /// 8.19 perf: the per-click pre-checks (mouse-down, selection end, the
     /// reads behind them) use the notification-updated lock cache; only an
     /// action the person asked for (`precise`) pays the WindowServer round
-    /// trip, which used to run two or three times per click on main.
+    /// trip, which used to run two or three times per click on main. 9.3.1:
+    /// whether AOM may read the selection is asked of macOS the same way.
     private func environment(for app: NSRunningApplication, precise: Bool = false) -> TextActionsEnvironment {
         let suppression = TriggerSuppression.shared
-        return TextActionsEnvironment(isTrusted: AXIsProcessTrusted(), automationOn: AutomationGate.isOn,
+        return TextActionsEnvironment(isTrusted: precise ? AXIsProcessTrusted() : AOMPermissionCache.accessibilityTrusted,
+                                      automationOn: AutomationGate.isOn,
                                       paused: suppression.isPaused || suppression.isPaused(forApp: app.bundleIdentifier),
                                       secureInput: IsSecureEventInputEnabled(),
                                       screenLocked: precise ? ScreenLock.isLocked : ScreenLock.isLockedForPolling,
@@ -287,7 +289,7 @@ final class TextActionsController {
                             gesture: TextSelectionMonitor.Gesture.Kind?) {
         guard generation == token else { return }
         let settings = preferences.settings
-        let environment = environment(for: app)
+        let environment = environment(for: app, precise: !automatic)
         // The rules again on the main thread: the app, the pause or secure input may have changed.
         guard TextActionsGate.check(environment, settings: settings, automatic: automatic) == nil,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else { return }
@@ -357,7 +359,7 @@ final class TextActionsController {
                 AOMMain.async {
                     guard let self, self.generation == token,
                           NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
-                          TextActionsGate.check(self.environment(for: app), settings: self.preferences.settings,
+                          TextActionsGate.check(self.environment(for: app, precise: !automatic), settings: self.preferences.settings,
                               automatic: automatic) == nil else { return }
                     let selection = TextSelection(text: text, traits: traits, attributes: read?.attributes ?? TextSelectionAttributes(),
                                                   element: read?.element, pid: app.processIdentifier,
