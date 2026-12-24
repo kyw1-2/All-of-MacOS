@@ -21,6 +21,23 @@ public enum FolderRulesLive {
         return DispatchQueue.main.sync { MainActor.assumeIsolated { work() } }
     }
 
+    /// A question to the person, from a run. 9.3.1: asked from the run loop, not
+    /// through the main queue, which stands still while one of its blocks waits:
+    /// until "Replace …?" was answered, whatever AOM does there waited as well,
+    /// and a rule asks while nobody is at the Mac.
+    private static func ask<T: Sendable>(else none: T, _ question: @escaping @MainActor () -> T) -> T {
+        if Thread.isMainThread { return MainActor.assumeIsolated { question() } }
+        let answer = Box(none)
+        let done = DispatchSemaphore(value: 0)
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+            answer.value = MainActor.assumeIsolated { question() }
+            done.signal()
+        }
+        CFRunLoopWakeUp(CFRunLoopGetMain())
+        done.wait()
+        return answer.value
+    }
+
     public static func open(_ file: URL, with app: URL?) -> Bool {
         guard let app else { return onMain { NSWorkspace.shared.open(file) } }
         // 6.5: check first. Asking LaunchServices to open with an app that is
@@ -91,7 +108,7 @@ public enum FolderRulesLive {
     }
 
     static func confirmReplace(_ appName: String) -> FolderRuleReplaceChoice {
-        onMain {
+        ask(else: .cancel) {
             let alert = NSAlert()
             alert.alertStyle = .warning
             alert.messageText = "Replace “\(appName)” in Applications?"
@@ -109,7 +126,7 @@ public enum FolderRulesLive {
 
     /// The manual install's question when one disk image holds several apps.
     public static func chooseApp(_ apps: [URL]) -> URL? {
-        onMain {
+        ask(else: nil) {
             let alert = NSAlert()
             alert.messageText = "Which app do you want to install?"
             alert.informativeText = "This disk image holds \(apps.count) apps."

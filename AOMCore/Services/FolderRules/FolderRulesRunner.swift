@@ -16,6 +16,44 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
         public var handled: Bool
         public var failures: Int
         public var lastSeen: Date
+        /// How far a failed run came.
+        var progress: Progress? = nil
+    }
+
+    /// The steps a run had done when one failed. 9.3.1: the next try goes on
+    /// after them. It began at the first again: with a drive that wasn't
+    /// connected, "Rename, then Move" put the date on a file three times, and
+    /// "Copy, then Move" left three copies.
+    struct Progress: Codable, Equatable, Sendable {
+        var steps: Int
+        /// These steps as they were: a rule that was edited begins anew.
+        var actions: String
+        /// The item as the last of them left it.
+        var path: String
+        var identity: String
+
+        init?(_ steps: Int, of actions: [FolderRuleAction], item: URL) {
+            guard steps > 0, steps < actions.count, let identity = FolderRulesSafety.identity(item) else { return nil }
+            self.steps = steps
+            self.actions = Self.signature(actions.prefix(steps))
+            self.identity = identity
+            path = item.path
+        }
+
+        /// What to go on with: the item, or what the steps made of it. Nil:
+        /// that is gone or the steps were edited, so from the first step on.
+        func item(from url: URL, _ actions: [FolderRuleAction]) -> URL? {
+            guard steps > 0, steps < actions.count, !self.actions.isEmpty,
+                  Self.signature(actions.prefix(steps)) == self.actions else { return nil }
+            return [url, URL(fileURLWithPath: path)].first { FolderRulesSafety.identity($0) == identity }
+        }
+
+        private static func signature(_ actions: ArraySlice<FolderRuleAction>) -> String {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            guard let data = try? encoder.encode(Array(actions)) else { return "" }
+            return FolderRule.signature(ofConditions: String(decoding: data, as: UTF8.self))
+        }
     }
 
     /// A rule stops retrying an item after this many failed runs in a row
@@ -124,13 +162,32 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
         entries[key] = Entry(signature: signature, handled: true, failures: 0, lastSeen: now)
     }
 
-    mutating func markFailed(_ key: String, signature: String, now: Date) {
+    mutating func markFailed(_ key: String, signature: String, now: Date, progress: Progress? = nil) {
         var entry = entries[key].flatMap { $0.signature == signature ? $0 : nil }
             ?? Entry(signature: signature, handled: false, failures: 0, lastSeen: now)
         entry.handled = false
         entry.failures += 1
         entry.lastSeen = now
+        entry.progress = progress
         entries[key] = entry
+    }
+
+    /// What these rules gave up on is tried again.
+    mutating func forgetFailures(of rules: Set<UUID>) {
+        let rules = Set(rules.map(\.uuidString))
+        for (key, entry) in entries where !entry.handled && entry.failures > 0 && rules.contains(Self.rule(of: key)) {
+            entries[key]?.failures = 0
+        }
+    }
+
+    /// The rule's part of a key.
+    private static func rule(of key: String) -> String { String(key.prefix { $0 != "|" }) }
+
+    /// Adds what was handled while this couldn't be read.
+    mutating func add(_ other: FolderRuleMemory) {
+        entries.merge(other.entries) { $1 }
+        counters.merge(other.counters) { max($0, $1) }
+        pdfAnswers.merge(other.pdfAnswers) { $1 }
     }
 
     /// 8.19 perf: `lastSeen` only decides the 30-day retention, so a
@@ -150,7 +207,7 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
     public mutating func prune(now: Date, ruleIDs: Set<UUID>) {
         let live = Set(ruleIDs.map(\.uuidString))
         entries = entries.filter { key, entry in
-            guard let rule = key.split(separator: "|").first, live.contains(String(rule)) else { return false }
+            guard live.contains(Self.rule(of: key)) else { return false }
             return now.timeIntervalSince(entry.lastSeen) < Self.retention
         }
         counters = counters.filter { live.contains($0.key) }
@@ -323,6 +380,9 @@ public struct FolderRulePassOutput: Equatable {
     /// Rules the loop guard stopped, with the reason.
     public var stoppedRules: [UUID: String] = [:]
     var consumedGrants: Set<String> = []
+    /// Questions there is nothing to ask about any more: the item is gone,
+    /// handled, or doesn't match now.
+    var withdrawn: Set<String> = []
     /// Show Notification texts per rule, posted once per pass.
     public var notifications: [UUID: [String]] = [:]
     /// 7.2.2: approved or picked items left alone because they changed or
@@ -494,6 +554,19 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// 8.19 perf: the memory as last written (on `queue`); an unchanged
     /// memory is not written again.
     var savedMemory: FolderRuleMemory?
+    /// 9.3.1: `memory` holds what the file on the disk lacks: writing it failed.
+    /// Reading that file again forgot it, and the rules ran again on what they
+    /// had just handled.
+    var isUnsaved = false
+    /// 9.3.1: what was handled before couldn't be read, so `memory` isn't all of
+    /// it and mustn't be written over the file: a run by hand did, and every rule
+    /// then acted again on all it had handled.
+    private(set) var isPartial = false
+    /// Writes `memory` during a long pass, so that AOM quitting in the middle of
+    /// one doesn't have its files handled again.
+    var keep: (@Sendable () -> Void)?
+    private var keptAt = ProcessInfo.processInfo.systemUptime
+    static let keepsEvery: TimeInterval = 5
     private var stability = FolderRuleStability()
     private var limiter = FolderRuleRateLimiter()
     /// 7.12 (NEW-2): PDFs already recorded as needing review, by key, with
@@ -504,6 +577,8 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// A run that failed is tried again after this long, if nothing happens
     /// in the folder before.
     static let retryDelay: TimeInterval = 300
+    /// How soon to look again at a folder something is being copied into.
+    static let fillingDelay: TimeInterval = 10
     /// At most this many runs per pass, so one pass never holds the queue long.
     static let maxRunsPerPass = 200
     /// When each cloud-only file was first asked for, by path.
@@ -548,6 +623,8 @@ public final class FolderRulesRunner: @unchecked Sendable {
         public var pending: Set<String> = []
         /// Items the person approved in advance (Turn On after the preview).
         public var granted: Set<String> = []
+        /// Where the items waiting for approval were, by folder and key.
+        var asked: [UUID: [String: String]] = [:]
     }
 
     /// One pass over the watched folders: each item goes to the first rule
@@ -559,6 +636,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
         var listed: [(url: URL, recursive: Bool)] = []
         var runsThisPass = 0
         var pdfs = Set<String>()
+        var pending = input.pending
         if input.folderIDs == nil { readings.startFullPass() }
         for folder in input.config.folders where input.folderIDs?.contains(folder.id) ?? true {
             let rules = input.config.rules(in: folder.id).filter { $0.isEnabled && $0.problems.isEmpty }
@@ -578,6 +656,12 @@ public final class FolderRulesRunner: @unchecked Sendable {
                 entries = found
                 listed.append((folder.url, rules.contains(where: \.includeSubfolders)))
                 output.folderStates[folder.id] = .ok(items: found.count)
+                // 9.3.1: put away by hand, or renamed and asked about anew below.
+                // The question stayed, and its answer did nothing.
+                for (key, path) in input.asked[folder.id] ?? [:] where !FolderRulesSafety.exists(path) {
+                    pending.remove(key)
+                    output.withdrawn.insert(key)
+                }
             }
             let sizes = rules.contains { $0.conditions.contains { $0.attribute == .size } }
             for entry in entries {
@@ -602,7 +686,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     continue
                 }
                 if !cloudSince.isEmpty { cloudSince.removeValue(forKey: info.url.path) }
-                let asked = askPDF(&info, for: rules, signatures: signatures, first: first, pending: input.pending, now: now)
+                let asked = askPDF(&info, for: rules, signatures: signatures, first: first, pending: pending, now: now)
                 if !asked.isEmpty { pdfs.insert(FolderRuleMemory.fileKey(info)) }
                 for (index, rule) in rules.enumerated() {
                     let key = FolderRuleMemory.key(rule: rule.id, info)
@@ -622,12 +706,23 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     guard known.map({ $0 == .yes }) ?? FolderRuleMatcher.matches(rule, info, now: now) else {
                         note(.no, asked[index], info)
                         memory.forget(key)
+                        if pending.contains(key) { output.withdrawn.insert(key) }
                         continue
                     }
                     note(.yes, asked[index], info)
                     memory.touch(key, now: now)
-                    if memory.isSettled(key, signature: first[rule.id] ?? signatures[index]) { continue }
-                    if input.pending.contains(key) { break }
+                    if memory.isSettled(key, signature: first[rule.id] ?? signatures[index]) {
+                        // Run from the preview while the question was on its way.
+                        if pending.contains(key) { output.withdrawn.insert(key) }
+                        continue
+                    }
+                    if pending.contains(key) { break }
+                    // 9.3.1: a folder that is copied or unpacked here changes
+                    // inside, not itself, once its first items are there.
+                    if info.isDirectory, FolderRuleFileReader.isFilling(info.url, now: now) {
+                        output.recheck(folder.id, after: Self.fillingDelay)
+                        break
+                    }
                     if rule.needsApproval, !input.granted.contains(key) {
                         output.approvals.append(FolderRuleApprovalRequest(key: key, ruleID: rule.id, folderID: folder.id, info: info, rule: rule))
                         break
@@ -650,9 +745,10 @@ public final class FolderRulesRunner: @unchecked Sendable {
             stability.prune(keeping: seenPaths)
             readings.endFullPass(seen: seenPaths)
             memory.keepPDFAnswers(of: pdfs)
+            // 9.3.1: each look at one folder went through every item remembered.
+            memory.prune(now: now, ruleIDs: Set(input.config.rules.map(\.id)))
         }
         if cloudSince.count > 2_000 { cloudSince.removeAll() }
-        memory.prune(now: now, ruleIDs: Set(input.config.rules.map(\.id)))
         return output
     }
 
@@ -710,7 +806,9 @@ public final class FolderRulesRunner: @unchecked Sendable {
             }
             // 7.2.2: the item at that path must still be the one that was
             // shown (a file replaced under the same name is left alone).
-            guard Self.isSameItem(request.info, info) else { output.skippedApproved += 1; continue }
+            guard Self.isSameItem(request.info, info), !(info.isDirectory && FolderRuleFileReader.isFilling(info.url, now: now)) else {
+                output.skippedApproved += 1; continue
+            }
             let key = FolderRuleMemory.key(rule: rule.id, info)
             let encoded = signature(rule, key: rule.id, cache: &signatures)
             guard !memory.isSettled(key, signature: encoded) else { continue }
@@ -785,12 +883,14 @@ public final class FolderRulesRunner: @unchecked Sendable {
     private func run(_ rule: FolderRule, signature: String, info: FolderRuleFileInfo, key: String,
                      folder: FolderRuleFolder, now: Date, into output: inout FolderRulePassOutput) {
         let onProduced = limiter.isProduced(info, now: now)
-        let outcome = executor.run(rule, on: info, in: folder.url, counter: memory.counter(for: rule.id))
+        let before = memory.entries[key].flatMap { $0.signature == signature ? $0.progress : nil }
+        let outcome = executor.run(rule, on: info, in: folder.url, counter: memory.counter(for: rule.id), after: before)
+        // The number is on a file now, even if a later step failed.
+        if outcome.usedCounter { memory.advanceCounter(for: rule.id) }
         if outcome.failed {
-            memory.markFailed(key, signature: signature, now: now)
+            memory.markFailed(key, signature: signature, now: now, progress: outcome.progress)
         } else {
             memory.markHandled(key, signature: signature, now: now)
-            if outcome.usedCounter { memory.advanceCounter(for: rule.id) }
         }
         for made in outcome.produced {
             guard let produced = FolderRuleFileReader.read(made) else { continue }
@@ -804,6 +904,11 @@ public final class FolderRulesRunner: @unchecked Sendable {
         if !outcome.notifications.isEmpty { output.notifications[rule.id, default: []].append(contentsOf: outcome.notifications) }
         output.runs.append(FolderRuleRunRecord(ruleID: rule.id, ruleName: rule.name, folderID: folder.id, folderName: folder.name,
                                                fileName: info.name, originalPath: info.url.path, outcome: outcome))
+        let time = ProcessInfo.processInfo.systemUptime
+        if let keep, time - keptAt >= Self.keepsEvery {
+            keep()
+            keptAt = ProcessInfo.processInfo.systemUptime
+        }
     }
 
     /// The person chose Skip: those items count as handled by their rule.
@@ -820,9 +925,26 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// The memory that was read from the disk (on `queue`), written again only
     /// when it differs from what is there.
     public func adopt(_ memory: FolderRuleMemory, isSaved: Bool = false) {
+        adopt(memory, isSaved: isSaved, isPartial: false)
+    }
+
+    /// `isPartial`: the file couldn't be read, and `memory` stands in for it.
+    func adopt(_ memory: FolderRuleMemory, isSaved: Bool, isPartial: Bool) {
         self.memory = memory
         savedMemory = isSaved ? memory : nil
+        isUnsaved = false
+        self.isPartial = isPartial
     }
+
+    /// The file can be read now: what was run by hand meanwhile counts too.
+    func complete(with memory: FolderRuleMemory, isSaved: Bool) {
+        let meanwhile = self.memory
+        adopt(memory, isSaved: isSaved)
+        self.memory.add(meanwhile)
+    }
+
+    /// What these rules gave up on is tried again.
+    func tryAgain(_ rules: Set<UUID>) { memory.forgetFailures(of: rules) }
 
     /// Forgets what a rule did, so it runs on everything that matches again.
     public func forget(rule: UUID) {
@@ -831,7 +953,21 @@ public final class FolderRulesRunner: @unchecked Sendable {
     }
 
     public func undo(_ steps: [FolderRuleStepRecord]) -> (steps: [FolderRuleStepRecord], failure: String?) {
-        executor.undo(steps)
+        undo(steps, of: nil)
+    }
+
+    /// `rule`: the one that did them. 9.3.1: it leaves what comes back alone. A
+    /// file that comes back from another drive is a new one to macOS, so the
+    /// rule moved it away again two seconds after the Undo.
+    func undo(_ steps: [FolderRuleStepRecord], of rule: FolderRule?) -> (steps: [FolderRuleStepRecord], failure: String?) {
+        let result = executor.takeBack(steps)
+        if let rule {
+            let now = environment.now(), signature = encodeSignature(rule)
+            for info in result.places.compactMap({ FolderRuleFileReader.read($0) }) {
+                memory.markHandled(FolderRuleMemory.key(rule: rule.id, info), signature: signature, now: now)
+            }
+        }
+        return (result.steps, result.failure)
     }
 
     /// The dry run: what `rule` would do now in its folder, as if it were on,

@@ -140,19 +140,15 @@ public final class FolderRulesStore: Sendable {
             return LoadedConfig(config: defaults(), existed: true, setAside: nil,
                                 savesBlocked: "rules.json is there but couldn't be read, so Folder Rules won't save over it. Check its permissions, then reopen All of MacOS.")
         }
-        let stamp = AOMFormatters.iso8601.string(from: Date()).replacingOccurrences(of: ":", with: "-")
         if let config = try? Self.decoder().decode(FolderRulesConfig.self, from: data) {
             guard config.decodeLosses > 0 else { return LoadedConfig(config: config, existed: true, setAside: nil) }
-            let copy = directory.appendingPathComponent("rules.damaged-\(stamp).json")
-            do {
-                try files.copyItem(at: configURL, to: copy)
-                return LoadedConfig(config: config, existed: true, setAside: copy)
-            } catch {
+            guard let copy = keepCopy(of: data, "rules.damaged") else {
                 return LoadedConfig(config: config, existed: true, setAside: nil,
                                     savesBlocked: "Part of rules.json couldn't be read and a copy couldn't be kept, so Folder Rules won't save over it.")
             }
+            return LoadedConfig(config: config, existed: true, setAside: copy)
         }
-        let aside = directory.appendingPathComponent("rules.unreadable-\(stamp).json")
+        let aside = directory.appendingPathComponent("rules.unreadable-\(Self.stamp()).json")
         do {
             try files.moveItem(at: configURL, to: aside)
             return LoadedConfig(config: defaults(), existed: false, setAside: aside)
@@ -160,6 +156,24 @@ public final class FolderRulesStore: Sendable {
             return LoadedConfig(config: defaults(), existed: true, setAside: nil,
                                 savesBlocked: "rules.json couldn't be read or set aside, so Folder Rules won't save over it.")
         }
+    }
+
+    private static func stamp() -> String {
+        AOMFormatters.iso8601.string(from: Date()).replacingOccurrences(of: ":", with: "-")
+    }
+
+    /// Keeps a file that is damaged under a name of its own, once. 9.3.1: it was
+    /// copied anew at each launch and, with a damaged list of handled files, each
+    /// time something changed in a watched folder.
+    private func keepCopy(of data: Data, _ name: String) -> URL? {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for file in files.sorted() where file.hasPrefix(name + "-") {
+            let kept = directory.appendingPathComponent(file)
+            if (try? Data(contentsOf: kept)) == data { return kept }
+        }
+        let copy = AOMPathPolicy.uniqueURL(directory.appendingPathComponent("\(name)-\(Self.stamp()).json"))
+        do { try data.write(to: copy) } catch { return nil }
+        return copy
     }
 
     public func save(_ config: FolderRulesConfig) throws {
@@ -173,7 +187,15 @@ public final class FolderRulesStore: Sendable {
     }
 
     public func save(activity: [FolderRuleActivity]) throws {
-        try write(Self.encoder().encode(activity), to: activityURL)
+        try write(Self.compact().encode(activity), to: activityURL)
+    }
+
+    /// Nobody reads the activity or the memory by eye, and they are written after
+    /// most runs: no line and indent for each value.
+    private static func compact() -> JSONEncoder {
+        let encoder = Self.encoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return encoder
     }
 
     /// 7.35 (P1-04): the handled-items memory and, when it couldn't be read,
@@ -199,20 +221,14 @@ public final class FolderRulesStore: Sendable {
             let isSaved = !memory.shortenSignatures()
             return LoadedMemory(memory: memory, isSaved: isSaved)
         } catch {
-            let stamp = AOMFormatters.iso8601.string(from: Date()).replacingOccurrences(of: ":", with: "-")
-            let copy = directory.appendingPathComponent("state.damaged-\(stamp).json")
-            try? files.copyItem(at: stateURL, to: copy)
+            let kept = keepCopy(of: data, "state.damaged").map { "kept as \($0.lastPathComponent)" } ?? "a copy couldn't be kept"
             return LoadedMemory(memory: FolderRuleMemory(),
-                                problem: "The list of files Folder Rules already handled is damaged (kept as \(copy.lastPathComponent)), so automatic runs wait.")
+                                problem: "The list of files Folder Rules already handled is damaged (\(kept)), so automatic runs wait.")
         }
     }
 
-    /// Nobody reads this file by eye, and it is written after most runs: no
-    /// line and indent for each value.
     public func save(memory: FolderRuleMemory) throws {
-        let encoder = Self.encoder()
-        encoder.outputFormatting = [.sortedKeys]
-        try write(encoder.encode(memory), to: stateURL)
+        try write(Self.compact().encode(memory), to: stateURL)
     }
 
     private func write(_ data: Data, to url: URL) throws {

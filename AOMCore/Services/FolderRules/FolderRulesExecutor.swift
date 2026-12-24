@@ -26,6 +26,28 @@ public enum FolderRuleUndo: Codable, Equatable, Sendable {
     /// Optimize Image put the original in the Trash: undo moves the
     /// optimized file to the Trash and the original back.
     case restoreOriginal(trashed: String, original: String, replacement: String, identity: String? = nil)
+
+    /// Where the item was before the step.
+    var original: String {
+        switch self {
+        case .moveBack(_, let original, _), .restoreOriginal(_, let original, _, _): return original
+        }
+    }
+
+    /// This step left the item at `path`, and taking back the step after it
+    /// brought it to `place`. 9.3.1: a file that comes back from another drive is
+    /// a new one to macOS, and one whose name was taken meanwhile has a number,
+    /// so "Rename, then Move" was taken back by half and never whole.
+    func following(_ path: String, to place: URL) -> FolderRuleUndo {
+        switch self {
+        case .moveBack(path, let original, _):
+            return .moveBack(current: place.path, original: original, identity: FolderRulesSafety.identity(place))
+        case .restoreOriginal(let trashed, let original, path, _):
+            return .restoreOriginal(trashed: trashed, original: original, replacement: place.path,
+                                    identity: FolderRulesSafety.identity(place))
+        default: return self
+        }
+    }
 }
 
 /// One step of one rule run, as the activity log keeps it.
@@ -69,6 +91,8 @@ public struct FolderRuleRunOutcome: Equatable {
     /// same rule never acts on them, which keeps a rule out of loops.
     public var produced: [URL] = []
     var usedCounter = false
+    /// How far it came, when `failed` after some of its steps.
+    var progress: FolderRuleMemory.Progress?
     /// Show Notification texts, posted once per pass and rule.
     public var notifications: [String] = []
     /// The step's failure, when `failed`.
@@ -159,6 +183,12 @@ public struct FolderRuleExecutor {
     /// item outside it is never touched.
     public func run(_ rule: FolderRule, on info: FolderRuleFileInfo, in folder: URL, counter: Int = 1,
                     interactive: Bool = false) -> FolderRuleRunOutcome {
+        run(rule, on: info, in: folder, counter: counter, interactive: interactive, after: nil)
+    }
+
+    /// `before`: how far the run before this one came.
+    func run(_ rule: FolderRule, on info: FolderRuleFileInfo, in folder: URL, counter: Int, interactive: Bool = false,
+             after before: FolderRuleMemory.Progress?) -> FolderRuleRunOutcome {
         let info = info.seen(by: rule)
         var outcome = FolderRuleRunOutcome(finalURL: info.url)
         guard FolderRulesSafety.isInside(info.url, folder) else {
@@ -175,7 +205,16 @@ public struct FolderRuleExecutor {
         }
         var current = info.url
         var currentInfo = info
-        for action in rule.actions {
+        var steps = 0
+        if let before, let item = before.item(from: info.url, rule.actions) {
+            steps = before.steps
+            if item != current {
+                current = item
+                currentInfo = Self.read(item, after: info)
+                outcome.finalURL = item
+            }
+        }
+        for action in rule.actions.dropFirst(steps) {
             do {
                 let step = try perform(action, item: current, info: currentInfo, counter: counter, interactive: interactive)
                 outcome.steps.append(step.record)
@@ -185,22 +224,29 @@ public struct FolderRuleExecutor {
                 guard let next = step.next else { outcome.finalURL = nil; break }
                 if next != current {
                     current = next
-                    var refreshed = FolderRuleFileReader.read(next, depth: currentInfo.depth) ?? currentInfo
-                    refreshed.url = next
-                    refreshed.name = next.lastPathComponent
-                    // 7.12 (NEW-2): a move keeps the text read for the rule's Rename.
-                    refreshed.pdf = currentInfo.pdf
-                    currentInfo = refreshed
+                    currentInfo = Self.read(next, after: currentInfo)
                 }
                 outcome.finalURL = current
+                steps += 1
             } catch {
                 let failure = FolderRuleFailure.wrapping(error, "\(action.kind.title) failed.")
                 outcome.steps.append(FolderRuleStepRecord(action: action.kind, result: .failed, summary: failure.message))
                 outcome.failed = true
+                outcome.progress = FolderRuleMemory.Progress(steps, of: rule.actions, item: current)
                 break
             }
         }
         return outcome
+    }
+
+    /// The item as a step left it.
+    private static func read(_ item: URL, after info: FolderRuleFileInfo) -> FolderRuleFileInfo {
+        var refreshed = FolderRuleFileReader.read(item, depth: info.depth) ?? info
+        refreshed.url = item
+        refreshed.name = item.lastPathComponent
+        // 7.12 (NEW-2): a move keeps the text read for the rule's Rename.
+        refreshed.pdf = info.pdf
+        return refreshed
     }
 
     public func perform(_ action: FolderRuleAction, item: URL, info: FolderRuleFileInfo, counter: Int,
@@ -227,7 +273,10 @@ public struct FolderRuleExecutor {
         case .extract:
             return try extract(item, info: info, trashOriginal: action.trashOriginal)
         case .optimizeImage:
-            return try FolderRulesImageOptimizer.optimize(item, info: info, options: action.image, environment: environment)
+            // 9.3.1: each picture's pixels go before the next one's come.
+            return try autoreleasepool {
+                try FolderRulesImageOptimizer.optimize(item, info: info, options: action.image, environment: environment)
+            }
         case .installApp:
             return try FolderRulesDiskImageInstaller.install(item, options: action.install, environment: environment,
                                                              interactive: interactive)
@@ -287,7 +336,10 @@ public struct FolderRuleExecutor {
         if destination.path == source.path || destination.path.hasPrefix(source.path + "/") {
             throw FolderRuleFailure("“\(item.lastPathComponent)” can't go into itself.")
         }
-        if !copies, destination.path == source.deletingLastPathComponent().path {
+        // 9.3.1: a link to the folder is that folder: the item is there, and was
+        // given a number beside itself.
+        let parent = source.deletingLastPathComponent()
+        if !copies, destination.path == parent.path || destination.resolvingSymlinksInPath().path == parent.resolvingSymlinksInPath().path {
             return Step(record: FolderRuleStepRecord(action: kind, result: .skipped,
                                                      summary: "Already in \(FolderRulesSafety.display(destination))"), next: item)
         }
@@ -295,13 +347,24 @@ public struct FolderRuleExecutor {
         let target = FolderRulePatterns.uniqueURL(destination.appendingPathComponent(item.lastPathComponent)) {
             FolderRulesSafety.exists($0.path)
         }
-        if copies { try fileManager.copyItem(at: item, to: target) } else { try fileManager.moveItem(at: item, to: target) }
+        if copies { try copy(item, to: target) } else { try fileManager.moveItem(at: item, to: target) }
         let renamed = target.lastPathComponent == item.lastPathComponent ? "" : " as “\(target.lastPathComponent)”"
         let summary = "\(copies ? "Copied" : "Moved") to \(FolderRulesSafety.display(destination))\(renamed)"
         return Step(record: FolderRuleStepRecord(action: kind, result: .done, summary: summary,
                                                  undo: copies ? nil : .moveBack(current: target.path, original: item.path,
                                                                                      identity: FolderRulesSafety.identity(target))),
                     next: target, produced: copies ? target : nil)
+    }
+
+    /// 9.3.1: takes away the part of a copy that was cut off, by a full disk or
+    /// a drive that was pulled out. It stayed under the file's own name, and each
+    /// try left another.
+    private func copy(_ item: URL, to target: URL) throws {
+        do { try fileManager.copyItem(at: item, to: target) } catch {
+            // Something else took the free name in between: that isn't ours.
+            if (error as? CocoaError)?.code != .fileWriteFileExists { try? fileManager.removeItem(at: target) }
+            throw error
+        }
     }
 
     private func rename(_ item: URL, action: FolderRuleAction, context: FolderRulePatterns.Context) throws -> Step {
@@ -366,9 +429,14 @@ public struct FolderRuleExecutor {
         var undo: FolderRuleUndo?
         var summary = "Compressed to “\(zip.lastPathComponent)”"
         if trashOriginal {
-            let place = try environment.trash(item)
-            undo = .moveBack(current: place.path, original: item.path, identity: FolderRulesSafety.identity(place))
-            summary += " and moved the original to the Trash"
+            // 9.3.1: a server has no Trash. The step failed there after its work
+            // was done, and each new try left another archive beside the file.
+            if let place = try? environment.trash(item) {
+                undo = .moveBack(current: place.path, original: item.path, identity: FolderRulesSafety.identity(place))
+                summary += " and moved the original to the Trash"
+            } else {
+                summary += "; the original couldn't go to the Trash"
+            }
         }
         return Step(record: FolderRuleStepRecord(action: .compress, result: .done, summary: summary, undo: undo), next: zip, produced: zip)
     }
@@ -403,9 +471,12 @@ public struct FolderRuleExecutor {
         var undo: FolderRuleUndo?
         var summary = "Extracted “\(extracted.lastPathComponent)”"
         if trashOriginal {
-            let place = try environment.trash(item)
-            undo = .moveBack(current: place.path, original: item.path, identity: FolderRulesSafety.identity(place))
-            summary += " and moved the archive to the Trash"
+            if let place = try? environment.trash(item) {
+                undo = .moveBack(current: place.path, original: item.path, identity: FolderRulesSafety.identity(place))
+                summary += " and moved the archive to the Trash"
+            } else {
+                summary += "; the archive couldn't go to the Trash"
+            }
         }
         return Step(record: FolderRuleStepRecord(action: .extract, result: .done, summary: summary, undo: undo),
                     next: extracted, produced: extracted)
@@ -416,25 +487,35 @@ public struct FolderRuleExecutor {
     /// Reverses the undoable steps of a run, last first. Returns the records
     /// with `undone` set, and the first failure if a step couldn't be undone.
     public func undo(_ steps: [FolderRuleStepRecord]) -> (steps: [FolderRuleStepRecord], failure: String?) {
+        let result = takeBack(steps)
+        return (result.steps, result.failure)
+    }
+
+    /// The same, with where each step's item was put.
+    func takeBack(_ steps: [FolderRuleStepRecord]) -> (steps: [FolderRuleStepRecord], failure: String?, places: [URL]) {
         var records = steps
+        var places: [URL] = []
         for index in records.indices.reversed() where records[index].canUndo {
             guard let undo = records[index].undo else { continue }
             do {
-                try reverse(undo)
+                let place = try reverse(undo)
                 records[index].undone = true
+                places.append(place)
+                for earlier in 0..<index { records[earlier].undo = records[earlier].undo?.following(undo.original, to: place) }
             } catch {
-                return (records, FolderRuleFailure.wrapping(error, "Couldn't undo.").message)
+                return (records, FolderRuleFailure.wrapping(error, "Couldn't undo.").message, places)
             }
         }
-        return (records, nil)
+        return (records, nil, places)
     }
 
-    private func reverse(_ undo: FolderRuleUndo) throws {
+    /// Where the item is now.
+    private func reverse(_ undo: FolderRuleUndo) throws -> URL {
         switch undo {
         case .moveBack(let current, let original, let identity):
             let currentURL = URL(fileURLWithPath: current)
             try checkIdentity(currentURL, identity)
-            try moveBack(currentURL, to: URL(fileURLWithPath: original))
+            return try moveBack(currentURL, to: URL(fileURLWithPath: original))
         case .restoreOriginal(let trashed, let original, let replacement, let identity):
             // Check everything the original's return needs before touching
             // the optimized file (Codex audit F01: it went to the Trash and
@@ -448,7 +529,7 @@ public struct FolderRuleExecutor {
                 parked = try environment.trash(replacementURL)
             }
             do {
-                try moveBack(trashedURL, to: originalURL)
+                return try moveBack(trashedURL, to: originalURL)
             } catch {
                 // Put the optimized file back where it was.
                 if let parked, FolderRulesSafety.exists(parked.path), !FolderRulesSafety.exists(replacement) {
@@ -476,7 +557,7 @@ public struct FolderRuleExecutor {
         }
     }
 
-    private func moveBack(_ current: URL, to original: URL) throws {
+    private func moveBack(_ current: URL, to original: URL) throws -> URL {
         try checkCanMoveBack(current, to: original)
         let target = FolderRulePatterns.uniqueURL(original) { candidate in
             FolderRulesSafety.exists(candidate.path) && !FolderRulesSafety.sameItem(candidate, current)
@@ -488,6 +569,7 @@ public struct FolderRuleExecutor {
         } else {
             try fileManager.moveItem(at: current, to: target)
         }
+        return target
     }
 }
 

@@ -125,7 +125,9 @@ public final class FolderRulesEngine: ObservableObject {
         setAside = loaded.setAside
         savesBlocked = loaded.savesBlocked
         loadLosses = loaded.config.decodeLosses
-        runner = FolderRulesRunner(environment: environment)
+        let runner = FolderRulesRunner(environment: environment)
+        self.runner = runner
+        runner.keep = { [unowned runner] in FolderRulesEngine.writeMemory(runner, store) }
         if !loaded.existed, loaded.savesBlocked == nil { saveConfig(immediately: true) }
         sortRules()
         refreshStatus()
@@ -150,7 +152,7 @@ public final class FolderRulesEngine: ObservableObject {
         // What is asked of the runner after this finds the items there.
         runner.queue.async { [weak self] in
             let memory = store.loadMemoryReport()
-            runner.adopt(memory.memory, isSaved: memory.isSaved)
+            runner.adopt(memory.memory, isSaved: memory.isSaved, isPartial: memory.problem != nil)
             let lines = store.loadActivity()
             AOMMain.async { self?.recordsAreRead(lines, memoryProblem: memory.problem) }
         }
@@ -185,6 +187,15 @@ public final class FolderRulesEngine: ObservableObject {
                                                                           queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.schedulePass(nil, after: 10) }
         })
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didMountNotification, object: nil,
+                                                                          queue: .main) { [weak self] note in
+            guard let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+            MainActor.assumeIsolated { self?.driveCame(volume.path) }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                                                queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveForQuit() }
+        })
         watcher.onChange = { [weak self] changes in
             MainActor.assumeIsolated { self?.foldersChanged(changes) }
         }
@@ -194,7 +205,12 @@ public final class FolderRulesEngine: ObservableObject {
 
     /// 7.3: the module switch (Settings › Modules); off stops watching and sweeping.
     public var moduleOn = true {
-        didSet { guard moduleOn != oldValue else { return }; updateActivity(); if moduleOn { schedulePass(nil, after: 1) } }
+        didSet {
+            guard moduleOn != oldValue else { return }
+            if !moduleOn { withdrawAll() }
+            updateActivity()
+            if moduleOn { schedulePass(nil, after: 1) }
+        }
     }
 
     /// Active: the module and the master switch are on, AOM isn't paused,
@@ -265,6 +281,29 @@ public final class FolderRulesEngine: ObservableObject {
         }
     }
 
+    /// 9.3.1: a drive that a rule moves or copies to is back. The rule had given
+    /// up on its files after three tries, and left them where they were for good.
+    private func driveCame(_ path: String) {
+        guard isActive else { return }
+        let inside = path.hasSuffix("/") ? path : path + "/"
+        func isThere(_ place: String) -> Bool { place == path || place.hasPrefix(inside) }
+        let rules = activeRules.filter { rule in
+            rule.actions.contains { [.move, .copy].contains($0.kind) && isThere(($0.folderPath as NSString).expandingTildeInPath) }
+        }
+        let folders = Set(rules.map(\.folderID)).union(watchedFolders.filter { isThere($0.path) }.map(\.id))
+        guard !folders.isEmpty else { return }
+        tryAgain(Set(rules.map(\.id)))
+        schedulePass(folders, after: 3)
+    }
+
+    /// What these rules gave up on is tried again in the next pass.
+    private func tryAgain(_ rules: Set<UUID>) {
+        guard !rules.isEmpty else { return }
+        readRecords()
+        let runner = runner
+        runner.queue.async { runner.tryAgain(rules) }
+    }
+
     private func foldersChanged(_ changes: FolderRulesWatcher.Changes) {
         let ids = Set(config.folders.filter { changes.keys.contains($0.path) }.map(\.id))
         guard !ids.isEmpty else { return }
@@ -298,9 +337,24 @@ public final class FolderRulesEngine: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, delay), execute: work)
     }
 
-    /// "Run Folder Rules Now".
-    public func runNow() {
+    /// "Run Folder Rules Now". `saysResult`: also that nothing had to be done.
+    public func runNow(saysResult: Bool = false) {
+        if saysResult { resultIsAsked = true }
         schedulePass(nil, after: 0)
+    }
+
+    private var resultIsAsked = false
+    /// The pass that runs is the one that was asked for.
+    private var saysResult = false
+
+    /// Pure: what came of Run All.
+    static func resultMessage(folders: Int, ran: Int, failed: Int, waiting: Int, isChanging: Bool) -> FolderRulesMessage {
+        if ran > 0 { return selectedRunMessage(ran: ran, skipped: 0, failed: failed) }
+        if waiting > 0 {
+            return FolderRulesMessage(text: "Nothing ran. \(waiting == 1 ? "1 action waits" : "\(waiting) actions wait") for your OK.", tone: .info)
+        }
+        if isChanging { return FolderRulesMessage(text: "Nothing ran yet: something is still being written there.", tone: .info) }
+        return FolderRulesMessage(text: "Checked \(folders) \(folders == 1 ? "folder" : "folders"). Nothing to do.", tone: .info)
     }
 
     private func showRun() {
@@ -339,6 +393,7 @@ public final class FolderRulesEngine: ObservableObject {
         // memory that was merely unreadable is tried again first.
         guard memoryProblem == nil else {
             // A memory that clears on reading again schedules the pass itself.
+            resultIsAsked = false
             retryMemory(quietly: true)
             refreshStatus()
             return
@@ -349,13 +404,16 @@ public final class FolderRulesEngine: ObservableObject {
             return
         }
         passRunning = true
+        if folders == nil { (saysResult, resultIsAsked) = (resultIsAsked, false) }
         jobs += 1
         if folders == nil { lastFullPass = Date() }
         let now = runner.environment.now()
         grants = grants.filter { now.timeIntervalSince($0.value) < 86_400 }
+        var asked: [UUID: [String: String]] = [:]
+        for request in approvals.flatMap(\.requests) { asked[request.folderID, default: [:]][request.key] = request.info.url.path }
         let input = FolderRulesRunner.PassInput(config: config, folderIDs: folders,
-                                                pending: Set(approvals.flatMap { $0.requests.map(\.key) }),
-                                                granted: Set(grants.keys))
+                                                pending: Set(asked.values.flatMap(\.keys)),
+                                                granted: Set(grants.keys), asked: asked)
         let runner = self.runner
         let store = self.store
         runner.queue.async { [weak self] in
@@ -376,8 +434,16 @@ public final class FolderRulesEngine: ObservableObject {
         remoteFolders.formUnion(output.remoteFolders)
         updateSweep()
         for key in output.consumedGrants { grants.removeValue(forKey: key) }
+        withdraw(output.withdrawn)
         absorb(output)
         scheduleRechecks(output)
+        if wasPass, saysResult {
+            saysResult = false
+            let ran = output.runs.filter { !$0.outcome.steps.allSatisfy { $0.result == .skipped } }
+            message = Self.resultMessage(folders: output.folderStates.count, ran: ran.count,
+                                         failed: output.runs.filter(\.outcome.failed).count, waiting: waitingCount,
+                                         isChanging: !output.rechecks.isEmpty)
+        }
         if wasPass, rerunRequested {
             rerunRequested = false
             let folders = rerunFolders
@@ -419,6 +485,7 @@ public final class FolderRulesEngine: ObservableObject {
         for (ruleID, reason) in output.stoppedRules {
             guard let index = config.rules.firstIndex(where: { $0.id == ruleID }) else { continue }
             config.rules[index].isEnabled = false
+            approvals.removeAll { $0.ruleID == ruleID }
             stoppedRules[ruleID] = reason
             activity.insert(FolderRuleActivity(date: now, ruleID: ruleID, ruleName: config.rules[index].name,
                                                folderName: config.folder(config.rules[index].folderID)?.name ?? "",
@@ -436,11 +503,31 @@ public final class FolderRulesEngine: ObservableObject {
 
     // MARK: Approvals
 
+    /// Nothing is left to ask about these items.
+    private func withdraw(_ keys: Set<String>) {
+        guard !keys.isEmpty else { return }
+        for index in approvals.indices.reversed() where approvals[index].requests.contains(where: { keys.contains($0.key) }) {
+            var approval = approvals[index]
+            approval.requests.removeAll { keys.contains($0.key) }
+            guard !approval.requests.isEmpty else { approvals.remove(at: index); continue }
+            if let rule = approval.rule { Self.describe(&approval, rule: rule) }
+            approvals[index] = approval
+        }
+    }
+
+    /// 9.3.1: with Folder Rules off its questions go, as a rule's do when it is
+    /// turned off. The card stayed over the other windows, and its button did
+    /// nothing. They are asked again once it is on.
+    private func withdrawAll() {
+        if !approvals.isEmpty { approvals = [] }
+    }
+
     private func addApprovals(_ requests: [FolderRuleApprovalRequest], now: Date) {
-        guard !requests.isEmpty else { return }
+        guard !requests.isEmpty, moduleOn, config.isEnabled else { return }
         var stale = false
         for (ruleID, asked) in Dictionary(grouping: requests, by: \.ruleID) {
-            guard let rule = config.rules.first(where: { $0.id == ruleID }) else { continue }
+            // Turned off, or deleted, while the pass went on.
+            guard let rule = activeRules.first(where: { $0.id == ruleID }) else { continue }
             // 7.53.6: a pass that read the rule before an edit asks nothing;
             // the next pass asks with the steps the rule has now.
             let group = asked.filter { $0.rule.map { $0.sameBehaviour(as: rule) } ?? true }
@@ -545,8 +632,24 @@ public final class FolderRulesEngine: ObservableObject {
         runner.queue.async { [weak self] in
             let output = runner.runApproved(approval.requests, config: config)
             Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.finishPass(output, wasPass: false) } }
+            AOMMain.async {
+                self?.finishPass(output, wasPass: false)
+                self?.sayTrouble(with: output, of: approval)
+            }
         }
+    }
+
+    /// 9.3.1: an approval that failed, or whose items had changed, closed its card
+    /// and said nothing.
+    private func sayTrouble(with output: FolderRulePassOutput, of approval: FolderRuleApproval) {
+        let failed = output.runs.filter(\.outcome.failed)
+        guard !failed.isEmpty || output.skippedApproved > 0 else { return }
+        let summary = Self.selectedRunMessage(ran: output.runs.count, skipped: output.skippedApproved, failed: failed.count, since: "the question")
+        message = summary
+        let reason = failed.count == 1 && output.skippedApproved == 0 ? failed[0].outcome.failure : nil
+        FolderRulesNotifier.hud(title: "“\(approval.ruleName)” Couldn't Finish", detail: reason ?? summary.text)
+        // What still matches is asked about again.
+        if output.skippedApproved > 0 { schedulePass(Set(approval.requests.map(\.folderID)), after: 5) }
     }
 
     /// 7.2.2 (audit N03): runs the rule on the preview items the person
@@ -603,10 +706,10 @@ public final class FolderRulesEngine: ObservableObject {
     }
 
     /// Pure: the toast after Run Selected.
-    static func selectedRunMessage(ran: Int, skipped: Int, failed: Int) -> FolderRulesMessage {
+    static func selectedRunMessage(ran: Int, skipped: Int, failed: Int, since: String = "the preview") -> FolderRulesMessage {
         var parts = [ran == 1 ? "Ran on 1 item" : "Ran on \(ran) items"]
         if failed > 0 { parts.append("\(failed) failed") }
-        if skipped > 0 { parts.append(skipped == 1 ? "1 changed since the preview and was left alone" : "\(skipped) changed since the preview and were left alone") }
+        if skipped > 0 { parts.append(skipped == 1 ? "1 changed since \(since) and was left alone" : "\(skipped) changed since \(since) and were left alone") }
         return FolderRulesMessage(text: parts.joined(separator: " · ") + ".", tone: failed > 0 || skipped > 0 ? .warning : .success)
     }
 
@@ -636,6 +739,7 @@ public final class FolderRulesEngine: ObservableObject {
     public func setMasterEnabled(_ on: Bool) {
         guard config.isEnabled != on else { return }
         config.isEnabled = on
+        if !on { withdrawAll() }
         saveConfig()
         updateActivity()
         if on { schedulePass(nil, after: 0.5) }
@@ -670,6 +774,7 @@ public final class FolderRulesEngine: ObservableObject {
         let rules = config.rules.filter { $0.folderID == id }
         config.rules.removeAll { $0.folderID == id }
         approvals.removeAll { approval in rules.contains { $0.id == approval.ruleID } }
+        for rule in rules { stoppedRules.removeValue(forKey: rule.id) }
         folderStates.removeValue(forKey: id)
         saveConfig()
         updateActivity()
@@ -682,6 +787,8 @@ public final class FolderRulesEngine: ObservableObject {
         config.rules += rules
         saveConfig()
         updateActivity()
+        // What came meanwhile, now and not at the next change or in an hour.
+        schedulePass([folder.id], after: 1)
     }
 
     /// A new, empty-ish rule in a folder (off, with one condition and one action to edit).
@@ -731,6 +838,8 @@ public final class FolderRulesEngine: ObservableObject {
             // waits for AOM to resume; the next pass asks again.
             let prefix = rule.id.uuidString + "|"
             grants = grants.filter { !$0.key.hasPrefix(prefix) }
+            // Another folder to move to, say, for what it gave up on.
+            tryAgain([rule.id])
             if approvals.contains(where: { $0.ruleID == rule.id }) {
                 approvals.removeAll { $0.ruleID == rule.id }
                 message = FolderRulesMessage(text: "“\(rule.name)” changed, so its waiting question was withdrawn. It asks again with the new steps.",
@@ -760,6 +869,7 @@ public final class FolderRulesEngine: ObservableObject {
         config.rules.insert(rule, at: min(index, config.rules.count))
         saveConfig()
         updateActivity()
+        if rule.isEnabled { schedulePass([rule.folderID], after: 1) }
     }
 
     public func duplicate(_ id: UUID) -> FolderRule? {
@@ -795,6 +905,7 @@ public final class FolderRulesEngine: ObservableObject {
             stoppedRules.removeValue(forKey: id)
             let now = runner.environment.now()
             for key in keys { grants[key] = now }
+            tryAgain([id])
             if !config.isEnabled { config.isEnabled = true }
         } else {
             approvals.removeAll { $0.ruleID == id }
@@ -814,6 +925,8 @@ public final class FolderRulesEngine: ObservableObject {
             runner.forget(rule: id)
             Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
         }
+        // 9.3.1: "Check Them Again" waited for the next change in the folder.
+        if let rule = activeRules.first(where: { $0.id == id }) { schedulePass([rule.folderID], after: 0.3) }
     }
 
     // MARK: Preview, test, undo
@@ -842,12 +955,20 @@ public final class FolderRulesEngine: ObservableObject {
         }
     }
 
+    /// The lines being taken back: a second click found its files gone and said
+    /// that Undo had failed.
+    private var undoing: Set<UUID> = []
+
     public func undo(_ id: UUID) {
-        guard let index = activity.firstIndex(where: { $0.id == id }), activity[index].canUndo else { return }
+        guard let index = activity.firstIndex(where: { $0.id == id }), activity[index].canUndo,
+              undoing.insert(id).inserted else { return }
         let entry = activity[index]
+        let rule = config.rules.first { $0.id == entry.ruleID }
         let runner = self.runner
+        let store = self.store
         runner.queue.async { [weak self] in
-            let result = runner.undo(entry.steps)
+            let result = runner.undo(entry.steps, of: rule)
+            Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.finishUndo(id, steps: result.steps, failure: result.failure) }
             }
@@ -855,6 +976,7 @@ public final class FolderRulesEngine: ObservableObject {
     }
 
     private func finishUndo(_ id: UUID, steps: [FolderRuleStepRecord], failure: String?) {
+        undoing.remove(id)
         guard let index = activity.firstIndex(where: { $0.id == id }) else { return }
         activity[index].steps = steps
         if failure == nil { activity[index].undone = true }
@@ -929,45 +1051,74 @@ public final class FolderRulesEngine: ObservableObject {
     /// a failure stops automatic runs until it is written.
     nonisolated static func saveMemory(_ runner: FolderRulesRunner, _ store: FolderRulesStore,
                                        report: @escaping @MainActor (String) -> Void) {
+        guard let problem = writeMemory(runner, store) else { return }
+        AOMMain.async { report(problem) }
+    }
+
+    /// On the runner's queue. Why it can't be written, or nil.
+    @discardableResult
+    nonisolated static func writeMemory(_ runner: FolderRulesRunner, _ store: FolderRulesStore) -> String? {
+        // The file holds more than this, once it can be read.
+        guard !runner.isPartial else { return nil }
         // 8.19 perf: a pass that changed nothing writes nothing.
-        guard runner.savedMemory != runner.memory else { return }
+        guard runner.savedMemory != runner.memory else { runner.isUnsaved = false; return nil }
         do {
             try store.save(memory: runner.memory)
             runner.savedMemory = runner.memory
+            runner.isUnsaved = false
+            return nil
         } catch {
-            let text = "Folder Rules couldn't record which files it handled (\(error.localizedDescription)), so automatic runs wait."
-            DispatchQueue.main.async { MainActor.assumeIsolated { report(text) } }
+            runner.isUnsaved = true
+            return "Folder Rules couldn't record which files it handled (\(error.localizedDescription)), so automatic runs wait."
         }
     }
 
-    /// Reads the memory again; when the file reads, the runner takes it (on
-    /// its queue, after any run in progress), the problem clears and a pass
-    /// is scheduled.
+    private var isRetryingMemory = false
+
+    /// Tries again what the memory's problem was, on the runner's queue: writes
+    /// it, or reads the file, which the runner then takes. The problem clears and
+    /// a pass is scheduled when that works. 9.3.1: a memory that couldn't be
+    /// written was read again, without what had just been handled.
     public func retryMemory(quietly: Bool = false) {
-        let loaded = store.loadMemoryReport()
-        guard loaded.problem == nil else {
-            if !quietly { message = FolderRulesMessage(text: loaded.problem ?? "", tone: .danger) }
-            return
+        guard !isRetryingMemory else { return }
+        isRetryingMemory = true
+        let runner = self.runner
+        let store = self.store
+        runner.queue.async { [weak self] in
+            var problem: String?
+            if runner.isUnsaved {
+                problem = Self.writeMemory(runner, store)
+            } else {
+                let loaded = store.loadMemoryReport()
+                problem = loaded.problem
+                if problem == nil { runner.complete(with: loaded.memory, isSaved: loaded.isSaved) }
+            }
+            AOMMain.async { self?.memoryRetried(problem, quietly: quietly) }
         }
-        adopt(loaded.memory, save: false)
+    }
+
+    private func memoryRetried(_ problem: String?, quietly: Bool) {
+        isRetryingMemory = false
+        if memoryProblem != problem { memoryProblem = problem }
+        refreshStatus()
+        if let problem {
+            if !quietly { message = FolderRulesMessage(text: problem, tone: .danger) }
+        } else {
+            schedulePass(nil, after: 0)
+        }
     }
 
     /// The person's choice: start a new memory (the damaged one stays as a
     /// copy); rules may then act again on files they handled before.
     public func startNewMemory() {
-        adopt(FolderRuleMemory(), save: true)
-    }
-
-    private func adopt(_ memory: FolderRuleMemory, save: Bool) {
         let runner = self.runner
         let store = self.store
         runner.queue.async { [weak self] in
-            runner.adopt(memory)
+            runner.adopt(FolderRuleMemory())
             var failure: String?
-            if save {
-                do { try store.save(memory: memory) } catch {
-                    failure = "Folder Rules couldn't start a new list of handled files: \(error.localizedDescription)"
-                }
+            do { try store.save(memory: FolderRuleMemory()) } catch {
+                runner.isUnsaved = true
+                failure = "Folder Rules couldn't start a new list of handled files: \(error.localizedDescription)"
             }
             AOMMain.async {
                 guard let self else { return }
@@ -976,6 +1127,18 @@ public final class FolderRulesEngine: ObservableObject {
                 if failure == nil { self.schedulePass(nil, after: 0) }
             }
         }
+    }
+
+    /// AOM quits: a change of the last half second, and lines still on their way
+    /// to the disk, are written first.
+    private func saveForQuit() {
+        if let configSave {
+            configSave.cancel()
+            writeConfigNow()
+        }
+        let written = DispatchSemaphore(value: 0)
+        saveQueue.async { written.signal() }
+        _ = written.wait(timeout: .now() + 1)
     }
 
     private func saveConfig(immediately: Bool = false) {

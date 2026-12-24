@@ -172,7 +172,7 @@ struct AOMJobStatus: View {
                 .lineLimit(state.question == nil && !state.isEnded ? 1 : 3)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .help(state.progress.detail)
+        .help(state.hint)
     }
 
     private var symbol: (name: String, color: Color)? {

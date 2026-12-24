@@ -102,7 +102,8 @@ struct FolderRulesPage: View {
             model.selectDefault()
             if !FolderRulesPageSamples.enabled { engine.readRecords() }
             model.log.follow(engine)
-        }, onDeactivate: { model.log.rest() })
+            model.wake()
+        }, onDeactivate: { model.rest() })
     }
 
     private var page: some View {
@@ -233,7 +234,7 @@ struct FolderRulesHeader: View {
                       status: moduleOn ? (status ?? AOMStatus(on ? "On" : "Off", tone: on ? .success : .neutral))
                                        : AOMStatus("Module Off", tone: .neutral),
                       help: "Folder Rules watches the folders on the left. Each new or changed item goes to the first rule that matches it, and that rule's actions run in order. Moves, renames and the Trash can be undone from the activity.") {
-            Button("Run All", systemImage: "play") { engine.runNow() }
+            Button("Run All", systemImage: "play") { engine.runNow(saysResult: true) }
                 .disabled(!canRun)
                 .help(runHelp)
                 .accessibilityHint(runHelp)
@@ -313,7 +314,7 @@ struct FolderRulesNotices: View {
         if let problem = engine.memoryProblem {
             AOMNotice(.warning, "Automatic runs are waiting", detail: problem) {
                 Button("Try Again") { engine.retryMemory() }
-                Button("Start a New List…") { engine.startNewMemory() }
+                Button("Start a New List…") { startNewList() }
                     .help("Rules may act again on files they handled before")
             }
         }
@@ -329,6 +330,16 @@ struct FolderRulesNotices: View {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([setAside]) }
             }
         }
+    }
+
+    /// 9.3.1: asks, as its three dots say.
+    private func startNewList() {
+        let alert = NSAlert()
+        alert.messageText = "Start a new list of handled files?"
+        alert.informativeText = "Rules may act again on files they handled before. The old list is kept beside the new one if it is damaged."
+        alert.addButton(withTitle: "Start New List")
+        alert.addButton(withTitle: "Cancel")
+        if AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn { engine.startNewMemory() }
     }
 
     static func names(_ names: [String]) -> String {
