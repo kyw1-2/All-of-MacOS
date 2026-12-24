@@ -244,7 +244,10 @@ final class FitToSizeTests: XCTestCase {
         // 9.4: the lowest sound rate is one the encoder takes. A film may not go
         // into so little, but that is the only reason there is.
         for target in [100_000, 80_000] {
-            do { XCTAssertLessThanOrEqual(size(try await FitToSize.copy(of: film, under: target)), target) } catch FitToSize.Failure.least {}
+            do {
+                let copy = try await FitToSize.copy(of: film, under: target)
+                XCTAssertLessThanOrEqual(size(copy), target)
+            } catch FitToSize.Failure.least {}
         }
         do {
             _ = try await FitToSize.copy(of: film, under: 30_000)
