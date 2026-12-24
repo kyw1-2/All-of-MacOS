@@ -21,7 +21,7 @@ enum AOMVerb: String, CaseIterable {
     // What AOM does with it.
     case keep, pin, pinToToday, pinboards, pinAsCard, tags, clearNote, rename, duplicate, expire, showSecret, reopen, choose
     // Something made of it.
-    case extractText, removeBackground, pinTextAsCard, copyCode, changeImage, copyAs, copyFile, copyPath, copyPathAs
+    case extractText, copyTable, removeBackground, pinTextAsCard, copyCode, changeImage, copyAs, copyFile, copyPath, copyPathAs
     case linkedItems, moveTo, copyTo, compress, extractFiles, print, info
     // The window it is in.
     case opacity, zoom, frame, lock, lockPosition, allOpen, close, closeAll
@@ -83,6 +83,7 @@ enum AOMVerb: String, CaseIterable {
         case .reopen: ("Reopen in Quick Access", "rectangle.bottomhalf.inset.filled")
         case .choose: ("Select", "checkmark.circle")
         case .extractText: ("Extract Text", "text.viewfinder")
+        case .copyTable: ("Copy Table", "tablecells")
         case .removeBackground: ("Remove Background", "person.and.background.dotted")
         case .pinTextAsCard: ("Pin Text as Card", "text.rectangle")
         case .copyCode: ("Copy QR Code", "qrcode.viewfinder")

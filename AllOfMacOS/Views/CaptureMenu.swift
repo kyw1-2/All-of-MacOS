@@ -220,6 +220,8 @@ enum CaptureMenu {
                             shortcut: textShortcuts.shortcut(for: .captureTextFromClipboard)) {
             coordinator.captureTextFromClipboardImage()
         })
+        menu.addItem(action("Copy Table", "tablecells") { coordinator.captureTable() })
+        menu.addItem(action("Scan with iPhone…", "iphone.gen3") { AOMFileToolsLauncher.scanWithPhone() })
         menu.addItem(action("Read QR / Barcode", "qrcode.viewfinder",
                             shortcut: textShortcuts.shortcut(for: .readQRCode)) {
             coordinator.captureQRCode()

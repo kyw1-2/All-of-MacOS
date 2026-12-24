@@ -593,6 +593,11 @@ extension QuickCommandPalette {
                 keywords: "hookmark linked related items connections backlinks 연결된 관련 항목") { ItemLinks.shared.showRelatedToCurrentItem() }
         command("tools.btBatteries", "Bluetooth Batteries", "AirPods, keyboard and mouse levels; keep the microphone · 블루투스 배터리", "battery.75percent",
                 keywords: "airbuddy bluetooth battery airpods headphones keyboard mouse microphone 블루투스 배터리 에어팟 마이크") { AOMFileToolsLauncher.bluetoothBatteries() }
+        // 9.4: the ports of one's own projects, and what isn't committed or pushed.
+        command("tools.localServers", "Local Servers", "Which project answers on which port, with Stop · 로컬 서버", "server.rack",
+                keywords: "port localhost lsof listen dev server node vite kill 포트 서버 개발 로컬호스트 종료") { AOMFileToolsLauncher.localServers() }
+        command("tools.repositories", "Repositories", "What isn’t committed or pushed yet · 저장소", "arrow.triangle.branch",
+                keywords: "git repository commit push branch stash uncommitted 깃 저장소 커밋 푸시 브랜치") { AOMFileToolsLauncher.repositories() }
         command("tools.connections", "Network Connections", "Which app talks to which address, with Quit · 네트워크 연결", "point.3.connected.trianglepath.dotted",
                 keywords: "little snitch firewall connections network outbound nettop lulu 방화벽 연결 네트워크") { AOMFileToolsLauncher.connections() }
         // 7.29 (DeepSeek R1, R3, R4)
@@ -646,6 +651,17 @@ extension QuickCommandPalette {
                 keys: captureKeys(.ocr)) {
             CaptureCoordinator.shared.captureText()
         }
+        // 9.4: a table as cells.
+        command("capture.table", "Copy Table", "Select a table on the screen and get its cells · 표 복사", "tablecells",
+                keywords: "table cells spreadsheet excel numbers csv tsv markdown ocr 표 엑셀 넘버스 시트 셀 칸") {
+            CaptureCoordinator.shared.captureTable()
+        }
+        command("capture.table.clipboard", "Copy Table from Clipboard Image", "The table in the picture you copied · 복사한 그림의 표", "tablecells.badge.ellipsis",
+                keywords: "table cells spreadsheet excel csv 표 엑셀 그림 이미지") {
+            CaptureCoordinator.shared.copyTableFromClipboardImage()
+        }
+        command("capture.phone", "Scan with iPhone", "Paper into your captures with the iPhone’s camera · 아이폰으로 스캔", "iphone.gen3",
+                keywords: "continuity camera scanner document paper ipad photo 아이폰 스캔 스캐너 문서 종이 카메라") { AOMFileToolsLauncher.scanWithPhone() }
         command("capture.record", "Record Screen", "Start a screen recording", "record.circle",
                 keys: captureKeys(.recordScreen)) {
             ScreenRecordingService.shared.promptAndStartRecording()
@@ -694,6 +710,9 @@ extension QuickCommandPalette {
                 }
             }
         }
+        // 9.4: apps, windows, tabs, folders and documents as a scene.
+        command("scene.saveOpen", "Save What’s Open", "Apps, windows, tabs and folders as a scene · 지금 작업 저장", "square.and.arrow.down.on.square",
+                keywords: "scene workspace session restore resume tabs windows 장면 작업 저장 이어 하기 창 탭 복원") { AOMFileToolsLauncher.saveWhatsOpen() }
         command("window.switcher", "Window Switcher", "Every window with thumbnails, like AltTab", "rectangle.stack",
                 keys: captureKeys(.windowSwitcher)) {
             WindowSwitcherController.shared.show()

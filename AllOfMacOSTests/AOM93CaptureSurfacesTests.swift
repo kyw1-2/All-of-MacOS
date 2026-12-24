@@ -35,7 +35,7 @@ final class AOM93CaptureSurfacesTests: XCTestCase {
     func testTheCardOfAPictureHasOneListForItsMenuKeysAndButtons() throws {
         let card = QuickAccessOverlayController(entry: try capture())
         XCTAssertEqual(card.actions.compactMap(\.verb), [.copy, .annotate, .save, .saveAs, .pinToScreen, .share, .quickLook, .openWith, .showInFinder,
-                                                         .extractText, .copyCode, .changeImage, .copyFile, .print, .info, .allOpen, .close, .moveToTrash])
+                                                         .extractText, .copyTable, .copyCode, .changeImage, .copyFile, .print, .info, .allOpen, .close, .moveToTrash])
         AOMActionChecks.follow(card.actions)
         let change = try XCTUnwrap(card.actions.first { $0.verb == .changeImage })
         XCTAssertEqual(change.choices.first?.title, "Rotate Left")

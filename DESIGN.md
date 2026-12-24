@@ -121,6 +121,11 @@ words as well.
   cards in a row start level; cards in a row share its height.
 - *Tool windows* (2FA Codes, Convert Media, Color Studio, QR, Mirror, Shortcuts): rows you can click anywhere,
   a picture or a tile at the left, the result at the right, and the outcome said where you clicked ("Copied").
+- *What it finds out by itself* (9.4: Local Servers, Repositories, Save What's Open): what waits for the person stands
+  in a section on top and the rest under it, a row says the one thing that waits in the warning ink, and nothing is read
+  while the window can't be seen. Stop, Leave Out and Remove are in the row or its menu; the words say what it reaches
+  ("Stop vite of my-app?"). *Copy Table* shows a table as cells to correct (hairlines, the first row on the canvas) and
+  says "Check the Cells" when they were worked out from positions.
 - *Tool pages*: a header (`AOMPageHeader`) with the name in Large Title and its symbol beside it in grey, a status pill
   and one sentence, at most three actions at its end (`scripts/test_tool_headers.py` holds it in CI), 28 pt margins, the
   main region at least 60 % of the first screen. Rarer options fold into one card that names what is inside

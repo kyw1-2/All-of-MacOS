@@ -1,0 +1,64 @@
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+import AOMCore
+import AppKit
+import SwiftUI
+
+/// 9.4: the four new windows with something in them, for pictures
+/// (`--aom-preview-tables`, `-servers`, `-repositories`, `-save-open`).
+@MainActor
+enum AOM94PreviewSamples {
+    static func openIfRequested() {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard PresetManager.isUIPreview else { return }
+        if arguments.contains("--aom-preview-tables") {
+            AOMFileToolsLauncher.show(CopyTableModel(image: nil, tables: [table], isEstimate: arguments.contains("--aom-preview-table-estimate")))
+        }
+        if arguments.contains("--aom-preview-servers") {
+            LocalServersModel.shared.take(servers)
+            AOMFileToolsLauncher.localServers()
+        }
+        if arguments.contains("--aom-preview-repositories") {
+            RepositoriesModel.shared.take(repositories)
+            AOMFileToolsLauncher.repositories()
+        }
+        if arguments.contains("--aom-preview-save-open") { AOMFileToolsLauncher.saveWhatsOpen() }
+        if arguments.contains("--aom-preview-phone-scan") { AOMFileToolsLauncher.scanWithPhone() }
+    }
+
+    static let table = RecognizedTable([["교시", "월", "화", "수", "목", "금"],
+                                        ["1교시", "", "자료구조", "", "자료구조", ""],
+                                        ["2교시", "운영체제", "", "확률통계", "", "영어회화"],
+                                        ["3교시", "운영체제", "", "", "세미나\n(격주)", ""],
+                                        ["4교시", "", "데이터베이스", "", "", "캡스톤디자인"],
+                                        ["합계", "2", "2", "1", "2", "2"]])
+
+    static var servers: [LocalServer] {
+        let now = Date().timeIntervalSince1970
+        func one(_ pid: pid_t, _ name: String, _ ports: [ListeningPort], _ folder: String?, _ age: TimeInterval, system: Bool = false) -> LocalServer {
+            LocalServer(pid: pid, started: UInt64((now - age) * 1_000_000), name: name, ports: ports, folder: folder, isSystem: system, isProtected: system)
+        }
+        let home = NSHomeDirectory()
+        return [one(301, "vite (node)", [.init(port: 5173, isOpenToNetwork: false)], home + "/dev/my-app", 11_100),
+                one(302, "next (node)", [.init(port: 3000, isOpenToNetwork: true), .init(port: 3001, isOpenToNetwork: false)], home + "/dev/portfolio-site", 190_000),
+                one(303, "uvicorn (python3.12)", [.init(port: 8000, isOpenToNetwork: false)], home + "/dev/course-api", 65),
+                one(304, "postgres", [.init(port: 5432, isOpenToNetwork: false)], nil, 700_000),
+                one(401, "ControlCenter", [.init(port: 5000, isOpenToNetwork: true), .init(port: 7000, isOpenToNetwork: true)], nil, 900_000, system: true),
+                one(402, "rapportd", [.init(port: 49_152, isOpenToNetwork: true)], nil, 900_000, system: true)]
+    }
+
+    static var repositories: [RepositoriesModel.Row] {
+        let home = NSHomeDirectory()
+        func one(_ path: String, _ text: String, remote: Bool = true) -> RepositoriesModel.Row {
+            var status = RepositoryStatus(porcelain: text)
+            status.hasRemote = remote
+            return .init(path: home + path, status: status)
+        }
+        return [one("/dev/my-app", "# branch.oid 1\n# branch.head feat/login\n# branch.upstream origin/feat/login\n# branch.ab +2 -0\n1 .M x\n1 .M y\n? z"),
+                one("/dev/course-api", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +3 -1\n# stash 1"),
+                one("/dev/worktrees/my-app-search", "# branch.oid 1\n# branch.head agent/search"),
+                one("/dev/portfolio-site", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\nu UU x"),
+                one("/dev/notes", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -4"),
+                one("/dev/dotfiles", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0")]
+    }
+}
+#endif
