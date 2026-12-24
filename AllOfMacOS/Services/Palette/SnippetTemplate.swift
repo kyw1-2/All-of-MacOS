@@ -385,9 +385,17 @@ enum SnippetInserter {
             let notes = render.notes + [note].compactMap { $0 }
             completion(inserted, notes.isEmpty ? nil : notes.joined(separator: " · "))
         }
-        let snapshot = PasteboardSnapshot.whole()
         // 7.27: pasting needs an app to paste into; with none, it is typed.
-        switch SnippetTemplate.route(for: render, canRestoreClipboard: snapshot != nil && target != nil) {
+        var route = SnippetTemplate.route(for: render, canRestoreClipboard: target != nil)
+        var snapshot: PasteboardSnapshot?
+        if route == .paste {
+            // 9.3.1: read only for a paste. A picture on the clipboard was
+            // copied aside, up to 16 MB of it, for each short snippet typed.
+            snapshot = borrowed.flatMap { $0.change == NSPasteboard.general.changeCount ? $0.snapshot : nil }
+                ?? PasteboardSnapshot.whole()
+            if snapshot == nil { route = SnippetTemplate.route(for: render, canRestoreClipboard: false) }
+        }
+        switch route {
         case .type:
             let caretNote = render.charactersAfterCursor == nil ? nil : "The cursor stayed at the end: the text after {cursor} is too long to walk back over"
             ActionExecutor.typeReplacementText(render.text) { typed in
@@ -408,20 +416,43 @@ enum SnippetInserter {
             guard let snapshot, let target else { done(false, "Couldn't paste"); return }
             let start = focusedSelectionLocation()
             let board = NSPasteboard.general
+            // 9.3.1: as Text Actions do it. The text borrowed the clipboard
+            // unmarked, so it could land in the clipboard history, with what
+            // was put back after it.
+            let release = TextActionPasteboard.holdHistory()
             board.clearContents()
-            board.setString(render.text, forType: .string)
+            let item = NSPasteboardItem()
+            item.setString(render.text, forType: .string)
+            item.setData(Data(), forType: TextActionPasteboard.transientType)
+            guard board.writeObjects([item]) else {
+                snapshot.restore(to: board)
+                release()
+                done(false, "Couldn't paste")
+                return
+            }
             let written = board.changeCount
+            borrowed = (written, snapshot)
+            // The clipboard comes back only if nothing was copied since (Codex: ownership change count).
+            let putBack: () -> Void = {
+                if board.changeCount == written { snapshot.restore(to: board) }
+                if borrowed?.change == written { borrowed = nil }
+                release()
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
                 guard frontIs(target) else {
-                    if board.changeCount == written { snapshot.restore(to: board) }
+                    putBack()
                     done(false, "The app in front changed, so nothing was pasted")
                     return
                 }
-                let sent = ClipboardStackPasteMonitor.sendPaste(to: target)
-                // The clipboard comes back only if nothing was copied since (Codex: ownership change count).
+                guard ClipboardStackPasteMonitor.sendPaste(to: target) else {
+                    putBack()
+                    done(false, "The paste couldn't be sent")
+                    return
+                }
+                // 9.3.1: 0.4 s, as AOM's other pastes. After 0.25 s an app that
+                // was slow to read it pasted what had been on the clipboard.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { putBack() }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                    if board.changeCount == written { snapshot.restore(to: board) }
-                    guard sent else { done(false, "The paste couldn't be sent"); return }
                     guard let cursor = render.cursorUTF16 else { done(true, nil); return }
                     if let start, setFocusedSelection(start + cursor) {
                         done(true, nil)
@@ -434,6 +465,10 @@ enum SnippetInserter {
             }
         }
     }
+
+    /// The clipboard from before a paste whose text is still on it: a snippet
+    /// that follows at once puts this back, not the one before it (9.3.1).
+    private static var borrowed: (change: Int, snapshot: PasteboardSnapshot)?
 
     /// ← presses posted off the main thread (up to 400 take ~0.6 s), then `then` on main.
     static func pressLeftInBackground(_ count: Int, then: @escaping () -> Void) {

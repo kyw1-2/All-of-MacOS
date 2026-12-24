@@ -477,7 +477,8 @@ extension QuickCommandPalette {
 
     /// Wait for the original app, never for a different clipboard or a
     /// second launcher presentation. Do not retry an attempted paste.
-    static func paste(into target: NSRunningApplication, version: Int? = nil) {
+    /// `then`: whether ⌘V went out.
+    static func paste(into target: NSRunningApplication, version: Int? = nil, then: @escaping (Bool) -> Void = { _ in }) {
         let board = NSPasteboard.general
         let change = version ?? board.changeCount
         let launcher = AOMLauncherController.shared
@@ -486,15 +487,17 @@ extension QuickCommandPalette {
             guard launcher.presentation == ticket, !launcher.isVisible, !ScreenLock.isLocked,
                   board.changeCount == change else {
                 GestureHUD.shared.show(title: "Paste Cancelled", detail: "The clipboard or active window changed.")
+                then(false)
                 return
             }
             if !target.isTerminated, ClipboardStackPasteMonitor.isFrontmost(target) {
-                if ClipboardStackPasteMonitor.sendPaste(to: target) { return }
+                if ClipboardStackPasteMonitor.sendPaste(to: target) { then(true); return }
             } else if remaining > 0, !target.isTerminated {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { attempt(remaining - 1) }
                 return
             }
             GestureHUD.shared.show(title: "Copied", detail: "Press ⌘V in \(target.localizedName ?? "the original app").")
+            then(false)
         }
         attempt(10)
     }

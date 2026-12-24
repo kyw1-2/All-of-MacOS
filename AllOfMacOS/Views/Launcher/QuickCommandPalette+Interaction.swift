@@ -460,7 +460,9 @@ extension QuickCommandPalette {
 
     /// Types `text` into the app that was in front (the launcher has gone
     /// by then); without Accessibility, copies it and says so. Long text is
-    /// pasted instead of typed.
+    /// pasted instead of typed. 9.3.1: then what was on the clipboard comes
+    /// back, as after a typed text or a snippet with placeholders; a long one
+    /// took its place for good. If the paste can't go out, the text stays for ⌘V.
     func insertIntoFrontApp(_ text: String, announce: String) {
         let target = host == .launcher ? AOMLauncherController.shared.frontApp : PaletteSession.previousApp()
         guard AXIsProcessTrusted(), let target else {
@@ -469,12 +471,23 @@ extension QuickCommandPalette {
         }
         if text.count > 600 {
             let board = NSPasteboard.general
+            let before = PasteboardSnapshot.whole()
+            let release: (() -> Void)? = before == nil ? nil : TextActionPasteboard.holdHistory()
             board.clearContents()
             guard board.setString(text, forType: .string) else {
+                before?.restore(to: board)
+                release?()
                 GestureHUD.shared.show(title: "Couldn't Copy", detail: "The text wasn't pasted.")
                 return
             }
-            Self.paste(into: target)
+            let written = board.changeCount
+            Self.paste(into: target) { sent in
+                guard sent, let before else { release?(); return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    if board.changeCount == written { before.restore(to: board) }
+                    release?()
+                }
+            }
         } else {
             guard !target.isTerminated, !AOMLauncherController.shared.isVisible,
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier else {

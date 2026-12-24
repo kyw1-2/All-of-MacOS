@@ -37,4 +37,25 @@ final class AOM931Read18Tests: XCTestCase {
         XCTAssertEqual(row("Protected", id: "proc.1").accessory, "Protected")
         XCTAssertEqual(row("Wait", accessory: "Currency").accessory, "Currency", "its own word stays")
     }
+
+    // MARK: Snippets
+
+    /// The clipboard is put aside only for a paste. That is safe because a
+    /// text that is typed when the clipboard could be put back is typed the
+    /// same way when it can't.
+    func testOnlyAPasteNeedsTheClipboardAside() {
+        let long = String(repeating: "word ", count: 60)
+        let texts: [(String, Int?)] = [
+            ("Hi", nil), ("Hi there", 5), ("a\nb", nil), ("a\nb", 1), (long, nil), (long, 10), (long, 100), (long + "\n" + long, 250),
+            (String(repeating: "x", count: 40), nil), (String(repeating: "x", count: 41), nil), (String(repeating: "x", count: 200), 24),
+        ]
+        var pasted = 0
+        for (text, after) in texts {
+            let render = SnippetRender(text: text, charactersAfterCursor: after, cursorUTF16: after.map { text.utf16.count - $0 })
+            let route = SnippetTemplate.route(for: render)
+            if route == .paste { pasted += 1; continue }
+            XCTAssertEqual(route, SnippetTemplate.route(for: render, canRestoreClipboard: false), text)
+        }
+        XCTAssertEqual(pasted, 7)
+    }
 }
