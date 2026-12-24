@@ -205,6 +205,8 @@ struct MenuBarBarPane: View {
     private let autohide = Pref(read: { MenuBarPrefs.barAutohide }, write: { MenuBarPrefs.barAutohide = $0 })
     private let leave = Pref(read: { MenuBarPrefs.barLeaveDelay }, write: { MenuBarPrefs.barLeaveDelay = $0 })
 
+    private var accessible: Bool { AOMPermissionCache.accessibilityTrusted }
+
     var body: some View {
         AOMSection("Bar", detail: "Your hidden icons in a bar below the menu bar", padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
@@ -226,20 +228,25 @@ struct MenuBarBarPane: View {
             }
         }
         AOMSection("Behaviour") {
-            AOMToggleRow("Show hidden icons in the Bar", detail: "Instead of swapping them into the menu bar (also in General)",
-                         symbol: "menubar.dock.rectangle", isOn: bar.binding)
-            AOMToggleRow("Show the Bar at the mouse", detail: "Otherwise under the hide arrow", symbol: "cursorarrow", isOn: atMouse.binding)
-            AOMToggleRow("Hide the Bar when your pointer leaves it", symbol: "rectangle.portrait.and.arrow.right", isOn: autohide.binding)
-            AOMSettingRow("After", symbol: "timer", indent: true) {
-                AOMPopUp("After", selection: leave.binding, [0.5, 1, 2, 3, 5], id: \.self) { Text("\($0.formatted()) s").tag($0) }
-                .labelsHidden().fixedSize()
+            Group {
+                AOMToggleRow("Show hidden icons in the Bar", detail: "Instead of swapping them into the menu bar (also in General)",
+                             symbol: "menubar.dock.rectangle", isOn: bar.binding)
+                AOMToggleRow("Show the Bar at the mouse", detail: "Otherwise under the hide arrow", symbol: "cursorarrow", isOn: atMouse.binding)
+                AOMToggleRow("Hide the Bar when your pointer leaves it", symbol: "rectangle.portrait.and.arrow.right", isOn: autohide.binding)
+                AOMSettingRow("After", symbol: "timer", indent: true) {
+                    AOMPopUp("After", selection: leave.binding, [0.5, 1, 2, 3, 5], id: \.self) { Text("\($0.formatted()) s").tag($0) }
+                    .labelsHidden().fixedSize()
+                }
+                .disabled(!autohide.binding.wrappedValue)
             }
-            .disabled(!autohide.binding.wrappedValue)
-            AOMToggleRow("Open the search at the top center", detail: "When the pointer rests there", symbol: "arrow.up.to.line",
-                         isOn: $shelf.hoverEnabled)
-                .disabled(!AXIsProcessTrusted())
+            .disabled(!modules.isOn(.menuBarHider))
+            // 9.3.1: it opens the Bar (since 7.9), and does with hiding off
+            // too, where it couldn't be turned off here.
+            AOMToggleRow("Open the Bar at the top center",
+                         detail: accessible ? "When the pointer rests there" : "Needs Accessibility, to read the icons",
+                         symbol: "arrow.up.to.line", isOn: $shelf.hoverEnabled)
+                .disabled(!accessible)
         }
-        .disabled(!modules.isOn(.menuBarHider))
         .onReceive(defaultsChanged) { _ in
             bar.sync(); atMouse.sync(); autohide.sync(); leave.sync()
         }
@@ -294,7 +301,9 @@ struct MenuBarHotkeysPane: View {
             HStack {
                 Menu {
                     let entries = model.items.filter { $0.item.pid != ProcessInfo.processInfo.processIdentifier }
-                    if entries.isEmpty { Text("Read the menu bar first (Menu Bar Items)") }
+                    if entries.isEmpty {
+                        Text(AOMPermissionCache.accessibilityTrusted ? "No icons read yet. Open Layout to read them." : "Allow Accessibility to list the icons")
+                    }
                     ForEach(entries) { entry in
                         Button(entry.item.displayName + " — " + entry.item.ownerName) {
                             if !adding.contains(entry.imageKey) { adding.append(entry.imageKey) }
@@ -326,6 +335,7 @@ struct MenuBarHotkeysPane: View {
                 .frame(width: 34, height: 22)
             }
             Text(item?.item.displayName ?? fallback).font(AOMFont.callout).lineLimit(1)
+                .help(item?.item.displayName ?? fallback)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -337,10 +347,12 @@ struct MenuBarHotkeysPane: View {
 
     /// A new row before its key is recorded.
     private func pendingRow(_ key: String) -> some View {
-        let activation = pendingActivation[key] ?? .leftClick
+        // A click of its own when the icon has a key already (9.3.1): the new
+        // row stood for that key and showed it a second time.
+        let activation = pendingActivation[key] ?? MenuBarHotkeys.Activation.allCases.first { !isTaken($0, key: key) } ?? .leftClick
         return itemRow(key: key, title: entry(for: key)?.item.displayName ?? key,
                        id: MenuBarHotkeys.itemID(key, activation: activation), activation: activation,
-                       choose: { pendingActivation[key] = $0 }, remove: { adding.removeAll { $0 == key } },
+                       choose: { if refuseTaken($0, key: key) { return }; pendingActivation[key] = $0 }, remove: { adding.removeAll { $0 == key } },
                        saved: { adding.removeAll { $0 == key } })
     }
 
@@ -350,20 +362,42 @@ struct MenuBarHotkeysPane: View {
         HStack {
             itemLabel(key, fallback: title)
             recorder(id, title: title, saved: saved).frame(width: 262)
-            AOMPopUp("Activation", selection: Binding(get: { activation }, set: choose), fills: true) {
+            AOMPopUp("Activation", selection: Binding(get: { activation }, set: { endRecording(id); choose($0) }), fills: true) {
                 ForEach(MenuBarHotkeys.Activation.allCases) { Text($0.title).tag($0) }
             }
             .labelsHidden().frame(width: 210)
-            Button(action: remove) { Image(systemName: "minus.circle") }
+            Button { endRecording(id); remove() } label: { Image(systemName: "minus.circle") }
                 .buttonStyle(.borderless).frame(width: 24)
                 .help("Delete menu bar item hot key")
+                .accessibilityLabel("Delete the hot key for \(title)")
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .overlay(alignment: .top) { Rectangle().fill(AOMColor.hairline).frame(height: 0.5) }
     }
 
+    /// 9.3.1: a row that goes, or becomes another key's, while it listens
+    /// takes the listening with it. The next key pressed was kept for the
+    /// row that was no longer there, and until then none of AOM's worked.
+    private func endRecording(_ id: String) {
+        if recording == id { stopRecording() }
+    }
+
+    private func isTaken(_ activation: MenuBarHotkeys.Activation, key: String) -> Bool {
+        store.binding(for: MenuBarHotkeys.itemID(key, activation: activation)) != nil
+    }
+
+    /// An icon has one key for each way to click it; choosing a way that has
+    /// one already lost that key without a word (9.3.1).
+    private func refuseTaken(_ activation: MenuBarHotkeys.Activation, key: String) -> Bool {
+        guard let other = store.binding(for: MenuBarHotkeys.itemID(key, activation: activation)) else { return false }
+        problem = "“\(other.title)” has \(other.shortcut.displayString) for \(activation.title) already. Delete that one first."
+        return true
+    }
+
     /// Changing how an item is clicked keeps its key under a new id.
     private func change(_ binding: PaletteHotkey, to activation: MenuBarHotkeys.Activation, key: String) {
+        guard MenuBarHotkeys.itemID(key, activation: activation) != binding.itemID, !refuseTaken(activation, key: key) else { return }
+        problem = nil
         let shortcut = binding.shortcut
         store.remove(binding.itemID)
         do { try store.set(shortcut, for: MenuBarHotkeys.itemID(key, activation: activation), title: binding.title) }
@@ -515,6 +549,7 @@ struct MenuBarWeatherPane: View {
                             .disabled(weather.city == nil || !(modules.isOn(.weather) || weather.showsInToday))
                         if let issue = weather.problem {
                             Text(issue.message).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1)
+                                .help(issue.message)
                         }
                     }
                 }
@@ -714,6 +749,7 @@ struct MenuBarScriptsPane: View {
                 Button("New Example") {
                     do {
                         let example = try scripts.createExample()
+                        problem = nil
                         NSWorkspace.shared.activateFileViewerSelecting([example])
                     } catch { problem = "Not created: \(error.localizedDescription)" }
                 }
@@ -725,12 +761,15 @@ struct MenuBarScriptsPane: View {
             ForEach(scripts.scripts) { script in
                 AOMSettingRow(script.name, detail: detail(script), symbol: "doc.text") {
                     switch scripts.statuses[script.id] ?? .needsApproval {
-                    case .needsApproval: Button("Approve…") { approving = scripts.approval(for: script) }
-                    case .changed: Button("Approve Again…") { approving = scripts.approval(for: script) }
+                    case .needsApproval: Button("Approve…") { review(script) }
+                    case .changed: Button("Approve Again…") { review(script) }
                     case .finished, .failed:
                         Button("Refresh") { scripts.run(script) }
                         Button("Revoke") { scripts.revoke(script) }
-                    default: Button("Stop") { scripts.revoke(script) }
+                            .help("Takes it out of the menu bar. It asks before it runs again.")
+                    default:
+                        Button("Stop") { scripts.revoke(script) }
+                            .help("Takes it out of the menu bar. It asks before it runs again.")
                     }
                 }
             }
@@ -745,6 +784,13 @@ struct MenuBarScriptsPane: View {
                  + "and so do the commands in its menu. AOM asks again if the script changes."
                  + (review.script.isStreamable ? " This script can keep running in the background for up to seven days." : ""))
         }
+    }
+
+    /// A script that can't be read has nothing to approve, and says so: the
+    /// button did nothing (9.3.1).
+    private func review(_ script: MenuBarScripts.Script) {
+        approving = scripts.approval(for: script)
+        problem = approving == nil ? "“\(script.url.lastPathComponent)” can't be read. Check its permissions." : nil
     }
 
     private static let interval: DateComponentsFormatter = {
@@ -866,6 +912,7 @@ struct IslandSettingsSection: View {
                 board.clearContents()
                 board.setString(text, forType: .string)
                 copied = name
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { if copied == name { copied = nil } }
             }
             .controlSize(.small)
         }

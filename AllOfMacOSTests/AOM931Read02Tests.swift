@@ -29,4 +29,11 @@ final class AOM931Read02Tests: XCTestCase {
         XCTAssertEqual(PanelCalendar.place("Asia/Seoul"), "Seoul")
         XCTAssertEqual(PanelCalendar.place("GMT"), "GMT")
     }
+
+    // MARK: The setup guide
+
+    func testTheGuideSaysTheTimeThatIsSet() {
+        XCTAssertTrue(MenuBarSetupGuide.hidesAgain(after: 30).contains("after 30 seconds"))
+        XCTAssertFalse(MenuBarSetupGuide.hidesAgain(after: 0).contains("seconds"), "Never: they don't hide by themselves")
+    }
 }
