@@ -205,8 +205,8 @@ final class SharedOutputRenderer {
             // The caller first moves/removes its old sources; never overwrite
             // them. The old object is gone, so fading ones do not count.
             guard existing.bus.hasNoLiveSources else { return nil }
-            existing.engine.stop()
             graphs.removeValue(forKey: uid)
+            Self.engineQueue.async { existing.engine.stop() }
         }
         if graphs[uid] == nil {
             guard let graph = makeGraph(uid: uid, device: device) else { return nil }
@@ -446,8 +446,8 @@ final class SharedOutputRenderer {
                 // Retire a vanished object even while tokens still reference it.
                 // A reconnect can preserve the UID while replacing the numeric ID.
                 graph.bus.removeAll()
-                graph.engine.stop()
                 graphs.removeValue(forKey: uid)
+                Self.engineQueue.async { graph.engine.stop() }
             }
         }
     }
