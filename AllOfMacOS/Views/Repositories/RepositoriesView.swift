@@ -1,0 +1,174 @@
+import AOMCore
+import AppKit
+import SwiftUI
+
+/// 9.4 (Repositories): what wasn't committed or pushed, over all the
+/// repositories on this Mac that matter. Those that wait stand on top.
+struct RepositoriesView: View {
+    static let window = "repositories"
+
+    @ObservedObject var model: RepositoriesModel
+    @State private var query = ""
+    @State private var focusSearch = false
+
+    private func shown(_ rows: [RepositoriesModel.Row]) -> [RepositoriesModel.Row] {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        return needle.isEmpty ? rows : rows.filter {
+            $0.path.localizedCaseInsensitiveContains(needle) || ($0.status?.branch ?? "").localizedCaseInsensitiveContains(needle)
+        }
+    }
+
+    private var detail: String? {
+        guard model.hasRead, !model.rows.isEmpty else { return nil }
+        return model.waiting.isEmpty ? "All \(model.rows.count) up to date" : "\(model.waiting.count) of \(model.rows.count) wait for you"
+    }
+
+    var body: some View {
+        AOMToolScaffold(focus: "Repositories", detail: detail,
+                        help: "The git repositories in the folders you add, and those Claude Code and Codex worked in during the last 30 days. AOM only reads them, and only while this window is open.",
+                        helpTopic: "Repositories", showsStatus: false) {
+            AOMToolbarSearchField(text: $query, prompt: "Repository or branch", focusRequest: $focusSearch)
+            Menu("Folders") { AOMActionLines(actions: folderActions) }
+                .fixedSize()
+                .disabled(folderActions.isEmpty)
+            Button("Add Folder…") { addFolder() }
+                .aomPrimaryButton()
+        } content: {
+            content
+        }
+        .frame(minWidth: 560, minHeight: 340)
+        .focusedSceneValue(\.pageFind, AOMPageFind { focusSearch = true })
+        .onAppear { model.startViewing() }
+        .onDisappear { model.stopViewing() }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("repositories.list", ["waiting": model.waiting.count, "others": model.others.count])
+#endif
+    }
+
+    @ViewBuilder private var content: some View {
+        let waiting = shown(model.waiting), others = shown(model.others)
+        if let problem = model.problem {
+            AOMNotice(.error, "Git Isn’t Installed", detail: problem) {
+                Button("Copy Command") { AOMPlainText.write("xcode-select --install") }
+                Button("Try Again") { model.read() }
+            }
+        } else if !model.hasRead {
+            ProgressView("Reading…").frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.rows.isEmpty {
+            AOMEmptyState("No Repositories", systemImage: "arrow.triangle.branch",
+                          message: "Add the folder your projects are in. AOM finds the repositories inside it.") {
+                Button("Add Folder…") { addFolder() }.aomPrimaryButton()
+            }
+        } else if waiting.isEmpty, others.isEmpty {
+            AOMEmptyState.noResults(for: query) { query = "" }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                    if !waiting.isEmpty {
+                        AOMSection("Waiting for You", detail: "\(waiting.count)") { rows(waiting) }
+                    }
+                    if !others.isEmpty {
+                        AOMSection("Up to Date", detail: "\(others.count)") { rows(others) }
+                    }
+                }
+            }
+            .scrollIndicators(.aomQuiet)
+        }
+    }
+
+    private func rows(_ rows: [RepositoriesModel.Row]) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(rows) { row in
+                if row.id != rows.first?.id { AOMDivider().padding(.leading, AOMSpace.rowInset) }
+                RepositoryRow(row: row, model: model)
+            }
+        }
+    }
+
+    private var folderActions: [AOMBarAction] {
+        var list = model.folders.map { folder in
+            AOMBarAction.choice("Remove \((folder as NSString).abbreviatingWithTildeInPath)", id: "folder." + folder, symbol: "minus.circle",
+                                help: "Its repositories leave the list; nothing is deleted") { model.removeFolder(folder) }
+        }
+        for (index, path) in model.hidden.enumerated() {
+            list.append(.choice("Show \((path as NSString).lastPathComponent) Again", id: "hidden." + path, symbol: "eye",
+                                startsGroup: index == 0) { model.show(path) })
+        }
+        return list
+    }
+
+    private func addFolder() {
+        guard let picked = AOMFileToolsLauncher.pick("Choose folders that hold your projects.", contentTypes: [], multiple: true, files: false, folders: true) else { return }
+        model.add(picked)
+    }
+}
+
+struct RepositoryRow: View {
+    let row: RepositoriesModel.Row
+    let model: RepositoriesModel
+
+    private var place: String { ((row.path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath }
+
+    /// What waits, then what is worth knowing.
+    private var words: String {
+        guard let status = row.status else { return row.problem ?? "" }
+        return (status.waiting.map(\.text) + status.notes).joined(separator: " · ")
+    }
+
+    private var tint: Color {
+        guard row.status != nil else { return AOMColor.dangerText }
+        if case .conflicts? = row.status?.waiting.first { return AOMColor.dangerText }
+        return row.isWaiting ? AOMColor.warningText : AOMColor.textGuide
+    }
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x3) {
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                HStack(spacing: AOMSpace.x2) {
+                    Text(row.name).aomText(AOMFont.headline, AOMColor.text).lineLimit(1).truncationMode(.middle)
+                    Label(row.status?.branch ?? "No branch", systemImage: "arrow.triangle.branch")
+                        .labelStyle(.titleAndIcon)
+                        .aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
+                        .help(row.status?.upstream.map { "Follows \($0)" } ?? "Follows no branch of a remote")
+                }
+                Text(place).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).truncationMode(.middle).help(row.path)
+            }
+            Spacer(minLength: AOMSpace.x2)
+            Text(words)
+                .aomText(AOMFont.callout, tint)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(2)
+                .layoutPriority(1)
+            if let first = actions.first {
+                Button(first.title.replacingOccurrences(of: "Open in ", with: "")) { first.run() }.help(first.title)
+            }
+            AOMActionsButton("Actions for \(row.name)") { actions }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, AOMSpace.rowInset)
+        .padding(.vertical, AOMSpace.x1)
+        .frame(minHeight: AOMSize.rowDetail + AOMSpace.x2)
+        .contentShape(Rectangle())
+        .aomActionMenu { actions }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(row.name), \(row.status?.branch ?? "no branch")\(words.isEmpty ? "" : ", " + words)")
+        .accessibilityActions { AOMSpokenActions { actions } }
+    }
+
+    private var actions: [AOMBarAction] {
+        AOMDeveloperApps.actions(for: row.path) + [
+            AOMBarAction(.copyPath) { AOMPlainText.write(row.path) },
+            AOMBarAction.choice("Leave Out of This List", id: "hide", symbol: "eye.slash", startsGroup: true,
+                                help: "Bring it back from Folders") { model.hide(row) },
+        ]
+    }
+}
+
+extension AOMFileToolsLauncher {
+    static func repositories() {
+        AOMToolWindows.shared.show(RepositoriesView.window, title: "Repositories", size: NSSize(width: 720, height: 520),
+                                   minSize: NSSize(width: 560, height: 340), autosave: "AOMRepositoriesWindow") {
+            RepositoriesView(model: .shared)
+        }
+    }
+}

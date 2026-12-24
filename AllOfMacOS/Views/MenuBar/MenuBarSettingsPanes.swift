@@ -855,6 +855,10 @@ struct IslandSettingsSection: View {
                 snippet("Claude Code", where: "Add to ~/.claude/settings.json", text: AgentAlerts.claudeHooks())
                 snippet("Codex", where: "Add to ~/.codex/config.toml", text: AgentAlerts.codexNotify())
             }
+            // 9.4: what they left behind.
+            AOMSettingRow("Repositories", detail: "What agents and you haven’t committed or pushed", symbol: "arrow.triangle.branch") {
+                Button("Open…") { AOMFileToolsLauncher.repositories() }.controlSize(.small)
+            }
         }
     }
 

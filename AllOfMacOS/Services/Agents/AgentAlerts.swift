@@ -52,6 +52,7 @@ final class AgentAlerts: ObservableObject {
             return
         }
         board.apply(signal, host: peek?.hostName, tty: peek?.tty, folder: peek?.folder, now: Date())
+        RepositoriesModel.shared.noteAgent(folder: signal.pid.flatMap(AgentProcessPeek.workingFolder))
         if signal.state == .waiting {
             let line = board.lines.first { $0.id == AgentBoard.key(for: signal) }
             NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
