@@ -214,7 +214,9 @@ final class PaletteUninstallFlow: ObservableObject {
                     // still must not move while a copy of it runs.
                     throw CleanupTools.UninstallRefusal.running(name)
                 }
-                return CleanupTools.moveToTrash(chosen)
+                // 9.3.1: its data goes only once the app itself has gone. macOS
+                // keeps an App Store app where it is, and lost it its data here.
+                return CleanupTools.moveToTrash(app: app, andItsFiles: chosen)
             }
             // 7.37 (F3): a moved app leaves the launcher at once.
             let gone = !FileManager.default.fileExists(atPath: app.path)
