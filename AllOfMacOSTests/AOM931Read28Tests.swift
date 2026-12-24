@@ -278,7 +278,10 @@ final class AOM931Read28Tests: XCTestCase {
         branch.parameters.children = [inThen]
         branch.parameters.elseChildren = [again, inElse]
         let steps = [set("first"), set("off", on: false), branch, last]
-        XCTAssertEqual(WorkflowValues.before(inElse.id, in: steps).map(\.name), ["first"], "Then doesn't run before Otherwise")
+        XCTAssertEqual(WorkflowValues.before(inElse.id, in: steps).map(\.name), ["first"], "Then doesn't run before Else")
+        var toggle = branch
+        toggle.actionType = .toggleOnOff
+        XCTAssertEqual(WorkflowValues.before(inElse.id, in: [set("first"), toggle]).map(\.name), ["first", "then"], "On ran before Off")
         let after = WorkflowValues.before(last.id, in: steps)
         XCTAssertEqual(Set(after.map(\.name)), ["first", "then", "else"], "one of the two has run by then")
         XCTAssertEqual(after.first { $0.name == "first" }?.from, "Step 5 · \(ActionType.setVariable.rawValue)")
