@@ -97,11 +97,15 @@ final class MainWindowResponsivenessTests: XCTestCase {
     func testKeyRemapGiveBackIsBoundedAndKeepsOwnedPairsOnTimeout() {
         let pairs = [HIDKeyMapping.pair(0x39, 0x6D)]
         var owned = pairs
-        let service = InputRemapService(hidutil: { _ in Thread.sleep(forTimeInterval: 1); return "" },
+        // 9.3.1: held until the test is over. It slept for 1 s against a limit
+        // of 0.8 s, which a busy Mac can pass by itself.
+        let letGo = DispatchSemaphore(value: 0)
+        defer { letGo.signal(); letGo.signal() } // --get and --set
+        let service = InputRemapService(hidutil: { _ in _ = letGo.wait(timeout: .now() + 10); return "" },
                                         loadOwned: { owned }, saveOwned: { owned = $0 })
         let started = ProcessInfo.processInfo.systemUptime
         XCTAssertFalse(service.giveBackOwnedMappings(timeout: 0.2))
-        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 0.8)
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 5)
         XCTAssertEqual(owned, pairs)
     }
 
@@ -135,7 +139,7 @@ final class MainWindowResponsivenessTests: XCTestCase {
             defaults.set(false, forKey: AutomationGate.masterSwitchKey)
             written.fulfill()
         }
-        wait(for: [written], timeout: 1)
+        wait(for: [written], timeout: 5)
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         XCTAssertEqual(calls, 1)
         XCTAssertTrue(onMain)

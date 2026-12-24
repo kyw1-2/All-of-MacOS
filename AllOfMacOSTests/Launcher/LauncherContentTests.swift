@@ -101,7 +101,9 @@ final class AOM72LauncherTests: XCTestCase {
 
     @MainActor
     func testHotkeyStoreRefusesTakenKeysAndPersists() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM72HotkeyTests-\(UUID().uuidString)"))
+        let suite = "AOM72HotkeyTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let store = PaletteHotkeyStore(defaults: defaults)
         let key = KeyboardShortcut(keyCode: 40, modifiers: [.option, .command, .control])
         try store.set(key, for: "capture.area", title: "Capture Area")
@@ -167,7 +169,9 @@ final class AOM72LauncherTests: XCTestCase {
         try "#!/bin/sh\necho untitled".write(to: folder.appendingPathComponent("c.sh"), atomically: true, encoding: .utf8)
         XCTAssertEqual(PaletteScripts.scan(folder).map(\.title), ["Alpha", "Beta"])
         let script = try XCTUnwrap(PaletteScripts.scan(folder).first)
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM72ScriptTrust-\(UUID().uuidString)"))
+        let suite = "AOM72ScriptTrust-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertFalse(PaletteScripts.isTrusted(script, defaults: defaults))
         PaletteScripts.trust(script, defaults: defaults)
         XCTAssertTrue(PaletteScripts.isTrusted(script, defaults: defaults))
@@ -196,15 +200,15 @@ final class AOM72LauncherTests: XCTestCase {
         XCTAssertEqual(PaletteSchedule.meetingLink(in: [nil, "Join: https://us02web.zoom.us/j/123?pwd=x"])?.host, "us02web.zoom.us")
         XCTAssertEqual(PaletteSchedule.meetingLink(in: ["https://meet.google.com/abc-defg-hij"])?.host, "meet.google.com")
         XCTAssertNil(PaletteSchedule.meetingLink(in: ["https://example.com/zoom.us"]))
-        let now = Date()
+        // 9.3.1: noon, since the answers change near midnight.
+        let now = Calendar.current.startOfDay(for: Date()).addingTimeInterval(12 * 3_600)
         func event(_ start: TimeInterval, _ end: TimeInterval, allDay: Bool = false) -> PaletteSchedule.Event {
             .init(id: "e", title: "T", start: now.addingTimeInterval(start), end: now.addingTimeInterval(end), isAllDay: allDay,
                   calendar: "Work", location: nil, meetingLink: nil)
         }
         XCTAssertTrue(PaletteSchedule.timing(of: event(-60, 600), now: now).hasPrefix("Now"))
         XCTAssertEqual(PaletteSchedule.timing(of: event(0, 3600, allDay: true), now: now), "All day")
-        let soon = PaletteSchedule.timing(of: event(25 * 60, 50 * 60), now: now)
-        XCTAssertTrue(soon == "in 25 min" || soon.contains("–"), soon)
+        XCTAssertEqual(PaletteSchedule.timing(of: event(25 * 60, 50 * 60), now: now), "in 25 min")
         XCTAssertEqual(PaletteSchedule.dayTitle(now, now: now), "Today")
         XCTAssertEqual(PaletteSchedule.dayTitle(now.addingTimeInterval(86_400), now: now), "Tomorrow")
     }

@@ -179,10 +179,11 @@ final class AOM67LauncherTests: XCTestCase {
         flow.start()
         let done = expectation(description: "review")
         Task { @MainActor in
-            for _ in 0..<100 where flow.phase != .review { try? await Task.sleep(nanoseconds: 20_000_000) }
+            // 9.3.1: up to 10 s; the scan reads the disk, and 2 s can be too little on a busy Mac.
+            for _ in 0..<500 where flow.phase != .review { try? await Task.sleep(nanoseconds: 20_000_000) }
             done.fulfill()
         }
-        wait(for: [done], timeout: 5)
+        wait(for: [done], timeout: 30)
         XCTAssertEqual(flow.phase, .review)
         let names = Set(flow.chosen.map(\.url.lastPathComponent))
         XCTAssertTrue(names.contains("Notes Plus.app"))
