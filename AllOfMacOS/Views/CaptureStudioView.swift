@@ -211,6 +211,7 @@ struct CaptureStudioView: View {
         .aomToolbarSubtitle(pageSummary)
         .aomObserving(observation)
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
+        .aomKeepsPage(.capture, searching: query)
         .aomPageToolbar {
             toolbarContent
             AOMToolbarSearchItem(text: $query, prompt: "Search captures", focusRequest: $findRequest)

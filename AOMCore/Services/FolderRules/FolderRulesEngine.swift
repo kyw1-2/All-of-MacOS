@@ -348,7 +348,7 @@ public final class FolderRulesEngine: ObservableObject {
     private var saysResult = false
 
     /// Pure: what came of Run All.
-    static func resultMessage(folders: Int, ran: Int, failed: Int, waiting: Int, isChanging: Bool) -> FolderRulesMessage {
+    nonisolated static func resultMessage(folders: Int, ran: Int, failed: Int, waiting: Int, isChanging: Bool) -> FolderRulesMessage {
         if ran > 0 { return selectedRunMessage(ran: ran, skipped: 0, failed: failed) }
         if waiting > 0 {
             return FolderRulesMessage(text: "Nothing ran. \(waiting == 1 ? "1 action waits" : "\(waiting) actions wait") for your OK.", tone: .info)
@@ -706,7 +706,7 @@ public final class FolderRulesEngine: ObservableObject {
     }
 
     /// Pure: the toast after Run Selected.
-    static func selectedRunMessage(ran: Int, skipped: Int, failed: Int, since: String = "the preview") -> FolderRulesMessage {
+    nonisolated static func selectedRunMessage(ran: Int, skipped: Int, failed: Int, since: String = "the preview") -> FolderRulesMessage {
         var parts = [ran == 1 ? "Ran on 1 item" : "Ran on \(ran) items"]
         if failed > 0 { parts.append("\(failed) failed") }
         if skipped > 0 { parts.append(skipped == 1 ? "1 changed since \(since) and was left alone" : "\(skipped) changed since \(since) and were left alone") }
