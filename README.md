@@ -117,7 +117,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
 
 **What you get:** capture, annotate, redact and record from one toolbar, then edit the recording without a separate video app.
 
-- **Capture Modes**: Slim adaptive toolbar led by **Capture Area** (`⇧⌘4`), **Window** (`⇧⌘5`) and **Full Screen** (`⇧⌘3`), with **All-In-One**, **Scrolling Capture** (`⌥⇧⌘S`), **OCR Text Capture (`⇧⌘2`)**, QR recognition and **Screen Ruler (`⇧⌘7`)** under More and **Record Screen** (`⌥⇧⌘R`) at its end, plus Self-Timer, Pin Last Capture (`⌥⇧⌘P`), Toggle Desktop Icons (`⌥⇧⌘D`), and Capture History (`⇧⌘6`), which opens the capture gallery in a window of its own.
+- **Capture Modes**: Slim adaptive toolbar led by **Capture Area** (`⇧⌘4`), **Window** (`⇧⌘5`) and **Full Screen** (`⇧⌘3`), with **All-In-One**, **Scrolling Capture** (`⌥⇧⌘S`), **OCR Text Capture (`⇧⌘2`)**, QR recognition and **Screen Ruler (`⇧⌘7`)** under More and **Record Screen** (`⌥⇧⌘R`) at its end, plus Self-Timer, Pin Last Capture (`⌥⇧⌘P`), Toggle Desktop Icons (`⌥⇧⌘D`), and Capture History (`⇧⌘6`): recent captures in a strip along the top of the screen, as `⇧⌘V` shows clips along the bottom.
 - **Recording Studio & Export**: Records screen MP4/GIF with 60 Hz pointer tracking, One-Euro cursor smoothing, zoom follow & manual zoom ranges, click rings, keystroke overlay, camera bubble (auto-fading during pauses), custom canvas/backgrounds, and non-destructive pause removal (**Cut Silences**).
 - **Annotation Editor**: Layered vector editor with arrows, shapes, callouts, numbered steps, blur/pixelate/secure redaction, crop presets, image overlays, plus macOS Preview/Thumbnail/Share extensions.
 

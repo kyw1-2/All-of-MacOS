@@ -72,6 +72,8 @@ enum AOMFeatureSize {
     static let sliderValue: CGFloat = 36
     /// The clipboard shelf's search field and the strip of filter tokens in it.
     static let shelfSearchField: ClosedRange<CGFloat> = 160...400
+    /// A capture seen large from its card in the strip.
+    static let capturePreview = CGSize(width: 720, height: 480)
     static let shelfTokenStrip: CGFloat = 190
     /// The shelf's Filters popover.
     static let shelfFilterPopover = CGSize(width: 440, height: 470)

@@ -286,6 +286,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         }
         observeMenuBarSetting()
         MainActor.assumeIsolated {
+            // 9.2.1: the menu bar's own background, after AOM's icon, which tells its look.
+            MenuBarBackdrop.shared.appearance = { [weak self] in self?.statusItem?.button?.effectiveAppearance }
+            MenuBarBackdrop.shared.apply()
             HUDPresenter.statusItemAnchor = { [weak self] in
                 self?.hudStatusItemAnchor ?? (bounds: nil, menuOpen: false)
             }
@@ -487,11 +490,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                     let host = NSHostingController(rootView: HStack(alignment: .top, spacing: AOMSpace.x4) {
                         ForEach(AOMPanelPage.allCases) { page in
                             AOMMenuBarPanel(model: model, actions: actions, startPage: page)
-                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
                         }
                         AOMMenuBarPanel(model: model, actions: actions, startPage: .tools)
                             .environment(\.aomTilesEditing, true)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
                     }
                     .padding(AOMSpace.x4))
                     let window = NSWindow(contentViewController: host)
@@ -500,6 +501,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                     window.setFrameOrigin(NSPoint(x: 60, y: 200))
                     window.makeKeyAndOrderFront(nil)
                     self.previewPanelWindow = window
+                }
+            }
+            // 9.2.1: the strip of recent captures, two of them chosen (`--aom-preview-capture-shelf`).
+            if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-capture-shelf") {
+                MainActor.assumeIsolated {
+                    CapturePreviewSamples.seedIfRequested(into: .shared)
+                    let shelf = CaptureShelfController.shared
+                    shelf.show()
+                    shelf.state.move(1, in: shelf.shown)
+                    shelf.state.move(1, extending: true, in: shelf.shown)
                 }
             }
             // 9.0-b: every state of the island on one sheet (`--aom-preview-island`).
@@ -617,7 +628,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         case .openProject(let url): AnnotationEditorController.shared.openProject(at: url)
         case .captureText(let keepsLineBreaks):
             CaptureCoordinator.shared.captureText(keepsLineBreaks: keepsLineBreaks)
-        case .openHistory: CaptureHistoryWindowController.shared.present()
+        case .openHistory: CaptureShelfController.shared.toggle()
         case .openClipboard: ClipboardPanelController.shared.toggle()
         case .reconnectAudio: AudioRecovery.reconnect()
         case .openLauncher: AOMLauncherController.shared.toggle()
@@ -718,7 +729,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { TimeTracker.shared.save() }
         MainActor.assumeIsolated { GlobalHotKeyManager.shared.stop(); DictationController.shared.stop(); SensorHistory.shared.stop(); ClipboardImageOptimizer.shared.stop() }
-        MainActor.assumeIsolated { WindowDimmer.shared.stop(); ScratchpadStore.shared.saveNow(); ClipboardStore.shared.flushForQuit(); BluetoothBatteries.shared.stop() }
+        MainActor.assumeIsolated { WindowDimmer.shared.stop(); MenuBarBackdrop.shared.stop(); ScratchpadStore.shared.saveNow(); ClipboardStore.shared.flushForQuit(); BluetoothBatteries.shared.stop() }
         MainActor.assumeIsolated { CaptureCoordinator.restoreInterruptedDesktopIcons() }
         MainActor.assumeIsolated { CaptureHistory.drainPendingWritesForQuit() }
         HardwareCareModel.shared.stop()

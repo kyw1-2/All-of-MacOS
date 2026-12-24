@@ -5,7 +5,7 @@ public final class AOMOverlayCoordinator {
     public static let shared = AOMOverlayCoordinator()
 
     public enum Surface: Hashable {
-        case launcher, clipboardShelf, menuBarPanel, windowSwitcher, dropShelf
+        case launcher, clipboardShelf, captureShelf, menuBarPanel, windowSwitcher, dropShelf
     }
 
     public struct Presentation: Equatable {

@@ -263,7 +263,7 @@ final class CaptureShortcuts: ObservableObject {
         case .ocr:
             CaptureCoordinator.shared.captureText()
         case .history:
-            CaptureHistoryWindowController.shared.present()
+            CaptureShelfController.shared.toggle()
         case .toggleDesktopIcons:
             CaptureSettings.hidesDesktopIcons.toggle()
             GestureHUD.shared.show(

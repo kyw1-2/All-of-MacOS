@@ -112,6 +112,11 @@ words as well.
 - *Capture cards*: up to three, 220 wide, stacked at the bottom left; the island says "Captured" as one arrives.
 - *Clipboard strip* (⌘⇧V): square cards 180 by default, dragged between 140 and 240, on the pointer's display; a
   concealed or locked item shows no value.
+- *Capture strip* (⇧⌘6): the clipboard strip turned over, along the top edge: the same glass, header, card size and
+  keys, the gallery's five filters where the pinboards are, and one button to the gallery. Never a window of its own.
+- *Menu bar background* (Menu Bar, General): macOS draws its bar without one. A tint of black (8, 14 or 24 %) and a
+  one-point line at its foot, in a window under the bar's level: the system's own words and icons are not touched.
+  None where the bar hides, in a full-screen Space or with Reduce Transparency, whose bar is solid.
 - *Side by side*: a section's title is one height with or without a button (`AOMSize.sectionTitleHeight`), so two
   cards in a row start level; cards in a row share its height.
 - *Tool windows* (2FA Codes, Convert Media, Color Studio, QR, Mirror, Shortcuts): rows you can click anywhere,
