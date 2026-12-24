@@ -513,6 +513,7 @@ private struct AOMToastModelPresenter: ViewModifier {
                             .foregroundStyle(AOMColor.text)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
+                            .help(message)
                         if let title = model.actionTitle {
                             Button(title) { model.performAction() }
                                 .aomGlassButton()
@@ -531,11 +532,6 @@ private struct AOMToastModelPresenter: ViewModifier {
                     .padding(.bottom, AOMSpace.x4)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     .accessibilityElement(children: .contain)
-                    .onAppear {
-                        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
-                                             userInfo: [.announcement: message,
-                                                        .priority: NSAccessibilityPriorityLevel.medium.rawValue])
-                    }
                 }
             }
             .aomAnimation(.standard, value: model.message)
@@ -766,12 +762,21 @@ final class AOMToastModel: ObservableObject {
         self.actionTitle = action == nil ? nil : (actionTitle ?? "Undo")
         self.action = action
         message = text
+        Self.say(text)
         let duration = seconds ?? (action == nil ? AOMMotion.toastSeconds : AOMMotion.undoToastSeconds)
         task = Task { [weak self] in
             try? await Task.sleep(for: .seconds(duration))
             guard !Task.isCancelled else { return }
             self?.dismiss()
         }
+    }
+
+    /// 9.3.1: each message as it is shown. The view said it when it appeared,
+    /// and one that takes the place of another doesn't appear.
+    private static func say(_ text: String) {
+        guard let app = NSApp else { return }
+        NSAccessibility.post(element: app, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
 
     /// Runs the toast's action (Undo) once and hides the toast.
@@ -782,11 +787,16 @@ final class AOMToastModel: ObservableObject {
         run?()
     }
 
+    /// 9.3.1: what a handed-over Undo belongs to. An undo manager doesn't hold
+    /// its target, and this model goes with its page, before the window does.
+    private final class UndoTarget {}
+    private static let undoTarget = UndoTarget()
+
     private func handOffUndo() {
         guard actionNeedsUndoHandOff, let action, let name = message,
               let undoManager = NSApplication.shared.keyWindow?.undoManager ?? NSApplication.shared.mainWindow?.undoManager else { return }
         actionNeedsUndoHandOff = false
-        undoManager.registerUndo(withTarget: self) { _ in MainActor.assumeIsolated { action() } }
+        undoManager.registerUndo(withTarget: Self.undoTarget) { _ in MainActor.assumeIsolated { action() } }
         undoManager.setActionName(name)
     }
 
