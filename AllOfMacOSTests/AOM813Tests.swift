@@ -94,8 +94,8 @@ final class AOM813Tests: XCTestCase {
     }
 
     func testCopyPathAsStatus() {
-        XCTAssertEqual(CopyPathAsMenu.status(.fileURL, count: 1), "Copied as File URL")
-        XCTAssertEqual(CopyPathAsMenu.status(.shellQuoted, count: 3), "Copied 3 paths quoted for Terminal")
+        XCTAssertEqual(FileWords.copied(.fileURL, count: 1), "Copied as File URL")
+        XCTAssertEqual(FileWords.copied(.shellQuoted, count: 3), "Copied 3 paths quoted for Terminal")
     }
 
     // MARK: Hide Private Info

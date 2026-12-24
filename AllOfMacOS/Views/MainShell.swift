@@ -488,7 +488,7 @@ struct AOMSidebar: View, Equatable {
     /// Favorites, the icon rail and the setup guide: rarely used, so behind
     /// one button instead of three.
     private func moreMenu(_ pinned: [AOMMainTab]) -> some View {
-        AOMIconMenu(help: "Favorites, icon sidebar and the setup guide") {
+        AOMIconMenu(label: "Sidebar Options", help: "Favorites, icon sidebar and the setup guide") {
             Menu("Favorites (\(pinned.count) of \(AOMSidebarFavorites.limit))") { favoriteChoices(pinned) }
             Button("Icon Sidebar") { withAnimation(AOMMotion.panelCurve) { rail.toggle() } }
             Divider()

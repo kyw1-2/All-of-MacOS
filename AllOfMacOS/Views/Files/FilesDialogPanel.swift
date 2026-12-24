@@ -260,7 +260,7 @@ struct FilesDialogPanelView: View {
         .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control))
         .disabled(model.busy)
         .help(entry.path)
-        .contextMenu { FilesDialogRowMenu(entry: entry) }
+        .aomActionMenu(ring: AOMRadius.control) { entry.actions }
         .accessibilityLabel("Go to \(entry.name)")
         .accessibilityHint(FilesPath.abbreviated(entry.path))
         .accessibilityValue(shortcut ?? "")
@@ -318,18 +318,17 @@ struct FilesDialogPanelView: View {
     }
 }
 
-private struct FilesDialogRowMenu: View {
-    let entry: FilesFolderEntry
-
-    var body: some View {
-        let folder = URL(fileURLWithPath: entry.path, isDirectory: true)
-        Button("Show in Finder") { FilesFileActions.reveal([folder]) }
-        Button("Copy Path") { FilesFileActions.copyPaths([folder]) }
-        CopyPathAsMenu([folder])
-        if entry.source == .favorite {
-            Button("Remove from Favorites", role: .destructive) { FilesSettings.shared.removeFavorite(entry.path) }
-        } else if !FilesSettings.shared.isFavorite(key: entry.path) {
-            Button("Add to Favorites") { FilesSettings.shared.addFavorite(folder) }
+private extension FilesFolderEntry {
+    /// What can be done to the folder, beside going to it.
+    @MainActor var actions: [AOMBarAction] {
+        let folder = URL(fileURLWithPath: path, isDirectory: true), settings = FilesSettings.shared
+        let list = FileActionList(urls: [folder], page: .init(say: { _, _ in }), live: { [folder] })
+            .actions(only: [.showInFinder, .copyPath, .copyPathAs])
+        if source == .favorite {
+            return list + [AOMBarAction(id: "remove", title: "Remove from Favorites", identity: .neutral("minus.circle"),
+                                        run: { settings.removeFavorite(path) }, role: .destructive, startsGroup: true)]
         }
+        return settings.isFavorite(key: path) ? list
+            : list + [.choice("Add to Favorites", symbol: "star", startsGroup: true) { settings.addFavorite(folder) }]
     }
 }

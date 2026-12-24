@@ -124,6 +124,7 @@ final class FilesShelfPanelController: NSObject {
     let store: FilesShelfStore
     let model = FilesShelfViewModel()
     private var panel: FilesShelfWindow?
+    private var picks = AOMListSelection<UUID>()
     /// 7.37 (C3): this showing's place in AOMOverlayCoordinator.
     private var overlay = AOMOverlayCoordinator.Slot()
     /// 7.13 (GPT F17): each show or hide; a fade-out that finishes after the
@@ -513,20 +514,6 @@ final class FilesShelfPanelController: NSObject {
         if !FilesFileActions.airDrop(urls) { model.show("Couldn't send with AirDrop because it isn't available", tone: .danger) }
     }
 
-    func copyPaths() {
-        let urls = targetURLs
-        guard !urls.isEmpty else { return }
-        FilesFileActions.copyPaths(urls)
-        model.show(urls.count == 1 ? "Copied the path" : "Copied \(urls.count) paths")
-    }
-
-    /// 8.13: Copy Path As from the shelf's More menu says what it copied.
-    func copied(_ format: FileReferenceFormat, count: Int) {
-        model.show(CopyPathAsMenu.status(format, count: count))
-    }
-
-    func reveal() { FilesFileActions.reveal(targetURLs) }
-
     func quickLook() {
         let urls = targetURLs
         guard let first = urls.first else { return }
@@ -878,19 +865,74 @@ final class FilesShelfPanelController: NSObject {
         remove(reviewed, page: page)
     }
 
-    func selectAll() { model.selection = Set(store.items.map(\.id)) }
+    func selectAll() { choose { $0.chooseAll(in: $1) } }
+
+    /// The rules of every list (`AOMListSelection`), after whatever else has
+    /// changed the selection meanwhile: a drop, an undo, another shelf.
+    private func choose(_ change: (inout AOMListSelection<UUID>, [UUID]) -> Void) {
+        let order = store.items.map(\.id)
+        picks.adopt(model.selection, in: order)
+        picks.reconcile(with: order)
+        change(&picks, order)
+        if model.selection != picks.chosen { model.selection = picks.chosen }
+    }
+
+    /// What can be done to `item`, or to all the chosen ones when it is one of
+    /// them; nil: to what the shelf's own buttons are about, the chosen ones or
+    /// the whole shelf.
+    func actionList(_ item: FilesShelfItem? = nil) -> FileActionList {
+        let isAlone = item.map { !model.selection.contains($0.id) } ?? false
+        let items = isAlone ? [item].compactMap { $0 } : requestedItems
+        let ids = Set(items.map(\.id))
+        /// The panel's own work is about what is chosen, so that it can be seen.
+        func aimed(_ run: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
+            { [weak self] in
+                if isAlone { self?.model.selection = ids }
+                run()
+            }
+        }
+        let isBusy = model.progress != nil, arePinned = !items.isEmpty && items.allSatisfy(\.isPinned)
+        return FileActionList(
+            urls: items.map(\.url), exist: items.contains { model.facts[$0].exists },
+            folders: Set(items.filter { model.facts[$0].isFolder }.map(\.url)),
+            page: .init(
+                quickLook: { [weak self] _ in aimed { self?.quickLook() }() },
+                share: { [weak self] in AOMShare.show($0, in: self?.panel) },
+                airDrop: aimed { [weak self] in self?.airDrop() },
+                makeZip: isBusy ? nil : aimed { [weak self] in self?.compress() },
+                compress: { urls in Task { _ = await ShareUpload.compressFiles(urls) } },
+                moveTo: aimed { [weak self] in self?.moveTo() },
+                copyTo: aimed { [weak self] in self?.copyTo() },
+                opensTools: true,
+                pin: (arePinned, { [weak self] in
+                    for item in items where item.isPinned == arePinned { self?.store.toggleItemPin(item.id) }
+                }),
+                remove: (removalTitle(ids.count == 1 ? "Remove from Shelf" : "Remove \(ids.count.formatted()) from Shelf", ids: ids),
+                         { [weak self] in self?.remove(ids) }),
+                say: { [weak self] in self?.model.show($0, tone: $1) }),
+            live: { [weak self] in
+                guard let now = self?.store.items(ids), now.count == ids.count else { return nil }
+                // Those that are still there; of one that isn't, its path.
+                let there = now.filter(\.exists)
+                return (there.isEmpty ? now : there).map(\.url)
+            })
+    }
+
+    /// Under the list of what is chosen: what is for the shelf itself.
+    func shelfActions() -> [AOMBarAction] {
+        let loose = Set(store.items.filter { !$0.isPinned }.map(\.id))
+        var clear = AOMBarAction.choice(removalTitle(loose.count == store.items.count ? "Clear Shelf" : "Clear Unpinned Items", ids: loose),
+                                        id: "clear", symbol: "xmark.bin") { [weak self] in self?.clearUnpinned(loose) }
+        clear.isEnabled = !loose.isEmpty
+        let choosesNone = model.selection.isEmpty
+        return [.choice(choosesNone ? "Select All" : "Deselect All", id: "all", symbol: "checkmark.circle", startsGroup: true) { [weak self] in
+            if choosesNone { self?.selectAll() } else { self?.model.selection = [] }
+        }, clear]
+    }
 
     /// Click, ⌘-click (toggle) and ⇧-click (range) like the Finder.
     func select(_ item: FilesShelfItem, modifiers: NSEvent.ModifierFlags) {
-        if modifiers.contains(.command) {
-            if model.selection.contains(item.id) { model.selection.remove(item.id) } else { model.selection.insert(item.id) }
-        } else if modifiers.contains(.shift), let anchor = store.items.firstIndex(where: { model.selection.contains($0.id) }),
-                  let index = store.items.firstIndex(of: item) {
-            let range = min(anchor, index)...max(anchor, index)
-            model.selection = Set(store.items[range].map(\.id))
-        } else {
-            model.selection = [item.id]
-        }
+        choose { $0.click(item.id, command: modifiers.contains(.command), shift: modifiers.contains(.shift), in: $1) }
         takeFocus()
     }
 
@@ -915,15 +957,17 @@ final class FilesShelfPanelController: NSObject {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         switch event.keyCode {
         case 125, 126:                                                          // ↓, ↑
-            guard flags.isEmpty, !store.items.isEmpty else { return false }
+            guard flags.subtracting(.shift).isEmpty, !store.items.isEmpty else { return false }
             let down = event.keyCode == 125
-            let anchor = store.items.firstIndex { model.selection.contains($0.id) }
-            let next = anchor.map { $0 + (down ? 1 : -1) } ?? (down ? 0 : store.items.count - 1)
-            model.selection = [store.items[min(max(0, next), store.items.count - 1)].id]
+            choose { picks, order in
+                let at = picks.cursor.flatMap(order.firstIndex(of:))
+                let next = at.map { $0 + (down ? 1 : -1) } ?? (down ? 0 : order.count - 1)
+                picks.move(to: order[min(max(0, next), order.count - 1)], extending: flags == .shift, in: order)
+            }
             return true
-        case 49 where flags.isEmpty: quickLook(); return true                      // Space
+        case 49 where flags.isEmpty, 16 where flags == .command: quickLook(); return true // Space, ⌘Y
         case 51, 117:                                                            // Delete, Forward Delete
-            guard flags.isEmpty else { return false }
+            guard flags.isEmpty || flags == .command else { return false }
             guard !event.isARepeat, !model.selection.isEmpty else { return true }
             remove(model.selection)
             return true
@@ -1208,69 +1252,15 @@ struct FilesShelfView: View {
     }
 
     private var actions: some View {
-        let empty = store.items.isEmpty
-        let targets = controller.knownTargets
-        let urls = targets.map(\.url)
+        let list = controller.actionList()
         return HStack(spacing: AOMSpace.x1) {
-            AOMIconButton("dot.radiowaves.left.and.right", label: "AirDrop") { controller.airDrop() }
-                .disabled(empty)
-            ShareLink(items: urls) {
-                Image(systemName: "square.and.arrow.up")
-                    .aomText(AOMFont.body.weight(.medium), AOMColor.textSecondary)
-                    .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+            ForEach(list.actions(only: [.airDrop, .share, .makeZip, .quickLook])) { action in
+                AOMIconButton(action.identity.symbol, label: action.verb == .quickLook ? "Quick Look (Space)" : action.title) { action.run() }
             }
-            .buttonStyle(.plain)
-            .disabled(urls.isEmpty)
-            .help("Share…")
-            .accessibilityLabel("Share")
-            AOMIconButton("doc.zipper", label: "Compress to ZIP") { controller.compress() }
-                .disabled(empty || model.progress != nil)
-            AOMIconButton("eye", label: "Quick Look (Space)") { controller.quickLook() }
-                .disabled(empty)
             Spacer(minLength: 0)
-            AOMIconMenu(label: "More actions") {
-                Button("Compress Media & PDFs") {
-                    Task { _ = await ShareUpload.compressFiles(urls) }
-                }.disabled(urls.isEmpty)
-                Button("Copy Paths") { controller.copyPaths() }
-                CopyPathAsMenu(urls) { format, count in controller.copied(format, count: count) }
-                Button("Move To…") { controller.moveTo() }
-                Button("Copy To…") { controller.copyTo() }
-                Button("Show in Finder") { controller.reveal() }
-                // 7.5 (Codex F03, F07, F08): the selection (or the whole shelf) opened in a tool.
-                let pdfs = urls.filter { $0.pathExtension.lowercased() == "pdf" }
-                let zips = urls.filter { $0.pathExtension.lowercased() == "zip" }
-                let folders = targets.filter { model.facts[$0].isFolder }.map(\.url)
-                // 7.29 (DeepSeek R1, R3, R4): the new tools from the same menu.
-                let archives = urls.filter { AOMArchive.isArchive($0) }
-                let media = urls.filter { MediaConverter.kind(of: $0) != nil }
-                let files = urls.filter { url in !folders.contains(url) && url.pathExtension.lowercased() != "pdf" }
-                if pdfs.count == 2 || zips.count == 1 || folders.count == 2 || archives.count == 1 || !media.isEmpty || files.count == 2 {
-                    Divider()
-                    if pdfs.count == 2 { Button("Compare the Two PDFs") { AOMFileToolsLauncher.comparePDFs(pdfs) } }
-                    if files.count == 2, pdfs.isEmpty, folders.isEmpty { Button("Compare the Two Files") { AOMFileToolsLauncher.compareFiles(files) } }
-                    if zips.count == 1 { Button("Extract Files from \(zips[0].lastPathComponent)…") { AOMFileToolsLauncher.openZip(zips[0]) } }
-                    if archives.count == 1 { Button("Open \(archives[0].lastPathComponent) in Archives…") { AOMFileToolsLauncher.archives(archives[0]) } }
-                    if !media.isEmpty { Button(media.count == 1 ? "Convert \(media[0].lastPathComponent)…" : "Convert \(media.count) Files…") { AOMFileToolsLauncher.convertMedia(media) } }
-                    if folders.count == 2 { Button("Compare the Two Folders") { AOMFileToolsLauncher.compareFolders(folders) } }
-                }
-                Divider()
-                Button(model.selection.isEmpty ? "Select All" : "Deselect All") {
-                    if model.selection.isEmpty { controller.selectAll() } else { model.selection = [] }
-                }
-                Divider()
-                let selected = model.selection
-                let all = Set(store.items.filter { !$0.isPinned }.map(\.id))
-                let clearTitle = all.count == store.items.count ? "Clear Shelf" : "Clear Unpinned Items"
-                Button(controller.removalTitle("Remove from Shelf", ids: selected), role: .destructive) {
-                    controller.remove(selected)
-                }.disabled(selected.isEmpty)
-                Button(controller.removalTitle(clearTitle, ids: all), role: .destructive) {
-                    controller.clearUnpinned(all)
-                }
-                    .disabled(all.isEmpty)
+            if !store.items.isEmpty {
+                AOMActionsButton("Shelf Actions") { controller.actionList().actions + controller.shelfActions() }
             }
-            .disabled(empty)
         }
         .padding(.horizontal, AOMSpace.x2)
         .frame(height: 52)
@@ -1285,6 +1275,7 @@ private struct FilesShelfRow: View {
     let selected: Bool
     let controller: FilesShelfPanelController
     @State private var isHovering = false
+    @State private var isMenuOpen = false
 
     // 7.38: the row's content and its menu are methods of their own; as one
     // method the row took 0.31 s to type-check.
@@ -1296,11 +1287,11 @@ private struct FilesShelfRow: View {
             .onTapGesture {
                 // One tap handler: a second click of a double-click opens, so a
                 // single click selects at once instead of waiting.
-                if NSApp.currentEvent?.clickCount == 2, item.exists { FilesFileActions.open([item.url]) }
+                if NSApp.currentEvent?.clickCount == 2, item.exists { controller.actionList(item).actions(only: [.open]).first?.run() }
                 else { controller.select(item, modifiers: NSEvent.modifierFlags) }
             }
             .help(item.path)
-            .contextMenu { menu }
+            .aomActionMenu(ring: selected ? nil : AOMRadius.control, isOpen: $isMenuOpen) { controller.actionList(item).actions }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(file.name)
             .accessibilityValue([item.isPinned ? "Pinned" : "", selected ? "Selected" : "", exists ? "" : "Original missing"]
@@ -1308,7 +1299,7 @@ private struct FilesShelfRow: View {
             .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
             // 7.40: select and open without the pointer (both were click-only).
             .accessibilityAction(.default) { controller.select(item, modifiers: []) }
-            .accessibilityActions { menu }
+            .accessibilityActions { AOMSpokenActions { controller.actionList(item).actions } }
     }
 
     private var exists: Bool { file.exists }
@@ -1338,11 +1329,11 @@ private struct FilesShelfRow: View {
                     .truncationMode(.middle)
             }
             Spacer(minLength: 0)
-            if selected || isHovering {
-                buttons
-            } else if item.isPinned {
-                Image(systemName: "pin.fill").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
+            if item.isPinned {
+                Image(systemName: "pin.fill").font(AOMFont.caption)
+                    .foregroundStyle(selected ? Color.white : AOMColor.textGuide).accessibilityHidden(true)
             }
+            if selected || isHovering || isMenuOpen { buttons }
         }
         .padding(.horizontal, AOMSpace.x2)
         .frame(height: FilesShelfView.rowHeight)
@@ -1352,34 +1343,13 @@ private struct FilesShelfRow: View {
         }
     }
 
+    /// The two used most; the menu has them all. Of several chosen files they
+    /// are about all of them, as the menu is.
     private var buttons: some View {
-        HStack(spacing: 0) {
-            AOMIconButton(item.isPinned ? "pin.slash" : "pin", label: item.isPinned ? "Unpin" : "Pin") {
-                controller.store.toggleItemPin(item.id)
-            }
-            AOMIconButton("eye", label: "Quick Look") {
-                guard item.exists else { return }
-                controller.model.selection = [item.id]
-                controller.quickLook()
-            }.disabled(!exists)
-            AOMIconButton("minus.circle", label: "Remove from Shelf") { controller.remove([item.id]) }
+        AOMRowActions(target: "File", symbols: controller.actionList(item).actions(only: [.quickLook, .removeFromShelf]), isOpen: $isMenuOpen) {
+            controller.actionList(item).actions
         }
-        .fixedSize()
         .background(AOMColor.raised, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-    }
-
-    @ViewBuilder private var menu: some View {
-        Button(item.isPinned ? "Unpin" : "Pin") { controller.store.toggleItemPin(item.id) }
-        Button("Open") { if item.exists { FilesFileActions.open([item.url]) } }.disabled(!exists)
-        Button("Quick Look") { controller.model.selection = [item.id]; controller.quickLook() }.disabled(!exists)
-        Button("Show in Finder") { FilesFileActions.reveal([item.url]) }.disabled(!exists)
-        Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
-        CopyPathAsMenu([item.url])
-        if item.url.pathExtension.lowercased() == "zip" {
-            Button("Extract Files…") { AOMFileToolsLauncher.openZip(item.url) }.disabled(!exists)
-        }
-        Divider()
-        Button(item.received ? "Remove from Shelf…" : "Remove from Shelf", role: .destructive) { controller.remove([item.id]) }
     }
 }
 

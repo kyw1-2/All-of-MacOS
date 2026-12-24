@@ -54,20 +54,19 @@ struct FilesFavoriteRow: View {
             .contentShape(Rectangle())
             .aomDropTarget(targeted, radius: AOMRadius.well)
             .dropDestination(for: URL.self) { urls, _ in insert(urls) } isTargeted: { targeted = $0 }
-            .contextMenu { menu }
+            .aomActionMenu(ring: AOMRadius.well) { actions }
     }
 
-    @ViewBuilder private var menu: some View {
-        Button("Show in Finder") { FilesFileActions.reveal([URL(fileURLWithPath: path)]) }
-            .disabled(!exists || FilesPageSamples.enabled)
-        Button("Copy Path") { FilesFileActions.copyPaths([URL(fileURLWithPath: path)]) }
-        CopyPathAsMenu([URL(fileURLWithPath: path)])
-        LinkedItemsMenu(URL(fileURLWithPath: path))
-        Divider()
-        Button("Move Up") { move(index - 1) }.disabled(index == 0)
-        Button("Move Down") { move(index + 1) }.disabled(index >= count - 1)
-        Divider()
-        Button("Remove", role: .destructive, action: remove)
+    private var actions: [AOMBarAction] {
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        let folder = FileActionList(urls: [url], exist: exists && !FilesPageSamples.enabled,
+                                    page: .init(open: { _ in select() }, say: { _, _ in }), live: { [url] })
+        var up = AOMBarAction.choice("Move Up", symbol: "arrow.up", startsGroup: true) { move(index - 1) }
+        up.isEnabled = index > 0
+        var down = AOMBarAction.choice("Move Down", symbol: "arrow.down") { move(index + 1) }
+        down.isEnabled = index < count - 1
+        return folder.actions(only: [.open, .showInFinder, .copyPath, .copyPathAs, .linkedItems]) + [up, down,
+            AOMBarAction(id: "remove", title: "Remove from Favorites", identity: .neutral("minus.circle"), run: remove, role: .destructive, startsGroup: true)]
     }
 
     /// The folder button, missing state, shortcut and Remove.
@@ -294,16 +293,7 @@ struct FilesShelfSection: View {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: AOMSpace.x3) {
                         ForEach(items) { item in
-                            FilesShelfItemRow(item: item, quickLook: {
-                                let urls = shelf.items.filter(\.exists).map(\.url)
-                                guard let selected = urls.firstIndex(of: item.url) else {
-                                    toast.show("File unavailable. Choose it again.", tone: .danger)
-                                    return
-                                }
-                                quickLook(urls, selected)
-                            }, remove: { remove([item]) }, togglePin: {
-                                if !PresetManager.isUIPreview { shelf.toggleItemPin(item.id) }
-                            })
+                            FilesShelfItemRow(item: item) { shelfActions(item) }
                         }
                     }
                     .padding(.horizontal, AOMSpace.x1)
@@ -318,6 +308,24 @@ struct FilesShelfSection: View {
         .dropDestination(for: URL.self) { urls, _ in
             FilesShelfPlacement.place(urls.filter(\.isFileURL), on: shelf, destination: destination, toast: toast)
         } isTargeted: { targeted = $0 }
+    }
+
+    /// The file may be gone or taken off the shelf since its card was drawn.
+    private func shelfActions(_ item: FilesShelfItem) -> FileActionList {
+        FileActionList(urls: [item.url], exist: item.exists, folders: [], page: .init(
+            quickLook: { chosen in
+                let urls = shelf.items.filter(\.exists).map(\.url)
+                guard let index = chosen.first.flatMap({ urls.firstIndex(of: $0) }) else {
+                    toast.show("File unavailable. Choose it again.", tone: .danger)
+                    return
+                }
+                quickLook(urls, index)
+            },
+            opensTools: true,
+            pin: (item.isPinned, { if !PresetManager.isUIPreview { shelf.toggleItemPin(item.id) } }),
+            remove: (item.received ? "Remove from Shelf…" : "Remove from Shelf", { remove([item]) }),
+            say: { toast.show($0, tone: $1) }),
+            live: { shelf.items.first { $0.id == item.id }.map { [$0.url] } })
     }
 
     /// What an empty shelf says: dropping here always works; a drag gesture
@@ -419,10 +427,11 @@ private struct FilesShelfDropZone: View {
 /// A draggable file on the shelf, with its Finder thumbnail or Quick Look preview.
 struct FilesShelfItemRow: View {
     let item: FilesShelfItem
-    let quickLook: () -> Void
-    let remove: () -> Void
-    let togglePin: () -> Void
+    /// What can be done to it (`FileActionList`), asked for when it is needed.
+    let list: @MainActor () -> FileActionList
     static let height: CGFloat = 112
+    @State private var isHovering = false
+    @State private var isMenuOpen = false
 
     var body: some View {
         let exists = item.exists
@@ -444,49 +453,33 @@ struct FilesShelfItemRow: View {
         }
         .padding(.horizontal, AOMSpace.x2)
         .frame(width: 146, height: Self.height)
-        .overlay(alignment: .topTrailing) {
-            AOMIconButton("minus.circle", label: "Remove \(name) from the shelf", action: remove)
-                .padding(AOMSpace.x1)
-        }
         .overlay(alignment: .topLeading) {
-            VStack(spacing: 0) {
-                if exists { AOMIconButton("eye", label: "Quick Look", action: quickLook) }
-                AOMIconButton(item.isPinned ? "pin.fill" : "pin", label: item.isPinned ? "Unpin" : "Pin", action: togglePin)
-            }.padding(AOMSpace.x1)
+            if item.isPinned {
+                Image(systemName: "pin.fill").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
+                    .padding(AOMSpace.x2).help("Pinned: Clear Unpinned Items leaves it").accessibilityHidden(true)
+            }
         }
         .aomObjectCard(selected: false, dimSelection: false, radius: AOMRadius.card)
         .contentShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
         .background { if exists { FilesFileDragSource(urls: { [item.url] }) } }
         .onTapGesture {
-            if exists, NSApp.currentEvent?.clickCount == 2 { openIfAvailable() }
+            if exists, NSApp.currentEvent?.clickCount == 2 { list().actions(only: [.open]).first?.run() }
         }
         .help(item.path)
-        .contextMenu { shelfActions(exists: exists) }
+        .aomActionMenu(ring: AOMRadius.card, isOpen: $isMenuOpen) { list().actions }
+        .overlay(alignment: .topTrailing) {
+            if isHovering || isMenuOpen {
+                AOMRowActions(target: "File", symbols: list().actions(only: [.quickLook, .removeFromShelf]), isOpen: $isMenuOpen) { list().actions }
+                    .background(AOMColor.raised, in: Capsule())
+                    .overlay(Capsule().strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+                    .padding(AOMSpace.x1)
+            }
+        }
+        .onHover { isHovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue(item.isPinned ? "Pinned, \(detail)" : detail)
-        .accessibilityActions { shelfActions(exists: exists) }
-    }
-
-    /// The file may have disappeared since the row was drawn. Quick Look
-    /// revalidates against the current shelf in its selection handler too.
-    private func openIfAvailable() {
-        guard item.exists else { return }
-        FilesFileActions.open([item.url])
-    }
-
-    /// Both the menu and VoiceOver use the row's availability snapshot.
-    @ViewBuilder private func shelfActions(exists: Bool) -> some View {
-        if exists {
-            Button("Open", action: openIfAvailable)
-            Button("Quick Look", action: quickLook)
-            Button("Show in Finder") { if item.exists { FilesFileActions.reveal([item.url]) } }
-        }
-        Button("Copy Path") { FilesFileActions.copyPaths([item.url]) }
-        CopyPathAsMenu([item.url])
-        Divider()
-        Button(item.isPinned ? "Unpin" : "Pin", action: togglePin)
-        Button(item.received ? "Remove from Shelf…" : "Remove from Shelf", role: .destructive, action: remove)
+        .accessibilityActions { AOMSpokenActions { list().actions } }
     }
 }
 
@@ -619,8 +612,6 @@ struct FilesRecentSection: View {
     }
 }
 
-enum FilesRecentAction { case open, quickLook, reveal, copy, copyPath, trash }
-
 /// Up to eight recent files with selection: click selects, double-click
 /// opens, Space shows Quick Look, ↑ ↓ move, Return opens.
 struct FilesRecentList: View {
@@ -660,7 +651,7 @@ struct FilesRecentList: View {
                     FilesRecentRow(file: file, source: source, selected: selection == file.url,
                                    showsDivider: file.id != shown.first?.id,
                                    select: { onSelect(file.url); focused = true },
-                                   perform: { perform($0, on: file) })
+                                   list: { list(file) })
                         .id(file.url)
                 }
                 AOMDivider()
@@ -673,8 +664,13 @@ struct FilesRecentList: View {
         // 7.46: no ring around the list; the selected row carries the selection.
         .onKeyPress(keys: [.space, .return], phases: .down) { press in
             guard accepts(press), !FilesPageSamples.enabled, let file = selected else { return .ignored }
-            perform(press.key == .space ? .quickLook : .open, on: file)
+            list(file).actions(only: [press.key == .space ? .quickLook : .open]).first?.run()
             return .handled
+        }
+        // The keys that the menu shows.
+        .onKeyPress(phases: .down) { press in
+            guard focused, pageActivity.isActive, !FilesPageSamples.enabled, let file = selected else { return .ignored }
+            return list(file).actions.answer(press) ? .handled : .ignored
         }
         .onKeyPress(keys: [.downArrow, .upArrow, .home, .end]) { press in
             guard accepts(press), let url = FilesRecentSource.destination(for: press.key,
@@ -726,20 +722,19 @@ struct FilesRecentList: View {
         .help("Up and Down select a file. Home and End jump to the first and last. Space shows Quick Look. Return opens.")
     }
 
-    private func perform(_ action: FilesRecentAction, on file: FilesRecentFile) {
-        guard !PresetManager.isUIPreview, !FilesPageSamples.enabled, pageActivity.isActive,
-              loaded, readable else { return }
-        guard let target = targets(file) else {
-            toast.show("Recent files changed. Choose the file again.", tone: .neutral)
-            return
+    /// It acts on the file as the list shows it now, never on "row n": a menu
+    /// can stay open over a refresh.
+    private func list(_ file: FilesRecentFile) -> FileActionList {
+        var page = FileActionList.Page(say: { message, tone in toast.show(message, tone: tone) })
+        page.quickLook = { _ in
+            if let target = targets(file) { quickLook(target.urls, target.index) }
         }
-        switch action {
-        case .open: FilesFileActions.open([file.url])
-        case .quickLook: quickLook(target.urls, target.index)
-        case .reveal: FilesFileActions.reveal([file.url])
-        case .copy: FilesFileActions.copyFiles([file.url])
-        case .copyPath: FilesFileActions.copyPaths([file.url])
-        case .trash: trash(file)
+        page.opensTools = true
+        if canTrash { page.trash = { trash(file) } }
+        return FileActionList(urls: [file.url], folders: file.isFolder ? [file.url] : [], page: page) {
+            guard !PresetManager.isUIPreview, !FilesPageSamples.enabled, pageActivity.isActive, loaded, readable,
+                  targets(file) != nil else { return nil }
+            return [file.url]
         }
     }
 
@@ -775,7 +770,10 @@ struct FilesRecentRow: View {
     let selected: Bool
     let showsDivider: Bool
     let select: () -> Void
-    let perform: (FilesRecentAction) -> Void
+    /// What can be done to it, asked for when it is needed.
+    let list: @MainActor () -> FileActionList
+    @State private var isHovering = false
+    @State private var isMenuOpen = false
 
     /// Pure: the folder a file is in, home as ~.
     static func location(_ url: URL) -> String {
@@ -798,18 +796,13 @@ struct FilesRecentRow: View {
                 .accessibilityValue(detail)
                 .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
                 .accessibilityAction(.default, select)
-                .accessibilityAction(named: "Open") { perform(.open) }
-                .accessibilityAction(named: "Quick Look") { perform(.quickLook) }
-                .accessibilityAction(named: "Show in Finder") { perform(.reveal) }
-                .accessibilityActions {
-                    if source.scope == .downloads {
-                        Button("Move to Trash", role: .destructive) { perform(.trash) }
-                    }
-                }
-            AOMIconButton("eye", label: "Quick Look \(name)") { perform(.quickLook) }
-                .help("Quick Look “\(name)” (Space when selected)")
+                .accessibilityActions { AOMSpokenActions { list().actions } }
+            if selected || isHovering || isMenuOpen {
+                AOMRowActions(target: "File", symbols: list().actions(only: [.quickLook]), isOpen: $isMenuOpen) { list().actions }
+            }
         }
         .padding(.trailing, AOMSpace.rowInset)
+        .onHover { isHovering = $0 }
         .overlay(alignment: .top) {
             if showsDivider && !selected { AOMRowDivider(inset: AOMSpace.rowSymbolInset + AOMSpace.x2) }
         }
@@ -832,10 +825,10 @@ struct FilesRecentRow: View {
             .contentShape(Rectangle())
             .background { FilesFileDragSource(urls: { [file.url] }) }
             .onTapGesture {
-                if NSApp.currentEvent?.clickCount == 2 { perform(.open) } else { select() }
+                if NSApp.currentEvent?.clickCount == 2 { list().actions(only: [.open]).first?.run() } else { select() }
             }
             .help(file.url.path)
-            .contextMenu { menu }
+            .aomActionMenu(ring: selected ? nil : AOMRadius.well, isOpen: $isMenuOpen) { list().actions }
     }
 
     private func rowContent(_ name: String, detail: String, size: String?) -> some View {
@@ -871,19 +864,6 @@ struct FilesRecentRow: View {
         .padding(.trailing, AOMSpace.x2)
         .padding(.vertical, AOMSpace.x1)
         .frame(minHeight: AOMSize.listRowDouble)
-    }
-
-    @ViewBuilder private var menu: some View {
-        Button("Open") { perform(.open) }
-        Button("Quick Look") { perform(.quickLook) }
-        Button("Show in Finder") { perform(.reveal) }
-        Button("Copy") { perform(.copy) }
-        Button("Copy Path") { perform(.copyPath) }
-        LinkedItemsMenu(file.url)
-        if source.scope == .downloads {
-            Divider()
-            Button("Move to Trash", role: .destructive) { perform(.trash) }
-        }
     }
 }
 

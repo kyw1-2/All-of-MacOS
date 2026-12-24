@@ -120,26 +120,6 @@ struct LinkedItemsMark: View {
     }
 }
 
-/// A view of its own: a row's menu is asked for when it opens.
-struct LinkedItemsMenu: View {
-    let url: URL
-
-    init(_ url: URL) { self.url = url }
-
-    var body: some View {
-        let linked = ItemLinks.shared.linked(to: url)
-        if !linked.isEmpty {
-            Menu("Linked Items") {
-                ForEach(linked) { item in
-                    Button { ItemLinks.shared.open(item) } label: { Label(item.title, systemImage: LinkedItemsView.symbol(item)) }
-                }
-                Divider()
-                Button("All Linked Items…") { ItemLinks.shared.showRelated(toFile: url) }
-            }
-        }
-    }
-}
-
 extension AOMFileToolsLauncher {
     static func linkedItems() {
         AOMToolWindows.shared.show("linked-items", title: "Linked Items", size: NSSize(width: 520, height: 420),
