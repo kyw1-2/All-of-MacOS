@@ -46,6 +46,24 @@ enum PanelCalendar {
         (identifier.split(separator: "/").last.map(String.init) ?? identifier).replacingOccurrences(of: "_", with: " ")
     }
 
+    /// Pure (9.3.1): time zones under their region, both in the order of the
+    /// alphabet; the few without one ("GMT") come last, as Other.
+    static func regions(_ identifiers: [String]) -> [(name: String, zones: [String])] {
+        let other = "Other"
+        let groups = Dictionary(grouping: identifiers) { id in
+            id.contains("/") ? String(id.prefix { $0 != "/" }) : other
+        }
+        return groups.map { (name: $0.key, zones: $0.value.sorted { place($0) < place($1) }) }
+            .sorted { ($0.name == other ? 1 : 0, $0.name) < ($1.name == other ? 1 : 0, $1.name) }
+    }
+
+    /// The city without its region, and what tells two apart: "America/
+    /// Indiana/Knox" → "Knox, Indiana".
+    static func place(_ identifier: String) -> String {
+        let parts = identifier.replacingOccurrences(of: "_", with: " ").split(separator: "/").map(String.init)
+        return parts.count > 1 ? parts.dropFirst().reversed().joined(separator: ", ") : identifier
+    }
+
     /// The days (start of day) that hold any part of an event.
     static func busyDays(_ busy: [PaletteFreeSlots.Busy], calendar: Calendar = .current) -> Set<Date> {
         var days = Set<Date>()
@@ -78,10 +96,10 @@ struct PanelCalendarCard: View {
                     .font(AOMFont.callout.weight(.semibold))
                 Spacer()
                 Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-                    .buttonStyle(.borderless).accessibilityLabel("Previous month")
+                    .buttonStyle(.borderless).help("Previous month").accessibilityLabel("Previous month")
                 Button("Today") { month = Date(); load() }.buttonStyle(.borderless).font(AOMFont.caption)
                 Button { shift(1) } label: { Image(systemName: "chevron.right") }
-                    .buttonStyle(.borderless).accessibilityLabel("Next month")
+                    .buttonStyle(.borderless).help("Next month").accessibilityLabel("Next month")
             }
             let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
             LazyVGrid(columns: columns, spacing: 2) {
@@ -113,6 +131,7 @@ struct PanelCalendarCard: View {
                 }
             }
             .buttonStyle(.plain)
+            .help("Open Today")
             .accessibilityLabel(Text(day, format: .dateTime.month(.wide).day()) + Text(hasEvents ? ", has events" : ""))
         } else {
             Color.clear.frame(height: AOMSpace.x6 + AOMSpace.x1)
@@ -122,7 +141,9 @@ struct PanelCalendarCard: View {
     @ViewBuilder private var clocks: some View {
         let zones = PanelCalendar.clocks
         if !zones.isEmpty {
-            TimelineView(.periodic(from: .now, by: 30)) { context in
+            // 9.3.1: as the minute turns. Every 30 s from the panel's opening
+            // the clocks were up to half a minute behind the menu bar's.
+            TimelineView(.everyMinute) { context in
                 HStack(spacing: 10) {
                     ForEach(zones, id: \.self) { identifier in
                         if let zone = TimeZone(identifier: identifier) {
@@ -166,10 +187,14 @@ struct PanelCalendarCard: View {
         guard let interval = calendar.dateInterval(of: .month, for: month) else { return }
         let shown = month
         Task { @MainActor in
-            guard PaletteSchedule.shared.access == .granted,
-                  let items = await PaletteSchedule.shared.busyTimes(from: interval.start, to: interval.end) else { busy = []; return }
+            var items: [PaletteFreeSlots.Busy]?
+            if PaletteSchedule.shared.access == .granted {
+                items = await PaletteSchedule.shared.busyTimes(from: interval.start, to: interval.end)
+            }
+            // 9.3.1: also a month that couldn't be read says nothing about
+            // the one on screen now.
             guard calendar.isDate(shown, equalTo: month, toGranularity: .month) else { return }
-            busy = PanelCalendar.busyDays(items)
+            busy = items.map { PanelCalendar.busyDays($0) } ?? []
         }
     }
 }
@@ -178,12 +203,18 @@ struct PanelCalendarCard: View {
 struct PanelCalendarSettingsView: View {
     @AppStorage(PanelCalendar.enabledKey) private var enabled = false
     @State private var zones = PanelCalendar.clocks
-    @State private var adding = ""
     @State private var mayRead = PaletteSchedule.shared.access == .granted
 
     private static let suggestions = ["America/Los_Angeles", "America/New_York", "Europe/London", "Europe/Paris",
                                       "Asia/Seoul", "Asia/Tokyo", "Asia/Shanghai", "Asia/Singapore", "Australia/Sydney", "UTC"]
-    private static let others = TimeZone.knownTimeZoneIdentifiers.filter { !suggestions.contains($0) }
+    /// 9.3.1: by region. They were one list of four hundred lines.
+    private static let regions = PanelCalendar.regions(TimeZone.knownTimeZoneIdentifiers.filter { !suggestions.contains($0) })
+
+    private func add(_ zone: String) {
+        guard zones.count < PanelCalendar.maximumClocks, !zones.contains(zone) else { return }
+        zones.append(zone)
+        PanelCalendar.clocks = zones
+    }
 
     private func look() { mayRead = PaletteSchedule.shared.access == .granted }
 
@@ -203,20 +234,23 @@ struct PanelCalendarSettingsView: View {
                 }
             }
             if zones.count < PanelCalendar.maximumClocks {
-                AOMPopUp("Add a city", selection: $adding) {
-                    Text("Choose…").tag("")
-                    ForEach(Self.suggestions.filter { !zones.contains($0) }, id: \.self) { Text(PanelCalendar.city($0)).tag($0) }
+                Menu("Add a City") {
+                    ForEach(Self.suggestions.filter { !zones.contains($0) }, id: \.self) { zone in
+                        Button(PanelCalendar.city(zone)) { add(zone) }
+                    }
                     Divider()
-                    ForEach(Self.others.filter { !zones.contains($0) }, id: \.self) {
-                        Text($0).tag($0)
+                    ForEach(Self.regions, id: \.name) { region in
+                        Menu(region.name) {
+                            ForEach(region.zones.filter { !zones.contains($0) }, id: \.self) { zone in
+                                Button(PanelCalendar.place(zone)) { add(zone) }
+                            }
+                        }
                     }
                 }
-                .onChange(of: adding) { _, value in
-                    guard !value.isEmpty else { return }
-                    zones.append(value)
-                    PanelCalendar.clocks = zones
-                    adding = ""
-                }
+                .fixedSize()
+            } else {
+                Text("Three cities fit in the panel. Remove one to add another.")
+                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
         }
         .padding()

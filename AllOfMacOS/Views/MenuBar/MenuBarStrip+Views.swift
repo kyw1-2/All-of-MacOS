@@ -16,7 +16,7 @@ struct MenuBarStripView: View {
                     HStack(spacing: 2) {
                         Spacer(minLength: 0)
                         if entries.isEmpty {
-                            Text(model.busy ? "Reading the menu bar…" : "Nothing hidden")
+                            Text(model.busy ? "Reading the menu bar…" : onlyAlwaysHidden ? "Only Always Hidden icons" : "Nothing hidden")
                                 .font(AOMFont.callout).foregroundStyle(.aomGuide)
                                 .padding(.horizontal, 10)
                         }
@@ -54,6 +54,11 @@ struct MenuBarStripView: View {
         .overlay(shape.strokeBorder(AOMCraftColor.hairline, lineWidth: 0.5).allowsHitTesting(false))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Hidden menu bar items")
+    }
+
+    /// 9.3.1: "Nothing hidden" beside an eye that shows five more.
+    private var onlyAlwaysHidden: Bool {
+        !controller.includeAlways && !(model.lanes[.alwaysHidden] ?? []).isEmpty
     }
 
     private func barButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {

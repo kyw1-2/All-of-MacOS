@@ -517,7 +517,10 @@ enum WhatsNew {
             return
         }
         let lastSeen = defaults.string(forKey: lastSeenKey)
-        switch launchStep(lastSeen: lastSeen, current: current, hasNews: !items(since: lastSeen, upTo: current).isEmpty) {
+        // 9.3.1: at an ordinary start nothing makes the list (every release
+        // since 7.55), which then stayed in memory for the day.
+        let hasNews = shouldShow(lastSeen: lastSeen, current: current) && !items(since: lastSeen, upTo: current).isEmpty
+        switch launchStep(lastSeen: lastSeen, current: current, hasNews: hasNews) {
         case .record:
             defaults.set(current, forKey: lastSeenKey)
         case .keep:
@@ -557,7 +560,9 @@ final class WhatsNewPanelController {
     private var onClose: (() -> Void)?
 
     func show(version: String, items: [WhatsNew.Item], onClose: (() -> Void)? = nil) {
-        self.onClose = onClose
+        // 9.3.1: opened again from Help over the one an update showed, closing it
+        // still counts as seen; it came back at the next start.
+        if let onClose { self.onClose = onClose }
         let hosting = NSHostingView(rootView: WhatsNewView(version: version, items: items) { [weak self] in self?.close() })
         // As tall as the list, up to `maxHeight`; a longer list scrolls, a
         // short one leaves no empty glass under it.
@@ -634,10 +639,14 @@ private struct WhatsNewView: View {
                     }
                 }
             }
-            Text("Items marked New default change how something you already use behaves; each one says where to turn it off.")
-                .aomText(AOMFont.callout, AOMColor.textGuide)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, AOMSpace.x1)
+            // 9.3.1: only when one is; it stood under every list and spoke of
+            // marks that none of its items had.
+            if items.contains(where: { $0.note == "New default" }) {
+                Text("Items marked New default change how something you already use behaves; each one says where to turn it off.")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, AOMSpace.x1)
+            }
         }
         .padding(.bottom, AOMSpace.x1)
     }

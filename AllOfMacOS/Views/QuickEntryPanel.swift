@@ -20,11 +20,12 @@ final class QuickEntryController: ObservableObject {
     )
 
     @Published var text = "" {
-        didSet { if text != oldValue { invalidateDraft() } }
+        didSet { if text != oldValue { draft &+= 1; invalidateDraft() } }
     }
     @Published var destination: Destination {
         didSet {
             guard destination != oldValue else { return }
+            draft &+= 1
             invalidateDraft()
             remember(destination)
         }
@@ -34,6 +35,8 @@ final class QuickEntryController: ObservableObject {
     private let remember: @MainActor (Destination) -> Void
     private let write: Writer
     private var revision: UInt64 = 0
+    /// Changes with what is written and where it goes, not with the panel.
+    private var draft: UInt64 = 0
     private var panel: SnippetCaretPanel?
     private var keyMonitor: Any?
 
@@ -111,15 +114,32 @@ final class QuickEntryController: ObservableObject {
     @discardableResult
     func save() -> Task<Void, Never>? {
         guard !saving, !composing else { return nil }
-        let entry = text, target = destination, ticket = revision
+        let entry = text, target = destination, ticket = revision, written = draft
         saving = true
         outcome = nil
         return Task { @MainActor in
             let result = await write(entry, target)
             saving = false
-            guard ticket == revision, !composing else { return }
+            guard ticket == revision else {
+                if written == draft, !composing { settleClosed(result) }
+                return
+            }
+            guard !composing else { return }
             if case .saved = result { text = "" }
             outcome = result
+        }
+    }
+
+    /// ⌘↩ and then esc, sooner than the calendar answered (9.3.1). What was
+    /// saved came back at the next opening as if it had not been, ready to be
+    /// saved twice; what failed was never said. A later session still gets no
+    /// receipt of an earlier one.
+    private func settleClosed(_ result: QuickEntryStore.Outcome) {
+        switch result {
+        case .saved: text = ""
+        case .failed(let title, let why, _):
+            guard !isVisible else { return }
+            GestureHUD.shared.show(title: title, detail: why, icon: "square.and.pencil", kind: .failure)
         }
     }
 
@@ -145,7 +165,9 @@ struct QuickEntryView: View {
                 Text(controller.saving ? "Saving… · esc Close" : "⌘↩ Save · esc Close")
                     .aomText(AOMFont.caption, AOMColor.textGuide)
             }
-            TextField(placeholder, text: $controller.text, axis: .vertical)
+            // 9.3.1: the examples are how to use it, so they are as dark as a
+            // guide and not the system's faint placeholder.
+            TextField("", text: $controller.text, prompt: Text(placeholder).foregroundStyle(AOMColor.textGuide), axis: .vertical)
                 .textFieldStyle(.plain).focusEffectDisabled()
                 .font(AOMFont.entry)
                 .lineLimit(1...3)

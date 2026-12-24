@@ -38,8 +38,9 @@ final class QuickEntryDraftTests: XCTestCase {
         let second = try XCTUnwrap(field.save())
         field.close()
         await second.value
-        XCTAssertEqual(field.text, "A")
+        XCTAssertEqual(field.text, "", "9.3.1: what was saved is not there to be saved again")
         XCTAssertNil(field.outcome, "A closed session must not post a success to a later one")
+        field.text = "A"
         let third = try XCTUnwrap(field.save())
         await third.value
         XCTAssertEqual(field.text, "")

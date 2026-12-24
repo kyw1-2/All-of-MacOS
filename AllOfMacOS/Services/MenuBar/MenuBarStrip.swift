@@ -67,6 +67,13 @@ final class MenuBarStripController: NSObject, ObservableObject, NSWindowDelegate
     private var panel: MenuBarStripPanel?
     private var observer: AnyCancellable?
     private var leaveWork: DispatchWorkItem?
+    private var letGo: DispatchWorkItem?
+    /// Where the pointer was when the bar opened. It stays there: with no hide
+    /// arrow to hang from, it jumped to the pointer as the icons were read (9.3.1).
+    private var openedAt = CGPoint.zero
+    /// The icon chosen with the arrow keys, by itself and not by its place: a
+    /// new read can put another one there (9.3.1).
+    private var chosen: String?
 
     var isVisible: Bool { panel?.isVisible ?? false }
 
@@ -93,9 +100,13 @@ final class MenuBarStripController: NSObject, ObservableObject, NSWindowDelegate
             GestureHUD.shared.show(title: "Menu Bar", detail: "Needs Accessibility to read other apps' menu bar items: System Settings › Privacy & Security › Accessibility.")
             return
         }
+        letGo?.cancel()
+        letGo = nil
         let panel = self.panel ?? makePanel()
         self.panel = panel
         selection = 0
+        chosen = nil
+        openedAt = NSEvent.mouseLocation
         place(panel)
         panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
@@ -112,18 +123,37 @@ final class MenuBarStripController: NSObject, ObservableObject, NSWindowDelegate
         // came together, not for every word the model says.
         observer = model.$items.map { _ in }.merge(with: model.$images.map { _ in })
             .debounce(for: .milliseconds(20), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in if let panel = self?.panel, panel.isVisible { self?.place(panel) } }
+            .sink { [weak self] _ in
+                guard let self, let panel = self.panel, panel.isVisible else { return }
+                let place = Self.selection(self.selection, of: self.chosen, in: self.entries.map(\.id))
+                if place != self.selection { self.selection = place }
+                self.place(panel)
+            }
     }
 
     func dismiss() {
         observer = nil
         leaveWork?.cancel()
-        panel?.orderOut(nil)
+        // The pointer never "leaves" a bar that went from under it.
+        setHovered(nil)
+        guard let panel else { return }
+        panel.orderOut(nil)
+        letGo?.cancel()
+        // 9.3.1: a closed bar's view stayed for the day and was drawn again
+        // with every read of the menu bar. The next opening makes a new one.
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let panel = self.panel, !panel.isVisible else { return }
+            panel.contentView = nil
+            self.panel = nil
+        }
+        letGo = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: work)
     }
 
     func setIncludeAlways(_ on: Bool) {
         includeAlways = on
         selection = 0
+        chosen = nil
         if let panel, panel.isVisible { place(panel) }
     }
 
@@ -145,17 +175,28 @@ final class MenuBarStripController: NSObject, ObservableObject, NSWindowDelegate
         return min(max(160, icons + 12 + 3 * 26 + 10), screen - 16)
     }
 
-    /// Right-aligned under the chevron on its display, else under the pointer.
+    /// Pure (9.3.1): where the selection stands in a list read again: on the
+    /// icon chosen with the keys, else at the same place, never past the end
+    /// (where ↩ opened nothing).
+    nonisolated static func selection(_ place: Int, of chosen: String?, in ids: [String]) -> Int {
+        if let chosen, let now = ids.firstIndex(of: chosen) { return now }
+        return min(max(0, place), max(0, ids.count - 1))
+    }
+
+    /// Right-aligned under the chevron on its display, else under where the
+    /// pointer was.
     private func place(_ panel: MenuBarStripPanel) {
         let model = MenuBarLayoutModel.shared
-        let tiles = entries.map { model.images[$0.imageKey]?.size.width ?? 28 }
-        let anchorScreen = NSScreen.underPointer
-        let width = Self.width(tiles: tiles, screen: anchorScreen?.frame.width ?? 1200)
+        let shown = entries
+        // An empty bar has room for its words (9.3.1): they were cut after "Not".
+        let tiles: [CGFloat] = shown.isEmpty ? [44, 44, 44, 44] : shown.map { model.images[$0.imageKey]?.size.width ?? 28 }
         let height: CGFloat = 34
         // 7.10: "Show Bartender Bar at mouse" centres it under the pointer.
         let chevron = MenuBarHider.shared.isRunning && !MenuBarPrefs.barAtMouse ? MenuBarHider.shared.toggleWindowFrame : nil
-        let anchorPoint = chevron.map { CGPoint(x: $0.maxX, y: $0.midY) } ?? NSEvent.mouseLocation
+        let anchorPoint = chevron.map { CGPoint(x: $0.maxX, y: $0.midY) } ?? openedAt
         guard let screen = NSScreen.containing(anchorPoint) else { return }
+        // As wide as the display it hangs on allows, not the pointer's (9.3.1).
+        let width = Self.width(tiles: tiles, screen: screen.frame.width)
         let menuBar = max(24, screen.frame.maxY - screen.visibleFrame.maxY)
         var x = (chevron?.maxX ?? anchorPoint.x + width / 2) - width
         x = min(max(screen.frame.minX + 8, x), screen.frame.maxX - width - 8)
@@ -197,9 +238,10 @@ final class MenuBarStripController: NSObject, ObservableObject, NSWindowDelegate
     func setHovered(_ id: String?) { if hovered != id { hovered = id } }
 
     func move(_ delta: Int) {
-        let count = entries.count
-        guard count > 0 else { return }
-        selection = (selection + delta + count) % count
+        let ids = entries.map(\.id)
+        guard !ids.isEmpty else { return }
+        selection = (selection + delta + ids.count) % ids.count
+        chosen = ids[selection]
     }
 
     func open(_ index: Int? = nil) {

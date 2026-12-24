@@ -127,14 +127,14 @@ final class MenuBarNativeHiding: ObservableObject {
         // The same list again (a helper process started) changes nothing.
         if isHolding, list == allowed {
             generation &+= 1 // supersede a different list still awaiting macOS
-            rejectedSections = []
+            accept()
             completion?(true)
         } else {
             let revision = MenuBarTriggers.shared.arrangementRevision
             activate(list) { [weak self] ok in
                 guard let self else { return }
                 if ok {
-                    self.rejectedSections = []
+                    self.accept()
                     completion?(true)
                     return
                 }
@@ -165,7 +165,7 @@ final class MenuBarNativeHiding: ObservableObject {
     func release() {
         generation &+= 1
         hiding = []
-        rejectedSections = []
+        accept()
         endLift()
         if let assertion { AOMMenuBarNativeInvalidate(assertion) }
         assertion = nil
@@ -173,6 +173,12 @@ final class MenuBarNativeHiding: ObservableObject {
         launchObserver = nil
         launchWork?.cancel()
         launchWork = nil
+    }
+
+    /// Told only when there was a refusal (9.3.1): each app that starts comes
+    /// by here, and the Menu Bar page was drawn again for every one.
+    private func accept() {
+        if !rejectedSections.isEmpty { rejectedSections = [] }
     }
 
     /// The new list is held before the old one goes, so nothing flashes.
@@ -283,6 +289,22 @@ final class MenuBarNativeHiding: ObservableObject {
 
     // MARK: The clock
 
+    /// Pure: which clock a click on the menu bar is on (Accessibility
+    /// coordinates). Every display has one, where the last read found it.
+    ///
+    /// 9.3.1: that read may be from before a display was connected, removed or
+    /// moved, and no clock answered a click any more until the menu bar was
+    /// read again. On a display with no known clock, its end of the menu bar
+    /// is the clock's, as macOS never puts anything else there.
+    static func clock(at point: CGPoint, clocks: [CGRect], displays: [CGRect]) -> Int? {
+        if let hit = clocks.firstIndex(where: { $0.insetBy(dx: -2, dy: -2).contains(point) }) { return hit }
+        guard let display = displays.first(where: { $0.contains(point) }),
+              !clocks.contains(where: { display.intersects($0) }),
+              let widest = clocks.indices.max(by: { clocks[$0].width < clocks[$1].width }),
+              point.x >= display.maxX - clocks[widest].width else { return nil }
+        return widest
+    }
+
     /// While anything is hidden macOS ignores the clock; a click on it lifts
     /// the restriction, presses the clock (Notification Center) and hides
     /// again once the panel has closed.
@@ -292,10 +314,9 @@ final class MenuBarNativeHiding: ObservableObject {
         guard isHolding, lift == nil else { return false }
         let primary = NSScreen.screens.first?.frame.height ?? 0
         let ax = CGPoint(x: point.x, y: primary - point.y)
-        // Every display has a clock.
-        guard let clock = MenuBarLayoutModel.shared.items.first(where: { entry in
-            entry.item.identity?.name == "Clock" && (entry.item.frame?.insetBy(dx: -2, dy: -2).contains(ax) ?? false)
-        })?.item else { return false }
+        let clocks = MenuBarLayoutModel.shared.items.map(\.item).filter { $0.identity?.name == "Clock" && $0.frame != nil }
+        guard let index = Self.clock(at: ax, clocks: clocks.compactMap(\.frame), displays: MenuBarStripPolicy.displays().map(\.frame)) else { return false }
+        let clock = clocks[index]
         // A request still on its way must not put the restriction back (Gemini 7.10).
         generation &+= 1
         let keep = hiding

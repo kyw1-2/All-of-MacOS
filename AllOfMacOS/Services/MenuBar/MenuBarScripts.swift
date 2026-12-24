@@ -834,8 +834,17 @@ final class MenuBarScripts: NSObject, ObservableObject {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("AOM Menu Bar Script \(UUID().uuidString.prefix(8)).command")
         guard (try? Data(("#!/bin/zsh\n" + quoted.joined(separator: " ") + "\n").utf8).write(to: file)) != nil,
               (try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)) != nil,
-              let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
-        NSWorkspace.shared.open([file], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
+              let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else {
+            // 9.3.1: said, as a command in the background says it; the line
+            // looked as if it had been missed.
+            GestureHUD.shared.show(title: executable.lastPathComponent, detail: "Couldn't open Terminal for it", kind: .failure)
+            return
+        }
+        let name = executable.lastPathComponent
+        NSWorkspace.shared.open([file], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            guard let error else { return }
+            GestureHUD.shared.show(title: name, detail: "Couldn't open Terminal: \(error.localizedDescription)", kind: .failure)
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { try? FileManager.default.removeItem(at: file) }
         done?()
     }

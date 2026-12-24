@@ -252,6 +252,7 @@ struct WeatherMenuCard: View {
         HStack(spacing: 6) {
             if let problem {
                 Label(problem.message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(AOMColor.warningText).lineLimit(1)
+                    .help(problem.message)
             } else if let reading, Date().timeIntervalSince(reading.fetchedAt) > MenuBarWeather.maxAge {
                 Text("Last saved reading").foregroundStyle(.aomGuide)
             }

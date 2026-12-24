@@ -85,13 +85,18 @@ struct MenuBarSetupGuide: View {
         (.alwaysHidden, "Out of sight until you ⌥-click the hide arrow or choose Show All.")
     ]
 
-    private static let steps: [(symbol: String, title: String, detail: String)] = [
-        ("cursorarrow.click", "Click the hide arrow", "Or empty space in the menu bar, to show the hidden icons. Click again to hide them; they also hide by themselves after 15 seconds."),
+    /// With the time chosen in General (9.3.1): it said 15 seconds whatever was set.
+    static func hidesAgain(after seconds: Double) -> String {
+        seconds > 0 ? "Click again to hide them; they also hide by themselves after \(Int(seconds)) seconds." : "Click again to hide them."
+    }
+
+    private static var steps: [(symbol: String, title: String, detail: String)] { [
+        ("cursorarrow.click", "Click the hide arrow", "Or empty space in the menu bar, to show the hidden icons. " + hidesAgain(after: MenuBarHider.rehideSeconds)),
         ("option", "⌥-click the hide arrow", "Shows the Always Hidden icons too."),
         ("cursorarrow.click.2", "Right-click the hide arrow", "Options: the Bar, hover, Search and Settings."),
         ("hand.draw", "Drag to arrange", "In Menu Bar › Layout, drag icons between Shown, Hidden and Always Hidden."),
         ("keyboard", "Use a key", "Menu Bar › Settings › Hotkeys lets you show icons, search them or open one directly.")
-    ]
+    ] }
 
     private func finish(enable: Bool) {
         if enable, !modules.isOn(.menuBarHider) { modules.set(.menuBarHider, on: true) }
