@@ -15,6 +15,7 @@ final class FileToolsModel: ObservableObject {
              pdfToImages, pdfProtect, pdfUnlock, pdfPageNumbers, pdfCompare
         case zipExtract, archives, folderCompare, fileCompare, dualPane, remoteFiles
         case convertMedia
+        case fitSize
         case convertImage, convertVideo, qrCode
         case batchRename, whatsUsing, fileHash
     }
@@ -132,6 +133,7 @@ final class FileToolsModel: ObservableObject {
         case .archives: AOMFileToolsLauncher.archives()
         case .fileCompare: AOMFileToolsLauncher.compareFiles()
         case .convertMedia: AOMFileToolsLauncher.convertMedia()
+        case .fitSize: AOMFileToolsLauncher.fitToSize()
         case .folderCompare: AOMFileToolsLauncher.compareFolders()
         case .dualPane: AOMFileToolsLauncher.dualPane()
         case .remoteFiles: AOMFileToolsLauncher.remoteFiles()
@@ -556,7 +558,7 @@ struct FilesToolsMenu: View {
                  (.pdfProtect, "Add PDF Password…"), (.pdfUnlock, "Remove PDF Password…"), (.pdfPageNumbers, "Add Page Numbers…"),
                  (.pdfCompare, "Compare Two PDFs…")]),
         ("Archives & Folders", [(.zipExtract, "Extract from ZIP…"), (.archives, "Archives (7z, RAR, tar, Protected ZIP)…"), (.fileCompare, "Compare…"), (.dualPane, "Two-Pane Browser…"), (.remoteFiles, "Remote & Sync…")]),
-        ("Image & Video", [(.convertImage, "Convert Image…"), (.convertVideo, "Convert Video…"), (.convertMedia, "Convert Media (Formats & Presets)…"), (.qrCode, "QR Code…")]),
+        ("Image & Video", [(.convertImage, "Convert Image…"), (.convertVideo, "Convert Video…"), (.convertMedia, "Convert Media (Formats & Presets)…"), (.fitSize, "Fit to a Size…"), (.qrCode, "QR Code…")]),
         ("File Info", [(.batchRename, "Batch Rename…"), (.whatsUsing, "What's Using a File…"), (.fileHash, "File SHA-256…")])
     ]
 

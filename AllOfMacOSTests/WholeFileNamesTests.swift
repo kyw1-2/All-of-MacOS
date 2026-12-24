@@ -18,7 +18,7 @@ final class WholeFileNamesTests: XCTestCase {
     /// A file named in just these bytes.
     @discardableResult
     private func file(_ name: String, in place: String? = nil, _ text: String = "x") throws -> String {
-        let path = "\(place ?? folder.path)/\(korean)"
+        let path = "\(place ?? folder.path)/\(name)"
         let descriptor = open(path, O_CREAT | O_WRONLY, 0o644)
         XCTAssertGreaterThanOrEqual(descriptor, 0)
         _ = text.withCString { Darwin.write(descriptor, $0, strlen($0)) }
@@ -38,7 +38,7 @@ final class WholeFileNamesTests: XCTestCase {
         XCTAssertEqual(WindowsNames.safe("con.txt"), "con_.txt")
         XCTAssertEqual(WindowsNames.safe("NUL"), "NUL_")
         XCTAssertEqual(WindowsNames.safe("console.txt"), "console.txt")
-        XCTAssertEqual(WindowsNames.safe(" . "), " ")
+        XCTAssertEqual(WindowsNames.safe(" . "), "_")
         XCTAssertEqual(WindowsNames.safe("..."), "_")
     }
 

@@ -300,6 +300,8 @@ struct AOMUtilityLink: Identifiable {
               target: .run { AOMFileToolsLauncher.twoFactorCodes() }),
         .init(id: "convert", title: "Convert Media", detail: "Videos, sounds and images to other formats", symbol: "photo.fill.on.rectangle.fill", tint: .purple,
               target: .run { AOMFileToolsLauncher.convertMedia() }),
+        .init(id: "fitSize", title: "Fit to a Size", detail: "Pictures, PDFs and films no larger than a limit", symbol: "arrow.down.right.and.arrow.up.left", tint: .orange,
+              target: .run { AOMFileToolsLauncher.fitToSize() }),
         .init(id: "cleaning", title: "Cleaning Mode", detail: "Locks the keys and blacks out the screen", symbol: "lock.display", tint: .sky,
               target: .run { AOMCleaningMode.shared.start() }),
         .init(id: "cheatSheet", title: "Shortcut Sheet", detail: "The front app's shortcuts and yours", symbol: "command", tint: .teal,

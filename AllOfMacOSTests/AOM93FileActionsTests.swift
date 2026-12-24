@@ -33,9 +33,9 @@ final class AOM93FileActionsTests: XCTestCase {
     }
 
     func testAFileHasOneListInOneOrder() {
-        XCTAssertEqual(list([url("a.txt")]).map(\.verb), [.open, .copy, .share, .airDrop, .makeZip, .quickLook, .showInFinder, .pin,
+        XCTAssertEqual(list([url("a.txt")]).map(\.verb), [.open, .copy, .share, .airDrop, .makeZip, .forWindows, .quickLook, .showInFinder, .pin,
                                                           .copyPath, .copyPathAs, .moveTo, .copyTo, .removeFromShelf])
-        XCTAssertEqual(list([url("a.txt")], isShelf: false).map(\.verb), [.open, .copy, .share, .quickLook, .showInFinder,
+        XCTAssertEqual(list([url("a.txt")], isShelf: false).map(\.verb), [.open, .copy, .share, .forWindows, .quickLook, .showInFinder,
                                                                           .copyPath, .copyPathAs, .moveToTrash])
         XCTAssertEqual(list([url("a.txt")], isPinned: true).first { $0.verb == .pin }?.title, "Unpin")
         XCTAssertEqual(list([url("a.txt"), url("b.txt")]).first { $0.verb == .copyPath }?.title, "Copy Paths")

@@ -53,6 +53,9 @@ struct FileActionList {
         case .convert:
             let media = page.opensTools ? urls.filter { MediaConverter.kind(of: $0) != nil } : []
             return media.isEmpty ? nil : there(verb) { now in AOMFileToolsLauncher.convertMedia(now.filter(media.contains)) }
+        case .fitSize:
+            let files = page.opensTools ? urls.filter { FitToSize.kind(of: $0) != nil } : []
+            return files.isEmpty ? nil : there(verb) { now in AOMFileToolsLauncher.fitToSize(now.filter(files.contains)) }
         case .compare: return page.opensTools ? compare : nil
         case .quickLook: return page.quickLook.flatMap { look in there(verb) { look($0) } }
         case .showInFinder: return there(verb) { FilesFileActions.reveal($0) }

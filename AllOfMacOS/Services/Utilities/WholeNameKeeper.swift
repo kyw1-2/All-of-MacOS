@@ -120,7 +120,7 @@ enum WindowsFiles {
 
 /// The Finder's Services menu (Info.plist, NSServices).
 extension AppDelegate {
-    private func files(on pasteboard: NSPasteboard) -> [URL] {
+    func files(on pasteboard: NSPasteboard) -> [URL] {
         let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         guard files.isEmpty, let paths = pasteboard.propertyList(forType: .init("NSFilenamesPboardType")) as? [String] else { return files }
         return paths.map { URL(fileURLWithPath: $0) }

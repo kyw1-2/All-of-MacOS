@@ -21,8 +21,29 @@ final class MediaConvertModel: ObservableObject {
         var failed = false
     }
 
+    /// 9.4: what the window does with its files; Fit to a Size is the other.
+    struct Work {
+        var title = "Convert Media", choose = "Convert to", act = "Convert", acting = "Converting", done = "converted"
+        var symbols = ["film", "photo", "waveform"], asks = "Drop videos, images or sounds"
+        var types: [UTType] = [.movie, .audio, .image]
+        var takes: (URL) -> Bool = { MediaConverter.kind(of: $0) != nil }
+        var note = "GIFs are made from clips of up to \(MediaConverter.gifMaxSeconds) seconds; macOS has no MP3 encoder, so sound converts to M4A, WAV or AIFF."
+        /// Nil: those of the files' one kind.
+        var presets: [MediaConverter.Preset]?
+        /// The row's words for a copy.
+        var says: (Job, URL, Int64) -> String = { "\($1.lastPathComponent) · \(MediaConvertModel.change(from: $0.size, to: $2))" }
+        /// A choice that is typed; nil: not one of its.
+        var typed: ((String) -> MediaConverter.Preset?)?
+        var chosen: (String) -> Void = { _ in }
+    }
+
     /// Its window's.
     let key = "convert:" + UUID().uuidString
+    let work: Work
+    @Published private var typed: [MediaConverter.Preset] = []
+
+    init(_ work: Work = Work()) { self.work = work }
+
     @Published var jobs: [Job] = []
     @Published var presetID = ""
     @Published private(set) var running = false
@@ -43,11 +64,19 @@ final class MediaConvertModel: ObservableObject {
         return jobs.dropFirst().allSatisfy { MediaConverter.kind(of: $0.source).map { $0 == kind } ?? true } ? kind : nil
     }
 
-    var presets: [MediaConverter.Preset] { kind.map(MediaConverter.presets) ?? [] }
+    var presets: [MediaConverter.Preset] { work.presets.map { typed + $0 } ?? kind.map(MediaConverter.presets) ?? [] }
+
+    /// Takes what was typed as one more choice, and chooses it.
+    func choose(_ text: String) -> Bool {
+        guard let preset = work.typed?(text) else { return false }
+        if !presets.contains(where: { $0.id == preset.id }) { typed = [preset] }
+        presetID = preset.id
+        return true
+    }
 
     func add(_ urls: [URL]) {
         var seen = Set(jobs.map(\.source))
-        for url in urls where MediaConverter.kind(of: url) != nil && seen.insert(url).inserted {
+        for url in urls where work.takes(url) && seen.insert(url).inserted {
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
             jobs.append(Job(source: url, size: size))
         }
@@ -97,10 +126,11 @@ final class MediaConvertModel: ObservableObject {
             }
         }
         running = true
+        work.chosen(presetID)
         let run = UUID()
         runID = run
         conversion?.dismiss()
-        let job = AOMJobs.shared.start(.convert, "Convert \(AOMJobUnit.files.titled(ids.count))", AOMJobProgress("Converting", total: Int64(ids.count)))
+        let job = AOMJobs.shared.start(.convert, "\(work.act) \(AOMJobUnit.files.titled(ids.count))", AOMJobProgress(work.acting, total: Int64(ids.count)))
         job.onStop = { [weak self] in self?.task?.cancel() }
         job.onLetGo = { [weak self] in
             guard let self, self.runID == run else { return }
@@ -109,7 +139,7 @@ final class MediaConvertModel: ObservableObject {
         }
         job.onOpen = { AOMFileToolsLauncher.show(self) }
         conversion = job
-        let line = job.line
+        let line = job.line, acting = work.acting
         task = Task {
             var tally = AOMJobTally(bytes: self.jobs.reduce(0) { $0 + (ids.contains($1.id) ? $1.size : 0) }, items: ids.count)
             // 7.53.7 (A37): each result goes to its file by ID, never to an
@@ -120,7 +150,7 @@ final class MediaConvertModel: ObservableObject {
                 let say: @Sendable (Double) -> Void = { [tally] value in
                     var tally = tally
                     tally.reach(value)
-                    line.report(AOMJobProgress("Converting", done: Int64(number + 1), total: Int64(ids.count), part: tally.part,
+                    line.report(AOMJobProgress(acting, done: Int64(number + 1), total: Int64(ids.count), part: tally.part,
                                                detail: file.source.lastPathComponent))
                 }
                 say(0)
@@ -136,7 +166,7 @@ final class MediaConvertModel: ObservableObject {
                         $0.output = output
                         $0.progress = 1
                         $0.converted = size
-                        $0.result = "\(output.lastPathComponent) · \(MediaConvertModel.change(from: $0.size, to: size))"
+                        $0.result = self.work.says($0, output, size)
                     }
                 } catch {
                     self.update(id, in: run) {
@@ -153,7 +183,7 @@ final class MediaConvertModel: ObservableObject {
             let files = self.jobs.filter { ids.contains($0.id) }, made = files.compactMap(\.output)
             job.onRetry = { self.start(retryFailed: true) }
             if let first = made.first { job.showInFinder(made, in: first.deletingLastPathComponent()) }
-            var end = AOMJobEnd.counted(made.count, of: files.count, "converted", isStopped: line.isStopped,
+            var end = AOMJobEnd.counted(made.count, of: files.count, self.work.done, isStopped: line.isStopped,
                                         failures: files.filter(\.failed).map { AOMJobFailure(id: $0.id.uuidString, $0.source.lastPathComponent, $0.result ?? "") })
             let saved = files.reduce(0) { $0 + ($1.converted > 0 ? max(0, $1.size - $1.converted) : 0) }
             if saved > 0 { end.summary += ", \(AOMJobUnit.bytes.count(saved)) saved" }
@@ -195,6 +225,7 @@ final class MediaConvertModel: ObservableObject {
 struct MediaConvertView: View {
     @ObservedObject var model: MediaConvertModel
     @State private var targeted = false
+    @State private var typed = ""
 
     private var pending: Int { model.jobs.filter { $0.output == nil && !$0.failed }.count }
 
@@ -238,10 +269,10 @@ struct MediaConvertView: View {
     private var empty: some View {
         VStack(spacing: AOMSpace.x4) {
             HStack(spacing: AOMSpace.x3) {
-                ForEach(["film", "photo", "waveform"], id: \.self) { AOMTitleMark($0, font: .system(size: AOMDisplaySize.glyph)) }
+                ForEach(model.work.symbols, id: \.self) { AOMTitleMark($0, font: .system(size: AOMDisplaySize.glyph)) }
             }
             VStack(spacing: AOMSpace.x1) {
-                Text("Drop videos, images or sounds").aomText(AOMFont.focus, AOMColor.text)
+                Text(model.work.asks).aomText(AOMFont.focus, AOMColor.text)
                 Text("Copies go next to the originals, which stay as they are").aomText(AOMFont.body, AOMColor.textGuide)
             }
             Button("Add Files…") { addFiles() }.aomPrimaryButton().controlSize(.large)
@@ -252,21 +283,29 @@ struct MediaConvertView: View {
 
     @ViewBuilder private var formats: some View {
         Group {
-            if model.kind == nil {
+            if model.presets.isEmpty {
                 AOMNotice(.warning, "One kind at a time", detail: "Videos, sounds and images have different formats.") {
                     Button("Clear") { model.clear() }.disabled(model.running)
                 }
             } else {
                 HStack(spacing: AOMSpace.x3) {
-                    Text("Convert to").aomText(AOMFont.section, AOMColor.text)
+                    Text(model.work.choose).aomText(AOMFont.section, AOMColor.text)
                     ScrollView(.horizontal) {
-                        AOMChoiceChips("Convert to", values: model.presets.map(\.id), selection: $model.presetID) { id in
+                        AOMChoiceChips(model.work.choose, values: model.presets.map(\.id), selection: $model.presetID) { id in
                             model.presets.first { $0.id == id }?.title ?? id
                         }
                     }
                     .scrollIndicators(.never)
                     .disabled(model.running)
-                    AOMInfoButton("GIFs are made from clips of up to \(MediaConverter.gifMaxSeconds) seconds; macOS has no MP3 encoder, so sound converts to M4A, WAV or AIFF.", topic: "Convert Media")
+                    if model.work.typed != nil {
+                        TextField("Other, MB", text: $typed)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 92)
+                            .disabled(model.running)
+                            .onSubmit { if model.choose(typed) { typed = "" } else { NSSound.beep() } }
+                            .accessibilityLabel("Another size in megabytes")
+                    }
+                    AOMInfoButton(model.work.note, topic: model.work.title)
                 }
             }
         }
@@ -282,7 +321,11 @@ struct MediaConvertView: View {
             Text(all).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
             // 7.53.7 (A38): it takes the new files; those that failed are tried
             // again from the task's row.
-            Button("Convert") { model.start() }
+            Button(model.work.act) {
+                if !typed.isEmpty { guard model.choose(typed) else { NSSound.beep(); return } }
+                typed = ""
+                model.start()
+            }
                 .aomPrimaryButton()
                 .keyboardShortcut(.defaultAction)
                 .disabled(model.presets.isEmpty || pending == 0 || model.running)
@@ -298,7 +341,7 @@ struct MediaConvertView: View {
     }
 
     private func addFiles() {
-        if let urls = AOMFileToolsLauncher.pick("Choose videos, sounds or images.", contentTypes: [.movie, .audio, .image],
+        if let urls = AOMFileToolsLauncher.pick("Choose the files to make copies of.", contentTypes: model.work.types,
                                                 multiple: true) { model.add(urls) }
     }
 }
@@ -357,7 +400,7 @@ extension AOMFileToolsLauncher {
 
     /// A window for it, or the one it has.
     static func show(_ model: MediaConvertModel) {
-        AOMToolWindows.shared.show(model.key, title: "Convert Media", size: NSSize(width: 680, height: 560),
+        AOMToolWindows.shared.show(model.key, title: model.work.title, size: NSSize(width: 680, height: 560),
                                    minSize: NSSize(width: 560, height: 440), autosave: "AOMConvertWindow") {
             MediaConvertView(model: model)
         }

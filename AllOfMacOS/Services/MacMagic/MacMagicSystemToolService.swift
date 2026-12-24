@@ -277,7 +277,7 @@ final class MacMagicSystemToolService {
         }
     }
 
-    func compressPDF(url: URL, to destination: URL, mode: PDFCompression = .keepText, quality: Double = 0.65) throws {
+    func compressPDF(url: URL, to destination: URL, mode: PDFCompression = .keepText, quality: Double = 0.65, dpi: Double = 150) throws {
         guard let source = PDFDocument(url: url) else { throw CocoaError(.fileReadUnknown) }
         guard !source.isLocked else { throw SystemToolError.invalidInput("The PDF is password-protected. Remove the password first.") }
         switch mode {
@@ -294,7 +294,7 @@ final class MacMagicSystemToolService {
                     guard let page = source.page(at: index) else { return }
                     // 150 dpi (7.2.1 drew at 72 dpi, which blurred small text).
                     let bounds = page.bounds(for: .mediaBox).size
-                    let scale = min(150.0 / 72.0, 4_000 / max(bounds.width, bounds.height, 1))
+                    let scale = min(dpi / 72.0, 4_000 / max(bounds.width, bounds.height, 1))
                     // Upright (the page's rotation applied), white behind, as PDFTools renders.
                     let dpi = max(1, Int((72 * scale).rounded()))
                     let data = NSMutableData()
