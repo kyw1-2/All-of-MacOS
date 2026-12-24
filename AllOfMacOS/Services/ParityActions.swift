@@ -721,7 +721,7 @@ enum DisplayInputTargeting {
     static func choose(externalIDs: [CGDirectDisplayID], screens: [Screen],
                        pointer: CGPoint, focusedScreenID: CGDirectDisplayID?) -> CGDirectDisplayID? {
         // Exact hit wins; the second pass accepts a one-point screen corner.
-        if let exact = screens.first(where: { externalIDs.contains($0.id) && $0.frame.contains(pointer) }) {
+        if let exact = screens.first(where: { externalIDs.contains($0.id) && NSMouseInRect(pointer, $0.frame, false) }) {
             return exact.id
         }
         if let edge = screens.first(where: { externalIDs.contains($0.id) &&

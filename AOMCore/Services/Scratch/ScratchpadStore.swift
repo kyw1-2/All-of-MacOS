@@ -29,6 +29,8 @@ public final class ScratchpadStore: ObservableObject {
     @Published public var selection: UUID?
 
     private let writer: AOMLatestWriter
+    /// Told on the main thread when the notes couldn't be written.
+    public var onSaveFailure: (@MainActor (Error) -> Void)?
     private var fileURL: URL { writer.url }
     private var saveWork: DispatchWorkItem?
     /// When the first change that isn't saved yet was made.
@@ -41,6 +43,9 @@ public final class ScratchpadStore: ObservableObject {
         writer = AOMLatestWriter(url: fileURL ?? AOMSupportDirectory.file("Scratchpad/notes.json"))
         load()
         selection = notes.first?.id
+        writer.onFailure = { [weak self] error in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.onSaveFailure?(error) } }
+        }
     }
 
     /// Pinned first, then the newest change.

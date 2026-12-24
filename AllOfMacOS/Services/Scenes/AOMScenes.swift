@@ -274,6 +274,13 @@ final class SceneStore: ObservableObject {
         write()
     }
 
+    /// Back where it was in the list.
+    func restore(_ scene: SceneProfile, at index: Int) {
+        guard !scenes.contains(where: { $0.id == scene.id }) else { return }
+        scenes.insert(scene, at: min(max(index, 0), scenes.count))
+        write()
+    }
+
     private func write() {
         guard let url, !blocksSaving else { return }
         let encoder = JSONEncoder()

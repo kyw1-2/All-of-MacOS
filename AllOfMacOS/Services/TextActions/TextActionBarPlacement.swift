@@ -101,7 +101,7 @@ enum TextActionBarPlacement {
     /// The pointer's display, else the one holding the anchor's centre, else
     /// the one the anchor overlaps most, else the first.
     static func screen(for anchor: CGRect, pointer: CGPoint?, screens: [TextActionScreen]) -> TextActionScreen? {
-        if let pointer, let hit = screens.first(where: { $0.frame.contains(pointer) }) { return hit }
+        if let pointer, let hit = screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) { return hit }
         let centre = CGPoint(x: anchor.midX, y: anchor.midY)
         if let hit = screens.first(where: { $0.frame.contains(centre) }) { return hit }
         let overlapping = screens.map { ($0, $0.frame.intersection(anchor)) }

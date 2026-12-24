@@ -68,8 +68,9 @@ struct ScenesSheet: View {
     /// 9.3.1: with an Undo, as the clipboard's runbooks and menus have (U5);
     /// a scene of ten steps was gone at one press.
     private func delete(_ scene: SceneProfile) {
+        let index = SceneStore.shared.scenes.firstIndex { $0.id == scene.id } ?? .max
         AOMDelete.now("Delete Scene", said: "Deleted “\(scene.name)”", undoManager: undoManager, toast: toast,
-                      perform: { SceneStore.shared.delete(scene.id) }, revert: { SceneStore.shared.save(scene) })
+                      perform: { SceneStore.shared.delete(scene.id) }, revert: { SceneStore.shared.restore(scene, at: index) })
     }
 
     private func sceneCard(_ scene: SceneProfile) -> some View {

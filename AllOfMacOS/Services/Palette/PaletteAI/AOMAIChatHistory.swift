@@ -41,6 +41,9 @@ final class AOMAIChatHistory: ObservableObject {
 
     init(url: URL?) {
         writer = url.map { AOMLatestWriter(url: $0) }
+        writer?.onFailure = { error in
+            GestureHUD.shared.show(title: "Chats Not Saved", detail: error.localizedDescription, kind: .failure)
+        }
         guard let url else { return }
         let loaded = AOMCheckedFile.load(url, owner: "Ask AI") { try JSONDecoder().decode([Record].self, from: $0) }
         records = loaded.value ?? []

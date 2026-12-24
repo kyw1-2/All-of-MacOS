@@ -14,6 +14,11 @@ public final class AOMLatestWriter: @unchecked Sendable {
     private let lock = NSLock()
     private var generation = 0
     public var beforeWrite: (@Sendable (Int) -> Void)?
+    /// Told on the writer's queue of a write that failed, once until one
+    /// succeeds again: a full disk lost the notes without a word (9.3.1).
+    public var onFailure: (@Sendable (Error) -> Void)?
+    /// On the queue only.
+    private var hasFailed = false
 
     public init(url: URL) {
         self.url = url
@@ -30,9 +35,11 @@ public final class AOMLatestWriter: @unchecked Sendable {
                 let data = try encode()
                 // 7.27: chats quote clipboard, window and screen text: 0700 / 0600.
                 try AOMAtomicFileStore.write(data, to: url)
+                hasFailed = false
             } catch {
                 let fileName = url.lastPathComponent
                 writerLog.error("Couldn't save \(fileName, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                if !hasFailed { hasFailed = true; onFailure?(error) }
             }
         }
     }

@@ -220,6 +220,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         if !PresetManager.isRunningTests && !PresetManager.isUIPreview {
             // 8.10 (analysis report P1-4): SIGTERM quits through applicationWillTerminate.
             MainActor.assumeIsolated { AOMTerminationSignals.install() }
+            MainActor.assumeIsolated {
+                ScratchpadStore.shared.onSaveFailure = { error in
+                    GestureHUD.shared.show(title: "Notes Not Saved", detail: error.localizedDescription, kind: .failure)
+                }
+            }
             // 6.5: ⌘K from any app (⌥Space unless changed in Settings › Shortcuts).
             MainActor.assumeIsolated {
                 GlobalHotKeyManager.shared.start { AOMLauncherController.shared.toggleFromGlobalShortcut() }
@@ -1304,7 +1309,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
 
     // MARK: - Window management
 
+    /// Close was asked for in full screen.
+    private var closesAfterFullScreen = false
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // 9.3.1: out of full screen first: its Space stayed, black and empty.
+        if sender.styleMask.contains(.fullScreen) {
+            closesAfterFullScreen = true
+            sender.toggleFullScreen(nil)
+            return false
+        }
         MainActor.assumeIsolated {
             // The app behind it gets the keys (9.2), not another window of
             // AOM's from behind that app.
@@ -1316,6 +1330,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         }
         return false
     }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        guard closesAfterFullScreen, let window = notification.object as? NSWindow else { return }
+        closesAfterFullScreen = false
+        _ = windowShouldClose(window)
+    }
+
+    func windowDidFailToExitFullScreen(_ window: NSWindow) { closesAfterFullScreen = false }
 
     @objc func showMainWindow() {
         MainActor.assumeIsolated { AOMOverlayActivation.noteExplicitMainWindowOpen() }

@@ -57,7 +57,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         if let own { return own }
         let centre = CGPoint(x: anchor.midX, y: anchor.midY)
         return screens.first { !anchor.isNull && $0.frame.contains(centre) }
-            ?? screens.first { $0.frame.contains(pointer) } ?? screens.first
+            ?? screens.first { NSMouseInRect(pointer, $0.frame, false) } ?? screens.first
     }
 
     /// Pure: under the status item, centred on it, kept inside the screen — 7.57 (audit F05): never wider than
