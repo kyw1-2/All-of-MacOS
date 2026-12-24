@@ -168,4 +168,23 @@ final class AOM931Read17Tests: XCTestCase {
         XCTAssertEqual(report(2), "Failed with exit code 2")
         XCTAssertEqual(report(-1, "No such file"), "No such file\nIt didn't start")
     }
+
+
+    // MARK: Quicklinks
+
+    /// Spaces typed or pasted with a keyword or an address don't break it.
+    func testAQuicklinkWorksWithSpacesAroundItsFields() throws {
+        let suite = "AOM931Read17-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let typed = PaletteQuicklink(keyword: "dict ", name: " Dictionary", template: " https://example.com/?q={query}\n")
+        XCTAssertNil(PaletteQuicklinks.validationProblem(typed))
+        XCTAssertEqual(PaletteQuicklinks.url(for: typed, query: "a b")?.absoluteString, "https://example.com/?q=a%20b")
+        let store = PaletteQuicklinkStore(defaults: defaults)
+        store.replace(with: [typed])
+        XCTAssertEqual(PaletteQuicklinks.match("dict word", in: store.links)?.query, "word")
+        XCTAssertEqual(PaletteQuicklinkStore(defaults: defaults).links.first?.name, "Dictionary")
+        let twin = PaletteQuicklink(keyword: "DICT", name: "Twin", template: "https://example.org/")
+        XCTAssertEqual(PaletteQuicklinks.validationProblem(twin, among: [typed, twin]), .duplicateKeyword)
+    }
 }

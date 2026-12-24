@@ -11,6 +11,9 @@ struct PaletteQuicklinksEditor: View {
     @Environment(\.dismiss) var dismiss
     @State var draft: [PaletteQuicklink] = []
     @State private var loaded = false
+    /// The quicklink just added, to bring it into view.
+    @State private var added: UUID?
+    @FocusState private var typesKeyword: UUID?
 
     var problems: [UUID: PaletteQuicklinks.Problem] {
         var result: [UUID: PaletteQuicklinks.Problem] = [:]
@@ -44,7 +47,7 @@ struct PaletteQuicklinksEditor: View {
             .padding(.vertical, AOMSpace.x2)
             .accessibilityHidden(true)
 
-            ScrollView { AOMOverlayScrollers {
+            ScrollViewReader { list in ScrollView { AOMOverlayScrollers {
                 VStack(spacing: AOMSpace.x1) {
                     ForEach($draft) { $link in
                         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
@@ -53,6 +56,7 @@ struct PaletteQuicklinksEditor: View {
                                     .labelsHidden()
                                     .frame(width: QuicklinkColumns.toggle, alignment: .leading)
                                 TextField("Keyword", text: $link.keyword)
+                                    .focused($typesKeyword, equals: link.id)
                                     .frame(width: QuicklinkColumns.keyword)
                                     .accessibilityLabel("Keyword for \(link.name)")
                                 TextField("Name", text: $link.name)
@@ -70,17 +74,27 @@ struct PaletteQuicklinksEditor: View {
                                     .padding(.leading, QuicklinkColumns.toggle + AOMSpace.x2)
                             }
                         }
+                        .id(link.id)
                     }
                 }
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal, AOMSpace.x5)
                 .padding(.bottom, AOMSpace.x3)
             }}
+            // 9.3.1: a new one was added below what the list shows, so with a
+            // dozen of them Add Quicklink seemed to do nothing.
+            .onChange(of: added) { _, id in
+                guard let id else { return }
+                list.scrollTo(id, anchor: .bottom)
+                typesKeyword = id
+            }}
 
             AOMDivider()
             HStack(spacing: AOMSpace.x2) {
                 Button("Add Quicklink") {
-                    draft.append(PaletteQuicklink(keyword: "", name: "", template: "https://"))
+                    let link = PaletteQuicklink(keyword: "", name: "", template: "https://")
+                    draft.append(link)
+                    added = link.id
                 }
                 Button("Restore Defaults") { draft = PaletteQuicklinks.defaults }
                 Spacer()
