@@ -78,6 +78,9 @@ public enum FitSizePlan {
         public var videoRate = 0
         public var soundRate = 0
         public var channels: Int { soundRate >= 64_000 ? 2 : 1 }
+        /// Samples a second. At 44,100 the encoder makes nothing under 32 kbps:
+        /// it says yes to the settings and fails at the first piece of sound.
+        public var sampleRate: Int { soundRate >= 32_000 ? 44_100 : 22_050 }
         public init() {}
     }
 
