@@ -44,7 +44,6 @@ struct RecordingExportEditor: View {
     @State private var muteAudio = false
     @State private var quality: RecordingExportService.StudioQuality = .high
     @State private var previewPlayer: AVPlayer?
-    @State private var previousZoomKeyframes: [AOMStudioZoomKeyframe]?
     @State private var loadFailed = false
     @State private var projectFile: AOMStudioProjectFile?
     @State private var savedDraft: AOMStudioProject?
@@ -70,11 +69,20 @@ struct RecordingExportEditor: View {
     static var exporting: Set<URL> = []
     @State private var resultURL: URL?
     @State private var clips: [AOMStudioClip] = []
-    @State private var clipsBeforeSilenceCut: [AOMStudioClip]?
     @State private var cuttingSilences = false
     @State private var silenceStrength = 1
     /// 7.23: pauses found in the sound (source time), drawn hatched on the strip.
     @State private var silenceMarks: [ClosedRange<Double>] = []
+    /// How loud it is all along, read once: another strength looks at it again.
+    @State private var levels: [Float] = []
+    /// Pauses that were clicked away on the timeline.
+    @State private var sparedPauses: Set<Int> = []
+    @State private var showsCuts = false
+    @StateObject private var playhead = RecordingPlayhead()
+    @Environment(\.undoManager) private var undoManager
+    /// What Undo goes back to: the edits as they were when the hand last let go.
+    @State private var settled: Edits?
+    @State private var isPuttingBack = false
     @State private var findingPauses = false
     /// 7.23: the camera layer fades out for pauses of 1.4 s or more.
     @State private var cameraHidden: [[Double]] = []
@@ -103,6 +111,57 @@ struct RecordingExportEditor: View {
 
     private var exportClips: [AOMStudioClip] { clips.isEmpty ? [AOMStudioClip(start: start, end: end)] : clips }
     private var outputDuration: Double { exportClips.reduce(0) { $0 + $1.duration } }
+
+    /// The parts as the timeline shows them; one that was never split has a name too.
+    private var parts: [AOMStudioClip] { clips.isEmpty ? [AOMStudioClip(id: draftClipID, start: start, end: end)] : clips }
+
+    /// The pauses that would be cut now.
+    private var pausesToCut: [ClosedRange<Double>] { silenceMarks.enumerated().filter { !sparedPauses.contains($0.offset) }.map(\.element) }
+
+    private func setParts(_ next: [AOMStudioClip]) {
+        restoreSourcePreview()
+        if clips.isEmpty, next.count == 1 {
+            (start, end) = (next[0].start, next[0].end)
+        } else {
+            clips = next
+        }
+        saveSoon()
+    }
+
+    // MARK: Undo
+
+    /// Everything a person changes here.
+    private struct Edits: Equatable {
+        var start: Double, end: Double
+        var clips: [AOMStudioClip]
+        var settings: AOMStudioSettings
+        var muteAudio: Bool
+
+        func name(since old: Edits) -> String {
+            if (start, end) != (old.start, old.end) || clips != old.clips { return "Cut" }
+            if settings.keyframes != old.settings.keyframes { return "Zoom Edit" }
+            if settings.keystrokes != old.settings.keystrokes { return "Shortcut Edit" }
+            return "Change"
+        }
+    }
+
+    private var edits: Edits { Edits(start: start, end: end, clips: clips, settings: studioSettings, muteAudio: muteAudio) }
+
+    /// One step of ⌘Z for what one press, one drag or one button changed.
+    private func settle() {
+        let new = edits
+        defer { settled = new; isPuttingBack = false }
+        guard let old = settled, old != new, !isPuttingBack else { return }
+        AOMUndo.perform(new.name(since: old), undoManager: undoManager, perform: { putBack(new) }, revert: { putBack(old) })
+    }
+
+    private func putBack(_ old: Edits) {
+        guard edits != old else { return }
+        isPuttingBack = true
+        (start, end, clips, muteAudio) = (old.start, old.end, old.clips, old.muteAudio)
+        restore(old.settings)
+        saveSoon()
+    }
 
     /// Keeps the first `seconds` of what is exported now.
     private func trim(to seconds: Double) {
@@ -162,6 +221,10 @@ struct RecordingExportEditor: View {
                         .overlay(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
                             .strokeBorder(AOMColor.hairline, lineWidth: 0.5))
                         .accessibilityLabel("Recording preview")
+                    RecordingTimeline(playhead: playhead, duration: duration, clips: parts, pauses: silenceMarks, spared: sparedPauses,
+                                      keys: $keyEvents, zooms: $zoomKeyframes, showsKeys: showKeys, showsCuts: $showsCuts,
+                                      edit: { setParts($0) }, toggle: { sparedPauses.formSymmetricDifference([$0]) }, split: { splitAtPlayhead() })
+                        .disabled(isExporting)
                 }
                 statusLine
             }
@@ -172,7 +235,6 @@ struct RecordingExportEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.x5) {
                     if duration > 0 {
-                        trimSection
                         timelineControls.disabled(isExporting)
                         studioControls.disabled(isExporting)
                         outputSection
@@ -211,14 +273,24 @@ struct RecordingExportEditor: View {
             updatePreview()
             saveProject()
         }
-        .onDisappear { previewPlayer?.pause(); savingSoon?.cancel(); saveProject(); AOMStudioRenderer.forgetPlates() }
+        .task(id: edits) {
+            // One drag is one step back.
+            repeat {
+                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            } while NSEvent.pressedMouseButtons & 1 != 0
+            settle()
+        }
+        .onChange(of: silenceStrength) { _, _ in markPauses() }
+        .onDisappear { playhead.rest(); previewPlayer?.pause(); savingSoon?.cancel(); saveProject(); AOMStudioRenderer.forgetPlates() }
         .task { await open() }
     }
 
     private func open() async {
         loadFailed = false
         do {
-            previewPlayer = AVPlayer(url: source)
+            let player = AVPlayer(url: source)
+            previewPlayer = player
+            playhead.follow(player)
             editableCursorTrack = AOMCursorTrack.read(for: source)
             let seconds = try await RecordingExportService.duration(for: source)
             guard !Task.isCancelled else { return }
@@ -240,6 +312,7 @@ struct RecordingExportEditor: View {
             // Compare against the restored controls, not the on-disk schema.
             projectFile = opened.file
             savedDraft = draft(for: opened.file)
+            settled = edits
             updatePreview()
         } catch {
             loadFailed = true
@@ -326,56 +399,41 @@ struct RecordingExportEditor: View {
 
     private static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))%" }
 
-    // MARK: - Trim
-
-    private var trimSection: some View {
-        AOMSection("Trim", footer: "Selected: \(Self.clock(max(0, end - start))) of \(Self.clock(duration))") {
-            sliderRow("Start", value: $start, in: 0...max(0.1, duration), step: 0.1, label: Self.clock(start))
-                .onChange(of: start) { _, next in
-                    if next >= end { end = min(duration, next + 0.1) }
-                }
-            sliderRow("End", value: $end, in: 0...max(0.1, duration), step: 0.1, label: Self.clock(end))
-                .onChange(of: end) { _, next in
-                    if next <= start { start = max(0, next - 0.1) }
-                }
-        }
-    }
-
     // MARK: - Cut sequence
 
     private var timelineControls: some View {
         AOMSection("Cut Sequence", detail: Self.clock(outputDuration),
                    footer: "Ranges export in this order; split and remove a middle range to cut it. Preview uses source time so edits remain anchored after reordering.") {
-            AOMSettingRow("Selected range") {
+            // The timeline trims the parts themselves; this is for adding one more.
+            if !clips.isEmpty {
+                sliderRow("From", value: $start, in: 0...max(0.1, duration), step: 0.1, label: Self.clock(start))
+                    .onChange(of: start) { _, next in if next >= end { end = min(duration, next + 0.1) } }
+                sliderRow("To", value: $end, in: 0...max(0.1, duration), step: 0.1, label: Self.clock(end))
+                    .onChange(of: end) { _, next in if next <= start { start = max(0, next - 0.1) } }
+            }
+            AOMSettingRow("Selected range", detail: Self.range(AOMStudioClip(start: start, end: end))) {
                 HStack(spacing: AOMSpace.x2) {
                     Button("Append Selected Range") { if validRange { clips.append(AOMStudioClip(start: start, end: end)); saveProject() } }
                     Button("Use Only Selected Range") { clips = [AOMStudioClip(start: start, end: end)]; saveProject() }.disabled(!validRange)
                 }
             }
             // 7.22 (DeepSeek 7.21 report §4.3): Screen Studio's remove silences.
-            AOMSettingRow("Pauses", help: "Finds the quiet stretches in the sound and cuts them out of the sequence, keeping a little around speech. The movie itself is not changed; Undo Cuts brings the sequence back.") {
+            // 9.4: they are painted on the timeline first, and change with the choice.
+            AOMSettingRow("Pauses", detail: pauseWords,
+                          help: "Finds the quiet stretches in the sound and paints them on the timeline. Click one there to keep it. Cutting keeps a little around speech; the movie itself is not changed.") {
                 HStack(spacing: AOMSpace.x2) {
                     AOMPopUp("Cut", selection: $silenceStrength) {
                         Text("Long Pauses").tag(0); Text("Pauses").tag(1); Text("Every Gap").tag(2)
                     }
                     .labelsHidden().fixedSize()
+                    if silenceMarks.isEmpty {
+                        Button(findingPauses ? "Listening…" : "Show Pauses") { findPauses(forCamera: false) }
+                            .disabled(findingPauses || cuttingSilences || muteAudio)
+                    } else {
+                        Button("Hide Pauses") { silenceMarks = []; sparedPauses = [] }
+                    }
                     Button(cuttingSilences ? "Listening…" : "Cut Silences") { cutSilences() }
                         .disabled(cuttingSilences || isExporting || muteAudio || !validRange)
-                    Button("Undo Cuts") {
-                        if let previous = clipsBeforeSilenceCut { clips = previous; clipsBeforeSilenceCut = nil; saveProject() }
-                    }
-                    .disabled(clipsBeforeSilenceCut == nil)
-                    Button(findingPauses ? "Listening…" : "Show Pauses") { findPauses(forCamera: false) }
-                        .disabled(findingPauses || cuttingSilences || muteAudio)
-                        .help("Marks the pauses on the strip below without cutting anything")
-                }
-            }
-            // 7.23: the pauses, hatched, over the whole source (Screen Studio's timeline marks).
-            if !silenceMarks.isEmpty, duration > 0 {
-                cardRow {
-                    AOMSilenceStrip(duration: duration, silences: silenceMarks, clips: exportClips)
-                        .frame(height: 18)
-                        .accessibilityLabel("\(silenceMarks.count) pauses")
                 }
             }
             AOMSettingRow("Preview") {
@@ -416,29 +474,50 @@ struct RecordingExportEditor: View {
         }
     }
 
+    private var pauseWords: String? {
+        guard !silenceMarks.isEmpty else { return nil }
+        let cut = pausesToCut
+        return AOMTimelineEdit.words(pauses: Self.pausesCut(cut, from: exportClips), seconds: AOMSilenceCutter.removedSeconds(cut, from: exportClips))
+    }
+
+    private var silenceOptions: AOMSilenceCutter.Options { [.gentle, .standard, .tight][min(2, max(0, silenceStrength))] }
+
+    /// The pauses on show for the strength that is chosen now.
+    private func markPauses() {
+        guard !silenceMarks.isEmpty else { return }
+        silenceMarks = AOMSilenceCutter.silentRanges(levels: levels, options: silenceOptions)
+        sparedPauses = []
+    }
+
+    private func soundLevels() async throws -> [Float] {
+        if levels.isEmpty { levels = try await AOMSilenceCutter.levels(of: AOMStudioSourceLink.resolve(source)) }
+        return levels
+    }
+
     private static func range(_ clip: AOMStudioClip) -> String { "\(clock(clip.start)) → \(clock(clip.end))" }
 
     private func cutSilences() {
         let base = exportClips
-        let options = [AOMSilenceCutter.Options.gentle, .standard, .tight][min(2, max(0, silenceStrength))]
         cuttingSilences = true
         Task { @MainActor in
             defer { cuttingSilences = false }
             do {
-                let levels = try await AOMSilenceCutter.levels(of: AOMStudioSourceLink.resolve(source))
-                let silences = AOMSilenceCutter.silentRanges(levels: levels, options: options)
+                // Those on the timeline, without the ones clicked away there.
+                let silences = silenceMarks.isEmpty ? AOMSilenceCutter.silentRanges(levels: try await soundLevels(), options: silenceOptions) : pausesToCut
                 let next = AOMSilenceCutter.removing(silences, from: base)
                 let removed = AOMSilenceCutter.removedSeconds(silences, from: base)
                 guard removed >= 0.05, !next.isEmpty else {
                     report("No pauses long enough to cut were found.", tone: .neutral)
                     return
                 }
-                silenceMarks = silences
-                clipsBeforeSilenceCut = clips
+                silenceMarks = []
+                sparedPauses = []
+                showsCuts = true
+                restoreSourcePreview()
                 clips = next
                 saveProject()
                 let count = Self.pausesCut(silences, from: base)
-                report("Cut \(count) pause\(count == 1 ? "" : "s"), \(Self.clock(removed)) shorter. Preview Sequence to check it.", tone: .success)
+                report("Cut \(count) pause\(count == 1 ? "" : "s"), \(Self.clock(removed)) shorter. ⌘Z brings them back.", tone: .success)
             } catch {
                 report(error.localizedDescription, tone: .warning)
             }
@@ -457,9 +536,8 @@ struct RecordingExportEditor: View {
         Task { @MainActor in
             defer { findingPauses = false }
             do {
-                let levels = try await AOMSilenceCutter.levels(of: AOMStudioSourceLink.resolve(source))
-                let silences = AOMSilenceCutter.silentRanges(levels: levels, options: .standard)
-                silenceMarks = silences
+                let silences = AOMSilenceCutter.silentRanges(levels: try await soundLevels(), options: forCamera ? .standard : silenceOptions)
+                if !forCamera { (silenceMarks, sparedPauses) = (silences, []) }
                 if forCamera {
                     cameraHidden = AOMStudioTimeline.cameraHiddenRanges(silences: silences)
                     saveProject()
@@ -468,7 +546,7 @@ struct RecordingExportEditor: View {
                            : "The camera hides for \(cameraHidden.count) pause\(cameraHidden.count == 1 ? "" : "s").",
                            tone: cameraHidden.isEmpty ? .neutral : .success)
                 } else {
-                    report(silences.isEmpty ? "No pauses found." : "\(silences.count) pauses marked.", tone: .neutral)
+                    report(silences.isEmpty ? "No pauses found." : "The pauses are painted on the timeline. Click one to keep it.", tone: .neutral)
                 }
             } catch {
                 report(error.localizedDescription, tone: .warning)
@@ -515,7 +593,6 @@ struct RecordingExportEditor: View {
                             report("Select a zoom time inside the trim range.", tone: .warning)
                             return
                         }
-                        previousZoomKeyframes = zoomKeyframes
                         zoomKeyframes.removeAll { $0.id == editingKeyframeID || abs($0.time - zoomAt) < 0.001 }
                         editingKeyframeID = nil
                         zoomKeyframes.append(AOMStudioZoomKeyframe(
@@ -529,7 +606,6 @@ struct RecordingExportEditor: View {
                         let range = AOMStudioTimeline.rangeKeyframes(start: zoomAt, end: zoomAt + zoomLength, magnification: zoomLevel,
                                                                      focusX: focusX, focusY: focusY, duration: duration)
                         guard !range.isEmpty else { return }
-                        previousZoomKeyframes = zoomKeyframes
                         let span = (range.first!.time - 0.001)...(range.last!.time + 0.001)
                         zoomKeyframes.removeAll { span.contains($0.time) }
                         zoomKeyframes += range
@@ -547,17 +623,10 @@ struct RecordingExportEditor: View {
                             report("No recorded clicks, typing, scrolling or cursor pauses found. Add a keyframe by hand.", tone: .warning)
                             return
                         }
-                        previousZoomKeyframes = zoomKeyframes
                         zoomKeyframes = suggested
                         report("Added \(suggested.count / 4) editable zoom suggestions.", tone: .success)
                     }
                     .disabled(editableCursorTrack == nil || !validRange)
-                    Button("Undo Zoom Edit") {
-                        guard let previous = previousZoomKeyframes else { return }
-                        zoomKeyframes = previous
-                        previousZoomKeyframes = nil
-                    }
-                    .disabled(previousZoomKeyframes == nil)
                 }
             }
         }
@@ -582,7 +651,6 @@ struct RecordingExportEditor: View {
                     .help("Load this keyframe to edit it, then Add Keyframe to replace it")
                     Spacer()
                     Button(role: .destructive) {
-                        previousZoomKeyframes = zoomKeyframes
                         zoomKeyframes.removeAll { $0.id == keyframe.id }
                     } label: {
                         Image(systemName: "minus.circle")
@@ -692,9 +760,11 @@ struct RecordingExportEditor: View {
                     cardRow {
                         Text(key.label).font(AOMFont.body).foregroundStyle(AOMColor.text)
                             .frame(width: AOMFeatureSize.editorRowTitle, alignment: .leading)
-                        TextField("Time", value: $key.time, format: .number).frame(width: AOMFeatureSize.numberField)
-                        TextField("Duration", value: $key.duration, format: .number).frame(width: AOMFeatureSize.numberField)
+                        // Dragged on the timeline; here for the keyboard.
+                        Stepper("At \(Self.clock(key.time))", value: $key.time, in: 0...max(0.1, duration), step: 0.1)
+                        Stepper(String(format: "for %.1f s", key.duration), value: $key.duration, in: AOMTimelineEdit.shortest...10, step: 0.1)
                         Spacer()
+                        Button("Show") { playhead.show(key.time) }.help("Goes to it on the timeline")
                         Button("Delete") { keyEvents.removeAll { $0.id == key.id } }
                     }
                 }
@@ -915,6 +985,21 @@ struct RecordingExportEditor: View {
         }
     }
 
+    private func splitAtPlayhead() {
+        let time = playhead.time
+        restoreSourcePreview()
+        guard let index = parts.firstIndex(where: { time > $0.start + AOMTimelineEdit.shortest && time < $0.end - AOMTimelineEdit.shortest }) else {
+            report("Move the playhead inside a part, at least 0.2 seconds from its ends, to split it.", tone: .warning)
+            return
+        }
+        var next = parts
+        let clip = next[index]
+        next.replaceSubrange(index...index, with: [AOMStudioClip(start: clip.start, end: time), AOMStudioClip(start: time, end: clip.end)])
+        clips = next
+        saveProject()
+        report("Split at \(Self.clock(time)).")
+    }
+
     private func split(clipAt index: Int) {
         guard clips.indices.contains(index) else { return }
         let clip = clips[index]
@@ -989,6 +1074,7 @@ struct RecordingExportEditor: View {
     private func restoreSourcePreview() {
         guard previewIsSequence else { return }
         previewIsSequence = false
+        playhead.sequence = []
         previewPlayer?.replaceCurrentItem(with: AVPlayerItem(url: source))
         updatePreview()
     }
@@ -1015,6 +1101,7 @@ struct RecordingExportEditor: View {
                     }
                 }
                 previewIsSequence = true
+                playhead.sequence = selected
                 previewPlayer?.replaceCurrentItem(with: AVPlayerItem(asset: composition))
                 updatePreview()
                 previewPlayer?.isMuted = muteAudio
@@ -1199,40 +1286,5 @@ struct AOMPlayerView: NSViewRepresentable {
 
     func updateNSView(_ view: AVPlayerView, context: Context) {
         if view.player !== player { view.player = player }
-    }
-}
-
-/// 7.23: the source as a bar, the exported ranges filled, pauses hatched.
-struct AOMSilenceStrip: View {
-    let duration: Double
-    let silences: [ClosedRange<Double>]
-    let clips: [AOMStudioClip]
-
-    var body: some View {
-        Canvas { context, size in
-            let scale = size.width / max(0.001, duration)
-            let full = CGRect(origin: .zero, size: size)
-            context.fill(Path(roundedRect: full, cornerRadius: 3), with: .color(AOMColor.track))
-            for clip in clips {
-                let rect = CGRect(x: clip.start * scale, y: 0, width: max(1, (clip.end - clip.start) * scale), height: size.height)
-                context.fill(Path(rect), with: .color(AOMColor.accent.opacity(0.35)))
-            }
-            for silence in silences {
-                let rect = CGRect(x: silence.lowerBound * scale, y: 0,
-                                  width: max(1, (silence.upperBound - silence.lowerBound) * scale), height: size.height)
-                context.drawLayer { layer in
-                    layer.clip(to: Path(rect))
-                    var x = rect.minX - size.height
-                    var hatch = Path()
-                    while x < rect.maxX {
-                        hatch.move(to: CGPoint(x: x, y: size.height))
-                        hatch.addLine(to: CGPoint(x: x + size.height, y: 0))
-                        x += 4
-                    }
-                    layer.stroke(hatch, with: .color(AOMColor.textSecondary.opacity(0.6)), lineWidth: 1)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity)
     }
 }

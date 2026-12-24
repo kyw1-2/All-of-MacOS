@@ -109,7 +109,12 @@ enum AOMFeatureSize {
     static let shelfFilterPopover = CGSize(width: 440, height: 470)
     /// The recording editor window: fixed width, height follows the screen.
     static let recordingEditorWidth: CGFloat = 720
-    static let recordingEditorHeight: ClosedRange<CGFloat> = 480...820
+    static let recordingEditorHeight: ClosedRange<CGFloat> = 600...900
+    /// The bands under the player: the whole recording, and the part around the
+    /// playhead with its shortcut labels on top.
+    static let timelineWhole: CGFloat = 24
+    static let timelineEnlarged: CGFloat = 72
+    static let timelineLabels: CGFloat = 22
     static let recordingEditorScreenMargin: CGFloat = 120
     /// The video preview at the top of the recording editor.
     static let videoPreviewHeight: CGFloat = 260

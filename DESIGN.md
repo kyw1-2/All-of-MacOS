@@ -550,6 +550,9 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   The letters choose what is captured. A picture whose marks can't be drawn opens in the editor; it never goes out without.
 - since 9.4 what goes by itself says when, also when nobody set it: a secret clip has its time left on the card, and with
   the clip goes its copy on the system clipboard. ⌥↩ on the shelf lists only the recipes that change the clip.
+- since 9.4 what has a time is moved on a timeline (`RecordingTimeline`), not typed: a low band with the whole recording, a high
+  one with the part around the playhead. What would be cut is painted before it is cut, the player shows the frame under
+  the hand, and a limit says why it holds. ⌘Z takes back one drag or one press at a time, whatever it changed.
 - since 9.3 choosing is one set of rules (`AOMListSelection`). An arrow moves, and with ⇧ takes in what it passes. A
   click with ⌘ takes one more in or out, with ⇧ a run. Space starts picking, where a click or Space takes one in or out;
   in a list of files Space is Quick Look, as in Finder, and ⇧Space starts it. The ⇧⌘V shelf keeps Space for the large
