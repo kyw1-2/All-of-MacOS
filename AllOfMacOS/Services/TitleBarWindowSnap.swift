@@ -839,7 +839,10 @@ final class TitleBarWindowSnap {
 
     /// 9.2 (re-review 09-11): the part of a window that has no title bar, for a
     /// second after the pointer was found there: most touches scroll a document,
-    /// and each asked the window server twice what is under the pointer.
+    /// and each asked the window server twice what is under the pointer. 9.3.1:
+    /// only round the pointer, and also where an app said that its top band has
+    /// neither title bar nor tabs (a page under a thin toolbar): each scroll
+    /// there walked up its Accessibility tree twice.
     private var lastBody: (place: CGRect, until: TimeInterval)?
 
     /// The window whose title bar (or toolbar) is under the pointer, or nil.
@@ -880,16 +883,20 @@ final class TitleBarWindowSnap {
               let boundsDictionary = info[kCGWindowBounds as String] as? NSDictionary,
               let bounds = CGRect(dictionaryRepresentation: boundsDictionary) else { return nil }
         guard SwishSnap.inPreFilterBand(pointerY: pointerTopLeft.y, windowTop: bounds.minY, anywhere: anywhere) else {
-            lastBody = (SwishSnap.belowPreFilterBand(of: bounds), at + 1)
+            lastBody = (SwishSnap.quietPlace(round: pointerTopLeft, reach: 8, in: SwishSnap.belowPreFilterBand(of: bounds)), at + 1)
             return nil
         }
         guard !Self.protectedApp(owner) else { return nil }
         if let hit = WindowManager.shared.titleBarHit(atMousePoint: mouse, pid: owner, anywhere: anywhere),
            let frame = Self.boundedFrame(of: hit.target),
-           SwishSnap.sameWindow(accessibilityFrame: frame, windowServerBounds: bounds),
-           SwishSnap.isStartArea(onTitleBar: hit.onTitleBar, onTabBar: hit.onTabBar,
-                                 inTitleBand: SwishSnap.titleBarHit(pointerTopLeft: pointerTopLeft, windowFrame: frame),
-                                 anywhere: anywhere) {
+           SwishSnap.sameWindow(accessibilityFrame: frame, windowServerBounds: bounds) {
+            guard SwishSnap.isStartArea(onTitleBar: hit.onTitleBar, onTabBar: hit.onTabBar,
+                                        inTitleBand: SwishSnap.titleBarHit(pointerTopLeft: pointerTopLeft, windowFrame: frame),
+                                        anywhere: anywhere) else {
+                // Its own window said so: finding that window by its frame can't say otherwise.
+                lastBody = (SwishSnap.quietPlace(round: pointerTopLeft, reach: 2, in: bounds), at + 1)
+                return nil
+            }
             let tab = Self.tabGesturesOn() ? hit.tab : nil
             return Capture(mouse: mouse, window: hit.target, frame: frame, at: at, tab: tab)
         }
@@ -897,8 +904,10 @@ final class TitleBarWindowSnap {
         // that is not the one under the pointer: the window server's record,
         // matched by frame, decides. The title band is checked here instead of
         // the hit-test's toolbar and tab bar, so a pointer below the band (a
-        // document, a list) never starts a gesture.
-        guard let match = WindowManager.shared.window(matching: bounds, pid: owner),
+        // document, a list) never starts a gesture. 9.3.1: then the app isn't
+        // asked for its windows either (2 pt: the two frames can differ by one).
+        guard anywhere || pointerTopLeft.y - bounds.minY <= SwishSnap.titleBand + 2,
+              let match = WindowManager.shared.window(matching: bounds, pid: owner),
               SwishSnap.isStartArea(onTitleBar: false, onTabBar: false,
                                     inTitleBand: SwishSnap.titleBarHit(pointerTopLeft: pointerTopLeft, windowFrame: match.frame),
                                     anywhere: anywhere) else { return nil }
