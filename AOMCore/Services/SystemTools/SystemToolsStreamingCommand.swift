@@ -172,6 +172,9 @@ public final class StreamingCommand: @unchecked Sendable {
             group.leave()
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.drainGrace) {
                 endStream(.stdout, false); endStream(.stderr, false)
+                // 9.3.1: this closure holds the command, the command the process
+                // and the process this closure. Let go once it has long run.
+                self.process.terminationHandler = nil
             }
         }
         do {
@@ -179,6 +182,9 @@ public final class StreamingCommand: @unchecked Sendable {
         } catch {
             out.fileHandleForReading.readabilityHandler = nil
             err.fileHandleForReading.readabilityHandler = nil
+            // 9.3.1: the circle above, which nothing would end for a process
+            // that couldn't be started: it kept both pipes open.
+            process.terminationHandler = nil
             throw error
         }
         let cancelDuringLaunch = locked { started = true; return cancelledBeforeStart }
@@ -196,11 +202,15 @@ public final class StreamingCommand: @unchecked Sendable {
         group.notify(queue: .global(qos: .userInitiated)) {
             let result: Result = self.locked {
                 self.finished = true
-                return Result(status: self.process.terminationStatus,
-                              stdout: String(decoding: self.stdoutData, as: UTF8.self),
-                              stderr: String(decoding: self.stderrData, as: UTF8.self),
-                              timedOut: self.didTimeOut, cancelled: self.didCancel,
-                              stdoutReachedEOF: self.stdoutReachedEOF)
+                let result = Result(status: self.process.terminationStatus,
+                                    stdout: String(decoding: self.stdoutData, as: UTF8.self),
+                                    stderr: String(decoding: self.stderrData, as: UTF8.self),
+                                    timedOut: self.didTimeOut, cancelled: self.didCancel,
+                                    stdoutReachedEOF: self.stdoutReachedEOF)
+                // 9.3.1: up to 16 MB each, and the result has them now.
+                self.stdoutData = Data()
+                self.stderrData = Data()
+                return result
             }
             completion(result)
         }
