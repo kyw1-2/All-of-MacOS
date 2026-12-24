@@ -1,97 +1,96 @@
 import AOMCore
 import SwiftUI
 
-/// 9.0: how the Mac is doing, at the head of System Tools — the score as a
-/// ring, a word for it, and every point it lost with the button that settles
-/// it (CleanMyMac's Smart Care and Sensei show a score; neither says why).
+/// The head of System Tools: the Mac drawn with the figure of each part
+/// (9.4), and beside it how it is in one sentence with the button that
+/// settles it. A click on the sentence shows how the score is worked out.
 struct SystemHealthCard: View {
     @ObservedObject var monitor: SystemStatusMonitor
-    @ObservedObject private var battery = HardwareCareModel.shared
+    @ObservedObject private var care = HardwareCareModel.shared
+    let chosen: AOMMacPart?
+    @Binding var showsChart: Bool
+    let choose: (AOMMacPart) -> Void
     let resolve: (AOMMacHealth.Area) -> Void
-
-    init(monitor: SystemStatusMonitor, resolve: @escaping (AOMMacHealth.Area) -> Void) {
-        self.monitor = monitor
-        self.resolve = resolve
-    }
+    @State private var showsScore = ProcessInfo.processInfo.arguments.contains("--aom-preview-mac-score") && PresetManager.isUIPreview
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let health = AOMPanelStatus.health(monitor)
+        let health = AOMPanelStatus.health(monitor), plan = AOMMacPlan.now(monitor, care)
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: AOMSpace.x6) {
-                score(health).frame(minWidth: AOMSize.detailMinimum)
-                AOMMeterRings(meters: AOMPanelStatus.meters(monitor, battery)).frame(width: AOMSize.healthMeters)
+            HStack(alignment: .center, spacing: AOMSpace.x8) {
+                AOMMacDrawing(plan: plan, chosen: chosen, choose: choose)
+                words(health).frame(minWidth: AOMSize.detailMinimum, maxWidth: .infinity, alignment: .leading)
             }
-            score(health)
+            VStack(alignment: .leading, spacing: AOMSpace.x5) {
+                words(health)
+                AOMMacDrawing(plan: plan, chosen: chosen, choose: choose)
+            }
         }
-        .padding(AOMSpace.x5)
-        .aomCardBackground(radius: AOMRadius.panel)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Mac Health, \(health.score) of 100, \(health.word)")
+        .aomOnPageVisibilityChange { visible in if visible { care.appear() } else { care.disappear() } }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("tools.health", ["score": health.score, "findings": health.findings.count])
+        .aomPreviewSection("tools.health", ["score": health.score, "findings": health.findings.count, "parts": plan.meters.count,
+                                            "care": plan.care.count, "part": chosen?.rawValue ?? "", "showsScore": showsScore])
 #endif
     }
 
-    /// The ring, the word, and what costs points.
-    private func score(_ health: AOMMacHealth) -> some View {
-        HStack(alignment: .center, spacing: AOMSpace.x6) {
-            ZStack {
-                AOMRing(fraction: Double(health.score) / 100, tint: tint(health.score), lineWidth: 12)
-                VStack(spacing: 0) {
-                    Text("\(health.score)").aomText(AOMFont.recapNumber, AOMColor.text).contentTransition(.numericText())
-                    Text("of 100").aomText(AOMFont.callout, AOMColor.textGuide)
+    private func words(_ health: AOMMacHealth) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x4) {
+            Button { withAnimation(reduceMotion ? nil : AOMMotion.standard) { showsScore.toggle() } } label: {
+                HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+                    Text(health.sentence).aomText(AOMFont.focus, AOMColor.text)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "chevron.right").aomText(AOMFont.callout.weight(.bold), AOMColor.textGuide)
+                        .rotationEffect(.degrees(showsScore ? 90 : 0)).accessibilityHidden(true)
                 }
+                .contentShape(Rectangle())
             }
-            .frame(width: AOMSize.ringHealth, height: AOMSize.ringHealth)
-            .accessibilityElement(children: .combine)
-            VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text(health.word).aomText(AOMFont.focus, AOMColor.text).accessibilityAddTraits(.isHeader)
-                    Text(health.findings.isEmpty ? "Disk, memory, heat and battery are all fine"
-                         : "\(health.findings.count) thing\(health.findings.count == 1 ? "" : "s") to look at")
-                        .aomText(AOMFont.body, AOMColor.textGuide)
+            .buttonStyle(.plain)
+            .help(showsScore ? "Hide how this is worked out" : "Show how this is worked out")
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(showsScore ? "Expanded" : "Collapsed")
+            if showsScore {
+                VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                    Text(health.arithmetic).aomText(AOMFont.headline.monospacedDigit(), AOMColor.text)
+                        .accessibilityLabel("Mac Health, \(health.score) of 100, \(health.word)")
+                    ForEach(health.findings) { row($0) }
                 }
-                // 9.3.1: as many as the line above counts (five at most); the fourth was left out.
-                ForEach(health.findings) { finding in row(finding) }
+                .transition(.opacity)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
+                ForEach(health.findings) { finding in
+                    if let action = action(finding.area) {
+                        Button(action.title) { resolve(finding.area) }.help(action.help)
+                    }
+                }
+                Button(showsChart ? "Hide Chart" : "Show Chart") {
+                    withAnimation(reduceMotion ? nil : AOMMotion.standard) { showsChart.toggle() }
+                }
+                .help("The processor's last minute, the memory or the startup disk, with its processes")
+            }
+            .buttonStyle(AOMSoftButtonStyle())
         }
     }
 
     private func row(_ finding: AOMMacHealth.Finding) -> some View {
-        HStack(spacing: AOMSpace.x3) {
-            AOMIconTile(symbol(finding.area), tint: finding.points >= 20 ? .red : .amber, size: AOMIcon.launcherTile)
+        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
+            Text("−\(finding.points)").aomText(AOMFont.headline.monospacedDigit(), AOMColor.textGuide)
+                .frame(minWidth: AOMSpace.x6, alignment: .trailing)
             VStack(alignment: .leading, spacing: 0) {
-                Text(finding.title).aomText(AOMFont.headline, AOMColor.text)
+                Text(finding.title).aomText(AOMFont.body, AOMColor.text)
                 Text(finding.detail).aomText(AOMFont.callout, AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: AOMSpace.x2)
-            if let action = action(finding.area) {
-                Button(action) { resolve(finding.area) }.fixedSize()
-            }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(finding.points) points for \(finding.title). \(finding.detail)")
     }
 
-    private func tint(_ score: Int) -> AOMTint { score >= 75 ? .green : score >= 55 ? .amber : .red }
-
-    private func symbol(_ area: AOMMacHealth.Area) -> String {
+    private func action(_ area: AOMMacHealth.Area) -> (title: String, help: String)? {
         switch area {
-        case .storage: "internaldrive.fill"
-        case .memory: "memorychip.fill"
-        case .heat: "thermometer.high"
-        case .battery: "battery.25percent"
-        case .uptime: "clock.arrow.circlepath"
-        }
-    }
-
-    /// Restarting stays in the Apple menu; a button here would be one click
-    /// from losing work.
-    private func action(_ area: AOMMacHealth.Area) -> String? {
-        switch area {
-        case .storage: "Free Up Space"
-        case .memory, .heat: "See Processes"
-        case .battery: "Battery"
-        case .uptime: nil
+        case .storage: ("Free Up Space…", "Look for what can go")
+        case .memory: ("See What Uses Memory…", "The apps by their memory")
+        case .heat: ("See What Is Busy…", "The apps by their share of the processor")
+        case .battery: ("Battery", "Its health and how it is charged")
+        case .uptime: ("Restart…", "macOS asks before anything quits")
         }
     }
 }

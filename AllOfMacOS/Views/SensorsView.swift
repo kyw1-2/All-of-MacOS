@@ -8,7 +8,8 @@ struct SensorsView: View {
     /// Drawn while its page is on screen (9.2, re-review 12-28): a sensor in
     /// the menu bar drew the graphs of the hidden page as well.
     @StateObject private var observation = AOMPageObservation([SensorHistory.shared.aomChanges, HardwareCareModel.shared.aomChanges])
-    @State private var showsCurve = false
+    /// Shows the fans' curve; nil where it is on show already.
+    var openCurve: (() -> Void)?
 
     var body: some View {
         // 8.3: the readings sit at the row inset (aomRowInset) so they line
@@ -26,16 +27,13 @@ struct SensorsView: View {
                     Text("Temperature, power and fan readings, where this Mac has them")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
-                if hardware.sample.fanCount ?? 0 > 0 {
-                    Button("Edit Fan Curve…") { showsCurve = true }.disabled(hardware.busy || !hardware.helperBundled)
+                if hardware.sample.fanCount ?? 0 > 0, let openCurve {
+                    Button("Edit Fan Curve", action: openCurve).disabled(!hardware.helperBundled)
                 }
             }
             .aomRowInset()
             AOMRowDivider()
             SensorSettingsView()
-        }
-        .aomSheet(isPresented: $showsCurve) {
-            FanCurveEditor(hardware: hardware)
         }
         .aomObserving(observation)
     }
@@ -117,46 +115,5 @@ struct SensorSettingsView: View {
         case .fan: return "No fan speed reported. Some Macs have no fan."
         default: return "This Mac hasn’t reported a CPU temperature."
         }
-    }
-}
-
-private struct FanCurveEditor: View {
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject var hardware: HardwareCareModel
-    @State private var curve = HardwareCareModel.savedFanCurve
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Fan Curve").font(AOMFont.title)
-            Text("Enter five increasing temperatures and nondecreasing speeds. The helper bounds each target to that fan’s verified range and restores Auto during high thermal load.")
-                .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-            ForEach(curve.points.indices, id: \.self) { index in
-                HStack {
-                    TextField("°C", value: $curve.points[index].temperature, format: .number)
-                    Text("°C")
-                    TextField("RPM", value: $curve.points[index].rpm, format: .number.grouping(.never))
-                    Text("RPM")
-                }
-                .textFieldStyle(.roundedBorder)
-            }
-            // 9.3.1: why Save is dimmed.
-            if !curve.isValid {
-                Text("Temperatures from 25 to 90 °C, each above the one before. Speeds from 500 to 20,000 RPM, none below the one before.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.warningText).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Button("Restore Defaults") { curve = .standard }
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save Curve") {
-                    hardware.saveFanCurve(curve)
-                    dismiss()
-                }.aomPrimaryButton()
-                .keyboardShortcut(.defaultAction)
-                .disabled(!curve.isValid || hardware.busy)
-            }
-        }
-        .padding(20)
-        .frame(width: 440)
     }
 }

@@ -78,6 +78,11 @@ public struct FanCurve: Codable, Equatable {
     public struct Point: Codable, Equatable {
         public var temperature: Int
         public var rpm: Int
+
+        public init(temperature: Int, rpm: Int) {
+            self.temperature = temperature
+            self.rpm = rpm
+        }
     }
     public var points: [Point]
 

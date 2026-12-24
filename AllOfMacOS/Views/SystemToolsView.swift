@@ -64,7 +64,8 @@ struct SystemToolsProjection {
     }
 }
 
-/// The System Tools page: a compact This Mac strip, Favorites, then focused
+/// The System Tools page: the Mac drawn with a figure on each part (9.4; a
+/// click shows that part's tools), Favorites, then focused
 /// sections (Quick Toggles, Display, Power & Session, Apps, Storage, Network,
 /// Homebrew when installed, Fix It) and a Settings-style Tweaks list. Toggles
 /// show live state, commands are compact buttons, and tools that open a sheet
@@ -72,9 +73,10 @@ struct SystemToolsProjection {
 struct SystemToolsView: View {
     @StateObject private var model = SystemToolsModel()
     @StateObject private var readings = SystemToolsReadings()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var selectedGroup: SystemToolGroup?
+    /// 9.4: the part of the Mac whose tools are shown.
+    @State private var part: AOMMacPart?
     /// 7.68 (redesign P2): the processor, memory and disk chart opens under
     /// the one-line summary on request; the page starts on the toggles.
     @AppStorage("AOMSystemToolsShowsChart") private var showsChart = false
@@ -97,7 +99,7 @@ struct SystemToolsView: View {
     /// 7.53.8 (A49): the battery and sensor cards belong to Battery & Power,
     /// not to whichever of its tools are left after favorites are pinned.
     private var showsDeviceCare: Bool { !searching && (selectedGroup == nil || selectedGroup == .power) }
-    private var showsStrip: Bool { !searching && selectedGroup == nil }
+    private var showsMac: Bool { !searching && selectedGroup == nil }
 
     // These tile readings come from CGMainDisplayID(), independently of
     // the inspected screen or its unsent brightness draft.
@@ -115,7 +117,7 @@ struct SystemToolsView: View {
                                                    selected: selectedGroup, term: term)
             // A result reports the previous action, never replaces navigation.
             AOMPageHeader(searching ? "Search Results" : "This Mac",
-                          subtitle: searching ? nil : "How it is doing, quick switches and \(SystemToolCatalog.available.count) tools",
+                          subtitle: searching ? nil : "macOS \(SystemInfo.versionText(ProcessInfo.processInfo.operatingSystemVersion)), \(SystemToolCatalog.available.count) tools",
                           status: searching ? AOMStatus(projection.count == 1 ? "1 tool" : "\(projection.count) tools", tone: .neutral) : nil,
                           help: "Search all categories. Star a tool to keep it at the top.") {
                 Button { AOMSetupRoute.stats.open() } label: {
@@ -126,12 +128,13 @@ struct SystemToolsView: View {
             if let result = model.lastResult {
                 lastResultStrip(result)
             }
-            if showsStrip {
-                SystemHealthCard(monitor: readings.monitor, resolve: resolveHealth)
+            if showsMac {
+                SystemHealthCard(monitor: readings.monitor, chosen: part, showsChart: $showsChart,
+                                 choose: { part = part == $0 ? nil : $0 }, resolve: resolveHealth)
+                if showsChart { chart }
             }
             // 7.68 (redesign P2): the categories are a short list beside the
-            // tools, and the tools start with the quick toggles; the Mac's
-            // figures are one line under them, the chart behind Show Chart.
+            // tools, and the tools start with the quick toggles.
             HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
                 categoryList(projection.categories)
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) { tools(projection) }
@@ -144,6 +147,7 @@ struct SystemToolsView: View {
         .onReceive(AOMToolsDestination.shared.$pending.compactMap { $0 }.receive(on: DispatchQueue.main)) { _ in
             guard let route = AOMToolsDestination.shared.take() else { return }
             query = ""
+            part = nil
             selectedGroup = route == .displays ? .display : nil
             setupVisit += 1
         }
@@ -194,6 +198,9 @@ struct SystemToolsView: View {
                 if ProcessInfo.processInfo.arguments.contains("--aom-preview-displays") {
                     selectedGroup = .display
                 }
+                if let shown = AOMMacPart.allCases.first(where: { ProcessInfo.processInfo.arguments.contains("--aom-preview-mac-\($0.rawValue)") }) {
+                    part = shown
+                }
                 if ProcessInfo.processInfo.arguments.contains("--aom-preview-homebrew") {
                     HomebrewModel.shared.loadPreviewSample()
                     HomebrewModel.shared.isPresented = true
@@ -206,12 +213,12 @@ struct SystemToolsView: View {
         }
         // Refreshed and polled while the page is selected and on screen.
         .aomOnPageVisibilityChange { visible in
-            readings.update(visible: visible, showingStrip: showsStrip)
+            readings.update(visible: visible, showingStrip: showsMac)
             if visible { model.appear() } else { model.disappear() }
         }
-        .onChange(of: showsStrip) { _, now in readings.update(showingStrip: now) }
-        // 9.3.1: with the chart folded, as it is at first, the health card and
-        // the strip were drawn again every two seconds for a line nobody saw.
+        .onChange(of: showsMac) { _, now in readings.update(showingStrip: now) }
+        // 9.3.1: with the chart folded, as it is at first, the head of the
+        // page was drawn again every two seconds for a line nobody saw.
         // The readings are kept all the same: the chart opens with its minute.
         .onChange(of: showsChart, initial: true) { _, shown in readings.monitor.showsChart = shown }
         .onDisappear { readings.update(visible: false, showingStrip: false) }
@@ -227,36 +234,61 @@ struct SystemToolsView: View {
         case .storage: model.selectCleanup(.folderSizes); model.showFreeUpSpace = true
         case .memory: model.showActivity(.memory)
         case .heat: model.showActivity(.cpu)
-        case .battery: selectedGroup = .power
-        case .uptime: break
+        case .battery: part = .battery
+        // macOS's own question; nothing quits before it is answered.
+        case .uptime: PaletteSystemCommand.all.first { $0.id == "system.restart" }?.run()
         }
     }
 
     @ViewBuilder private func tools(_ projection: SystemToolsProjection) -> some View {
+        if showsMac, let part { tools(of: part) } else { allTools(projection) }
+    }
+
+    /// One part of the Mac: what it has besides tiles, then its tools.
+    @ViewBuilder private func tools(of part: AOMMacPart) -> some View {
+        let tools = part.tools(in: SystemToolCatalog.available), switches = tools.filter { $0.group == .toggles }
+        AOMSectionTitle(part.title) {
+            HStack(spacing: AOMSpace.x2) {
+                if part == .disk { Button("Startup Disk…") { model.showStartupDisk = true } }
+                Button("All Tools") { self.part = nil }
+            }
+            .buttonStyle(AOMSoftButtonStyle())
+        }
+        switch part {
+        case .display:
+            DisplayWorkspace(session: displaySession)
+            MonitorSections()
+        case .heat:
+            if AOMMacHeat.now(.shared).rpm != nil { FanCurveCard() }
+            SensorsView()
+        case .battery:
+            HardwareCareCard()
+            CableCard()
+            LidAwakeSection()
+        case .cpu, .memory, .disk, .network: EmptyView()
+        }
+        if !switches.isEmpty { toggleGrid(switches) }
+        grid(tools.filter { $0.group != .toggles })
+    }
+
+    @ViewBuilder private func allTools(_ projection: SystemToolsProjection) -> some View {
         if !searching && selectedGroup == .display {
             DisplayWorkspace(session: displaySession)
             MonitorSections()
         }
         let pinned = projection.pinned
         let shown = projection.groups
-        // The figures follow the toggles, or the favorites when every
-        // toggle is pinned there.
-        let togglesShown = shown.contains { $0.group == .toggles }
         if !pinned.isEmpty {
             VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
                 AOMSectionTitle("Favorites", detail: displayScope(for: pinned))
                 grid(pinned)
             }
         }
-        if showsStrip && !togglesShown { figures }
         if shown.isEmpty && pinned.isEmpty {
             AOMInlineEmpty(symbol: "magnifyingglass", message: searching ? "No matching tools." : "No tools in this category.",
                            actionTitle: "Show All Tools") { query = ""; selectedGroup = nil }
         } else {
-            ForEach(shown, id: \.group) { entry in
-                section(entry)
-                if entry.group == .toggles && showsStrip { figures }
-            }
+            ForEach(shown, id: \.group) { section($0) }
         }
     }
 
@@ -269,7 +301,7 @@ struct SystemToolsView: View {
                 HardwareCareCard()
                 CableCard()
                 LidAwakeSection()
-                SensorsView()
+                SensorsView(openCurve: { query = ""; selectedGroup = nil; part = .heat })
             }
             if entry.tools.isEmpty { EmptyView() }
             else if entry.group == .toggles { toggleGrid(entry.tools) }
@@ -279,32 +311,17 @@ struct SystemToolsView: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// The Mac's figures in one line; the processor, memory and disk chart
-    /// (the 7.36 instrument) opens under it on request.
-    private var figures: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            AOMSectionTitle("Status") {
-                Button(showsChart ? "Hide Chart" : "Show Chart") {
-                    withAnimation(reduceMotion ? nil : AOMMotion.standard) { showsChart.toggle() }
-                }
-                .buttonStyle(AOMSoftButtonStyle())
-                .help("The processor's last minute, the memory or the startup disk, with its processes")
-            }
-            SystemStatusStrip(monitor: readings.monitor,
-                              openBattery: { selectedGroup = .power },
-                              openFreeUpSpace: { model.showStartupDisk = true },
-                              openNetworkInfo: { model.showNetworkInfo = true })
-            if showsChart {
-                SystemMetricPanel(monitor: readings.monitor, scanning: model.running.contains(.activity)) { metric in
-                    switch metric {
-                    case .cpu: model.showActivity(.cpu)
-                    case .memory: model.showActivity(.memory)
-                    case .disk: model.showStartupDisk = true
-                    }
-                }
-                .transition(.opacity)
+    /// The processor's last minute, the memory or the startup disk (the 7.36
+    /// instrument), on request.
+    private var chart: some View {
+        SystemMetricPanel(monitor: readings.monitor, scanning: model.running.contains(.activity)) { metric in
+            switch metric {
+            case .cpu: model.showActivity(.cpu)
+            case .memory: model.showActivity(.memory)
+            case .disk: model.showStartupDisk = true
             }
         }
+        .transition(.opacity)
     }
 
     /// 7.68 (redesign P2): the categories as a short list (6.1's tab row
@@ -323,8 +340,8 @@ struct SystemToolsView: View {
     }
 
     private func categoryRow(_ group: SystemToolGroup?, title: String, symbol: String) -> some View {
-        let selected = !searching && selectedGroup == group
-        return Button { selectedGroup = group; query = "" } label: {
+        let selected = !searching && selectedGroup == group && (part == nil || group != nil)
+        return Button { selectedGroup = group; part = nil; query = "" } label: {
             HStack(spacing: AOMSpace.x2) {
                 AOMIconTile(symbol, tint: group?.tint ?? .graphite, size: AOMIcon.identityRow)
                 Text(title)
