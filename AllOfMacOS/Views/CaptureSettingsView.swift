@@ -658,7 +658,11 @@ struct CaptureSettingsView: View {
             AOMToggleRow("Rounded corners", isOn: $pinnedCorners)
             AOMToggleRow("Border", isOn: $pinnedBorder)
             AOMSettingRow("Unpin all", help: "Remove every pinned capture from the screen.") {
-                Button("Unpin All") { PinnedScreenshotController.shared.unpinAll() }
+                Button("Unpin All") {
+                    // 9.3.1: with none pinned the button did nothing.
+                    if PinnedScreenshotController.shared.count == 0 { GestureHUD.shared.show(title: "No Pinned Captures", detail: nil) }
+                    PinnedScreenshotController.shared.unpinAll()
+                }
             }
         }
     }

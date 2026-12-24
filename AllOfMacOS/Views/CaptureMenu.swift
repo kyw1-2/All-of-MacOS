@@ -81,10 +81,11 @@ enum CaptureMenuCommand: String, CaseIterable {
         case .captureText: return .ocr
         case .recordScreen: return .recordScreen
         case .captureHistory: return .history
+        case .toggleDesktopIcons: return .toggleDesktopIcons
         case .measureScreen: return .measureScreen
         // Capture Window here is interactive; the shortcut captures the
         // active window and is labelled on "Capture Active Window" instead.
-        case .captureWindow, .selfTimer, .toggleDesktopIcons, .open, .openFromClipboard, .pinToScreen:
+        case .captureWindow, .selfTimer, .open, .openFromClipboard, .pinToScreen:
             return nil
         }
     }
