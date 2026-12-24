@@ -24,6 +24,7 @@ struct AudioUnitEffectCard: View {
 
     var style: Style
     @State private var effects: [AudioUnitEffectHost.Choice] = []
+    @State private var searched = false
     @State private var selection = ""
     @State private var message: String?
     @Environment(\.aomPageActivity) private var pageActivity
@@ -66,6 +67,7 @@ struct AudioUnitEffectCard: View {
         .task {
             let found = await Task.detached(priority: .userInitiated) { AudioUnitEffectHost.installedEffects() }.value
             if found != effects { effects = found }
+            searched = true
         }
         // The page and the mixer panel can both show this card; a choice in
         // one reaches the other. 9.3.1: told by the renderer; every setting
@@ -101,6 +103,10 @@ struct AudioUnitEffectCard: View {
             AOMPopUp("Effect", selection: Binding(get: { selection }, set: chooseEffect), fills: true) {
                 Text("None").tag("")
                 ForEach(effects, id: \.key) { effect in Text(effect.name).tag(effect.key) }
+                // 9.3.1: a plug-in taken off this Mac left the menu blank.
+                if !selection.isEmpty, !effects.contains(where: { $0.key == selection }) {
+                    Text(searched ? "Not installed any more" : "Looking for the effect…").tag(selection)
+                }
             }
             .frame(maxWidth: AOMSize.tileMin)
             .accessibilityLabel("Audio Unit effect for every output")
@@ -134,7 +140,7 @@ final class AudioUnitEffectEditor: NSObject, NSWindowDelegate {
         let size = NSSize(width: max(360, view.frame.width), height: max(120, view.frame.height))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable],
                               backing: .buffered, defer: false)
-        window.title = host.choice.name
+        window.title = host.name
         window.contentView = view
         window.delegate = self
         window.isReleasedWhenClosed = false
@@ -142,10 +148,17 @@ final class AudioUnitEffectEditor: NSObject, NSWindowDelegate {
         AOMOverlayActivation.present(window)
         self.window = window
         editing = host
+        // 9.3.1: quitting closes no window, and the settings went with it.
+        NotificationCenter.default.addObserver(self, selector: #selector(quitting), name: NSApplication.willTerminateNotification, object: nil)
         return true
     }
 
+    @objc private func quitting() {
+        if let editing { SharedOutputRenderer.shared.saveMasterEffectState(from: editing) }
+    }
+
     func windowWillClose(_ notification: Notification) {
+        NotificationCenter.default.removeObserver(self, name: NSApplication.willTerminateNotification, object: nil)
         let host = editing
         if let host { SharedOutputRenderer.shared.saveMasterEffectState(from: host) }
         window?.contentView = nil
