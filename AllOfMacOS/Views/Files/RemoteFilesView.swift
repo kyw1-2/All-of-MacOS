@@ -37,7 +37,11 @@ struct RemoteFilesView: View {
             // 9.3 (U1): each transfer, comparison and sync, on whichever server.
             AOMJobRows(tasks: model.tasks) { model.close($0) }
         }
-        .onAppear { model.tidy() }
+        .onAppear {
+            model.tidy()
+            // 9.3.1: the list was the one from when the window was closed.
+            if model.listedLocation != nil { model.refresh(quietly: true) }
+        }
         .onDisappear { model.windowClosed() }
         .aomSheet(item: $editing) { edit in
             RemoteConnectionEditor(connection: edit.original ?? RemoteConnection(name: "New Connection", kind: .webdav, address: "https://"),
