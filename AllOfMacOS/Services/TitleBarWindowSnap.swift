@@ -793,7 +793,7 @@ final class TitleBarWindowSnap {
             ?? SwishSnap.place(of: capture.frame, visible: area, margin: margin,
                                grid: options.grid, almost: options.almostMaximize, overflowing: false)
         // Bounded (3.3.2 review): this runs on main as the swipe engages.
-        fullscreen = Self.boundedIsFullscreen(capture.window)
+        fullscreen = Self.isFullscreen(capture.window)
         // 3.4.12: the waiting close or full-screen toggle of this app, which
         // this gesture completes as the second half of a "twice" gesture.
         repeating = pending.flatMap {
@@ -803,14 +803,6 @@ final class TitleBarWindowSnap {
         shownAction = nil
         targetTab = capture.tab
         return true
-    }
-
-    /// Whether the window is in native full screen, asked with a bounded wait;
-    /// the element goes back to the default timeout for the commit's writes.
-    private static func boundedIsFullscreen(_ target: WindowManager.Target, timeout: Float = 0.25) -> Bool {
-        AXUIElementSetMessagingTimeout(target.window, timeout)
-        defer { AXUIElementSetMessagingTimeout(target.window, 0) }
-        return isFullscreen(target)
     }
 
     /// Two fingers landed: find the window now, so `begin` has nothing slow
@@ -1279,7 +1271,17 @@ final class TitleBarWindowSnap {
         // A swipe that engaged meanwhile carries on with this window (3.3.2
         // review), only when the follow-ups may run.
         let chained = chain.landed(succeeded: followUps)
-        guard let actual else { hideOwnPreview(); reset(); return }
+        guard let actual else {
+            hideOwnPreview()
+            reset()
+            // 9.3.1: the preview went, the window stayed, and nothing said why.
+            if landingAllowed(target, generation: generation, keyboard: fromKeyboard, windowAnswers: true) {
+                let name = NSRunningApplication(processIdentifier: target.pid)?.localizedName ?? "The app"
+                GestureHUD.shared.show(title: "Window Not Placed", detail: "\(name) didn't take that size or position.",
+                                       kind: .unsupported, about: .snap)
+            }
+            return
+        }
         if !followUps {
             GestureLog.shared.logFromAnyThread("Title-bar snap landed after a pause or a change: "
                                                + "no activation, pointer move or chained gesture", level: .detect)
@@ -1583,7 +1585,8 @@ final class TitleBarWindowSnap {
                 MainActor.assumeIsolated { TitleBarWindowSnap.shared.delayedStepAllowed(target) }
             }, work: {
                 MainActor.assumeIsolated {
-                    if Self.isFullscreen(target), attempt < 3 { check(attempt + 1); return }
+                    // An app busy with the animation may not answer: not yet out of it.
+                    if Self.fullscreenAnswer(target) != false, attempt < 3 { check(attempt + 1); return }
                     work()
                 }
             }, skipped: { report(false) })
@@ -1686,7 +1689,17 @@ final class TitleBarWindowSnap {
         return role == kAXToolbarRole as String
     }
 
-    static func isFullscreen(_ target: WindowManager.Target) -> Bool { AOMAX.attribute(target.window, "AXFullScreen") as? Bool == true }
+    static func isFullscreen(_ target: WindowManager.Target) -> Bool { fullscreenAnswer(target) == true }
+
+    /// Whether the window is in native full screen, asked with a bounded wait;
+    /// the element goes back to the default timeout for the commit's writes.
+    /// Nil: its app didn't say. 9.3.1: always bounded. A display move, Minimize
+    /// and leaving full screen asked with macOS's own limit, on the main thread.
+    private static func fullscreenAnswer(_ target: WindowManager.Target, timeout: Float = 0.25) -> Bool? {
+        AXUIElementSetMessagingTimeout(target.window, timeout)
+        defer { AXUIElementSetMessagingTimeout(target.window, 0) }
+        return AOMAX.attribute(target.window, "AXFullScreen") as? Bool
+    }
 
     @discardableResult
     private static func setFullscreen(_ on: Bool, _ target: WindowManager.Target) -> Bool {
