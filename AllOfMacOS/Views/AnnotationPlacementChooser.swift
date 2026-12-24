@@ -115,7 +115,7 @@ struct AnnotationDropZoneOverlay: View {
         Image(systemName: placement.symbol)
             .aomText(.system(.title2, weight: .bold), highlighted ? Color.white : Color.accentColor)
             .frame(width: 40, height: 40)
-            .background(highlighted ? Color.accentColor : Color(nsColor: .windowBackgroundColor).opacity(0.9),
+            .background(highlighted ? Color.accentColor : Color(nsColor: .windowBackgroundColor).opacity(AOMDim.hover),
                         in: Circle())
             .shadow(color: .black.opacity(0.25), radius: 4, y: 1)
             .scaleEffect(highlighted ? 1.15 : 1)

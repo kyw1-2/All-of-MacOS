@@ -238,7 +238,7 @@ private struct SampleWindow: View {
             .frame(height: 9)
             .overlay(alignment: .leading) {
                 Capsule()
-                    .fill(selected ? Color.white.opacity(0.9) : ink)
+                    .fill(selected ? Color.white.opacity(AOMDim.hover) : ink)
                     .frame(width: width, height: 3)
                     .padding(.leading, 4)
             }

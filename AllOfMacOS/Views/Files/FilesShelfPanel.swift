@@ -1350,7 +1350,7 @@ private struct FilesShelfRow: View {
                     .truncationMode(.middle)
                 Text(exists ? item.detail : "Original missing")
                     .font(AOMFont.caption)
-                    .foregroundStyle(selected ? Color.white.opacity(0.85) : (exists ? AOMColor.textGuide : AOMColor.warningText))
+                    .foregroundStyle(selected ? Color.white.opacity(AOMDim.hover) : (exists ? AOMColor.textGuide : AOMColor.warningText))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }

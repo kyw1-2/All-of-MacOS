@@ -84,7 +84,7 @@ struct AOMZoneBoard: View {
         let frame = CGRect(x: part.minX * size.width, y: part.minY * size.height, width: part.width * size.width, height: part.height * size.height).insetBy(dx: 2, dy: 2)
         let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
         return shape.fill(.white.opacity(isChosen ? AOMDim.hover : AOMDim.off))
-            .overlay { shape.strokeBorder(.white.opacity(isChosen ? 1 : 0.7), lineWidth: 1) }
+            .overlay { shape.strokeBorder(.white.opacity(isChosen ? 1 : AOMDim.behind), lineWidth: 1) }
             .overlay {
                 VStack(spacing: 0) {
                     Text(zone.name).font(AOMFont.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)

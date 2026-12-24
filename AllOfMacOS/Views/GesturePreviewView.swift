@@ -600,12 +600,12 @@ struct PositionClickAnimation: View {
         ZStack {
             // Zone highlight
             RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                .fill(themeColor.opacity(pressing ? 0.25 : 0.08))
+                .fill(themeColor.opacity(pressing ? AOMDim.wash * 2 : AOMDim.wash / 2))
                 .frame(width: zoneW, height: zoneH)
                 .offset(x: zoneX, y: zoneY)
 
             // Finger
-            FingerDot(opacity: pressing ? 1.0 : 0.4)
+            FingerDot(opacity: pressing ? 1.0 : AOMDim.off)
                 .scaleEffect(pressing ? 1.0 : 0.7)
                 .offset(x: dotX, y: dotY)
 
