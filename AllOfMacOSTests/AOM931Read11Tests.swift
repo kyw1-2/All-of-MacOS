@@ -108,4 +108,11 @@ final class AOM931Read11Tests: XCTestCase {
         works.value = true
         XCTAssertNil(error(after: caps))
     }
+
+    // MARK: The picture of a gesture
+
+    func testATapOnASideIsDrawnOnThatSide() {
+        XCTAssertEqual(GesturePreviewKind.of(.oneFingerTapLeftSideMiddle), .position(.middleLeft))
+        XCTAssertEqual(GesturePreviewKind.of(.oneFingerTapRightSideMiddle), .position(.middleRight))
+    }
 }
