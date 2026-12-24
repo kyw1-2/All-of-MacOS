@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// A trigger's copy: new ids for it and every action (7.60, line audit W16:
@@ -13,7 +14,23 @@ enum TriggerClipboard {
 
 enum GestureSensitivity {
     static let globalVelocityKey = "AOMGlobalSwipeMinVelocity"
-    static func velocity(for gesture: TrackpadGesture, defaults: UserDefaults = .standard) -> Double {
+    private static let known = AOMLocked<(generation: UInt64, speeds: [TrackpadGesture: Double])>((0, [:]))
+
+    /// 9.3.1: the app's own setting, read again only after a setting changed. A
+    /// slow scroll with a swipe trigger asked for two of them with every frame.
+    static func velocity(for gesture: TrackpadGesture) -> Double {
+        let generation = AOMDefaultsGeneration.current
+        let kept = known.value
+        if kept.generation == generation, let speed = kept.speeds[gesture] { return speed }
+        let speed = velocity(for: gesture, defaults: .standard)
+        known.withValue {
+            if $0.generation != generation { $0 = (generation, [:]) }
+            $0.speeds[gesture] = speed
+        }
+        return speed
+    }
+
+    static func velocity(for gesture: TrackpadGesture, defaults: UserDefaults) -> Double {
         let individual = defaults.double(forKey: "AOMSwipeMinVelocity_\(gesture.rawValue)")
         let global = defaults.double(forKey: globalVelocityKey)
         let value = individual.isFinite && individual > 0 ? individual : (global.isFinite && global > 0 ? global : 200)

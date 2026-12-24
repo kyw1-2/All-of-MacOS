@@ -225,20 +225,39 @@ enum TrackpadGesture: String, CaseIterable, Identifiable, Codable {
         }
     }
     var isLongTouch: Bool { [.oneFingerLongTouch, .twoFingerLongTouch, .threeFingerLongTouch, .fourFingerLongTouch, .fiveFingerLongTouch].contains(self) }
+    // 9.3.1: switches; the first two are asked with every touch frame, and each
+    // answer was looked up in a list made for it.
     static func touchStart(fingers: Int) -> TrackpadGesture? {
-        [nil, .oneFingerTouchStart, .twoFingerTouchStart, .threeFingerTouchStart, .fourFingerTouchStart, .fiveFingerTouchStart][safe: fingers] ?? nil
+        switch fingers {
+        case 1: return .oneFingerTouchStart
+        case 2: return .twoFingerTouchStart
+        case 3: return .threeFingerTouchStart
+        case 4: return .fourFingerTouchStart
+        case 5: return .fiveFingerTouchStart
+        default: return nil
+        }
     }
     static func longTouch(fingers: Int) -> TrackpadGesture? {
-        [nil, .oneFingerLongTouch, .twoFingerLongTouch, .threeFingerLongTouch, .fourFingerLongTouch, .fiveFingerLongTouch][safe: fingers] ?? nil
+        switch fingers {
+        case 1: return .oneFingerLongTouch
+        case 2: return .twoFingerLongTouch
+        case 3: return .threeFingerLongTouch
+        case 4: return .fourFingerLongTouch
+        case 5: return .fiveFingerLongTouch
+        default: return nil
+        }
     }
     static func releaseLast(after fingers: Int) -> TrackpadGesture? {
-        [nil, .releaseLastFingerAfter1, .releaseLastFingerAfter2, .releaseLastFingerAfter3, .releaseLastFingerAfter4, .releaseLastFingerAfter5][safe: fingers] ?? nil
+        switch fingers {
+        case 1: return .releaseLastFingerAfter1
+        case 2: return .releaseLastFingerAfter2
+        case 3: return .releaseLastFingerAfter3
+        case 4: return .releaseLastFingerAfter4
+        case 5: return .releaseLastFingerAfter5
+        default: return nil
+        }
     }
     var isTrackpadScroll: Bool { self == .scrollUp || self == .scrollDown }
-}
-
-private extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
 enum MouseButton: String, CaseIterable, Identifiable, Codable {

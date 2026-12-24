@@ -6,7 +6,10 @@ import os
 class TrackpadMonitor {
     typealias Binding = (id: UUID, gesture: TrackpadGesture, actions: [TriggerAction], appBundleID: String?, suppressClick: Bool, hapticFeedback: Bool, requiredModifiers: UInt?, activationGroupID: UUID?)
     private let source = MultitouchSource()
-    private var sessions: [UInt64: ContactGestureSession] = [:]
+    /// 9.3.1: each in a box, so a frame changes it where it is. As a value in the
+    /// dictionary it was copied out and back for every frame, its lists too.
+    private final class TouchSession { var state = ContactGestureSession() }
+    private var sessions: [UInt64: TouchSession] = [:]
     private var activeDevice: UInt64?
     private var lastContactDevice: UInt64 = 0
     private var rawOwnedUntil: TimeInterval = 0
@@ -36,6 +39,9 @@ class TrackpadMonitor {
     private let systemMonitoringEnabled: Bool
     private let customFrontmostBundleID: (() -> String?)?
     private var cachedFrontmostBundleID: String?
+    /// 9.3.1: macOS has said which app is in front. One without an identifier (a
+    /// game, a tool) left nothing kept, and every frame asked macOS again.
+    private var frontmostIsKnown = false
     private var appActivationObserver: Any?
 
     init(systemMonitoringEnabled: Bool = true,
@@ -50,7 +56,9 @@ class TrackpadMonitor {
                 queue: .main
             ) { [weak self] notif in
                 let app = notif.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                self?.cachedFrontmostBundleID = app?.bundleIdentifier ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+                    ?? NSWorkspace.shared.frontmostApplication
+                self?.cachedFrontmostBundleID = app?.bundleIdentifier
+                self?.frontmostIsKnown = app != nil
             }
         }
     }
@@ -59,6 +67,7 @@ class TrackpadMonitor {
         if let custom = customFrontmostBundleID {
             return custom()
         }
+        if frontmostIsKnown { return cachedFrontmostBundleID }
         return cachedFrontmostBundleID ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier
     }
 
@@ -93,7 +102,7 @@ class TrackpadMonitor {
     private struct ApplicableKey: Equatable { let front: String?; let modifiers: UInt; let automation: Bool; let conditionsSecond: Int }
     private var hasConditionalGroups = false
     /// 9.1: `gestures` beside it, which a frame built as a new Set each time.
-    private var applicableCache: (key: ApplicableKey, value: [ApplicableEntry], gestures: Set<TrackpadGesture>)?
+    private var applicableCache: (key: ApplicableKey, value: [ApplicableEntry], gestures: Set<TrackpadGesture>, drawn: DrawnGestures)?
     // Click suppression via CGEventTap
     private var clickSuppressEventTap: CFMachPort?
     private var clickSuppressRunLoopSource: CFRunLoopSource?
@@ -389,19 +398,19 @@ class TrackpadMonitor {
             pressureHistogram.record(framePressure)
         }
         let applicable = applicableTriggers
-        let enabled = applicableGestures
-        var session = sessions[deviceID] ?? ContactGestureSession()
+        let enabled = applicableCache?.gestures ?? [] // filled by the line above
+        let session: TouchSession
+        if let known = sessions[deviceID] { session = known } else { session = TouchSession(); sessions[deviceID] = session }
         // 9.1: a setting is read when the fingers land, not in every frame.
-        if session.points.isEmpty { restTimeOfTouch = tipTapMinRestTime }
-        let gestures = session.update(points, timestamp: timestamp, pressed: pressedButtons != 0,
+        if session.state.points.isEmpty { restTimeOfTouch = tipTapMinRestTime }
+        let gestures = session.state.update(points, timestamp: timestamp, pressed: pressedButtons != 0,
             enabled: enabled, restTime: restTimeOfTouch, minVelocity: { [self] in swipeMinVelocity(for: $0) },
             longTouchDurations: { [self] gesture in
                 let durations = applicable.filter { $0.gesture == gesture }.compactMap { longTouchDurations[$0.id] }
                 return durations.isEmpty ? [0.5] : Array(Set(durations))
             })
-        let longTouchDuration = session.lastLongTouchDuration
-        sessions[deviceID] = session
-        if session.peak >= 2 { rawOwnedUntil = ProcessInfo.processInfo.systemUptime + 0.3 }
+        let longTouchDuration = session.state.lastLongTouchDuration
+        if session.state.peak >= 2 { rawOwnedUntil = ProcessInfo.processInfo.systemUptime + 0.3 }
         if systemMonitoringEnabled && deviceID != UInt64.max, !gestures.isEmpty {
             hardwareDetections.append(contentsOf: gestures.map(\.rawValue))
             hardwareDetections = Array(hardwareDetections.suffix(20))
@@ -587,14 +596,9 @@ class TrackpadMonitor {
                                 conditionsSecond: hasConditionalGroups ? Int(ProcessInfo.processInfo.systemUptime) : 0)
         if let applicableCache, applicableCache.key == key { return applicableCache.value }
         let value = computeApplicableTriggers(front: front, modifiers: modifiers, automation: automation)
-        applicableCache = (key, value, Set(value.map(\.gesture)))
+        let gestures = Set(value.map(\.gesture))
+        applicableCache = (key, value, gestures, DrawnGestures(gestures))
         return value
-    }
-
-    /// The gestures of `applicableTriggers`.
-    private var applicableGestures: Set<TrackpadGesture> {
-        _ = applicableTriggers
-        return applicableCache?.gestures ?? []
     }
 
     private func computeApplicableTriggers(front: String?, modifiers: UInt, automation: Bool) -> [ApplicableEntry] {
@@ -607,20 +611,29 @@ class TrackpadMonitor {
         }
     }
 
-    /// Whether a trigger that applies now is a circle, the triangle, an edge
-    /// slide or a one-finger edge swipe. Asked in every one-finger frame.
-    private var hasCircleTrigger: Bool { !applicableGestures.isDisjoint(with: Self.circles) }
-    private var hasTriangleTrigger: Bool { applicableGestures.contains(.drawTriangle) }
-    private var hasEdgeSlideTrigger: Bool { !applicableGestures.isDisjoint(with: Self.edgeSlides) }
-    private var hasEdgeSwipeTrigger: Bool { !applicableGestures.isDisjoint(with: Self.edgeSwipes) }
-    private static let circles: Set<TrackpadGesture> = [.circleClockwise, .circleCounterClockwise]
-    private static let edgeSlides: Set<TrackpadGesture> = [
-        .leftEdgeSlideUp, .leftEdgeSlideDown, .rightEdgeSlideUp, .rightEdgeSlideDown]
-    private static let edgeSwipes: Set<TrackpadGesture> = [
-        .oneFingerSwipeUpOnLeftEdge, .oneFingerSwipeDownOnLeftEdge,
-        .oneFingerSwipeUpOnRightEdge, .oneFingerSwipeDownOnRightEdge,
-        .oneFingerSwipeLeftOnTopEdge, .oneFingerSwipeRightOnTopEdge,
-        .oneFingerSwipeLeftOnBottomEdge, .oneFingerSwipeRightOnBottomEdge]
+    /// Which of the shapes a single finger draws have a trigger that applies.
+    /// 9.3.1: found with the triggers, once for as long as those are the same.
+    /// Each frame asked the system for the held keys four times for it.
+    private struct DrawnGestures {
+        let circle, triangle, edgeSlide, edgeSwipe: Bool
+
+        init(_ gestures: Set<TrackpadGesture>) {
+            circle = !gestures.isDisjoint(with: [.circleClockwise, .circleCounterClockwise])
+            triangle = gestures.contains(.drawTriangle)
+            edgeSlide = !gestures.isDisjoint(with: [
+                .leftEdgeSlideUp, .leftEdgeSlideDown, .rightEdgeSlideUp, .rightEdgeSlideDown])
+            edgeSwipe = !gestures.isDisjoint(with: [
+                .oneFingerSwipeUpOnLeftEdge, .oneFingerSwipeDownOnLeftEdge,
+                .oneFingerSwipeUpOnRightEdge, .oneFingerSwipeDownOnRightEdge,
+                .oneFingerSwipeLeftOnTopEdge, .oneFingerSwipeRightOnTopEdge,
+                .oneFingerSwipeLeftOnBottomEdge, .oneFingerSwipeRightOnBottomEdge])
+        }
+    }
+    /// For the frame being looked at, which asked for `applicableTriggers` first.
+    private var hasCircleTrigger: Bool { applicableCache?.drawn.circle == true }
+    private var hasTriangleTrigger: Bool { applicableCache?.drawn.triangle == true }
+    private var hasEdgeSlideTrigger: Bool { applicableCache?.drawn.edgeSlide == true }
+    private var hasEdgeSwipeTrigger: Bool { applicableCache?.drawn.edgeSwipe == true }
 
     /// How far a finger must travel along an edge before the swipe fires.
     private let edgeSwipeStep: Float = 0.12
@@ -868,9 +881,10 @@ class TrackpadMonitor {
             }
         }
 
-        guard onLeft || onRight else {
+        guard hasEdgeSlideTrigger, onLeft || onRight else {
             // Top and bottom edges carry the swipe only; the stepping slide is
-            // a left/right-edge gesture.
+            // a left/right-edge gesture. 9.3.1: with no trigger for the slide, a
+            // swipe along the edge filled the log with steps nothing is set for.
             edgeSlideLastY = nil; edgeSlideEdge = nil
             return
         }
@@ -988,7 +1002,7 @@ class TrackpadMonitor {
         pendingPositionClickChecks -= 1
         if trackpadIsPressed, currentFingers == 2 || currentFingers == 3 {
             positionClickFired = true; pendingPositionClickChecks = 0
-            sessions[lastContactDevice]?.consume()
+            sessions[lastContactDevice]?.state.consume()
             queueGesture(ContactGestureSession.clickGesture(fingers: currentFingers) ?? .twoFingerClick)
             return
         }
@@ -1087,12 +1101,12 @@ class TrackpadMonitor {
             // Keep native context menus independent of primary-click zones.
             if currentFingers == 2 || currentFingers == 3 {
                 let gesture: TrackpadGesture = ContactGestureSession.clickGesture(fingers: currentFingers) ?? .twoFingerClick
-                if !matchingTriggers(for: gesture).isEmpty { sessions[lastContactDevice]?.consume(); queueGesture(gesture) }
+                if !matchingTriggers(for: gesture).isEmpty { sessions[lastContactDevice]?.state.consume(); queueGesture(gesture) }
             }
             return
         }
         trackpadIsPressed = true
-        sessions[lastContactDevice]?.consume()
+        sessions[lastContactDevice]?.state.consume()
         if currentFingers >= 2 {
             pressDragDeltaX = 0
             pressDragActive = true
@@ -1368,7 +1382,7 @@ class TrackpadMonitor {
             return false
         }
         suppressedButtons.insert(button)
-        sessions[lastContactDevice]?.consume()
+        sessions[lastContactDevice]?.state.consume()
         trackpadIsPressed = true
         positionClickFired = true
         queueGesture(gesture)
