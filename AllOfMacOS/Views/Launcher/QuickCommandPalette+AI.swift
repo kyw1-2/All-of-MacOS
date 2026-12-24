@@ -36,8 +36,12 @@ extension QuickCommandPalette {
 
     /// ⌘J: an agent continues in Terminal; a model's chat opens in AI Chat.
     func continueChat() {
-        if ai.agent != nil {
-            _ = ai.continueInTerminal()
+        if let agent = ai.agent {
+            // 9.3.1: the launcher closed all the same when nothing had opened.
+            guard ai.continueInTerminal() else {
+                screens.show(agent == .dsh ? "Couldn't open DeepSeek Harness" : "Couldn't open it in Terminal")
+                return
+            }
             if host == .launcher { AOMLauncherController.shared.dismiss(restoringFocus: false) }
         } else if host == .launcher {
             AOMLauncherController.shared.dismiss(restoringFocus: false) { AOMAIChatWindowController.shared.show() }
@@ -272,7 +276,7 @@ extension QuickCommandPalette {
                 PaletteAction(title: "New Chat", symbol: "square.and.pencil", effect: .stay) { ai.newChat() },
             ]
             if ai.heldTurns > 0 {
-                secondaries.insert(PaletteAction(title: "Include \(ai.heldTurns) Earlier Turns", symbol: "arrow.up.forward", effect: .stay) {
+                secondaries.insert(PaletteAction(title: "Include \(ai.heldTurns) Earlier Turn\(ai.heldTurns == 1 ? "" : "s")", symbol: "arrow.up.forward", effect: .stay) {
                     ai.includeEarlierTurns()
                 }, at: 0)
             }

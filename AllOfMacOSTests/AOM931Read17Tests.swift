@@ -152,4 +152,20 @@ final class AOM931Read17Tests: XCTestCase {
         favorites.add(URL(fileURLWithPath: "/tmp/one/../two", isDirectory: true), query: "pdf ")
         XCTAssertEqual(favorites.items.map(\.name), ["two · pdf", "three"])
     }
+
+
+    // MARK: Script commands
+
+    /// The output screen says why a script ended, also when it wrote nothing.
+    func testAScriptsOutputSaysHowItEnded() {
+        func report(_ status: Int32, _ output: String = "", timedOut: Bool = false, cancelled: Bool = false) -> String {
+            PaletteScripts.Outcome(status: status, output: output, timedOut: timedOut, cancelled: cancelled).report
+        }
+        XCTAssertEqual(report(0, "done"), "done")
+        XCTAssertEqual(report(0), "No output")
+        XCTAssertEqual(report(15, "half", timedOut: true), "half\nStopped after two minutes")
+        XCTAssertEqual(report(15, cancelled: true), "Stopped")
+        XCTAssertEqual(report(2), "Failed with exit code 2")
+        XCTAssertEqual(report(-1, "No such file"), "No such file\nIt didn't start")
+    }
 }
