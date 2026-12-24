@@ -88,6 +88,17 @@ final class AOM931Read27Tests: XCTestCase {
         XCTAssertEqual(line(FocusRun(plan: plan, start: now, minutes: 50)), ["Focus", "50 min · until it ends"])
     }
 
+    func testTheNextHoursBeginWithTheOneItIsInTheCity() throws {
+        let hours = (13...20).map { WeatherHour(time: "2026-12-24T\($0):00", temperature: Double($0), code: 0, isDay: true) }
+        let utc = try calendar("UTC")
+        let now = try date(utc, 24, 6, 10) // ten past three in Seoul
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))
+        XCTAssertEqual(AOMSkyNow.ahead(hours, zone: zone, now: now).first?.temperature, 15)
+        XCTAssertEqual(AOMSkyNow.ahead(hours, zone: zone, now: now).count, 6)
+        XCTAssertEqual(AOMSkyNow.ahead(hours, zone: utc.timeZone, now: now).count, 8, "all still to come")
+        XCTAssertTrue(AOMSkyNow.ahead(hours, zone: zone, now: now.addingTimeInterval(86_400)).isEmpty)
+    }
+
     // MARK: Recap
 
     /// The columns add up to the sentence above them, and last week is the
