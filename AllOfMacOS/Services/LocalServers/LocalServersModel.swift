@@ -1,0 +1,113 @@
+import AOMCore
+import AppKit
+
+/// 9.4 (Local Servers): the programs that answer on this Mac. Read while its
+/// window is open and seen; nothing runs otherwise.
+@MainActor
+final class LocalServersModel: ObservableObject {
+    static let shared = LocalServersModel()
+
+    enum Ending: Equatable {
+        case asked
+        /// Still there after it was asked to end.
+        case stayed
+    }
+
+    @Published private(set) var servers: [LocalServer]
+    @Published private(set) var ending: [String: Ending] = [:]
+    @Published private(set) var hasRead = false
+
+    init(_ servers: [LocalServer] = []) { self.servers = servers; hasRead = !servers.isEmpty }
+
+    var projects: [LocalServer] { servers.filter { !$0.isSystem } }
+    var system: [LocalServer] { servers.filter(\.isSystem) }
+
+    func refresh() async {
+        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
+        let apps = PaletteProcesses.runningApps()
+        let found = await Task.detached(priority: .userInitiated) { Self.read(apps: apps) }.value
+        take(found)
+    }
+
+    func take(_ found: [LocalServer]) {
+        if found != servers { servers = found }
+        let ids = Set(found.map(\.id))
+        if ending.keys.contains(where: { !ids.contains($0) }) { ending = ending.filter { ids.contains($0.key) } }
+        if !hasRead { hasRead = true }
+    }
+
+    /// The person's own processes that listen, projects first, by port.
+    nonisolated static func read(apps: [pid_t: PaletteProcesses.AppInfo]) -> [LocalServer] {
+        let user = getuid()
+        return PaletteProcesses.allPIDs().compactMap { pid -> LocalServer? in
+            guard pid > 1, let process = PaletteProcesses.bsd(pid), process.uid == user, !process.zombie else { return nil }
+            let ports = ListeningSockets.ports(of: pid)
+            guard !ports.isEmpty else { return nil }
+            let path = PaletteProcesses.path(pid)
+            let app = apps[pid]
+            let program = path.map { ($0 as NSString).lastPathComponent } ?? process.name
+            let isSystem = LocalServer.isSystem(path: path)
+            let name = app?.name ?? (isSystem ? PaletteProcesses.outerApp(of: path) : nil)
+                ?? LocalServer.name(program: program, arguments: LocalServer.arguments(of: pid))
+            return LocalServer(pid: pid, started: process.started, name: name, ports: ports,
+                               folder: isSystem ? nil : AgentProcessPeek.workingFolder(pid).map { LocalServer.project(of: $0) },
+                               isSystem: isSystem,
+                               isProtected: PaletteProcesses.isProtected(pid: pid, name: process.name, path: path, bundleID: app?.bundleID))
+        }.sorted { ($0.isSystem ? 1 : 0, $0.ports[0].port, $0.pid) < ($1.isSystem ? 1 : 0, $1.ports[0].port, $1.pid) }
+    }
+
+    // MARK: Actions
+
+    func open(_ port: ListeningPort) { NSWorkspace.shared.open(LocalServer.url(port.port)) }
+
+    func copyURL(_ port: ListeningPort) {
+        let url = LocalServer.url(port.port).absoluteString
+        NSPasteboard.general.clearContents()
+        guard NSPasteboard.general.setString(url, forType: .string) else { return }
+        GestureHUD.shared.show(title: "URL Copied", detail: url)
+    }
+
+    static func question(_ server: LocalServer) -> (title: String, message: String) {
+        let port = server.ports.count == 1 ? "port \(server.ports[0].port)" : "ports " + server.ports.map { String($0.port) }.joined(separator: ", ")
+        let place = server.folder.map { " in \(($0 as NSString).abbreviatingWithTildeInPath)" } ?? ""
+        return ("Stop \(server.name)\(server.project.map { " of \($0)" } ?? "")?",
+                "It answers on \(port)\(place). It is asked to end, as with ⌃C in its terminal; the port is free after that.")
+    }
+
+    func stop(_ server: LocalServer) {
+        let question = Self.question(server)
+        guard AOMDelete.ask(.several, question.title, question.message, button: "Stop") else { return }
+        end(server, with: SIGTERM)
+    }
+
+    /// For one that stayed: ended at once, without a chance to tidy up.
+    func forceStop(_ server: LocalServer) {
+        guard AOMDelete.ask(.forGood, "Force \(server.name) to Stop?",
+                            "It didn't end when it was asked to. Forced, it can't save or tidy up first.", button: "Force Stop") else { return }
+        end(server, with: SIGKILL)
+    }
+
+    /// Only the program that was listed: its start time is checked right
+    /// before the signal, so a new one with its number is left alone.
+    @discardableResult
+    func end(_ server: LocalServer, with signal: Int32) -> Bool {
+        guard !server.isProtected, PaletteProcesses.bsd(server.pid)?.started == server.started else {
+            Task { await refresh() }
+            return false
+        }
+        guard kill(server.pid, signal) == 0 else {
+            GestureHUD.shared.show(title: "Not Stopped", detail: "macOS didn't let AOM end \(server.name).", icon: "xmark.octagon")
+            return false
+        }
+        ending[server.id] = .asked
+        Task { [weak self] in
+            for _ in 0..<15 {
+                try? await Task.sleep(for: .milliseconds(200))
+                if PaletteProcesses.bsd(server.pid).map({ $0.started != server.started || $0.zombie }) ?? true { break }
+            }
+            await self?.refresh()
+            if let self, self.servers.contains(where: { $0.id == server.id }) { self.ending[server.id] = .stayed }
+        }
+        return true
+    }
+}

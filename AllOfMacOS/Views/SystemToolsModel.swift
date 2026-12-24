@@ -524,6 +524,7 @@ final class SystemToolsModel: ObservableObject {
             refreshStates()
         case .bluetoothBatteries: AOMFileToolsLauncher.bluetoothBatteries()
         case .connections: AOMFileToolsLauncher.connections()
+        case .localServers: AOMFileToolsLauncher.localServers()
         case .dns: flushDNS()
         // Homebrew
         case .homebrew: HomebrewModel.shared.present(.outdated, refresh: true)

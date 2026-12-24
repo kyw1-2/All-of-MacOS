@@ -68,6 +68,8 @@ public enum SystemToolID: String, CaseIterable, Identifiable {
     case menuBarSpacing
     // 7.28 (DeepSeek roadmap-16): HazeOver's dimming, AirBuddy's batteries, Little Snitch's list
     case windowDim, bluetoothBatteries, connections
+    // 9.4: the servers of one's own projects, by port and folder
+    case localServers
 }
 
 /// Ids 3.4.x persisted that 3.5.0 merged into one tool. Favorites and the
@@ -240,6 +242,9 @@ public enum SystemToolCatalog {
         .init(id: .vpn, title: "VPN…", symbol: "lock.shield", group: .network, keywords: ["vpn", "tailscale", "openvpn", "scutil", "tunnel", "exit node"], help: "Connects or disconnects the VPNs set up on this Mac and Tailscale.", kind: .sheet),
         .init(id: .hotspotSaver, title: "Hotspot Saver…", symbol: "personalhotspot", group: .network, keywords: ["hotspot", "tethering", "data", "budget", "tripmode", "핫스팟", "테더링", "데이터"], help: "On an iPhone hotspot, quits the apps you choose and counts data against a daily budget.", kind: .sheet),
         .init(id: .connections, title: "Network Connections…", symbol: "point.3.connected.trianglepath.dotted", group: .network, keywords: ["little snitch", "firewall", "connections", "outbound", "nettop", "lulu", "방화벽", "연결"], help: "Which app is connected to which address, with Quit and an alert for new ones.", kind: .sheet),
+        .init(id: .localServers, title: "Local Servers…", symbol: "server.rack", group: .network,
+              keywords: ["port", "localhost", "lsof", "listen", "dev server", "node", "vite", "포트", "서버", "로컬호스트"],
+              help: "Shows which project answers on which port, and stops the ones left running.", kind: .sheet),
         .init(id: .dns, title: "Flush DNS", symbol: "arrow.triangle.2.circlepath", group: .network, keywords: ["cache", "mdnsresponder", "resolver"], help: "Clears the DNS cache."),
         // Homebrew
         .init(id: .homebrew, title: "Homebrew…", symbol: "mug", group: .homebrew, keywords: ["brew", "outdated", "upgrade", "installed", "services", "search", "doctor"], help: "Opens outdated, installed and service packages with their live log.", requirement: .homebrew),

@@ -55,6 +55,10 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
 
     func close(_ key: String) { windows[key]?.close() }
 
+    /// 9.4: open and not covered all over, so what keeps itself up to date rests
+    /// while nobody can see it.
+    func isSeen(_ key: String) -> Bool { windows[key]?.occlusionState.contains(.visible) ?? false }
+
     /// Brings the window forward when it is open.
     func focus(_ key: String) -> Bool {
         guard let window = windows[key] else { return false }
