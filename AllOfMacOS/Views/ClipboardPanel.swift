@@ -821,9 +821,7 @@ final class ClipboardPanelController {
                event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
                 self.state.searchFieldActive = false
                 _ = self.panel?.makeFirstResponder(nil)
-                if let first = self.state.displayedResults(in: self.store).first {
-                    self.state.select(first.id, in: self.state.displayedResults(in: self.store))
-                }
+                self.state.selectNeighbor(at: 0, in: self.store)
                 return nil
             }
             if event.keyCode == 53 {

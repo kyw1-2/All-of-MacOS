@@ -387,7 +387,9 @@ struct ClipboardPanelView: View {
                         .onSubmit {
                             state.rememberSearch()
                             searchFocused = false
-                            if let first = entries.first { state.select(first.id, in: entries) }
+                            // 9.3.1: also when the search is still running. Return
+                            // pressed right after the last letter did nothing.
+                            state.selectNeighbor(at: 0, in: store)
                         }
                     // 7.40 (design-7.39 §5.4, left open): searching by meaning is a
                     // switch you can see; it writes the "~" the field always understood.
@@ -413,6 +415,8 @@ struct ClipboardPanelView: View {
                     if !state.query.isEmpty || hasFilters {
                         Text(resultsLabel)
                             .font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textGuide).fixedSize()
+                            // Not "0 results" while nobody knows yet.
+                            .opacity(state.isSearchPending ? 0 : 1)
                             .help(state.searchesAllLists(in: store)
                                   ? "Search looks through Clipboard History and every pinboard. Add board:Name to search one pinboard."
                                   : "Results in the list on screen")
