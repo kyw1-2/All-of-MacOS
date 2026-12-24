@@ -58,6 +58,8 @@ final class AOM93FileActionsTests: XCTestCase {
         XCTAssertNil(title(.compare, [url("a.txt"), url("b.pdf")]))
         XCTAssertNil(title(.compare, [url("a.txt")]))
         XCTAssertNotNil(title(.convert, [url("clip.mov")]))
+        XCTAssertNotNil(title(.asMarkdown, [url("plan.hwp"), url("notes.HWPX")]))
+        XCTAssertNil(title(.asMarkdown, [url("plan.hwp"), url("a.txt")]))
         XCTAssertNil(title(.convert, [url("a.txt")]))
         XCTAssertNotNil(title(.extractFiles, [url("a.zip")]))
         XCTAssertNotNil(title(.extractFiles, [url("a.tar.xz"), url("a.txt")]))

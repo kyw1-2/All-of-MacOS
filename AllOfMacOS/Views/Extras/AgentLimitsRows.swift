@@ -60,6 +60,25 @@ struct AgentLimitsRows: View {
     }
 }
 
+/// `aom` as a word in the terminal, for people and for agents.
+struct AOMTerminalCommandRow: View {
+    @State private var copied = false
+
+    var body: some View {
+        AOMSettingRow("The aom command", detail: "aom read prints a Hangul document as Markdown",
+                      help: "Paste the line at the end of ~/.zshrc. Then “aom read plan.hwp” prints the document’s words and tables, for you or for a coding agent. The files stay on this Mac.") {
+            Button(copied ? "Copied" : "Copy Alias") {
+                let board = NSPasteboard.general
+                board.clearContents()
+                board.setString(HangulReadCommand.alias(), forType: .string)
+                copied = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
+            }
+            .controlSize(.small)
+        }
+    }
+}
+
 /// The line to paste into Claude Code's settings.
 struct AgentStatusLineRow: View {
     @State private var present: String?

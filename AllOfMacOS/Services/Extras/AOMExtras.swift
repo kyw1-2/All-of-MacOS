@@ -48,7 +48,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     static let built: [AOMExtra] = [.windowGrab, .holdToQuit, .volumeLimit, .musicGuard, .finderCut,
                                     .dockHide, .lastWindowQuit, .dockPreviews, .finderMenu, .cableReport, .archivePreview,
                                     .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber,
-                                   .agentLimits]
+                                    .agentLimits, .hangulDocuments]
 
     /// The names and words of the helpers at one place, for a search.
     static func findable(at place: Place) -> String {
@@ -198,7 +198,7 @@ final class AOMExtras {
         }
     }
 
-    static func isOn(_ extra: AOMExtra, in defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: extra.key) }
+    nonisolated static func isOn(_ extra: AOMExtra, in defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: extra.key) }
 
     var runningNow: Set<AOMExtra> { Set(running.keys) }
 

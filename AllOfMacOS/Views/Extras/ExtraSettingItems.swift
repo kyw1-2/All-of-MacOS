@@ -4,7 +4,7 @@ import SwiftUI
 // 9.4: the rows of the helpers that live in Settings.
 
 extension SettingsCatalog {
-    static func extraItems() -> [SettingItem] { windowGrabItems() + dockItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() }
+    static func extraItems() -> [SettingItem] { windowGrabItems() + dockItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
 
     private static func row(_ id: String, _ category: SettingsCategory, _ group: String, _ title: String, _ subtitle: String,
                             _ keywords: [String], @ViewBuilder _ content: () -> some View) -> SettingItem {
@@ -118,6 +118,12 @@ extension SettingsCatalog {
                 toggle(.agentLimits, "Say when little is left", "At 70% and 90%, at the limit, and when it begins anew", key: AgentLimitsMonitor.alertsKey, usual: true)
             },
         ]
+    }
+
+    private static func terminalItems() -> [SettingItem] {
+        [row("terminalCommand", .ai, "Terminal", "The aom command", "aom read prints a Hangul document as Markdown", AOMExtra.hangulDocuments.keywords + ["cli", "terminal", "alias", "명령", "터미널"]) {
+            AOMTerminalCommandRow()
+        }]
     }
 
     private static func holdToQuitItems() -> [SettingItem] {

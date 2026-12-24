@@ -613,6 +613,8 @@ extension QuickCommandPalette {
                 keywords: "convert permute format video audio image gif mp4 mov m4a wav heic avif webp 변환 동영상 이미지") { AOMFileToolsLauncher.convertMedia() }
         command("files.fitSize", "Fit to a Size", "A picture, PDF, film or sound no larger than 10 MB, or any size · 정한 용량에 맞춰 줄이기", "arrow.down.right.and.arrow.up.left",
                 keywords: "fit size limit shrink compress smaller reduce mb kb upload attachment mail pdf photo video 용량 줄이기 압축 첨부 제출 메일 제한 메가") { AOMFileToolsLauncher.fitToSize() }
+        command("files.hangul", "HWP to Text", "Copies a Hangul document as Markdown, tables included · 한글 문서를 글자로", "doc.richtext",
+                keywords: "hwp hwpx hangul hancom markdown extract text 한글 문서 파일 한컴 아래아한글 텍스트 추출 변환 마크다운") { HangulText.pick() }
         command("files.compare", "Compare Files", "Two texts line by line, or two images overlaid · 파일 비교", "rectangle.split.2x1",
                 keywords: "compare diff kaleidoscope text image difference 비교 차이 diff") { AOMFileToolsLauncher.compareFiles() }
         command("menubar.strip", "Menu Bar Strip", "Every menu bar icon in one row, hidden ones first · 메뉴바 아이콘 띠", "menubar.rectangle",

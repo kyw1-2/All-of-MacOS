@@ -311,6 +311,8 @@ extension QuickCommandPalette {
                 secondaries.insert(PaletteAction(title: "Compare With Another PDF…", symbol: "rectangle.split.2x1") {
                     AOMFileToolsLauncher.comparePDFs([hit.url])
                 }, at: 0)
+            case (false, "hwp"), (false, "hwpx"):
+                secondaries.insert(PaletteAction(title: "Copy as Markdown", symbol: "doc.richtext") { HangulText.copy([hit.url]) }, at: 0)
             case (true, _):
                 secondaries.append(PaletteAction(title: "Compare With Another Folder…", symbol: "folder.badge.questionmark") {
                     AOMFileToolsLauncher.compareFolders([hit.url])

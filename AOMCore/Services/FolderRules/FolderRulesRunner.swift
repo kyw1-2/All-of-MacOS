@@ -764,7 +764,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// is about to act on it: its actions may need the text.
     private func askPDF(_ info: inout FolderRuleFileInfo, for rules: [FolderRule], signatures: [String],
                         first: [UUID: String], pending: Set<String>, now: Date) -> [Int: PDFQuestion] {
-        guard info.kinds.contains(.pdf), !info.isDirectory else { return [:] }
+        guard info.hasPage else { return [:] }
         var asked: [Int: PDFQuestion] = [:]
         for (index, rule) in rules.enumerated() where rule.readsPDFText && FolderRuleMatcher.matchesApartFromPDF(rule, info, now: now) {
             var ask = PDFQuestion(rule: rule, question: rule.pdfQuestion(signatures[index]))
@@ -830,7 +830,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// of `rules` reads it; scans are recognized when such a rule asks.
     static func attachPDF(_ info: inout FolderRuleFileInfo, rules: [FolderRule]) {
         let readers = rules.filter(\.readsPDFText)
-        guard !readers.isEmpty, info.kinds.contains(.pdf), !info.isDirectory else { return }
+        guard !readers.isEmpty, info.hasPage else { return }
         info.pdf = FolderRulePDFText.read(info, recognizesScans: readers.contains(where: \.recognizesScans))
     }
 
@@ -841,7 +841,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
         guard let pdf = info.pdf else {
             // A Rename that reads a PDF, on something that isn't one.
             let renamesFromPDF = rule.actions.contains { $0.kind == .rename && FolderRulePatterns.usesPDFTokens($0.pattern) }
-            return renamesFromPDF && FolderRuleMatcher.matches(rule, info, now: now) ? "it isn't a PDF, so its name can't come from its text" : nil
+            return renamesFromPDF && FolderRuleMatcher.matches(rule, info, now: now) ? "it isn't a PDF or HWP, so its name can't come from its text" : nil
         }
         let concerns = pdf.state == .read ? FolderRuleMatcher.matches(rule, info, now: now)
             : FolderRuleMatcher.matchesApartFromPDF(rule, info, now: now)

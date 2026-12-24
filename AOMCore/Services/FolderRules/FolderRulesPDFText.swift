@@ -27,6 +27,8 @@ public struct FolderRulePDFContent: Equatable, Sendable {
     public var recognized = false
     /// Recognizing the scan went wrong; another try may read it.
     public var mayBeTriedAgain = false
+    /// Of a Hangul document, for the words about it.
+    public var isHangul = false
 
     /// The same file says the same next time.
     var isFinal: Bool { state != .unreadable && !mayBeTriedAgain }
@@ -37,6 +39,9 @@ public struct FolderRulePDFContent: Equatable, Sendable {
     public var reviewReason: String? {
         switch state {
         case .read: return nil
+        case .locked where isHangul: return "the document is locked"
+        case .noText where isHangul: return "the document has no text"
+        case .unreadable where isHangul: return "the document couldn't be opened or read"
         case .locked: return "the PDF is password protected"
         case .noText: return "its first page has no text (turn on “Recognize scanned PDFs” for this rule)"
         case .recognitionFailed: return "no text could be recognized on its first page"
@@ -154,8 +159,22 @@ public enum FolderRulePDFText {
         autoreleasepool { firstPage(of: url, recognizesScans: recognizesScans) }
     }
 
+    /// 9.4: the words Hangul keeps beside a document, not the whole of it.
+    private static func hangulPage(of url: URL) -> FolderRulePDFContent {
+        var content = FolderRulePDFContent(state: .unreadable)
+        do {
+            content.text = try HangulDocument.firstPage(of: url)
+            content.state = content.text.isEmpty ? .noText : .read
+        } catch HangulDocument.Failure.locked, HangulDocument.Failure.forReading {
+            content.state = .locked
+        } catch {}
+        content.isHangul = true
+        return content
+    }
+
     private static func firstPage(of url: URL, recognizesScans: Bool) -> FolderRulePDFContent {
         openedCount.withValue { $0 += 1 }
+        if HangulDocument.isOne(url) { return hangulPage(of: url) }
         guard FileManager.default.isReadableFile(atPath: url.path), let document = PDFDocument(url: url) else {
             return FolderRulePDFContent(state: .unreadable)
         }

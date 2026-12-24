@@ -15,7 +15,7 @@ import SwiftUI
 enum AOMVerb: String, CaseIterable {
     // With the thing itself. The bar shows the first of these.
     case run, turnOn, turnOff, paste, pastePlain, pasteAs, open, copy, copyPlain, addToStack, edit, annotate, editRecording
-    case save, saveAs, pinToScreen, share, airDrop, makeZip, forWindows, convert, fitSize, compare
+    case save, saveAs, pinToScreen, share, airDrop, makeZip, forWindows, asMarkdown, convert, fitSize, compare
     // A look at it, and where it is.
     case quickLook, openInWindow, showIn, openWith, openLink, showInFinder
     // What AOM does with it.
@@ -62,6 +62,7 @@ enum AOMVerb: String, CaseIterable {
         case .airDrop: ("AirDrop…", "dot.radiowaves.left.and.right")
         case .makeZip: ("Make ZIP", "doc.zipper")
         case .forWindows: ("For Windows", "pc")
+        case .asMarkdown: ("As Markdown", "doc.richtext")
         case .fitSize: ("Fit to a Size…", "arrow.down.right.and.arrow.up.left")
         case .convert: ("Convert…", "arrow.triangle.2.circlepath")
         case .compare: ("Compare", "square.split.2x1")

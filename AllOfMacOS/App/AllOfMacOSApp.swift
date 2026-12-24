@@ -9,6 +9,7 @@ public enum AOMLauncher {
     public static func main() {
         // 9.4: a status line of Claude Code, asked for several times a second: nothing else is begun.
         if CommandLine.arguments.count > 1, CommandLine.arguments[1] == AgentLimitsCommand.word { AgentLimitsCommand.run(CommandLine.arguments) }
+        if CommandLine.arguments.count > 1, CommandLine.arguments[1] == HangulReadCommand.word { HangulReadCommand.run(Array(CommandLine.arguments.dropFirst(2))) }
         // 7.54: what the Files and Folder Rules services in AOMCore ask of the app.
         AOMAppHooks.install()
         let args = ProcessInfo.processInfo.arguments

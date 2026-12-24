@@ -50,6 +50,7 @@ struct FileActionList {
         case .airDrop: return exist ? page.airDrop.map { run in all(verb) { _ in run() } } : nil
         case .makeZip: return exist ? page.makeZip.map { run in all(verb) { _ in run() } } : nil
         case .forWindows: return exist ? AOMBarAction(verb, choices: forWindows) : nil
+        case .asMarkdown: return exist && urls.allSatisfy(HangulDocument.isOne) ? AOMBarAction(verb, choices: asMarkdown) : nil
         case .convert:
             let media = page.opensTools ? urls.filter { MediaConverter.kind(of: $0) != nil } : []
             return media.isEmpty ? nil : there(verb) { now in AOMFileToolsLauncher.convertMedia(now.filter(media.contains)) }
@@ -113,6 +114,12 @@ struct FileActionList {
         }
         return [line("Make ZIP", "doc.zipper", "Korean names open whole on Windows, without the Mac's hidden files") { WindowsFiles.makeZip($0) },
                 line("Fix Korean Names", "character.cursor.ibeam", "Names that show letter by letter elsewhere, put together again") { WindowsFiles.fixNames($0) }]
+    }
+
+    /// 9.4: a Hangul document's words and tables.
+    private var asMarkdown: [AOMBarAction] {
+        [.choice("Copy as Markdown", symbol: "doc.on.doc", help: "Words and tables, for a note or an AI") { withLive { HangulText.copy($0) } },
+         .choice("Save as Markdown", symbol: "square.and.arrow.down", help: "A .md file beside the document") { withLive { HangulText.save($0) } }]
     }
 
     private var linkedItems: [AOMBarAction] {

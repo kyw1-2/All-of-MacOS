@@ -26,6 +26,7 @@ there, and `AOM93ActionTableTests` holds this table to it. "On the screen" is a 
 | AirDrop… |  |  | Files |
 | Make ZIP |  |  | Files |
 | For Windows |  |  | Files |
+| As Markdown |  |  | Files |
 | Convert… |  |  | Files |
 | Fit to a Size… |  |  | Files |
 | Compare |  |  | Files |

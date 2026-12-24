@@ -308,6 +308,8 @@ struct AOMUtilityLink: Identifiable {
               target: .run { AOMFileToolsLauncher.convertMedia() }),
         .init(id: "fitSize", title: "Fit to a Size", detail: "Pictures, PDFs and films no larger than a limit", symbol: "arrow.down.right.and.arrow.up.left", tint: .orange,
               target: .run { AOMFileToolsLauncher.fitToSize() }),
+        .init(id: "hangulText", title: "HWP to Text", detail: "A Hangul document as Markdown, tables included", symbol: "doc.richtext", tint: .sky,
+              target: .run { HangulText.pick() }),
         .init(id: "cleaning", title: "Cleaning Mode", detail: "Locks the keys and blacks out the screen", symbol: "lock.display", tint: .sky,
               target: .run { AOMCleaningMode.shared.start() }),
         .init(id: "cheatSheet", title: "Shortcut Sheet", detail: "The front app's shortcuts and yours", symbol: "command", tint: .teal,

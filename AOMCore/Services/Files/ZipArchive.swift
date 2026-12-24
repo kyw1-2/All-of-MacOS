@@ -48,6 +48,8 @@ public enum ZipArchive {
         case damaged(String)
         case unsupported(String)
         case outside(String)
+        /// More than the asker takes.
+        case tooLarge
 
         public var errorDescription: String? {
             switch self {
@@ -55,6 +57,7 @@ public enum ZipArchive {
             case .damaged(let detail): return "The archive is damaged: \(detail)"
             case .unsupported(let detail): return detail
             case .outside(let path): return "“\(path)” would be written outside the folder you chose"
+            case .tooLarge: return "The archive holds more than can be read here"
             }
         }
     }
@@ -286,8 +289,8 @@ public enum ZipArchive {
         return path == base || path.hasPrefix(base.hasSuffix("/") ? base : base + "/")
     }
 
-    private static func write(_ entry: Entry, from handle: FileHandle, toFolder folder: URL, name: String, root: URL,
-                              parentIdentity: String?, isCancelled: () -> Bool, wrote: (Int64) -> Void) throws -> URL {
+    /// An entry's bytes, as they come, checked against its size and checksum.
+    private static func unpack(_ entry: Entry, from handle: FileHandle, isCancelled: () -> Bool, take: (UnsafeRawBufferPointer) throws -> Void) throws {
         // The local header's name and extra lengths can differ from the directory's.
         try handle.seek(toOffset: UInt64(entry.localHeaderOffset))
         let header = [UInt8](try handle.read(upToCount: 30) ?? Data())
@@ -296,24 +299,13 @@ public enum ZipArchive {
         guard !overflow else { throw Failure.damaged("\(entry.name)'s position is out of range") }
         try handle.seek(toOffset: UInt64(dataStart))
 
-        let temporary = folder.appendingPathComponent(".aom-unzip-\(UUID().uuidString)")
-        guard FileManager.default.createFile(atPath: temporary.path, contents: nil),
-              let output = try? FileHandle(forWritingTo: temporary) else {
-            throw Failure.unsupported("the folder can't be written to")
-        }
-        var committed = false
-        defer {
-            try? output.close()
-            if !committed { try? FileManager.default.removeItem(at: temporary) }
-        }
         var crc: uLong = 0
         var produced: Int64 = 0
         func sink(_ bytes: UnsafeRawBufferPointer) throws {
             produced += Int64(bytes.count)
             guard produced <= entry.size else { throw Failure.damaged("\(entry.name) holds more than its listed size") }
             crc = crc32(crc, bytes.bindMemory(to: Bytef.self).baseAddress, uInt(bytes.count))
-            if let reason = AOMFileBytes.write(bytes, to: output.fileDescriptor) { throw Failure.unsupported(reason) }
-            wrote(Int64(bytes.count))
+            try take(bytes)
         }
         var remaining = entry.compressedSize
         let chunk = 1 << 20
@@ -346,6 +338,47 @@ public enum ZipArchive {
         }
         guard produced == entry.size else { throw Failure.damaged("\(entry.name) came out \(produced) bytes instead of \(entry.size)") }
         guard UInt32(crc) == entry.crc else { throw Failure.damaged("\(entry.name)'s checksum doesn't match") }
+    }
+
+    /// One entry in memory (9.4), for a document that is a zip.
+    public static func data(of entry: Entry, in archive: URL, limit: Int64) throws -> Data {
+        if let reason = entry.unsupported { throw Failure.unsupported(reason) }
+        guard entry.size <= limit else { throw Failure.tooLarge }
+        let handle = try FileHandle(forReadingFrom: archive)
+        defer { try? handle.close() }
+        var data = Data()
+        try unpack(entry, from: handle, isCancelled: { false }) { data.append(contentsOf: $0) }
+        return data
+    }
+
+    /// Deflate without a zip around it.
+    public static func inflate(_ data: Data, limit: Int64) throws -> Data {
+        let inflater = try Inflater()
+        var made = Data()
+        let ended = try inflater.process(data, last: true) { bytes in
+            guard Int64(made.count + bytes.count) <= limit else { throw Failure.tooLarge }
+            made.append(contentsOf: bytes)
+        }
+        guard ended else { throw Failure.damaged("the compressed data ends early") }
+        return made
+    }
+
+    private static func write(_ entry: Entry, from handle: FileHandle, toFolder folder: URL, name: String, root: URL,
+                              parentIdentity: String?, isCancelled: () -> Bool, wrote: (Int64) -> Void) throws -> URL {
+        let temporary = folder.appendingPathComponent(".aom-unzip-\(UUID().uuidString)")
+        guard FileManager.default.createFile(atPath: temporary.path, contents: nil),
+              let output = try? FileHandle(forWritingTo: temporary) else {
+            throw Failure.unsupported("the folder can't be written to")
+        }
+        var committed = false
+        defer {
+            try? output.close()
+            if !committed { try? FileManager.default.removeItem(at: temporary) }
+        }
+        try unpack(entry, from: handle, isCancelled: isCancelled) { bytes in
+            if let reason = AOMFileBytes.write(bytes, to: output.fileDescriptor) { throw Failure.unsupported(reason) }
+            wrote(Int64(bytes.count))
+        }
         // 7.27: no fsync per file (it made unpacking thousands of small files
         // crawl); the commit is still an exclusive rename of a complete file.
         var status = stat()

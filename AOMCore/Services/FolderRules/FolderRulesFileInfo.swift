@@ -403,6 +403,10 @@ public enum FolderRuleFileReader {
 }
 
 extension FolderRuleFileInfo {
+    /// Whether there is a first page a rule can read: a PDF's, or (9.4) a
+    /// Hangul document's.
+    public var hasPage: Bool { !isDirectory && (kinds.contains(.pdf) || HangulDocument.isOne(url)) }
+
     /// 7.13 (GPT F11): one read serves every rule of a pass, recognizing a
     /// scan when any rule asks. A rule that doesn't recognize scans must not
     /// decide on recognized text, so for it a recognized page reads as a

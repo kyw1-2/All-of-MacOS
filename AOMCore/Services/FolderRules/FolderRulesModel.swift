@@ -302,7 +302,7 @@ public enum FolderRuleAttribute: String, Codable, CaseIterable, Identifiable, Se
         case .size: return "Size"
         case .downloadedFrom: return "Downloaded From"
         case .tags: return "Tags"
-        case .pdfText: return "PDF Text (first page)"
+        case .pdfText: return "PDF or HWP Text (first page)"
         }
     }
 

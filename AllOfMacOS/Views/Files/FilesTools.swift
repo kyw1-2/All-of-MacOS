@@ -17,6 +17,7 @@ final class FileToolsModel: ObservableObject {
         case convertMedia
         case fitSize
         case convertImage, convertVideo, qrCode
+        case hangulText
         case batchRename, whatsUsing, fileHash
     }
 
@@ -167,6 +168,7 @@ final class FileToolsModel: ObservableObject {
         case .convertImage: convertImage()
         case .convertVideo: convertVideo()
         case .qrCode: makeQR()
+        case .hangulText: HangulText.pick()
         case .batchRename: batchRename()
         case .whatsUsing: whatIsUsingFile()
         case .fileHash: hashFile()
@@ -614,6 +616,7 @@ struct FilesToolsMenu: View {
                  (.pdfCompare, "Compare Two PDFs…")]),
         ("Archives & Folders", [(.zipExtract, "Extract from ZIP…"), (.archives, "Archives (7z, RAR, tar, Protected ZIP)…"), (.fileCompare, "Compare…"), (.dualPane, "Two-Pane Browser…"), (.remoteFiles, "Remote & Sync…")]),
         ("Image & Video", [(.convertImage, "Convert Image…"), (.convertVideo, "Convert Video…"), (.convertMedia, "Convert Media (Formats & Presets)…"), (.fitSize, "Fit to a Size…"), (.qrCode, "QR Code…")]),
+        ("Documents", [(.hangulText, "HWP to Text…")]),
         ("File Info", [(.batchRename, "Batch Rename…"), (.whatsUsing, "What's Using a File…"), (.fileHash, "File SHA-256…")])
     ]
 
