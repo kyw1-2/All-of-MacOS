@@ -164,4 +164,12 @@ final class AOM931Read20Tests: XCTestCase {
         XCTAssertEqual(CaptureMenuCommand.toggleDesktopIcons.shortcutAction, .toggleDesktopIcons)
         XCTAssertNil(CaptureMenuCommand.captureWindow.shortcutAction, "its shortcut captures the active window")
     }
+
+    func testTheMenuShowsShortcutsOnSpaceAndFKeys() {
+        XCTAssertEqual(CaptureMenu.keyEquivalent(21), "4")
+        XCTAssertEqual(CaptureMenu.keyEquivalent(3), "f")
+        XCTAssertEqual(CaptureMenu.keyEquivalent(49), " ")
+        XCTAssertEqual(CaptureMenu.keyEquivalent(96)?.unicodeScalars.first?.value, UInt32(NSF5FunctionKey))
+        XCTAssertNil(CaptureMenu.keyEquivalent(115), "Home")
+    }
 }
