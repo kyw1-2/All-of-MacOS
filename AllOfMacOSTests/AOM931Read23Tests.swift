@@ -253,4 +253,25 @@ final class AOM931Read23Tests: XCTestCase {
         XCTAssertEqual(HangulLayoutConverter.convert(parts), "dkssud")
         XCTAssertEqual(Array(HangulLayoutConverter.composed("cafe\u{301} dkssud").unicodeScalars).count, 12, "other text stays as it is")
     }
+
+    // MARK: Compare PDFs
+
+    func testAnotherPDFComesUpBesideThePageItIsLinkedTo() {
+        var sync = PDFCompareSync()
+        sync.arrive(.left, count: 10)
+        sync.arrive(.right, count: 3)
+        XCTAssertEqual(sync.pages, [.left: 0, .right: 0])
+        sync.move(.left, to: 5)
+        XCTAssertEqual(sync.pages[.right], 0, "it has no sixth page")
+        sync.arrive(.right, count: 8)
+        XCTAssertEqual(sync.pages[.right], 5)
+        sync.arrive(.right, count: 2)
+        XCTAssertEqual(sync.pages[.right], 0)
+        XCTAssertNotNil(sync.missingPage(on: .right))
+        sync.arrive(.right, count: nil)
+        XCTAssertNil(sync.counts[.right])
+        sync.linked = false
+        sync.arrive(.right, count: 8)
+        XCTAssertEqual(sync.pages, [.left: 5, .right: 0], "on their own, each begins at its first page")
+    }
 }
