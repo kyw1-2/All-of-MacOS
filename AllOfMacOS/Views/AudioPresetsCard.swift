@@ -238,14 +238,26 @@ struct HeadphoneEQCard: View {
         assigned = AudioDeviceEQ.assignment(uid: deviceUID) ?? ""
     }
 
-    /// The curve names and this output's curve as stored now (cheap reads).
+    /// The curve names, this output's curve as stored and the outputs as they
+    /// are now (cheap reads: the list is the one the page's master line reads
+    /// at the same moment).
     private func syncFromStore() {
-        let storedNames = AudioDeviceEQ.presetNames()
-        if storedNames != names { names = storedNames }
-        let stored = AudioDeviceEQ.assignment(uid: deviceUID) ?? ""
-        if stored != assigned { assigned = stored }
         let playing = AudioOutputService.currentDeviceID().map { AudioOutputService.string($0, kAudioDevicePropertyDeviceUID) } ?? ""
         if playing != playingUID { playingUID = playing }
+        // 9.3.1: headphones plugged in while the card shows were not in its
+        // list, and ones unplugged stayed chosen.
+        let connected = AudioOutputService.devices()
+        if connected != devices { devices = connected }
+        var uid = deviceUID
+        if !connected.isEmpty, !connected.contains(where: { $0.uid == uid }) {
+            uid = connected.first { $0.uid == playing }?.uid ?? connected[0].uid
+            deviceUID = uid
+        }
+        let storedNames = AudioDeviceEQ.presetNames()
+        if storedNames != names { names = storedNames }
+        // Of the output chosen now: a curve is written to the output it shows with.
+        let stored = AudioDeviceEQ.assignment(uid: uid) ?? ""
+        if stored != assigned { assigned = stored }
     }
 
     private func apply(_ name: String?) {
