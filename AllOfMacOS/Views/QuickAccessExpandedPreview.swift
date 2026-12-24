@@ -213,15 +213,13 @@ enum CapturePreviewActions {
     /// Unpacked off the main thread when the history let the picture go. 9.3: a
     /// picture that can't be read is a failure; it was copied and saved as an
     /// empty one.
-    private static func result(_ entry: CaptureHistoryEntry) async throws -> CaptureResult {
+    static func result(_ entry: CaptureHistoryEntry) async throws -> CaptureResult {
         CaptureResult(image: try await picture(entry), globalRect: .zero, scale: entry.scale,
                       kind: entry.kind, windowTitle: entry.windowTitle, capturedAt: entry.capturedAt)
     }
 
     private static func picture(_ entry: CaptureHistoryEntry) async throws -> CGImage {
-        let image = await entry.loadImage()
-        guard image.width == entry.pixelWidth, image.height == entry.pixelHeight else { throw CaptureError.unreadable }
-        return image
+        try await entry.readImage()
     }
 
     @discardableResult

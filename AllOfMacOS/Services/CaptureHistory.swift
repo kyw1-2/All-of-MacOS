@@ -193,6 +193,19 @@ final class CaptureHistoryEntry: Identifiable {
         return Self.placeholderImage
     }
 
+    /// `loadImage`, or an error where it has only the one empty pixel to give.
+    /// 9.3.1: for whatever copies, saves, reads or changes the capture. The Quick
+    /// Access card, a pin and a drag took that pixel for the capture.
+    @MainActor
+    func readImage() async throws -> CGImage {
+        let image = await loadImage()
+        guard !Self.isEmpty(image) else { throw CaptureError.unreadable }
+        return image
+    }
+
+    /// What `image` and `loadImage` give where there is no picture to read.
+    static func isEmpty(_ image: CGImage) -> Bool { image === placeholderImage }
+
     private static let decodeQueue = DispatchQueue(label: "com.kyw.allofmacos.capture-decode", qos: .userInitiated)
 
     /// Rehydrate evicted captures without decoding a full Retina PNG on the UI
@@ -219,7 +232,7 @@ final class CaptureHistoryEntry: Identifiable {
     var canEvictResidentImage: Bool { residentImage != nil && cacheIsCurrent && cacheURL != nil }
 
     /// Bytes of decoded surface this entry keeps resident (4 bytes per pixel).
-    var residentByteCost: Int { residentImage == nil ? 0 : pixelWidth * pixelHeight * 4 }
+    var residentByteCost: Int { residentImage.map { $0.width * $0.height * 4 } ?? 0 }
 
     var pixelSize: CGSize { CGSize(width: pixelWidth, height: pixelHeight) }
 
@@ -354,9 +367,10 @@ final class CaptureHistoryEntry: Identifiable {
                            height: CGFloat(newImage.height) / scale)
     }
 
+    /// `pixelSize`: of the recording that `image` is the small first picture of.
     init(id: UUID = UUID(), image: CGImage, kind: CaptureKind, capturedAt: Date,
          windowTitle: String?, fileURL: URL?,
-         pointSize: CGSize? = nil, scale: CGFloat = 1) {
+         pointSize: CGSize? = nil, scale: CGFloat = 1, pixelSize: (width: Int, height: Int)? = nil) {
         self.id = id
         self.kind = kind
         self.capturedAt = capturedAt
@@ -364,8 +378,8 @@ final class CaptureHistoryEntry: Identifiable {
         self.fileURL = fileURL
         self.fileIdentity = fileURL.flatMap { Self.facts($0.path)?.identity }
         self.scale = scale
-        self.pixelWidth = image.width
-        self.pixelHeight = image.height
+        self.pixelWidth = pixelSize?.width ?? image.width
+        self.pixelHeight = pixelSize?.height ?? image.height
         self.pointSize = pointSize ?? CGSize(width: CGFloat(image.width) / max(1, scale),
                                              height: CGFloat(image.height) / max(1, scale))
         self.residentImage = image
@@ -536,10 +550,30 @@ final class CaptureHistory: ObservableObject {
         if width.isFinite, height.isFinite, width > 0, height > 0, pw.isFinite, ph.isFinite, pw < limit, ph < limit {
             return (CGSize(width: width, height: height), Int(pw.rounded()), Int(ph.rounded()))
         }
+        guard let own = pixelSize(of: source) else { return nil }
+        return (CGSize(width: Double(own.width) / Double(scale), height: Double(own.height) / Double(scale)), own.width, own.height)
+    }
+
+    /// As the file's header has it; nothing is unpacked.
+    private nonisolated static func pixelSize(of source: CGImageSource) -> (width: Int, height: Int)? {
         guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let w = properties[kCGImagePropertyPixelWidth] as? Int, let h = properties[kCGImagePropertyPixelHeight] as? Int,
-              w > 0, h > 0 else { return nil }
-        return (CGSize(width: Double(w) / Double(scale), height: Double(h) / Double(scale)), w, h)
+              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0 else { return nil }
+        return (width, height)
+    }
+
+    /// The size on screen of a picture of so many pixels. `recorded`: what it was
+    /// said to be, kept to the fraction where it is this picture's.
+    ///
+    /// 9.3.1: a scrolling capture was recorded with the area it was scrolled in,
+    /// and one that a background preset was drawn round with what is inside. It
+    /// showed squashed as a pin and in the large preview, and after the next start
+    /// Copy, Save and Share found a picture of another size and refused it.
+    nonisolated static func pointSize(_ recorded: CGSize, width: Int, height: Int, scale: CGFloat) -> CGSize {
+        let scale = scale.isFinite && scale > 0 ? scale : 1
+        let own = CGSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
+        let isOwn = abs(recorded.width - own.width) * scale <= 1 && abs(recorded.height - own.height) * scale <= 1
+        return isOwn ? recorded : own
     }
 
     /// Where an unreadable manifest is kept, if one was found at launch.
@@ -607,7 +641,13 @@ final class CaptureHistory: ObservableObject {
                   CGImageSourceGetCount(source) > 0 else { continue }
             let external = record.externalFilePath.map { URL(fileURLWithPath: $0) }
             let scale = record.scale.isFinite ? min(8, max(1, CGFloat(record.scale))) : 1
-            guard let size = Self.validatedSize(width: record.width, height: record.height, scale: scale, source: source) else { continue }
+            guard var size = Self.validatedSize(width: record.width, height: record.height, scale: scale, source: source) else { continue }
+            // 9.3.1: the picture has the last word on its size (see `pointSize`).
+            // A recording's is only its small first one.
+            if record.kind != .videoRecording, let own = Self.pixelSize(of: source),
+               own.width != size.pixelWidth || own.height != size.pixelHeight {
+                size = (Self.pointSize(size.points, width: own.width, height: own.height, scale: scale), own.width, own.height)
+            }
             let entry = CaptureHistoryEntry(
                 id: record.id, kind: record.kind,
                 capturedAt: record.capturedAt, windowTitle: record.windowTitle,
@@ -658,9 +698,7 @@ final class CaptureHistory: ObservableObject {
             guard let id = UUID(uuidString: name), id.uuidString == name else { continue }
             let file = imageURL(for: id)
             guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), CGImageSourceGetCount(source) > 0,
-                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-                  let width = properties[kCGImagePropertyPixelWidth] as? Int,
-                  let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 else { continue }
+                  let (width, height) = Self.pixelSize(of: source) else { continue }
             let created = (try? listed.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
             let entry = CaptureHistoryEntry(
                 id: id, kind: .area, capturedAt: created, windowTitle: nil, fileURL: nil,
@@ -768,10 +806,18 @@ final class CaptureHistory: ObservableObject {
 
     @discardableResult
     func add(_ result: CaptureResult, url: URL?) -> CaptureHistoryEntry {
-        let entry = CaptureHistoryEntry(image: result.image, kind: result.kind,
+        let picture = result.image, isVideo = result.kind == .videoRecording
+        // A recording is as large as what it recorded, not as its small picture.
+        var movie: (width: Int, height: Int)?
+        if isVideo, result.pointSize.width * result.scale >= 1, result.pointSize.height * result.scale >= 1 {
+            movie = (Int((result.pointSize.width * result.scale).rounded()), Int((result.pointSize.height * result.scale).rounded()))
+        }
+        let entry = CaptureHistoryEntry(image: picture, kind: result.kind,
                                         capturedAt: result.capturedAt,
                                         windowTitle: result.windowTitle, fileURL: url,
-                                        pointSize: result.pointSize, scale: result.scale)
+                                        pointSize: isVideo ? result.pointSize
+                                            : Self.pointSize(result.pointSize, width: picture.width, height: picture.height, scale: result.scale),
+                                        scale: result.scale, pixelSize: movie)
         guard CaptureSettings.historyCapacity > 0 else { return entry }
         entry.assignManagedCache(imageURL(for: entry.id))
         entry.onResidencyChange = residencyChangeHandler()

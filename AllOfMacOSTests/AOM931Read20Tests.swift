@@ -1,0 +1,93 @@
+import AppKit
+import XCTest
+@testable import AOMCore
+@testable import AllOfMacOS
+
+/// 9.3.1, reader 20: the capture history, its cards and pins, and the recording
+/// editor. Drawn pictures in folders of their own; no window and no screen.
+@MainActor
+final class AOM931Read20Tests: XCTestCase {
+    private func picture(_ width: Int, _ height: Int) throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(NSColor.blue.cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    private func folder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock {
+            await MainActor.run { CaptureHistory.drainPendingWritesForQuit() }
+            try? FileManager.default.removeItem(at: folder)
+        }
+        return folder
+    }
+
+    /// A stored capture whose record says `recorded` points and whose file has `pixels`.
+    private func stored(_ kind: CaptureKind, recorded: CGSize, scale: Int, pixels: (Int, Int), in folder: URL) throws -> CaptureHistoryEntry {
+        let id = UUID()
+        let png = NSBitmapImageRep(cgImage: try picture(pixels.0, pixels.1)).representation(using: .png, properties: [:])
+        try XCTUnwrap(png).write(to: folder.appendingPathComponent("\(id.uuidString).png"))
+        let row: [String: Any] = ["id": id.uuidString, "kind": kind.rawValue, "capturedAt": 1_000, "scale": scale,
+                                  "width": Double(recorded.width), "height": Double(recorded.height), "isPinned": true]
+        try JSONSerialization.data(withJSONObject: [row]).write(to: folder.appendingPathComponent("history-v1.json"))
+        return try XCTUnwrap(CaptureHistory(directory: folder).entries.first)
+    }
+
+    // MARK: The size of a capture
+
+    func testTheSizeIsThePicturesOwnUnlessItIsAPixelOff() {
+        func size(_ recorded: CGSize, _ width: Int, _ height: Int, _ scale: CGFloat) -> CGSize {
+            CaptureHistory.pointSize(recorded, width: width, height: height, scale: scale)
+        }
+        XCTAssertEqual(size(CGSize(width: 800, height: 600), 1_600, 1_200, 2), CGSize(width: 800, height: 600))
+        XCTAssertEqual(size(CGSize(width: 100.4, height: 50.2), 201, 100, 2), CGSize(width: 100.4, height: 50.2), "as it was on screen, to the fraction")
+        XCTAssertEqual(size(CGSize(width: 800, height: 600), 1_600, 12_000, 2), CGSize(width: 800, height: 6_000), "scrolled")
+        XCTAssertEqual(size(CGSize(width: 800, height: 600), 1_920, 1_440, 2), CGSize(width: 960, height: 720), "with a background round it")
+        XCTAssertEqual(size(.zero, 40, 20, 1), CGSize(width: 40, height: 20))
+        XCTAssertEqual(size(.zero, 40, 20, .nan), CGSize(width: 40, height: 20))
+    }
+
+    func testANewCaptureIsRecordedAsLargeAsItIs() throws {
+        let history = CaptureHistory(directory: try folder())
+        let area = CGRect(x: 10, y: 10, width: 40, height: 30)
+        let scrolled = history.add(CaptureResult(image: try picture(80, 400), globalRect: area, scale: 2, kind: .scrolling), url: nil)
+        XCTAssertEqual(scrolled.pointSize, CGSize(width: 40, height: 200))
+        XCTAssertEqual(scrolled.pixelSize, CGSize(width: 80, height: 400))
+        let movie = history.add(CaptureResult(image: try picture(32, 20), globalRect: CGRect(x: 0, y: 0, width: 1_440, height: 900),
+                                              scale: 2, kind: .videoRecording), url: nil)
+        XCTAssertEqual(movie.pointSize, CGSize(width: 1_440, height: 900))
+        XCTAssertEqual(movie.pixelSize, CGSize(width: 2_880, height: 1_800), "the recording's, not its small picture's")
+        XCTAssertEqual(movie.residentByteCost, 32 * 20 * 4)
+    }
+
+    func testACaptureRecordedWithAnotherSizeCanBeReadAfterAStart() async throws {
+        let entry = try stored(.scrolling, recorded: CGSize(width: 40, height: 30), scale: 2, pixels: (80, 400), in: folder())
+        XCTAssertEqual(entry.pixelSize, CGSize(width: 80, height: 400))
+        XCTAssertEqual(entry.pointSize, CGSize(width: 40, height: 200))
+        let copied = try await CapturePreviewActions.result(entry)
+        XCTAssertEqual(copied.image.height, 400)
+        let movie = try stored(.videoRecording, recorded: CGSize(width: 1_440, height: 900), scale: 2, pixels: (32, 20), in: folder())
+        XCTAssertEqual(movie.pixelSize, CGSize(width: 2_880, height: 1_800))
+    }
+
+    // MARK: Pictures that aren't there
+
+    func testAPictureThatIsGoneIsAnErrorNotAnEmptyPixel() async throws {
+        let place = try folder()
+        let entry = try stored(.area, recorded: CGSize(width: 40, height: 20), scale: 1, pixels: (40, 20), in: place)
+        // The index is written again after a start; the picture goes behind it.
+        CaptureHistory.drainPendingWritesForQuit()
+        try FileManager.default.removeItem(at: place.appendingPathComponent("\(entry.id.uuidString).png"))
+        let shown = await entry.loadImage()
+        XCTAssertTrue(CaptureHistoryEntry.isEmpty(shown))
+        do {
+            _ = try await entry.readImage()
+            XCTFail("an empty pixel was handed on")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, CaptureError.unreadable.localizedDescription)
+        }
+    }
+}
