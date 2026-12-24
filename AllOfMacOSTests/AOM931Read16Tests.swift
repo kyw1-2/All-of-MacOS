@@ -78,4 +78,75 @@ final class AOM931Read16Tests: XCTestCase {
         XCTAssertEqual(loader.keptFiles, 0)
         XCTAssertEqual(loader.load().bookmarks, first)
     }
+
+    // MARK: Answers
+
+    /// 2026-12-24 12:00 in Seoul.
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        return calendar
+    }
+    private var noon: Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 12))! }
+
+    private func days(_ question: String) -> String? {
+        AOMDateMath.answer(question, now: noon, calendar: calendar, locale: Locale(identifier: "en_US_POSIX"))?.title
+    }
+
+    /// Since looks back, until looks ahead, and a day there is none of is no answer.
+    func testDaysAreCountedTowardsTheSideAsked() {
+        XCTAssertEqual(days("days since 12/25"), "364 days ago")
+        XCTAssertEqual(days("since 12/20"), "4 days ago")
+        XCTAssertEqual(days("1월 1일부터 며칠"), "357 days ago")
+        XCTAssertEqual(days("since 12/24"), "Today")
+        XCTAssertEqual(days("until 12/25"), "1 day")
+        XCTAssertEqual(days("until 1/1"), "8 days")
+        XCTAssertEqual(days("until 25/12"), "1 day", "only 12 can be the month")
+        XCTAssertNil(days("until 13/45"))
+        XCTAssertNil(days("until 2/30"))
+        XCTAssertNil(days("until 2027-0"), "still being typed")
+        XCTAssertNil(days("until 2027-01"), "still being typed")
+        XCTAssertEqual(days("until 2027-01-01"), "8 days")
+        XCTAssertEqual(days("until 2/29"), "\(AOMDateMath.answer("until 2028-02-29", now: noon, calendar: calendar)?.copy ?? "?") days")
+        XCTAssertNil(AOMDateMath.pinnableDay("d-day 13/45", now: noon, calendar: calendar))
+    }
+
+    /// The system's reading of "jan 5" is moved a year when it is on the
+    /// other side of today; one with its year, or with no day, is not.
+    func testADayWithoutItsYearIsOnTheSideAsked() {
+        func date(_ year: Int, _ month: Int, _ day: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))! }
+        func side(_ read: Date, hasYear: Bool = false, hasDay: Bool = true, past: Bool) -> Date {
+            AOMDateMath.onTheAskedSide(read, of: calendar.startOfDay(for: noon), hasYear: hasYear, hasDay: hasDay, past: past, calendar: calendar)
+        }
+        XCTAssertEqual(side(date(2026, 1, 5), past: false), date(2027, 1, 5))
+        XCTAssertEqual(side(date(2027, 1, 5), past: true), date(2026, 1, 5))
+        XCTAssertEqual(side(date(2026, 12, 24), past: true), date(2026, 12, 24), "today is on both")
+        XCTAssertEqual(side(date(2026, 1, 5), hasYear: true, past: false), date(2026, 1, 5))
+        XCTAssertEqual(side(date(2026, 12, 23), hasDay: false, past: false), date(2026, 12, 23), "yesterday")
+    }
+
+    func testAPlaceOfTwoWordsIsReadWithItsTime() {
+        let seoul = TimeZone(identifier: "Asia/Seoul")!, posix = Locale(identifier: "en_US_POSIX")
+        func answer(_ text: String) -> AOMWorldAnswer? { AOMWorldClock.answer(text, now: noon, here: seoul, locale: posix) }
+        // 3 PM in New York in winter is 5 AM the next day in Seoul.
+        for question in ["new york 3pm to seoul", "3pm new york in seoul", "뉴욕 오후 3시 서울"] {
+            let found = answer(question)
+            XCTAssertEqual(found?.title.hasPrefix("5:00"), true, question)
+            XCTAssertEqual(found?.subtitle.contains("New York → Seoul"), true, question)
+        }
+        XCTAssertNil(answer("notes new york in seoul"))
+    }
+
+    /// The ECB has no rate for the đồng: the answer is in dollars, not none.
+    func testMoneyIsAnsweredWhereTheRegionsHasNoRate() {
+        let rates = ["EUR": 1.0, "USD": 1.25, "KRW": 1500]
+        func title(_ from: String, home: String) -> String? {
+            AOMCurrency.answer(.init(amount: 100, from: from, to: nil), home: home, rates: rates, date: nil,
+                               locale: Locale(identifier: "en_US"))?.title
+        }
+        XCTAssertEqual(title("EUR", home: "VND"), "$125.00")
+        XCTAssertEqual(title("USD", home: "VND"), "€80.00")
+        XCTAssertEqual(title("EUR", home: "KRW"), "₩150,000")
+        XCTAssertNil(AOMCurrency.answer(.init(amount: 1, from: "EUR", to: nil), home: "KRW", rates: [:], date: nil))
+    }
 }
