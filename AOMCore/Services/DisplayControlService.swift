@@ -258,6 +258,16 @@ public enum DisplayControlService {
     private static var currentWarmth: [CGDirectDisplayID: Int] = [:]
     private static let gammaLock = NSLock()
 
+    /// 9.3.1: a display number goes to the next monitor plugged in. What was
+    /// kept for the one before it is let go first; its colours and its dim were
+    /// written onto the new one. Called with `gammaLock` held.
+    private static func forgetOtherMonitor(at id: CGDirectDisplayID) {
+        guard let kept = originalGamma[id]?.monitor, let now = displayUUID(id), kept != now else { return }
+        originalGamma[id] = nil
+        currentDim[id] = nil
+        currentWarmth[id] = nil
+    }
+
     /// 8.11 (U-02): tints one display to `kelvin`, keeping its software dim.
     /// 6500 K takes the tint away. False: the table couldn't be read or set,
     /// and nothing changed.
@@ -265,6 +275,7 @@ public enum DisplayControlService {
     public static func setWarmth(_ id: CGDirectDisplayID, kelvin: Int) -> Bool {
         let k = DisplayWarmth.clampedKelvin(kelvin)
         gammaLock.lock(); defer { gammaLock.unlock() }
+        forgetOtherMonitor(at: id)
         if DisplayWarmth.isNeutral(k) {
             guard currentWarmth[id] != nil else { return true }
             guard let base = originalGamma[id] else { currentWarmth[id] = nil; return true }
@@ -284,6 +295,7 @@ public enum DisplayControlService {
     /// quitting, so AOM never leaves a screen dark or tinted behind it.
     public static func restoreAllGamma() {
         gammaLock.lock(); defer { gammaLock.unlock() }
+        for id in Array(originalGamma.keys) { forgetOtherMonitor(at: id) }
         for (id, base) in originalGamma { _ = base.apply(to: id, gain: 1) }
         originalGamma.removeAll()
         currentDim.removeAll()
@@ -321,6 +333,7 @@ public enum DisplayControlService {
     public static func setSoftwareDim(_ id: CGDirectDisplayID, _ level: Float) -> Bool {
         let gain = min(1, max(0, level))
         gammaLock.lock(); defer { gammaLock.unlock() }
+        forgetOtherMonitor(at: id)
         guard let base = originalGamma[id] ?? Gamma(id),
               base.apply(to: id, gain: gain, kelvin: currentWarmth[id] ?? DisplayWarmth.neutralKelvin) else { return false }
         originalGamma[id] = base
@@ -340,6 +353,7 @@ public enum DisplayControlService {
     @discardableResult
     public static func clearSoftwareDim(_ id: CGDirectDisplayID) -> Bool {
         gammaLock.lock(); defer { gammaLock.unlock() }
+        forgetOtherMonitor(at: id)
         guard let base = originalGamma[id] else { return true }
         if let kelvin = currentWarmth[id] {
             guard base.apply(to: id, gain: 1, kelvin: kelvin) else { return false }
@@ -547,17 +561,20 @@ public enum DisplayControlService {
     /// the requested size still lands instead of failing.
     ///
     /// Refuses when the display's current mode is not enumerable; see
-    /// `canReturnToCurrentMode` for why that would be one-way.
+    /// `canReturnToCurrentMode` for why that would be one-way. `returning`: the
+    /// way back itself, which nothing may refuse (9.3.1: a mode macOS hides
+    /// while it is on could be tried, and then not be reverted).
     @discardableResult
     public static func setMode(_ id: CGDirectDisplayID,
                         pointWidth: Int,
                         pointHeight: Int,
                         refreshRate: Double? = nil,
-                        hiDPI: Bool? = nil) -> Bool {
+                        hiDPI: Bool? = nil,
+                        returning: Bool = false) -> Bool {
         // 9.2 (re-review 09-15): checked, chosen and applied from one reading of
         // the modes; it was three.
         readingModesOnce {
-            guard canReturnToCurrentMode(id) else {
+            guard returning || canReturnToCurrentMode(id) else {
                 displayLog.notice("Refusing mode change: current mode is not re-selectable")
                 return false
             }

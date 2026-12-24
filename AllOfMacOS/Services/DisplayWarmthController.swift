@@ -100,9 +100,13 @@ final class DisplayWarmthController: ObservableObject {
     private func observe() {
         guard observers.isEmpty else { return }
         let center = NSWorkspace.shared.notificationCenter
-        observers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.apply() }
-        })
+        // 9.3.1: the displays also sleep on their own, the Mac awake: the tint,
+        // and a dim under it, were gone until something else changed.
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.apply() }
+            })
+        }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                                 object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -110,6 +114,18 @@ final class DisplayWarmthController: ObservableObject {
                 self.apply()
             }
         })
+    }
+
+    /// 9.3.1: what the menu says after a choice. Off or Warm chosen at night
+    /// changes nothing you can see while the schedule is on.
+    func choiceText(now: Date = Date()) -> String {
+        Self.waitingChoice(manual: kelvin, schedule: schedule, minute: WarmthSchedule.minute(of: now)) ?? statusText(now: now)
+    }
+
+    /// Pure: the choice the night schedule holds back, and until when.
+    static func waitingChoice(manual: Int, schedule: WarmthSchedule, minute: Int) -> String? {
+        guard let night = schedule.kelvin(atMinute: minute), night != DisplayWarmth.clampedKelvin(manual) else { return nil }
+        return "\(title(for: manual)) from \(WarmthSchedule.clock(schedule.nightEndMinute)), when the night schedule ends"
     }
 
     /// "Night 2700 K · until 07:00", "Warm 4500 K", "Off".

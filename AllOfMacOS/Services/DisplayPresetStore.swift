@@ -74,11 +74,14 @@ final class DisplayPresetStore: ObservableObject {
         }
     }
 
-    func delete(_ id: UUID) {
+    /// False: it is still there (9.3.1: nobody was told).
+    @discardableResult
+    func delete(_ id: UUID) -> Bool {
         load()
         var next = gallery
-        guard next.remove(id: id), (try? next.save(to: url)) != nil else { return }
+        guard next.remove(id: id), (try? next.save(to: url)) != nil else { return false }
         gallery = next
+        return true
     }
 
     /// Applies a preset. Each mode change joins the one Keep or Revert card.

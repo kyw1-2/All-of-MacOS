@@ -347,12 +347,17 @@ enum DisplayMenu {
             defaultMode: defaultMode,
             enabled: selectable,
             onCommit: { option in
-                DisplayModeConfirmation.shared.apply(display.displayID, pointWidth: option.pointWidth, pointHeight: option.pointHeight,
-                                                     refreshRate: option.refreshRate, hiDPI: option.isHiDPI)
+                // 9.3.1: the rate in use stays, where the size has it. A size's
+                // entry stands for all its rates and carries the first of them:
+                // the slider could take 120 Hz to 60, back at the same size too.
+                DisplayMenuAction.shared.change(display.displayID, pointWidth: option.pointWidth, pointHeight: option.pointHeight,
+                                                refreshRate: current.refreshRate, hiDPI: option.isHiDPI)
             }
         )
         let item = NSMenuItem()
-        item.view = NSHostingView(rootView: view)
+        let hosting = NSHostingView(rootView: view)
+        hosting.setFrameSize(hosting.fittingSize)
+        item.view = hosting
 
         guard !selectable else { return item }
 
@@ -494,7 +499,7 @@ final class DisplayMenuAction: NSObject {
         guard let kelvin = sender.representedObject as? Int else { return }
         let controller = DisplayWarmthController.shared
         controller.choose(kelvin)
-        GestureHUD.shared.show(title: "Warmth", detail: controller.failed.isEmpty ? controller.statusText()
+        GestureHUD.shared.show(title: "Warmth", detail: controller.failed.isEmpty ? controller.choiceText()
                                : "Couldn’t tint \(controller.failed.joined(separator: ", "))",
                                icon: controller.isActive ? "sun.horizon.fill" : "sun.horizon")
     }
@@ -539,7 +544,18 @@ final class DisplayMenuAction: NSObject {
         guard let id = sender.representedObject as? UUID,
               let preset = DisplayPresetStore.shared.presets.first(where: { $0.id == id }) else { return }
         guard AOMDelete.ask(.forGood, "Delete “\(preset.trimmedName)”?", "Your displays stay as they are.", button: "Delete Preset") else { return }
-        DisplayPresetStore.shared.delete(id)
+        if !DisplayPresetStore.shared.delete(id) {
+            GestureHUD.shared.show(title: "Preset Not Deleted", detail: "The presets file couldn’t be written.",
+                                   icon: "rectangle.on.rectangle")
+        }
+    }
+
+    /// Sets a mode, asks to keep it, and says when macOS refused it (9.3.1: the
+    /// menu closed and nothing had changed).
+    func change(_ id: CGDirectDisplayID, pointWidth: Int, pointHeight: Int, refreshRate: Double?, hiDPI: Bool) {
+        guard !DisplayModeConfirmation.shared.apply(id, pointWidth: pointWidth, pointHeight: pointHeight,
+                                                    refreshRate: refreshRate, hiDPI: hiDPI) else { return }
+        GestureHUD.shared.show(title: "Display Setting Not Changed", detail: "Try it in System Settings › Displays.", icon: "display")
     }
 
     @objc func startPreview(_ sender: NSMenuItem) {
@@ -552,28 +568,29 @@ final class DisplayMenuAction: NSObject {
     @objc func setResolution(_ sender: NSMenuItem) {
         guard let request = sender.representedObject as? ResolutionRequest else { return }
         let option = request.option
-        DisplayModeConfirmation.shared.apply(request.displayID, pointWidth: option.pointWidth, pointHeight: option.pointHeight,
-                                             refreshRate: option.refreshRate, hiDPI: option.isHiDPI)
+        change(request.displayID, pointWidth: option.pointWidth, pointHeight: option.pointHeight,
+               refreshRate: option.refreshRate, hiDPI: option.isHiDPI)
     }
 
     @objc func setRefreshRate(_ sender: NSMenuItem) {
         guard let request = sender.representedObject as? RefreshRequest,
               let current = DisplayControlService.currentMode(request.displayID) else { return }
-        DisplayModeConfirmation.shared.apply(request.displayID, pointWidth: current.pointWidth, pointHeight: current.pointHeight,
-                                             refreshRate: request.rate, hiDPI: current.isHiDPI)
+        change(request.displayID, pointWidth: current.pointWidth, pointHeight: current.pointHeight,
+               refreshRate: request.rate, hiDPI: current.isHiDPI)
     }
 
     @objc func toggleHiDPI(_ sender: NSMenuItem) {
         guard let request = sender.representedObject as? HiDPIRequest,
               let current = DisplayControlService.currentMode(request.displayID) else { return }
         // The size holds, so the desktop keeps its room and only the sharpness changes.
-        DisplayModeConfirmation.shared.apply(request.displayID, pointWidth: current.pointWidth, pointHeight: current.pointHeight,
-                                             refreshRate: current.refreshRate, hiDPI: request.enable)
+        change(request.displayID, pointWidth: current.pointWidth, pointHeight: current.pointHeight,
+               refreshRate: current.refreshRate, hiDPI: request.enable)
     }
 
     @objc func setMainDisplay(_ sender: NSMenuItem) {
-        guard let displayID = sender.representedObject as? CGDirectDisplayID else { return }
-        _ = DisplayControlService.setMainDisplay(displayID)
+        guard let displayID = sender.representedObject as? CGDirectDisplayID,
+              !DisplayControlService.setMainDisplay(displayID) else { return }
+        GestureHUD.shared.show(title: "Main Display Not Changed", detail: "Try it in System Settings › Displays.", icon: "display")
     }
 
     @objc func toggleMute(_ sender: NSMenuItem) {
@@ -888,7 +905,8 @@ struct ResolutionSliderView: View {
             .disabled(!enabled)
             .controlSize(.small)
             .accessibilityLabel("Resolution")
-            .accessibilityValue(selected?.label ?? "Mode unavailable")
+            // The size alone: the rate in use stays.
+            .accessibilityValue(selected.map { "\($0.pointWidth) × \($0.pointHeight)" + ($0.isHiDPI ? " HiDPI" : "") } ?? "Mode unavailable")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)

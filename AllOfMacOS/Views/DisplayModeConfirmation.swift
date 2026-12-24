@@ -95,7 +95,7 @@ final class DisplayModeConfirmation {
             // After a reconnect the same ID can name another display.
             let back = DisplayControlService.displayUUID(change.id) == change.uuid
                 && DisplayControlService.setMode(change.id, pointWidth: previous.pointWidth, pointHeight: previous.pointHeight,
-                                                 refreshRate: previous.refreshRate, hiDPI: previous.isHiDPI)
+                                                 refreshRate: previous.refreshRate, hiDPI: previous.isHiDPI, returning: true)
             if !back { failed.append(change.name) }
         }
         if !failed.isEmpty {
