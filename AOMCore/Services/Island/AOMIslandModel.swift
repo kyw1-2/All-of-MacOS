@@ -4,8 +4,9 @@ import Foundation
 // 9.0-b (AOM 9.0 redesign spec, "하나의 섬"; Dynamic Island, Flighty): the
 // Live Strip and the separate volume, snap, copy and capture HUDs become one
 // black island that grows out of the notch. It is minimal (a wing beside
-// the notch), compact (a wing either side), expanded (up to four rows under
-// the notch) or transient (a value change for 1.6 s), and gone when nothing
+// the notch), compact (a wing either side), expanded (9.4: an instrument — the
+// most urgent thing as one large figure, three more as small rows beside it)
+// or transient (a value change for 1.6 s), and gone when nothing
 // runs. Pure: the app draws it (AOMIsland.swift) and places its window.
 
 /// One thing running now, as the island shows it.
@@ -94,6 +95,10 @@ public struct AOMLiveActivity: Identifiable, Equatable {
         return parts.indices.map { parts.dropLast($0).joined(separator: AOMMetaSeparator.value) }
     }
 
+    /// Whether what the right wing says is a figure ("42:10", "12m") and not a
+    /// word ("Waiting"): the open island writes the one as large as it goes.
+    public var hasFigure: Bool { trailing.contains(where: \.isNumber) }
+
     /// "Claude Code, Approval, Terminal 2" for VoiceOver.
     public var spoken: String {
         [leading, trailing, detail].filter { !$0.isEmpty }.joined(separator: ", ")
@@ -149,7 +154,8 @@ public enum AOMIslandPointer: Equatable {
 }
 
 public enum AOMIslandModel {
-    /// Rows the expanded island shows: the first activity's header and three more.
+    /// What the expanded island shows: the first activity large and three more
+    /// beside it.
     public static let expandedLimit = 4
 
     /// Most urgent first; one kind keeps its oldest first.
@@ -217,9 +223,13 @@ public struct AOMIslandGeometry: Equatable {
     public static let compactWing: CGFloat = 92
     /// A value change's wings grow for a longer title ("Window Snapped").
     public static let transientWing: ClosedRange<CGFloat> = 92...160
-    public static let expandedWidth: ClosedRange<CGFloat> = 360...420
-    public static let rowHeight: CGFloat = 36
-    public static let expandedPadding: CGFloat = 12
+    /// Open for one thing alone, and with others beside it (9.4).
+    public static let expandedWidth: ClosedRange<CGFloat> = 400...500
+    public static let rowHeight: CGFloat = 32
+    /// Under the notch: the large figure with its buttons, or three rows. On a
+    /// capsule the names that stand beside a notch have a line of their own.
+    public static let heroHeight: CGFloat = 108
+    public static let heroNames: CGFloat = 32
     public static let detachedSize: CGFloat = 26
     public static let detachedGap: CGFloat = 6
     /// Without a notch the island is a capsule this far under the menu bar.
@@ -247,8 +257,7 @@ public struct AOMIslandGeometry: Equatable {
         let notchWidth = notched ? max(0, screen.width - leftArea - rightArea) : 0
         let barHeight = notched ? safeTop : max(0, screen.maxY - visibleTop)
         let half = max(expandedWidth.upperBound / 2, notchWidth / 2 + transientWing.upperBound) + detachedGap + detachedSize + 8
-        let height = (notched ? barHeight : pillGap) + CGFloat(AOMIslandModel.expandedLimit) * rowHeight
-            + expandedPadding * 2 + 8
+        let height = (notched ? barHeight : pillGap + heroNames) + heroHeight + 8
         let midX = notched ? screen.minX + leftArea + notchWidth / 2 : screen.midX
         let x = min(max(screen.minX, midX - half), screen.maxX - half * 2)
         let top = notched ? screen.maxY : visibleTop
@@ -283,9 +292,8 @@ public struct AOMIslandGeometry: Equatable {
             let width = notched ? base + side * 2 : side * 2 + 16
             return CGRect(x: midX - width / 2, y: top, width: width, height: bar)
         case .expanded:
-            let width = min(Self.expandedWidth.upperBound, max(Self.expandedWidth.lowerBound, base + 40))
-            let count = max(1, min(AOMIslandModel.expandedLimit, rows))
-            let height = (notched ? barHeight : 0) + CGFloat(count) * Self.rowHeight + Self.expandedPadding * 2
+            let width = max(rows > 1 ? Self.expandedWidth.upperBound : Self.expandedWidth.lowerBound, base + 40)
+            let height = (notched ? barHeight : Self.heroNames) + Self.heroHeight
             return CGRect(x: midX - width / 2, y: top, width: width, height: height)
         }
     }

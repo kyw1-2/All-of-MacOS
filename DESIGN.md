@@ -119,7 +119,10 @@ words as well.
   60 pt tile, its name, one line and its switch. Search results are grouped by path; Esc goes back.
 - *Island* (`AOMIsland`): compact, with a detached circle for a second activity; transient (a value change for
   1.6 s, `AOMMotion.islandTransientSeconds`); expanded when the pointer comes to it or on a click, and on a click only
-  while nothing but an agent at work shows; never in screenshots.
+  while nothing but an agent at work shows; never in screenshots. 9.4: open, it is an instrument and not a list. What it
+  is stands beside the notch, its figure is as large as it goes on the left with its buttons under it, up to three
+  others are small rows on the right (under the pointer a row's figure becomes what a press does), and what is done of
+  something that runs is a line along the island's own bottom edge, open and closed. Always as high.
 - *Capture cards*: up to three, 220 wide, stacked at the bottom left; the island says "Captured" as one arrives.
 - *Clipboard strip* (⌘⇧V): square cards 180 by default, dragged between 140 and 240, on the pointer's display; a
   concealed or locked item shows no value.

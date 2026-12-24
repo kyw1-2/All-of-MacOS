@@ -278,7 +278,11 @@ enum AOMSize {
     /// The island's status dot, value bar and action capsule.
     static let islandDot: CGFloat = 8
     static let islandBar = CGSize(width: 40, height: 4)
-    static let islandCapsule: CGFloat = 24
+    static let islandCapsule: CGFloat = 28
+    /// 9.4: the line of progress along its edge, and the small rows beside the
+    /// large figure.
+    static let islandEdge: CGFloat = 2.5
+    static let islandRows: CGFloat = 208
 }
 
 // MARK: - Type ramp (macOS text styles)
@@ -305,7 +309,10 @@ enum AOMFont {
     /// theirs so). A board row's time.
     static let boardValue = Font.system(.title2, design: .rounded).weight(.semibold).monospacedDigit()
     /// The island's compact figures (42:10, 37).
-    static let islandCompact = Font.system(.body, design: .rounded).weight(.semibold).monospacedDigit()
+    static let islandCompact = Font.system(.title3, design: .rounded).weight(.semibold).monospacedDigit()
+    /// The open island's one figure, or its one word (9.4).
+    static let islandFigure = Font.system(size: AOMDisplaySize.island, weight: .semibold, design: .rounded).monospacedDigit()
+    static let islandWord = Font.system(.largeTitle, design: .rounded).weight(.bold)
     /// Recap's big numbers, a ring's value, and Today's temperature and time.
     static let recapNumber = Font.system(size: AOMDisplaySize.number, weight: .bold, design: .rounded).monospacedDigit()
     /// The Focus ring's clock.
@@ -400,6 +407,8 @@ enum AOMDisplaySize {
     static let hourGlyph: CGFloat = 17
     /// 9.0: the time left inside the Focus ring.
     static let clock: CGFloat = 52
+    /// The open island's figure (9.4).
+    static let island: CGFloat = 48
     /// A meeting alert over the whole screen.
     static let alertGlyph: CGFloat = 44
     static let alertTitle: CGFloat = 34
