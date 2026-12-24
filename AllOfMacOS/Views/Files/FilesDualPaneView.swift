@@ -25,17 +25,7 @@ struct FilesDualPaneView: View {
                                 drop: { drop($0, into: right.folder) }, send: send)
                     .frame(minWidth: 280)
             }
-            if !queue.tasks.isEmpty {
-                AOMCap(height: AOMSize.jobRows) {
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            ForEach(queue.tasks.reversed()) { task in AOMJobFoot(job: task, close: { queue.close(task) }) }
-                        }
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .scrollIndicators(.aomQuiet)
-                }
-            }
+            AOMJobRows(tasks: queue.tasks) { queue.close($0) }
             AOMToolStatusLine { Text("Drag to copy · ⌘ while dropping moves") }
         }
         .frame(minWidth: 640, minHeight: 420)

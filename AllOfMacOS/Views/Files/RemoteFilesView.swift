@@ -28,46 +28,13 @@ struct RemoteFilesView: View {
     @State private var pendingDelete: RemoteFilesModel.PinnedItem?
 
     var body: some View {
-        HSplitView {
-            VStack(alignment: .leading, spacing: 0) {
-                List(selection: Binding(get: { model.selected }, set: { model.open($0) })) {
-                    Section("Connections") {
-                        ForEach(model.connections) { connection in
-                            Label(connection.name, systemImage: connection.kind == .s3 ? "cloud" : "server.rack")
-                                .tag(connection.id)
-                                .contextMenu {
-                                    Button("Edit…") { editing = RemoteConnectionEdit(original: connection) }
-                                    Button("Remove…", role: .destructive) { removing = connection }
-                                }
-                        }
-                    }
-                }
-                Divider()
-                if let connectionNotice {
-                    Text(connectionNotice).font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
-                        .fixedSize(horizontal: false, vertical: true).padding(AOMSpace.x2)
-                }
-                Button { editing = RemoteConnectionEdit(original: nil) } label: {
-                    Label("Add Connection", systemImage: "plus")
-                }
-                .buttonStyle(.borderless).padding(AOMSpace.x2)
-            }
-            .frame(minWidth: 180, idealWidth: 200, maxWidth: 260)
-
-            VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                if model.connection == nil {
-                    AOMEmptyState("Choose a connection", systemImage: "externaldrive.connected.to.line.below",
-                                  message: "WebDAV, S3 (and S3-compatible storage) and SFTP. SFTP uses your SSH keys.")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    browser
-                    Divider()
-                    syncPanel
-                }
-            }
-            .padding(AOMSpace.x3)
-            .frame(minWidth: 520)
+        VStack(spacing: 0) {
+            panes
+            // 9.3 (U1): each transfer, comparison and sync, on whichever server.
+            AOMJobRows(tasks: model.tasks) { model.close($0) }
         }
+        .onAppear { model.tidy() }
+        .onDisappear { model.windowClosed() }
         .aomSheet(item: $editing) { edit in
             RemoteConnectionEditor(connection: edit.original ?? RemoteConnection(name: "New Connection", kind: .webdav, address: "https://"),
                                    original: edit.original) { draft, secret in
@@ -111,6 +78,49 @@ struct RemoteFilesView: View {
         }
     }
 
+    private var panes: some View {
+        HSplitView {
+            VStack(alignment: .leading, spacing: 0) {
+                List(selection: Binding(get: { model.selected }, set: { model.open($0) })) {
+                    Section("Connections") {
+                        ForEach(model.connections) { connection in
+                            Label(connection.name, systemImage: connection.kind == .s3 ? "cloud" : "server.rack")
+                                .tag(connection.id)
+                                .contextMenu {
+                                    Button("Edit…") { editing = RemoteConnectionEdit(original: connection) }
+                                    Button("Remove…", role: .destructive) { removing = connection }
+                                }
+                        }
+                    }
+                }
+                Divider()
+                if let connectionNotice {
+                    Text(connectionNotice).font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+                        .fixedSize(horizontal: false, vertical: true).padding(AOMSpace.x2)
+                }
+                Button { editing = RemoteConnectionEdit(original: nil) } label: {
+                    Label("Add Connection", systemImage: "plus")
+                }
+                .buttonStyle(.borderless).padding(AOMSpace.x2)
+            }
+            .frame(minWidth: 180, idealWidth: 200, maxWidth: 260)
+
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                if model.connection == nil {
+                    AOMEmptyState("Choose a connection", systemImage: "externaldrive.connected.to.line.below",
+                                  message: "WebDAV, S3 (and S3-compatible storage) and SFTP. SFTP uses your SSH keys.")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    browser
+                    Divider()
+                    syncPanel
+                }
+            }
+            .padding(AOMSpace.x3)
+            .frame(minWidth: 520)
+        }
+    }
+
     private var browser: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack {
@@ -127,7 +137,6 @@ struct RemoteFilesView: View {
                         model.compressAndShare(panel.urls)
                     }
                 }
-                .disabled(model.busy != nil)
                 Button {
                     newFolderName = ""
                     newFolderLocation = model.location
@@ -142,7 +151,7 @@ struct RemoteFilesView: View {
                 .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 .dropDestination(for: URL.self) { files, _ in
                     let local = files.filter(\.isFileURL)
-                    guard model.busy == nil, !local.isEmpty else { return false }
+                    guard !local.isEmpty else { return false }
                     model.compressAndShare(local)
                     return true
                 }
@@ -192,41 +201,31 @@ struct RemoteFilesView: View {
                     .disabled(model.direction != .twoWay)
             }
             HStack {
-                Button("Preview") { model.preview() }.disabled(model.localFolder == nil || model.busy != nil)
-                if let plan = model.plan {
+                Button("Preview") { model.preview() }.disabled(!model.canPreview)
+                if let plan = model.review?.plan {
                     Text(plan.summary).font(AOMFont.callout).monospacedDigit()
                     Spacer()
                     Button("Sync \(plan.operations.count)") { model.runSync() }
-                        .aomPrimaryButton().disabled(plan.operations.isEmpty || model.busy != nil)
+                        .aomPrimaryButton().disabled(plan.operations.isEmpty || model.syncing != nil)
+                        .help(model.syncing.map { "\($0.names) is synced first." } ?? "Does what the preview says")
                 }
             }
-            if model.busy == "Syncing…" {
-                ProgressView(value: Double(model.progress.done), total: Double(max(model.progress.total, 1)))
-            }
-            if !model.previewSkipped.isEmpty, model.lastSyncSkipped != model.previewSkipped {
-                Text("Skipped in preview: " + model.previewSkipped.joined(separator: "; "))
+            if let skipped = model.review?.skipped, !skipped.isEmpty {
+                Text("Skipped: " + skipped.joined(separator: "; "))
                     .font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
             }
-            if !model.lastSyncSkipped.isEmpty {
-                Text("Skipped in last sync: " + model.lastSyncSkipped.joined(separator: "; "))
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
-            }
-            if let plan = model.plan, !plan.conflicts.isEmpty {
+            if let plan = model.review?.plan, !plan.conflicts.isEmpty {
                 Text("Conflicts left alone: " + plan.conflicts.prefix(5).joined(separator: ", ") + (plan.conflicts.count > 5 ? " …" : ""))
                     .font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
             }
-            if !model.failures.isEmpty {
-                Text("Not synced: " + model.failures.prefix(4).joined(separator: "; "))
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.dangerText).lineLimit(4)
-            }
-            if let first = model.localRecoveryFolders.first {
-                if model.localRecoveryFolders.count == 1 {
+            if let first = model.recoveryFolders.first {
+                if model.recoveryFolders.count == 1 {
                     Button("Open Recovery Folder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: first.path) }
                 } else {
                     Menu("Open Recovery Folders") {
-                        ForEach(model.localRecoveryFolders.indices, id: \.self) { index in
+                        ForEach(model.recoveryFolders.indices, id: \.self) { index in
                             Button("Recovery Folder \(index + 1)") {
-                                NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: model.localRecoveryFolders[index].path)
+                                NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: model.recoveryFolders[index].path)
                             }
                         }
                     }

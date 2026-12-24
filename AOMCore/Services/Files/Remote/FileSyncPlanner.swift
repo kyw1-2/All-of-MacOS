@@ -3,7 +3,7 @@ import Foundation
 /// 7.25: what a sync between a local folder and a remote folder would do,
 /// worked out before anything moves (ForkLift's sync preview). Pure.
 public enum FileSyncPlanner {
-    public enum Direction: String, Codable, CaseIterable, Identifiable {
+    public enum Direction: String, Codable, CaseIterable, Identifiable, Sendable {
         case upload, download, twoWay
         public var title: String {
             switch self {
@@ -13,7 +13,7 @@ public enum FileSyncPlanner {
             }
         }
     }
-    public enum ConflictPolicy: String, Codable, CaseIterable, Identifiable {
+    public enum ConflictPolicy: String, Codable, CaseIterable, Identifiable, Sendable {
         case newer, local, remote, skip
         public var title: String {
             switch self {

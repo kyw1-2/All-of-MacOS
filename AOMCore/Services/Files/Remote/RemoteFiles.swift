@@ -10,8 +10,8 @@ import Security
 /// Signature V4). SFTP runs the system's `/usr/bin/sftp` in batch mode, so
 /// it uses your SSH keys, `~/.ssh/config` and ssh-agent; it can't type a
 /// password. Passwords and secret keys live in the Keychain.
-public struct RemoteConnection: Codable, Identifiable, Equatable {
-    public enum Kind: String, Codable, CaseIterable, Identifiable {
+public struct RemoteConnection: Codable, Identifiable, Equatable, Sendable {
+    public enum Kind: String, Codable, CaseIterable, Identifiable, Sendable {
         case webdav, s3, sftp
         public var title: String {
             switch self {
@@ -84,18 +84,47 @@ public enum RemoteError: LocalizedError {
         case .notFound: return "Not found on the server."
         }
     }
+
+    /// Whether trying again may help: the server, or the way to it, had a bad
+    /// moment. 9.3: a refused sign-in and a file that is gone were tried three
+    /// times as well.
+    public static func mayPass(_ error: Error) -> Bool {
+        switch error {
+        case let error as URLError: ![.cancelled, .badURL, .unsupportedURL, .userAuthenticationRequired].contains(error.code)
+        case RemoteError.http(let code, _): code == 408 || code == 429 || code >= 500 && code != 507
+        case RemoteError.sftp(let reason): !reason.contains("sign-in") && !reason.contains("known_hosts") && !reason.contains("doesn't allow")
+        default: false
+        }
+    }
+
+    /// Whether what is left of a task would meet the same: nothing answers
+    /// there, it lets this connection do nothing, or it is full.
+    public static func isOutOfReach(_ error: Error) -> Bool {
+        switch error {
+        case let error as URLError: error.code != .cancelled
+        case RemoteError.http(let code, _): code == 401 || code == 507
+        case RemoteError.sftp(let reason):
+            ["sign-in", "known_hosts", "SFTP transfer timed out", "Connection reset", "Connection closed", "Broken pipe"].contains { reason.contains($0) }
+                || [ConnectFailureReason.cannotFindServer(nil), .refused(nil), .timeout, .offline].contains { $0.sentence == reason }
+        case RemoteError.badAddress, RemoteError.insecureTransport, RemoteError.unsafeRedirect, RemoteError.badHTTPResponse: true
+        default: false
+        }
+    }
 }
 
-public protocol RemoteClient {
+public protocol RemoteClient: Sendable {
     func list(_ path: String) async throws -> [RemoteItem]
     /// One level, each row checked to be a child of the folder.
     func listDirectory(_ path: String) async throws -> RemoteDirectoryListing
-    /// Every file under `path`, keyed by its path relative to it.
-    func listRecursively(_ path: String, limit: Int) async throws -> RemoteListing
+    /// Every file under `path`, keyed by its path relative to it. `found`: how
+    /// many there are so far.
+    func listRecursively(_ path: String, limit: Int, found: (Int) -> Void) async throws -> RemoteListing
     /// How many folders are asked for at a time.
     var simultaneousListings: Int { get }
-    func download(_ path: String, to local: URL) async throws
-    func upload(_ local: URL, to path: String) async throws
+    /// `moved`: how many of the file's bytes are over, from any thread, where
+    /// the connection can tell.
+    func download(_ path: String, to local: URL, moved: @escaping @Sendable (Int64) -> Void) async throws
+    func upload(_ local: URL, to path: String, moved: @escaping @Sendable (Int64) -> Void) async throws
     func delete(_ path: String) async throws
     func makeFolder(_ path: String) async throws
 }
@@ -163,13 +192,18 @@ extension RemoteClient {
 
     public var simultaneousListings: Int { 1 }
 
-    public func listRecursively(_ path: String) async throws -> RemoteListing { try await listRecursively(path, limit: 20_000) }
+    public func listRecursively(_ path: String, limit: Int = 20_000) async throws -> RemoteListing {
+        try await listRecursively(path, limit: limit) { _ in }
+    }
+
+    public func download(_ path: String, to local: URL) async throws { try await download(path, to: local) { _ in } }
+    public func upload(_ local: URL, to path: String) async throws { try await upload(local, to: path) { _ in } }
 
     /// Every file under `path`, recursively, keyed by path relative to it.
     /// 7.35 (P0-01): at the limit it stops and says which folders it left,
     /// instead of returning a list that looks whole. 9.2: several folders at a
     /// time where the server takes it; each was waited for before the next.
-    public func listRecursively(_ path: String, limit: Int) async throws -> RemoteListing {
+    public func listRecursively(_ path: String, limit: Int, found: (Int) -> Void) async throws -> RemoteListing {
         guard let root = RemotePath.canonicalFolder(path),
               let rootParts = RemotePath.absoluteSegments(root, allowsFolderSuffix: false) else { throw RemoteError.invalidPath }
         var listing = RemoteListing()
@@ -206,6 +240,7 @@ extension RemoteClient {
                     listing.items[relative] = item
                 }
             }
+            found(listing.items.count)
             folders += descendants.reversed()
         }
         return listing
@@ -454,19 +489,20 @@ public struct WebDAVClient: RemoteClient {
         return WebDAVParser.directory(data, base: base, folder: folder)
     }
 
-    public func download(_ path: String, to local: URL) async throws {
-        let (temporary, response) = try await session.download(for: request("GET", path))
+    public func download(_ path: String, to local: URL, moved: @escaping @Sendable (Int64) -> Void) async throws {
+        let (temporary, response) = try await session.download(for: request("GET", path), delegate: RemoteHTTPMeter(received: moved))
         try check(response)
         try RemoteHTTPPolicy.place(temporary, at: local, from: response)
     }
 
-    public func upload(_ local: URL, to path: String) async throws {
-        var (data, response) = try await session.upload(for: request("PUT", path), fromFile: local)
+    public func upload(_ local: URL, to path: String, moved: @escaping @Sendable (Int64) -> Void) async throws {
+        let meter = RemoteHTTPMeter(sent: moved)
+        var (data, response) = try await session.upload(for: request("PUT", path), fromFile: local, delegate: meter)
         // 409: a parent folder is missing (a sync into new folders). Make
         // them, top down, and try once more.
         if (response as? HTTPURLResponse)?.statusCode == 409 {
             for folder in RemotePath.ancestors(path) { try await makeFolder(folder) }
-            (data, response) = try await session.upload(for: request("PUT", path), fromFile: local)
+            (data, response) = try await session.upload(for: request("PUT", path), fromFile: local, delegate: meter)
         }
         try check(response, data)
     }
@@ -672,11 +708,11 @@ public struct S3Client: RemoteClient {
     let accessKey: String
     let secretKey: String
     private var session: URLSession { RemoteHTTPPolicy.session(for: endpoint, kind: .s3) }
-    public var now: () -> Date = Date.init
+    public var now: @Sendable () -> Date = { Date() }
 
     /// 9.2: the whole tree from one flat list, a thousand files to a request.
     /// It was asked for folder by folder, each with a request of its own.
-    public func listRecursively(_ path: String, limit: Int) async throws -> RemoteListing {
+    public func listRecursively(_ path: String, limit: Int, found: (Int) -> Void) async throws -> RemoteListing {
         guard let root = RemotePath.canonicalFolder(path) else { throw RemoteError.invalidPath }
         let prefix = Self.key(RemotePath.folder(root))
         var files: [RemoteItem] = []
@@ -693,6 +729,7 @@ public struct S3Client: RemoteClient {
             }
             let page = S3ListParser.listing(data)
             files += page.listing.items
+            found(files.count)
             skipped += page.listing.skippedUnsafeCount
             complete = complete && page.listing.complete
             token = page.next
@@ -774,14 +811,14 @@ public struct S3Client: RemoteClient {
         return RemoteDirectoryListing(items: items, skippedUnsafeCount: skipped, complete: complete).checked(in: folder)
     }
 
-    public func download(_ path: String, to local: URL) async throws {
-        let (temporary, response) = try await session.download(for: signed("GET", key: Self.key(path)))
+    public func download(_ path: String, to local: URL, moved: @escaping @Sendable (Int64) -> Void) async throws {
+        let (temporary, response) = try await session.download(for: signed("GET", key: Self.key(path)), delegate: RemoteHTTPMeter(received: moved))
         try check(response)
         try RemoteHTTPPolicy.place(temporary, at: local, from: response)
     }
 
-    public func upload(_ local: URL, to path: String) async throws {
-        let (data, response) = try await session.upload(for: signed("PUT", key: Self.key(path)), fromFile: local)
+    public func upload(_ local: URL, to path: String, moved: @escaping @Sendable (Int64) -> Void) async throws {
+        let (data, response) = try await session.upload(for: signed("PUT", key: Self.key(path)), fromFile: local, delegate: RemoteHTTPMeter(sent: moved))
         try check(response, data)
     }
 
@@ -981,6 +1018,12 @@ public enum S3ListParser {
 public struct SFTPClient: RemoteClient {
     public let destination: String
     public let port: Int
+    /// A server program on this Mac to talk to instead, for the tests.
+    var program: String?
+    /// A file takes as long as it takes: a connection that died is noticed
+    /// within half a minute, and the task it is in can be stopped. Five minutes
+    /// were for everything, so a big file on a slow line never arrived.
+    static let transferLimit: TimeInterval = 24 * 3_600
 
     /// user@host, host or a ~/.ssh/config name: no leading "-" (it would be
     /// read as an option such as -oProxyCommand=…), no spaces or control
@@ -990,46 +1033,58 @@ public struct SFTPClient: RemoteClient {
             && !destination.unicodeScalars.contains { CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0) }
     }
 
-    /// Pure: sftp's last error line in words a person can act on.
+    /// Pure: what sftp said, in words a person can act on.
     public static func explain(_ message: String, destination: String) -> String {
         if message.contains("Host key verification failed") || message.contains("No ED25519 host key is known")
             || message.contains("No RSA host key is known") || message.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
             return "This server's key isn't in ~/.ssh/known_hosts yet (or it changed). Run ssh \(destination) in Terminal once, check the fingerprint, then try again."
         }
-        if message.contains("Permission denied") {
+        // With the ways to sign in after it; without them it is about a file.
+        if message.contains("Permission denied (") {
             return "The server refused the sign-in. SFTP here uses your SSH keys or ssh-agent (no passwords)."
         }
-        return message
+        for (words, reason) in [("Could not resolve hostname", ConnectFailureReason.cannotFindServer(nil)), ("Connection refused", .refused(nil)),
+                                ("timed out", .timeout), ("Network is unreachable", .offline)] where message.contains(words) {
+            return reason.sentence
+        }
+        if message.contains("Permission denied") { return "The server doesn't allow this here." }
+        // 9.3: sftp ends with "Connection closed"; why is in the line before it.
+        let lines = message.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return lines.last { !$0.hasPrefix("Connection closed") } ?? lines.last ?? ""
     }
 
-    /// Run only the fixed commands built by the typed methods below.
-    private func run(_ commands: [String]) async throws -> String {
-        let destination = self.destination, port = self.port
+    /// Runs only the fixed commands built by the typed methods below. A task
+    /// that is cancelled ends it.
+    private func run(_ commands: [String], for limit: TimeInterval = 300) async throws -> String {
         guard Self.isSafeDestination(destination) else { throw RemoteError.badAddress }
-        return try await Task.detached(priority: .userInitiated) {
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
-                                                    attributes: [.posixPermissions: 0o700])
-            defer { try? FileManager.default.removeItem(at: directory) }
-            let batch = directory.appendingPathComponent("batch")
-            try (commands.joined(separator: "\n") + "\n").write(to: batch, atomically: true, encoding: .utf8)
-            var arguments = ["-b", batch.path, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
+        try Task.checkCancellation()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let batch = directory.appendingPathComponent("batch")
+        try (commands.joined(separator: "\n") + "\n").write(to: batch, atomically: true, encoding: .utf8)
+        var arguments = ["-b", batch.path]
+        if let program {
+            arguments += ["-D", program]
+        } else {
+            // A connection that died, in a sleep for one, is noticed in half a minute.
+            arguments += ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2"]
             if port > 0 { arguments += ["-P", String(port)] }
             arguments += Self.sharing(destination: destination, port: port, in: FileManager.default.temporaryDirectory)
-            let result = FilesProcess.run("/usr/bin/sftp", arguments + ["--", destination], timeout: 300)
-            if result.timedOut { throw RemoteError.sftp("SFTP transfer timed out.") }
-            if result.succeeded { return result.stdout }
-            let message = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            let last = message.split(separator: "\n").last.map(String.init) ?? message
-            throw RemoteError.sftp(Self.explain(message.contains("Host key") ? message : last, destination: destination))
-        }.value
+            arguments += ["--", destination]
+        }
+        let result = await AOMProcessRunner.run("/usr/bin/sftp", arguments, timeout: limit)
+        if result.cancelled { throw CancellationError() }
+        if result.timedOut { throw RemoteError.sftp("SFTP transfer timed out.") }
+        if result.launchError == nil, result.status == 0 { return result.stdoutText }
+        throw RemoteError.sftp(Self.explain(result.launchError ?? result.stderrText, destination: destination))
     }
 
     /// 9.2: one connection for the commands to a server, kept for a minute
     /// after the last. Every folder read and every file copied signed in anew,
     /// some 300 times for a sync of 100 folders and 200 files. The socket is
-    /// AOM's own, in the user's private temporary folder, and a connection
-    /// that died in a sleep is noticed within half a minute.
+    /// AOM's own, in the user's private temporary folder.
     static func sharing(destination: String, port: Int, in temporary: URL) -> [String] {
         let folder = temporary.appendingPathComponent("aom-ssh", isDirectory: true)
         let name = SHA256.hash(data: Data("\(destination):\(port)".utf8)).prefix(6).hex
@@ -1038,8 +1093,7 @@ public struct SFTPClient: RemoteClient {
         guard socket.utf8.count <= 86, !socket.contains("%"), !socket.contains(" "),
               (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                         attributes: [.posixPermissions: 0o700])) != nil else { return [] }
-        return ["ControlMaster=auto", "ControlPath=\(socket)", "ControlPersist=60", "ServerAliveInterval=15", "ServerAliveCountMax=2"]
-            .flatMap { ["-o", $0] }
+        return ["ControlMaster=auto", "ControlPath=\(socket)", "ControlPersist=60"].flatMap { ["-o", $0] }
     }
 
     /// Quoting handles spaces, not OpenSSH's separate glob expansion.
@@ -1089,22 +1143,56 @@ public struct SFTPClient: RemoteClient {
         return output
     }
 
-    public func download(_ path: String, to local: URL) async throws {
+    public func download(_ path: String, to local: URL, moved: @escaping @Sendable (Int64) -> Void) async throws {
         guard local.isFileURL else { throw RemoteError.invalidPath }
         let source = try Self.quoteAbsolutePath(path)
         let destination = try Self.quoteAbsolutePath(local.path)
         try FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
-        _ = try await run(["get -p " + source + " " + destination])
+        // sftp says nothing while it runs a batch: the file it writes tells.
+        let watch = Task.detached {
+            while (try? await Task.sleep(nanoseconds: 500_000_000)) != nil {
+                var info = stat()
+                if stat(local.path, &info) == 0 { moved(Int64(info.st_size)) }
+            }
+        }
+        defer { watch.cancel() }
+        _ = try await run(["get -p " + source + " " + destination], for: Self.transferLimit)
     }
 
-    public func upload(_ local: URL, to path: String) async throws {
-        guard local.isFileURL else { throw RemoteError.invalidPath }
+    /// 9.3: a file gets its name on the server when all of it is there. One that
+    /// was stopped, or whose connection was lost, left a part of itself under
+    /// the name, in place of the file that had it.
+    public func upload(_ local: URL, to path: String, moved: @escaping @Sendable (Int64) -> Void) async throws {
+        guard local.isFileURL, let parts = RemotePath.absoluteSegments(path, allowsFolderSuffix: false), !parts.isEmpty else {
+            throw RemoteError.invalidPath
+        }
         let source = try Self.quoteAbsolutePath(local.path)
         let destination = try Self.quoteAbsolutePath(path)
+        let staged = try Self.quoteAbsolutePath("/" + (parts.dropLast() + [".aom-part-" + UUID().uuidString.prefix(8)]).joined(separator: "/"))
         // "-" lets a mkdir of a folder that exists fail quietly; every
         // missing level is made, top down. Validate before preparing a batch.
         let folders = try RemotePath.ancestors(path).map { "-mkdir " + (try Self.quoteAbsolutePath($0)) }
-        _ = try await run(folders + ["put -p " + source + " " + destination])
+        let name = "rename " + staged + " " + destination
+        // What tidies up isn't a part of the task, which may have been stopped.
+        func remove() async { await Task.detached { _ = try? await run(["-rm " + staged], for: 20) }.value }
+        do {
+            _ = try await run(folders + ["put -p " + source + " " + staged], for: Self.transferLimit)
+            // A server without OpenSSH's own rename gives no name that is in use;
+            // all of the new file is there by now, so the old one can go. A Stop
+            // doesn't come between the two.
+            let isNamed = await Task.detached {
+                if (try? await run([name])) != nil { return true }
+                return (try? await run(["-rm " + destination, name])) != nil
+            }.value
+            if !isNamed {
+                // One that takes files and nothing else: under its name at once.
+                _ = try await run(["put -p " + source + " " + destination], for: Self.transferLimit)
+                await remove()
+            }
+        } catch {
+            await remove()
+            throw error
+        }
     }
 
     public func delete(_ path: String) async throws {

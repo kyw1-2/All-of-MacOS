@@ -72,8 +72,8 @@ final class AOM735Tests: XCTestCase {
         /// Folder → items; every folder holds files only, except "/root".
         let tree: [String: [RemoteItem]]
         func list(_ path: String) async throws -> [RemoteItem] { tree[path] ?? [] }
-        func download(_ path: String, to local: URL) async throws {}
-        func upload(_ local: URL, to path: String) async throws {}
+        func download(_ path: String, to local: URL, moved: @escaping @Sendable (Int64) -> Void) async throws {}
+        func upload(_ local: URL, to path: String, moved: @escaping @Sendable (Int64) -> Void) async throws {}
         func delete(_ path: String) async throws {}
         func makeFolder(_ path: String) async throws {}
     }

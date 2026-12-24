@@ -69,10 +69,14 @@ public enum FilesDualPanePlan {
 
     /// What a drop asks in its row before it starts, when names are taken.
     static func question(_ taken: [String], in folder: URL) -> AOMJobQuestion {
-        let place = folder.lastPathComponent, first = taken.first ?? ""
+        question(taken, in: folder.lastPathComponent, detail: "Replace moves the old \(taken.count == 1 ? "one" : "ones") to the Trash.")
+    }
+
+    /// The same for any place files go to. `detail`: what becomes of the old ones.
+    public static func question(_ taken: [String], in place: String, detail: String) -> AOMJobQuestion {
+        let first = taken.first ?? ""
         return AOMJobQuestion(taken.count == 1 ? "“\(first)” is already in \(place)." : "“\(first)” and \(taken.count - 1) more are already in \(place).",
-                              detail: "Replace moves the old \(taken.count == 1 ? "one" : "ones") to the Trash.",
-                              choices: FilesConflictChoice.allCases.map { .init($0.rawValue, $0.title) })
+                              detail: detail, choices: FilesConflictChoice.allCases.map { .init($0.rawValue, $0.title) })
     }
 
     /// Validate a whole selection before offering a transfer. Silently dropping
@@ -216,10 +220,7 @@ public final class FilesTransferQueue: ObservableObject {
             self.working = nil
             self.runNext()
         }
-        // What ended well makes room.
-        var rows = tasks.filter { $0.state.end?.hasTrouble != false || $0 === old }
-        if let index = rows.firstIndex(where: { $0 === old }) { rows[index] = task } else { rows.append(task) }
-        tasks = rows
+        tasks.add(task, inPlaceOf: old)
         FilesDualPanePlan.lookUp(drop.sources, in: drop.folder) { taken, reviewed in
             guard !task.state.isEnded else { return }
             guard !taken.isEmpty else { return self.enqueue(task, drop, choice: nil) }
@@ -235,10 +236,8 @@ public final class FilesTransferQueue: ObservableObject {
         task.dismiss()
     }
 
-    /// Rows that were taken off the list while the window was closed.
-    public func tidy() {
-        tasks.removeAll { task in task.state.isEnded && !AOMJobs.shared.all.contains { $0 === task } }
-    }
+    /// The window came back.
+    public func tidy() { tasks.tidy() }
 
     /// Each source is noted as it is now, off the main thread.
     private func enqueue(_ task: AOMJob, _ drop: Drop, choice: FilesConflictChoice?, reviewed: [String: String] = [:]) {
@@ -313,12 +312,8 @@ public final class FilesTransferQueue: ObservableObject {
         var isStopped = false
 
         func end(of count: Int, _ done: String) -> AOMJobEnd {
-            let failed = failures.map { AOMJobFailure($0.source.lastPathComponent, $0.reason) }
-            let left = AOMJobUnit.items.count(Int64(skipped)) + " skipped"
-            if skipped == count, !isStopped { return AOMJobEnd(.done, left) }
-            var end = AOMJobEnd.counted(made.count, of: count - skipped, done, unit: .items, isStopped: isStopped, failures: failed)
-            if skipped > 0, !isStopped { end.summary += ", \(left)" }
-            return end
+            .counted(made.count, of: count, done, unit: .items, skipped: skipped, isStopped: isStopped,
+                     failures: failures.map { AOMJobFailure($0.source.lastPathComponent, $0.reason) })
         }
     }
 

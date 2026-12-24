@@ -1,0 +1,195 @@
+import AOMCore
+import Darwin
+import Foundation
+
+/// How far several files are, told from any thread: those before, and how much
+/// of the one that moves is over.
+final class RemoteMeter: Sendable {
+    private struct State: Sendable {
+        var tally: AOMJobTally
+        var number: Int64 = 0
+        var name = ""
+        var size: Int64 = 0
+        /// nil while nobody told: SFTP is silent about what it sends.
+        var moved: Int64?
+    }
+
+    private let verb: String
+    private let count: Int
+    private let line: AOMJobLine
+    private let state: AOMLocked<State>
+
+    init(_ verb: String, _ sizes: [Int64], _ line: AOMJobLine) {
+        self.verb = verb
+        self.line = line
+        count = sizes.count
+        state = AOMLocked(State(tally: AOMJobTally(bytes: sizes.reduce(0, +), items: sizes.count)))
+    }
+
+    /// The next file.
+    func next(_ name: String, _ size: Int64) {
+        say {
+            $0.tally.next(size)
+            $0.number += 1
+            ($0.name, $0.size, $0.moved) = (name, size, nil)
+        }
+    }
+
+    /// So many of its bytes are over. Tried again they begin at none; the bar
+    /// waits for them where it is.
+    func moved(_ bytes: Int64) {
+        say {
+            $0.moved = bytes
+            if $0.size > 0 { $0.tally.reach(Double(bytes) / Double($0.size)) }
+        }
+    }
+
+    private func say(_ change: (inout State) -> Void) {
+        let now = state.withValue { state -> State in
+            change(&state)
+            return state
+        }
+        guard count == 1 else {
+            return line.report(AOMJobProgress(verb, done: now.number, total: Int64(count), part: now.tally.part, detail: now.name))
+        }
+        // One file counts its bytes: "Uploading 1.2 GB of 3 GB", or "Uploading
+        // 3 GB…" where nobody can say how much of it is over.
+        let moved = now.moved ?? 0
+        guard now.moved != nil, now.size > 0 else {
+            return line.report(AOMJobProgress(verb, done: max(now.size, moved), unit: .bytes, detail: now.name))
+        }
+        line.report(AOMJobProgress(verb, done: min(now.size, moved), total: now.size, unit: .bytes, detail: now.name))
+    }
+}
+
+/// What the tasks with a server have in common.
+enum RemoteTransfer {
+    /// Three tries with 1 s and 2 s between them, where another may help.
+    static func retrying(_ body: () async throws -> Void) async throws {
+        var attempt = 1
+        while true {
+            do { return try await body() } catch {
+                guard attempt < FileSyncPlanner.attempts, RemoteError.mayPass(error), !Task.isCancelled else { throw error }
+                try await Task.sleep(nanoseconds: UInt64(FileSyncPlanner.backoff(attempt: attempt) * 1_000_000_000))
+                attempt += 1
+            }
+        }
+    }
+
+    /// What came of several things that were done one after the other.
+    struct Outcome<Item> {
+        var done: [Item] = []
+        var failures: [(item: Item, reason: String)] = []
+        var isStopped = false
+    }
+
+    /// One that fails doesn't stop the rest, unless they would all meet the
+    /// same. `next`: once for each, however often it is tried.
+    @MainActor
+    static func each<Item>(_ items: [Item], line: AOMJobLine, endsAll: (Error) -> Bool = { RemoteError.isOutOfReach($0) },
+                           next: @MainActor (Item) -> Void, _ work: @MainActor (Item) async throws -> Void) async -> Outcome<Item> {
+        var outcome = Outcome<Item>()
+        for (index, item) in items.enumerated() {
+            guard !line.isStopped else { outcome.isStopped = true; break }
+            next(item)
+            do {
+                try await retrying { try await work(item) }
+                outcome.done.append(item)
+            } catch {
+                guard !line.isStopped, !(error is CancellationError) else { outcome.isStopped = true; break }
+                let reason = ConnectFailureReason.describe(error)
+                outcome.failures.append((item: item, reason: reason))
+                guard endsAll(error) else { continue }
+                outcome.failures += items[(index + 1)...].map { (item: $0, reason: reason) }
+                break
+            }
+        }
+        return outcome
+    }
+
+    static func size(_ file: URL) -> Int64 {
+        Int64((try? URL(fileURLWithPath: file.path).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    }
+
+    // MARK: Down
+
+    /// A file has its name when all of it is there. One that was stopped left a
+    /// part of the new one, and nothing of the old. `replaces`: the person said
+    /// so when they chose the name; otherwise a file that came there since stays,
+    /// and this one is "Report 2.pdf". Returns where it is.
+    static func download(_ path: String, to url: URL, replaces: Bool, client: any RemoteClient,
+                         moved: @escaping @Sendable (Int64) -> Void) async throws -> URL {
+        let files = FileManager.default
+        let stage = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url.deletingLastPathComponent(), create: true)
+        defer { try? files.removeItem(at: stage) }
+        let temporary = stage.appendingPathComponent(url.lastPathComponent)
+        try await client.download(path, to: temporary, moved: moved)
+        try Task.checkCancellation()
+        guard replaces else {
+            let target = AOMPathPolicy.uniqueURL(url)
+            try files.moveItem(at: temporary, to: target)
+            return target
+        }
+        // In one step, and never over a folder.
+        if Darwin.rename(temporary.path, url.path) == 0 { return url }
+        guard errno == EXDEV else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        _ = try files.replaceItemAt(url, withItemAt: temporary)
+        return url
+    }
+
+    // MARK: Up
+
+    /// What becomes of a file that is sent to a folder.
+    enum Target: Equatable {
+        case path(String)
+        case skipped
+        case impossible(String)
+    }
+
+    /// What is in the folder now; nothing where a server takes files and shows
+    /// none.
+    static func items(in folder: String, client: any RemoteClient) async throws -> [RemoteItem] {
+        var items: [RemoteItem] = []
+        do { try await retrying { items = try await client.list(folder) } } catch {
+            guard !(error is CancellationError), !RemoteError.isOutOfReach(error), !RemoteError.mayPass(error) else { throw error }
+        }
+        return items
+    }
+
+    /// Pure: a server may take "Report.pdf" and "report.pdf" for one file, and
+    /// two spellings of a letter are one name to whoever reads them.
+    private static func key(_ name: String) -> String {
+        name.precomposedStringWithCanonicalMapping.folding(options: .caseInsensitive, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    /// The names of `files` that something in the folder has already.
+    static func taken(_ files: [URL], among items: [RemoteItem]) -> [String] {
+        let names = Set(items.map { key($0.name) })
+        return files.map(\.lastPathComponent).filter { names.contains(key($0)) }
+    }
+
+    static func question(_ taken: [String], in place: String) -> AOMJobQuestion {
+        FilesDualPanePlan.question(taken, in: place, detail: "Replace overwrites \(taken.count == 1 ? "it" : "them"). The server has no Trash.")
+    }
+
+    /// 9.3: where each file goes. An upload replaced whatever had its name, and
+    /// said nothing.
+    static func targets(_ files: [URL], in folder: String, among items: [RemoteItem], choice: FilesConflictChoice?) -> [Target] {
+        let there = Dictionary(items.map { (key($0.name), $0) }, uniquingKeysWith: { first, _ in first })
+        var names = Set(there.keys), replaced = Set<String>()
+        return files.map { file in
+            let name = file.lastPathComponent
+            // Two files of one name in this upload are both kept.
+            if let old = there[key(name)], !replaced.contains(key(name)), choice == .replace {
+                guard !old.isFolder else { return .impossible("A folder on the server has this name.") }
+                replaced.insert(key(name))
+                // By the name it has there, or there would be two.
+                return .path(old.path)
+            }
+            if there[key(name)] != nil, choice == .skip { return .skipped }
+            let free = AOMPathPolicy.uniqueURL(URL(fileURLWithPath: "/" + name, isDirectory: false)) { names.contains(key($0.lastPathComponent)) }
+            names.insert(key(free.lastPathComponent))
+            return .path(RemotePath.join(folder, free.lastPathComponent))
+        }
+    }
+}

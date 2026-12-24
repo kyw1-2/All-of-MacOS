@@ -412,8 +412,8 @@ final class RemoteSyncPathTests: XCTestCase {
             await crowd.leave()
             return tree[path] ?? []
         }
-        func download(_ path: String, to local: URL) async throws {}
-        func upload(_ local: URL, to path: String) async throws {}
+        func download(_ path: String, to local: URL, moved: @escaping @Sendable (Int64) -> Void) async throws {}
+        func upload(_ local: URL, to path: String, moved: @escaping @Sendable (Int64) -> Void) async throws {}
         func delete(_ path: String) async throws {}
         func makeFolder(_ path: String) async throws {}
     }
@@ -437,8 +437,8 @@ final class RemoteSyncPathTests: XCTestCase {
             if notFound.contains(path) { throw RemoteError.notFound }
             return tree[path] ?? []
         }
-        func download(_ path: String, to local: URL) async throws { XCTFail("No transfer in a listing test") }
-        func upload(_ local: URL, to path: String) async throws { XCTFail("No transfer in a listing test") }
+        func download(_ path: String, to local: URL, moved: @escaping @Sendable (Int64) -> Void) async throws { XCTFail("No transfer in a listing test") }
+        func upload(_ local: URL, to path: String, moved: @escaping @Sendable (Int64) -> Void) async throws { XCTFail("No transfer in a listing test") }
         func delete(_ path: String) async throws { XCTFail("No transfer in a listing test") }
         func makeFolder(_ path: String) async throws { XCTFail("No transfer in a listing test") }
     }

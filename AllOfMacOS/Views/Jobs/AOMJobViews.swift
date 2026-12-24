@@ -221,6 +221,26 @@ struct AOMJobButtons: View {
     }
 }
 
+/// The rows of a window with several tasks, the newest first, at its foot.
+struct AOMJobRows: View {
+    let tasks: [AOMJob]
+    let close: (AOMJob) -> Void
+
+    var body: some View {
+        if !tasks.isEmpty {
+            AOMCap(height: AOMSize.jobRows) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(tasks.reversed()) { task in AOMJobFoot(job: task, close: { close(task) }) }
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicators(.aomQuiet)
+            }
+        }
+    }
+}
+
 /// What a task needs to be told, or what didn't work and why.
 struct AOMJobMore: View {
     @ObservedObject var job: AOMJob

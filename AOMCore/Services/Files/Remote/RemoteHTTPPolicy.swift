@@ -142,6 +142,8 @@ enum RemoteHTTPPolicy {
                    delegate: RedirectDelegate(kind: kind), delegateQueue: nil)
     }
 
+    /// A meter can be a request's own delegate beside this one: what it has no
+    /// answer to is still asked here.
     private final class RedirectDelegate: NSObject, URLSessionTaskDelegate {
         let kind: RemoteConnection.Kind
         init(kind: RemoteConnection.Kind) { self.kind = kind }
@@ -162,5 +164,30 @@ enum RemoteHTTPPolicy {
                 completionHandler(.cancelAuthenticationChallenge, nil)
             }
         }
+    }
+}
+
+/// Tells how much of one request's file is over. It says nothing about
+/// redirects and sign-ins; those stay with the session's delegate.
+final class RemoteHTTPMeter: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let sent: (@Sendable (Int64) -> Void)?
+    private let received: (@Sendable (Int64) -> Void)?
+    private var watch: NSKeyValueObservation?
+
+    init(sent: (@Sendable (Int64) -> Void)? = nil, received: (@Sendable (Int64) -> Void)? = nil) {
+        self.sent = sent
+        self.received = received
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                    totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        sent?(totalBytesSent)
+    }
+
+    /// A download that is waited for tells no delegate how far it is, but its
+    /// count can be watched.
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        guard let received else { return }
+        watch = task.observe(\.countOfBytesReceived) { task, _ in received(task.countOfBytesReceived) }
     }
 }

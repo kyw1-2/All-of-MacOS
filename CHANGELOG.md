@@ -12,6 +12,11 @@
 - Two-Pane Browser: each drop is a task of its own, with one bar for all its items by their sizes. A name that is taken is asked about in its row, where other drops go on meanwhile, instead of in a dialog over the window.
 - Two-Pane Browser: Stop is heard inside a big file, and leaves nothing half-way. What is copied gets its name only when all of it is there.
 - Two-Pane Browser: Retry takes just what failed, looks at the names again and never replaces anything on the answer that was given before. A folder moved to another disk is removed only if nothing in it changed while it was copied.
+- Remote & Sync: downloads, uploads, deletions and shares are tasks. Each keeps the server and the folder it was asked for, whatever the window shows since, and goes on when the window is closed. Three run at a time; the others wait and can be stopped too.
+- Remote & Sync: an upload asks in its row before it replaces a file of the same name; it replaced it and said nothing. A download takes the old file's place only when all of it is there, and Finder no longer comes to the front at the end: Show in Finder is in the row.
+- Remote & Sync: Stop is heard inside a big file. What didn't arrive is named with its reason, and Retry takes only that. Links of shared files are copied when they are ready, unless something else was copied since.
+- A sync is a task as well. It says which file it is at, Stop keeps what is done, and Retry compares the two folders again and does only what is still to do. Removing a connection ends its tasks.
+- SFTP: a big file is no longer cut off after five minutes, and has its name on the server only when all of it is there.
 
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 

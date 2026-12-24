@@ -444,6 +444,13 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   behind another, a covered window, a closed panel, everything while the screen is locked.
 - since 9.2 a key with a letter is compared through `AOMKeyLetter` or `KeyPress.shortcutKey`, never through
   `charactersIgnoringModifiers` or `KeyPress.key`: with the Korean input source on, macOS says "ㅊ" for ⌘C.
+- since 9.3 work that can take more than a second is a task (`AOMJobs.shared.start`), never a sheet, a spinner of its own
+  or a button that stays dimmed. Its row says nothing for the first second, then what it does and how far it is ("13 of
+  19 files", "About 5 minutes left"), and always has a Stop, which holds inside a file as well. "Stop" leaves what is
+  done, "Cancel" puts everything back. After 10 seconds it is also in the list the toolbar and the menu bar panel show,
+  so its window can be closed; the work goes on. A question is asked in the row, before anything is touched, and holds up
+  nothing else. How it ended stays in the row: a sum in words, each failure with its reason, and a button that tries only
+  those again. A file gets its name when all of it is there. In a tool's window the row is `AOMJobFoot` or `AOMJobRows`.
 
 ## Retired rules (and why)
 

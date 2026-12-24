@@ -218,15 +218,19 @@ public struct AOMJobEnd: Equatable, Sendable {
     }
 
     /// Of a job of several things: "12 files extracted", "10 of 12 files
-    /// extracted", "Stopped after 3 files". `verb` is what was done to each.
-    public static func counted(_ done: Int, of total: Int, _ verb: String, unit: AOMJobUnit = .files,
+    /// extracted", "Stopped after 3 files". `verb` is what was done to each;
+    /// `skipped`: those of the total that were left out on purpose.
+    public static func counted(_ done: Int, of total: Int, _ verb: String, unit: AOMJobUnit = .files, skipped: Int = 0,
                                isStopped: Bool = false, failures: [AOMJobFailure] = []) -> AOMJobEnd {
-        let (some, all) = (Int64(done), Int64(total))
+        let (some, all) = (Int64(done), Int64(total - skipped))
         if isStopped {
             return AOMJobEnd(.stopped, done == 0 ? "Stopped before anything was \(verb)" : "Stopped after \(unit.count(some))", failures: failures)
         }
-        if done == 0, total > 0 { return AOMJobEnd(.failed, "Nothing was \(verb)", failures: failures) }
-        return AOMJobEnd(.done, "\(done < total ? unit.share(some, of: all) : unit.count(some)) \(verb)", failures: failures)
+        let left = skipped > 0 ? unit.count(Int64(skipped)) + " skipped" : ""
+        if skipped > 0, all == 0 { return AOMJobEnd(.done, left) }
+        let end = done == 0 && all > 0 ? AOMJobEnd(.failed, "Nothing was \(verb)", failures: failures)
+            : AOMJobEnd(.done, "\(some < all ? unit.share(some, of: all) : unit.count(some)) \(verb)", failures: failures)
+        return left.isEmpty ? end : AOMJobEnd(end.kind, "\(end.summary), \(left)", failures: failures)
     }
 
     /// Something for the person to look at.

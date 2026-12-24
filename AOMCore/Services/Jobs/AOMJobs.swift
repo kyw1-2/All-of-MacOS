@@ -92,7 +92,8 @@ public final class AOMJob: ObservableObject, Identifiable {
     /// Whether a window of its tool shows it.
     public var isWatched: Bool { watchers > 0 }
     private var pace = AOMJobPace()
-    private var answered: ((String) -> Void)?
+    /// Told what was chosen, or nil when it was stopped instead.
+    private var answered: ((String?) -> Void)?
     /// How many of its tool's rows are on screen: a success seen there needs
     /// no place in the list.
     fileprivate var watchers = 0
@@ -135,7 +136,17 @@ public final class AOMJob: ObservableObject, Identifiable {
     /// Asks in its row. The answer is the id of a choice; none comes when the
     /// job is stopped instead.
     public func ask(_ question: AOMJobQuestion, then answer: @escaping (String) -> Void) {
-        guard !state.isEnded, state.phase != .stopping else { return }
+        put(question) { choice in choice.map(answer) }
+    }
+
+    /// The id of the choice, or nil when the job was stopped instead.
+    public func answer(to question: AOMJobQuestion) async -> String? {
+        await withCheckedContinuation { answer in put(question) { answer.resume(returning: $0) } }
+    }
+
+    private func put(_ question: AOMJobQuestion, _ answer: @escaping (String?) -> Void) {
+        guard !state.isEnded, state.phase != .stopping else { return answer(nil) }
+        withdraw()
         answered = answer
         change { $0.phase = .asking(question) }
     }
@@ -147,15 +158,22 @@ public final class AOMJob: ObservableObject, Identifiable {
         answered(choice)
     }
 
+    /// Nobody will answer.
+    private func withdraw() {
+        let asked = answered
+        answered = nil
+        asked?(nil)
+    }
+
     /// Said at once; the work stops when it next looks.
     public func stop() {
         guard !state.isEnded, state.phase != .stopping else { return }
-        answered = nil
         line.stop()
         change { [list] in
             $0.phase = .stopping
             $0.stoppedAt = list?.now()
         }
+        withdraw()
         onStop?()
     }
 
@@ -191,13 +209,13 @@ public final class AOMJob: ObservableObject, Identifiable {
         guard !state.isEnded else { return false }
         line.stop()
         line.hangUp()
-        answered = nil
         onStop = nil
         onLetGo = nil
         change {
             $0.phase = .ended(end)
             $0.timeLeft = nil
         }
+        withdraw()
         list?.onEnd?(self)
         return true
     }
@@ -385,6 +403,61 @@ public final class AOMJobs: ObservableObject {
         all.removeAll { $0 === job }
         look()
         job.forget()
+    }
+}
+
+/// The rows of a window with several jobs.
+extension [AOMJob] {
+    /// A new one, in the place of the one it tries again; what ended well makes room.
+    @MainActor public mutating func add(_ job: AOMJob, inPlaceOf old: AOMJob? = nil) {
+        removeAll { $0.state.end?.hasTrouble == false && $0 !== old }
+        if let index = firstIndex(where: { $0 === old }) { self[index] = job } else { append(job) }
+    }
+
+    /// Without those that were taken off the list while the window was closed.
+    @MainActor public mutating func tidy() {
+        removeAll { job in job.state.isEnded && !AOMJobs.shared.all.contains { $0 === job } }
+    }
+}
+
+/// Lets a few jobs work at a time; the others wait, in the order they came.
+@MainActor
+public final class AOMJobTurns {
+    private let places: Int
+    private var working = Set<UUID>()
+    private var waiting: [(id: UUID, go: CheckedContinuation<Void, Never>)] = []
+
+    public init(_ places: Int) { self.places = places }
+
+    /// Returns at its turn, and throws when it is stopped before. `leave` gives
+    /// the place to the next, however this one ends.
+    public func come(_ job: AOMJob) async throws {
+        try Task.checkCancellation()
+        if working.count < places {
+            working.insert(job.id)
+        } else {
+            job.wait()
+            let id = job.id
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { waiting.append((id, $0)) }
+            } onCancel: {
+                AOMMain.async { self.giveUp(id) }
+            }
+            try Task.checkCancellation()
+            job.begin()
+        }
+    }
+
+    private func giveUp(_ id: UUID) {
+        guard let index = waiting.firstIndex(where: { $0.id == id }) else { return }
+        waiting.remove(at: index).go.resume()
+    }
+
+    public func leave(_ job: AOMJob) {
+        guard working.remove(job.id) != nil, !waiting.isEmpty else { return }
+        let next = waiting.removeFirst()
+        working.insert(next.id)
+        next.go.resume()
     }
 }
 

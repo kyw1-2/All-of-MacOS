@@ -52,13 +52,13 @@ enum ShareUpload {
         return url.url
     }
 
-    static func upload(_ file: URL, connection: RemoteConnection, folder: String? = nil) async throws -> URL {
-        let client = try RemoteClients.make(connection)
+    /// Where a file goes, under a name nobody can guess, and the link to it.
+    static func target(_ name: String, connection: RemoteConnection, folder: String? = nil,
+                       client: any RemoteClient) throws -> (path: String, link: URL) {
         let root = connection.rootPath.isEmpty ? "/" : RemotePath.folder(connection.rootPath)
         let destination = folder.map { RemotePath.folder($0) } ?? root
         guard destination.hasPrefix(root) else { throw Failure.invalidPublicURL }
-        let filename = String(UUID().uuidString.prefix(12)) + "-" + file.lastPathComponent
-        let path = RemotePath.join(destination, filename)
+        let path = RemotePath.join(destination, String(UUID().uuidString.prefix(12)) + "-" + name)
         let relative = String(path.dropFirst(root.count))
         let link: URL
         if let days = connection.signedLinkDays, days > 0, let s3 = client as? S3Client,
@@ -72,8 +72,14 @@ enum ShareUpload {
         } else {
             throw Failure.invalidPublicURL
         }
-        try await client.upload(file, to: path)
-        return link
+        return (path, link)
+    }
+
+    static func upload(_ file: URL, connection: RemoteConnection) async throws -> URL {
+        let client = try RemoteClients.make(connection)
+        let target = try target(file.lastPathComponent, connection: connection, client: client)
+        try await client.upload(file, to: target.path)
+        return target.link
     }
 
     @MainActor
@@ -103,33 +109,27 @@ enum ShareUpload {
         }
     }
 
+    private static var imageFormat: CompressionEngine.ImageFormat {
+        CompressionEngine.ImageFormat(rawValue: UserDefaults.standard.string(forKey: imageFormatKey) ?? "") ?? .heic
+    }
+
+    /// The smaller copy, or the file itself where there is none.
+    static func compressed(_ file: URL) async throws -> URL {
+        do { return try await CompressionEngine.compressedCopy(of: file, format: imageFormat) } catch CompressionEngine.Failure.notSmaller { return file }
+    }
+
     @MainActor
-    static func compressFiles(_ files: [URL], to destination: RemoteConnection? = nil, folder: String? = nil) async -> [URL] {
-        let raw = UserDefaults.standard.string(forKey: imageFormatKey) ?? ""
-        let format = CompressionEngine.ImageFormat(rawValue: raw) ?? .heic
+    static func compressFiles(_ files: [URL]) async -> [URL] {
+        let format = imageFormat
         var results: [URL] = []
-        var links: [URL] = []
         var failures: [String] = []
         for file in files {
-            do {
-                let output = try await CompressionEngine.compressedCopy(of: file, format: format)
-                results.append(output)
-                if let destination { links.append(try await upload(output, connection: destination, folder: folder)) }
-            } catch CompressionEngine.Failure.notSmaller {
-                if let destination {
-                    do { links.append(try await upload(file, connection: destination, folder: folder)) }
-                    catch { failures.append("\(file.lastPathComponent): \(ConnectFailureReason.describe(error))") }
-                } else {
-                    failures.append("\(file.lastPathComponent): \(CompressionEngine.Failure.notSmaller.localizedDescription)")
-                }
-            } catch {
+            do { results.append(try await CompressionEngine.compressedCopy(of: file, format: format)) } catch {
                 failures.append("\(file.lastPathComponent): \(ConnectFailureReason.describe(error))")
             }
         }
-        if !links.isEmpty { TextActionPasteboard.copy(links.map(\.absoluteString).joined(separator: "\n")) }
-        GestureHUD.shared.show(title: links.isEmpty ? (results.isEmpty ? "Compression" : "Compressed \(results.count)")
-                                : "Copied \(links.count) Upload Link\(links.count == 1 ? "" : "s")",
-                               detail: failures.first ?? (!links.isEmpty ? "Links on the clipboard" : results.first?.lastPathComponent ?? ""))
+        GestureHUD.shared.show(title: results.isEmpty ? "Compression" : "Compressed \(results.count)",
+                               detail: failures.first ?? results.first?.lastPathComponent ?? "")
         return results
     }
 }
