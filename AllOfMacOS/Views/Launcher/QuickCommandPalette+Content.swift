@@ -51,8 +51,9 @@ extension QuickCommandPalette {
     func snippetArgumentItems(_ id: UUID) -> [PaletteItem] {
         guard let snippet = snippet(id), let request = PaletteSnippetForm.shared.request,
               request.snippetID == id, let field = request.currentField else {
+            // 9.3.1: not dimmed, here and where no option matches: ↩ on a dimmed row does nothing.
             return [screenRow("snippetarg.gone", "This snippet isn't there any more", "Go back with esc", icon: "exclamationmark.triangle",
-                              group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() }, dimmed: true)]
+                              group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() })]
         }
         let (number, total) = request.step
         let group = "\(snippet.abbreviation) · \(number) of \(total)"
@@ -97,7 +98,7 @@ extension QuickCommandPalette {
             let shown = ordered.filter { typed.isEmpty || options[$0].localizedCaseInsensitiveContains(typed) }
             guard !shown.isEmpty else {
                 return [screenRow("snippetarg.none", "No option matches “\(typed)”", "\(field.name) has \(options.map { $0.isEmpty ? "(nothing)" : $0 }.joined(separator: ", "))",
-                                  icon: "list.bullet", group: group, primary: PaletteAction(title: "Clear", effect: .stay) { query = ""; sourcesChanged() }, dimmed: true)]
+                                  icon: "list.bullet", group: group, primary: PaletteAction(title: "Clear", effect: .stay) { query = ""; sourcesChanged() })]
             }
             return shown.map { index in
                 answerRow("option\(index)", "\(field.name): \(options[index].isEmpty ? "(nothing)" : options[index])", value: options[index],

@@ -297,7 +297,12 @@ final class PaletteLinkRouter {
         let selected = isAOM ? "com.apple.Safari" : bundleID
         if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: selected) {
             BrowserProfileLauncher.open(url, app: app, bundleID: selected, profile: profile) { error in
-                if error != nil, profile != nil { self.open(url, in: selected) }
+                guard let error else { return }
+                if profile != nil { self.open(url, in: selected); return }
+                // 9.3.1: a browser that doesn't start (just removed, damaged)
+                // took the link with it, and the click did nothing.
+                if selected != "com.apple.Safari" { self.open(url, in: "com.apple.Safari"); return }
+                GestureHUD.shared.show(title: "Link Not Opened", detail: error.localizedDescription)
             }
         } else if let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") {
             BrowserProfileLauncher.open(url, app: safari, bundleID: "com.apple.Safari", profile: nil)
