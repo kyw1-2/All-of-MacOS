@@ -112,7 +112,8 @@ final class ClipboardRichTextModel: NSObject, ObservableObject, NSTextViewDelega
         var initial: NSAttributedString?
         if case .editEntry(let id) = request.operation,
            let entry = store.entries.first(where: { $0.id == id }),
-           let data = entry.resolvedItems.compactMap({ $0[NSPasteboard.PasteboardType.rtf.rawValue] }).first {
+           // Only this one is read; the clip's HTML and pictures aren't needed.
+           let data = entry.items.indices.lazy.compactMap({ entry.payload(NSPasteboard.PasteboardType.rtf.rawValue, in: $0) }).first {
             initial = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil)
         }
         let attributed = initial ?? NSAttributedString(string: request.text, attributes: [
@@ -302,6 +303,9 @@ private struct ClipboardRichTextEditor: View {
         if model.hasChanges { discardRequested = true } else { dismiss() }
     }
     private func save() {
+        // 9.3.1: ⌘S without a change keeps the clip as it was copied. Written
+        // again it lost the forms the editor doesn't have, such as its HTML.
+        if case .editEntry = request.operation, !model.hasChanges { return dismiss() }
         do {
             let value = model.value, text = value.string
             guard text.contains(where: { !$0.isWhitespace }) else { return }
