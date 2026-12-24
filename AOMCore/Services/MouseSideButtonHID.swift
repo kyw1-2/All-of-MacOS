@@ -31,11 +31,22 @@ public final class MouseSideButtonHID {
         }
     }
 
+    /// The devices a side button can come from: the known receiver, a mouse,
+    /// and media keys (Back and Forward of a receiver that has them apart from
+    /// its mouse; `isMouseReceiver` leaves out any other). 9.3.1: it was every
+    /// HID device of the Mac, its sensors too, each opened with all its
+    /// elements read, and one that didn't open could end the watch for all.
+    public static let deviceMatches: [[String: Int]] = [
+        [kIOHIDVendorIDKey: 0x2b89, kIOHIDProductIDKey: 0x0912],
+        [kIOHIDDeviceUsagePageKey: 1, kIOHIDDeviceUsageKey: 2],
+        [kIOHIDDeviceUsagePageKey: 12, kIOHIDDeviceUsageKey: 1],
+    ]
+
     public func start() {
         guard manager == nil else { return }
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         self.manager = manager
-        IOHIDManagerSetDeviceMatching(manager, nil)
+        IOHIDManagerSetDeviceMatchingMultiple(manager, Self.deviceMatches as CFArray)
         let matches: [[String: Int]] = [(9, 4), (9, 5), (12, 0x224), (12, 0x225)].map {
             [kIOHIDElementUsagePageKey: $0.0, kIOHIDElementUsageKey: $0.1]
         }
