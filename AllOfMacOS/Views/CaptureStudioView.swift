@@ -249,8 +249,8 @@ struct CaptureStudioView: View {
             if missing { missingStageFile = key }
         }
         guard stageImage?.key != key else { return }
-        let pixels = await entry.loadImage()
-        guard !Task.isCancelled, stageKey == key else { return }
+        // One that can't be read keeps its small picture.
+        guard let pixels = try? await entry.readImage(), !Task.isCancelled, stageKey == key else { return }
         stageImage = CaptureStageImage(key: key, image: pixels)
     }
 
@@ -1194,7 +1194,12 @@ struct CaptureStudioView: View {
                 let items = try await request.prepare()
                 // Don't overwrite something copied while these were loading,
                 // or send an earlier edit after the selection has changed.
-                guard !Task.isCancelled, pageActivity.isActive, !studioView else { return }
+                guard !Task.isCancelled else { return }
+                guard pageActivity.isActive, !studioView else {
+                    // 9.3.1: not on the page, where nobody would see it. It wasn't said at all.
+                    GestureHUD.shared.show(title: "Nothing Copied", detail: "The gallery was left before the captures were ready.")
+                    return
+                }
                 guard request.matches(chosenEntries), NSPasteboard.general.changeCount == change else {
                     toast.show("Selection or clipboard changed. Nothing copied.", tone: .neutral)
                     return
@@ -1480,16 +1485,17 @@ final class CaptureGallerySearch {
     // these two fields in place without changing a capture's ID or order.
     private struct Source {
         weak var entry: CaptureHistoryEntry?
-        let file: URL?
         let kept: Bool
         /// 7.53.7 (A23): the copy-state generation the Unsaved scope was
         /// built from; a file deleted in Finder moves it, so the scope and
         /// its count follow the badges.
         let copies: Int
+        /// Moves with the file too: comparing the addresses of every capture for
+        /// every consumer was most of the work (9.3.1).
         let copyRevision: Int
 
         func represents(_ other: CaptureHistoryEntry) -> Bool {
-            entry === other && file == other.fileURL && kept == other.isPinned
+            entry === other && kept == other.isPinned
                 && copies == CaptureHistoryEntry.copyGeneration && copyRevision == other.copyRevision
         }
     }
@@ -1546,7 +1552,7 @@ final class CaptureGallerySearch {
             sources.removeAll(keepingCapacity: true)
             indices.removeAll(keepingCapacity: true)
             for (index, entry) in entries.enumerated() {
-                sources.append(Source(entry: entry, file: entry.fileURL, kept: entry.isPinned,
+                sources.append(Source(entry: entry, kept: entry.isPinned,
                                       copies: CaptureHistoryEntry.copyGeneration, copyRevision: entry.copyRevision))
                 guard term.isEmpty
                     || entry.displayName.localizedStandardContains(term)
