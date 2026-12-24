@@ -1,0 +1,162 @@
+import Darwin
+import Foundation
+
+// 9.4: Korean file names that arrive whole. macOS writes "한" as ㅎ, ㅏ, ㄴ in
+// a file's name; Windows and many websites show the letters one by one, and a
+// ZIP made by the Finder doesn't say how its names are written. Pure names
+// first, then the renaming, in the bytes the disk holds: Foundation takes a
+// name apart again on its way to the disk.
+
+public enum WindowsNames {
+    /// The name in one piece: "한" as one character.
+    public static func whole(_ name: String) -> String { name.precomposedStringWithCanonicalMapping }
+
+    /// Written in pieces that belong together. "é" counts as well as "한".
+    public static func isInPieces(_ name: String) -> Bool { !name.unicodeScalars.elementsEqual(whole(name).unicodeScalars) }
+
+    private static let reserved: Set<String> = {
+        var names: Set<String> = ["CON", "PRN", "AUX", "NUL"]
+        for number in 1...9 { names.formUnion(["COM\(number)", "LPT\(number)"]) }
+        return names
+    }()
+
+    /// A name Windows takes: whole, without the characters it refuses, a dot
+    /// or a space at the end, or the name of a device.
+    public static func safe(_ name: String) -> String {
+        var safe = String(String.UnicodeScalarView(whole(name).unicodeScalars.map { scalar -> Unicode.Scalar in
+            // "/" in the Finder is ":" on the disk.
+            if scalar == ":" { return "-" }
+            return scalar.value < 32 || "<>\"\\|?*".unicodeScalars.contains(scalar) ? "_" : scalar
+        }))
+        while let last = safe.last, last == "." || last == " " { safe.removeLast() }
+        if safe.isEmpty { return "_" }
+        let base = safe.prefix { $0 != "." }
+        if reserved.contains(base.uppercased()) { safe.insert("_", at: base.endIndex) }
+        return safe
+    }
+
+    /// What only a Mac can use stays out of the archive.
+    static func isMacOnly(_ name: String) -> Bool {
+        name.hasPrefix("._") || [".DS_Store", ".localized", "__MACOSX", ".Spotlight-V100", ".Trashes", ".fseventsd", "Icon\r"].contains(name)
+    }
+
+    /// An entry's path in an archive for Windows; nil: left out. `taken` holds
+    /// the paths so far in small letters: Windows knows no difference.
+    public static func path(_ relative: String, isDirectory: Bool = false, taken: inout Set<String>) -> String? {
+        let parts = relative.split(separator: "/").map(String.init)
+        guard !parts.isEmpty, !parts.contains(where: isMacOnly) else { return nil }
+        let path = parts.map(safe).joined(separator: "/")
+        // Two folders of one name become one, two files don't.
+        if isDirectory { return path }
+        let folder = path.lastIndex(of: "/").map { String(path[...$0]) } ?? ""
+        let name = String(path.dropFirst(folder.count)), dot = name.lastIndex(of: ".").flatMap { $0 == name.startIndex ? nil : $0 }
+        let base = dot.map { String(name[..<$0]) } ?? name, end = dot.map { String(name[$0...]) } ?? ""
+        var candidate = path, number = 2
+        while !taken.insert(candidate.lowercased()).inserted {
+            candidate = "\(folder)\(base) \(number)\(end)"
+            number += 1
+        }
+        return candidate
+    }
+}
+
+/// Gives files their names in one piece, on the disk.
+public enum WholeFileNames {
+    public struct Result: Equatable {
+        public var renamed = 0
+        public var failures: [AOMJobFailure] = []
+        public init() {}
+    }
+
+    public enum Outcome: Equatable {
+        case wasWhole, renamed
+        case failed(String)
+    }
+
+    /// The name as the disk holds it; nil when nothing is there.
+    public static func storedName(_ path: String) -> String? {
+        var wanted = attrlist()
+        wanted.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        wanted.commonattr = attrgroup_t(ATTR_CMN_NAME)
+        var buffer = [UInt8](repeating: 0, count: 4 + 8 + 1024)
+        let size = buffer.count
+        guard getattrlist(path, &wanted, &buffer, size, UInt32(FSOPT_NOFOLLOW)) == 0 else { return nil }
+        // The length of all, then where the name is, counted from there, and how long.
+        return buffer.withUnsafeBytes { bytes -> String? in
+            let place = Int(bytes.loadUnaligned(fromByteOffset: 4, as: Int32.self)), length = Int(bytes.loadUnaligned(fromByteOffset: 8, as: UInt32.self))
+            guard place >= 8, length > 1, 4 + place + length <= size else { return nil }
+            return String(bytes: bytes[(4 + place)..<(4 + place + length - 1)], encoding: .utf8)
+        }
+    }
+
+    /// One file or folder.
+    public static func repair(_ path: String) -> Outcome {
+        guard let name = storedName(path) else { return .failed("it isn't there any more") }
+        guard WindowsNames.isInPieces(name) else { return .wasWhole }
+        let folder = (path as NSString).deletingLastPathComponent, whole = WindowsNames.whole(name)
+        let from = "\(folder)/\(name)", to = "\(folder)/\(whole)"
+        // To the disk both are the same name, so nothing else can be in the way.
+        guard rename(from, to) == 0 else { return .failed(String(cString: strerror(errno))) }
+        if storedName(to).map(WindowsNames.isInPieces) == false { return .renamed }
+        // One that keeps the old spelling for a file it finds is told in two steps.
+        let between = "\(folder)/.\(UUID().uuidString.prefix(8)).renaming"
+        guard rename(to, between) == 0 else { return .failed(String(cString: strerror(errno))) }
+        guard renamex_np(between, to, UInt32(RENAME_EXCL)) == 0 else {
+            let reason = String(cString: strerror(errno))
+            _ = rename(between, from)
+            return .failed(reason)
+        }
+        return storedName(to).map(WindowsNames.isInPieces) == false ? .renamed : .failed("this disk writes names in pieces")
+    }
+
+    /// These and everything in them, the inside first: a folder's own name is
+    /// part of the way to what is in it. Blocking.
+    public static func repair(_ items: [URL], isCancelled: () -> Bool = { false }, report: (AOMJobProgress) -> Void = { _ in }) -> Result {
+        var result = Result()
+        func one(_ path: String) {
+            switch repair(path) {
+            case .wasWhole: break
+            case .renamed: result.renamed += 1
+            case .failed(let reason): result.failures.append(AOMJobFailure(WindowsNames.whole((path as NSString).lastPathComponent), reason))
+            }
+        }
+        var seen: Int64 = 0
+        for item in items {
+            var inside: [String] = []
+            if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+               let walker = FileManager.default.enumerator(at: item, includingPropertiesForKeys: nil) {
+                for case let url as URL in walker {
+                    if isCancelled() { return result }
+                    inside.append(url.path)
+                }
+            }
+            for path in inside.reversed() + [item.path] {
+                if isCancelled() { return result }
+                seen += 1
+                report(AOMJobProgress("Checking names", done: seen, unit: .items, detail: (path as NSString).lastPathComponent))
+                one(path)
+            }
+        }
+        return result
+    }
+}
+
+/// Which new files get their name in one piece by themselves. Pure.
+public enum NewFileNamePolicy {
+    /// A file still changing this recently is left until it rests.
+    public static let rest: TimeInterval = 1.5
+    /// Names a browser gives a file until it is all there.
+    static let unfinished: Set<String> = ["crdownload", "download", "part", "partial", "tmp", "opdownload"]
+    /// Folders the Finder shows as one file: their insides have fixed names.
+    static let packages: Set<String> = ["app", "framework", "bundle", "photoslibrary", "musiclibrary", "tvlibrary", "imovielibrary", "fcpbundle",
+                                        "xcodeproj", "xcworkspace", "playground", "band", "logicx", "sparsebundle", "pkg", "plugin", "lproj"]
+
+    /// `path` under one of `folders`: neither hidden nor inside a package or something a program keeps for itself.
+    public static func concerns(_ path: String, folders: [String]) -> Bool {
+        guard let folder = folders.first(where: { path.hasPrefix($0 + "/") }) else { return false }
+        let parts = path.dropFirst(folder.count + 1).split(separator: "/")
+        guard let name = parts.last, !unfinished.contains((String(name) as NSString).pathExtension.lowercased()) else { return false }
+        return !parts.contains { $0.hasPrefix(".") || $0 == "node_modules" }
+            && !parts.dropLast().contains { packages.contains((String($0) as NSString).pathExtension.lowercased()) }
+    }
+}

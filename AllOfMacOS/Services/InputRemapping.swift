@@ -64,17 +64,19 @@ enum HIDKeyMapping {
 
     /// The pairs AOM wants: the user's table plus source → F18 for the Hyper
     /// key. The Hyper key wins its source, the last remap wins any other
-    /// source, and identity mappings are dropped.
-    static func desired(remaps: [KeyRemap], hyperSource: UInt32?) -> [HIDMappingPair] {
+    /// source, and identity mappings are dropped. 9.4: the key that switches
+    /// input sources at once goes to its tap, unless it is the Hyper key.
+    static func desired(remaps: [KeyRemap], hyperSource: UInt32?, inputSwitch: UInt32? = nil) -> [HIDMappingPair] {
         var bySource: [UInt32: UInt32] = [:]
         var order: [UInt32] = []
         for remap in remaps where remap.from != remap.to {
             if bySource[remap.from] == nil { order.append(remap.from) }
             bySource[remap.from] = remap.to
         }
-        if let hyperSource {
-            if bySource[hyperSource] == nil { order.append(hyperSource) }
-            bySource[hyperSource] = f18
+        for (source, key) in [(inputSwitch, QuickInputSwitchPolicy.hidUsage), (hyperSource, f18)] {
+            guard let source else { continue }
+            if bySource[source] == nil { order.append(source) }
+            bySource[source] = key
         }
         return order.compactMap { from in bySource[from].map { pair(from, $0) } }
     }
@@ -228,7 +230,8 @@ final class InputRemapService {
     func apply() {
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
         let desired = HIDKeyMapping.desired(remaps: InputRemapSettings.remaps,
-                                            hyperSource: InputRemapSettings.hyperEnabled ? InputRemapSettings.hyperSource : nil)
+                                            hyperSource: InputRemapSettings.hyperEnabled ? InputRemapSettings.hyperSource : nil,
+                                            inputSwitch: QuickInputSwitcher.mappedKey.value)
         let hyper = InputRemapSettings.hyperEnabled
         let escape = InputRemapSettings.hyperTapEscape
         let wheel = InputRemapSettings.reverseMouseWheel
@@ -265,10 +268,12 @@ final class InputRemapService {
             guard self.applied != desired else { return }
             let owned = self.loadOwned()
             guard !desired.isEmpty || !owned.isEmpty else { self.lastError = nil; return }
-            guard let remembered = self.write(desired: desired, owned: owned, displaced: self.loadDisplaced()) else { return }
+            guard let given = self.write(desired: desired, owned: owned, displaced: self.loadDisplaced()) else { return }
             self.saveOwned(desired)
-            self.saveDisplaced(remembered)
+            self.saveDisplaced(given.displaced)
             self.applied = desired
+            KeyMappingGuard.shared.protect(QuickInputSwitcher.mappedKey.value == nil ? nil : HIDKeyMapping.json(
+                HIDKeyMapping.plan(current: given.pairs, previouslyOwned: desired, displaced: given.displaced, desired: []).pairs))
         }
     }
 
@@ -318,13 +323,14 @@ final class InputRemapService {
             remapLog.error("Key remap give-back did not finish within \(timeout, format: .fixed(precision: 1)) s")
             return false
         }
-        if succeeded.value { saveOwned([]); saveDisplaced([]) }
+        if succeeded.value { saveOwned([]); saveDisplaced([]); KeyMappingGuard.shared.protect(nil) }
         return succeeded.value
     }
 
     /// Runs hidutil only; storing the owned pairs is the caller's job.
-    /// Returns the pairs AOM's now replace (nil when hidutil failed).
-    private func write(desired: [HIDMappingPair], owned: [HIDMappingPair], displaced: [HIDMappingPair]) -> [HIDMappingPair]? {
+    /// Returns the mapping and the pairs AOM's now replace (nil when hidutil failed).
+    private func write(desired: [HIDMappingPair], owned: [HIDMappingPair],
+                       displaced: [HIDMappingPair]) -> (pairs: [HIDMappingPair], displaced: [HIDMappingPair])? {
         guard let current = runHidutil(["property", "--get", "UserKeyMapping"]) else {
             lastError = "macOS didn't say which keys are remapped, so nothing was changed."; return nil
         }
@@ -333,7 +339,7 @@ final class InputRemapService {
             lastError = "macOS didn't take the key mapping. The keys are as they were."; return nil
         }
         lastError = nil
-        return plan.displaced
+        return plan
     }
 
     /// 7.29 (audit §4.2): through the shared runner (timeout, SIGKILL,

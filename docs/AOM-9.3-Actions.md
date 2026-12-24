@@ -25,7 +25,9 @@ there, and `AOM93ActionTableTests` holds this table to it. "On the screen" is a 
 | Share… |  | Drag it out | Captures, Clips, Files, On the screen |
 | AirDrop… |  |  | Files |
 | Make ZIP |  |  | Files |
+| For Windows |  |  | Files |
 | Convert… |  |  | Files |
+| Fit to a Size… |  |  | Files |
 | Compare |  |  | Files |
 | Quick Look | ⌘Y | Space in a list of files and on the ⇧⌘V shelf | Captures, Clips, Files, On the screen |
 | Open in Window |  |  | Captures |

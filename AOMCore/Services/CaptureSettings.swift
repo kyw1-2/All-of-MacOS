@@ -203,6 +203,7 @@ public enum CaptureSettings {
         static let selfTimerSeconds = "AOMCaptureSelfTimer"
         static let pixelSnap = "AOMCapturePixelSnap"
         static let snapsSelection = "AOMCaptureSnapSelection"
+        static let picksParts = "AOMCapturePicksParts"
         static let freezeScreen = "AOMCaptureFreezeScreen"
         static let saveDirectory = "AOMCaptureSaveDirectory"
         static let afterCapture = "AOMCaptureAfterAction"
@@ -239,7 +240,7 @@ public enum CaptureSettings {
     /// this machine stays out: the save folder and the last selected area.
     public static var backedUpKeys: [String] {
         [Key.format, Key.jpegQuality, Key.showsCursor, Key.windowShadow, Key.hidesDesktopIcons, Key.playsSound,
-         Key.selfTimerSeconds, Key.selfTimerInterval, Key.pixelSnap, Key.snapsSelection, Key.freezeScreen,
+         Key.selfTimerSeconds, Key.selfTimerInterval, Key.pixelSnap, Key.snapsSelection, Key.picksParts, Key.freezeScreen,
          Key.afterCapture, Key.overlayEnabled, Key.overlayCorner, Key.overlaySize, Key.overlayAutoClose,
          Key.overlayAutoCloseSave, Key.overlayInterval, Key.overlayOnActiveDisplay, Key.overlayCloseAfterDrag,
          Key.overlayAfterCopyOrSave, Key.overlayAsksForName, Key.historyCapacity, Key.recordSystemAudio,
@@ -286,6 +287,10 @@ public enum CaptureSettings {
     /// CleanShot-style smart snapping: an area selection's edges stick to
     /// nearby window and display edges. Hold ⌃ while dragging to place freely.
     @StoredFlag(Key.snapsSelection, fallback: true) public static var snapsSelection: Bool
+
+    /// 9.4: ⇥ while choosing a window picks one part of it, such as a button
+    /// or a list.
+    @StoredFlag(Key.picksParts, fallback: true) public static var picksParts: Bool
 
     /// Dims and freezes the desktop behind the selection overlay, so windows that
     /// are animating do not move out from under the rectangle you are drawing.

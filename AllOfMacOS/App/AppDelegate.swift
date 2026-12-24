@@ -271,6 +271,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                         SensorHistory.shared.refresh()
                         ClipboardImageOptimizer.shared.refresh()
                         InputRemapService.shared.apply()
+                        EverydayUtilities.apply()
                         AppInputSourcesModule.start()
                     }
                 }
@@ -397,6 +398,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             KeepAwakeRules.shared.start()
             if !PresetManager.isRunningTests {
                 InputRemapService.shared.apply()
+                MainActor.assumeIsolated { EverydayUtilities.apply() }
                 // 7.1: a Top Up that was running when AOM quit still ends at 100 %.
                 HardwareCareModel.shared.updateBackgroundWatch()
                 // After the menu bar and audio settle, so an update never opens on a busy launch.
@@ -771,6 +773,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         MainActor.assumeIsolated { CaptureCoordinator.restoreInterruptedDesktopIcons() }
         MainActor.assumeIsolated { CaptureHistory.drainPendingWritesForQuit() }
         HardwareCareModel.shared.stop()
+        MainActor.assumeIsolated { EverydayUtilities.stopForQuit() }
         ActionExecutor.cancelAllSequences()
         // Key remaps live only while AOM runs; give back exactly AOM's pairs.
         if !PresetManager.isRunningTests && !PresetManager.isUIPreview { InputRemapService.shared.removeOwnedMappingsNow() }

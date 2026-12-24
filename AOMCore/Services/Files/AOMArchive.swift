@@ -432,9 +432,11 @@ public enum AOMArchive {
     /// Makes an archive of `items` (files and folders, kept under their own
     /// names, with their permissions; a link as a link) at `destination`.
     /// Blocking. Returns what can't be packed (a socket), and why. 9.3 (U1):
-    /// everything is counted first, for `report` to say how far it is.
+    /// everything is counted first, for `report` to say how far it is. 9.4:
+    /// `forWindows`: names that Windows shows as they are here, without what
+    /// only a Mac has a use for.
     @discardableResult
-    public static func create(_ items: [URL], format: Format, passphrase: String? = nil, to destination: URL,
+    public static func create(_ items: [URL], format: Format, passphrase: String? = nil, forWindows: Bool = false, to destination: URL,
                               isCancelled: () -> Bool = { false }, report: (AOMJobProgress) -> Void = { _ in }) throws -> [AOMJobFailure] {
         let password = passphrase?.isEmpty == false ? passphrase : nil
         if password != nil, !format.supportsPassword { throw Failure.passwordNotSupported(format.title) }
@@ -466,13 +468,20 @@ public enum AOMArchive {
         var skipped: [AOMJobFailure] = []
         var files: [(url: URL, path: String, size: Int64)] = []
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
+        var taken = Set<String>()
         for item in items {
             let base = item.deletingLastPathComponent()
             func add(_ file: URL) throws {
                 if isCancelled() { throw Failure.cancelled }
                 // An archive saved inside a folder it packs would read itself while it grows.
-                guard !own.contains(file.standardizedFileURL.path), let relative = relativePath(of: file, under: base) else { return }
-                files.append((file, relative, Int64((try? file.resourceValues(forKeys: Set(keys)))?.fileSize ?? 0)))
+                guard !own.contains(file.standardizedFileURL.path), var relative = relativePath(of: file, under: base) else { return }
+                let facts = try? file.resourceValues(forKeys: Set(keys))
+                if forWindows {
+                    if facts?.isSymbolicLink == true { skipped.append(AOMJobFailure(relative, "a link, which Windows can't follow")); return }
+                    guard let path = WindowsNames.path(relative, isDirectory: facts?.isDirectory == true, taken: &taken) else { return }
+                    relative = path
+                }
+                files.append((file, relative, Int64(facts?.fileSize ?? 0)))
                 report(AOMJobProgress("Reading", done: Int64(files.count), unit: .items, detail: relative))
             }
             try add(item)

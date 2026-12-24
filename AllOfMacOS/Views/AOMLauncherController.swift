@@ -250,6 +250,8 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
     func run(_ hotkey: PaletteHotkey) {
         // 7.10: Menu Bar › Hotkeys run without the launcher.
         if hotkey.itemID.hasPrefix(MenuBarHotkeys.prefix) { MenuBarHotkeys.fire(hotkey); return }
+        // 9.4: the everyday tools too.
+        if let command = EverydayCommand(itemID: hotkey.itemID) { command.run(); return }
         if hotkey.itemID.hasPrefix("app.") {
             let url = URL(fileURLWithPath: String(hotkey.itemID.dropFirst("app.".count)))
             if FileManager.default.fileExists(atPath: url.path) {

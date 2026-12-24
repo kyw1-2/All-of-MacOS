@@ -570,6 +570,10 @@ extension QuickCommandPalette {
                 focus.start(minutes: 25)
             }
         }
+        // 9.4: the everyday tools.
+        for tool in EverydayCommand.allCases where tool.isOn {
+            command(tool.itemID, tool.title, tool.detail, tool.symbol, keys: AOMKey.row(tool.itemID).keys, keywords: tool.keywords) { tool.run() }
+        }
         // 9.0: the small utilities.
         command("tool.mirror", "Mirror", "Check the camera and microphone before a meeting · 거울 카메라 확인", "video.fill",
                 keywords: "mirror camera webcam selfie microphone mic check preview meeting zoom 거울 카메라 웹캠 마이크 확인") { AOMMirror.shared.toggle() }
@@ -602,6 +606,8 @@ extension QuickCommandPalette {
                 keywords: "archive 7z 7zip rar zip tar xz password unzip extract compress betterzip keka 압축 풀기 비밀번호") { AOMFileToolsLauncher.archives() }
         command("files.convert", "Convert Media", "MP4, MOV, GIF, M4A, WAV, JPEG, HEIC, AVIF, WebP · 형식 변환", "arrow.triangle.2.circlepath.doc.on.clipboard",
                 keywords: "convert permute format video audio image gif mp4 mov m4a wav heic avif webp 변환 동영상 이미지") { AOMFileToolsLauncher.convertMedia() }
+        command("files.fitSize", "Fit to a Size", "A picture, PDF, film or sound no larger than 10 MB, or any size · 정한 용량에 맞춰 줄이기", "arrow.down.right.and.arrow.up.left",
+                keywords: "fit size limit shrink compress smaller reduce mb kb upload attachment mail pdf photo video 용량 줄이기 압축 첨부 제출 메일 제한 메가") { AOMFileToolsLauncher.fitToSize() }
         command("files.compare", "Compare Files", "Two texts line by line, or two images overlaid · 파일 비교", "rectangle.split.2x1",
                 keywords: "compare diff kaleidoscope text image difference 비교 차이 diff") { AOMFileToolsLauncher.compareFiles() }
         command("menubar.strip", "Menu Bar Strip", "Every menu bar icon in one row, hidden ones first · 메뉴바 아이콘 띠", "menubar.rectangle",

@@ -148,6 +148,7 @@ enum AOMFileToolsLauncher {
         // 7.30: the four tool windows of the design pass, with sample files.
         case "archives": archives(urls.first)
         case "convert": convertMedia(urls)
+        case "fit": fitToSize(urls)
         case "compare": compareFiles(urls)
         case "twofactor":
             AOMToolWindows.shared.show("twofactor-preview", title: "2FA Codes", size: NSSize(width: 520, height: 580),
