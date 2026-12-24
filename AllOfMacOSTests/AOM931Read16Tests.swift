@@ -48,6 +48,16 @@ final class AOM931Read16Tests: XCTestCase {
         XCTAssertEqual(found("xyz"), [])
     }
 
+    /// The paths are kept for the same running apps and for no others.
+    func testTheRunningAppsPathsFollowTheRunningApps() {
+        let own = NSRunningApplication.current
+        let expected = Set([PaletteAppControl.runningKey(own)].compactMap { $0 })
+        XCTAssertEqual(PaletteAppControl.runningKeys([own]), expected)
+        XCTAssertEqual(PaletteAppControl.runningKeys([own]), expected)
+        XCTAssertEqual(PaletteAppControl.runningKeys([]), [])
+        XCTAssertEqual(PaletteAppControl.runningKeys([own]), expected)
+    }
+
     // MARK: Bookmarks
 
     /// Kept between two searches, let go after a while without one, and the

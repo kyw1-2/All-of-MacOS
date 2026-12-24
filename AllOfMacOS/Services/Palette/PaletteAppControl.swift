@@ -78,9 +78,19 @@ enum PaletteAppControl {
         app.bundleURL?.standardizedFileURL.path
     }
 
-    /// Keys of every running app with a bundle, read once per palette pass.
+    /// The last answer, and the apps it is for.
+    private static let lastKeys = AOMLocked<(pids: [pid_t], keys: Set<String>)>(([], []))
+
+    /// Keys of every running app with a bundle, for the rows' "Running".
+    /// 9.3.1: made again when an app opens or quits, not for each letter
+    /// typed; an action looks at the running apps afresh (`instances`).
     static func runningKeys(_ running: [NSRunningApplication] = NSWorkspace.shared.runningApplications) -> Set<String> {
-        Set(running.compactMap { $0.isTerminated ? nil : runningKey($0) })
+        let alive = running.filter { !$0.isTerminated }
+        let pids = alive.map(\.processIdentifier)
+        return lastKeys.withValue { last in
+            if last.pids != pids { last = (pids, Set(alive.compactMap { runningKey($0) })) }
+            return last.keys
+        }
     }
 
     /// Pure: the instances that are this copy, and only this copy.
