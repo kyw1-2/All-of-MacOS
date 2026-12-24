@@ -19,6 +19,8 @@ struct TextCaptureHUDModel: Equatable {
     /// Copy, Edit, Speak and Share still use `text`.
     var visibleText: String?
 
+    static func characters(_ count: Int) -> String { count == 1 ? "1 character" : "\(count) characters" }
+
     var previewText: String { hidesCodePreview ? "Code preview hidden. Open Edit to view." : visibleText ?? text }
 
     /// A link's host shows when the preview shows it too; a link that came
@@ -56,11 +58,17 @@ final class TextCaptureHUDController {
     private var recognitionTask: Task<Void, Never>?
     private var recognitionPanel: NSPanel?
     private var firstRecognition = true
+    /// How many texts are being read now; the note is up for all of them.
+    private var recognitions = 0
 
     /// Never flash a window for fast selections. A slow read gets its own
     /// click-through panel, not a key window or a copy of the captured text.
     func beginRecognition() {
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        // 9.3.1: a second one took the first one's place without stopping it,
+        // and "Recognizing Text" could come up after both were done and stay.
+        recognitions += 1
+        guard recognitions == 1 else { return }
         recognitionTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 350_000_000)
             guard !Task.isCancelled, let self, NSApp != nil, !ScreenLock.isLocked else { return }
@@ -89,6 +97,8 @@ final class TextCaptureHUDController {
 
     func endRecognition() {
         firstRecognition = false
+        recognitions = max(0, recognitions - 1)
+        guard recognitions == 0 else { return }
         recognitionTask?.cancel()
         recognitionTask = nil
         recognitionPanel?.orderOut(nil)
@@ -135,9 +145,12 @@ final class TextCaptureHUDController {
             onSpeak: { TextCaptureSpeech.shared.toggle(model.text, languageCode: model.languageCode) },
             onOpen: { [weak self] url in
                 NSWorkspace.shared.open(url)
+                self?.dismissUnlessReading()
+            },
+            onClose: { [weak self] in
+                TextCaptureSpeech.shared.stop()
                 self?.dismiss()
             },
-            onClose: { [weak self] in self?.dismiss() },
             onHover: { [weak self] inside in self?.setHovering(inside) })
         // 7.25: no window shadow (its Dark Mode outline framed the card).
         // This HUD takes clicks, so it gets no drawn-shadow margin either:
@@ -179,9 +192,23 @@ final class TextCaptureHUDController {
             panel.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             // 9.2: not when another result has come meanwhile, in the same panel.
-            MainActor.assumeIsolated { if self?.shown == fading { panel.orderOut(nil) } }
+            MainActor.assumeIsolated {
+                guard let self, self.shown == fading else { return }
+                panel.orderOut(nil)
+                // 9.3.1: and its view with the text go; both stayed until the
+                // next result. The panel is kept, as `prewarm` leaves it.
+                panel.contentView = nil
+                self.currentModel = nil
+            }
         })
     }
+
+    /// 9.3.1: its Stop is the only one there is. A long text was read on to its
+    /// end after the window had gone.
+    private func dismissUnlessReading() {
+        if !TextCaptureSpeech.shared.isSpeaking { dismiss() }
+    }
+
     /// How many results were shown.
     private var shown = 0
 
@@ -189,11 +216,11 @@ final class TextCaptureHUDController {
         let board = NSPasteboard.general
         board.clearContents()
         if board.setString(text, forType: .string) {
-            GestureHUD.shared.show(title: "Copied", detail: "\(text.count) characters")
+            GestureHUD.shared.show(title: "Copied", detail: TextCaptureHUDModel.characters(text.count))
         } else {
             GestureHUD.shared.show(title: "Could Not Copy", detail: "The clipboard did not accept the text.")
         }
-        dismiss()
+        dismissUnlessReading()
     }
 
     private func setHovering(_ inside: Bool) {
@@ -206,6 +233,7 @@ final class TextCaptureHUDController {
         let delay = duration
         dismissTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            while !Task.isCancelled, TextCaptureSpeech.shared.isSpeaking { try? await Task.sleep(nanoseconds: 1_000_000_000) }
             guard !Task.isCancelled, let self, !self.hovering else { return }
             self.dismiss()
         }
@@ -358,7 +386,7 @@ final class TextCaptureEditorWindowController: NSObject, NSWindowDelegate {
                                                  GestureHUD.shared.show(title: "Could Not Copy", detail: "The clipboard did not accept the text.")
                                                  return
                                              }
-                                             GestureHUD.shared.show(title: "Copied", detail: "\(value.count) characters")
+                                             GestureHUD.shared.show(title: "Copied", detail: TextCaptureHUDModel.characters(value.count))
                                              self?.window?.close()
                                          },
                                          onCancel: { [weak self] in self?.window?.close() })
@@ -378,6 +406,8 @@ final class TextCaptureEditorWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         TextCaptureSpeech.shared.stop()
+        // 9.3.1: the window, its editor and the text stayed until the next Edit.
+        window = nil
     }
 }
 
@@ -406,7 +436,7 @@ struct TextCaptureEditorView: View {
                 .frame(minWidth: AOMFeatureSize.textEditorMin.width)
                 .accessibilityLabel("Recognized text")
             HStack {
-                Text("\(model.text.count) characters").font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textGuide)
+                Text(TextCaptureHUDModel.characters(model.text.count)).font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textGuide)
                 Spacer()
                 Button(speech.isSpeaking ? "Stop" : "Speak") {
                     speech.toggle(model.text, languageCode: model.languageCode)
