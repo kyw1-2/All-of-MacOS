@@ -45,7 +45,12 @@ enum TriggerMenu {
             preset.overviewTriggers(for: $0, groupID: nil, category: .all)
         } ?? []
 
-        let scoped = appTriggers + globalTriggers
+        // 9.3.1: and those of an activation group this app is in now, which run
+        // here as well; the menu left them out.
+        let groupIDs = Set(preset.activationGroups.filter { $0.matches(frontBundleID) }.map(\.id))
+        let groupTriggers = groupIDs.isEmpty ? [] : preset.triggers.filter { $0.activationGroupID.map(groupIDs.contains) ?? false }
+
+        let scoped = appTriggers + groupTriggers + globalTriggers
         guard !scoped.isEmpty else { return nil }
 
         let title = appName ?? "Frontmost App"
@@ -68,7 +73,7 @@ enum TriggerMenu {
             }
         }
 
-        if appTriggers.isEmpty, !globalTriggers.isEmpty {
+        if appTriggers.isEmpty, groupTriggers.isEmpty, !globalTriggers.isEmpty {
             // Say where these came from, so a global binding is not mistaken
             // for one this app defines.
             submenu.addItem(.separator())
@@ -120,7 +125,8 @@ enum TriggerMenu {
 
     private static func overflowItem(_ remaining: Int) -> NSMenuItem {
         let item = NSMenuItem(title: "…and \(remaining) more", action: #selector(AppDelegate.showMainWindow as (AppDelegate) -> () -> Void), keyEquivalent: "")
-        item.target = NSApp.delegate
+        // 9.3.1: AOM's own delegate; NSApp's is SwiftUI's, which knows no such command.
+        item.target = AppDelegate.current
         item.toolTip = "Open All of MacOS to see every gesture"
         return item
     }
