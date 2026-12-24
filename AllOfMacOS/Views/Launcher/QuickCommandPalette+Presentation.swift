@@ -131,8 +131,15 @@ extension QuickCommandPalette {
                 guard host == .launcher, let text = note.userInfo?["text"] as? String else { return }
                 screens.show(text)
             }
-            .onReceive(brew.toasts.$message.compactMap { $0 }) { text in if isBrewScreen { screens.show(text) } }
-            .onReceive(vpn.toasts.$message.compactMap { $0 }) { text in if navigation.current == .tool(.vpn) { screens.show(text) } }
+            .onReceive(brew.toasts.$message.compactMap { $0 }) { text in tell(text, on: isBrewScreen) }
+            .onReceive(vpn.toasts.$message.compactMap { $0 }) { text in tell(text, on: navigation.current == .tool(.vpn)) }
+    }
+
+    /// What Homebrew or the VPN says, as its screen's line. A view drawn again
+    /// may be told the same once more: a line that is there already is left
+    /// alone, since showing it draws the view again (9.3.1).
+    private func tell(_ text: String, on screen: Bool) {
+        if screen, screens.notice != text { screens.show(text) }
     }
 
     /// Every source of rows; hover and arrow keys reuse the cached list.
@@ -790,7 +797,7 @@ extension QuickCommandPalette {
     private func noticeLine(_ text: String) -> some View {
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: "info.circle").foregroundStyle(AOMColor.accent).accessibilityHidden(true)
-            Text(text).font(AOMFont.caption.weight(.medium)).foregroundStyle(AOMCraftColor.ink).lineLimit(1)
+            Text(text).font(AOMFont.caption.weight(.medium)).foregroundStyle(AOMCraftColor.ink).lineLimit(1).help(text)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, AOMSpace.x4)

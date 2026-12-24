@@ -618,7 +618,7 @@ extension QuickCommandPalette {
                                     }
                                 },
                                 secondaries: [PaletteAction(title: "Copy Address", symbol: "link") {
-                                    AOMPlainText.write(tab.url)
+                                    copyToClipboard(tab.url, announce: tab.url)
                                 }],
                                 image: AOMIconCache.app(tab.browser.bundleID))
             row.keywords = tab.url

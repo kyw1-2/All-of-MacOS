@@ -266,7 +266,7 @@ extension QuickCommandPalette {
                 return [PaletteItem(id: "calculator.world", title: "Getting Exchange Rates…",
                                     subtitle: "The ECB's daily rates · needs the internet once", icon: "dollarsign.circle",
                                     section: .calculator, primary: PaletteAction(title: "Wait", effect: .stay) {},
-                                    placement: .pinned, accessory: "Currency")]
+                                    placement: .pinned, accessory: "Currency", isDimmed: true)]
             }
         }
         guard let answer else { return [] }
@@ -454,7 +454,7 @@ extension QuickCommandPalette {
                 return [PaletteItem(id: "quicklink.\(link.id)", title: "Search \(link.name)…",
                                     subtitle: "Type what to search for after “\(link.keyword) ”", icon: "link",
                                     section: .quicklinks,
-                                    primary: PaletteAction(title: "Type a Search", effect: .stay) { isFieldFocused = true },
+                                    primary: PaletteAction(title: "Type a Search", effect: .stay, saysDone: false) { isFieldFocused = true },
                                     placement: .pinned, accessory: link.keyword)]
             }
             return [PaletteItem(id: "quicklink.\(link.id)", title: "Search \(link.name) for “\(match.query)”",
@@ -767,11 +767,11 @@ extension QuickCommandPalette {
         }
         items.append(PaletteItem(id: "quicklinks.edit", title: "Edit Quicklinks…",
                                  subtitle: "Keywords that search a site: g Google, n Naver, gh GitHub …", icon: "link.circle",
-                                 section: .commands, primary: PaletteAction(title: "Edit", effect: .stay) { editingQuicklinks = true }))
+                                 section: .commands, primary: PaletteAction(title: "Edit", effect: .stay, saysDone: false) { editingQuicklinks = true }))
         items.append(PaletteItem(id: "links.router", title: "Link Rules…",
                                  subtitle: "Open links in the right browser or app and remove tracking parameters",
                                  icon: "arrow.triangle.branch", section: .commands,
-                                 primary: PaletteAction(title: "Edit", effect: .stay) { editingLinkRouter = true }))
+                                 primary: PaletteAction(title: "Edit", effect: .stay, saysDone: false) { editingLinkRouter = true }))
         // 6.7: Raycast's System Commands are found from the root search too.
         if isSearching {
             items += PaletteSystemCommand.all.map(systemCommandItem)
@@ -1407,7 +1407,7 @@ extension QuickCommandPalette {
         let before = screens.feedbackTicketValue
         let noticeBefore = screens.notice
         action.run()
-        guard navigation.isRoot, host == .launcher, isPresented,
+        guard action.saysDone, navigation.isRoot, host == .launcher, isPresented,
               screens.feedbackTicketValue == before, screens.notice == noticeBefore else { return }
         let subject = Self.footerSubject(verb: action.title, target: item.actionSubject)
         screens.report(.success, LauncherFeedback.fallbackText(verb: subject.verb, target: subject.target))

@@ -126,6 +126,9 @@ struct QuickCommandPalette: View {
         /// Set only at trusted navigation sites; no inference from a title,
         /// row ID or the absence of destructive styling.
         var opensOnHangulCommit = false
+        /// False for one that only opens an editor or puts the cursor back:
+        /// the footer said "Edit Quicklinks: done" before anything was (9.3.1).
+        var saysDone = true
         let run: () -> Void
     }
 
@@ -278,8 +281,11 @@ struct QuickCommandPalette: View {
             return secondaries[1]
         }
 
+        /// 9.3.1: a row that is being read or asks for something typed says so;
+        /// "Comparing…" and "Type a keyword above" were called unavailable.
         var disabledLabel: String {
-            id.hasPrefix("kill.") || id.hasPrefix("proc.") ? "Protected" : "Unavailable"
+            if id.hasPrefix("kill.") || id.hasPrefix("proc.") { return "Protected" }
+            return ["Wait", "Waiting"].contains(primary.title) ? "Waiting" : "Unavailable"
         }
 
         /// The primary action first, then the secondaries.
