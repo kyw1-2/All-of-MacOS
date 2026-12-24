@@ -1,4 +1,4 @@
-## [9.3.0] - unreleased — One way to do each thing
+## [9.3.0] - 2026-12-24 — One way to do each thing
 
 **Tasks**
 
