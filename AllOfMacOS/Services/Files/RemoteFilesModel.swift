@@ -432,7 +432,7 @@ final class RemoteFilesModel: ObservableObject {
         task("Delete \(item.name) from \(location.connection.name)", AOMJobProgress("Deleting"), with: location.connection,
              stopped: item.isFolder ? "Stopped. Some of the folder may be gone already" : "Stopped. The file may be gone already") { [self] job, client in
             defer { changed(location.connection, location.folder) }
-            try await client.delete(item.path)
+            if item.isFolder { try await client.deleteFolder(item.path) } else { try await client.delete(item.path) }
             return AOMJobEnd(.done, "Deleted from the server")
         }
         return true

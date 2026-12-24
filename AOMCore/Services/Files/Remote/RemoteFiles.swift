@@ -69,6 +69,7 @@ public struct RemoteItem: Hashable, Identifiable, Sendable {
 
 public enum RemoteError: LocalizedError {
     case badAddress, invalidPath, insecureTransport, unsafeRedirect, badHTTPResponse, http(Int, String), sftp(String), notFound
+    case folderNotEmpty
     public var errorDescription: String? {
         switch self {
         case .badAddress: return "The address isn't a valid URL."
@@ -82,6 +83,7 @@ public enum RemoteError: LocalizedError {
             return head + (detail.isEmpty ? "." : ": \(detail).")
         case .sftp(let detail): return detail.isEmpty ? "sftp failed." : detail
         case .notFound: return "Not found on the server."
+        case .folderNotEmpty: return "This server deletes only empty folders. Delete what is in it first."
         }
     }
 
@@ -126,6 +128,9 @@ public protocol RemoteClient: Sendable {
     func download(_ path: String, to local: URL, moved: @escaping @Sendable (Int64) -> Void) async throws
     func upload(_ local: URL, to path: String, moved: @escaping @Sendable (Int64) -> Void) async throws
     func delete(_ path: String) async throws
+    /// A folder; one the server only takes when it is empty isn't said to be
+    /// gone while it holds something.
+    func deleteFolder(_ path: String) async throws
     func makeFolder(_ path: String) async throws
 }
 
@@ -198,6 +203,8 @@ extension RemoteClient {
 
     public func download(_ path: String, to local: URL) async throws { try await download(path, to: local) { _ in } }
     public func upload(_ local: URL, to path: String) async throws { try await upload(local, to: path) { _ in } }
+    /// WebDAV takes a folder with all that is in it.
+    public func deleteFolder(_ path: String) async throws { try await delete(path) }
 
     /// Every file under `path`, recursively, keyed by path relative to it.
     /// 7.35 (P0-01): at the limit it stops and says which folders it left,
@@ -470,7 +477,7 @@ public struct WebDAVClient: RemoteClient {
         guard (200..<300).contains(http.statusCode) else {
             if http.statusCode == 404 { throw RemoteError.notFound }
             if (300..<400).contains(http.statusCode) { throw RemoteError.unsafeRedirect }
-            throw RemoteError.http(http.statusCode, String(data: data.prefix(200), encoding: .utf8) ?? "")
+            throw RemoteError.http(http.statusCode, WebDAVParser.errorMessage(data))
         }
     }
 
@@ -598,6 +605,22 @@ public enum WebDAVParser {
                               modified: properties.modified.flatMap(httpDate))
         }
         return RemoteDirectoryListing(items: items, skippedUnsafeCount: skipped)
+    }
+
+    /// Why, in the server's own words: the message in its XML (Nextcloud,
+    /// ownCloud), or a line of plain text. 9.3.1: what a proxy answered stood in
+    /// the window as the HTML of its page.
+    static func errorMessage(_ data: Data) -> String {
+        let text = String(decoding: data.prefix(4_096), as: UTF8.self)
+        var said = text[...]
+        if let start = text.range(of: "message>"), let end = text.range(of: "</", range: start.upperBound..<text.endIndex) {
+            said = text[start.upperBound..<end.lowerBound]
+        } else if text.contains("<") {
+            return ""
+        }
+        let line = said.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        // What it is put into ends with a full stop.
+        return String(line.prefix(200)).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
     }
 
     static func httpDate(_ string: String) -> Date? {
@@ -827,6 +850,20 @@ public struct S3Client: RemoteClient {
         try check(response, data)
     }
 
+    /// 9.3.1: a folder is there while a key begins with its name, and S3 answers
+    /// "deleted" to a key it never had: a folder with files in it was said to
+    /// be gone, and stayed. The empty object that stands for one goes.
+    public func deleteFolder(_ path: String) async throws {
+        guard let parts = RemotePath.absoluteSegments(path, allowsFolderSuffix: true), !parts.isEmpty else { throw RemoteError.invalidPath }
+        let marker = parts.joined(separator: "/") + "/"
+        let (data, response) = try await session.data(for: signed("GET", key: "", query: [("list-type", "2"), ("max-keys", "2"), ("prefix", marker)]))
+        try check(response, data)
+        guard let keys = S3ListParser.keys(data) else { throw RemoteError.badHTTPResponse }
+        guard keys.allSatisfy({ $0.utf8.elementsEqual(marker.utf8) }) else { throw RemoteError.folderNotEmpty }
+        let (answer, result) = try await session.data(for: signed("DELETE", key: marker))
+        try check(result, answer)
+    }
+
     /// S3 has no folders; an empty "name/" object stands for one.
     public func makeFolder(_ path: String) async throws {
         var request = try signed("PUT", key: Self.key(RemotePath.folder(path)))
@@ -921,15 +958,24 @@ public enum S3ListParser {
         return (result.listing.items, result.next)
     }
 
-    static func listing(_ data: Data) -> (listing: RemoteDirectoryListing, next: String?) {
+    /// Nil when it isn't a listing.
+    private static func read(_ data: Data) -> Delegate? {
         let delegate = Delegate()
         let parser = XMLParser(data: data)
         parser.shouldProcessNamespaces = true
         parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
-        guard parser.parse(), delegate.validRoot, delegate.encoding == nil || delegate.encoding == "url" else {
-            return (RemoteDirectoryListing(complete: false), nil)
-        }
+        guard parser.parse(), delegate.validRoot, delegate.encoding == nil || delegate.encoding == "url" else { return nil }
+        return delegate
+    }
+
+    /// Every key of a page as it is, the objects that stand for folders too.
+    static func keys(_ data: Data) -> [String]? {
+        read(data).map { page in page.objects.map { page.encoding == "url" ? $0.key.removingPercentEncoding ?? $0.key : $0.key } }
+    }
+
+    static func listing(_ data: Data) -> (listing: RemoteDirectoryListing, next: String?) {
+        guard let delegate = read(data) else { return (RemoteDirectoryListing(complete: false), nil) }
         // With no EncodingType, XMLParser has already decoded XML entities
         // and percentages are literal key bytes. Only URL-encoded key and
         // prefix fields have one extra decoding step; pagination tokens never do.
@@ -1198,6 +1244,16 @@ public struct SFTPClient: RemoteClient {
     public func delete(_ path: String) async throws {
         _ = try await run(["rm " + (try Self.quoteAbsolutePath(path))])
     }
+
+    /// 9.3.1: `rm` takes no folder, so none could ever be deleted here.
+    public func deleteFolder(_ path: String) async throws {
+        let folder = try Self.quoteAbsolutePath(path, allowsFolderSuffix: true)
+        do { _ = try await run(["rmdir " + folder]) } catch RemoteError.sftp(let reason) where Self.isFull(reason) { throw RemoteError.folderNotEmpty }
+    }
+
+    /// Pure: the protocol has no word for "not empty"; OpenSSH's server says
+    /// only "Failure", others may have it in theirs.
+    static func isFull(_ reason: String) -> Bool { reason.hasSuffix("Failure") || reason.lowercased().hasSuffix("not empty") }
 
     public func makeFolder(_ path: String) async throws {
         _ = try await run(["-mkdir " + (try Self.quoteAbsolutePath(path, allowsFolderSuffix: true))])
