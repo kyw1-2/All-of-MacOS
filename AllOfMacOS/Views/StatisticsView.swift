@@ -23,7 +23,7 @@ struct StatisticsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var requestEventFind = false
     @State private var eventQuery = ""
-    private enum Anchor: Hashable { case log }
+    private enum Anchor { static let log = "recap.log" }
     /// D30: the event log shows runs only, or every input.
     @AppStorage("AOMInsightsLogRunsOnly") private var logRunsOnly = true
     /// 7.36 (spec §08): the totals and most-used inputs fold under the log.

@@ -422,7 +422,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
       check_menu "menu-live-$mode"
     fi
     if wants menu-selection; then
-      shot "menu-selection-$mode" --aom-preview-tab 13 --aom-preview-size 980x652 --aom-preview-menubar-sample --aom-preview-menu-selection --aom-preview-journey --aom-preview-activate
+      shot "menu-selection-$mode" --aom-preview-tab 13 --aom-preview-size 980x652 --aom-preview-menubar-sample --aom-preview-menu-selection --aom-preview-scroll-to menu.selected --aom-preview-journey --aom-preview-activate
       check_menu "menu-selection-$mode"
     fi
     if wants menu-customize; then

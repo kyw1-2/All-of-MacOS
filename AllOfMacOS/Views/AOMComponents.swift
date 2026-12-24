@@ -28,7 +28,39 @@ enum AOMPreviewHooks {
     static var scrollAnchor: UnitPoint? {
         AOMUIPreview.isActive && ProcessInfo.processInfo.arguments.contains("--aom-preview-scroll-bottom") ? .bottom : nil
     }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    /// `--aom-preview-scroll-to focus.idle` opens a page at the section with
+    /// that id, wherever the sections above it end.
+    static let section: String? = {
+        let args = ProcessInfo.processInfo.arguments
+        guard AOMUIPreview.isActive, let flag = args.firstIndex(of: "--aom-preview-scroll-to"),
+              args.indices.contains(flag + 1) else { return nil }
+        return args[flag + 1]
+    }()
+#endif
 }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+private struct AOMPreviewSectionInView: ViewModifier {
+    func body(content: Content) -> some View {
+        if let section = AOMPreviewHooks.section {
+            ScrollViewReader { reader in
+                content.task {
+                    // The page is lazy: a section below gets its real height,
+                    // and with it its place, as it comes near.
+                    for _ in 0..<10 {
+                        do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                        reader.scrollTo(section, anchor: .top)
+                    }
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 /// The standard page (e.1): one vertical scroll view on the canvas, content
 /// in a column at most 860 pt wide (centred beyond) with 20 pt margins and
@@ -67,6 +99,9 @@ struct AOMPage<Content: View>: View {
         // to change (its change re-laid out the whole page a second later).
         .scrollIndicators(.automatic)
         .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .modifier(AOMPreviewSectionInView())
+#endif
         .aomScrollEdge()
         .aomPageGround()
     }

@@ -258,13 +258,15 @@ FIXTURES = {
         "--aom-preview-insights-sample"),
     "activity-peak": page(8, "Recap", SIZES[0], "activity.scope",
         dict(focused=True, runsOnly=False, hasDetections=True, hasRuns=True, events=50),
-        "--aom-preview-insights-sample", "--aom-preview-activity-peak"),
+        "--aom-preview-insights-sample", "--aom-preview-activity-peak",
+        "--aom-preview-scroll-to", "recap.log"),
     "audio-channels": page(6, "Audio", SIZES[0], "Audio Mixing",
         dict(enabled=True, savedPreview=False, master="Applied", masterAdjustable=True, rows=5,
              liveMeters=2, appliedRows=3, channelStrips=5),
         "--aom-preview-audio-channels", "--aom-preview-mix-on", layout=True),
     "focus-low-memory": page(12, "Focus", SIZES[0], "focus.idleControls",
-        dict(quitTimer=False, lowMemory=True, ruleEnabled=True), "--aom-preview-focus-low-memory"),
+        dict(quitTimer=False, lowMemory=True, ruleEnabled=True), "--aom-preview-focus-low-memory",
+        "--aom-preview-scroll-to", "focus.idle"),
     "tiling-draft": page(3, "Window Tiling", SIZES[0], "tiling.destination",
         dict(draft=True, savedCount=0, selectedSource=True, sameScreen=True, fullArea=True),
         "--aom-preview-zone-draft"),
@@ -389,7 +391,7 @@ def check_fixture(folder, key, mode):
     if key == "launcher-favorites-manager":
         if not full_marker(facts) or info.get("sheetParent", {}).get("frame", [])[:1] != [800]:
             raise ValueError(f"{prefix}: clipped favorite or not attached to the compact Settings window")
-    if key in ("workspace-customize", "workspace-paused", "workspace-tools", "settings-search-scope-800",
+    if key in ("workspace-customize", "workspace-tools", "settings-search-scope-800",
                "clipboard-facets", "launcher-quick-copy", "launcher-favorites", "launcher-favorites-typed",
                "activity-peak", "recap-poster", "menu-context-draft", "focus-low-memory",
                "capture-list", "selection-actions", "files-recent", "automation-filtered",
@@ -412,6 +414,9 @@ def check_fixture(folder, key, mode):
                 raise ValueError(f"{prefix}: pinned result must lead the visible Suggestions section")
         elif favorite is not None or suggestion is not None:
             raise ValueError(f"{prefix}: typed search still shows a Favorites or Suggestions header")
+    # The status is the whole page's; the way back is a row in Waiting for You.
+    if key == "workspace-paused" and not full_marker(info.get("sections", {}).get("today.waiting", {})):
+        raise ValueError(f"{prefix}: Resume AOM is missing or clipped")
     if key == "workspace-tools":
         grid = info.get("sections", {}).get("workspace.tools", {})
         if (grid.get("filtered") is not False or grid.get("count") != 12 or grid.get("appearance") != mode

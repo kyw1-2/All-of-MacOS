@@ -318,6 +318,9 @@ struct AOMToolbarActions: View {
             // Never carry a highlighted command over to a new target.
             .onChange(of: contexts.revision) { _, _ in
                 if showsActions { showsActions = false }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                openForPreview()
+#endif
             }
             .aomPopover(isPresented: $showsActions, arrowEdge: .bottom) {
                 AOMActionPanel(title: context?.title ?? tab.title,
@@ -332,13 +335,25 @@ struct AOMToolbarActions: View {
                                        .contains { $0.id == action.id && $0.title == action.title }
                                })
             }
-        .onAppear {
-            // Isolated previews can open the panel for review (`--aom-preview-actions`).
-            if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-actions") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { showsActions = true }
-            }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .onAppear { openForPreview() }
+#endif
+    }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    /// Isolated previews can open the panel for review
+    /// (`--aom-preview-actions`): once the page has said what is selected and
+    /// has said nothing new for a moment, since every new word closes it.
+    private func openForPreview() {
+        guard PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-actions"),
+              contexts.contexts[navigation.selected] != nil else { return }
+        let revision = contexts.revision
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            if contexts.revision == revision { showsActions = true }
         }
     }
+#endif
 
     private func panelSections(tab: AOMMainTab, context: AOMBarContext?) -> [AOMBarActionSection] {
         var sections = AOMActionBarModel.sections(for: tab, appState: appState, paletteKeys: paletteKeys,

@@ -64,8 +64,8 @@ struct MenuBarLayoutEditor: View {
     private var hiderOn: Bool { modules.isOn(.menuBarHider) || model.isSample }
 
     var body: some View {
-        // Keep each configured lane within the minimum viewport even with
-        // the selected-item row open. Button and icon hit areas are unchanged.
+        // The selected icon's row and the three lanes fit the smallest window
+        // together; the map scrolls away above them.
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             if let applied { presetRow(applied).disabled(model.mirrorReadOnly) }
             if !trusted && !model.isSample {
@@ -91,6 +91,7 @@ struct MenuBarLayoutEditor: View {
                 // Don't make someone scroll past a page of unrelated
                 // icons to move the one they found with Search.
                 selectedItemPanel(lanes, artwork: artwork)
+                    .id("menu.selected")
                 placementBar
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(MenuBarSection.allCases) { section in

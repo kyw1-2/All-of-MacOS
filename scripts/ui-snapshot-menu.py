@@ -22,7 +22,8 @@ def check_lanes(info, selection=False, mode=None):
     if selection:
         require(board.get("selected") == lanes[0][0], "KakaoTalk inspector missing")
         # Every icon can lie inside its local lane while the entire last lane
-        # is below the scroll viewport. Require the live board itself as well.
+        # is below the scroll viewport. Require the live board itself as well:
+        # with the page at the selected icon, the smallest window has room.
         marker = info.get("sections", {}).get("menu.placementBoard", {})
         require(marker.get("groups") == len(lanes) and marker.get("selected") is True
                 and mode in ("light", "dark") and marker.get("appearance") == mode,
@@ -66,7 +67,7 @@ def check(folder, prefix):
                         and live["clipboard"] == "History unreadable", "incomplete live panel")
         elif prefix.startswith("menu-customize-"):
             preview = info["layout"]["Menu Bar Customization"]
-            require(3 <= preview["columns"] <= 5 and 0 < preview["visible"] <= preview["slots"], "no preset keys")
+            require(3 <= preview["columns"] <= 5 and 0 < preview["tiles"] <= preview["slots"], "no preset keys")
         elif prefix.startswith(("tab13-", "menu-selection-")):
             check_lanes(info, selection=prefix.startswith("menu-selection-"), mode=prefix.rsplit("-", 1)[-1])
     print(f"{prefix}: {len(reports)} {expected} frame(s) verified")
