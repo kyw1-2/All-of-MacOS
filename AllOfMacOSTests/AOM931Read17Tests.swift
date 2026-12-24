@@ -17,4 +17,12 @@ final class AOM931Read17Tests: XCTestCase {
         XCTAssertEqual(PaletteMenuReader.outcome(.cannotComplete, waited: 0.01), .cannotComplete)
         XCTAssertEqual(PaletteMenuReader.outcome(.invalidUIElement, waited: PaletteMenuReader.pressSeconds), .invalidUIElement)
     }
+
+    /// An app answers when its menu is closed again; that isn't a failure.
+    func testAMenuThatStaysOpenWasOpened() {
+        XCTAssertTrue(PaletteMenuBarItems.opened(.success))
+        XCTAssertTrue(PaletteMenuBarItems.opened(.cannotComplete))
+        XCTAssertFalse(PaletteMenuBarItems.opened(.actionUnsupported))
+        XCTAssertFalse(PaletteMenuBarItems.opened(.invalidUIElement))
+    }
 }
