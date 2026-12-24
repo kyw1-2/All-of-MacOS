@@ -781,7 +781,11 @@ private final class WebServer: @unchecked Sendable {
                 let line = accept(door, nil, nil)
                 guard line >= 0 else { return }
                 var on: Int32 = 1
-                setsockopt(line, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+                // Refused when the other side is gone already; an answer would end the tests.
+                guard setsockopt(line, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+                    close(line)
+                    continue
+                }
                 Thread.detachNewThread { [self] in serve(line) }
             }
         }

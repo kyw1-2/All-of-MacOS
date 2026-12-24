@@ -124,8 +124,7 @@ enum ClipboardMCPBridge {
         if result != 0 { close(fd); return -1 }
         // A write after All of MacOS quits must fail with EPIPE, not kill
         // the bridge (and with it the AI tool's request) through SIGPIPE.
-        var on: Int32 = 1
-        _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        guard ClipboardMCPServer.keepsQuiet(fd) else { close(fd); return -1 }
         return fd
     }
 

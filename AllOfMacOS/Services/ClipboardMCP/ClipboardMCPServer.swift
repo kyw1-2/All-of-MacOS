@@ -81,7 +81,7 @@ final class ClipboardMCPServer {
             _ = fcntl(client, F_SETFD, FD_CLOEXEC)
             // Same-user peers only.
             var uid: uid_t = 0, gid: gid_t = 0
-            guard getpeereid(client, &uid, &gid) == 0, uid == getuid() else { close(client); return }
+            guard getpeereid(client, &uid, &gid) == 0, uid == getuid(), Self.keepsQuiet(client) else { close(client); return }
             Task { @MainActor in self?.adopt(client) }
         }
         // 7.27: the listener closes in the cancel handler, after the queue
@@ -174,6 +174,14 @@ final class ClipboardMCPServer {
         }
     }
 
+    /// 9.4: whether a write to the other side of `fd` fails once that side is
+    /// gone, instead of ending AOM with SIGPIPE. macOS refuses to set it on a
+    /// connection that was closed before it was taken; such a one gets no answer.
+    nonisolated static func keepsQuiet(_ fd: Int32) -> Bool {
+        var on: Int32 = 1
+        return setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0
+    }
+
     /// One bridge connection. Reading, writing and teardown run on the
     /// server's private queue; `send` and `close` are called on the main actor.
     ///
@@ -230,8 +238,7 @@ final class ClipboardMCPServer {
             self.fd = fd
             self.queue = queue
             self.stallTimeout = stallTimeout
-            var on: Int32 = 1
-            _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+            _ = ClipboardMCPServer.keepsQuiet(fd)
             // Non-blocking by design rather than by inheritance from the listener.
             _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
             readSource = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
