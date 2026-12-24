@@ -350,6 +350,8 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     private var bluetoothTokens: [IOBluetoothUserNotification] = []
     private var bluetoothDisconnectTokens: [String: IOBluetoothUserNotification] = [:]
     private var audioListener: (AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)?
+    /// The listener that counts; see `observeAudioOutput`.
+    private var audioListening = 0
     private var fileWatchers: [String: ResilientFileWatcher] = [:]
     private var clipboardSink: AnyCancellable?
     private var pointerMonitors: [Any] = []
@@ -422,6 +424,7 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
             AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &a, .main, block)
             audioListener = nil
         }
+        audioListening += 1
         fileWatchers.values.forEach { $0.stop() }; fileWatchers.removeAll()
         clipboardSink = nil
         pointerMonitors.forEach(NSEvent.removeMonitor); pointerMonitors.removeAll()
@@ -591,7 +594,17 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
-        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.send(.audioOutputChanged) }
+        // 9.3.1: only the listener of this start speaks. All automations register
+        // again with every edit, and a removed listener can still be heard: one
+        // change is on its way already, or Core Audio doesn't know the block again
+        // (Swift wraps the closure anew for the removal). Each one left would run
+        // the automation once more.
+        audioListening += 1
+        let mine = audioListening
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            guard let self, self.audioListening == mine else { return }
+            self.send(.audioOutputChanged)
+        }
         if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block) == noErr {
             audioListener = (address, block)
         }
@@ -641,8 +654,16 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     // MARK: Pointer
 
     private func observePointer() {
-        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged], handler: { [weak self] _ in
+        let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in
             self?.send(.pointer(NSEvent.mouseLocation))
+        }) { pointerMonitors.append(monitor) }
+        // 9.3.1: the moves over AOM's own windows as well, which a global monitor never
+        // hears: with AOM in front a corner did nothing, and one the pointer had
+        // left over such a window still ran.
+        if let monitor = NSEvent.addLocalMonitorForEvents(matching: moves, handler: { [weak self] event in
+            self?.send(.pointer(NSEvent.mouseLocation))
+            return event
         }) { pointerMonitors.append(monitor) }
     }
 }

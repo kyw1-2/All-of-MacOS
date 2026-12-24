@@ -225,20 +225,39 @@ enum TrackpadGesture: String, CaseIterable, Identifiable, Codable {
         }
     }
     var isLongTouch: Bool { [.oneFingerLongTouch, .twoFingerLongTouch, .threeFingerLongTouch, .fourFingerLongTouch, .fiveFingerLongTouch].contains(self) }
+    // 9.3.1: switches; the first two are asked with every touch frame, and each
+    // answer was looked up in a list made for it.
     static func touchStart(fingers: Int) -> TrackpadGesture? {
-        [nil, .oneFingerTouchStart, .twoFingerTouchStart, .threeFingerTouchStart, .fourFingerTouchStart, .fiveFingerTouchStart][safe: fingers] ?? nil
+        switch fingers {
+        case 1: return .oneFingerTouchStart
+        case 2: return .twoFingerTouchStart
+        case 3: return .threeFingerTouchStart
+        case 4: return .fourFingerTouchStart
+        case 5: return .fiveFingerTouchStart
+        default: return nil
+        }
     }
     static func longTouch(fingers: Int) -> TrackpadGesture? {
-        [nil, .oneFingerLongTouch, .twoFingerLongTouch, .threeFingerLongTouch, .fourFingerLongTouch, .fiveFingerLongTouch][safe: fingers] ?? nil
+        switch fingers {
+        case 1: return .oneFingerLongTouch
+        case 2: return .twoFingerLongTouch
+        case 3: return .threeFingerLongTouch
+        case 4: return .fourFingerLongTouch
+        case 5: return .fiveFingerLongTouch
+        default: return nil
+        }
     }
     static func releaseLast(after fingers: Int) -> TrackpadGesture? {
-        [nil, .releaseLastFingerAfter1, .releaseLastFingerAfter2, .releaseLastFingerAfter3, .releaseLastFingerAfter4, .releaseLastFingerAfter5][safe: fingers] ?? nil
+        switch fingers {
+        case 1: return .releaseLastFingerAfter1
+        case 2: return .releaseLastFingerAfter2
+        case 3: return .releaseLastFingerAfter3
+        case 4: return .releaseLastFingerAfter4
+        case 5: return .releaseLastFingerAfter5
+        default: return nil
+        }
     }
     var isTrackpadScroll: Bool { self == .scrollUp || self == .scrollDown }
-}
-
-private extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
 enum MouseButton: String, CaseIterable, Identifiable, Codable {
@@ -528,7 +547,12 @@ private let keyCodeNames: [UInt16: String] = [
         100: "F8", 101: "F9", 103: "F11", 105: "F13", 107: "F14",
         109: "F10", 111: "F12", 113: "F15", 115: "Home", 116: "⇞",
         117: "⌦", 118: "F4", 119: "End", 120: "F2", 121: "⇟",
-        122: "F1", 123: "←", 124: "→", 125: "↓", 126: "↑"
+        122: "F1", 123: "←", 124: "→", 125: "↓", 126: "↑",
+        // 9.3.1: these showed as "Key50" (⌘` among them) and "Key80".
+        10: "§", 50: "`", 64: "F17", 79: "F18", 80: "F19", 90: "F20", 106: "F16", 114: "Help",
+        102: "英数", 104: "かな", 65: "Keypad .", 67: "Keypad *", 69: "Keypad +", 71: "Clear", 75: "Keypad /",
+        76: "⌤", 78: "Keypad -", 81: "Keypad =", 82: "Keypad 0", 83: "Keypad 1", 84: "Keypad 2", 85: "Keypad 3",
+        86: "Keypad 4", 87: "Keypad 5", 88: "Keypad 6", 89: "Keypad 7", 91: "Keypad 8", 92: "Keypad 9"
 ]
 
 extension NSEvent.ModifierFlags: @retroactive Hashable {

@@ -14,7 +14,12 @@ enum PresetCodec {
         return try encoder.encode(preset)
     }
     private struct Document: Encodable { let format: String; let schemaVersion: Int; let preset: Preset }
-    static func decode(_ data: Data) throws -> Preset {
+    /// `isOwn`: a file AOM wrote itself. 9.3.1: one step that couldn't run as it
+    /// is (a variable named "점수", a half-typed title pattern) made this refuse
+    /// the whole file, and with it every change to any automation. The step says
+    /// what is wrong with it and isn't run; that is no reason to lose the rest.
+    /// Another person's file is still refused: it can hold what no form allows.
+    static func decode(_ data: Data, isOwn: Bool = false) throws -> Preset {
         guard data.count <= 8_388_608, let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Failure.invalidFormat }
         let raw: [String: Any]
         if root["schemaVersion"] != nil {
@@ -73,7 +78,7 @@ enum PresetCodec {
             if let id = trigger.activationGroupID {
                 guard groupIDs.contains(id), trigger.appBundleID == nil else { throw Failure.invalidFormat }
             }
-            guard (100...60000).contains(trigger.holdDelayMs), (50...60000).contains(trigger.holdIntervalMs), ActionTree.problem(trigger.actions) == nil else { throw Failure.invalidFormat }
+            guard (100...60000).contains(trigger.holdDelayMs), (50...60000).contains(trigger.holdIntervalMs), isOwn || ActionTree.problem(trigger.actions) == nil else { throw Failure.invalidFormat }
         }
         return preset
     }
@@ -146,7 +151,7 @@ final class TrackpadPresetStore {
            (try? context.count(for: NSFetchRequest<NSManagedObject>(entityName: "GestureBinding"))) == gestures { return }
         // Validate before changing the existing graph. A transaction either
         // replaces all app/gesture/action rows or keeps the previous snapshot.
-        if verified == nil { _ = try PresetCodec.decode(data) }
+        if verified == nil { _ = try PresetCodec.decode(data, isOwn: true) }
         do {
             for old in try context.fetch(NSFetchRequest<NSManagedObject>(entityName: "TrackpadPreset")) { context.delete(old) }
             func insert(_ name: String) -> NSManagedObject { NSEntityDescription.insertNewObject(forEntityName: name, into: context) }
@@ -190,7 +195,7 @@ final class TrackpadPresetStore {
         try context.performAndWait {
             guard let root = try context.fetch(NSFetchRequest<NSManagedObject>(entityName: "TrackpadPreset")).first else { return nil }
             guard root.value(forKey: "schemaVersion") as? Int == 1, let metadata = root.value(forKey: "metadata") as? Data else { throw PresetCodec.Failure.unsupportedVersion }
-            var preset = try PresetCodec.decode(metadata)
+            var preset = try PresetCodec.decode(metadata, isOwn: true)
             let decoder = JSONDecoder()
             func ordered(_ values: Set<NSManagedObject>) throws -> [(Int, NSManagedObject)] {
                 try values.map { row in
@@ -229,7 +234,7 @@ final class TrackpadPresetStore {
                 }
                 preset.triggers.insert(trigger, at: min(position, preset.triggers.count))
             }
-            return try PresetCodec.decode(PresetCodec.encode(preset))
+            return try PresetCodec.decode(PresetCodec.encode(preset), isOwn: true)
         }
     }
 }

@@ -178,6 +178,9 @@ enum TextActionTransforms {
         let core = String(rest.dropLast(trailingCount))
         let trailing = String(rest.suffix(trailingCount))
         guard !core.isEmpty else { return text }
+        // 9.3.1: a code fence is one backtick longer than the longest run inside,
+        // or that run ends the code early ("``" and "````" did).
+        let run = core.split(whereSeparator: { $0 != "`" }).map(\.count).max() ?? 0
         switch style {
         case .bold:
             return leading + "**" + core + "**" + trailing
@@ -185,11 +188,11 @@ enum TextActionTransforms {
             return leading + "*" + core + "*" + trailing
         case .code:
             if core.contains(where: \.isNewline) {
-                let fence = core.contains("```") ? "````" : "```"
+                let fence = String(repeating: "`", count: max(3, run + 1))
                 return leading + fence + "\n" + core + "\n" + fence + trailing
             }
             // A backtick inside needs a longer fence; one at either end needs a space.
-            let fence = core.contains("`") ? "``" : "`"
+            let fence = String(repeating: "`", count: run + 1)
             let pad = core.hasPrefix("`") || core.hasSuffix("`") ? " " : ""
             return leading + fence + pad + core + pad + fence + trailing
         case .link:

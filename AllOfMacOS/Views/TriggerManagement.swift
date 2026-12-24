@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// A trigger's copy: new ids for it and every action (7.60, line audit W16:
@@ -13,7 +14,23 @@ enum TriggerClipboard {
 
 enum GestureSensitivity {
     static let globalVelocityKey = "AOMGlobalSwipeMinVelocity"
-    static func velocity(for gesture: TrackpadGesture, defaults: UserDefaults = .standard) -> Double {
+    private static let known = AOMLocked<(generation: UInt64, speeds: [TrackpadGesture: Double])>((0, [:]))
+
+    /// 9.3.1: the app's own setting, read again only after a setting changed. A
+    /// slow scroll with a swipe trigger asked for two of them with every frame.
+    static func velocity(for gesture: TrackpadGesture) -> Double {
+        let generation = AOMDefaultsGeneration.current
+        let kept = known.value
+        if kept.generation == generation, let speed = kept.speeds[gesture] { return speed }
+        let speed = velocity(for: gesture, defaults: .standard)
+        known.withValue {
+            if $0.generation != generation { $0 = (generation, [:]) }
+            $0.speeds[gesture] = speed
+        }
+        return speed
+    }
+
+    static func velocity(for gesture: TrackpadGesture, defaults: UserDefaults) -> Double {
         let individual = defaults.double(forKey: "AOMSwipeMinVelocity_\(gesture.rawValue)")
         let global = defaults.double(forKey: globalVelocityKey)
         let value = individual.isFinite && individual > 0 ? individual : (global.isFinite && global > 0 ? global : 200)
@@ -52,6 +69,10 @@ struct GestureSettingsView: View {
                 if forcePressEnabled {
                     LabeledContent("Pressure threshold", value: forcePressThreshold.formatted(.number.precision(.fractionLength(2))))
                     Slider(value: $forcePressThreshold, in: 0.5...1.5, step: 0.05)
+                    // 9.3.1: a reading is 0 to 1 (`TouchFrameDecoder`), so nothing gets past that.
+                    if forcePressThreshold > 1.001 {
+                        AOMEditorNote("No press reads above 1.00, so Force Click triggers never run with this threshold.", tone: .warning)
+                    }
                 }
                 // Force Touch stage triggers (Other Triggers) read their own
                 // pressure monitor, so this applies whether or not the
@@ -74,8 +95,8 @@ struct GestureSettingsView: View {
                     .disabled(!suppression.settings.disableTrackpadAfterKeyEnabled)
                 Text("Ignore trackpad, mouse and drawing gestures while holding:")
                 HStack {
-                    modifier("⌘", .command); modifier("⌥", .option)
-                    modifier("⌃", .control); modifier("⇧", .shift); modifier("fn", .function)
+                    modifier("⌘", .command, "Command"); modifier("⌥", .option, "Option")
+                    modifier("⌃", .control, "Control"); modifier("⇧", .shift, "Shift"); modifier("fn", .function, "Function")
                 }
             }
             Button("Restore Gesture Defaults") {
@@ -87,11 +108,13 @@ struct GestureSettingsView: View {
             }
         }.formStyle(.grouped)
     }
-    private func modifier(_ title: String, _ flag: NSEvent.ModifierFlags) -> some View {
+    private func modifier(_ title: String, _ flag: NSEvent.ModifierFlags, _ name: String) -> some View {
         Toggle(title, isOn: Binding(get: { suppression.settings.disableWhileHoldingModifiers & flag.rawValue != 0 }, set: {
             if $0 { suppression.settings.disableWhileHoldingModifiers |= flag.rawValue }
             else { suppression.settings.disableWhileHoldingModifiers &= ~flag.rawValue }
         })).toggleStyle(.button)
+            .accessibilityLabel(name)
+            .help(name)
     }
 }
 

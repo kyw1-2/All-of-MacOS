@@ -128,6 +128,9 @@ struct AddTriggerSheet: View {
                             Text("Typed String").tag("typed")
                         }
                         .labelsHidden()
+                        // 9.3.1: a recording goes with its panel. It went on out of
+                        // sight and gave the next key to the one that had gone.
+                        .onChange(of: keyboardMode) { _, _ in keyboardMonitor.stopRecording() }
                         if keyboardMode == "sequence" { sequenceRecorder }
                         else if keyboardMode == "typed" { typedStringFields }
                         else { keyboardRecorder }
@@ -259,10 +262,15 @@ struct AddTriggerSheet: View {
                 if sequenceHoldEnabled { return "Record exactly one key to hold." }
                 return sequenceStrokes.count > 6 ? "Use at most six keys." : "Record at least two keys."
             }
-            if keyboardMode == "typed" { return "Type an abbreviation of 2 to 64 characters on one line." }
+            if keyboardMode == "typed" {
+                // 9.3.1: a mistake in the placeholders was called a missing abbreviation.
+                return typedStringIsValid ? "Correct the placeholder in the replacement text."
+                    : "Type an abbreviation of 2 to 64 characters on one line."
+            }
             return "Record a shortcut first."
         case .trackpad:
             return TriggerValidation.problem(for: .trackpadGesture(selectedGesture), requiredModifiers: trackpadModifiers)
+                ?? "Choose a gesture from the list."
         case .normalMouse:
             return mouse.problem
         case .drawings:
@@ -501,6 +509,9 @@ struct AddTriggerSheet: View {
                     if restrictDates {
                         DatePicker("First date", selection: $windowFirstDate, displayedComponents: .date)
                         DatePicker("Last date", selection: $windowLastDate, in: windowFirstDate..., displayedComponents: .date)
+                            // 9.3.1: a first date moved past the last one left a range with
+                            // no day in it, and the automation never ran.
+                            .onChange(of: windowFirstDate) { _, first in windowLastDate = max(first, windowLastDate) }
                     }
                 }
             } else {
@@ -654,7 +665,8 @@ struct AddTriggerSheet: View {
     /// One decimal field of the generic HID filter as a row.
     private func hidRow(_ title: String, _ value: Binding<Int>, help: String? = nil) -> some View {
         AOMSettingRow(title, help: help) {
-            TextField(title, value: value, format: .number)
+            // Without the thousands separator: an ID is not an amount (9.3.1).
+            TextField(title, value: value, format: .number.grouping(.never))
                 .textFieldStyle(.roundedBorder)
                 .frame(width: AOMEditorSize.numberField)
                 .multilineTextAlignment(.trailing)
@@ -824,7 +836,7 @@ struct AddTriggerSheet: View {
             if systemEventKind == "appLaunch" || systemEventKind == "appQuit" { return !systemEventAppID.isEmpty }
             return true
         default:
-            return !namedTriggerName.isEmpty
+            return !namedTriggerName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
 

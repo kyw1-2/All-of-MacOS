@@ -70,7 +70,9 @@ final class MicrophoneActivityWatcher {
     }
 
     private func attachToDefault() {
-        guard let next = Self.defaultInputDevice() else { detach(); return }
+        // 9.3.1: with the last microphone gone, nothing uses it any more. That was
+        // never said, and "Microphone turns off" waited for the next one.
+        guard let next = Self.defaultInputDevice() else { detach(); report(); return }
         if next != device {
             detach()
             device = next
