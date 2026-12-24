@@ -22,13 +22,19 @@ public final class ClipboardPreviewCache: @unchecked Sendable {
         }
     }
 
-    private let cache = NSCache<NSString, Content>()
+    private let cache: NSCache<NSString, Content>
     private let counts = NSCache<NSString, NSNumber>()
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.clipboard-preview", qos: .userInitiated)
+    /// 9.3.1: previews go after two minutes without a look at one. NSCache lets
+    /// go only when memory runs short, so up to 64 MB of them stayed all day.
+    private let idle: ClipboardIdleClear
 
     private init() {
+        let cache = NSCache<NSString, Content>()
         cache.totalCostLimit = 64 * 1024 * 1024
         cache.countLimit = 200
+        self.cache = cache
+        idle = ClipboardIdleClear(after: 120) { cache.removeAllObjects() }
         counts.countLimit = 2_000
     }
 
@@ -49,6 +55,7 @@ public final class ClipboardPreviewCache: @unchecked Sendable {
 
     public func content(for entry: ClipboardEntry) async -> Content {
         let key = "\(entry.id.uuidString):\(entry.contentVersion.uuidString)" as NSString
+        idle.touch()
         if let cached = cache.object(forKey: key) { return cached }
         return await withCheckedContinuation { continuation in
             queue.async { [self] in

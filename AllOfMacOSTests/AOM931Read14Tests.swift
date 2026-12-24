@@ -14,6 +14,59 @@ final class AOM931Read14Tests: XCTestCase {
         return entry
     }
 
+    // MARK: What is kept in memory
+
+    func testABlobIsFoundByItsHashInItsFolder() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM931-14-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let vault = ClipboardBlobVault()
+        var references: [(data: Data, payload: Data)] = []
+        for (place, text) in [("one", "first payload"), ("one", "second payload"), ("two", "third payload")] {
+            let blobs = folder.appendingPathComponent(place, isDirectory: true)
+            try FileManager.default.createDirectory(at: blobs, withIntermediateDirectories: true)
+            let payload = Data(text.utf8), name = payload.sha256Hex
+            try payload.write(to: blobs.appendingPathComponent(name))
+            XCTAssertFalse(vault.isRegistered(name))
+            vault.register(name: name, file: blobs.appendingPathComponent(name), encrypted: false)
+            XCTAssertTrue(vault.isRegistered(name))
+            references.append((ClipboardBlobVault.reference(name: name, size: payload.count), payload))
+        }
+        for (reference, payload) in references { XCTAssertEqual(vault.resolve(reference, caching: false), payload) }
+        XCTAssertEqual(vault.cachedByteCount, 0)
+        // Its bytes changed on disk, or it is gone: nothing is handed out.
+        let changed = references[0].payload.sha256Hex
+        try Data("other".utf8).write(to: folder.appendingPathComponent("one").appendingPathComponent(changed))
+        XCTAssertNil(vault.resolve(references[0].data))
+        // Copied text that only looks like a reference stays that text.
+        let capitals = ClipboardBlobVault.reference(name: changed.uppercased(), size: 5)
+        XCTAssertEqual(vault.resolve(capitals), capitals)
+    }
+
+    func testAReferenceIsReadStrictly() {
+        let name = String(repeating: "0f", count: 32)
+        func parsed(_ text: String) -> Int? { ClipboardBlobVault.parse(Data(text.utf8))?.size }
+        XCTAssertEqual(parsed("AOMLAZY1:\(name):0"), 0)
+        XCTAssertEqual(parsed("AOMLAZY1:\(name):20971520"), 20_971_520)
+        XCTAssertEqual(ClipboardBlobVault.parse(Data("AOMLAZY1:\(name):7".utf8))?.name, name)
+        for text in ["AOMLAZY1:\(name):", "AOMLAZY1:\(name)-7", "AOMLAZY1:\(name):7x", "AOMLAZY1:\(name):-7",
+                     "AOMLAZY1:\(name.dropLast())g:7", "AOMLAZY1:\(name):99999999999999999999", "AOMLAZY2:\(name):7"] {
+            XCTAssertNil(parsed(text), text)
+            XCTAssertEqual(ClipboardBlobVault.size(of: Data(text.utf8)), text.utf8.count, "ordinary text counts as itself")
+        }
+        // A slice of other data has indices of its own.
+        let slice = Data("xx AOMLAZY1:\(name):42".utf8).dropFirst(3)
+        XCTAssertEqual(ClipboardBlobVault.parse(slice)?.name, name)
+        XCTAssertEqual(ClipboardBlobVault.size(of: slice), 42)
+    }
+
+    func testAnIdleCacheIsEmptiedOnce() async {
+        let emptied = expectation(description: "emptied")
+        let idle = ClipboardIdleClear(after: 0) { emptied.fulfill() }
+        idle.touch()
+        await fulfillment(of: [emptied], timeout: 5)
+        withExtendedLifetime(idle) {}
+    }
+
     // MARK: The shelf
 
     func testUndoSaysWhatCameBack() {
