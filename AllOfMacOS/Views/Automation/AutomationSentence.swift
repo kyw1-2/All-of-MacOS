@@ -144,10 +144,11 @@ extension Trigger {
     var aomInputWords: String { requiredModifiers == nil ? input.displayName : "\(modifierLabel) \(input.displayName)" }
 }
 
-/// The sentence, whose words open what they name.
+/// A sentence whose words open what they name: an automation, a folder rule.
 struct AutomationSentenceView<Scopes: View>: View {
     let parts: [AutomationSentence.Part]
-    let editInput: () -> Void
+    var stepHelp = "Open this step"
+    var editInput: () -> Void = {}
     let open: (UUID) -> Void
     @ViewBuilder let scopes: Scopes
 
@@ -171,6 +172,12 @@ struct AutomationSentenceView<Scopes: View>: View {
             ForEach(pieces) { piece($0.part) }
         }
         .font(AOMFont.sentence)
+        .contextMenu {
+            Button("Copy Sentence") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(AutomationSentence.text(parts), forType: .string)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(AutomationSentence.text(parts))
     }
@@ -186,13 +193,13 @@ struct AutomationSentenceView<Scopes: View>: View {
                     .help("Where it runs")
                     .accessibilityLabel("Applies to \(part.text)")
             }
-        case .step(let id): marked(part) { Button(part.text) { open(id) }.buttonStyle(AOMWordButtonStyle()).help("Open this step") }
+        case .step(let id): marked(part) { Button(part.text) { open(id) }.buttonStyle(AOMWordButtonStyle()).help(part.text.count > 40 ? part.text : stepHelp) }
         }
     }
 
     private func marked(_ part: AutomationSentence.Part, @ViewBuilder _ word: () -> some View) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x0_5) {
-            word().fixedSize()
+            word().truncationMode(.middle)
             if !part.mark.isEmpty { Text(part.mark).foregroundStyle(AOMColor.textGuide).accessibilityHidden(true) }
         }
     }

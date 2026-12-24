@@ -188,11 +188,17 @@ struct AOMFlowLayout: Layout {
     var spacing: CGFloat = AOMSpace.x1
     var lineSpacing: CGFloat = AOMSpace.x1
 
+    /// One wider than a line gets a line's width, not its own.
+    private func size(_ subview: LayoutSubview, in width: CGFloat) -> CGSize {
+        let own = subview.sizeThatFits(.unspecified)
+        return own.width <= width ? own : subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0, widest: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = size(subview, in: width)
             if x > 0, x + size.width > width {
                 y += lineHeight + lineSpacing
                 x = 0
@@ -208,7 +214,7 @@ struct AOMFlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = bounds.minX, y = bounds.minY, lineHeight: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = size(subview, in: bounds.width)
             if x > bounds.minX, x + size.width > bounds.maxX {
                 y += lineHeight + lineSpacing
                 x = bounds.minX

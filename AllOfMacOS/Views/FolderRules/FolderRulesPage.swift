@@ -655,6 +655,14 @@ enum FolderRulesText {
         FolderPreviewTally(preview).summary
     }
 
+    /// What the rule doesn't touch, as one line.
+    static func staying(_ preview: FolderRulePreview) -> String? {
+        let others = preview.scanned - preview.items.count
+        return others > 0 ? "\(others) other \(others == 1 ? "file stays" : "files stay")" : nil
+    }
+
+    static func runTitle(_ count: Int) -> String { count == 1 ? "Do It for This One" : "Do It for These \(count)" }
+
     /// "3 files" or "2 files · 1 failed" for a group of activity lines.
     static func dayCount(_ entries: [FolderRuleActivity]) -> String? {
         guard !entries.isEmpty else { return nil }

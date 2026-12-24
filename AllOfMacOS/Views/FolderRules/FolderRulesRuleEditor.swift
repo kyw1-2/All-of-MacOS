@@ -71,7 +71,10 @@ struct FolderRulesRuleEditor: View {
                         }
                         .aomCard(padding: 0)
                     } else {
-                        FolderRuleSentence(rule: rule)
+                        AutomationSentenceView(parts: FolderRuleSentence.parts(rule, folder: model.config.folder(rule.folderID)?.name),
+                                               stepHelp: "Change this", open: { id in
+                            if id == rule.folderID { model.selection = .folder(id) } else { editorOpen = true }
+                        }, scopes: { EmptyView() })
                     }
                 }
                 if editing(rule) {
@@ -454,10 +457,28 @@ private struct FolderPreviewOutcome: View {
                     .aomText(AOMFont.callout, state.tone == .warning ? AOMColor.warningText : AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(Array(FolderRulesPreviewRow.visibleSteps(item).enumerated()), id: \.offset) { _, step in
-                Text(step)
-                    .aomText(compact ? AOMFont.callout : AOMFont.body, compact ? AOMColor.textGuide : AOMColor.text)
-                    .fixedSize(horizontal: false, vertical: true)
+            if item.state == .willRun, let words = item.change?.words {
+                // 9.4: what it becomes, beside what it is.
+                Label {
+                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                        Text(words.first).foregroundStyle(AOMColor.text).lineLimit(2).truncationMode(.middle)
+                        if let rest = words.rest {
+                            Text(rest).aomText(AOMFont.callout, AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                } icon: {
+                    Image(systemName: "arrow.right").foregroundStyle(AOMColor.textGuide)
+                }
+                .font(AOMFont.body)
+                .help(item.steps.joined(separator: "\n"))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(item.steps.joined(separator: ", then "))
+            } else {
+                ForEach(Array(FolderRulesPreviewRow.visibleSteps(item).enumerated()), id: \.offset) { _, step in
+                    Text(step)
+                        .aomText(compact ? AOMFont.callout : AOMFont.body, compact ? AOMColor.textGuide : AOMColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -876,78 +897,6 @@ struct FolderRulesTokenMenu: View {
 
 // MARK: - The rule at a glance (7.36, spec §09)
 
-/// Conditions retain the rule's actual conjunction. Targets are visible
-/// before there are any matching files to show in the preview.
-struct FolderRuleSentence: View {
-    let rule: FolderRule
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            clause(matchTitle, symbol: "line.3.horizontal.decrease") {
-                ForEach(rule.conditions) { condition in
-                    Text(FolderRulesText.sentence(condition))
-                        .font(AOMFont.body.weight(.medium))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            AOMDivider()
-            clause("Then", symbol: "arrow.turn.down.right") {
-                ForEach(rule.actions) { action in
-                    Label(Self.actionTitle(action), systemImage: action.kind.symbol)
-                        .font(AOMFont.headline)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .padding(AOMSpace.x4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .aomObjectCard()
-        .textSelection(.enabled)
-    }
-
-    private var matchTitle: String {
-        switch rule.match {
-        case .all: return rule.conditions.count == 1 ? "If" : "If All Match"
-        case .any: return rule.conditions.count == 1 ? "If" : "If Any Match"
-        case .none: return "If None Match"
-        }
-    }
-
-    private func clause<Content: View>(_ title: String, symbol: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
-            Label(title, systemImage: symbol)
-                .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
-                .frame(width: 108, alignment: .leading)
-            VStack(alignment: .leading, spacing: AOMSpace.x2) { content() }
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    static func actionTitle(_ action: FolderRuleAction) -> String {
-        let target: String
-        switch action.kind {
-        case .move, .copy:
-            guard !action.folderPath.isEmpty else { return action.kind.title }
-            let base = FolderRulesSafety.display(URL(fileURLWithPath: action.folderPath))
-            let path = action.subfolderPattern.isEmpty ? base : base + "/" + action.subfolderPattern
-            return (action.kind == .move ? "Move to " : "Copy to ") + path
-        case .addTags: target = action.tags.joined(separator: ", ")
-        case .rename: target = action.pattern
-        case .setColorLabel: target = action.colorLabel.title
-        case .openWith:
-            guard !action.appPath.isEmpty else { return "Open with the default app" }
-            return "Open with " + URL(fileURLWithPath: action.appPath).deletingPathExtension().lastPathComponent
-        case .runAutomation: target = action.automationName
-        case .runShortcut: target = action.shortcutName
-        case .compress, .extract:
-            return action.kind.title + (action.trashOriginal ? ", then trash the original" : "")
-        default: return action.kind.title
-        }
-        return target.isEmpty ? action.kind.title : action.kind.title + " “" + target + "”"
-    }
-}
-
 /// Cap the number of Finder icons loaded at once. Every item remains
 /// reachable and selection persists across pages.
 enum FolderRulesPreviewPage {
@@ -1083,6 +1032,13 @@ struct FolderRulesResultTable: View {
                 }
             }
         }
+        if let stay = FolderRulesText.staying(preview) {
+            Text(stay)
+                .aomText(AOMFont.callout, AOMColor.textGuide)
+                .padding(.horizontal, AOMSpace.rowInset)
+                .padding(.bottom, AOMSpace.rowInset)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
         if count > FolderRulesPreviewPage.size {
             HStack(spacing: AOMSpace.x2) {
                 Text("\(range.lowerBound + 1)–\(range.upperBound) of \(count)")
@@ -1147,7 +1103,9 @@ struct FolderRulesResultTable: View {
         let count = model.pickedPreviewItems.count
         let all = count == readyCount
         let gateOpen = engine.gateIsOpen()
-        let available = gateOpen && currentPicks && !model.hasConflict && !engine.isRunning && rule.problems.isEmpty
+        // With none checked it is for all of them.
+        let available = gateOpen && (currentPicks || count == 0) && !FolderRulesPageSamples.enabled
+            && !model.hasConflict && !engine.isRunning && rule.problems.isEmpty
         let guidance = reviewGuidance(count: count, available: available, gateOpen: gateOpen)
         HStack(spacing: AOMSpace.x2) {
             if scope == .picked {
@@ -1164,12 +1122,14 @@ struct FolderRulesResultTable: View {
             Spacer(minLength: 0)
             // 7.67 (redesign P1): the preview is the review; running is its
             // own step, with a last look that gives the counts and the clashes.
-            Button(count == 0 ? "Review Selection…" : "Review \(count) Selected…", systemImage: "checklist") {
+            Button(FolderRulesText.runTitle(count == 0 ? readyCount : count)) {
+                if count == 0 { model.pickAll(true) }
                 confirmation = model.reviewPicked()
             }
+            .aomPrimaryButton()
             .disabled(!available)
             .monospacedDigit()
-            .help(guidance ?? "Review the checked items before choosing Run")
+            .help(guidance ?? "Shows the changes once more, then makes them")
             .accessibilityHint(guidance ?? "Confirm the changes before this one-time run")
             .confirmationDialog(count == 1 ? "Run “\(rule.name)” on 1 item?" : "Run “\(rule.name)” on \(count) items?",
                                 isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
@@ -1199,7 +1159,6 @@ struct FolderRulesResultTable: View {
         if !rule.problems.isEmpty { return "Complete the rule before reviewing items." }
         if engine.isRunning { return "Review is available when the current run finishes." }
         if !gateOpen { return "Resume AOM before running the checked items." }
-        if count == 0 { return "Check items to review a one-time run." }
         if !available { return "Refresh the preview and check the items again." }
         if !savedRuleIsOn { return "Running once leaves automatic checks off." }
         return nil
@@ -1245,8 +1204,8 @@ struct FolderRulesResultTable: View {
     private func table(_ items: [FolderRulePreviewItem]) -> some View {
         Grid(alignment: .topLeading, horizontalSpacing: AOMSpace.x4, verticalSpacing: AOMSpace.x3) {
             GridRow {
-                Text("Original Item").font(AOMFont.callout.weight(.semibold))
-                Text("Expected Result").font(AOMFont.callout.weight(.semibold))
+                Text("Now").font(AOMFont.callout.weight(.semibold))
+                Text("After the Rule").font(AOMFont.callout.weight(.semibold))
             }
             .foregroundStyle(AOMColor.textGuide)
             ForEach(items) { item in

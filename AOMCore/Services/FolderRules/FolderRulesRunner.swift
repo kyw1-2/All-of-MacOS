@@ -400,6 +400,28 @@ public struct FolderRulePassOutput: Equatable {
 
 // MARK: - Preview
 
+/// 9.4: what a rule makes of one file: the name and the place it gets, and
+/// what else happens to it in words.
+public struct FolderRuleChange: Equatable, Sendable {
+    public var name: String?
+    public var place: String?
+    public var others: [String] = []
+
+    public init(name: String? = nil, place: String? = nil, others: [String] = []) {
+        self.name = name
+        self.place = place
+        self.others = others
+    }
+
+    /// The one thing said beside the arrow, and what follows it.
+    public var words: (first: String, rest: String?) {
+        var parts = [name, place.map { name == nil ? $0 : "in \($0)" }].compactMap { $0 } + others
+        guard !parts.isEmpty else { return ("Nothing changes", nil) }
+        let first = parts.removeFirst()
+        return (first, parts.isEmpty ? nil : parts.joined(separator: ", "))
+    }
+}
+
 public struct FolderRulePreviewItem: Identifiable, Equatable {
     public enum State: Equatable {
         case willRun
@@ -422,10 +444,13 @@ public struct FolderRulePreviewItem: Identifiable, Equatable {
     public var state: State
     /// What each action would do ("Move to ~/Pictures/Screenshots/2026-10").
     public var steps: [String]
+    /// The same as a new name and place.
+    public var change: FolderRuleChange?
     /// The verdict of each condition, in order (✓ / ✗ in the inspector).
     public var conditionResults: [Bool]
 
-    public init(id: String, info: FolderRuleFileInfo, state: State, steps: [String], conditionResults: [Bool]) {
+    public init(id: String, info: FolderRuleFileInfo, state: State, steps: [String], change: FolderRuleChange? = nil, conditionResults: [Bool]) {
+        self.change = change
         self.id = id
         self.info = info
         self.state = state
@@ -456,11 +481,22 @@ public struct FolderRulePreview: Equatable {
 /// Describes what an action would do, without doing it (the dry run).
 public enum FolderRulePlanDescriber {
     public static func describe(_ rule: FolderRule, info: FolderRuleFileInfo, now: Date, counter: Int) -> [String] {
+        plan(rule, info: info, now: now, counter: counter).steps
+    }
+
+    public static func plan(_ rule: FolderRule, info: FolderRuleFileInfo, now: Date, counter: Int) -> (steps: [String], change: FolderRuleChange) {
         var simulated = info
         var lines: [String] = []
+        var change = FolderRuleChange()
         for action in rule.actions {
             let context = FolderRulePatterns.Context(info: simulated, now: now, counter: counter)
-            lines.append(describe(action, context: context))
+            let line = describe(action, context: context)
+            lines.append(line)
+            switch action.kind {
+            case .move, .rename: break
+            case .moveToTrash: change.place = "the Trash"
+            default: change.others.append(line.prefix(1).lowercased() + line.dropFirst())
+            }
             switch action.kind {
             case .move, .copy:
                 var folder = URL(fileURLWithPath: (action.folderPath as NSString).expandingTildeInPath, isDirectory: true)
@@ -468,8 +504,10 @@ public enum FolderRulePlanDescriber {
                     folder.appendPathComponent(component, isDirectory: true)
                 }
                 simulated.url = folder.appendingPathComponent(simulated.name)
+                if action.kind == .move { change.place = FolderRulesSafety.display(folder) }
             case .rename:
                 if let name = FolderRulePatterns.fileName(action.pattern, context) {
+                    if name != info.name { change.name = name }
                     simulated.name = name
                     simulated.url = simulated.url.deletingLastPathComponent().appendingPathComponent(name)
                 }
@@ -489,7 +527,7 @@ public enum FolderRulePlanDescriber {
             }
             if action.kind.endsChain { break }
         }
-        return lines
+        return (lines, change)
     }
 
     public static func describe(_ action: FolderRuleAction, context: FolderRulePatterns.Context) -> String {
@@ -1021,9 +1059,8 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     state = .waiting
                 }
             }
-            items.append(FolderRulePreviewItem(id: key, info: info, state: state,
-                                               steps: FolderRulePlanDescriber.describe(rule, info: info, now: now,
-                                                                                      counter: memory.counter(for: rule.id)),
+            let plan = FolderRulePlanDescriber.plan(rule, info: info, now: now, counter: memory.counter(for: rule.id))
+            items.append(FolderRulePreviewItem(id: key, info: info, state: state, steps: plan.steps, change: plan.change,
                                                conditionResults: FolderRuleMatcher.evaluate(rule, info, now: now)))
         }
         return FolderRulePreview(ruleID: rule.id, folderState: .ok(items: entries.count), items: items,
@@ -1048,10 +1085,10 @@ public final class FolderRulesRunner: @unchecked Sendable {
         Self.attachPDF(&info, rules: [rule])
         let review = Self.reviewReason(rule, info, now: now)
         let matches = review == nil && FolderRuleMatcher.matches(rule, info, now: now)
+        let plan = matches ? FolderRulePlanDescriber.plan(rule, info: info, now: now, counter: memory.counter(for: rule.id)) : ([], .init())
         return FolderRulePreviewItem(id: FolderRuleMemory.key(rule: rule.id, info), info: info,
                                      state: review.map { .needsReview($0) } ?? (matches ? .willRun : .noMatch),
-                                     steps: matches ? FolderRulePlanDescriber.describe(rule, info: info, now: now,
-                                                                                      counter: memory.counter(for: rule.id)) : [],
+                                     steps: plan.steps, change: matches ? plan.change : nil,
                                      conditionResults: FolderRuleMatcher.evaluate(rule, info, now: now))
     }
 
