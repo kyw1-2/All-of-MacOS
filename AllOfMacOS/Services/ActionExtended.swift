@@ -71,6 +71,15 @@ enum ExtendedActions {
         }
     }
     private static let synthesizer = AVSpeechSynthesizer()
+    private static var hasSpoken = false
+
+    /// 9.3.1: Stop All ended the run, and the text of Speak Text, up to 5,000
+    /// characters, or a long sound went on with no way to end it.
+    static func silence() {
+        sounds.forEach { $0.stop() }
+        sounds = []
+        if hasSpoken, synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
+    }
 
     private static func log(_ message: String, error: Bool = true) {
         GestureLog.shared.logFromAnyThread(message, level: error ? .error : .action)
@@ -506,6 +515,7 @@ enum ExtendedActions {
             let utterance = AVSpeechUtterance(string: text)
             utterance.rate = Float(p.speechRate ?? Double(AVSpeechUtteranceDefaultSpeechRate))
             if let id = p.speechVoiceID, let voice = AVSpeechSynthesisVoice(identifier: id) { utterance.voice = voice }
+            hasSpoken = true
             synthesizer.speak(utterance)
             completion(true)
         }

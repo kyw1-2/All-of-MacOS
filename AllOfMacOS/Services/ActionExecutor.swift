@@ -127,6 +127,7 @@ class ActionExecutor {
         if onActionExecuted == nil {
             ExtendedActions.releaseHeldModifiers()
             releaseDrag()
+            ExtendedActions.silence()
             WindowDragController.shared.stop()
         }
     }
@@ -1232,9 +1233,11 @@ class ActionExecutor {
             GestureLog.shared.logFromAnyThread("Type Text skipped: the screen is locked", level: .error)
             completion(false); return
         }
-        guard AXIsProcessTrusted(), let target = NSWorkspace.shared.frontmostApplication, !target.isTerminated else {
+        guard AXIsProcessTrusted() else {
+            GestureLog.shared.logFromAnyThread(ActionPermissions.postEventsDenied, level: .error)
             completion(false); return
         }
+        guard let target = NSWorkspace.shared.frontmostApplication, !target.isTerminated else { completion(false); return }
         let shortcutFlags: CGEventFlags = [.maskCommand, .maskAlternate, .maskShift, .maskControl]
         // Password fields, including the SecurityAgent authorization dialog,
         // accept posted keystrokes while Secure Event Input is on (verified on
