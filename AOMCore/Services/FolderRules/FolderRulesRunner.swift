@@ -380,6 +380,9 @@ public struct FolderRulePassOutput: Equatable {
     /// Rules the loop guard stopped, with the reason.
     public var stoppedRules: [UUID: String] = [:]
     var consumedGrants: Set<String> = []
+    /// Questions there is nothing to ask about any more: the item is gone, or
+    /// doesn't match now.
+    var withdrawn: Set<String> = []
     /// Show Notification texts per rule, posted once per pass.
     public var notifications: [UUID: [String]] = [:]
     /// 7.2.2: approved or picked items left alone because they changed or
@@ -618,6 +621,8 @@ public final class FolderRulesRunner: @unchecked Sendable {
         public var pending: Set<String> = []
         /// Items the person approved in advance (Turn On after the preview).
         public var granted: Set<String> = []
+        /// Where the items waiting for approval were, by folder and key.
+        var asked: [UUID: [String: String]] = [:]
     }
 
     /// One pass over the watched folders: each item goes to the first rule
@@ -629,6 +634,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
         var listed: [(url: URL, recursive: Bool)] = []
         var runsThisPass = 0
         var pdfs = Set<String>()
+        var pending = input.pending
         if input.folderIDs == nil { readings.startFullPass() }
         for folder in input.config.folders where input.folderIDs?.contains(folder.id) ?? true {
             let rules = input.config.rules(in: folder.id).filter { $0.isEnabled && $0.problems.isEmpty }
@@ -648,6 +654,12 @@ public final class FolderRulesRunner: @unchecked Sendable {
                 entries = found
                 listed.append((folder.url, rules.contains(where: \.includeSubfolders)))
                 output.folderStates[folder.id] = .ok(items: found.count)
+                // 9.3.1: put away by hand, or renamed and asked about anew below.
+                // The question stayed, and its answer did nothing.
+                for (key, path) in input.asked[folder.id] ?? [:] where !FolderRulesSafety.exists(path) {
+                    pending.remove(key)
+                    output.withdrawn.insert(key)
+                }
             }
             let sizes = rules.contains { $0.conditions.contains { $0.attribute == .size } }
             for entry in entries {
@@ -672,7 +684,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     continue
                 }
                 if !cloudSince.isEmpty { cloudSince.removeValue(forKey: info.url.path) }
-                let asked = askPDF(&info, for: rules, signatures: signatures, first: first, pending: input.pending, now: now)
+                let asked = askPDF(&info, for: rules, signatures: signatures, first: first, pending: pending, now: now)
                 if !asked.isEmpty { pdfs.insert(FolderRuleMemory.fileKey(info)) }
                 for (index, rule) in rules.enumerated() {
                     let key = FolderRuleMemory.key(rule: rule.id, info)
@@ -692,6 +704,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     guard known.map({ $0 == .yes }) ?? FolderRuleMatcher.matches(rule, info, now: now) else {
                         note(.no, asked[index], info)
                         memory.forget(key)
+                        if pending.contains(key) { output.withdrawn.insert(key) }
                         continue
                     }
                     note(.yes, asked[index], info)

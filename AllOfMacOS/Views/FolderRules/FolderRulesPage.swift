@@ -233,7 +233,7 @@ struct FolderRulesHeader: View {
                       status: moduleOn ? (status ?? AOMStatus(on ? "On" : "Off", tone: on ? .success : .neutral))
                                        : AOMStatus("Module Off", tone: .neutral),
                       help: "Folder Rules watches the folders on the left. Each new or changed item goes to the first rule that matches it, and that rule's actions run in order. Moves, renames and the Trash can be undone from the activity.") {
-            Button("Run All", systemImage: "play") { engine.runNow() }
+            Button("Run All", systemImage: "play") { engine.runNow(saysResult: true) }
                 .disabled(!canRun)
                 .help(runHelp)
                 .accessibilityHint(runHelp)
