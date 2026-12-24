@@ -62,6 +62,14 @@ public enum FanPreset: String, Codable, CaseIterable {
     case auto, quiet, max, curve
 
     public var title: String { rawValue.capitalized }
+
+    /// 9.3 (U5): where the fans go back to if nobody says to keep this, or nil
+    /// when that isn't asked. `waiting`: where a question without an answer yet
+    /// would have gone back to.
+    public func goesBack(from previous: FanPreset, waiting: FanPreset?) -> FanPreset? {
+        let back = waiting ?? previous
+        return self == .auto || self == back ? nil : back
+    }
 }
 
 /// A fixed-size, increasing temperature-to-RPM curve. The daemon validates

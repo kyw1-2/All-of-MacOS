@@ -14,8 +14,10 @@ final class AOMKeepOrRevert {
     private var back: (@MainActor () -> Void)?
 
     /// - line: what happens in so many seconds, "The fans return to Auto in 12 s".
-    /// - revert: also called when another question comes before the answer.
-    func ask(_ title: String, symbol: String, line: @escaping (Int) -> String, revert: @escaping @MainActor () -> Void) {
+    /// - revert: not called when `withdraw` or another question comes before the
+    ///   answer. Who asks again keeps what to go back to.
+    func ask(_ title: String, symbol: String, line: @escaping (Int) -> String, kept: @escaping @MainActor () -> Void = {},
+             revert: @escaping @MainActor () -> Void) {
         close()
         back = revert
         let timer = Timer(timeInterval: Self.seconds, repeats: false) { [weak self] _ in
@@ -26,12 +28,15 @@ final class AOMKeepOrRevert {
         let panel = Self.makePanel()
         panel.contentView = NSHostingView(rootView: AOMKeepCard(
             title: title, symbol: symbol, line: line, deadline: Date().addingTimeInterval(Self.seconds),
-            keep: { [weak self] in self?.close() }, revert: { [weak self] in self?.goBack() }))
+            keep: { [weak self] in self?.close(); kept() }, revert: { [weak self] in self?.goBack() }))
         self.panel = panel
         Self.place(panel, on: NSScreen.main)
         AOMHUDWindow.present(panel, makeKey: true)
         AccessibilityNotification.Announcement("\(title) \(line(Int(Self.seconds)))").post()
     }
+
+    /// The question is settled some other way.
+    func withdraw() { close() }
 
     private func goBack() {
         let back = back

@@ -32,7 +32,8 @@ final class ShelfAndRuleReviewTests: XCTestCase {
         XCTAssertEqual(store.items, items)
         XCTAssertTrue(controller.handleKey(try key(125)))
         XCTAssertEqual(controller.model.selection, [items[0].id])
-        XCTAssertFalse(controller.handleKey(try key(51, flags: .command)))
+        XCTAssertFalse(controller.handleKey(try key(51, flags: .option)))
+        XCTAssertTrue(controller.handleKey(try key(51, flags: .command, repeating: true)))
         XCTAssertTrue(controller.handleKey(try key(51, repeating: true)))
         XCTAssertEqual(store.items, items)
         XCTAssertTrue(controller.handleKey(try key(117)))
@@ -41,6 +42,10 @@ final class ShelfAndRuleReviewTests: XCTestCase {
         XCTAssertEqual(store.items, [items[1]])
         controller.model.undo?()
         XCTAssertEqual(store.items, items)
+        // 9.3: ⌘⌫ too, as in every list.
+        XCTAssertTrue(controller.handleKey(try key(125)))
+        XCTAssertTrue(controller.handleKey(try key(51, flags: .command)))
+        XCTAssertEqual(store.items.count, 1)
     }
 
     func testPinSurvivesBulkClearAndStaleMenuCannotRemoveNewTargets() throws {

@@ -57,17 +57,21 @@ enum AOMWindowParts {
         var view = window.firstResponder as? NSView
         if let text = view as? NSText, text.isFieldEditor { view = text.delegate as? NSView ?? view }
         guard let view, view !== content, view.window === window else { return remembered }
-        let place = view.convert(view.visibleRect, to: nil)
+        let place = shown(view)
         // The smallest one it is in: the inspector lies in the page.
         return markers(tree(content)).filter { $0.place.contains(NSPoint(x: place.midX, y: place.midY)) }
             .min { $0.place.width * $0.place.height < $1.place.width * $1.place.height }?.part ?? remembered
     }
 
+    /// Its own part that shows, in the window: since macOS 14 `visibleRect` can
+    /// reach past a view's bounds.
+    private static func shown(_ view: NSView) -> NSRect { view.convert(view.visibleRect.intersection(view.bounds), to: nil) }
+
     private static func responder(in place: NSRect, except elsewhere: [NSRect], of views: [NSView]) -> NSView? {
         let inside = views.filter { view in
             guard view.acceptsFirstResponder, !(view is Marker), view is NSTableView || view is NSTextView || view.canBecomeKeyView else { return false }
-            let shown = view.convert(view.visibleRect, to: nil), middle = NSPoint(x: shown.midX, y: shown.midY)
-            return !shown.isEmpty && place.contains(middle) && !elsewhere.contains { $0.contains(middle) }
+            let rect = shown(view), middle = NSPoint(x: rect.midX, y: rect.midY)
+            return !rect.isEmpty && place.contains(middle) && !elsewhere.contains { $0.contains(middle) }
         }
         return inside.first { $0 is NSTableView } ?? inside.first
     }

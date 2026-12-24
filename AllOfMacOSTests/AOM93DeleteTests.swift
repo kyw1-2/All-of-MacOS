@@ -83,6 +83,16 @@ final class AOM93DeleteTests: XCTestCase {
         XCTAssertEqual(store.runbooks.map(\.name), ["One", "Two"])
     }
 
+    /// Going back is no new choice: it asked again, and went back again, every 15 seconds.
+    func testTheFansGoBackOnce() {
+        XCTAssertEqual(FanPreset.max.goesBack(from: .quiet, waiting: nil), .quiet)
+        XCTAssertNil(FanPreset.quiet.goesBack(from: .max, waiting: .quiet), "Back where they were.")
+        XCTAssertEqual(FanPreset.max.goesBack(from: .quiet, waiting: .auto), .auto, "Quiet was never kept.")
+        XCTAssertNil(FanPreset.auto.goesBack(from: .max, waiting: .quiet))
+        XCTAssertNil(FanPreset.curve.goesBack(from: .curve, waiting: nil), "A new curve, the same setting.")
+        XCTAssertEqual(FanPreset.curve.goesBack(from: .curve, waiting: .auto), .auto)
+    }
+
     func testTheCardSaysWhatHappensWithoutAnAnswer() {
         let card = AOMKeepCard(title: "Keep This Fan Setting?", symbol: "fanblades", line: { "The fans return to Auto in \($0) s" },
                                deadline: Date().addingTimeInterval(15), keep: {}, revert: {})
