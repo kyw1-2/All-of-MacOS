@@ -204,6 +204,16 @@ struct ModernWindowSnappingView: View {
         .aomSheet(isPresented: $showingScenes) { ScenesSheet() }
         // 7.3: `--aom-preview-scenes` opens the Scenes sheet in a UI preview.
         .onAppear { if PresetManager.isUIPreview, CommandLine.arguments.contains("--aom-preview-scenes") { showingScenes = true } }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        // 9.4: `--aom-preview-zones` opens the zone editor on three columns.
+        .onAppear {
+            guard PresetManager.isUIPreview, CommandLine.arguments.contains("--aom-preview-zones") else { return }
+            var preset = appState.currentPreset
+            preset.customSnapZones = [CGRect(x: 0, y: 0, width: 0.25, height: 1), CGRect(x: 0.25, y: 0, width: 0.5, height: 1),
+                                      CGRect(x: 0.75, y: 0, width: 0.25, height: 1)].map { CustomSnapZone.made($0) }
+            zoneEdit = ZoneEdit(id: 0, preset: preset, profile: nil)
+        }
+#endif
         // Returning to AOM refreshes it too (below), so a quick return to
         // this page keeps the readiness read a few seconds ago.
         .aomPageLifecycle(minimumInterval: 5, onActivate: refreshReadiness)

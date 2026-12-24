@@ -8,6 +8,8 @@ final class SnapDragOverlay {
     private final class LayerView: NSView {
         var zones: [CustomSnapZone] = []
         var activeID: UUID?
+        /// 9.4: the second of two zones taken together.
+        var otherID: UUID?
         var target: (CGRect, String)?
         override func draw(_ dirtyRect: NSRect) {
             super.draw(dirtyRect)
@@ -16,7 +18,7 @@ final class SnapDragOverlay {
                                   y: bounds.height * (1 - zone.hotY - zone.hotHeight),
                                   width: bounds.width * zone.hotWidth,
                                   height: bounds.height * zone.hotHeight)
-                let active = zone.id == activeID
+                let active = zone.id == activeID || zone.id == otherID
                 let path = NSBezierPath(roundedRect: rect, xRadius: AOMRadius.well, yRadius: AOMRadius.well)
                 NSColor.controlAccentColor.withAlphaComponent(active ? 0.30 : 0.17).setFill()
                 path.fill()
@@ -68,7 +70,7 @@ final class SnapDragOverlay {
         return window
     }
     func show(zones: [CustomSnapZone], pointerScreen: NSScreen, zoneScreen: NSScreen,
-              active: CustomSnapZone?, windowFrame: CGRect?) {
+              active: CustomSnapZone?, other: UUID? = nil, windowFrame: CGRect?) {
         hasShownPreview = true
         // A title bar can straddle the seam: show the matched hot zone
         // on its own screen, but keep an explicit "pointer" destination.
@@ -77,6 +79,7 @@ final class SnapDragOverlay {
         dropView.frame = CGRect(origin: .zero, size: source.size)
         dropView.zones = zones
         dropView.activeID = active?.id
+        dropView.otherID = other
         dropView.target = nil
         if let active {
             let screens = NSScreen.screens

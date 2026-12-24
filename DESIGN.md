@@ -72,7 +72,7 @@ words as well.
 - *Sidebar*: the system's own list and glass (`List(.sidebar)`) with an icon tile per page and a soft plate in the
   page's colour behind the selected one (`aomSoftSelection`, `aomRowPlate`), its title semibold, five groups — Now, Make, Arrange, Run, Machine — and a full-width Search field on top.
   One footer row holds the "AOM is on" switch, the context, More and Settings; nothing critical sits there alone.
-  9.4: a tile shows what its tool holds where that is one thing (`AOMSidebarTile`: the date, the last capture, a
+  9.4: a tile shows what its tool holds where that is one thing (`AOMSidebarTile`: the date, a
   copied colour or picture, the ring of a Focus round), and a row's end says one value (`AOMSidebarValue`: captures
   today, the last copy's time, what plays, free space). A warning takes the value's place. They follow events, never
   a clock faster than half a minute, and ask no tool to work. View › Show Content in Sidebar turns them off.
@@ -107,6 +107,11 @@ words as well.
   window with six places as pictures and the rest in More, then the kept layouts, each as the desk it was. Read when the
   page or an app comes to the front and after a move, never on a clock; a window's own picture only where Screen
   Recording is allowed already. Snap Zones and Tile Window are the two other views, as they were.
+  The zone editor (`AOMZoneBoard`) draws the chosen zone with the ones that stand beside it: a border two zones share
+  moves both, a click in the chosen zone splits it where the dashed line stands (⇧ the other way), Tab goes round the
+  borders and the arrows move one by 10 pt, with ⌘ by 1. Edges snap within 8 pt to halves, thirds, quarters and each
+  other; ⌘ held lets go. *Edges*, *My Zones* and *Both* turn zones on and off and take none out. On the line where two
+  drop areas meet, a dragged window takes both zones.
 - *Files* opens on the shelf, then its four tools as tiles, then Recent and Favorites side by side.
 - *System Tools* opens on Mac Health: one sentence, one ring, and only the things that need you, each with its
   button. A figure nobody has to act on is a figure, not a warning.

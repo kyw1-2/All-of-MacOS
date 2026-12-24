@@ -8,14 +8,18 @@ private enum SnapEditorMetrics {
     /// (`AOMSize.windowMinWidth`), so the sheet never hangs past the window.
     static let zonesSheetMinWidth: CGFloat = 860
     static let zonesSheetIdealWidth: CGFloat = 920
-    /// The zone list and the zone editor beside it.
-    static let bodyHeight: CGFloat = 400
+    /// The zone list and the zones' drawing beside it: as tall as the window
+    /// the sheet hangs from has room for.
+    @MainActor static var bodyHeight: CGFloat {
+        let window = NSApp.mainWindow?.frame.height ?? NSApp.windows.map(\.frame.height).max() ?? 0
+        return min(560, max(400, window - 260))
+    }
     /// A zone's diagram in the list, a quick-start layout's diagram and tile.
     static let zoneDiagram: CGFloat = 34
     static let quickDiagram: CGFloat = 48
     static let quickTile: CGFloat = 80
-    /// The drop-area and window-target canvases.
-    static let canvasHeight: CGFloat = 200
+    /// The zones' drawing, in the display's own shape.
+    static let boardHeight: CGFloat = 250
     /// The display-profile and saved-window lists.
     static let sheetListHeight: CGFloat = 220
     /// Zones per set (`SnapLayoutProfile.isValid` allows 32).
@@ -58,7 +62,10 @@ struct CustomSnapZonesEditor: View {
     @State private var requiresOption: Bool
     @State private var showsPreview: Bool
     @State private var lastSet: String = "Custom"
-    @State private var previousZones: [CustomSnapZone]?
+    /// The list before each change, for Undo (9.4: every change, a set's too).
+    @State private var history: [[CustomSnapZone]] = []
+    @State private var bodyHeight = SnapEditorMetrics.bodyHeight
+    @FocusState private var isNaming: Bool
     /// 7.61 (line audit W20): Save found another preset active, or the layout gone.
     @State private var saveRefused = false
     let profileID: UUID?
@@ -78,8 +85,27 @@ struct CustomSnapZonesEditor: View {
         _showsPreview = State(initialValue: profile?.showsPreview ?? preset.snappingShowsPreview)
         profileID = profile?.id; profileName = profile?.name ?? "Default layout"
     }
+    /// Kept before a change; a drag is one.
+    private func remember() {
+        guard history.last != zones else { return }
+        history.append(zones)
+        if history.count > 50 { history.removeFirst() }
+    }
+    private func undo() {
+        guard let before = history.popLast() else { return }
+        zones = before
+        if !zones.contains(where: { $0.id == selectedID }) { selectedID = zones.first?.id }
+        lastSet = "Custom"
+    }
+    private func choose(_ kind: CustomSnapZone.Kind) {
+        remember()
+        zones = kind.chosen(in: zones, most: SnapEditorMetrics.maximumZones)
+        if let id = selectedID, zones.first(where: { $0.id == id })?.isEnabled == true { return }
+        selectedID = zones.first { $0.isEnabled }?.id
+        lastSet = "Custom"
+    }
     private func applyCollection(_ collection: CustomSnapZone.Collection) {
-        previousZones = zones
+        remember()
         zones = collection.replacing(zones)
         selectedID = zones.first?.id; lastSet = collection.rawValue
     }
@@ -92,6 +118,7 @@ struct CustomSnapZonesEditor: View {
     private func newZone(_ layout: CustomSnapZone.Layout) {
         guard zones.count < SnapEditorMetrics.maximumZones else { return }
         let zone = layout.zone()
+        remember()
         zones.append(zone)
         selectedID = zone.id; lastSet = "Custom"
     }
@@ -111,7 +138,7 @@ struct CustomSnapZonesEditor: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .frame(height: SnapEditorMetrics.bodyHeight)
+            .frame(height: bodyHeight)
             AOMDivider()
             HStack(spacing: AOMSpace.x2) {
                 footerNote
@@ -145,11 +172,11 @@ struct CustomSnapZonesEditor: View {
                     .lineLimit(1)
             }
             Spacer(minLength: AOMSpace.x3)
-            if let previousZones {
-                Button("Undo Set Change") {
-                    zones = previousZones; self.previousZones = nil; selectedID = zones.first?.id; lastSet = "Custom"
-                }
-            }
+            Button("Undo", action: undo)
+                .keyboardShortcut("z", modifiers: .command)
+                // ⌘Z in the name field is the field's own.
+                .disabled(history.isEmpty || isNaming)
+                .help("Take back the last change to the zones")
             Menu {
                 ForEach(CustomSnapZone.Layout.allCases) { layout in
                     Button { newZone(layout) } label: { Label(layout.rawValue, systemImage: layout.symbol) }
@@ -166,6 +193,7 @@ struct CustomSnapZonesEditor: View {
     /// The page's own switches, under the page's labels, and the ready-made sets.
     private var controlStrip: some View {
         HStack(spacing: AOMSpace.x4) {
+            AOMZoneKindPicker(kind: CustomSnapZone.Kind.of(zones), pick: choose)
             Toggle("Snap windows by dragging", isOn: $enabled)
                 .toggleStyle(.switch)
                 .controlSize(.small)
@@ -194,6 +222,7 @@ struct CustomSnapZonesEditor: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Button("Turn On All") {
+                    remember()
                     for index in zones.indices { zones[index].isEnabled = true }
                 }
                 .controlSize(.small)
@@ -246,17 +275,20 @@ struct CustomSnapZonesEditor: View {
     private func zoneDetail(_ selected: Binding<CustomSnapZone>) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             ScrollView {
-                SnapZoneDetailEditor(zone: selected).padding(AOMSpace.x0_5)
+                SnapZoneDetailEditor(zone: selected, zones: $zones, selectedID: $selectedID, isNaming: $isNaming, willChange: remember)
+                    .padding(AOMSpace.x0_5)
             }.scrollIndicators(.aomQuiet)
             HStack(spacing: AOMSpace.x2) {
                 Spacer()
                 Button("Duplicate") {
                     guard var zone = zones.first(where: { $0.id == selectedID }) else { return }
+                    remember()
                     zone.id = UUID(); zone.name += " Copy"
                     zones.append(zone); selectedID = zone.id
                 }
                 .disabled(zones.count >= SnapEditorMetrics.maximumZones)
                 Button("Delete Zone", role: .destructive) {
+                    remember()
                     zones.removeAll { $0.id == selectedID }
                     selectedID = zones.first?.id
                 }
@@ -318,101 +350,78 @@ struct CustomSnapZonesEditor: View {
     }
 }
 
-/// Interactive display mock: drag rectangle to position, corner grip to resize.
-private struct SnapZoneCanvas: View {
-    @Binding var zone: CustomSnapZone
-    let destination: Bool
-    @State private var dragStart: CGRect?
-    @State private var resizeStart: CGRect?
-    private var rect: CGRect {
-        CGRect(x: destination ? zone.targetX : zone.hotX,
-               y: destination ? zone.targetY : zone.hotY,
-               width: destination ? zone.targetWidth : zone.hotWidth,
-               height: destination ? zone.targetHeight : zone.hotHeight)
-    }
-    private func set(_ rect: CGRect) {
-        if destination {
-            zone.targetX = rect.minX; zone.targetY = rect.minY
-            zone.targetWidth = rect.width; zone.targetHeight = rect.height
-        } else {
-            zone.hotX = rect.minX; zone.hotY = rect.minY
-            zone.hotWidth = rect.width; zone.hotHeight = rect.height
-        }
-    }
+/// What answers a drag, as three small displays: the zones at the edges, the
+/// person's own, or both (9.4). Nothing leaves the list; the others are off.
+private struct AOMZoneKindPicker: View {
+    let kind: CustomSnapZone.Kind?
+    let pick: (CustomSnapZone.Kind) -> Void
+
     var body: some View {
-        GeometryReader { geometry in
-            let frame = rect
-            let screen = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-            let area = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-            ZStack(alignment: .topLeading) {
-                screen.fill(AOMColor.raised)
-                // A window title bar, so the mock reads as a display.
-                VStack(spacing: 0) {
-                    HStack(spacing: AOMSpace.x1) {
-                        Circle().fill(.red.opacity(0.65)).frame(width: AOMIcon.dot, height: AOMIcon.dot)
-                        Circle().fill(.yellow.opacity(0.65)).frame(width: AOMIcon.dot, height: AOMIcon.dot)
-                        Circle().fill(.green.opacity(0.65)).frame(width: AOMIcon.dot, height: AOMIcon.dot)
-                        Spacer()
-                        Text("Preview")
-                            .aomText(AOMFont.badge, AOMColor.textGuide)
+        HStack(spacing: AOMSpace.x1) {
+            ForEach(CustomSnapZone.Kind.allCases) { each in
+                Button { pick(each) } label: {
+                    HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                        picture(each).frame(width: 30, height: 20)
+                        Text(each.rawValue).aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                     }
-                    .padding(.horizontal, AOMSpace.x3).frame(height: AOMSpace.x6)
-                    AOMDivider()
-                    Spacer()
+                    .padding(.horizontal, AOMSpace.x2).padding(.vertical, AOMSpace.x1)
+                    .background(kind == each ? AOMColor.raised : .clear, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                    .contentShape(Rectangle())
                 }
-                area
-                    .fill(Color.accentColor.opacity(0.30))
-                    .overlay {
-                        area.strokeBorder(Color.accentColor, lineWidth: 2)
-                    }
-                    .overlay(alignment: .center) {
-                        VStack(spacing: AOMSpace.x1) {
-                            Image(systemName: destination ? "macwindow" : "cursorarrow.rays")
-                                .font(AOMFont.pageStatus.weight(.regular))
-                            Text(destination ? "Window" : "Drop here")
-                                .font(AOMFont.badge.weight(.semibold))
-                        }.foregroundStyle(Color.accentColor).allowsHitTesting(false)
-                    }
-                    .frame(width: geometry.size.width * frame.width,
-                           height: geometry.size.height * frame.height)
-                    .position(x: geometry.size.width * frame.midX, y: geometry.size.height * frame.midY)
-                    .gesture(DragGesture(minimumDistance: 2)
-                        .onChanged { value in
-                            if dragStart == nil { dragStart = frame }
-                            guard let base = dragStart else { return }
-                            let x = min(1-base.width, max(0, base.minX + value.translation.width/geometry.size.width))
-                            let y = min(1-base.height, max(0, base.minY + value.translation.height/geometry.size.height))
-                            set(CGRect(x: x, y: y, width: base.width, height: base.height))
-                        }.onEnded { _ in dragStart = nil })
-                Circle().fill(Color.accentColor)
-                    .frame(width: AOMIcon.row, height: AOMIcon.row)
-                    .overlay(Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(AOMFont.badge.weight(.bold)).foregroundStyle(.white))
-                    .position(x: geometry.size.width * frame.maxX, y: geometry.size.height * frame.maxY)
-                    .gesture(DragGesture(minimumDistance: 1)
-                        .onChanged { value in
-                            if resizeStart == nil { resizeStart = frame }
-                            guard let base = resizeStart else { return }
-                            let width = min(1-base.minX,max(0.05,base.width+value.translation.width/geometry.size.width))
-                            let height = min(1-base.minY,max(0.05,base.height+value.translation.height/geometry.size.height))
-                            set(CGRect(x: base.minX,y: base.minY,width: width,height: height))
-                        }.onEnded { _ in resizeStart = nil })
+                .buttonStyle(.plain)
+                .help(help(each))
+                .accessibilityAddTraits(.aomSelected(kind == each, base: .isButton))
             }
-            .overlay(screen.strokeBorder(AOMColor.hairline, lineWidth: 1))
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Zones that answer a drag")
+    }
+
+    private func help(_ kind: CustomSnapZone.Kind) -> String {
+        switch kind {
+        case .edges: "Windows snap at the edges and corners of the display"
+        case .own: "Windows snap to the zones you drew"
+        case .both: "The edges and your own zones, where one is smaller it wins"
+        }
+    }
+
+    private func picture(_ kind: CustomSnapZone.Kind) -> some View {
+        Canvas { context, size in
+            let screen = CGRect(origin: .zero, size: size)
+            context.fill(Path(roundedRect: screen, cornerRadius: 3), with: .color(AOMTint.color(AOMTint.desktop)))
+            let white = GraphicsContext.Shading.color(.white)
+            if kind != .own {
+                context.fill(Path(CGRect(x: 1, y: size.height * 0.3, width: 3, height: size.height * 0.4)), with: white)
+                context.fill(Path(CGRect(x: size.width - 4, y: size.height * 0.3, width: 3, height: size.height * 0.4)), with: white)
+                context.fill(Path(CGRect(x: size.width * 0.35, y: 1, width: size.width * 0.3, height: 3)), with: white)
+            }
+            if kind != .edges {
+                let inner = screen.insetBy(dx: kind == .both ? 6 : 2, dy: kind == .both ? 5 : 2)
+                for column in 0..<3 {
+                    let width = inner.width / 3
+                    context.fill(Path(roundedRect: CGRect(x: inner.minX + width * CGFloat(column) + 0.5, y: inner.minY, width: width - 1, height: inner.height), cornerRadius: 1),
+                                 with: .color(.white.opacity(0.75)))
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
 private struct SnapZoneDetailEditor: View {
     @Binding var zone: CustomSnapZone
-    @State private var mode = 0
+    @Binding var zones: [CustomSnapZone]
+    @Binding var selectedID: UUID?
+    var isNaming: FocusState<Bool>.Binding
+    let willChange: () -> Void
+    /// 1 is where the window goes, 0 where it is let go.
+    @State private var mode = 1
     @State private var showPrecision = false
+    @State private var display = AOMMonitorCanvas.readScreens().first(where: \.isMain)?.visibleFrame.size ?? CGSize(width: 1512, height: 875)
     private func configure(x: Double,y: Double,width: Double,height: Double) {
-        if mode == 0 {
-            zone.hotX=x; zone.hotY=y; zone.hotWidth=width; zone.hotHeight=height
-        } else {
-            zone.targetX=x; zone.targetY=y; zone.targetWidth=width; zone.targetHeight=height
-        }
+        willChange()
+        let rect = CGRect(x: x, y: y, width: width, height: height)
+        if mode == 0 { zone.drop = rect } else { zone = zone.moved(to: rect) }
     }
     private func preciseValue(_ key: WritableKeyPath<CustomSnapZone, Double>) -> Binding<Double> {
         Binding(get: { zone[keyPath: key] }, set: { val in
@@ -430,51 +439,40 @@ private struct SnapZoneDetailEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             HStack(spacing: AOMSpace.x3) {
-                TextField("Zone name", text: $zone.name).textFieldStyle(.roundedBorder)
+                TextField("Zone name", text: $zone.name).textFieldStyle(.roundedBorder).focused(isNaming)
                 Toggle("Enabled", isOn: $zone.isEnabled).toggleStyle(.switch).controlSize(.small)
+                AOMSegmented("Drawing", selection: $mode) {
+                    Text("Where It Goes").tag(1)
+                    Text("Where to Drop").tag(0)
+                }
+                .fixedSize()
             }
-            AOMEditorNote("Move the colored rectangles, or use the ready-made positions below.")
-            HStack(alignment: .top, spacing: AOMSpace.x3) {
-                VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                    Label("1 · Where to drop", systemImage: "cursorarrow.rays")
-                        .font(AOMFont.caption.weight(.semibold))
-                    SnapZoneCanvas(zone: $zone, destination: false)
-                        .frame(height: SnapEditorMetrics.canvasHeight)
-                        .accessibilityLabel("Drop area preview. Drag to position, use corner to resize.")
-                    HStack(spacing: AOMSpace.x1) {
-                        Button("Top-left") { mode = 0; configure(x: 0,y: 0,width: 0.15,height: 0.15) }
-                        Button("Top-right") { mode = 0; configure(x: 0.85,y: 0,width: 0.15,height: 0.15) }
-                        Button("Bottom-right") { mode = 0; configure(x: 0.85,y: 0.85,width: 0.15,height: 0.15) }
-                    }.buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
-                    AOMEditorNote("Release the dragged window inside this area.")
-                }.frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                    Label("2 · Where it moves", systemImage: "macwindow")
-                        .font(AOMFont.caption.weight(.semibold))
-                    SnapZoneCanvas(zone: $zone, destination: true)
-                        .frame(height: SnapEditorMetrics.canvasHeight)
-                        .accessibilityLabel("Window destination preview. Drag to position, use corner to resize.")
-                    HStack(spacing: AOMSpace.x1) {
-                        Button("Left ½") { mode = 1; configure(x: 0,y: 0,width: 0.5,height: 1) }
-                        Button("Right ½") { mode = 1; configure(x: 0.5,y: 0,width: 0.5,height: 1) }
-                        Button("Full") { mode = 1; configure(x: 0,y: 0,width: 1,height: 1) }
-                        Button("Center") { mode = 1; configure(x: 0.2,y: 0.13,width: 0.6,height: 0.74) }
-                    }.buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
-                    AOMEditorNote("The window is resized to this target after release.")
-                }.frame(maxWidth: .infinity)
-            }
+            AOMZoneBoard(zones: $zones, selectedID: $selectedID, goes: mode == 1, display: display, willChange: willChange, most: SnapEditorMetrics.maximumZones)
+                .aspectRatio(display.width / max(1, display.height), contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .frame(height: SnapEditorMetrics.boardHeight)
+            HStack(spacing: AOMSpace.x1) {
+                if mode == 1 {
+                    Button("Left ½") { configure(x: 0,y: 0,width: 0.5,height: 1) }
+                    Button("Right ½") { configure(x: 0.5,y: 0,width: 0.5,height: 1) }
+                    Button("Full") { configure(x: 0,y: 0,width: 1,height: 1) }
+                    Button("Center") { configure(x: 0.2,y: 0.13,width: 0.6,height: 0.74) }
+                } else {
+                    Button("Top-left") { configure(x: 0,y: 0,width: 0.15,height: 0.15) }
+                    Button("Top-right") { configure(x: 0.85,y: 0,width: 0.15,height: 0.15) }
+                    Button("Bottom-right") { configure(x: 0.85,y: 0.85,width: 0.15,height: 0.15) }
+                }
+            }.buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
+            AOMEditorNote(mode == 1
+                ? "Click the chosen zone to split it, with ⇧ the other way. Drag a border to move both sides; ⌘ lets it go anywhere."
+                : "Let go of a window inside the chosen area. On the line where two areas meet, it takes both zones.")
             AOMPopUp("Target display", selection: $zone.targetDisplay) {
                 Text("Display under pointer").tag("pointer")
                 Text("Window's current display").tag("current")
                 Text("Main display").tag("primary")
                 Text("Next display").tag("next")
             }
-            AOMDivider()
-            AOMSegmented("Fine tune", selection: $mode) {
-                Text("Drop area coordinates").tag(0)
-                Text("Window target coordinates").tag(1)
-            }
-            DisclosureGroup("Precise coordinates", isExpanded: $showPrecision) {
+            DisclosureGroup(mode == 1 ? "Precise coordinates of the window" : "Precise coordinates of the drop area", isExpanded: $showPrecision) {
                 VStack(spacing: AOMSpace.x1) {
                     ForEach(["X", "Y", "Width", "Height"], id: \.self) { title in
                         HStack {

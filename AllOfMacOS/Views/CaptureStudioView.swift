@@ -515,7 +515,7 @@ struct CaptureStudioView: View {
                     ScreenRulerSection()
                 }
                 .padding(.leading, AOMSpace.pageMargin)
-                .padding(.trailing, showsRail ? AOMSpace.pageMargin + CaptureDayRail.width : AOMSpace.pageMargin)
+                .padding(.trailing, showsRail ? AOMSpace.pageMargin + CaptureDayRail.width + AOMSpace.x2 : AOMSpace.pageMargin)
                 // Room for the selection ring above the first row.
                 .padding(.top, CaptureGalleryMetrics.gap)
                 .padding(.bottom, AOMSpace.pageMargin)

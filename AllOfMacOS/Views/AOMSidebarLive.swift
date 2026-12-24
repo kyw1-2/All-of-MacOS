@@ -4,8 +4,8 @@ import Combine
 import SwiftUI
 
 // 9.4: the sidebar shows what its tools hold. Where a tool has one thing of
-// the moment — the last capture, a copied colour, a round of Focus — its tile
-// is that thing, and the end of the row says the one value worth a glance.
+// the moment — the date, a copied colour, a round of Focus — its tile is that
+// thing, and the end of the row says the one value worth a glance.
 // A warning always comes first and takes the value's place.
 //
 // Each tile and value follows its own source and publishes only when what it
@@ -30,7 +30,6 @@ struct AOMSidebarTile: View {
         if showsContent {
             switch tab {
             case .home: AOMSidebarDayTile(size: size)
-            case .capture: AOMSidebarCaptureTile(size: size)
             case .clipboard: AOMSidebarClipTile(size: size)
             case .focus: AOMSidebarFocusTile(size: size)
             default: AOMIconTile(identity: tab.identity, size: size)
@@ -81,17 +80,13 @@ private struct AOMSidebarDayTile: View {
     }
 }
 
-/// What the sidebar shows of the captures: which one was last, and how many
-/// there are of today.
+/// What the sidebar shows of the captures: how many there are of today. The
+/// last one stood in the tile for a day: a screen at 22 points is a pale square,
+/// and the row lost the sign it is found by.
 struct AOMSidebarCaptures: Equatable {
-    var last: UUID?
-    /// An edit keeps the capture and changes its picture.
-    var picture: String?
     var today = 0
 
     @MainActor init(_ entries: [CaptureHistoryEntry], now: Date = Date()) {
-        last = entries.first?.id
-        picture = entries.first?.thumbnailKey
         let morning = Calendar.current.startOfDay(for: now)
         // Newest first: nothing after the first older one is of today.
         today = entries.prefix { $0.capturedAt >= morning }.count
@@ -102,21 +97,6 @@ private extension WorkspaceValueProjection where Value == AOMSidebarCaptures {
     convenience init(lastOf captures: CaptureHistory) {
         self.init(initial: AOMSidebarCaptures(captures.entries),
                   publisher: captures.objectWillChange.receive(on: DispatchQueue.main)) { _ in AOMSidebarCaptures(captures.entries) }
-    }
-}
-
-private struct AOMSidebarCaptureTile: View {
-    let size: CGFloat
-    @StateObject private var captures = WorkspaceValueProjection(lastOf: CaptureHistory.shared)
-
-    var body: some View {
-        if let id = captures.value.last, let entry = CaptureHistory.shared.entries.first(where: { $0.id == id }) {
-            AOMSidebarFace(size: size, fill: AOMColor.object) {
-                CaptureThumbnailView(entry: entry, contentMode: .fill)
-            }
-        } else {
-            AOMIconTile(identity: AOMMainTab.capture.identity, size: size)
-        }
     }
 }
 

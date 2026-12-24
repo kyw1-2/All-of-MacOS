@@ -277,6 +277,9 @@ FIXTURES = {
     "tiling-draft": page(3, "Window Tiling", SIZES[0], "tiling.destination",
         dict(draft=True, savedCount=0, selectedSource=True, sameScreen=True, fullArea=True),
         "--aom-preview-zone-draft"),
+    # The zone editor's sheet, on three columns that share two borders.
+    "tiling-zones": Fixture(("--aom-preview-tab", "3", "--aom-preview-size", SIZES[1], "--aom-preview-sample-data",
+        "--aom-preview-zones"), "", (), "tiling.zones", dict(shown=3, borders=2)),
     "text-sample-json": page(10, "Text Actions", SIZES[0], "textActions.sample",
         dict(state="off", item="formatJSON", enabled=False, localOnly=True, sample="json"),
         "--aom-preview-text-actions-item", "formatJSON", "--aom-preview-text-actions-names"),
@@ -402,7 +405,7 @@ def check_fixture(folder, key, mode):
                "clipboard-facets", "launcher-quick-copy", "launcher-favorites", "launcher-favorites-typed",
                "activity-peak", "recap-poster", "menu-context-draft", "focus-low-memory",
                "capture-list", "selection-actions", "files-recent", "automation-filtered",
-               "tiling-draft", "text-sample-json", "text-sample-korean") and not full_marker(facts):
+               "tiling-draft", "tiling-zones", "text-sample-json", "text-sample-korean") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
     if key in ("launcher-quick-copy", "launcher-favorites", "launcher-favorites-typed", "launcher-chips",
                "launcher-quick-keys"):
