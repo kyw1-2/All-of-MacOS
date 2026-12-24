@@ -88,8 +88,8 @@ struct AOMZoneBoard: View {
             .overlay {
                 VStack(spacing: 0) {
                     Text(zone.name).font(AOMFont.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                    if frame.height > 44 {
-                        Text("\(Int((part.width * 100).rounded())) × \(Int((part.height * 100).rounded())) %").font(AOMFont.caption.monospacedDigit())
+                    if frame.height > 44, zone.name != CustomSnapZone.sizeText(part) {
+                        Text(CustomSnapZone.sizeText(part)).font(AOMFont.caption.monospacedDigit())
                     }
                 }
                 .foregroundStyle(.black.opacity(isChosen ? 0.86 : 0.78))

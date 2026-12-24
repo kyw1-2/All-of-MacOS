@@ -7,6 +7,8 @@ import SwiftUI
 /// dragged where the real one should go; near an edge or over a zone the place
 /// it will take is shown before it is let go. Two empty squares came before.
 struct AOMLiveDesk: View {
+    /// At most this high; no higher than the displays need at the page's width,
+    /// which left a strip of nothing over and under them.
     let height: CGFloat
     /// The person's own zones, whose drop areas count here too.
     let zones: [CustomSnapZone]
@@ -15,6 +17,7 @@ struct AOMLiveDesk: View {
 
     @StateObject private var desk = AOMDesk()
     @State private var held: Held?
+    @State private var width: CGFloat = 0
     @FocusState private var focused: Bool
     @Environment(\.aomReduceMotion) private var reduceMotion
 
@@ -66,7 +69,8 @@ struct AOMLiveDesk: View {
                 .coordinateSpace(.named(Self.space))
             }
         }
-        .frame(height: height)
+        .frame(height: min(height, AOMMonitorCanvasGeometry.height(desk.displays.map(\.info), width: width, padding: AOMSpace.x3) ?? height))
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         .contentShape(Rectangle())
         .focusable()
         .focusEffectDisabled()

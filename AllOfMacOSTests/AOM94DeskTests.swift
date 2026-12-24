@@ -99,7 +99,7 @@ final class AOM94ZoneGridTests: XCTestCase {
     func testANameAndADropAreaOfOnesOwnStay() throws {
         var mine = CustomSnapZone.made(CGRect(x: 0, y: 0, width: 0.5, height: 1))
         XCTAssertEqual(mine.name, "Left Half")
-        XCTAssertEqual(mine.moved(to: CGRect(x: 0, y: 0, width: 0.4, height: 1)).name, "40 × 100 %")
+        XCTAssertEqual(mine.moved(to: CGRect(x: 0, y: 0, width: 0.4, height: 1)).name, "40 × 100%")
         mine.name = "Notes"
         mine.drop = CGRect(x: 0, y: 0.8, width: 0.1, height: 0.1)
         let moved = mine.moved(to: CGRect(x: 0, y: 0, width: 0.4, height: 1))

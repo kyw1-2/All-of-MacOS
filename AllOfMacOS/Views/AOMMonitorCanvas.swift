@@ -19,13 +19,21 @@ struct AOMMonitorInfo: Equatable, Identifiable {
 }
 
 enum AOMMonitorCanvasGeometry {
-    /// Where each display is drawn in a canvas of `size` (y down), scaled
-    /// uniformly so the whole arrangement fits inside `padding`.
     struct Placed: Equatable {
         var frame: CGRect
         var visibleFrame: CGRect
     }
 
+    /// How high a canvas of this width is that the arrangement fills.
+    static func height(_ monitors: [AOMMonitorInfo], width: CGFloat, padding: CGFloat) -> CGFloat? {
+        guard let first = monitors.first, width > 2 * padding else { return nil }
+        let union = monitors.dropFirst().reduce(first.frame) { $0.union($1.frame) }
+        guard union.width > 0, union.height > 0 else { return nil }
+        return (union.height * (width - 2 * padding) / union.width + 2 * padding).rounded(.up)
+    }
+
+    /// Where each display is drawn in a canvas of `size` (y down), scaled
+    /// uniformly so the whole arrangement fits inside `padding`.
     static func layout(_ monitors: [AOMMonitorInfo], in size: CGSize, padding: CGFloat) -> [Placed] {
         guard !monitors.isEmpty, size.width > 2 * padding, size.height > 2 * padding else { return [] }
         let union = monitors.dropFirst().reduce(monitors[0].frame) { $0.union($1.frame) }

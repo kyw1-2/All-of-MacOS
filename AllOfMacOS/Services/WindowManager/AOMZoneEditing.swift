@@ -26,8 +26,14 @@ extension CustomSnapZone {
     /// A place's own name, or its size where it has none.
     static func name(for target: CGRect) -> String {
         Layout.allCases.first { $0 != .nextDisplay && AOMZoneGrid.isSame($0.zone().target, target) }?.rawValue
-            ?? "\(Int((target.width * 100).rounded())) × \(Int((target.height * 100).rounded())) %"
+            ?? sizeText(target)
     }
+
+    static func sizeText(_ rect: CGRect) -> String { "\(Int((rect.width * 100).rounded())) × \(Int((rect.height * 100).rounded()))%" }
+
+    /// Under its name in the list: its size, unless that is its name, and that
+    /// it is off.
+    var line: String { [name == Self.sizeText(target) ? nil : Self.sizeText(target), isEnabled ? nil : "Off"].compactMap { $0 }.joined(separator: " · ") }
 
     /// The zone somewhere else. A name and a drop area AOM gave follow; the
     /// person's own stay.

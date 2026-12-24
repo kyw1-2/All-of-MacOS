@@ -19,7 +19,7 @@ private enum SnapEditorMetrics {
     static let quickDiagram: CGFloat = 48
     static let quickTile: CGFloat = 80
     /// The zones' drawing, in the display's own shape.
-    static let boardHeight: CGFloat = 250
+    static let boardHeight: CGFloat = 330
     /// The display-profile and saved-window lists.
     static let sheetListHeight: CGFloat = 220
     /// Zones per set (`SnapLayoutProfile.isValid` allows 32).
@@ -270,8 +270,7 @@ struct CustomSnapZonesEditor: View {
                     Text(zone.name.isEmpty ? "Unnamed zone" : zone.name)
                         .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                         .lineLimit(1)
-                    Text("\(Int((zone.targetWidth * 100).rounded()))% × \(Int((zone.targetHeight * 100).rounded()))%\(zone.isEnabled ? "" : " · Off")")
-                        .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
+                    if !zone.line.isEmpty { Text(zone.line).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide) }
                 }
                 Spacer(minLength: 0)
                 if selected {
