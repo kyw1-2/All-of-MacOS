@@ -122,6 +122,39 @@ struct AudioRecentExpiry: ViewModifier {
     }
 }
 
+/// 9.3.1: the mutes something is to undo: a timer, or the next Mute/Unmute All
+/// Apps. An app's mute is saved, and what was to undo it was not: an app whose
+/// timer ran when AOM quit or was updated stayed silent for good, and Unmute
+/// All after a relaunch muted everything once more.
+struct AudioMuteMemory {
+    static let timedKey = "AOMAudioTimedMuteEnds"
+    static let muteAllKey = "AOMAudioBeforeMuteAll"
+    var defaults: UserDefaults = .standard
+
+    /// When each timed mute ends.
+    var timedEnds: [String: Date] {
+        get { (defaults.dictionary(forKey: Self.timedKey) as? [String: Double] ?? [:]).mapValues { Date(timeIntervalSince1970: $0) } }
+        nonmutating set {
+            if newValue.isEmpty { defaults.removeObject(forKey: Self.timedKey) }
+            else { defaults.set(newValue.mapValues(\.timeIntervalSince1970), forKey: Self.timedKey) }
+        }
+    }
+
+    /// Whether each app was muted before Mute All; nil when it is not in
+    /// force. Once everything it muted was unmuted by hand it isn't either,
+    /// and the next press mutes instead of undoing what is already undone.
+    var beforeMuteAll: [String: Bool]? {
+        get {
+            guard let saved = defaults.dictionary(forKey: Self.muteAllKey) as? [String: Bool],
+                  saved.contains(where: { !$0.value && defaults.bool(forKey: AOMDefaultsKey.audioMute($0.key)) }) else { return nil }
+            return saved
+        }
+        nonmutating set {
+            if let newValue { defaults.set(newValue, forKey: Self.muteAllKey) } else { defaults.removeObject(forKey: Self.muteAllKey) }
+        }
+    }
+}
+
 /// Per-app audio mixer (SoundSource-lite): a floating panel listing every app
 /// producing audio, with gain and mute per app. Backed by AppAudioEngine's
 /// process taps on macOS 14.2+; older systems see an explanatory empty state.
@@ -193,7 +226,9 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     private var lastActive: [String: TimeInterval] = [:]
     private var timedMutes: [String: DispatchWorkItem] = [:]
     private var muteOwners: [String: UUID] = [:]
-    @Published private(set) var timedMuteEnds: [String: Date] = [:]
+    @Published private(set) var timedMuteEnds: [String: Date] = [:] {
+        didSet { if !PresetManager.isUIPreview { AudioMuteMemory().timedEnds = timedMuteEnds } }
+    }
     @Published var eqGains: [Float] = AudioEQ.presets["Flat"]!
     @Published var eqEnabled: Bool {
         didSet {
@@ -219,7 +254,6 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     private var applicationObservers: [NSObjectProtocol] = []
     @Published private(set) var lastError: String?
     @Published private(set) var competingMixer: NSRunningApplication?
-    private var muteSnapshot: [String: Bool]?
 
     var isSupported: Bool {
         if #available(macOS 14.2, *) { return true }
@@ -521,10 +555,14 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID))
         if muted && muteOwners[bundleID] == nil { return }
         if !muted && !toggleMute(bundleID: bundleID) { return }
+        armTimedMute(bundleID, until: Date().addingTimeInterval(seconds))
+    }
+
+    private func armTimedMute(_ bundleID: String, until end: Date) {
         timedMutes[bundleID]?.cancel()
         let ticket = UUID()
         muteOwners[bundleID] = ticket
-        timedMuteEnds[bundleID] = Date().addingTimeInterval(seconds)
+        timedMuteEnds[bundleID] = end
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.muteOwners[bundleID] == ticket else { return }
@@ -532,7 +570,18 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
             }
         }
         timedMutes[bundleID] = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+        // At the time the row names (9.3.1): the Mac's sleep counts, too.
+        DispatchQueue.main.asyncAfter(wallDeadline: .now() + max(0, end.timeIntervalSinceNow), execute: work)
+    }
+
+    /// The timed mutes that ran when AOM last quit: each ends when it said it
+    /// would, or now.
+    private func resumeTimedMutes() {
+        for (bundleID, end) in AudioMuteMemory().timedEnds
+        where muteOwners[bundleID] == nil && UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID)) {
+            armTimedMute(bundleID, until: end)
+        }
+        AudioMuteMemory().timedEnds = timedMuteEnds
     }
 
     private func discardTimedMute(_ bundleID: String) {
@@ -624,23 +673,26 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     func perform(_ action: TriggerAction) -> Bool {
         guard !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return false }
         if action.actionType == .toggleMuteAllApps {
-            if let saved = muteSnapshot {
+            let memory = AudioMuteMemory()
+            if let saved = memory.beforeMuteAll {
                 // Do not override a later, explicitly requested timed mute.
                 for (bundle, muted) in saved where muteOwners[bundle] == nil {
                     UserDefaults.standard.set(muted, forKey: AOMDefaultsKey.audioMute(bundle))
                 }
-                muteSnapshot = nil
+                memory.beforeMuteAll = nil
             } else {
                 let current = AppAudioEngine.shared.runningAudioApps()
                 let saved = Self.muteAllSnapshot(current, timed: Set(muteOwners.keys))
-                muteSnapshot = saved
+                memory.beforeMuteAll = saved
                 for bundle in saved.keys {
                     discardTimedMute(bundle)
                     UserDefaults.standard.set(true, forKey: AOMDefaultsKey.audioMute(bundle))
                 }
             }
             refresh()
-            return lastError == nil
+            // 9.3.1: an app's error from when the list was last made said that
+            // this had failed.
+            return true
         }
         let specified = action.parameters.targetApplicationBundleID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard let bundleID = specified.isEmpty ? NSWorkspace.shared.frontmostApplication?.bundleIdentifier : specified,
@@ -673,7 +725,11 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         return !engine.runningAudioApps().contains { $0.bundleID == bundleID && $0.error != nil }
     }
 
-    func start() { refresh() }
+    func start() {
+        guard !PresetManager.isUIPreview else { return }
+        resumeTimedMutes()
+        refresh()
+    }
 
     /// Applies app effects and the shared output effects without resetting playback.
     func applyEQ() {

@@ -1,3 +1,4 @@
+import AOMCore
 import CoreAudio
 import XCTest
 @testable import AllOfMacOS
@@ -36,5 +37,36 @@ final class AOM931Read08Tests: XCTestCase {
         let delays = (0..<5).map { AppAudioEngine.receiverCheckDelay(after: $0) }
         XCTAssertEqual(delays, [2, 3, 5, 10, 20], "sooner than the backstop's minute, then the backstop alone")
         XCTAssertNil(AppAudioEngine.receiverCheckDelay(after: 5))
+    }
+
+    // MARK: Mutes that something is to undo
+
+    private func makeMemory() -> AudioMuteMemory {
+        let suite = "aom.931.mutes.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return AudioMuteMemory(defaults: defaults)
+    }
+
+    func testATimedMuteEndsAfterARelaunch() {
+        let memory = makeMemory()
+        XCTAssertEqual(memory.timedEnds, [:])
+        let end = Date(timeIntervalSince1970: 1_800_000_000)
+        memory.timedEnds = ["player": end]
+        XCTAssertEqual(AudioMuteMemory(defaults: memory.defaults).timedEnds, ["player": end])
+        memory.timedEnds = [:]
+        XCTAssertNil(memory.defaults.object(forKey: AudioMuteMemory.timedKey))
+    }
+
+    func testUnmuteAllKnowsAfterARelaunchWhatWasMutedBefore() {
+        let memory = makeMemory(), defaults = memory.defaults
+        XCTAssertNil(memory.beforeMuteAll)
+        memory.beforeMuteAll = ["player": false, "chat": true]
+        defaults.set(true, forKey: AOMDefaultsKey.audioMute("player"))
+        defaults.set(true, forKey: AOMDefaultsKey.audioMute("chat"))
+        XCTAssertEqual(AudioMuteMemory(defaults: defaults).beforeMuteAll, ["player": false, "chat": true])
+        defaults.set(false, forKey: AOMDefaultsKey.audioMute("player"))
+        XCTAssertNil(memory.beforeMuteAll, "all it muted is heard again: the next press mutes")
+        memory.beforeMuteAll = nil
+        XCTAssertNil(defaults.object(forKey: AudioMuteMemory.muteAllKey))
     }
 }
