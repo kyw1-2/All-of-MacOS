@@ -77,4 +77,69 @@ final class AOM931Read04Tests: XCTestCase {
         _ = CleanupTools.moveToTrash(app: app, andItsFiles: data, move: trash(refusing: []))
         XCTAssertEqual(asked, [["a", "b"]], "the data alone, when that is what was checked")
     }
+
+    // MARK: Free Up Space
+
+    private func review(_ names: [String]) -> CleanupReview {
+        CleanupReview(title: "Files", detail: "", candidates: names.map { CleanupCandidate(url: folder.appendingPathComponent($0), size: 100, note: "") },
+                      selected: [])
+    }
+
+    private func model() throws -> SystemToolsModel {
+        let suite = "AOM931Read04-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        return SystemToolsModel(defaults: defaults)
+    }
+
+    /// The list in the sheet is not shown a second time, and goes with the sheet.
+    func testAScansListStaysInItsSheet() throws {
+        let model = try model()
+        model.showFreeUpSpace = true
+        model.cleanupTool = .freeUpSpace
+        model.cleanupReview = review(["a", "b"])
+        XCTAssertTrue(model.reviewIsInPlace)
+        model.cleanupReview = model.cleanupReview?.removing(folder.appendingPathComponent("a").path)
+        XCTAssertTrue(model.reviewIsInPlace, "the same list with a row less")
+        model.showFreeUpSpace = false
+        model.leftFreeUpSpace()
+        XCTAssertNil(model.cleanupReview)
+        XCTAssertFalse(model.reviewIsInPlace)
+        // A scan that ended after the sheet was closed, and the uninstaller, have the page's own sheet.
+        model.cleanupReview = review(["a"])
+        XCTAssertFalse(model.reviewIsInPlace)
+        model.leftFreeUpSpace()
+        XCTAssertNotNil(model.cleanupReview)
+    }
+
+    /// A second scan doesn't start under the first, and says so.
+    func testOneScanAtATime() throws {
+        let model = try model()
+        model.running = [.freeUpSpace]
+        model.startCleanup(.oldDownloads)
+        XCTAssertTrue(model.toast?.contains("still running") ?? false)
+    }
+
+    func testATileCountsWhatIsLeft() {
+        let review = review(["a", "b", "c"])
+        let left = review.without([folder.appendingPathComponent("b")])
+        XCTAssertEqual(left.candidates.map(\.url.lastPathComponent), ["a", "c"])
+        XCTAssertEqual(SystemToolsModel.CleanupSummary(left).bytes, 200)
+        XCTAssertTrue(review.without(review.candidates.map(\.url)).candidates.isEmpty)
+    }
+
+    /// The copy that stays is no duplicate once the others are gone.
+    func testASetWithOneCopyLeftIsNoSet() throws {
+        for name in ["x1", "x2", "y1", "y2", "y3"] {
+            try Data(repeating: name.hasPrefix("x") ? 1 : 2, count: 5_000).write(to: folder.appendingPathComponent(name))
+        }
+        let sets = FileTools.duplicateSets(FileTools.sizedFiles(in: folder, minimumBytes: 1)) { try FileTools.sha256Hex(fileAt: $0) }
+        let rows = FileTools.duplicateCandidates(sets)
+        var review = CleanupReview(title: "", detail: "", candidates: rows.items, selected: rows.preselected)
+        review.duplicateSets = sets
+        XCTAssertEqual(rows.items.count, 5)
+        let url = { (name: String) in rows.items.first { $0.url.lastPathComponent == name }?.url }
+        let left = review.without(try [XCTUnwrap(url("x2")), XCTUnwrap(url("y3"))])
+        XCTAssertEqual(Set(left.candidates.map(\.url.lastPathComponent)), ["y1", "y2"])
+    }
 }

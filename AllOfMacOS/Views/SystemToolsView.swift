@@ -150,10 +150,11 @@ struct SystemToolsView: View {
         .aomPageToolbar {
             AOMToolbarSearchItem(text: $query, prompt: "Search Tools", focusRequest: $findRequest)
         }
-        .aomSheet(isPresented: $model.showFreeUpSpace) {
+        .aomSheet(isPresented: $model.showFreeUpSpace, onDismiss: { model.leftFreeUpSpace() }) {
             FreeUpSpaceSheet(model: model)
         }
-        .aomSheet(item: $model.cleanupReview) { review in
+        .aomSheet(item: Binding(get: { model.reviewIsInPlace ? nil : model.cleanupReview },
+                                set: { model.cleanupReview = $0 })) { review in
             CleanupReviewSheet(review: review, onTrash: { model.trashSelected($0) }, onCancel: { model.cleanupReview = nil })
         }
         .aomSheet(item: $model.processReview) { review in
