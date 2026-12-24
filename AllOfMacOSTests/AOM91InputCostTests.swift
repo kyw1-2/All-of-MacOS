@@ -530,22 +530,29 @@ final class AOM91InputCostTests: XCTestCase {
         let letter: UInt16 = 0, bound: UInt16 = 105, free: UInt16 = 107, asked: UInt16 = 113 // a, ⌘F13, ⌘F14, ⌘F15
         let command = CGEventFlags.maskCommand.rawValue
         let plan = KeyTapPlan(bound: [KeyTapChord(keyCode: bound, modifiers: command), KeyTapChord(keyCode: asked, modifiers: command)])
+        let watcher = Watcher()
+        guard watcher.start() else { throw XCTSkip("no second tap here") }
+        defer { watcher.stop() }
+        Thread.sleep(forTimeInterval: 0.2)
+        // Asked before AOM's tap is there: a key the tap held back was taken
+        // for a Mac that lets the tests press none (9.3.1).
+        let probe: UInt16 = 106 // F16
+        let pressed = press(probe)
+        while watcher.times(of: probe).isEmpty, ProcessInfo.processInfo.systemUptime - pressed < 0.5 { usleep(5_000) }
+        guard !watcher.times(of: probe).isEmpty else { throw XCTSkip("the tests can't press keys here") }
         guard let tap = KeyTap(plan: plan, ignoring: SyntheticInput.selfTag, followsTyping: { false },
                                judge: { $0.keyCode == bound ? .mine(app: "test") : .ask },
                                answer: { key in if key.kind == .down { heard.append(key) }; return true }, lost: {}) else {
             throw XCTSkip("macOS gives the tests no keyboard tap here")
         }
         defer { tap.invalidate() }
-        let watcher = Watcher()
-        guard watcher.start() else { throw XCTSkip("no second tap here") }
-        defer { watcher.stop() }
         Thread.sleep(forTimeInterval: 0.2)
 
         // Main is busy: a letter and a chord nothing is bound to come out at once.
         for (code, flags) in [(letter, CGEventFlags()), (free, .maskCommand)] {
             let posted = press(code, flags)
             while watcher.times(of: code).isEmpty, ProcessInfo.processInfo.systemUptime - posted < 0.5 { usleep(5_000) }
-            guard let typed = watcher.times(of: code).first else { throw XCTSkip("the tests can't press keys here") }
+            let typed = try XCTUnwrap(watcher.times(of: code).first, "held back while main was busy")
             XCTAssertLessThan(typed - posted, 0.25)
         }
 
