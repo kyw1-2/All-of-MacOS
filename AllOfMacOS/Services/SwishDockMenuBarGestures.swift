@@ -921,7 +921,12 @@ enum DockLookup {
     static func app(at point: CGPoint) -> NSRunningApplication? {
         guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return nil }
         if let under = windowUnder(point), under.layer == 0, under.pid != dock.processIdentifier { return nil }
-        guard let item = item(at: point, dockPID: dock.processIdentifier) else { return nil }
+        return item(at: point, dockPID: dock.processIdentifier).flatMap(running)
+    }
+
+    /// The running app a Dock item stands for.
+    @MainActor
+    static func running(_ item: DockItemMatcher.Item) -> NSRunningApplication? {
         let apps = NSWorkspace.shared.runningApplications
         let candidates = apps.map {
             DockItemMatcher.Candidate(pid: $0.processIdentifier, name: $0.localizedName, bundleID: $0.bundleIdentifier,
