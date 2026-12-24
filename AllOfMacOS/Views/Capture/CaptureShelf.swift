@@ -120,6 +120,31 @@ final class CaptureShelfController {
     private var history: CaptureHistory { .shared }
     private init() {}
 
+    /// 9.3.1: how long the closed strip is kept, so that it opens at once again,
+    /// as the clipboard's. After that its cards go, each with its picture (half a
+    /// megabyte); they stayed all day after one look. The filter is the state's,
+    /// and stays.
+    static let keepSeconds: TimeInterval = 300
+    private var teardown: DispatchWorkItem?
+
+    private func releaseLater() {
+        teardown?.cancel()
+        teardown = nil
+        guard panel != nil else { return }
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.releaseHiddenStrip() } }
+        teardown = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keepSeconds, execute: work)
+    }
+
+    private func releaseHiddenStrip() {
+        teardown = nil
+        guard let panel, !panel.isVisible else { return }
+        // The question about a removal hangs on it.
+        guard state.pendingRemoval == nil, panel.attachedSheet == nil else { return releaseLater() }
+        panel.contentView = nil
+        self.panel = nil
+    }
+
     var isVisible: Bool { panel?.isVisible == true }
     var shown: [CaptureHistoryEntry] { state.entries(in: history.entries) }
     private static var animates: Bool {
@@ -141,6 +166,8 @@ final class CaptureShelfController {
 
     func show() {
         guard let screen = NSScreen.underPointer ?? NSScreen.main else { return }
+        teardown?.cancel()
+        teardown = nil
         AOMOverlayCoordinator.shared.present(.captureShelf, dismiss: { [weak self] in self?.hideNow() }) { [weak self] in
             self?.overlay.hold($0)
         }
@@ -252,6 +279,7 @@ final class CaptureShelfController {
         state.searchExpanded = false
         state.searchActive = false
         state.clear()
+        releaseLater()
     }
 
     // MARK: Keys and clicks
@@ -813,9 +841,7 @@ struct CaptureShelfCard: View, Equatable {
         .accessibilityLabel(entry.spokenName + (revision.isKept ? ", kept in history" : ""))
         .accessibilityAddTraits(.aomSelected(isChosen, base: .isButton))
         .accessibilityAction(.default) { controller.click(entry, modifiers: []) }
-        .accessibilityActions {
-            ForEach(controller.actions(on: [entry]).filter { $0.isPlain && $0.isEnabled }) { action in Button(action.title) { action.run() } }
-        }
+        .accessibilityActions { AOMSpokenActions { controller.actions(on: [entry]) } }
     }
 
     private var title: some View {
