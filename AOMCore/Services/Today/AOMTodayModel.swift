@@ -309,26 +309,30 @@ public enum AOMDayRibbon {
         (min(hours.upperBound, max(hours.lowerBound, hour)) - hours.lowerBound + 0.5) * step(width: width)
     }
 
-    /// A block on the bar: its capsule, and its name inside it or beside it.
+    /// A block on the bar: a capsule as long as its name needs, and in it the
+    /// part that is as long as the thing itself.
     public struct Placed: Identifiable, Equatable {
         public var id: String { block.id }
         public let block: AOMRibbonBlock
         public let lane: Int
         public let x: Double
         public let width: Double
-        /// Where the name starts; nil when there is no room for it.
-        public let labelX: Double?
-        public let labelWidth: Double
-        public let labelInside: Bool
+        /// Where the thing's own time starts in the capsule, and how long it is.
+        public let from: Double
+        public let length: Double
+        /// False for a third one at a time, which has no room for its name.
+        public let isNamed: Bool
     }
 
-    /// Room at both ends of a name inside its capsule, and beside one.
-    public static let labelPadding = 10.0
-    public static let labelGap = 6.0
+    /// Room at both ends of a name in its capsule.
+    public static let labelPadding = 9.0
 
-    /// Blocks on as few lanes as they and their names need, two at most: a
-    /// short event keeps its real length and its name stands beside it.
-    public static func place(_ blocks: [AOMRibbonBlock], width: Double, labelWidth: (String) -> Double) -> [Placed] {
+    /// Blocks on as few lanes as they and their names need, two at most. 9.4:
+    /// the name is always in the capsule, which begins where the thing does and
+    /// may outlast it; beside a short capsule it read as a thing of its own. A
+    /// thing that is over ends where it did, so the line at now, right after
+    /// it, doesn't run through its name.
+    public static func place(_ blocks: [AOMRibbonBlock], width: Double, nowHour: Double = 0, labelWidth: (String) -> Double) -> [Placed] {
         guard width > 0 else { return [] }
         var taken: [[ClosedRange<Double>]] = []
         func free(_ span: ClosedRange<Double>) -> Int? {
@@ -337,36 +341,21 @@ public enum AOMDayRibbon {
         }
         var placed: [Placed] = []
         for block in blocks.sorted(by: { ($0.start, $0.id) < ($1.start, $1.id) }) {
-            let x = Self.x(block.start, width: width)
-            let w = max(14, Self.x(block.end, width: width) - x)
-            let label = labelWidth(block.title)
-            let inside = label + 2 * labelPadding <= w
-            var labelX: Double? = inside ? x + labelPadding : nil
-            var span = x...(x + w)
-            if !inside {
-                if x + w + labelGap + label <= width { labelX = x + w + labelGap; span = x...(x + w + labelGap + label) }
-                else if x - labelGap - label >= 0 { labelX = x - labelGap - label; span = (x - labelGap - label)...(x + w) }
-            }
+            let start = Self.x(block.start, width: width)
+            let length = max(4, Self.x(block.end, width: width) - start)
+            let full = max(length, labelWidth(block.title) + 2 * labelPadding)
+            let x = max(0, min(block.end <= nowHour ? start + length - full : start, width - full))
+            var span = x...(x + full)
             var lane = free(span)
-            if lane == nil, !inside { labelX = nil; span = x...(x + w); lane = free(span) }
+            let isNamed = lane != nil
+            if lane == nil { span = start...(start + max(14, length)); lane = free(span) }
             let chosen = lane ?? laneLimit - 1
             while taken.count <= chosen { taken.append([]) }
             taken[chosen].append((span.lowerBound - 2)...(span.upperBound + 2))
-            placed.append(Placed(block: block, lane: chosen, x: x, width: w, labelX: labelX, labelWidth: label, labelInside: inside))
+            placed.append(Placed(block: block, lane: chosen, x: span.lowerBound, width: span.upperBound - span.lowerBound,
+                                 from: start - span.lowerBound, length: length, isNamed: isNamed))
         }
         return placed
-    }
-
-    /// The lanes the line at now is drawn in, next to each other in one piece:
-    /// it stands aside where it would run through a name.
-    public static func nowLanes(_ placed: [Placed], at x: Double) -> [ClosedRange<Int>] {
-        guard let last = placed.map(\.lane).max() else { return [] }
-        let named = Set(placed.filter { item in
-            item.labelX.map { ($0 - 2)...($0 + item.labelWidth + 2) ~= x } ?? false
-        }.map(\.lane))
-        return (0...last).filter { !named.contains($0) }.reduce(into: []) { runs, lane in
-            if let run = runs.last, run.upperBound == lane - 1 { runs[runs.count - 1] = run.lowerBound...lane } else { runs.append(lane...lane) }
-        }
     }
 
     /// Blocks for today's events and Focus rounds. `focusTitle`: what the

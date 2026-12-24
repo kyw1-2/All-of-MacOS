@@ -81,6 +81,16 @@ struct AOMIslandBody: View {
             .frame(width: rect.width, height: rect.height, alignment: .top)
             .background(shape.fill(AOMColor.island))
             .overlay(shape.strokeBorder(rim, lineWidth: 1))
+            .overlay {
+                // The edge is the gauge (9.4): what is done of what runs.
+                if mode == .compact || mode == .expanded, let first = AOMIslandModel.primary(activities), let progress = first.progress {
+                    AOMIslandEdge(radius: radius).trim(from: 0, to: progress)
+                        .stroke(Self.color(first.tone), style: .init(lineWidth: AOMSize.islandEdge, lineCap: .round))
+                        .padding(AOMSize.islandEdge / 2)
+                        .animation(reduceMotion ? nil : AOMMotion.quickCurve, value: progress)
+                        .allowsHitTesting(false)
+                }
+            }
             .clipShape(shape)
     }
 
@@ -205,21 +215,54 @@ struct AOMIslandBody: View {
             .accessibilityLabel(change.spoken)
     }
 
+    /// 9.4: an instrument, not a list. The most urgent thing has the left side
+    /// with its figure as large as it goes and its buttons; the others are
+    /// small rows beside it. The names stand beside the notch, where there was
+    /// nothing before.
     private var expanded: some View {
-        VStack(spacing: 0) {
-            if geometry.notched { Color.clear.frame(height: geometry.barHeight) }
-            VStack(spacing: 0) {
-                ForEach(Array(rows.rows.enumerated()), id: \.element.id) { index, activity in
-                    AOMIslandRow(activity: activity, header: index == 0, activate: activate)
+        let shown = rows.rows
+        return VStack(spacing: 0) {
+            if let first = shown.first {
+                names(first, more: rows.more)
+                HStack(spacing: AOMSpace.x3) {
+                    AOMIslandHero(activity: first, activate: activate)
+                    if shown.count > 1 {
+                        VStack(spacing: 0) { ForEach(shown.dropFirst()) { AOMIslandRow(activity: $0, activate: activate) } }
+                            .frame(width: AOMSize.islandRows)
+                    }
                 }
+                .padding(.horizontal, AOMSpace.x4)
+                .padding(.bottom, AOMSpace.x1)
+                .frame(height: AOMIslandGeometry.heroHeight)
             }
-            .padding(.horizontal, AOMSpace.x3)
-            .padding(.vertical, AOMIslandGeometry.expandedPadding)
         }
         .frame(width: rect.width, height: rect.height, alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(rows.more > 0 ? "Island, \(rows.more) more not shown" : "Island")
         .accessibilityAction(.escape, toggle)
+    }
+
+    /// What it is, and how or where, either side of the notch.
+    private func names(_ first: AOMLiveActivity, more: Int) -> some View {
+        let height = geometry.notched ? geometry.barHeight : AOMIslandGeometry.heroNames
+        let ear = geometry.notched ? max(0, (rect.width - geometry.notch.width) / 2) : rect.width / 2
+        return HStack(spacing: 0) {
+            HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                Image(systemName: first.symbol).foregroundStyle(Self.color(first.tone))
+                Text(first.leading).foregroundStyle(AOMColor.islandInk).truncationMode(.middle)
+            }
+            .font(AOMFont.headline)
+            .padding(.leading, AOMSpace.x4)
+            .frame(width: ear, alignment: .leading)
+            if geometry.notched { Color.clear.frame(width: geometry.notch.width) }
+            Text(more > 0 ? "\(more) more" : "")
+                .font(AOMFont.callout.weight(.medium)).foregroundStyle(AOMColor.islandInkSecondary)
+                .padding(.trailing, AOMSpace.x4)
+                .frame(width: ear, alignment: .trailing)
+        }
+        .lineLimit(1)
+        .frame(height: height)
+        .accessibilityHidden(true)
     }
 
     private func detached(_ activity: AOMLiveActivity) -> some View {
@@ -262,107 +305,151 @@ private struct AOMIslandOpens: ViewModifier {
     }
 }
 
-/// One expanded row: what, how, and the button for what a click on it does.
-/// The first row is the header, with its figure large. 9.2 (re-review 04-36):
-/// the header had neither its detail nor its button.
-struct AOMIslandRow: View {
+/// The bottom of the island from one side to the other, round its corners: the
+/// line its progress is drawn on.
+struct AOMIslandEdge: Shape {
+    let radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let r = min(radius, rect.height, rect.width / 2)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.maxY - r))
+        path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX + r, y: rect.maxY), radius: r)
+        path.addLine(to: CGPoint(x: rect.maxX - r, y: rect.maxY))
+        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX, y: rect.maxY - r), radius: r)
+        return path
+    }
+}
+
+/// The most urgent thing: its figure large enough to read across a room, or
+/// one sentence, how it is, and what can be done about it. A press on it does
+/// what its first button does.
+struct AOMIslandHero: View {
     let activity: AOMLiveActivity
-    let header: Bool
     let activate: (AOMLiveActivity, String) -> Void
 
     var body: some View {
-        HStack(spacing: AOMSpace.x2) {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Button { activate(activity, "open") } label: {
-                HStack(spacing: AOMSpace.x2) {
-                    ZStack {
-                        if let progress = activity.progress {
-                            FocusRing(progress: progress, lineWidth: 2.5, isBreak: activity.tone == .done)
-                            Image(systemName: activity.symbol).font(AOMFont.badge).foregroundStyle(AOMIslandBody.color(activity.tone))
-                        } else {
-                            AOMIconTile(activity.symbol, tint: AOMIslandBody.tint(activity.tone))
-                        }
-                    }
-                    .frame(width: AOMIcon.sidebarTile, height: AOMIcon.sidebarTile)
-                    Text(activity.leading)
-                        .font(header ? AOMFont.headline : AOMFont.body)
-                        .foregroundStyle(AOMColor.islandInk)
-                        .lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
+                    Text(activity.trailing.isEmpty ? activity.leading : activity.trailing)
+                        .font(activity.hasFigure ? AOMFont.islandFigure : AOMFont.islandWord)
+                        .foregroundStyle(AOMIslandBody.color(activity.tone))
+                        .contentTransition(.numericText())
                         .layoutPriority(1)
-                    let detail = header ? activity.headerDetail : activity.detail
+                    let detail = activity.headerDetail
                     if !detail.isEmpty {
-                        ViewThatFits(in: .horizontal) {
-                            ForEach(AOMLiveActivity.shorter(detail), id: \.self) { Text($0) }
-                        }
-                        .font(AOMFont.callout)
-                        .foregroundStyle(AOMColor.islandInkSecondary)
-                        .lineLimit(1)
+                        ViewThatFits(in: .horizontal) { ForEach(AOMLiveActivity.shorter(detail), id: \.self) { Text($0).fixedSize() } }
+                            .font(AOMFont.body)
+                            .foregroundStyle(AOMColor.islandInkSecondary)
                     }
                     Spacer(minLength: 0)
-                    if header, !activity.trailing.isEmpty {
-                        // A figure is large; a word ("Waiting") reads with the row.
-                        Text(activity.trailing)
-                            .font(activity.trailing.contains(where: \.isNumber) ? AOMFont.boardValue : AOMFont.islandCompact)
-                            .foregroundStyle(AOMIslandBody.color(activity.tone))
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(AOMIslandButtonStyle())
+            .buttonStyle(AOMIslandButtonStyle(inset: 0))
             .help(activity.actions.first?.title ?? activity.leading)
             .accessibilityLabel(activity.spoken)
             .accessibilityHint(activity.actions.first?.title ?? "")
-            if let action = activity.actions.first {
-                Button(action.title) { activate(activity, action.id) }
-                    .buttonStyle(AOMIslandCapsuleStyle())
-                    .accessibilityLabel("\(action.title), \(activity.leading)")
+            if !activity.actions.isEmpty {
+                HStack(spacing: AOMSpace.x2) {
+                    ForEach(Array(activity.actions.enumerated()), id: \.element.id) { index, action in
+                        Button(action.title) { activate(activity, action.id) }
+                            .buttonStyle(AOMIslandCapsuleStyle(isFilled: index == 0))
+                            .accessibilityLabel("\(action.title), \(activity.leading)")
+                    }
+                }
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Something less urgent: its symbol, its name and its figure. A press does
+/// what its first action does, which takes the figure's place under the
+/// pointer; the second one, where there is one, is the cross at its end.
+struct AOMIslandRow: View {
+    let activity: AOMLiveActivity
+    let activate: (AOMLiveActivity, String) -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { activate(activity, "open") } label: {
+                HStack(spacing: AOMSpace.x2) {
+                    Image(systemName: activity.symbol).font(AOMFont.callout.weight(.semibold))
+                        .foregroundStyle(AOMIslandBody.color(activity.tone))
+                        .frame(width: AOMIcon.row)
+                    Text(activity.leading).font(AOMFont.body.weight(.medium)).foregroundStyle(AOMColor.islandInk).truncationMode(.middle)
+                    Spacer(minLength: AOMSpace.x1)
+                    Text(hovering ? activity.actions.first?.title ?? activity.trailing : activity.trailing)
+                        .font(hovering ? AOMFont.body.weight(.semibold) : AOMFont.metric)
+                        .foregroundStyle(hovering ? AOMColor.islandInk : AOMIslandBody.color(activity.tone))
+                        .fixedSize()
+                }
+                .lineLimit(1)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(AOMIslandButtonStyle())
+            .help([activity.actions.first?.title ?? activity.leading, activity.detail].filter { !$0.isEmpty }.joined(separator: ": "))
+            .accessibilityLabel(activity.spoken)
+            .accessibilityHint(activity.actions.first?.title ?? "")
             if activity.actions.count > 1, let second = activity.actions.last {
                 Button { activate(activity, second.id) } label: {
                     Image(systemName: second.id == "repeat" ? "arrow.clockwise" : "xmark")
                         .font(AOMFont.badge).foregroundStyle(AOMColor.islandInkSecondary)
-                        .frame(width: AOMSpace.x5, height: AOMSpace.x5).contentShape(Rectangle())
+                        .frame(width: AOMSpace.x5, height: AOMSpace.x6).contentShape(Rectangle())
                 }
                 .buttonStyle(AOMIslandButtonStyle())
                 .help(second.title)
                 .accessibilityLabel("\(second.title) \(activity.leading)")
             }
         }
-        .frame(height: AOMIslandGeometry.rowHeight)
+        .onHover { hovering = $0 }
+        .frame(height: AOMIslandGeometry.rowHeight - AOMSpace.x0_5)
     }
 }
 
 /// A soft fill on hover and press, and the 97 % dip.
 struct AOMIslandButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { AOMIslandButtonBody(configuration: configuration) }
+    var inset: CGFloat = AOMSpace.x1
+    func makeBody(configuration: Configuration) -> some View { AOMIslandButtonBody(configuration: configuration, inset: inset) }
 }
 
 private struct AOMIslandButtonBody: View {
     let configuration: ButtonStyle.Configuration
+    let inset: CGFloat
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         configuration.label
-            .padding(.horizontal, AOMSpace.x1)
-            .background(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-                .fill(Color.white.opacity(configuration.isPressed ? 0.16 : hovering ? 0.08 : 0)))
+            .padding(.horizontal, inset)
+            .background(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                .fill(Color.white.opacity(configuration.isPressed ? 0.16 : hovering ? 0.08 : 0))
+                // One without room of its own shows its fill around it.
+                .padding(.horizontal, inset == 0 ? -AOMSpace.x2 : 0))
             .scaleEffect(configuration.isPressed && !reduceMotion ? AOMMotion.pressScale : 1)
             .animation(reduceMotion ? nil : AOMMotion.hoverCurve, value: configuration.isPressed)
             .onHover { hovering = $0 }
     }
 }
 
-/// The row's one action: a white capsule, the island's only filled control.
+/// What can be done: the first a white capsule, the island's only filled
+/// control, and the second a quiet one beside it.
 struct AOMIslandCapsuleStyle: ButtonStyle {
+    var isFilled = true
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(AOMFont.callout.weight(.semibold))
-            .foregroundStyle(Color.black)
-            .padding(.horizontal, AOMSpace.x3)
+            .font(AOMFont.body.weight(.semibold))
+            .foregroundStyle(isFilled ? Color.black : AOMColor.islandInk)
+            .padding(.horizontal, AOMSpace.x4)
             .frame(height: AOMSize.islandCapsule)
-            .background(Capsule().fill(Color.white.opacity(configuration.isPressed ? 0.8 : 1)))
+            .background(Capsule().fill(Color.white.opacity(isFilled ? (configuration.isPressed ? 0.8 : 1) : configuration.isPressed ? 0.3 : 0.18)))
             .scaleEffect(configuration.isPressed ? AOMMotion.pressScale : 1)
     }
 }
@@ -411,8 +498,14 @@ struct AOMIslandGallery: View {
                               transient: AOMIslandTransient(key: "volume", symbol: "speaker.wave.2", title: "Volume", value: 0.37),
                               context: .build)
             }
-            stage("Expanded", geometry: notched, height: 200) {
+            stage("Expanded", geometry: notched, height: 160) {
                 AOMIslandBody(mode: .expanded, geometry: notched, activities: Self.sample, transient: nil, context: .build)
+            }
+            stage("Expanded, one thing alone", geometry: notched, height: 160) {
+                AOMIslandBody(mode: .expanded, geometry: notched, activities: [Self.sample[0]], transient: nil, context: .everyday)
+            }
+            stage("Expanded, without a notch", geometry: plain, height: 168) {
+                AOMIslandBody(mode: .expanded, geometry: plain, activities: Array(Self.sample.dropFirst()), transient: nil, context: .classwork)
             }
             stage("Without a notch", geometry: plain, height: 64) {
                 AOMIslandBody(mode: .compact, geometry: plain, activities: [Self.sample[0]], transient: nil, context: .classwork)

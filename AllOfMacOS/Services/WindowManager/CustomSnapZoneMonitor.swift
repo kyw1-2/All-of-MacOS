@@ -95,6 +95,8 @@ final class CustomSnapZoneMonitor {
     private var overlayScreen: NSScreen?
     private var overlayZoneScreen: NSScreen?
     private var overlayZoneID: UUID?
+    /// The other zone of two taken together (9.4).
+    private var overlayOtherID: UUID?
 
     private(set) var isMonitoring = false
     private var requiresOption = false
@@ -150,7 +152,7 @@ final class CustomSnapZoneMonitor {
     }
 
     private func hidePreview() {
-        overlayScreen = nil; overlayZoneScreen = nil; overlayZoneID = nil
+        overlayScreen = nil; overlayZoneScreen = nil; overlayZoneID = nil; overlayOtherID = nil
         preview.hide()
     }
 
@@ -169,20 +171,32 @@ final class CustomSnapZoneMonitor {
     /// before, and the window centre is used only when the cursor lands on
     /// nothing. A cursor that is on a zone always wins, which is what stops the
     /// centre fallback from stealing a drag that is clearly aimed at an edge.
-    private func hitZone(at point: CGPoint, center: SnapDragCenter?) -> (CustomSnapZone, NSScreen)? {
+    ///
+    /// 9.4: on the line between two drop areas that meet, both zones are taken.
+    private func hitZone(at point: CGPoint, center: SnapDragCenter?) -> Hit? {
         if let direct = zone(at: point) { return direct }
         guard let center else { return nil }
         return zone(at: center.at(point))
     }
 
-    private func zone(at point: CGPoint) -> (CustomSnapZone, NSScreen)? {
+    private struct Hit {
+        let zone: CustomSnapZone
+        let screen: NSScreen
+        var other: UUID?
+    }
+
+    private func zone(at point: CGPoint) -> Hit? {
         let screens = NSScreen.screens
         guard let place = Self.place(of: point, in: screens.map(\.frame)) else { return nil }
         let screen = screens[place.screen]
         guard screen.visibleFrame.width > 0, screen.visibleFrame.height > 0 else { return nil }
         guard let normalized = WindowGeometry.screenEdgeDropPoint(place.point, screen: screen.frame, visible: screen.visibleFrame) else { return nil }
+        let reach = CGSize(width: CustomSnapZone.borderReach / screen.visibleFrame.width, height: CustomSnapZone.borderReach / screen.visibleFrame.height)
+        if let both = CustomSnapZone.between(zones, x: normalized.x, y: normalized.y, reach: reach) {
+            return Hit(zone: both.zone, screen: screen, other: both.other)
+        }
         guard let zone = CustomSnapZone.matching(zones, x: normalized.x, y: normalized.y) else { return nil }
-        return (zone, screen)
+        return Hit(zone: zone, screen: screen)
     }
 
     /// Pure: the display `point` is on, and the point inside that display.
@@ -285,12 +299,13 @@ final class CustomSnapZoneMonitor {
         guard showsPreview, !requiresOption || event.modifierFlags.contains(.option),
               let screen = NSScreen.containing(pointer) else { hidePreview(); return }
         let hit = hitZone(at: pointer, center: drag.center)
-        let zoneScreen = hit?.1 ?? screen
-        if overlayScreen !== screen || overlayZoneScreen !== zoneScreen || overlayZoneID != hit?.0.id {
+        let zoneScreen = hit?.screen ?? screen
+        if overlayScreen !== screen || overlayZoneScreen !== zoneScreen || overlayZoneID != hit?.zone.id || overlayOtherID != hit?.other {
             overlayScreen = screen
             overlayZoneScreen = zoneScreen
-            overlayZoneID = hit?.0.id
-            preview.show(zones: zones, pointerScreen: screen, zoneScreen: zoneScreen, active: hit?.0, windowFrame: drag.start)
+            overlayZoneID = hit?.zone.id
+            overlayOtherID = hit?.other
+            preview.show(zones: zones, pointerScreen: screen, zoneScreen: zoneScreen, active: hit?.zone, other: hit?.other, windowFrame: drag.start)
         }
     }
 
@@ -306,7 +321,7 @@ final class CustomSnapZoneMonitor {
         // Re-read the real frame for the drop: a window may have been
         // constrained by its app or the display boundary during the drag.
         let center = SnapDragCenter(frame: current, pointer: pointer, primaryTop: AOMScreenCoords.primaryHeight)
-        guard let matched = hitZone(at: pointer, center: center)?.0 else { return }
+        guard let matched = hitZone(at: pointer, center: center)?.zone else { return }
         WindowManager.shared.execute(.customSnapWindow, target: drag.target,
             parameters: matched.actionParameters, referenceFrame: drag.start) { success in
             GestureLog.shared.logFromAnyThread(

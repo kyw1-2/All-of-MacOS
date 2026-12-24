@@ -1,66 +1,47 @@
 import AOMCore
 import SwiftUI
 
-/// Today's first line: who it greets, the weather and the time, on the sky at
-/// this hour, as dark and as cloudy as the one outside (9.0-p; N014, N023). It
-/// was a third of the window, with the day's bar and the next thing in it: the
-/// day is a card of its own now (Customize Today), and what comes next is the
-/// first list under this.
-struct AOMSkyBand: View {
-    let now: Date
-    let greeting: String
+/// The weather in Today's headline (9.4): a symbol and the temperature on one
+/// small button. A press shows the hours and the week. With no city it offers
+/// to choose one, just as small.
+struct AOMWeatherChip: View {
     @ObservedObject private var weather = MenuBarWeather.shared
     @State private var showsForecast = false
 
     var body: some View {
-        let moment = AOMSkyNow(weather, at: now, hour: AOMDayRibbon.hour(now, day: now))
-        ViewThatFits(in: .horizontal) {
-            line(moment, words: true)
-            line(moment, words: false)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, AOMSpace.x6)
-        .frame(maxWidth: .infinity)
-        .frame(height: AOMSize.skyBand)
-        .background { AOMSkyBackdrop(sky: moment.sky) }
-        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
-        .aomCardShadow()
-        .accessibilityElement(children: .contain)
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("today.sky", ["phase": moment.sky.phase.rawValue, "weather": moment.reading != nil])
-#endif
-    }
-
-    /// The greeting, the weather and the time; a narrow window drops what the
-    /// weather says in words.
-    private func line(_ moment: AOMSkyNow, words: Bool) -> some View {
-        HStack(spacing: AOMSpace.x5) {
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(greeting).font(AOMFont.greeting).lineLimit(1).minimumScaleFactor(0.7)
-                Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(AOMFont.section).lineLimit(1)
+        if let reading = weather.forToday {
+            let words = MenuBarWeather.describe(code: reading.code)
+            Button { showsForecast.toggle() } label: {
+                HStack(spacing: AOMSpace.x1) {
+                    WeatherGlyph(code: reading.code, isDay: reading.isDay, size: AOMDisplaySize.hourGlyph)
+                    Text(AOMSkyNow.degrees(reading.temperature)).font(AOMFont.metric)
+                }
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            conditions(moment, words: words)
-            Spacer(minLength: 0)
-            clock(moment)
+            .buttonStyle(AOMSoftButtonStyle())
+            .fixedSize()
+            .aomPopover(isPresented: $showsForecast, arrowEdge: .bottom) {
+                WeatherMenuCard(city: weather.city, reading: weather.current, problem: weather.problem)
+            }
+            .help("\(words). \(AOMSkyNow.range(reading)). Show the forecast for \(weather.city?.name ?? "your city") (Open-Meteo)")
+            .accessibilityLabel("Weather: \(words), \(AOMSkyNow.degrees(reading.temperature))")
+            .accessibilityHint("Shows the hours and the week")
+        } else if weather.showsInToday, weather.city == nil {
+            AOMCardLink("Add Weather…", symbol: nil) { MenuBarWeather.openCityPicker() }
+                .help("Choose a city. Only its name and place are sent, to Open-Meteo.")
         }
     }
+}
 
-    /// The time, and when the sun rises or sets next.
-    private func clock(_ moment: AOMSkyNow) -> some View {
-        VStack(alignment: .trailing, spacing: AOMSpace.x0_5) {
-            Text(AOMDayRibbon.clock(of: now)).font(AOMFont.recapNumber)
-            if let sun = moment.nextSun { Text(sun).font(AOMFont.callout.weight(.medium).monospacedDigit()) }
-        }
-        .fixedSize()
-        .accessibilityElement(children: .combine)
-    }
+/// What it is like outside, on a sky: the symbol, the temperature and, where
+/// there is room, words. A press shows the week. With no city it offers the
+/// one button that chooses it.
+struct AOMSkyConditions: View {
+    let moment: AOMSkyNow
+    let words: Bool
+    @ObservedObject private var weather = MenuBarWeather.shared
+    @State private var showsForecast = false
 
-    // MARK: Weather
-
-    @ViewBuilder private func conditions(_ moment: AOMSkyNow, words: Bool) -> some View {
+    var body: some View {
         if !weather.showsInToday {
             EmptyView()
         } else if let reading = moment.reading {
@@ -68,10 +49,11 @@ struct AOMSkyBand: View {
                 HStack(spacing: AOMSpace.x3) {
                     WeatherGlyph(code: reading.code, isDay: reading.isDay, size: AOMDisplaySize.glyph)
                         .environment(\.colorScheme, .dark)
-                    Text(AOMSkyNow.degrees(reading.temperature)).font(AOMFont.recapNumber)
+                    Text(AOMSkyNow.degrees(reading.temperature)).font(AOMFont.greeting.monospacedDigit())
                     if words {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(MenuBarWeather.describe(code: reading.code)).font(AOMFont.section)
+                            Text([MenuBarWeather.describe(code: reading.code), moment.nextSun?.lowercased()].compactMap { $0 }.joined(separator: ", "))
+                                .font(AOMFont.section)
                             Text(WeatherTimeline.outlook(moment.hours, now: moment.hour, code: reading.code) ?? AOMSkyNow.range(reading))
                                 .font(AOMFont.callout.weight(.medium).monospacedDigit())
                         }

@@ -2,12 +2,24 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-/// Window Tiling opens on the connected displays beside the profile and
-/// controls that govern them. Manual tiling stays independent of both
-/// automatic modes; gesture tuning lives below the working area.
+/// Window Tiling opens on the person's own displays and the windows open on
+/// them (9.4, `AOMLiveDesk`); then the snap zones beside the profile and
+/// controls that govern them, and placing the front window once. Manual tiling
+/// stays independent of both automatic modes; gesture tuning lives below the
+/// working area.
 struct ModernWindowSnappingView: View {
     @EnvironmentObject var appState: AppState
-    @State private var manualTiling = false
+    enum Placement: String { case windows, zones, front }
+    @State private var placement = ModernWindowSnappingView.opening
+    private var manualTiling: Bool { placement == .front }
+
+    /// The desk, but for the previews that are about zones.
+    private static var opening: Placement {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if WindowTilingPreview.enabled || ProcessInfo.processInfo.arguments.contains("--aom-preview-zone-draft") { return .zones }
+#endif
+        return .windows
+    }
     @State private var manualDisplayCount = 0
     @State private var pointerLayout: CustomSnapZone.Layout?
     @State private var focusedLayout: CustomSnapZone.Layout?
@@ -130,7 +142,10 @@ struct ModernWindowSnappingView: View {
                 // controls) of all eleven sections each time it opens.
                 LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     header
-                    if manualTiling {
+                    if placement == .windows {
+                        AOMLiveDesk(height: Self.deskHeight(for: geometry.size.height), zones: appState.effectiveSnapZones,
+                                    say: { toast.show($0, tone: $1, action: $2) }, manageLayouts: { showingWindowLayouts = true })
+                    } else if manualTiling {
                         if wide {
                             HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
                                 gallerySection(compact: false)
@@ -189,6 +204,16 @@ struct ModernWindowSnappingView: View {
         .aomSheet(isPresented: $showingScenes) { ScenesSheet() }
         // 7.3: `--aom-preview-scenes` opens the Scenes sheet in a UI preview.
         .onAppear { if PresetManager.isUIPreview, CommandLine.arguments.contains("--aom-preview-scenes") { showingScenes = true } }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        // 9.4: `--aom-preview-zones` opens the zone editor on three columns.
+        .onAppear {
+            guard PresetManager.isUIPreview, CommandLine.arguments.contains("--aom-preview-zones") else { return }
+            var preset = appState.currentPreset
+            preset.customSnapZones = [CGRect(x: 0, y: 0, width: 0.25, height: 1), CGRect(x: 0.25, y: 0, width: 0.5, height: 1),
+                                      CGRect(x: 0.75, y: 0, width: 0.25, height: 1)].map { CustomSnapZone.made($0) }
+            zoneEdit = ZoneEdit(id: 0, preset: preset, profile: nil)
+        }
+#endif
         // Returning to AOM refreshes it too (below), so a quick return to
         // this page keeps the readiness read a few seconds ago.
         .aomPageLifecycle(minimumInterval: 5, onActivate: refreshReadiness)
@@ -232,6 +257,10 @@ struct ModernWindowSnappingView: View {
     static func mapHeight(for windowHeight: CGFloat) -> CGFloat {
         max(240, (windowHeight - 180) * 0.55)
     }
+
+    /// The desk has the first screen, with the window's places and a line of
+    /// kept layouts under it.
+    static func deskHeight(for windowHeight: CGFloat) -> CGFloat { max(260, windowHeight - 330) }
 
     /// The same map and controls at every width. AnyLayout preserves the
     /// monitor selection and the starter offer as the window is resized.
@@ -375,18 +404,27 @@ struct ModernWindowSnappingView: View {
         let status = WindowTilingOverview.status(global: appState.globalEnabled, drag: drag, swipe: trackpadSnapOn,
                                                   hasZones: appState.effectiveSnapZones.contains { $0.isEnabled && $0.isValid },
                                                   monitoring: appState.snapMonitoring)
-        return AOMPageHeader(manualTiling ? "One-Time Placement" : "Automatic Placement",
-                             subtitle: manualTiling ? "Moves the front window once" : "Windows snap into place as you drag or swipe them",
-                             status: manualTiling ? nil : status,
-                             help: "Snap Zones sets up automatic placement. Tile Window moves the front window once and includes window pinning.") {
-            AOMSegmented("Window placement", selection: $manualTiling) {
-                Text("Snap Zones").tag(false)
-                Text("Tile Window").tag(true)
+        let title = switch placement {
+        case .windows: "Your Windows"
+        case .zones: "Automatic Placement"
+        case .front: "One-Time Placement"
+        }
+        let subtitle = switch placement {
+        case .windows: "Drag a window here and the real one goes there"
+        case .zones: "Windows snap into place as you drag or swipe them"
+        case .front: "Moves the front window once"
+        }
+        return AOMPageHeader(title, subtitle: subtitle, status: placement == .zones ? status : nil,
+                             help: "Windows places what is open now. Snap Zones sets up automatic placement. Tile Window moves the front window once and includes window pinning.") {
+            AOMSegmented("Window placement", selection: $placement) {
+                Text("Windows").tag(Placement.windows)
+                Text("Snap Zones").tag(Placement.zones)
+                Text("Tile Window").tag(Placement.front)
             }
             .labelsHidden()
             .fixedSize()
-            .help("Set up automatic snapping or place the front window once")
-            .onChange(of: manualTiling) { _, _ in pointerLayout = nil; focusedLayout = nil }
+            .help("Place the windows that are open, set up automatic snapping, or place the front window once")
+            .onChange(of: placement) { _, _ in pointerLayout = nil; focusedLayout = nil }
             SnapUndoButton(command: snapUndoCommand)
             Menu("Tools") {
                 Button("Saved Windows…") { showingWindowLayouts = true }

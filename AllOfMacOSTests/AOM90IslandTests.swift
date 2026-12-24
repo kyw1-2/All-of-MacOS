@@ -74,7 +74,8 @@ final class AOM90IslandTests: XCTestCase {
 
     /// On a 1512 × 982 display with a 37 pt notch 184 pt wide: the panel
     /// hangs from the top at the notch, compact is the notch plus 92 each
-    /// side, minimal one 26 pt wing, expanded 360–420 wide.
+    /// side, minimal one 26 pt wing, expanded 400 for one thing and 500 for more,
+    /// always as high (9.4).
     func testGeometryWithANotch() {
         let g = AOMIslandGeometry.place(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), visibleTop: 945,
                                         safeTop: 37, leftArea: 664, rightArea: 664)
@@ -90,8 +91,11 @@ final class AOM90IslandTests: XCTestCase {
         XCTAssertEqual(minimal.width, 184 + 26)
         XCTAssertEqual(minimal.minX, g.notch.minX, "one wing, on the right")
         let expanded = g.island(.expanded, rows: 4)
-        XCTAssertTrue((360...420).contains(expanded.width))
-        XCTAssertEqual(expanded.height, 37 + 4 * AOMIslandGeometry.rowHeight + 2 * AOMIslandGeometry.expandedPadding)
+        XCTAssertEqual(expanded.width, 500)
+        XCTAssertEqual(g.island(.expanded, rows: 1).width, 400)
+        XCTAssertEqual(expanded.height, 37 + AOMIslandGeometry.heroHeight)
+        XCTAssertEqual(g.island(.expanded, rows: 1).height, expanded.height)
+        XCTAssertGreaterThanOrEqual(AOMIslandGeometry.heroHeight, 3 * AOMIslandGeometry.rowHeight, "three rows beside the figure")
         XCTAssertLessThanOrEqual(expanded.maxY, g.panel.height)
         XCTAssertLessThanOrEqual(g.detached(beside: compact).maxX, g.panel.width, "the circle fits in the panel")
         XCTAssertLessThanOrEqual(g.island(.transient, wing: AOMIslandGeometry.wing(for: String(repeating: "W", count: 40))).width,
@@ -118,6 +122,7 @@ final class AOM90IslandTests: XCTestCase {
         let compact = g.island(.compact)
         XCTAssertEqual(compact.minY, AOMIslandGeometry.pillGap)
         XCTAssertEqual(g.panel.minX + compact.midX, 756)
+        XCTAssertLessThanOrEqual(g.island(.expanded, rows: 4).maxY, g.panel.height)
     }
 
     /// Screenshots and recordings never show it; it never takes focus.

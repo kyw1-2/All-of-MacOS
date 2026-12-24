@@ -1,14 +1,20 @@
 import AOMCore
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// 7.66 (redesign P0): an item as Notes and Mail list one — the source app's
-/// icon (the picture, the colour), the title in Headline over the kind and the
-/// source, the time at the end. 9.3 (U2): under the pointer the time gives way
-/// to the two actions used most and "…", as at the end of every row.
+/// An item listed as what it is (9.4): words as their first three lines, code
+/// in its columns, a link as its page's name over its site, a colour as a field
+/// of it, a picture as the picture, a file by its own icon and name. The time
+/// and the app it came from stand at the end. Every row was the app's icon and
+/// one cut-off line before, so ten copies from Notes looked the same.
+/// 9.3 (U2): under the pointer stand the two actions used most and "…", as at
+/// the end of every row; 9.4: over the time, so the words don't move for them.
 struct ClipboardLibraryRow: View {
     let entry: ClipboardEntry
     let title: AttributedString
+    /// The words of the search, marked where they are in the item's own.
+    let terms: [String]
     /// Nil for what AOM itself made.
     let source: String?
     /// Not in the Pinned section, whose title already says it.
@@ -32,31 +38,21 @@ struct ClipboardLibraryRow: View {
     @State private var isListOpen = false
 
     var body: some View {
-        let detail = [entry.kind.displayName, source].compactMap { $0 }.aomMetaLine()
-        HStack(spacing: AOMSpace.x3) {
-            ClipboardRowLead(entry: entry, concealed: ClipboardSecretDisplay.conceals(entry))
-                .overlay(alignment: .bottomTrailing) { AOMPickMark(isPicked: mark).offset(x: AOMSpace.x1, y: AOMSpace.x1) }
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(title)
-                    .font(AOMFont.headline)
-                    .lineLimit(1)
-                    // 7.21 (HIG Lists and tables): a link or file keeps its
-                    // beginning and its end ("developer.apple.com/…/sidebars").
-                    .truncationMode(entry.kind == .link || entry.kind == .file ? .middle : .tail)
-                Text(detail)
-                    .aomText(AOMFont.callout, .aomGuide)
-                    .lineLimit(1)
-            }
-            .layoutPriority(1)
-            Spacer(minLength: AOMSpace.x1)
-            if !isPicking, isHovered || isListOpen {
+        let showsActions = !isPicking && (isHovered || isListOpen)
+        HStack(alignment: .top, spacing: AOMSpace.x3) {
+            ClipboardRowFace(entry: entry, title: title, terms: terms, mark: mark)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            end.opacity(showsActions ? 0 : 1)
+        }
+        .overlay(alignment: .topTrailing) {
+            if showsActions {
                 AOMRowActions(target: "Clip", symbols: own(ClipActionList.row), isOpen: $isListOpen, actions: actions)
-            } else {
-                end
+                    .background(AOMColor.raised, in: Capsule())
+                    .overlay { Capsule().strokeBorder(AOMColor.hairline, lineWidth: 0.5) }
             }
         }
-        .padding(.vertical, AOMSpace.x1)
-        .frame(minHeight: ClipboardRowLead.side + AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x2)
+        .frame(minHeight: AOMSize.clipRowMin)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .help(ClipboardSecretDisplay.title(entry))
@@ -74,74 +70,166 @@ struct ClipboardLibraryRow: View {
     }
 
     private var end: some View {
-        VStack(alignment: .trailing, spacing: AOMSpace.x0_5) {
+        VStack(alignment: .trailing, spacing: AOMSpace.x1) {
             Text(AOMRelativeTime.string(entry.lastCopiedAt))
                 .aomText(AOMFont.caption.monospacedDigit(), .aomGuide)
                 .lineLimit(1)
-            if showsPin, !entry.pinboardIDs.isEmpty {
-                Image(systemName: "pin.fill").font(AOMFont.caption).foregroundStyle(.secondary)
-                    .accessibilityLabel("Pinned")
+            HStack(spacing: AOMSpace.x1) {
+                if showsPin, !entry.pinboardIDs.isEmpty {
+                    Image(systemName: "pin.fill").font(AOMFont.caption).foregroundStyle(.secondary)
+                        .accessibilityLabel("Pinned")
+                }
+                if let icon = AppMetadataCache.shared.icon(for: entry.sourceBundleID), source != nil {
+                    Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                        .frame(width: AOMIcon.row, height: AOMIcon.row)
+                        .accessibilityLabel(origin)
+                } else {
+                    Text(source ?? "").aomText(AOMFont.caption, .aomGuide).lineLimit(1).accessibilityLabel(origin)
+                }
             }
         }
         .fixedSize()
+        .help(origin)
     }
+
+    /// "Text · Notes": what it is and where it came from, in words.
+    private var origin: String { [entry.kind.displayName, source].compactMap { $0 }.aomMetaLine() }
 }
 
-/// A list row's leading mark: the picture for an image, the colour for a
-/// colour, a lock for a hidden item, otherwise the source app's icon (the
-/// kind's symbol when the app is unknown). Images decode off the main thread.
-private struct ClipboardRowLead: View {
+/// The item itself, as large as a list lets it be.
+private struct ClipboardRowFace: View {
     let entry: ClipboardEntry
-    let concealed: Bool
-    @Environment(\.aomPageActivity) private var pageActivity
-    @State private var decoded: (revision: UUID, image: CGImage)?
-    static let side: CGFloat = 32
+    let title: AttributedString
+    let terms: [String]
+    let mark: Bool?
 
     var body: some View {
-        content
-            .frame(width: Self.side, height: Self.side)
-            .accessibilityHidden(true)
+        if ClipboardSecretDisplay.conceals(entry) {
+            beside(symbol("lock.fill")) { line(title, AOMFont.headline, true) }
+        } else {
+            switch entry.kind {
+            case .text: words
+            case .link: link
+            case .color: color
+            case .image: picture
+            case .file: file
+            }
+        }
     }
 
-    @ViewBuilder private var content: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-        if concealed {
-            symbol("lock")
-        } else if entry.kind == .color, let hex = entry.text {
-            shape.fill(Color(nsColor: ClipboardColorEditor.color(hex) ?? .black))
-                .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
-        } else if entry.kind == .image {
-            Group {
-                if let image = decoded?.revision == entry.contentVersion ? decoded?.image : nil {
-                    Image(decorative: image, scale: 1).resizable().interpolation(.medium).aspectRatio(contentMode: .fill)
+    // MARK: Words
+
+    @ViewBuilder private var words: some View {
+        let text = AOMClipWords.opening(entry.text ?? entry.title, limit: 400)
+        let isCode = AOMClipWords.looksLikeCode(text)
+        HStack(alignment: .top, spacing: AOMSpace.x2) {
+            // Nothing of the words is under it.
+            AOMPickMark(isPicked: mark)
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                // A name someone typed; the one AOM made is the first line itself.
+                if isNamed { line(title, AOMFont.headline, false) }
+                if isCode {
+                    Text(ClipboardCardTitle.marking(text, terms))
+                        .aomText(AOMFont.mono, AOMColor.text)
+                        .lineLimit(isNamed ? 2 : 4)
+                        // Lines keep their columns and end at the edge.
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, AOMSpace.x3)
+                        .padding(.vertical, AOMSpace.x2)
+                        .background(AOMColor.sunken)
+                        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                 } else {
-                    symbol("photo")
+                    Text(ClipboardCardTitle.marking(text, terms))
+                        .aomText(isNamed ? AOMFont.callout : AOMFont.body, isNamed ? AOMColor.textGuide : AOMColor.text)
+                        .lineLimit(isNamed ? 2 : 3)
+                        .multilineTextAlignment(.leading)
                 }
             }
-            .frame(width: Self.side, height: Self.side)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
-            .aomVisibleTask(id: entry.contentVersion) { await decode() }
-        } else if let icon = AppMetadataCache.shared.icon(for: entry.sourceBundleID) {
-            Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-        } else {
-            symbol(entry.kind.symbol)
         }
+    }
+
+    private var isNamed: Bool {
+        guard let text = entry.text, !entry.title.isEmpty else { return false }
+        return entry.title != ClipboardCardText.automaticTitle(text)
+    }
+
+    /// The page's name over its site. A bare address is its site over the way
+    /// to the page: "https://" and a cut-off middle said neither.
+    private var link: some View {
+        beside(symbol("link")) {
+            if isNamed || AOMClipWords.site(entry.text) == nil || !terms.isEmpty {
+                line(title, AOMFont.headline, false, .middle)
+                line(AttributedString(AOMClipWords.site(entry.text) ?? "Link"), AOMFont.callout, true)
+            } else {
+                line(AttributedString(AOMClipWords.site(entry.text) ?? ""), AOMFont.headline, false)
+                if let way = AOMClipWords.way(entry.text) { line(AttributedString(way), AOMFont.callout, true, .middle) }
+            }
+        }
+    }
+
+    // MARK: Things
+
+    private var color: some View {
+        let ink = entry.text.flatMap { ClipboardColorEditor.color($0) } ?? .black
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
+        return HStack(spacing: AOMSpace.x3) {
+            shape.fill(Color(nsColor: ink))
+                .overlay { shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5) }
+                .frame(width: AOMSize.clipSwatch.width, height: AOMSize.clipSwatch.height)
+                .overlay(alignment: .topLeading) { AOMPickMark(isPicked: mark).offset(x: -AOMSpace.x2, y: -AOMSpace.x1) }
+                .accessibilityHidden(true)
+            Text(title).aomText(AOMFont.metric, AOMColor.text).lineLimit(1)
+        }
+    }
+
+    /// One height whatever its proportions, so the list never jumps when it
+    /// has been read.
+    private var picture: some View {
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            AOMClipPicture(entry: entry, contentMode: .fit)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5) }
+                .overlay(alignment: .topLeading) { AOMPickMark(isPicked: mark).offset(x: -AOMSpace.x2, y: -AOMSpace.x1) }
+                .frame(maxWidth: AOMSize.clipPicture.width, alignment: .leading)
+                .frame(height: AOMSize.clipPicture.height)
+                .accessibilityHidden(true)
+            line(title, AOMFont.callout, true)
+        }
+    }
+
+    private var file: some View {
+        let files = entry.fileURLs
+        let type = files.first.flatMap { UTType(filenameExtension: $0.pathExtension) } ?? .data
+        return beside(Image(nsImage: NSWorkspace.shared.icon(for: files.count > 1 ? .folder : type)).resizable()
+            .frame(width: Self.side, height: Self.side)) {
+            line(title, AOMFont.headline, false, .middle)
+            line(AttributedString(files.count > 1 ? "\(files.count) files" : type.localizedDescription ?? "File"), AOMFont.callout, true)
+        }
+    }
+
+    // MARK: Parts
+
+    private static let side: CGFloat = 32
+
+    private func beside<Lead: View, Words: View>(_ lead: Lead, @ViewBuilder _ words: () -> Words) -> some View {
+        HStack(spacing: AOMSpace.x3) {
+            lead
+                .overlay(alignment: .bottomTrailing) { AOMPickMark(isPicked: mark).offset(x: AOMSpace.x1, y: AOMSpace.x1) }
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5, content: words)
+        }
+    }
+
+    private func line(_ text: AttributedString, _ font: Font, _ guide: Bool, _ cut: Text.TruncationMode = .tail) -> some View {
+        Text(text).aomText(font, guide ? AOMColor.textGuide : AOMColor.text).lineLimit(1).truncationMode(cut)
     }
 
     private func symbol(_ name: String) -> some View {
         Image(systemName: name)
-            .aomText(AOMFont.body, .secondary)
+            .aomText(AOMFont.body, AOMColor.textGuide)
             .frame(width: Self.side, height: Self.side)
             .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
-    }
-
-    private func decode() async {
-        guard decoded?.revision != entry.contentVersion else { return }
-        let snapshot = entry
-        // Three times the row's side covers any display.
-        guard let result = await ClipboardThumbnailCache.shared.preview(of: snapshot, maximumPixels: Int(Self.side) * 3),
-              !Task.isCancelled, pageActivity.isActive, let image = result.image else { return }
-        decoded = (snapshot.contentVersion, image)
     }
 }

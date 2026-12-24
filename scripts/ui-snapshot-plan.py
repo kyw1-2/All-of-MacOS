@@ -277,6 +277,9 @@ FIXTURES = {
     "tiling-draft": page(3, "Window Tiling", SIZES[0], "tiling.destination",
         dict(draft=True, savedCount=0, selectedSource=True, sameScreen=True, fullArea=True),
         "--aom-preview-zone-draft"),
+    # The zone editor's sheet, on three columns that share two borders.
+    "tiling-zones": Fixture(("--aom-preview-tab", "3", "--aom-preview-size", SIZES[1], "--aom-preview-sample-data",
+        "--aom-preview-zones"), "", (), "tiling.zones", dict(shown=3, borders=2)),
     "text-sample-json": page(10, "Text Actions", SIZES[0], "textActions.sample",
         dict(state="off", item="formatJSON", enabled=False, localOnly=True, sample="json"),
         "--aom-preview-text-actions-item", "formatJSON", "--aom-preview-text-actions-names"),
@@ -293,14 +296,14 @@ FIXTURES = {
     # The receipt belongs to the sheet. Its parent, not the sheet, was asked for 1320×860.
     "workspace-customize": Fixture(("--aom-preview-tab", "1", "--aom-preview-size", SIZES[1],
         "--aom-preview-sample-data", "--aom-preview-workspace-customize"), "", (),
-        "workspace.customize", dict(cards=7, recent=False)),
+        "workspace.customize", dict(cards=9, recent=False)),
     # Record says what it is missing beside its button.
     "capture-step": page(4, "Capture", SIZES[1], "capture.tiles", dict(count=6, step="Microphone is off"),
         "--aom-preview-recording-step"),
     # Today's two lists in both widths, and with every card turned on.
     "today-lists": page(1, "Today", SIZES[1], "today.waiting", dict(count=1)),
     "today-narrow": page(1, "Today", SIZES[0], "today.board", dict(live=False, shown=3)),
-    "today-cards": page(1, "Today", SIZES[1], "today.day", dict(weather=True), "--aom-preview-today-cards"),
+    "today-cards": page(1, "Today", SIZES[1], "today.sky", dict(weather=True), "--aom-preview-today-cards"),
     "menu-context-draft": Fixture(("--aom-preview-menu-editor", "--aom-preview-menu-context-draft"),
         "Edit AOM Menu", (), "menu.editor.context.selection",
         dict(selected="clip.stack", inGroup=True, canMoveUp=False, canMoveDown=True, draftOnly=True)),
@@ -402,7 +405,7 @@ def check_fixture(folder, key, mode):
                "clipboard-facets", "launcher-quick-copy", "launcher-favorites", "launcher-favorites-typed",
                "activity-peak", "recap-poster", "menu-context-draft", "focus-low-memory",
                "capture-list", "selection-actions", "files-recent", "automation-filtered",
-               "tiling-draft", "text-sample-json", "text-sample-korean") and not full_marker(facts):
+               "tiling-draft", "tiling-zones", "text-sample-json", "text-sample-korean") and not full_marker(facts):
         raise ValueError(f"{prefix}: clipped primary control: {facts}")
     if key in ("launcher-quick-copy", "launcher-favorites", "launcher-favorites-typed", "launcher-chips",
                "launcher-quick-keys"):

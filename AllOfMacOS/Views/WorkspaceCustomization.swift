@@ -81,7 +81,8 @@ enum WorkspaceQuickActionKind: String, CaseIterable, Identifiable {
     }
 }
 
-/// What Today shows under its two lists, saved as what is hidden.
+/// What Today shows beside its headline and what is next, saved as what is
+/// hidden.
 @MainActor
 final class AOMWorkspaceLayout: ObservableObject {
     static let shared = AOMWorkspaceLayout()
@@ -89,10 +90,13 @@ final class AOMWorkspaceLayout: ObservableObject {
     /// Until 9.0.0, when every card showed unless it was hidden.
     static let formerHiddenKey = "AOMWorkspaceHidden"
     static let quickActionsKey = "AOMWorkspaceQuickActions"
+    /// Which cards a saved choice knew of (9.4): what came later has its own
+    /// first state, not "shown because it isn't among the hidden".
+    static let knownKey = "AOMTodayKnownCards"
 
-    /// The cards a person can turn on, in the order Today shows them.
+    /// The cards a person can turn on or off, in the order Today shows them.
     enum Part: String, CaseIterable, Identifiable {
-        case day, quickActions, focus, thisMac, recent, suggestions, ready
+        case thisMac, quickActions, work, day, weather, focus, recent, suggestions, ready
 
         var title: String { words.title }
         var detail: String { words.detail }
@@ -100,10 +104,12 @@ final class AOMWorkspaceLayout: ObservableObject {
 
         private var words: (title: String, detail: String, symbol: String) {
             switch self {
-            case .day: return ("The Day", "Every hour's weather under what is planned", "calendar.day.timeline.left")
+            case .work: return ("What AOM Did", "Automations, sorted files, captures and copies of the day", "checklist")
+            case .day: return ("The Day", "What you made, over a ruler of the day with your plans", "calendar.day.timeline.left")
+            case .weather: return ("Weather", "Every hour's weather on the day's own sky", "cloud.sun")
             case .quickActions: return ("Quick Actions", "Your pinned automations and the actions below", "bolt")
             case .focus: return ("Focus", "The Focus clock with Start", "timer")
-            case .thisMac: return ("This Mac", "Processor, memory, disk and battery", "gauge.with.dots.needle.33percent")
+            case .thisMac: return ("This Mac", "Processor, memory, storage, battery and network", "gauge.with.dots.needle.33percent")
             case .recent: return ("Recent", "The last captures and copies", "clock")
             case .suggestions: return ("Suggestions", "Things to try, one button each", "lightbulb")
             case .ready: return ("Ready to Turn On", "How many built-in features are still off", "switch.2")
@@ -112,9 +118,11 @@ final class AOMWorkspaceLayout: ObservableObject {
     }
 
     struct State: Equatable {
-        /// The Day shows from the start; every other card is folded until it
-        /// is turned on.
-        static let standard = Set(Part.allCases.map(\.rawValue)).subtracting([Part.day.rawValue])
+        /// How the Mac is, what can be started, what AOM did and the day show
+        /// from the start (9.4: with the day alone, on a Mac without a
+        /// calendar, the page was the weather); every other card is folded
+        /// until it is turned on.
+        static let standard: Set<String> = [Part.weather, .focus, .recent, .suggestions, .ready].reduce(into: []) { $0.insert($1.rawValue) }
         var hidden = State.standard
         var order = WorkspaceQuickActionKind.allCases
     }
@@ -131,8 +139,16 @@ final class AOMWorkspaceLayout: ObservableObject {
         // Everyone starts with the same cards; a quick action or a suggestion
         // someone hid on the former page stays hidden.
         let former = (defaults.stringArray(forKey: Self.formerHiddenKey) ?? []).filter { $0.hasPrefix("qa.") || $0.hasPrefix("suggest.") }
-        state = State(hidden: defaults.stringArray(forKey: Self.hiddenKey).map(Set.init) ?? State.standard.union(former),
+        state = State(hidden: defaults.stringArray(forKey: Self.hiddenKey)
+                          .map { Self.known(Set($0), by: defaults.stringArray(forKey: Self.knownKey)) } ?? State.standard.union(former),
                       order: Self.normalized(defaults.stringArray(forKey: Self.quickActionsKey) ?? []))
+    }
+
+    /// Pure: a saved choice, with the cards it couldn't know of as they are
+    /// from the start. Before 9.4 it knew all but these two.
+    static func known(_ hidden: Set<String>, by saved: [String]?) -> Set<String> {
+        let new = saved.map { Set(Part.allCases.map(\.rawValue)).subtracting($0) } ?? [Part.work.rawValue, Part.weather.rawValue]
+        return hidden.union(State.standard.intersection(new))
     }
 
     /// Saved ids in order, unknown ones dropped and new ones appended in
@@ -149,11 +165,7 @@ final class AOMWorkspaceLayout: ObservableObject {
     var isDefault: Bool { state == State() }
     /// The page's last line: what there still is to add.
     var customizeTitle: String {
-        switch Part.allCases.filter(shows) {
-        case []: return "Add the Day, Quick Actions, Recent and More…"
-        case [.day]: return "Add Quick Actions, Recent and More…"
-        default: return "Customize Today…"
-        }
+        Part.allCases.contains(where: shows) ? "Customize Today…" : "Add This Mac, Quick Actions and More…"
     }
 
     func shows(_ part: Part) -> Bool { !hidden.contains(part.rawValue) }
@@ -233,8 +245,13 @@ final class AOMWorkspaceLayout: ObservableObject {
         revision = UUID()
         state = next
         if old.hidden != next.hidden {
-            if next.hidden == State.standard { defaults.removeObject(forKey: Self.hiddenKey) }
-            else { defaults.set(next.hidden.sorted(), forKey: Self.hiddenKey) }
+            if next.hidden == State.standard {
+                defaults.removeObject(forKey: Self.hiddenKey)
+                defaults.removeObject(forKey: Self.knownKey)
+            } else {
+                defaults.set(next.hidden.sorted(), forKey: Self.hiddenKey)
+                defaults.set(Part.allCases.map(\.rawValue), forKey: Self.knownKey)
+            }
             defaults.removeObject(forKey: Self.formerHiddenKey)
         }
         if old.order != next.order {
@@ -278,7 +295,7 @@ struct WorkspaceCustomizeSheet: View {
                 AOMTitleMark(AOMMainTab.home.identity.symbol)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Customize Today").aomText(AOMFont.title, AOMColor.text).accessibilityAddTraits(.isHeader)
-                    Text("Cards to add under what is next and what waits for you").aomText(AOMFont.callout, AOMColor.textGuide)
+                    Text("What stands beside what is next and what waits for you").aomText(AOMFont.callout, AOMColor.textGuide)
                 }
                 Spacer(minLength: 0)
             }
@@ -320,7 +337,7 @@ struct WorkspaceCustomizeSheet: View {
                     layout.change("Reset Today", undoManager: undoManager) { $0.reset() }
                 }
                 .disabled(layout.isDefault)
-                .help("Show the Day alone and restore the suggestions and the quick actions' order")
+                .help("Show the cards Today starts with and restore the suggestions and the quick actions' order")
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction).aomPrimaryButton()

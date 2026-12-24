@@ -5,11 +5,10 @@ import XCTest
 /// 9.0-e: the Today home (redesign spec, "Today" acceptance criteria).
 @MainActor
 final class AOM90TodayTests: XCTestCase {
-    /// 9.0-p: a band of 120 pt over two lists, side by side in the wide window
-    /// and one under the other in the smallest.
+    /// Two lists side by side in the wide window and one under the other in the
+    /// smallest, where the Mac's instruments still stand in one row (9.4).
     func testTheTwoListsFoldWithTheWidth() {
         let margins = AOMSize.sidebarIdeal + 2 * AOMSpace.pageMargin
-        XCTAssertEqual(AOMSize.skyBand, 120)
         XCTAssertTrue(AOMTodayLayout(width: 1_320 - margins).listsSideBySide)
         XCTAssertFalse(AOMTodayLayout(width: AOMSize.windowMinWidth - margins).listsSideBySide)
         XCTAssertTrue(AOMTodayLayout(width: AOMSize.windowMinWidth - margins).cardsSideBySide)
@@ -131,8 +130,9 @@ final class AOM90TodayTests: XCTestCase {
 
     // MARK: The day's bar
 
-    /// A short event keeps its length and its name stands beside it; at the
-    /// end of the day the name moves to the other side, and nothing overlaps.
+    /// A short event's capsule is as long as its name needs, from where it
+    /// begins; at the end of the day it moves in, what is over ends where it
+    /// did, and nothing overlaps.
     func testBarPlacesNamesWithoutOverlaps() {
         func block(_ id: String, _ start: Double, _ end: Double) -> AOMRibbonBlock {
             AOMRibbonBlock(id: id, kind: .event, title: id, start: start, end: end)
@@ -141,14 +141,18 @@ final class AOM90TodayTests: XCTestCase {
         let placed = AOMDayRibbon.place([block("long", 10, 13), block("short", 14, 14.5), block("late", 23.5, 24)], width: width) { _ in 60 }
         XCTAssertEqual(AOMDayRibbon.x(6, width: width), 25)
         XCTAssertEqual(AOMDayRibbon.x(24, width: width), 925)
-        XCTAssertEqual(placed.map(\.labelInside), [true, false, false])
-        XCTAssertEqual(placed[1].labelX, placed[1].x + placed[1].width + AOMDayRibbon.labelGap)
-        XCTAssertEqual(placed[2].labelX, placed[2].x - AOMDayRibbon.labelGap - 60, "no room after midnight")
+        XCTAssertEqual(placed.map(\.width), [150, 78, 78])
+        XCTAssertEqual(placed.map(\.length), [150, 25, 25], "how long each really is")
+        XCTAssertEqual(placed.map(\.from), [0, 0, 28])
+        XCTAssertEqual(placed[1].x, AOMDayRibbon.x(14, width: width))
+        XCTAssertEqual(placed[2].x + placed[2].width, width, "no room after midnight")
         XCTAssertEqual(placed.map(\.lane), [0, 0, 0])
+        let over = AOMDayRibbon.place([block("over", 10, 10.5)], width: width, nowHour: 10.6) { _ in 60 }
+        XCTAssertEqual(over[0].x + over[0].width, AOMDayRibbon.x(10.5, width: width), "the line at now stands clear of its name")
         let crowded = AOMDayRibbon.place([block("a", 10, 11), block("b", 10.2, 11), block("c", 10.4, 11)], width: width) { _ in 60 }
         XCTAssertEqual(Set(crowded.map(\.lane)), [0, 1])
         XCTAssertTrue(crowded.allSatisfy { $0.lane < AOMDayRibbon.laneLimit })
-        XCTAssertNil(crowded[2].labelX, "a third at once has no room for its name")
+        XCTAssertFalse(crowded[2].isNamed, "a third at once has no room for its name")
         XCTAssertTrue(AOMDayRibbon.place([block("a", 10, 11)], width: 0) { _ in 60 }.isEmpty)
     }
 
