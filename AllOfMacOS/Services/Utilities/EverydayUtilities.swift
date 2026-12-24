@@ -10,10 +10,12 @@ enum EverydayUtilities {
     static func apply() {
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         QuickInputSwitcher.shared.apply()
+        SoundOutputOrderService.shared.apply()
     }
 
     static func stopForQuit() {
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         QuickInputSwitcher.shared.stopForQuit()
+        SoundOutputOrderService.shared.stop()
     }
 }

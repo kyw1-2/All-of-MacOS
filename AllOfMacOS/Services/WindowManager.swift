@@ -141,9 +141,11 @@ final class WindowManager: ObservableObject {
     /// 9.2 (re-review 09-12): the apps answer at the same time and off the main
     /// thread, one request a window, and one that hangs is left out. They were
     /// asked one after another on the main thread, four requests a window.
-    func readWindows(_ told: @escaping ([OpenWindow]?) -> Void) {
+    ///
+    /// `holdsPlacing` false only looks: a window may be placed meanwhile.
+    func readWindows(holdsPlacing: Bool = true, _ told: @escaping ([OpenWindow]?) -> Void) {
         guard !layoutBusy else { told(nil); return }
-        layoutBusy = true
+        if holdsPlacing { layoutBusy = true }
         let apps = NSWorkspace.shared.runningApplications.compactMap { app -> (pid: pid_t, bundleID: String)? in
             guard app.activationPolicy == .regular, !app.isHidden, let bundleID = app.bundleIdentifier, !AOMApp.isOwn(bundleID) else { return nil }
             return (app.processIdentifier, bundleID)
@@ -172,7 +174,7 @@ final class WindowManager: ObservableObject {
             }
             let windows = found.value
             DispatchQueue.main.async {
-                self.layoutBusy = false
+                if holdsPlacing { self.layoutBusy = false }
                 told(Array(apps.indices.flatMap { windows[$0] ?? [] }.prefix(100)))
             }
         }
@@ -745,6 +747,10 @@ final class WindowManager: ObservableObject {
                 self.saved.removeAll { CFEqual($0.target.window, target.window) && $0.target.pid == target.pid }
             }
             completion(success)
+            // 9.4: what may go beside it (Settings › Windows).
+            if success, anchor != nil, SnapAssist.isOn, let actual = self.frame(of: target, within: Self.patience) {
+                MainActor.assumeIsolated { SnapAssist.shared.landed(target, at: actual) }
+            }
         }
     }
     private func applyFrame(_ desired: CGRect, target: Target, anchorIn anchor: CGRect? = nil,

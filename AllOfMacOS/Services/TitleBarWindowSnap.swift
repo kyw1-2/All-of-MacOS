@@ -1310,6 +1310,7 @@ final class TitleBarWindowSnap {
         landing.land(followUps: followUps,
                      options: .init(haptics: hapticsOn, activate: Self.flag(Self.activateKey, default: true),
                                     movePointer: Self.flag(Self.keepPointerKey, default: false) && !fromKeyboard))
+        if followUps, !restoring, place != nil { SnapAssist.shared.landed(target, at: actual) }
     }
 
     /// Whether what follows a commit's move may run as it lands (N333-06):
