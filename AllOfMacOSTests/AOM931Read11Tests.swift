@@ -115,4 +115,21 @@ final class AOM931Read11Tests: XCTestCase {
         XCTAssertEqual(GesturePreviewKind.of(.oneFingerTapLeftSideMiddle), .position(.middleLeft))
         XCTAssertEqual(GesturePreviewKind.of(.oneFingerTapRightSideMiddle), .position(.middleRight))
     }
+
+    // MARK: The key tap
+
+    /// A shortcut that changes the bindings ends the tap that took it.
+    func testTheRestOfAPressStaysAOMsAcrossTwoTaps() {
+        func key(_ kind: KeyTapKey.Kind, isRepeat: Bool = false) -> KeyTapKey {
+            KeyTapKey(kind: kind, keyCode: 40, flags: kind == .down ? [.maskControl, .maskAlternate] : [], isRepeat: isRepeat)
+        }
+        var first = KeyTapFilter(plan: KeyTapPlan(bound: [KeyTapChord(key(.down))]))
+        XCTAssertEqual(first.step(key(.down)), .judge)
+        first.answered(key(.down), mine: true)
+        var next = KeyTapFilter(plan: KeyTapPlan())
+        next.adopt(first.taken)
+        XCTAssertEqual(next.step(key(.down, isRepeat: true)), .keep)
+        XCTAssertEqual(next.step(key(.up)), .keep)
+        XCTAssertEqual(next.step(key(.down)), .pass, "the next press is judged by its own bindings")
+    }
 }

@@ -151,6 +151,9 @@ struct KeyTapFilter {
     mutating func answered(_ key: KeyTapKey, mine: Bool) {
         if mine, key.kind == .down { taken.insert(key.keyCode) }
     }
+
+    /// Presses the tap before this one took that hadn't ended with it.
+    mutating func adopt(_ keys: Set<UInt16>) { taken.formUnion(keys) }
 }
 
 /// A question to the main thread that a key waits for. It ends one of two
@@ -227,6 +230,11 @@ public final class KeyTap: @unchecked Sendable {
     private let lost: () -> Void
     /// The tap's thread only.
     private var filter: KeyTapFilter
+    /// 9.3.1: what a tap still held when it ended. A shortcut that changes the
+    /// bindings ends its own tap, and so does the ⌘V that empties the paste
+    /// stack: the rest of that press, its repeats and its release, went to the
+    /// app. The tap's thread only.
+    private static var heldOver = Set<UInt16>()
     /// Set once, while the tap is made.
     private var port: CFMachPort?
     private var source: CFRunLoopSource?
@@ -268,6 +276,7 @@ public final class KeyTap: @unchecked Sendable {
         CGEvent.tapEnable(tap: port, enable: false)
         AOMInputThread.shared.perform { [self] in
             withExtendedLifetime(self) {
+                Self.heldOver.formUnion(filter.taken)
                 CFMachPortInvalidate(port)
                 AOMInputThread.shared.remove(source)
             }
@@ -281,6 +290,10 @@ public final class KeyTap: @unchecked Sendable {
             return .passUnretained(event)
         }
         guard event.getIntegerValueField(.eventSourceUserData) != ignoredTag else { return .passUnretained(event) }
+        if !Self.heldOver.isEmpty {
+            filter.adopt(Self.heldOver)
+            Self.heldOver = []
+        }
         let typing = followsTyping()
         let key = Self.key(type, event, withText: typing || !filter.plan.abbreviationEnds.isEmpty)
         let mine: Bool
