@@ -280,10 +280,13 @@ public enum TextPostProcessor {
 
     /// Normalised similarity (0…1) of two strings ignoring whitespace, based
     /// on the longest common subsequence. Used to align engine outputs.
-    public static func similarity(_ a: String, _ b: String) -> Double {
+    /// `floor`: one that can't be more similar than this is 0, uncompared.
+    public static func similarity(_ a: String, _ b: String, above floor: Double = -1) -> Double {
         let x = Array(a.filter { !$0.isWhitespace })
         let y = Array(b.filter { !$0.isWhitespace })
         guard !x.isEmpty, !y.isEmpty else { return x.isEmpty && y.isEmpty ? 1 : 0 }
+        // 9.3.1: at best the shorter one is all in the longer one.
+        if Double(2 * min(x.count, y.count)) / Double(x.count + y.count) <= floor { return 0 }
         if x.count * y.count > 250_000 { return x == y ? 1 : 0 }
         var previous = [Int](repeating: 0, count: y.count + 1)
         var current = previous

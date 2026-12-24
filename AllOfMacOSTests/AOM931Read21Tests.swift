@@ -125,4 +125,21 @@ final class AOM931Read21Tests: XCTestCase {
         pointer.aimed(at: CGPoint(x: 400, y: 300))
         XCTAssertFalse(pointer.isTaken(CGPoint(x: 400, y: 300), at: 4))
     }
+
+    // MARK: Capture Text
+
+    func testALineThatCantBeCloserIsNotCompared() {
+        let line = "안녕하세요 AOM", other = "안녕하세요 A0M", short = "안녕"
+        let whole = TextPostProcessor.similarity(line, other)
+        XCTAssertEqual(TextPostProcessor.similarity(line, other, above: 0.5), whole)
+        XCTAssertEqual(TextPostProcessor.similarity(line, short, above: whole), 0, "at best 4 of its 10 characters")
+        XCTAssertGreaterThan(TextPostProcessor.similarity(line, short, above: 0), 0)
+        XCTAssertEqual(TextPostProcessor.similarity("", "", above: 1), 1)
+    }
+
+    func testOneCharacterIsOne() {
+        XCTAssertEqual(TextCaptureHUDModel.characters(1), "1 character")
+        XCTAssertEqual(TextCaptureHUDModel.characters(0), "0 characters")
+        XCTAssertEqual(TextCaptureHUDModel.characters(24), "24 characters")
+    }
 }

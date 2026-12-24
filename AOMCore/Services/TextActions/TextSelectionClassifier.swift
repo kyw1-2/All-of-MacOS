@@ -162,7 +162,8 @@ public enum TextSelectionClassifier {
     /// or "Safari.app" alone is a file name, not a website.
     public static let fileLikeTopLevelDomains: Set<String> = ["app", "md", "py", "sh", "rs", "pl", "pm", "zip", "mov", "cc", "ps"]
 
-    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    /// 9.3.1: Capture Text's; a second one was made and kept.
+    private static var linkDetector: NSDataDetector? { TextPostProcessor.linkDetector }
     private static let localAddress = try! NSRegularExpression(
         pattern: #"^(?:localhost|(?:\d{1,3}\.){3}\d{1,3})(?::\d{1,5})?(?:[/?#]\S*)?$"#, options: [.caseInsensitive])
     private static let hostPattern = try! NSRegularExpression(

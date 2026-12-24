@@ -251,7 +251,7 @@ public enum TextRecognitionFusion {
                 var best = 0.0
                 for m in members {
                     for candidate in vkKeys {
-                        let s = TextPostProcessor.similarity(m.o.text, candidate)
+                        let s = TextPostProcessor.similarity(m.o.text, candidate, above: best)
                         if s > best { best = s; vkKey = candidate }
                     }
                 }
