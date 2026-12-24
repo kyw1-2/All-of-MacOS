@@ -163,6 +163,33 @@ func aomSettingInt(_ key: String, _ fallback: Int) -> Binding<Int> {
     )
 }
 
+/// 9.3.1: the saved value a row's control shows. A row is made once, and nothing
+/// told it of a change: a click on its name saved the new value and left the
+/// switch where it was, and so did Reset Preferences and a tool's own page.
+struct HubSaved<Value: Equatable, Row: View>: View {
+    private let saved: Binding<Value>
+    private let row: (Binding<Value>) -> Row
+    @State private var shown: Value
+
+    init(_ saved: Binding<Value>, @ViewBuilder row: @escaping (Binding<Value>) -> Row) {
+        self.saved = saved
+        self.row = row
+        _shown = State(initialValue: saved.wrappedValue)
+    }
+
+    var body: some View {
+        let value = shown
+        row(Binding(get: { value }, set: { shown = $0; saved.wrappedValue = $0 }))
+            .onAppear { look() }
+            .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in look() }
+    }
+
+    private func look() {
+        let now = saved.wrappedValue
+        if now != shown { shown = now }
+    }
+}
+
 struct ClipboardPreferenceRow: View {
     @ObservedObject private var prefs = ClipboardPreferences.shared
     let icon: String
@@ -279,14 +306,15 @@ struct HubToggleRow: View {
     let fallback: Bool
 
     var body: some View {
-        let value = aomSettingBool(key, fallback)
-        // The label is part of the control: clicking it flips the switch.
-        HubRowShell(icon: icon, tint: tint, title: title, subtitle: subtitle,
-                    onLabelTap: { value.wrappedValue.toggle() }) {
-            Toggle("", isOn: value)
-                .labelsHidden()
-                .toggleStyle(AOMRowSwitchStyle())
-                .accessibilityLabel(title)
+        HubSaved(aomSettingBool(key, fallback)) { value in
+            // The label is part of the control: clicking it flips the switch.
+            HubRowShell(icon: icon, tint: tint, title: title, subtitle: subtitle,
+                        onLabelTap: { value.wrappedValue.toggle() }) {
+                Toggle("", isOn: value)
+                    .labelsHidden()
+                    .toggleStyle(AOMRowSwitchStyle())
+                    .accessibilityLabel(title)
+            }
         }
     }
 }
@@ -302,9 +330,11 @@ struct HubChoiceRow: View {
     var width: CGFloat = 176
 
     var body: some View {
-        HubRowShell(icon: icon, tint: tint, title: title, subtitle: subtitle) {
-            HubChoicePicker(title: title, selection: aomSettingString(key, fallback), options: options)
-                .frame(minWidth: width, alignment: .trailing)
+        HubSaved(aomSettingString(key, fallback)) { value in
+            HubRowShell(icon: icon, tint: tint, title: title, subtitle: subtitle) {
+                HubChoicePicker(title: title, selection: value, options: options)
+                    .frame(minWidth: width, alignment: .trailing)
+            }
         }
     }
 }
@@ -385,9 +415,11 @@ struct HubIntChoiceRow: View {
     var width: CGFloat = 130
 
     var body: some View {
-        HubRowShell(icon: icon, tint: tint, title: title, subtitle: subtitle) {
-            HubChoicePicker(title: title, selection: aomSettingInt(key, fallback), options: options)
-                .frame(minWidth: width, alignment: .trailing)
+        HubSaved(aomSettingInt(key, fallback)) { value in
+            HubRowShell(icon: icon, tint: tint, title: title, subtitle: subtitle) {
+                HubChoicePicker(title: title, selection: value, options: options)
+                    .frame(minWidth: width, alignment: .trailing)
+            }
         }
     }
 }
@@ -441,11 +473,14 @@ struct HubSliderRow: View {
                 }), in: range, step: step > 0 ? step : nil, format: { label($0) })
                 .labelsHidden()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in
-            if let liveValue, liveValue != aomSettingDouble(key, fallback).wrappedValue {
-                self.liveValue = nil
-            }
-        }
+        .onAppear { look() }
+        .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in look() }
+    }
+
+    /// 9.3.1: a slider nobody had moved didn't follow a change made elsewhere.
+    private func look() {
+        let saved = aomSettingDouble(key, fallback).wrappedValue
+        if liveValue != saved { liveValue = saved }
     }
 }
 
@@ -499,14 +534,46 @@ struct LaunchAtLoginRow: View {
     /// 9.2 (re-review 15-12): asked for as the row appears. As this property's
     /// first value it asked another process each time the row was made.
     @State private var enabled = false
+    /// 9.3.1: why it isn't what was asked for. macOS takes the change and keeps
+    /// AOM out all the same once it was turned off in Login Items; the switch
+    /// said on, and a refusal was only in the log.
+    @State private var hold: Hold?
+    /// Counted so that the row is drawn after each: a switch macOS didn't take
+    /// has the value it had, and stayed as the click left it.
+    @State private var changes = 0
+
+    enum Hold: Equatable {
+        case needsApproval, refused(String)
+
+        /// Pure: what stands between what was asked for and how it is.
+        static func after(asking wanted: Bool, status: SMAppService.Status, error: String?) -> Hold? {
+            guard (status == .enabled) != wanted else { return nil }
+            if wanted, status == .requiresApproval { return .needsApproval }
+            return .refused(error ?? "macOS gave no reason.")
+        }
+
+        var words: String {
+            switch self {
+            case .needsApproval: "Allow All of MacOS in System Settings › General › Login Items"
+            case .refused(let reason): "macOS didn’t change it: \(reason)"
+            }
+        }
+    }
 
     var body: some View {
+        let _ = changes
         HubRowShell(icon: "power", tint: .blue, title: "Launch at login",
-                    subtitle: "", onLabelTap: { change(to: !enabled) }) {
-            Toggle("", isOn: Binding(get: { enabled }, set: { change(to: $0) }))
-                .labelsHidden()
-                .toggleStyle(AOMRowSwitchStyle())
-                .accessibilityLabel("Launch at login")
+                    subtitle: hold?.words ?? "", onLabelTap: { change(to: !enabled) }) {
+            HStack(spacing: AOMSpace.x2) {
+                if hold == .needsApproval {
+                    Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+                        .buttonStyle(AOMSoftButtonStyle())
+                }
+                Toggle("", isOn: Binding(get: { enabled }, set: { change(to: $0) }))
+                    .labelsHidden()
+                    .toggleStyle(AOMRowSwitchStyle())
+                    .accessibilityLabel("Launch at login")
+            }
         }
         .onAppear { look() }
         // It can be turned off in System Settings › General › Login Items.
@@ -516,17 +583,21 @@ struct LaunchAtLoginRow: View {
     private func look() {
         let now = SMAppService.mainApp.status == .enabled
         if now != enabled { enabled = now }
+        if now { hold = nil }
     }
 
     private func change(to wanted: Bool) {
-        enabled = wanted
+        var problem: String?
         do {
             if wanted { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
         } catch {
             settingsLog.error("Failed to update login item: \(error.localizedDescription, privacy: .public)")
-            look()
+            problem = error.localizedDescription
         }
+        look()
+        changes &+= 1
+        hold = Hold.after(asking: wanted, status: SMAppService.mainApp.status, error: problem)
+        if hold == nil { NotificationCenter.default.post(name: .aomSettingChanged, object: nil) }
     }
 }
 
