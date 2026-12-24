@@ -187,7 +187,15 @@ public final class FolderRulesStore: Sendable {
     }
 
     public func save(activity: [FolderRuleActivity]) throws {
-        try write(Self.encoder().encode(activity), to: activityURL)
+        try write(Self.compact().encode(activity), to: activityURL)
+    }
+
+    /// Nobody reads the activity or the memory by eye, and they are written after
+    /// most runs: no line and indent for each value.
+    private static func compact() -> JSONEncoder {
+        let encoder = Self.encoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return encoder
     }
 
     /// 7.35 (P1-04): the handled-items memory and, when it couldn't be read,
@@ -219,12 +227,8 @@ public final class FolderRulesStore: Sendable {
         }
     }
 
-    /// Nobody reads this file by eye, and it is written after most runs: no
-    /// line and indent for each value.
     public func save(memory: FolderRuleMemory) throws {
-        let encoder = Self.encoder()
-        encoder.outputFormatting = [.sortedKeys]
-        try write(encoder.encode(memory), to: stateURL)
+        try write(Self.compact().encode(memory), to: stateURL)
     }
 
     private func write(_ data: Data, to url: URL) throws {

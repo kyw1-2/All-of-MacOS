@@ -273,7 +273,10 @@ public struct FolderRuleExecutor {
         case .extract:
             return try extract(item, info: info, trashOriginal: action.trashOriginal)
         case .optimizeImage:
-            return try FolderRulesImageOptimizer.optimize(item, info: info, options: action.image, environment: environment)
+            // 9.3.1: each picture's pixels go before the next one's come.
+            return try autoreleasepool {
+                try FolderRulesImageOptimizer.optimize(item, info: info, options: action.image, environment: environment)
+            }
         case .installApp:
             return try FolderRulesDiskImageInstaller.install(item, options: action.install, environment: environment,
                                                              interactive: interactive)

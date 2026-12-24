@@ -148,7 +148,13 @@ public enum FolderRulePDFText {
         lock.unlock()
     }
 
+    /// 9.3.1: in a pool of its own. The page's picture, up to 60 MB, and the
+    /// document stayed until the whole pass was over.
     public static func readUncached(_ url: URL, recognizesScans: Bool) -> FolderRulePDFContent {
+        autoreleasepool { firstPage(of: url, recognizesScans: recognizesScans) }
+    }
+
+    private static func firstPage(of url: URL, recognizesScans: Bool) -> FolderRulePDFContent {
         openedCount.withValue { $0 += 1 }
         guard FileManager.default.isReadableFile(atPath: url.path), let document = PDFDocument(url: url) else {
             return FolderRulePDFContent(state: .unreadable)

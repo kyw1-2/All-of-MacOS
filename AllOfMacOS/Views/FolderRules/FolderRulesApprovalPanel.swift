@@ -32,7 +32,7 @@ final class FolderRulesApprovalPanel {
         let visible = approvals.filter { !dismissed.contains($0.id) }
         guard let engine, let first = visible.first else {
             asked = nil
-            if let panel { AOMHUDWindow.dismiss(panel) }
+            if let panel { AOMHUDWindow.dismiss(panel, then: { [weak self] in self?.letGo() }) }
             return
         }
         let card = FolderRulesApprovalCard(engine: engine, approval: first, remaining: visible.count - 1) { [weak self] in
@@ -66,6 +66,14 @@ final class FolderRulesApprovalPanel {
         AOMHUDWindow.present(panel)
         NSAccessibility.post(element: panel, notification: .announcementRequested,
                              userInfo: [.announcement: first.question, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+
+    /// 9.3.1: a question comes seldom, and its window and views stayed until AOM quit.
+    private func letGo() {
+        guard asked == nil else { return }
+        panel?.contentView = nil
+        panel = nil
+        hosting = nil
     }
 }
 

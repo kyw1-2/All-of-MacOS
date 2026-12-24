@@ -741,9 +741,10 @@ public final class FolderRulesRunner: @unchecked Sendable {
             stability.prune(keeping: seenPaths)
             readings.endFullPass(seen: seenPaths)
             memory.keepPDFAnswers(of: pdfs)
+            // 9.3.1: each look at one folder went through every item remembered.
+            memory.prune(now: now, ruleIDs: Set(input.config.rules.map(\.id)))
         }
         if cloudSince.count > 2_000 { cloudSince.removeAll() }
-        memory.prune(now: now, ruleIDs: Set(input.config.rules.map(\.id)))
         return output
     }
 
