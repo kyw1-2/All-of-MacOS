@@ -27,6 +27,31 @@ final class AOM931Read13Tests: XCTestCase {
         XCTAssertEqual(try store.load()?.triggers, preset.triggers)
     }
 
+    /// 9.4: the file, the backups and the next launch as well, not only the
+    /// trackpad's database.
+    func testAStepThatCannotRunIsThereAfterTheNextLaunch() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom-own-preset-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        var step = TriggerAction(actionType: .setVariable)
+        step.parameters.variableName = "점수"
+        var trigger = Trigger(name: "Score", input: .trackpadGesture(.fourFingerTap))
+        trigger.actions = [step]
+        var preset = Preset(name: "Mine")
+        preset.triggers = [trigger, Trigger(name: "Other", input: .namedTrigger("other"))]
+
+        let manager = PresetManager(directory: folder)
+        manager.save(preset, createBackup: false)
+        manager.flushPendingWrites()
+        XCTAssertNil(manager.lastPersistError)
+        XCTAssertEqual(PresetManager(directory: folder).loadPreset()?.triggers, preset.triggers)
+
+        let file = folder.appendingPathComponent("someone-elses.json")
+        try PresetCodec.encode(preset).write(to: file)
+        XCTAssertThrowsError(try manager.importPreset(from: file), "what comes from elsewhere is still looked at step by step")
+        XCTAssertEqual(try PresetManager.prepareRestore(of: file, readSidecar: false).preset.triggers, preset.triggers)
+    }
+
     // MARK: Touch frames
 
     private func fingers(_ count: Int, y: Float = 0.5) -> [TouchPoint] {

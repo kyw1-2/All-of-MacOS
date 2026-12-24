@@ -613,7 +613,7 @@ class PresetManager {
     }
 
     static func prepareRestore(of url: URL, readSidecar: Bool = true) throws -> PreparedRestore {
-        let preset = try decodePresetFile(url)
+        let preset = try decodePresetFile(url, isOwn: true)
         let sidecar = settingsURL(forBackup: url)
         var settings: SettingsSnapshot?
         if readSidecar,
@@ -671,7 +671,7 @@ class PresetManager {
         for pair in store.pairs {
             guard let bytes = try? store.contents(pair),
                   readSettings(from: bytes.settings) != nil,
-                  let preset = try? PresetCodec.decode(bytes.preset) else { continue }
+                  let preset = try? PresetCodec.decode(bytes.preset, isOwn: true) else { continue }
             return preset
         }
         return nil
@@ -713,7 +713,7 @@ class PresetManager {
         // 9.2: reading is reading. The trackpad database was written anew from
         // the preset just read, and launch waited for it on the main thread;
         // the save that follows a launch does that, in the background.
-        if let data = try? Data(contentsOf: masterPresetURL), let preset = try? PresetCodec.decode(data) { return preset }
+        if let data = try? Data(contentsOf: masterPresetURL), let preset = try? PresetCodec.decode(data, isOwn: true) { return preset }
         // 3.4.0 audit: a master preset that exists but cannot be read (a newer
         // AOM's file, or damage) is copied aside before anything else is
         // tried. Until then it was kept only when the database had a copy;
@@ -825,7 +825,11 @@ class PresetManager {
         do {
             guard !masterWritesBlocked else { throw PresetWriteBlocked() }
             let data = try PresetCodec.encode(preset)
-            _ = try PresetCodec.decode(data)
+            // 9.4: its own file. One step that can't run as it is (a variable
+            // called "점수", half a pattern) had the whole save refused, and
+            // every change after it was gone at the next launch. Reading,
+            // backups and a restore take the same: they change together.
+            _ = try PresetCodec.decode(data, isOwn: true)
             try data.write(to: masterPresetURL, options: .atomic)
             trackpadStore?.saveAsync(preset, verified: data)
             if createBackup {
@@ -902,10 +906,10 @@ class PresetManager {
     }
 
     /// The confirmation must not accept a larger file than Restore can open.
-    private static func decodePresetFile(_ url: URL) throws -> Preset {
+    private static func decodePresetFile(_ url: URL, isOwn: Bool = false) throws -> Preset {
         // 7.27: bounded read; a huge file is refused instead of loaded whole.
         let data = try BoundedFileData.read(from: url, maximumBytes: 8 << 20)
-        return try PresetCodec.decode(data)
+        return try PresetCodec.decode(data, isOwn: isOwn)
     }
 
     /// Keeps the preset that is about to be replaced (import or restore), and
