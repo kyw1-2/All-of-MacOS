@@ -158,12 +158,25 @@ final class CustomSnapZoneMonitor {
     }
 
     private func zone(at point: CGPoint) -> (CustomSnapZone, NSScreen)? {
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }),
-              screen.visibleFrame.width > 0, screen.visibleFrame.height > 0 else { return nil }
-        guard let normalized = WindowGeometry.screenEdgeDropPoint(point, screen: screen.frame, visible: screen.visibleFrame) else { return nil }
+        let screens = NSScreen.screens
+        guard let place = Self.place(of: point, in: screens.map(\.frame)) else { return nil }
+        let screen = screens[place.screen]
+        guard screen.visibleFrame.width > 0, screen.visibleFrame.height > 0 else { return nil }
+        guard let normalized = WindowGeometry.screenEdgeDropPoint(place.point, screen: screen.frame, visible: screen.visibleFrame) else { return nil }
         guard let zone = CustomSnapZone.matching(zones, x: normalized.x, y: normalized.y) else { return nil }
         return (zone, screen)
     }
+
+    /// Pure: the display `point` is on, and the point inside that display.
+    /// 9.3.1: a pointer pushed against the top of a display is at the frame's
+    /// `maxY`, which `contains` leaves out. A window thrown to the top edge met
+    /// no zone, or one at the foot of the display above.
+    static func place(of point: CGPoint, in frames: [CGRect]) -> (screen: Int, point: CGPoint)? {
+        guard let index = frames.firstIndex(where: { NSMouseInRect(point, $0, false) })
+                ?? frames.firstIndex(where: { $0.contains(point) }) else { return nil }
+        return (index, CGPoint(x: point.x, y: min(point.y, frames[index].maxY.nextDown)))
+    }
+
     /// Ctrl+Option drag is reserved for AOM drawing gestures.
     private static func isDrawing(_ event: NSEvent) -> Bool { event.modifierFlags.contains([.control, .option]) }
 
@@ -245,7 +258,7 @@ final class CustomSnapZoneMonitor {
     private func showZones(for drag: Dragged, with event: NSEvent) {
         let pointer = NSEvent.mouseLocation
         guard showsPreview, !requiresOption || event.modifierFlags.contains(.option),
-              let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) else { hidePreview(); return }
+              let screen = NSScreen.containing(pointer) else { hidePreview(); return }
         let hit = hitZone(at: pointer, center: drag.center)
         let zoneScreen = hit?.1 ?? screen
         if overlayScreen !== screen || overlayZoneScreen !== zoneScreen || overlayZoneID != hit?.0.id {
