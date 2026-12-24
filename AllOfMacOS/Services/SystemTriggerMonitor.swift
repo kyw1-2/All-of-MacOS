@@ -459,6 +459,11 @@ final class SystemTriggerMonitor {
             runningBundleIDs.insert(bundleID)
         } else {
             guard runningBundleIDs.contains(bundleID) else { return }
+            // 9.3.1: a second copy of it still runs. The first one to go
+            // counted as the app, and the last one went unnoticed.
+            guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).contains(where: {
+                $0.processIdentifier != app.processIdentifier && !$0.isTerminated
+            }) else { return }
             runningBundleIDs.remove(bundleID)
         }
         fireMatching {
