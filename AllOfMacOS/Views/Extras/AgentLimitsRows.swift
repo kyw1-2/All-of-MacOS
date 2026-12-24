@@ -44,7 +44,7 @@ struct AgentLimitsRows: View {
             HStack(spacing: AOMSpace.x2) {
                 Text(AgentLimitsMonitor.title(limit))
                 Spacer(minLength: AOMSpace.x2)
-                Text(words).foregroundStyle(limit.isReached && !isOver ? AOMColor.warningText : AOMColor.textSecondary).monospacedDigit()
+                Text(words).foregroundStyle(limit.isReached && !isOver ? AOMColor.warningText : AOMColor.textGuide).monospacedDigit()
             }
             .font(AOMFont.caption)
             ProgressView(value: isOver ? 0 : min(1, limit.used / 100))
