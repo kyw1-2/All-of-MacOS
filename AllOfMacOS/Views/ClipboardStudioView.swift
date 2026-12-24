@@ -1852,7 +1852,9 @@ struct ClipboardStudioView: View {
                         selection = AOMListSelection(entry.id)
                         toast.show("Added “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
                     } else {
-                        toast.show("Couldn't add the text because history can't be saved right now", tone: .danger)
+                        // Nothing else keeps one out: it is kept in memory
+                        // while the history can't be saved.
+                        toast.show("Couldn't add the text because it is larger than 20 MB", tone: .danger)
                     }
                 }
                 .aomPrimaryButton()
@@ -2318,6 +2320,9 @@ extension ClipboardStudioCard {
                         .lineLimit(2)
                         .truncationMode(.middle)
                         .multilineTextAlignment(.center)
+                        // 9.3.1: which files they are; of several only the
+                        // first was named anywhere.
+                        .help(files.prefix(20).map(\.path).joined(separator: "\n") + (files.count > 20 ? "\n…" : ""))
                 }
                 .padding(AOMSpace.x2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

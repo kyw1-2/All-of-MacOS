@@ -224,8 +224,9 @@ struct ClipboardStackView: View {
             .onTapGesture(count: 2) {
                 if canSkip { state.editStack(.last, at: index, expected: order) }
             }
-            .help(canSkip ? "Double-click to move to the end" : "Last in the queue")
+            .help(rowHelp(entry, canSkip: canSkip))
             .accessibilityElement(children: .combine)
+            .accessibilityHint(canSkip ? "Double-click to move to the end" : "Last in the queue")
             .accessibilityActions { moveActions(index, ordinal: ordinal, canSkip: canSkip, order: order) }
             Button { state.editStack(.remove, at: index, expected: order) } label: {
                 Image(systemName: "minus.circle").foregroundStyle(AOMColor.textSecondary)
@@ -255,6 +256,12 @@ struct ClipboardStackView: View {
             moveActions(index, ordinal: ordinal, canSkip: canSkip, order: order)
             Button("Remove from Stack", role: .destructive) { state.editStack(.remove, at: index, expected: order) }
         }
+    }
+
+    /// 9.3.1: more of the item than its one line has room for.
+    private func rowHelp(_ entry: ClipboardEntry, canSkip: Bool) -> String {
+        let text = ClipboardSecretDisplay.conceals(entry) ? ClipboardSecretDisplay.rowLabel : String(entry.previewText.prefix(300))
+        return text + "\n" + (canSkip ? "Double-click to move to the end" : "Last in the queue")
     }
 
     @ViewBuilder
