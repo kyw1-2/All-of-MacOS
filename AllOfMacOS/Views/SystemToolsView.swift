@@ -160,6 +160,8 @@ struct SystemToolsView: View {
         .aomSheet(item: $model.processReview) { review in
             ProcessReviewSheet(review: review, onQuit: { model.quitProcess($0) },
                                onSort: { model.resortActivity($0) }, onClose: { model.processReview = nil })
+                // 9.3.1: whether a process quit was said behind the sheet only.
+                .aomToast(model.toasts)
         }
         .aomSheet(isPresented: $model.showStartupDisk) {
             StartupDiskSheet(model: model)

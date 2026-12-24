@@ -93,7 +93,7 @@ struct CleanupNotice: Equatable {
 
 /// Processes in a sheet, each with Quit.
 struct ProcessReview: Identifiable {
-    let id = UUID()
+    var id = UUID()
     let title: String
     /// Activity's CPU or Memory sort; nil for every other list.
     var sort: ProcessTools.Order?
@@ -882,6 +882,9 @@ final class SystemToolsModel: ObservableObject {
         let displays = DisplayControlService.displays()
         guard !displays.isEmpty else { fail(.resolution, "No Display Found", "CoreGraphics reported no active display."); return }
         let menu = NSMenu()
+        // 9.3.1: AppKit turned every size and rate on again as the menu opened,
+        // also those AOM could not come back from.
+        menu.autoenablesItems = false
         for display in displays {
             let id = display.displayID
             guard let current = DisplayControlService.currentMode(id) else { continue }
@@ -903,6 +906,7 @@ final class SystemToolsModel: ObservableObject {
             if rates.count > 1 {
                 let rateItem = NSMenuItem(title: "Refresh Rate", action: nil, keyEquivalent: "")
                 let sub = NSMenu()
+                sub.autoenablesItems = false
                 for rate in rates {
                     let item = SystemToolMenuItem(title: "\(Int(rate)) Hz") {
                         self.applyMode(display, width: current.pointWidth, height: current.pointHeight, refresh: rate, hiDPI: current.isHiDPI)
@@ -1058,10 +1062,14 @@ final class SystemToolsModel: ObservableObject {
             let top = ProcessTools.top(samples, by: order)
             guard !top.isEmpty else { self.fail(.activity, "No Processes", "ps returned no processes."); return }
             self.processTool = .activity
-            self.processReview = ProcessReview(title: order == .cpu ? "Activity · CPU" : "Activity · Memory", sort: order, rows: top.map {
+            var review = ProcessReview(title: order == .cpu ? "Activity · CPU" : "Activity · Memory", sort: order, rows: top.map {
                 .init(id: "\($0.pid)", pid: $0.pid, command: $0.name, detail: ProcessTools.detail($0),
                       started: PaletteProcesses.bsd($0.pid)?.started)
             })
+            // 9.3.1: sorted the other way in the sheet that is open; it was
+            // closed and opened again for each.
+            if let open = self.processReview, open.sort != nil { review.id = open.id }
+            self.processReview = review
         }
     }
 
