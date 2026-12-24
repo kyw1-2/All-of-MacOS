@@ -4,6 +4,7 @@ import ImageIO
 import PDFKit
 import Quartz
 import UniformTypeIdentifiers
+import VideoToolbox
 
 /// 9.4: a copy of a picture, a PDF, a film or a sound that is no larger than
 /// asked, next to the original, which stays as it is. In formats that every
@@ -177,7 +178,16 @@ enum FitToSize {
         }
         var aim = target
         for attempt in 0..<6 {
-            try await write(asset, video: video, sound: sound, plan: plan, seconds: seconds, to: output) { progress(attempt == 0 ? $0 : 0.9 + $0 / 10) }
+            let tell: @Sendable (Double) -> Void = { progress(attempt == 0 ? $0 : 0.9 + $0 / 10) }
+            do {
+                try await write(asset, video: video, sound: sound, plan: plan, seconds: seconds, to: output, progress: tell)
+            } catch let error as NSError where video != nil && error.domain == AVFoundationErrorDomain && error.code != AVError.diskFull.rawValue {
+                // The Mac's own encoder turns a film away now and then, when
+                // another app has it. The one in software takes it.
+                try Task.checkCancellation()
+                try? FileManager.default.removeItem(at: output)
+                try await write(asset, video: video, sound: sound, plan: plan, seconds: seconds, inSoftware: true, to: output, progress: tell)
+            }
             guard let got = bytes(output) else { throw Failure.cannotEncode }
             if got <= target { return video == nil ? "m4a" : "mp4" }
             try FileManager.default.removeItem(at: output)
@@ -199,7 +209,7 @@ enum FitToSize {
     }
 
     private static func write(_ asset: AVAsset, video: AVAssetTrack?, sound: AVAssetTrack?, plan: FitSizePlan.Movie, seconds: Double,
-                              to output: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+                              inSoftware: Bool = false, to output: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
         let reader = try AVAssetReader(asset: asset)
         let writer = try AVAssetWriter(outputURL: output, fileType: video == nil ? .m4a : .mp4)
         writer.shouldOptimizeForNetworkUse = true
@@ -214,7 +224,7 @@ enum FitToSize {
         }
         if let video {
             let from = AVAssetReaderTrackOutput(track: video, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
-            let settings: [String: Any] = [
+            var settings: [String: Any] = [
                 AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: plan.width, AVVideoHeightKey: plan.height,
                 AVVideoScalingModeKey: AVVideoScalingModeResizeAspectFill,
                 AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
@@ -222,6 +232,7 @@ enum FitToSize {
                 AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: plan.videoRate, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
                                                   AVVideoExpectedSourceFrameRateKey: Int(plan.frameRate.rounded(.up)), AVVideoMaxKeyFrameIntervalDurationKey: 5] as [String: Any]
             ]
+            if inSoftware { settings[AVVideoEncoderSpecificationKey] = [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder as String: false] }
             guard writer.canApply(outputSettings: settings, forMediaType: .video) else { throw Failure.cannotEncode }
             let to = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
             to.transform = try await video.load(.preferredTransform)
