@@ -16,6 +16,8 @@ final class PasteRecipeStore: ObservableObject {
     @Published var showsStudio = false
 
     private let fileURL: URL?
+    /// The file on disk couldn't be read, so nothing is written over it.
+    private var isUnread = false
 
     convenience init() { self.init(fileURL: Self.defaultURL) }
 
@@ -49,17 +51,30 @@ final class PasteRecipeStore: ObservableObject {
             library = try JSONDecoder().decode(PasteRecipeLibrary.self, from: Data(contentsOf: fileURL))
         } catch {
             // A damaged file is kept for the person to look at, never overwritten silently.
+            isUnread = true
             lastError = "Paste recipes couldn't be read, so they weren't loaded. The file was left as it is."
         }
     }
 
+    /// 9.3.1: after one save that failed, or a file that couldn't be read, no
+    /// change was written for the rest of the run, and nothing said so. The
+    /// next change is written now; an unreadable file gets a name of its own
+    /// first, as with runbooks.
     private func save() {
-        guard let fileURL, lastError == nil else { return }
+        guard let fileURL else { return }
+        if isUnread {
+            guard !FileManager.default.fileExists(atPath: fileURL.path) || AOMAtomicFileStore.quarantine(fileURL) != nil else {
+                lastError = "Paste recipes couldn't be saved: the file that can't be read is in the way."
+                return
+            }
+            isUnread = false
+        }
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try encoder.encode(library).write(to: fileURL, options: .atomic)
+            if lastError != nil { lastError = nil }
         } catch {
             lastError = "Paste recipes couldn't be saved: \(error.localizedDescription)"
         }
