@@ -170,14 +170,18 @@ public final class FilesRecentModel: ObservableObject {
 
     public func endWatching() {
         watching = max(0, watching - 1)
-        if watching == 0 { disarmWatchers() }
+        guard watching == 0 else { return }
+        disarmWatchers()
+        pendingRefresh?.cancel()
     }
 
     public func refresh() {
         refreshTask?.cancel()
         let shotsURL = FilesRecentScanner.screenshotFolder(preference: AOMAppHooks.systemPreference,
                                                            home: FileManager.default.homeDirectoryForCurrentUser)
-        take { $0.screenshotFolder = shotsURL }
+        // 9.3.1: another folder was chosen for screenshots meanwhile; the old one
+        // went on being watched.
+        if take({ $0.screenshotFolder = shotsURL }), watching > 0 { armWatchers() }
         let downloadsURL = downloadsFolder
         refreshTask = Task(priority: .utility) { [weak self] in
             let downloads = await Self.readDownloads(downloadsURL)
