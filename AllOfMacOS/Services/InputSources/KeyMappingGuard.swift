@@ -1,0 +1,51 @@
+import AOMCore
+import Foundation
+
+/// Gives the keys back if AOM is killed or crashes. hidutil's mapping outlives
+/// the process, and a Caps Lock that switched input sources would be a dead
+/// key until AOM is opened again. A shell waits on a pipe that only AOM holds:
+/// the pipe closing without a word means AOM is gone. Runs only while the key
+/// is AOM's.
+final class KeyMappingGuard {
+    static let shared = KeyMappingGuard()
+    private let lock = NSLock()
+    private var process: Process?
+    private var pipe: Pipe?
+    private var json: String?
+
+    /// Waits for a line; end of file first, and it runs what follows the script.
+    static let script = "trap '' TERM HUP INT; if read -r word; then exit 0; fi; exec \"$@\""
+
+    /// `json` is the mapping without AOM's keys, as hidutil takes it; nil stands down.
+    func protect(_ json: String?, command: [String] = ["/usr/bin/hidutil", "property", "--set"]) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard json != self.json || (json != nil && process?.isRunning != true) else { return }
+        if let pipe {
+            // "done": the mapping was given back, or another guard has it.
+            try? pipe.fileHandleForWriting.write(contentsOf: Data("done\n".utf8))
+            try? pipe.fileHandleForWriting.close()
+        }
+        process = nil
+        pipe = nil
+        self.json = json
+        guard let json else { return }
+        let task = Process(), input = Pipe()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", Self.script, "aom-key-guard"] + command + [json]
+        task.standardInput = input
+        task.standardOutput = FileHandle.nullDevice
+        task.standardError = FileHandle.nullDevice
+        // No other program AOM starts may hold the pipe open.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETFD, FD_CLOEXEC)
+        // Writing to a guard someone killed is no reason to end.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        do { try task.run() } catch {
+            self.json = nil
+            GestureLog.shared.logFromAnyThread("Key guard did not start: \(error.localizedDescription)", level: .error)
+            return
+        }
+        process = task
+        pipe = input
+    }
+}

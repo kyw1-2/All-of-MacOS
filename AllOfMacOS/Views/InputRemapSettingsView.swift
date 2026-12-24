@@ -32,8 +32,8 @@ struct HyperKeyRow: View {
                 }
             }
         }
-        .onChange(of: enabled) { _, value in InputRemapSettings.hyperEnabled = value; InputRemapService.shared.apply() }
-        .onChange(of: source) { _, value in InputRemapSettings.hyperSource = value; InputRemapService.shared.apply() }
+        .onChange(of: enabled) { _, value in InputRemapSettings.hyperEnabled = value; InputRemapService.shared.apply(); QuickInputSwitcher.shared.apply() }
+        .onChange(of: source) { _, value in InputRemapSettings.hyperSource = value; InputRemapService.shared.apply(); QuickInputSwitcher.shared.apply() }
         .onChange(of: tapEscape) { _, value in InputRemapSettings.hyperTapEscape = value; InputRemapService.shared.apply() }
     }
 }
