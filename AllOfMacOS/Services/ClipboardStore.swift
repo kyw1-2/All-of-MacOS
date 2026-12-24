@@ -2455,6 +2455,20 @@ final class ClipboardStore: ObservableObject {
             }
             presenceObservers.append((center, token))
         }
+        // 9.3.1: a pinboard opened with Touch ID closes when the person goes,
+        // as was always meant. It stayed open for whoever came next, and over
+        // a sleep for longer still: its five minutes stand still meanwhile.
+        let departures: [(NotificationCenter, Notification.Name)] = [
+            (workspace, NSWorkspace.willSleepNotification),
+            (workspace, NSWorkspace.sessionDidResignActiveNotification),
+            (DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")),
+        ]
+        for (center, name) in departures {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.relockBoards() }
+            }
+            presenceObservers.append((center, token))
+        }
     }
 
     private func onReadQueue<T>(_ work: @escaping () -> T) async -> T {
