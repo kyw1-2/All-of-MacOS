@@ -208,7 +208,7 @@ final class CustomSnapZoneMonitor {
             } else if case .watching(let watched) = phase, now >= watched.nextLook {
                 look(at: watched, now: now)
             }
-            if case .dragging(let drag) = phase { showZones(for: drag, with: event) }
+            if case .dragging(let drag) = phase { showZones(for: drag, optionHeld: event.modifierFlags.contains(.option)) }
         default: break
         }
     }
@@ -242,9 +242,9 @@ final class CustomSnapZoneMonitor {
 
     /// The overlay is only updated when its active zone or display changes,
     /// not on every drag event.
-    private func showZones(for drag: Dragged, with event: NSEvent) {
+    private func showZones(for drag: Dragged, optionHeld: Bool) {
         let pointer = NSEvent.mouseLocation
-        guard showsPreview, !requiresOption || event.modifierFlags.contains(.option),
+        guard showsPreview, !requiresOption || optionHeld,
               let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) else { hidePreview(); return }
         let hit = hitZone(at: pointer, center: drag.center)
         let zoneScreen = hit?.1 ?? screen
@@ -259,22 +259,48 @@ final class CustomSnapZoneMonitor {
     /// The final cursor position, not the last throttled drag event, determines
     /// the target.
     private func drop(_ drag: Dragged, with event: NSEvent) {
+        drop(drag, optionHeld: event.modifierFlags.contains(.option), draws: Self.isDrawing(event))
+    }
+
+    @discardableResult
+    private func drop(_ drag: Dragged, optionHeld: Bool, draws: Bool) -> Bool {
         defer { clear() }
-        guard !requiresOption || event.modifierFlags.contains(.option), !Self.isDrawing(event),
+        guard !requiresOption || optionHeld, !draws,
               let current = WindowManager.shared.frame(of: drag.target, within: 0.1),
-              WindowGeometry.windowActuallyMoved(from: drag.start, to: current) else { return }
+              WindowGeometry.windowActuallyMoved(from: drag.start, to: current) else { return false }
         let pointer = NSEvent.mouseLocation
         // Re-read the real frame for the drop: a window may have been
         // constrained by its app or the display boundary during the drag.
         let center = SnapDragCenter(frame: current, pointer: pointer, primaryTop: AOMScreenCoords.primaryHeight)
-        guard let matched = hitZone(at: pointer, center: center)?.0 else { return }
+        guard let matched = hitZone(at: pointer, center: center)?.0 else { return false }
         WindowManager.shared.execute(.customSnapWindow, target: drag.target,
             parameters: matched.actionParameters, referenceFrame: drag.start) { success in
             GestureLog.shared.logFromAnyThread(
                 success ? "Snapped window: \(matched.name)" : "Snap failed: \(matched.name)",
                 level: success ? .action : .error)
         }
+        return true
     }
+
+    // MARK: Carried by another hand
+
+    /// 9.4 (A2): a window dragged from anywhere with the keys held. Its events
+    /// go to no app and so not to the monitors above; WindowGrab tells of them.
+    func carry(_ target: WindowManager.Target, from start: CGRect, now frame: CGRect, optionHeld: Bool) {
+        guard isMonitoring else { return }
+        let drag = Dragged(target: target, start: start,
+                           center: SnapDragCenter(frame: frame, pointer: NSEvent.mouseLocation, primaryTop: AOMScreenCoords.primaryHeight))
+        phase = .dragging(drag)
+        showZones(for: drag, optionHeld: optionHeld)
+    }
+
+    /// Whether a zone took it.
+    func dropCarried(optionHeld: Bool) -> Bool {
+        guard case .dragging(let drag) = phase else { return false }
+        return drop(drag, optionHeld: optionHeld, draws: false)
+    }
+
+    func letGoOfCarried() { clear() }
 
     func unregister() {
         pressMonitors.forEach(NSEvent.removeMonitor)
