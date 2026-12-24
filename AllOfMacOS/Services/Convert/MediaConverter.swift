@@ -144,9 +144,12 @@ enum MediaConverter {
     }
 
     private static func commit(_ staged: URL, to output: URL) throws {
-        guard renamex_np(staged.path, output.path, UInt32(RENAME_EXCL)) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
+        guard renamex_np(staged.path, output.path, UInt32(RENAME_EXCL)) != 0 else { return }
+        let code = errno
+        // 9.3.1: a disk that can't rename like this (exFAT, some servers) threw a
+        // whole conversion away at its end. This move replaces no file either.
+        guard code == ENOTSUP else { throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO) }
+        try FileManager.default.moveItem(at: staged, to: output)
     }
 
     private static func export(_ source: URL, to output: URL, preset: String, type: AVFileType,
@@ -180,12 +183,21 @@ enum MediaConverter {
         let basic = description.flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee }
         let rate = basic.map { $0.mSampleRate > 0 ? $0.mSampleRate : 44_100 } ?? 44_100
         let channels = basic.map { max(1, min(8, Int($0.mChannelsPerFrame))) } ?? 2
-        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16,
+        var settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16,
                                        AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false,
                                        AVLinearPCMIsBigEndianKey: type == .aiff,
                                        AVSampleRateKey: rate, AVNumberOfChannelsKey: channels]
         let reader = try AVAssetReader(asset: asset)
-        let readerOutput = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
+        var read = settings
+        if channels > 2 {
+            // 9.3.1: of surround sound the writer wants to know which channel is
+            // which, or it raises an exception, which ends AOM. The reader gives
+            // the channels as they are.
+            read[AVNumberOfChannelsKey] = nil
+            settings[AVChannelLayoutKey] = channelLayout(of: description, channels: channels)
+        }
+        let readerOutput = AVAssetReaderTrackOutput(track: track, outputSettings: read)
+        guard reader.canAdd(readerOutput) else { throw Failure.unsupported(source.lastPathComponent) }
         reader.add(readerOutput)
         let writer = try AVAssetWriter(outputURL: output, fileType: type)
         let input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings)
@@ -193,16 +205,44 @@ enum MediaConverter {
         writer.add(input)
         guard reader.startReading(), writer.startWriting() else { throw writer.error ?? reader.error ?? Failure.cannotEncode }
         writer.startSession(atSourceTime: .zero)
-        while let buffer = readerOutput.copyNextSampleBuffer() {
-            try Task.checkCancellation()
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
-            input.append(buffer)
-            if duration > 0 { progress(min(1, CMSampleBufferGetPresentationTimeStamp(buffer).seconds / duration)) }
+        do {
+            while let buffer = readerOutput.copyNextSampleBuffer() {
+                try Task.checkCancellation()
+                while !input.isReadyForMoreMediaData {
+                    // 9.3.1: one that failed (a full disk) is never ready again,
+                    // and this waited for it until Stop.
+                    guard writer.status == .writing else { throw writer.error ?? Failure.cannotEncode }
+                    try await Task.sleep(nanoseconds: 5_000_000)
+                }
+                guard input.append(buffer) else { throw writer.error ?? Failure.cannotEncode }
+                if duration > 0 { progress(min(1, CMSampleBufferGetPresentationTimeStamp(buffer).seconds / duration)) }
+            }
+            // It ends like this at a place that can't be read too: half a sound
+            // was saved as the whole of it.
+            if reader.status == .failed { throw reader.error ?? Failure.cannotEncode }
+        } catch {
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw error
         }
         input.markAsFinished()
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? Failure.cannotEncode }
         progress(1)
+    }
+
+    /// Where each of more than two channels is heard: as the source has it, or
+    /// only their order.
+    static func channelLayout(of description: CMAudioFormatDescription?, channels: Int) -> Data {
+        var size = 0
+        if let description, let layout = CMAudioFormatDescriptionGetChannelLayout(description, sizeOut: &size), size > 0,
+           CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee.mChannelsPerFrame == UInt32(channels) {
+            return Data(bytes: layout, count: size)
+        }
+        // CoreAudio's AudioChannelLayout, 32 bytes, with nothing but a tag; the
+        // mixer has a type of that name.
+        let tag: UInt32 = kAudioChannelLayoutTag_DiscreteInOrder | UInt32(channels)
+        return withUnsafeBytes(of: tag) { Data($0) } + Data(count: 28)
     }
 
     private static func gif(_ source: URL, to output: URL, progress: @escaping @Sendable (Double) -> Void) async throws {

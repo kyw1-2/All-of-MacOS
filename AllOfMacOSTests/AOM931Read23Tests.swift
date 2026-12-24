@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -130,5 +131,15 @@ final class AOM931Read23Tests: XCTestCase {
         XCTAssertEqual(model.path, "/photos")
         model.up()
         XCTAssertEqual(model.path, "/")
+    }
+
+    // MARK: Converting
+
+    /// Surround sound with no word of which channel is which: only their order.
+    func testMoreThanTwoChannelsHaveAPlace() {
+        let layout = MediaConverter.channelLayout(of: nil, channels: 6)
+        XCTAssertEqual(layout.count, 32)
+        XCTAssertEqual(layout.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }, kAudioChannelLayoutTag_DiscreteInOrder | 6)
+        XCTAssertTrue(layout.dropFirst(4).allSatisfy { $0 == 0 })
     }
 }
