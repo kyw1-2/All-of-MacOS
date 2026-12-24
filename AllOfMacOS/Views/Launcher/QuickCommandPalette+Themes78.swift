@@ -103,7 +103,8 @@ enum AOMLauncherThemeSwatch {
                 (theme.scheme == .light ? theme.lightBase : theme.darkBase).setFill()
                 outer.fill()
             }
-            NSColor.black.withAlphaComponent(0.18).setStroke()
+            // An edge on light and dark: without it half of Follow System's picture melts into the row.
+            NSColor(white: 0.5, alpha: 0.7).setStroke()
             outer.lineWidth = 1
             outer.stroke()
             (theme.accent ?? NSColor.controlAccentColor).setFill()
