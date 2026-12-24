@@ -15,7 +15,11 @@ final class AOMTodaySource: ObservableObject {
     @Published private(set) var loadedAt: Date?
     /// The same events as the calendar has them, to open one.
     private var inCalendar: [String: PaletteSchedule.Event] = [:]
-    private var loading = false
+    /// The midnight `events` begin at.
+    private var loadedDay: Date?
+    /// The one a read under way begins at, and whether to read once more after it.
+    private var loadingDay: Date?
+    private var again = false
     private var observers: [NSObjectProtocol] = []
 
     init() {
@@ -27,6 +31,15 @@ final class AOMTodaySource: ObservableObject {
         }
     }
 
+    /// Pure (9.3.1): whether the calendar is read again. Five minutes after the
+    /// last time, and at once on another day, in another time zone or after the
+    /// clock was set back: until then the day began with yesterday's events, so
+    /// with none.
+    nonisolated static func isDue(loadedAt: Date?, loadedDay: Date?, day: Date, now: Date) -> Bool {
+        guard let loadedAt, loadedDay == day else { return true }
+        return abs(now.timeIntervalSince(loadedAt)) >= 300
+    }
+
     /// Reads today's events when access is already granted, at most every five minutes.
     func refresh(now: Date = Date(), force: Bool = false) {
         if PresetManager.isUIPreview {
@@ -34,21 +47,34 @@ final class AOMTodaySource: ObservableObject {
             loadedAt = now
             return
         }
-        guard !loading, PaletteSchedule.shared.access == .granted else { return }
-        if !force, let loadedAt, now.timeIntervalSince(loadedAt) < 300 { return }
-        loading = true
+        guard PaletteSchedule.shared.access == .granted else {
+            if !events.isEmpty { events = []; inCalendar = [:]; loadedAt = nil }
+            return
+        }
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: now)
+        guard force || Self.isDue(loadedAt: loadedAt, loadedDay: loadedDay, day: start, now: now) else { return }
+        // What changed while a read is under way may not be in it (9.3.1).
+        if let loadingDay {
+            again = again || force || loadingDay != start
+            return
+        }
+        loadingDay = start
         let end = calendar.date(byAdding: .day, value: 1, to: start) ?? now
         Task { [weak self] in
             let read = await PaletteSchedule.shared.events(from: start, to: end) ?? []
             guard let self else { return }
-            self.loading = false
+            self.loadingDay = nil
             self.loadedAt = Date()
+            self.loadedDay = start
             self.inCalendar = Dictionary(read.map { ($0.id, $0) }) { first, _ in first }
             self.events = read.filter { !$0.isFree }.map {
                 AOMDayEvent(id: $0.id, title: $0.title, start: $0.start, end: $0.end,
                             place: $0.location ?? ($0.meetingLink == nil ? $0.calendar : "Online"), allDay: $0.isAllDay)
+            }
+            if self.again {
+                self.again = false
+                self.refresh(force: true)
             }
         }
     }
@@ -62,8 +88,8 @@ final class AOMTodaySource: ObservableObject {
         let focus = FocusSession.shared
         var focusRow: (start: Date, title: String, detail: String, status: AOMBoardItem.Status)?
         if let run = focus.run {
-            focusRow = (run.phaseStart, run.phase.isBreak ? run.phase.title : "Focus round \(run.round) of \(run.plan.rounds)",
-                        "\(run.plan.focusMinutes) min · \(run.isPaused(at: now) ? "paused" : "can pause")", focus.awaitsNextRound ? .waiting : .now)
+            let line = Self.focusLine(run, awaits: focus.awaitsNextRound, now: now)
+            focusRow = (run.phaseStart, line.title, line.detail, focus.awaitsNextRound ? .waiting : .now)
         }
         var agents = AgentAlerts.shared.board.lines.filter { $0.signal.state == .waiting }
             .map { (id: $0.id, name: $0.signal.agentName, detail: [$0.signal.state.words, $0.place].filter { !$0.isEmpty }
@@ -74,15 +100,32 @@ final class AOMTodaySource: ObservableObject {
                                   focus: focusRow, agents: agents, now: now)
     }
 
+    /// Pure: what runs of a Focus plan and how it stands. 9.3.1: a break had a
+    /// round's length and "can pause", and so had a round that runs until it ends.
+    nonisolated static func focusLine(_ run: FocusRun, awaits: Bool, now: Date) -> (title: String, detail: String) {
+        let minutes = Int((run.phaseEnd.timeIntervalSince(run.phaseStart) / 60).rounded())
+        let state: String? = awaits || run.phase.isBreak ? nil
+            : run.isPaused(at: now) ? "paused" : run.plan.protection == .snoozable ? "can pause" : "until it ends"
+        return (run.phase.isBreak ? run.phase.title : run.roundText.map { "Focus round \($0)" } ?? "Focus",
+                ["\(minutes) min", state].compactMap { $0 }.joined(separator: AOMMetaSeparator.value))
+    }
+
     func ribbon(now: Date = Date()) -> [AOMRibbonBlock] {
         var focusBlocks: [(start: Date, end: Date)] = []
-        if let run = FocusSession.shared.run { focusBlocks.append((run.phaseStart, run.phaseEnd)) }
+        var focusTitle: String?
+        // 9.3.1: by its own name (a break, and the third round, were "Focus 1");
+        // a round that waits for its Start has not begun.
+        if let run = FocusSession.shared.run, !FocusSession.shared.awaitsNextRound {
+            focusBlocks.append((run.phaseStart, run.phaseEnd))
+            focusTitle = run.phase.isBreak ? run.phase.title : run.roundText == nil ? "Focus" : "Focus \(run.round)"
+        }
         if PresetManager.isUIPreview {
             let day = Calendar.current.startOfDay(for: now)
             focusBlocks = [(day.addingTimeInterval(13 * 3600), day.addingTimeInterval(14.5 * 3600)),
                            (day.addingTimeInterval(14 * 3600), day.addingTimeInterval(15.5 * 3600))]
+            focusTitle = nil
         }
-        return AOMDayRibbon.blocks(events: events, focus: focusBlocks, day: now)
+        return AOMDayRibbon.blocks(events: events, focus: focusBlocks, focusTitle: focusTitle, day: now)
     }
 
     /// Where "now" sits on the ribbon, 06–24.

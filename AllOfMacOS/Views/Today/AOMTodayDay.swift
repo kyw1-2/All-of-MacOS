@@ -128,7 +128,7 @@ private struct AOMTodayDay: View {
 
     private func block(_ item: AOMDayRibbon.Placed) -> some View {
         let past = item.block.end <= nowHour
-        let words = "\(item.block.title), \(AOMDayRibbonView.clock(item.block.start)) to \(AOMDayRibbonView.clock(item.block.end))\(past ? ", over" : "")"
+        let words = "\(item.block.title), \(AOMDayRibbonView.clock(item.block.begins)) to \(AOMDayRibbonView.clock(item.block.ends))\(past ? ", over" : "")"
         let y = CGFloat(item.lane) * (AOMSize.dayLane + AOMSpace.x1)
         return ZStack(alignment: .topLeading) {
             Capsule().fill(past ? AOMColor.sunken : AOMTint.Day(item.block.kind).color)

@@ -51,7 +51,7 @@ struct AOMSkyBand: View {
     /// The time, and when the sun rises or sets next.
     private func clock(_ moment: AOMSkyNow) -> some View {
         VStack(alignment: .trailing, spacing: AOMSpace.x0_5) {
-            Text(AOMDayRibbonView.clock(AOMDayRibbon.hour(now, day: now))).font(AOMFont.recapNumber)
+            Text(AOMDayRibbon.clock(of: now)).font(AOMFont.recapNumber)
             if let sun = moment.nextSun { Text(sun).font(AOMFont.callout.weight(.medium).monospacedDigit()) }
         }
         .fixedSize()

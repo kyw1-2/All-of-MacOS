@@ -62,8 +62,7 @@ public struct AOMBoardItem: Identifiable, Equatable {
             format.setLocalizedDateFormatFromTemplate("MMMd")
             return format.string(from: date)
         }
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+        return AOMDayRibbon.clock(of: date, calendar: calendar)
     }
 }
 
@@ -203,6 +202,10 @@ public struct AOMRibbonBlock: Identifiable, Equatable {
     public var end: Double
     /// 0 for the first line; overlapping blocks take the next.
     public var lane: Int
+    /// The hours it really has, which its tip says: `start` and `end` are cut
+    /// where the ribbon is (9.3.1; a class from 05 to 07 read "06:00 to 07:00").
+    public let begins: Double
+    public let ends: Double
 
     public init(id: String, kind: Kind, title: String, start: Double, end: Double, lane: Int = 0) {
         self.id = id
@@ -211,6 +214,8 @@ public struct AOMRibbonBlock: Identifiable, Equatable {
         self.start = start
         self.end = max(start, end)
         self.lane = lane
+        begins = start
+        ends = max(start, end)
     }
 }
 
@@ -220,8 +225,14 @@ public enum AOMDayRibbon {
     /// Two lines at most; a third overlap shares the second.
     public static let laneLimit = 2
 
+    /// The hour of `date` by the clock, from the midnight `day` began at:
+    /// below 0 the day before, past 24 the day after. 9.3.1: the time since
+    /// midnight is an hour more or less where the clocks changed that day, and
+    /// Today's own clock went by it.
     public static func hour(_ date: Date, day: Date, calendar: Calendar = .current) -> Double {
-        date.timeIntervalSince(calendar.startOfDay(for: day)) / 3600
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: day), to: calendar.startOfDay(for: date)).day ?? 0
+        let clock = calendar.dateComponents([.hour, .minute, .second], from: date)
+        return Double(days * 24 + (clock.hour ?? 0)) + Double(clock.minute ?? 0) / 60 + Double(clock.second ?? 0) / 3600
     }
 
     /// Blocks clipped to the axis, each given the first lane it fits in.
@@ -256,8 +267,16 @@ public enum AOMDayRibbon {
 
     /// "18:30".
     public static func clock(_ hour: Double) -> String {
-        let minutes = Int((hour * 60).rounded())
-        return String(format: "%02d:%02d", minutes / 60 % 24, minutes % 60)
+        // An hour of the day before or after is the clock's all the same.
+        let minutes = ((Int((hour * 60).rounded()) % 1_440) + 1_440) % 1_440
+        return String(format: "%02d:%02d", minutes / 60, minutes % 60)
+    }
+
+    /// "14:29" until it is 14:30, as the menu bar's clock has it. 9.3.1: as an
+    /// hour it was rounded, and Today opened at 14:29:40 said 14:30.
+    public static func clock(of date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
     /// The band in one sentence, nil when nothing is on it: "Today's 3 events
@@ -347,17 +366,21 @@ public enum AOMDayRibbon {
         }
     }
 
-    /// Blocks for today's events and Focus rounds.
-    public static func blocks(events: [AOMDayEvent], focus: [(start: Date, end: Date)] = [],
+    /// Blocks for today's events and Focus rounds. `focusTitle`: what the
+    /// running phase is called, when its number isn't its place in `focus`.
+    public static func blocks(events: [AOMDayEvent], focus: [(start: Date, end: Date)] = [], focusTitle: String? = nil,
                               day: Date, calendar: Calendar = .current) -> [AOMRibbonBlock] {
         var list: [AOMRibbonBlock] = []
-        for event in events where !event.allDay && calendar.isDate(event.start, inSameDayAs: day) {
+        let midnight = calendar.startOfDay(for: day)
+        // 9.3.1: one that began yesterday and goes on today is today's too, as
+        // it is on the board.
+        for event in events where !event.allDay && (calendar.isDate(event.start, inSameDayAs: day) || event.start < midnight && event.end > midnight) {
             list.append(AOMRibbonBlock(id: "event." + event.id, kind: event.isClass ? .classwork : .event, title: event.title,
                                        start: hour(event.start, day: day, calendar: calendar),
                                        end: hour(event.end, day: day, calendar: calendar)))
         }
         for (index, round) in focus.enumerated() where calendar.isDate(round.start, inSameDayAs: day) {
-            list.append(AOMRibbonBlock(id: "focus.\(index)", kind: .focus, title: "Focus \(index + 1)",
+            list.append(AOMRibbonBlock(id: "focus.\(index)", kind: .focus, title: focusTitle ?? "Focus \(index + 1)",
                                        start: hour(round.start, day: day, calendar: calendar),
                                        end: hour(round.end, day: day, calendar: calendar)))
         }
