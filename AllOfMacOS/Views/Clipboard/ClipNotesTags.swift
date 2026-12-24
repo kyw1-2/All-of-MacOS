@@ -33,6 +33,7 @@ struct ClipNotesTagsEditor: View {
             }
         }
         .onChange(of: entry.id) { _, _ in editingNote = false; tagInput = "" }
+        .onDisappear(perform: keepNote)
     }
 
     private var tagsRow: some View {
@@ -67,7 +68,11 @@ struct ClipNotesTagsEditor: View {
                 HStack(spacing: AOMSpace.x1) {
                     Text("Used before:").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     ForEach(suggestions.prefix(6), id: \.self) { tag in
-                        Button(tag) { add([tag]) }.controlSize(.small)
+                        Button(tag) {
+                            add([tag])
+                            tagInput = ""
+                        }
+                        .controlSize(.small)
                     }
                 }
             }
@@ -81,11 +86,18 @@ struct ClipNotesTagsEditor: View {
                     .font(AOMFont.body)
                     .frame(minHeight: 60, maxHeight: 140)
                     .focused($noteFocused)
+                    // The editor has to be there before it can take the keys.
+                    .task {
+                        await Task.yield()
+                        noteFocused = true
+                    }
                     .aomListWell()
                     .accessibilityLabel("Note")
                 HStack {
-                    Text("\(noteDraft.count) of \(ClipboardTags.noteLimit) characters")
-                        .font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
+                    let over = noteDraft.count - ClipboardTags.noteLimit
+                    Text(over > 0 ? "Too long by \(over.formatted()): the end is left out" : "\(noteDraft.count) of \(ClipboardTags.noteLimit) characters")
+                        .font(AOMFont.caption.monospacedDigit())
+                        .foregroundStyle(over > 0 ? AOMColor.warningText : AOMColor.textGuide)
                     Spacer()
                     Button("Cancel") { editingNote = false }
                     Button("Save Note") {
@@ -93,6 +105,8 @@ struct ClipNotesTagsEditor: View {
                         editingNote = false
                     }
                     .aomPrimaryButton()
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .help("Save the note (⌘↩)")
                 }
                 .controlSize(.small)
             }
@@ -114,7 +128,15 @@ struct ClipNotesTagsEditor: View {
     private func beginNote(_ text: String) {
         noteDraft = text
         editingNote = true
-        noteFocused = true
+    }
+
+    /// 9.3.1: a note being typed is kept when another item takes the place of
+    /// this one, as a title is. It was dropped without a word, also when a new
+    /// copy came to the top of the list while nothing was selected.
+    private func keepNote() {
+        guard editingNote, !noteDraft.aomIsBlank, noteDraft != entry.note else { return }
+        editingNote = false
+        store.setNote(entryID: entry.id, note: noteDraft)
     }
 
     private func addTyped() {
@@ -181,7 +203,8 @@ struct ClipTagsMenu: View {
         alert.addButton(withTitle: "Rename")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
-        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn,
+              ClipboardTags.normalize(field.stringValue) != tag else { return }
         let snapshot = store.renameTag(tag, to: field.stringValue)
         guard !snapshot.isEmpty else { return }
         toast.show("Renamed “\(tag)” on \(snapshot.count) \(snapshot.count == 1 ? "item" : "items")", actionTitle: "Undo") {
