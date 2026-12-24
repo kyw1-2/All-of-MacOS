@@ -46,7 +46,10 @@ final class FocusHUD {
                     panel.animator().alphaValue = 0
                 } completionHandler: {
                     MainActor.assumeIsolated {
-                        if self.generation == token { panel.orderOut(nil) }
+                        guard self.generation == token else { return }
+                        panel.orderOut(nil)
+                        // Hidden until the next one, which makes its own (9.3.1).
+                        panel.contentView = nil
                     }
                 }
             }
