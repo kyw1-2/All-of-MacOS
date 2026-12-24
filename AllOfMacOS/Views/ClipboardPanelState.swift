@@ -13,6 +13,12 @@ final class ClipboardPanelState: ObservableObject {
     @Published var query = "" {
         didSet { if query.isEmpty, thisBoardOnly { thisBoardOnly = false } }
     }
+    /// What Undo Delete brought back.
+    nonisolated static func restoredStatus(items: Int, boards: Int) -> String {
+        let parts: [String?] = [boards == 0 ? nil : "\(boards.formatted()) pinboard\(boards == 1 ? "" : "s")", items == 0 ? nil : ClipWords.items(items)]
+        let restored = parts.compactMap { $0 }.joined(separator: " and ")
+        return restored.isEmpty ? "Nothing to restore." : "Restored \(restored)."
+    }
     /// 7.22: secret items the user revealed in this panel session. Cleared
     /// when the panel closes, so nothing stays revealed by accident.
     @Published var revealedSecrets = Set<UUID>()
@@ -271,6 +277,17 @@ final class ClipboardPanelState: ObservableObject {
     private var resultsCache: (key: ResultsKey, page: ClipboardResultSnapshot)?
     var displayedIDs: [UUID] { isSearchPending ? [] : (resultsCache?.page.ids ?? []) }
 
+    /// 9.3.1: the list last shown goes with a shelf that is closed for good;
+    /// it is found again when it is asked for. It kept a copy of the history
+    /// as it was then, deleted items included.
+    func forgetResults() {
+        searchTask?.cancel()
+        searchTask = nil
+        pendingSearchKey = nil
+        selectionAfterSearch = nil
+        resultsCache = nil
+    }
+
     /// A query, or a filter chosen while the search is open.
     var isSearching: Bool {
         !query.isEmpty || (searchExpanded && (kind != nil || source != nil || recentDays != 0))
@@ -298,7 +315,9 @@ final class ClipboardPanelState: ObservableObject {
     private func resultsKey(_ store: ClipboardStore) -> ResultsKey {
         ResultsKey(store: ObjectIdentifier(store), revision: store.revision, query: query, kind: kind,
                    source: source, board: scopeBoard(in: store), recentDays: recentDays,
-                   day: Calendar.current.startOfDay(for: Date()), suggested: suggestedIDs,
+                   // 9.3.1: suggestions lead the history, never a search: one that
+                   // the shelf opened with was thrown away and run again for them.
+                   day: Calendar.current.startOfDay(for: Date()), suggested: query.isEmpty ? suggestedIDs : [],
                    concealSecrets: ClipboardPreferences.shared.concealSecrets, revealedSecrets: revealedSecrets)
     }
 

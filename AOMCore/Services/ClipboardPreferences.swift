@@ -90,17 +90,50 @@ public final class ClipboardPreferences: ObservableObject {
 public final class ClipboardColorEditor: NSObject {
     public static let shared = ClipboardColorEditor()
     private var apply: ((String) -> Void)?
+    /// The colour chosen last and not written yet.
+    private var pending: String?
+    private var closing: NSObjectProtocol?
+
     public func show(hex: String, apply: @escaping (String) -> Void) {
-        self.apply = apply
+        finish()
         let panel = NSColorPanel.shared
         panel.sharingType = ClipboardPreferences.shared.showInScreenCapture ? .readOnly : .none
         panel.showsAlpha = true
         if let color = Self.color(hex) { panel.color = color }
+        self.apply = apply
         panel.setTarget(self); panel.setAction(#selector(changed(_:)))
+        closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finish() }
+        }
         AOMOverlayActivation.present(panel)
     }
+
+    /// 9.3.1: macOS has one colour panel for every app window. It went on
+    /// writing to the item it was opened for, so a colour picked later for a
+    /// drawing or a background changed that item as well.
+    private func finish() {
+        write()
+        apply = nil
+        if let closing { NotificationCenter.default.removeObserver(closing) }
+        closing = nil
+        NSColorPanel.shared.setTarget(nil)
+        NSColorPanel.shared.setAction(nil)
+    }
+
+    /// A drag round the wheel sends dozens a second, and each was an edit of
+    /// the history of its own.
     @objc private func changed(_ sender: NSColorPanel) {
-        if let value = Self.hexString(sender.color) { apply?(value) }
+        guard let value = Self.hexString(sender.color) else { return }
+        let isWaiting = pending != nil
+        pending = value
+        guard !isWaiting else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in MainActor.assumeIsolated { self?.write() } }
+    }
+
+    private func write() {
+        guard let value = pending else { return }
+        pending = nil
+        apply?(value)
     }
     public nonisolated static func hexString(_ input: NSColor) -> String? {
         guard let color = input.usingColorSpace(.sRGB) else { return nil }

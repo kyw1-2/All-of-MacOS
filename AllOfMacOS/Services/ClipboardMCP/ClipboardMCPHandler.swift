@@ -3,6 +3,7 @@ import AppKit
 import CryptoKit
 import Darwin
 import Foundation
+import ImageIO
 
 @MainActor
 enum ClipboardMCPHandler {
@@ -37,25 +38,52 @@ enum ClipboardMCPHandler {
         case "ping": return result([String: Any]())
         case "tools/list": return result(["tools": tools + (automationAccess ? AutomationMCP.tools : [])])
         case "tools/call":
-            let params = message["params"] as? [String: Any] ?? [:]
-            let name = params["name"] as? String ?? ""
-            let arguments = params["arguments"] as? [String: Any] ?? [:]
-            do {
-                let value: [String: Any]
+            let (name, arguments) = tool(in: message)
+            return result(reply {
                 if name.hasPrefix("automation_") {
                     guard automationAccess else { throw ToolError("Automation access is disabled for this client. Enable it in Clipboard > Intelligence > MCP & AI Tools.") }
-                    value = try AutomationMCP.call(name, arguments)
-                } else { value = try call(name, arguments, store: store) }
-                let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes])
-                return result(["content": [["type": "text", "text": String(decoding: data, as: UTF8.self)]],
-                               "structuredContent": value, "isError": false])
-            } catch {
-                return result(["content": [["type": "text", "text": error.localizedDescription]], "isError": true])
-            }
+                    return try AutomationMCP.call(name, arguments)
+                }
+                return try call(name, arguments, store: store)
+            })
         default:
             if method.hasPrefix("notifications/") { return nil }
             guard let id else { return nil }
             return ["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found: \(method)"]]
+        }
+    }
+
+    /// 9.3.1: the tools that go through the whole history, open an item's file
+    /// or ask another app what has the keyboard. They ran on the main thread,
+    /// where a first search read and scanned every item without a verdict.
+    static let backgroundTools: Set<String> = ["search", "read_item", "get_suggestions"]
+
+    /// `handle`, with those tools' work done away from the main thread.
+    static func respond(to message: [String: Any], store: ClipboardStore, automationAccess: Bool = false) async -> [String: Any]? {
+        let (name, arguments) = tool(in: message)
+        guard message["method"] as? String == "tools/call", backgroundTools.contains(name) else {
+            return handle(message, store: store, automationAccess: automationAccess)
+        }
+        // They change nothing, so one that wants no answer needs no work.
+        guard let id = message["id"] else { return nil }
+        let answer: Result<[String: Any], Error>
+        do { answer = .success(try await callInBackground(name, arguments, store: store)) } catch { answer = .failure(error) }
+        return ["jsonrpc": "2.0", "id": id, "result": reply { try answer.get() }]
+    }
+
+    private static func tool(in message: [String: Any]) -> (name: String, arguments: [String: Any]) {
+        let params = message["params"] as? [String: Any] ?? [:]
+        return (params["name"] as? String ?? "", params["arguments"] as? [String: Any] ?? [:])
+    }
+
+    /// A tool's answer, or why there is none, as MCP wants it.
+    private static func reply(_ work: () throws -> [String: Any]) -> [String: Any] {
+        do {
+            let value = try work()
+            let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes])
+            return ["content": [["type": "text", "text": String(decoding: data, as: UTF8.self)]], "structuredContent": value, "isError": false]
+        } catch {
+            return ["content": [["type": "text", "text": error.localizedDescription]], "isError": true]
         }
     }
 
@@ -76,7 +104,7 @@ enum ClipboardMCPHandler {
         ["name": "search", "description": "Search clipboard history and pinboards (newest first). Free text matches titles, text, image text, apps and file paths; supports quotes, -exclude, from:App, type:link|text|image|file|color, board:Name (or pinboard:Name), is:pinned|unpinned, before:/after:/on: with yyyy-MM-dd, today, yesterday or 7d/2w/3m/1y. Items that look like secrets never match free text. Returns summaries; call read_item for full content.",
          "inputSchema": schema(["query": ["type": "string"], "type": ["type": "string", "enum": ["text", "link", "image", "file", "color"]],
                                 "app": ["type": "string", "description": "Source app name or bundle id."], "pinboard_id": boardProp,
-                                "after": ["type": "string", "description": "ISO-8601 lower bound."], "before": ["type": "string", "description": "ISO-8601 upper bound."],
+                                "after": ["type": "string", "description": "From this day (2026-12-24) or time (ISO-8601) on."], "before": ["type": "string", "description": "Earlier than this day or time."],
                                 "limit": ["type": "integer", "minimum": 1, "maximum": 100]]),
          "annotations": ["readOnlyHint": true]],
         ["name": "read_item", "description": "Full content of one clipboard item: text, link, color, file paths, or image size and recognized text.",
@@ -108,6 +136,78 @@ enum ClipboardMCPHandler {
     ]
 
     private static let iso = ISO8601DateFormatter()
+
+    /// A date a tool was given: a whole one, with or without fractions of a
+    /// second and a time zone, or a day alone ("2026-12-24"), its start here. 9.3.1: only the
+    /// first form was read, and any other was as if no date had been given.
+    static func date(_ raw: String, calendar: Calendar = .current) -> Date? {
+        let raw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let date = iso.date(from: raw) { return date }
+        let other = ISO8601DateFormatter()
+        other.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = other.date(from: raw) { return date }
+        // Without a time zone it is the time here.
+        other.timeZone = calendar.timeZone
+        other.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate, .withColonSeparatorInTime]
+        return other.date(from: raw) ?? ClipboardSearchQuery.date(from: raw, calendar: calendar)
+    }
+
+    /// What `search` was asked for. 9.3.1: an unknown type, date or pinboard
+    /// is an error; each was left out without a word, and what came back was
+    /// the whole history as if it all matched.
+    struct Search: Sendable {
+        var query = ""
+        var kind: ClipboardEntry.Kind?
+        var board: UUID?
+        var after: Date?
+        var before: Date?
+        var limit = 20
+
+        @MainActor
+        init(_ arguments: [String: Any], store: ClipboardStore) throws {
+            query = arguments["query"] as? String ?? ""
+            if let app = arguments["app"] as? String, !app.isEmpty {
+                // First, so that a quotation mark left open in the query can't take it in.
+                query = "from:\"\(app.replacingOccurrences(of: "\"", with: ""))\" " + query
+            }
+            if let raw = arguments["type"] as? String, !raw.isEmpty {
+                guard let kind = ClipboardSearchQuery.kind(named: raw) else {
+                    throw ToolError("Unknown type \(raw). Use text, link, image, file or color.")
+                }
+                self.kind = kind
+            }
+            if let raw = arguments["pinboard_id"] as? String, !raw.isEmpty { board = try ClipboardMCPHandler.board(arguments, store: store).id }
+            after = try Self.bound("after", arguments)
+            before = try Self.bound("before", arguments)
+            limit = min(100, max(1, arguments["limit"] as? Int ?? 20))
+        }
+
+        @MainActor
+        private static func bound(_ key: String, _ arguments: [String: Any]) throws -> Date? {
+            guard let raw = arguments[key] as? String, !raw.isEmpty else { return nil }
+            guard let date = ClipboardMCPHandler.date(raw) else {
+                throw ToolError("\(key) isn't a date. Use 2026-12-24 or 2026-12-24T09:00:00Z.")
+            }
+            return date
+        }
+
+        /// Pure: what is found, newest first. A match on a hidden item's content
+        /// would tell the client what it holds, one guess at a time; such items
+        /// answer to metadata only.
+        func matches(in entries: [ClipboardEntry], boards: [ClipboardPinboard],
+                     isSecret: @escaping (ClipboardEntry) -> Bool) -> [ClipboardEntry] {
+            let search = ClipboardSearchQuery(query, boards: boards), asksForContent = search.hasContentTerms
+            let found = entries.filter { entry in
+                if let kind, entry.kind != kind { return false }
+                if let board, !entry.pinboardIDs.contains(board) { return false }
+                if let after, entry.lastCopiedAt < after { return false }
+                if let before, entry.lastCopiedAt >= before { return false }
+                guard search.matches(entry, boards: boards, contentHidden: isSecret, isSecret: isSecret) else { return false }
+                return !(asksForContent && isSecret(entry))
+            }
+            return ClipboardStore.ordered(found, board: board, boards: boards)
+        }
+    }
 
     /// Every representation, at any length, in every kind (audit PA-03):
     /// `itemClass` runs the outbound scanner, and its cache is keyed by the
@@ -160,37 +260,12 @@ enum ClipboardMCPHandler {
     static func call(_ name: String, _ arguments: [String: Any], store: ClipboardStore) throws -> [String: Any] {
         switch name {
         case "search":
-            var query = (arguments["query"] as? String) ?? ""
-            if let app = arguments["app"] as? String, !app.isEmpty { query += " from:\"\(app)\"" }
-            let kind = (arguments["type"] as? String).flatMap(ClipboardEntry.Kind.init(rawValue:))
-            let boardID = (arguments["pinboard_id"] as? String).flatMap(UUID.init(uuidString:))
-            let after = (arguments["after"] as? String).flatMap(iso.date(from:))
-            let before = (arguments["before"] as? String).flatMap(iso.date(from:))
-            let limit = min(100, max(1, arguments["limit"] as? Int ?? 20))
-            var matches = store.filtered(query: query, kind: kind, source: nil, board: boardID, since: after,
-                                         revealOpenBoard: false)
-                .filter { before == nil || $0.lastCopiedAt < before! }
-            // A match on a hidden item's content would tell the client what it
-            // holds, one guess at a time; such items answer metadata only.
-            if ClipboardSearchQuery(query, boards: store.boards).hasContentTerms {
-                matches.removeAll(where: isSecret)
-            }
-            return ["items": matches.prefix(limit).map { summary($0, store: store) }, "total": matches.count]
+            let search = try Search(arguments, store: store)
+            // 8.9 (R-242): never what is in a locked pinboard.
+            return found(search.matches(in: store.visibleEntries(), boards: store.boards, isSecret: { isSecret($0) }), search, store: store)
         case "read_item":
             let item = try entry(arguments, store: store)
-            let refusal = "This item looks like a password, token or key and is not shared with AI tools."
-            guard !isSecret(item) else { throw ToolError(refusal) }
-            var value = summary(item, store: store)
-            if let text = item.text { value["content"] = String(text.prefix(100_000)) }
-            if !item.fileURLs.isEmpty { value["files"] = item.fileURLs.map(\.path) }
-            if item.kind == .image {
-                if let data = item.imageData, let rep = NSBitmapImageRep(data: data) {
-                    value["image"] = ["width": rep.pixelsWide, "height": rep.pixelsHigh]
-                }
-                if let ocr = item.recognizedText { value["recognized_text"] = String(ocr.prefix(50_000)) }
-            }
-            guard !replyContainsSecret(value) else { throw ToolError(refusal) }
-            return value
+            return try read(item, size: item.kind == .image ? imageSize(item) : nil, store: store)
         case "create_item":
             guard let content = arguments["content"] as? String, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw ToolError("content must be non-empty text.")
@@ -204,6 +279,11 @@ enum ClipboardMCPHandler {
             let item = try entry(arguments, store: store)
             if let content = arguments["content"] as? String {
                 guard [.text, .link, .color].contains(item.kind) else { throw ToolError("Only text, link and color items can be edited.") }
+                // 9.3.1: nothing in it emptied the item, and more than fits was dropped without a word.
+                guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      content.utf8.count <= ClipboardStore.maximumEntryBytes else {
+                    throw ToolError("content must be non-empty text of 20 MB at most. To remove an item, use delete_item.")
+                }
                 store.editText(entryID: item.id, text: content)
             }
             if let title = arguments["title"] as? String { store.rename(entryID: item.id, title: title) }
@@ -256,16 +336,68 @@ enum ClipboardMCPHandler {
             else { store.unpin(entryID: item.id, boardID: target.id) }
             return ["id": target.id.uuidString, "name": target.name,
                     "itemCount": store.entries.filter { $0.pinboardIDs.contains(target.id) }.count]
-        case "get_suggestions":
-            let front = NSWorkspace.shared.frontmostApplication
-            let ids = ClipboardIntelligence.shared.suggestions(for: front, store: store) { _ in }
-            // An excluded app or a password field is not named to the client.
-            let context = ClipboardIntelligence.shared.lastContext
-            guard !context.blocksSuggestions else { return ["app": "", "kind": ClipboardDestinationKind.unknown.rawValue, "items": [Any]()] }
-            return ["app": front?.localizedName ?? "", "kind": context.kind.rawValue,
-                    "items": ids.compactMap { id in store.visibleEntries().first { $0.id == id } }.map { summary($0, store: store) }]
         default:
             throw ToolError("Unknown tool \(name).")
         }
+    }
+
+    private static func callInBackground(_ name: String, _ arguments: [String: Any], store: ClipboardStore) async throws -> [String: Any] {
+        switch name {
+        case "search":
+            let search = try Search(arguments, store: store)
+            let entries = store.visibleEntries(), boards = store.boards, classOf = ClipboardIntelligence.shared.verdictLookup()
+            let matches = await Task.detached(priority: .userInitiated) {
+                search.matches(in: entries, boards: boards) { classOf($0) == .secret }
+            }.value
+            await ClipboardIntelligence.shared.classifyInBackground(Array(matches.prefix(search.limit)))
+            return found(matches, search, store: store)
+        case "read_item":
+            let item = try entry(arguments, store: store)
+            await ClipboardIntelligence.shared.classifyInBackground([item])
+            var size: CGSize?
+            if item.kind == .image { size = await Task.detached(priority: .userInitiated) { imageSize(item) }.value }
+            // Deleted, edited or locked away while it was read.
+            guard try entry(arguments, store: store).contentVersion == item.contentVersion else {
+                throw ToolError("The item changed. Read it again.")
+            }
+            return try read(item, size: size, store: store)
+        case "get_suggestions":
+            let front = NSWorkspace.shared.frontmostApplication
+            let (ids, context) = await ClipboardIntelligence.shared.suggestions(for: ClipboardSuggestionTarget(front), store: store)
+            // An excluded app or a password field is not named to the client.
+            guard !context.blocksSuggestions else { return ["app": "", "kind": ClipboardDestinationKind.unknown.rawValue, "items": [Any]()] }
+            let visible = store.visibleEntries()
+            return ["app": front?.localizedName ?? "", "kind": context.kind.rawValue,
+                    "items": ids.compactMap { id in visible.first { $0.id == id } }.map { summary($0, store: store) }]
+        default:
+            return try call(name, arguments, store: store)
+        }
+    }
+
+    private static func found(_ matches: [ClipboardEntry], _ search: Search, store: ClipboardStore) -> [String: Any] {
+        ["items": matches.prefix(search.limit).map { summary($0, store: store) }, "total": matches.count]
+    }
+
+    private static func read(_ item: ClipboardEntry, size: CGSize?, store: ClipboardStore) throws -> [String: Any] {
+        let refusal = "This item looks like a password, token or key and is not shared with AI tools."
+        guard !isSecret(item) else { throw ToolError(refusal) }
+        var value = summary(item, store: store)
+        if let text = item.text { value["content"] = String(text.prefix(100_000)) }
+        if !item.fileURLs.isEmpty { value["files"] = item.fileURLs.map(\.path) }
+        if item.kind == .image {
+            if let size { value["image"] = ["width": Int(size.width), "height": Int(size.height)] }
+            if let ocr = item.recognizedText { value["recognized_text"] = String(ocr.prefix(50_000)) }
+        }
+        guard !replyContainsSecret(value) else { throw ToolError(refusal) }
+        return value
+    }
+
+    /// Of an item's picture in pixels, from its header.
+    nonisolated static func imageSize(_ item: ClipboardEntry) -> CGSize? {
+        guard let data = item.imageData(caching: false), !data.isEmpty, let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        return CGSize(width: width, height: height)
     }
 }

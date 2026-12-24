@@ -13,6 +13,9 @@ struct ClipboardIntelligenceSettingsView: View {
     @State private var connecting: ConnectRequest?
     @State private var pendingDisconnect: ClipboardMCPTool?
     @State private var eraseConfirmation = false
+    /// 9.3.1: asked once the saved log has been read. Until then the button
+    /// was dimmed as if nothing had been learned, and stayed so.
+    @State private var hasHistory = false
 
     struct ConnectRequest: Identifiable {
         let id = UUID()
@@ -33,7 +36,7 @@ struct ClipboardIntelligenceSettingsView: View {
         AOMSection("Intelligence",
                    help: "Never in password fields or while secure keyboard entry is on: nothing is suggested, read or learned there. Apps on the excluded list are not read for suggestions either, and items that look like passwords, tokens or keys are never suggested.") {
             AOMToggleRow("Intelligent Clipboard",
-                         help: "Suggests what you are about to paste, based on the field you are typing into and what you pasted there before. Suggested items appear first with ✦. Everything stays on your Mac.",
+                         help: "Suggests what you are about to paste, based on the field you are typing into and what you pasted there before. Suggested items appear first, marked with a light bulb. Everything stays on your Mac.",
                          isOn: $intelligent)
                 .onChange(of: intelligent) { _, value in ClipboardIntelligence.shared.isEnabled = value }
             AOMToggleRow("Look at the destination window with the on-device model",
@@ -48,11 +51,20 @@ struct ClipboardIntelligenceSettingsView: View {
                 .aomDependentRows(enabled: intelligent)
             AOMSettingRow("Suggestion history", help: "Which items you pasted into which apps. Erasing it keeps your clipboard items.") {
                 Button("Erase Suggestion History…") { eraseConfirmation = true }
-                    .disabled(ClipboardIntelligence.shared.log(for: store).events.isEmpty)
+                    .disabled(!hasHistory)
+                    .help(hasHistory ? "Forget which items you pasted into which apps" : "Nothing has been learned yet")
             }
         }
+        .task {
+            let log = ClipboardIntelligence.shared.log(for: store)
+            await log.ready()
+            hasHistory = !log.events.isEmpty
+        }
         .confirmationDialog("Erase suggestion history?", isPresented: $eraseConfirmation) {
-            Button("Erase", role: .destructive) { ClipboardIntelligence.shared.log(for: store).erase() }
+            Button("Erase", role: .destructive) {
+                ClipboardIntelligence.shared.log(for: store).erase()
+                hasHistory = false
+            }
         } message: { Text("AOM forgets which items you pasted into which apps. Clipboard items are not deleted.") }
 
         AOMSection("MCP & AI Tools",

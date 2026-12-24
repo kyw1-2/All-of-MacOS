@@ -8,36 +8,29 @@ import SwiftUI
 @MainActor
 final class AppMetadataCache {
     static let shared = AppMetadataCache()
-    private var iconCache = BoundedLRUCache<String, NSImage>(countLimit: 128)
+    /// Apps that run from somewhere LaunchServices doesn't know.
+    private var runningIcons = BoundedLRUCache<String, NSImage>(countLimit: 16)
     /// Uninstalled source apps: LaunchServices lookups are not free, so a
-    /// miss is remembered instead of repeated for every card render.
-    private var missingIcons = BoundedLRUCache<String, Bool>(countLimit: 128)
-    private var fileIconCache = BoundedLRUCache<String, NSImage>(countLimit: 300)
+    /// miss is remembered instead of repeated for every card render. 9.3.1:
+    /// for ten minutes; an app installed since had no icon until AOM quit.
+    private var missingIcons = BoundedLRUCache<String, TimeInterval>(countLimit: 128)
+    private static let missSeconds: TimeInterval = 600
 
-    func fileIcon(for url: URL) -> NSImage {
-        if let cached = fileIconCache[url.path] { return cached }
-        let icon = NSWorkspace.shared.icon(forFile: url.path)
-        fileIconCache[url.path] = icon
-        return icon
-    }
+    /// 9.3.1: from the app's one icon cache, which gives way when memory runs
+    /// short. Four hundred icons were kept here a second time, all day.
+    func fileIcon(for url: URL) -> NSImage { AOMIconCache.file(url.path) }
 
     func icon(for bundleID: String?) -> NSImage? {
         guard let bundleID, !bundleID.isEmpty else { return nil }
-        if let cached = iconCache[bundleID] { return cached }
-        if missingIcons[bundleID] != nil { return nil }
-
-        var image: NSImage?
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            image = NSWorkspace.shared.icon(forFile: url.path)
-        } else if let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleID }) {
-            image = app.icon
+        if let cached = runningIcons[bundleID] { return cached }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let missed = missingIcons[bundleID], now - missed < Self.missSeconds { return nil }
+        if let icon = AOMIconCache.app(bundleID) { return icon }
+        if let icon = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleID })?.icon {
+            runningIcons[bundleID] = icon
+            return icon
         }
-
-        if let image {
-            iconCache[bundleID] = image
-            return image
-        }
-        missingIcons[bundleID] = true
+        missingIcons[bundleID] = now
         return nil
     }
 

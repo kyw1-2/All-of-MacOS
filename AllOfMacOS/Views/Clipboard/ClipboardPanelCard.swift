@@ -172,6 +172,11 @@ struct ClipboardCardView: View, Equatable {
             DispatchQueue.main.async { if state.renameRequestID == id { state.renameRequestID = nil } }
             beginTitleEdit()
         }
+        // 9.3.1: scrolled away or filtered out while its title was typed, the
+        // card left the shelf waiting for a field that was gone: no key and no
+        // click did anything until it was closed. Leaving it saves, as a click
+        // elsewhere does.
+        .onDisappear { commitTitle() }
     }
 
     private var header: some View {
@@ -438,17 +443,18 @@ struct ClipboardCardView: View, Equatable {
     func commitTitle() {
         guard isEditingTitle else { return }
         let trimmed = editedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { store.rename(entryID: entry.id, title: trimmed) }
+        if !trimmed.isEmpty, trimmed != entry.title { store.rename(entryID: entry.id, title: trimmed) }
         isEditingTitle = false
-        state.editingTitleID = nil
+        if state.editingTitleID == entry.id { state.editingTitleID = nil }
         titleFocused = false
     }
 
-    private static func imageRepresentation(_ entry: ClipboardEntry) -> (String, Data)? {
+    /// A picture as it is stored, which can be a reference to its file.
+    private static func imageRepresentation(_ entry: ClipboardEntry) -> (type: String, stored: Data)? {
         for item in entry.items {
             for type in [NSPasteboard.PasteboardType.png.rawValue, "public.jpeg", "public.heic",
                          NSPasteboard.PasteboardType.tiff.rawValue] {
-                if let data = item[type].flatMap({ ClipboardBlobVault.shared.resolve($0) }) { return (type, data) }
+                if let stored = item[type] { return (type, stored) }
             }
         }
         return nil
@@ -457,10 +463,17 @@ struct ClipboardCardView: View, Equatable {
     private func dragProvider(_ entry: ClipboardEntry) -> NSItemProvider {
         guard !ClipboardSecretDisplay.conceals(entry, revealed: state.revealedSecrets) else { return NSItemProvider() }
         let provider: NSItemProvider
-        if let (type, data) = Self.imageRepresentation(entry) {
+        if let image = Self.imageRepresentation(entry) {
             // Hand over the stored bytes; decoding a large image with NSImage
-            // on the main thread stalled the start of every drag.
-            provider = NSItemProvider(item: data as NSData, typeIdentifier: type)
+            // on the main thread stalled the start of every drag. 9.3.1: read
+            // and decrypted for the app it is dropped on, and not at all for
+            // a pinboard, which needs only its ID.
+            provider = NSItemProvider()
+            provider.registerDataRepresentation(forTypeIdentifier: image.type, visibility: .all) { completion in
+                let data = ClipboardBlobVault.shared.resolve(image.stored)
+                completion(data, data == nil ? CocoaError(.fileReadNoSuchFile) : nil)
+                return nil
+            }
         } else {
             provider = NSItemProvider(object: (entry.text ?? entry.previewText) as NSString)
         }

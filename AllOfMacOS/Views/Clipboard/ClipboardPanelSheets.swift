@@ -112,7 +112,7 @@ struct ClipboardPreviewSheet: View {
 
     private func finishTitleEdit() {
         isEditingTitle = false
-        state.editingTitleID = nil
+        if state.editingTitleID == current.id { state.editingTitleID = nil }
         titleFocused = false
     }
 
@@ -305,6 +305,8 @@ struct ClipboardPreviewSheet: View {
             guard !Task.isCancelled else { return }
             content = loaded; loadedVersion = entry.contentVersion
         }
+        // 9.3.1: closed while its title was typed: saved, as by a click elsewhere.
+        .onDisappear { commitTitle() }
     }
 }
 

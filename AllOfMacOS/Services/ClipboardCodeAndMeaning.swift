@@ -205,8 +205,20 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
         entry.text?.localizedCaseInsensitiveContains(words) == true && !hidden(entry)
     }
 
+    /// Pure: the items that have the words, in their order; nil when cancelled.
+    static func byWords(_ words: String, in entries: ArraySlice<ClipboardEntry>,
+                        hidden: (ClipboardEntry) -> Bool) -> [ClipboardEntry]? {
+        var found: [ClipboardEntry] = []
+        for (offset, entry) in entries.enumerated() {
+            if offset % 64 == 0, Task.isCancelled { return nil }
+            if matchesWords(entry, words, hidden: hidden) { found.append(entry) }
+        }
+        return found
+    }
+
     /// `entries` ranked by meaning for `query`, best first, above the
-    /// threshold; nil when the task running it was cancelled. The newest
+    /// threshold, and every item that has its words; nil when the task running
+    /// it was cancelled. The newest
     /// 5,000 items are compared (embedding is cached per item). `hidden`:
     /// items whose content the search must not give away (a concealed secret).
     func rank(_ query: String, in entries: [ClipboardEntry],
@@ -217,8 +229,12 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
         lock.lock()
         defer { releaseLater(); lock.unlock() }
         let language = Self.language(of: trimmed)
-        guard let model = embedding(for: language), let wanted = model.vector(for: trimmed).map(Self.unit) else { return [] }
         let compared = entries.prefix(Self.compared)
+        // 9.3.1: a Mac without a model for the language, as for Korean, found
+        // nothing at all, not even the words as they were typed.
+        guard let model = embedding(for: language), let wanted = model.vector(for: trimmed).map(Self.unit) else {
+            return Self.byWords(trimmed, in: compared, hidden: hidden)
+        }
         var scored: [(ClipboardEntry, Double)] = []
         for (offset, entry) in compared.enumerated() {
             if offset % 64 == 0, Task.isCancelled { return nil }
@@ -228,7 +244,8 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
                 continue
             }
             let score = Self.blended(cosine: Self.similarity(wanted, item.vector), lexical: lexical)
-            if score >= Self.threshold { scored.append((entry, score)) }
+            // An item far from it in meaning still counts when it has the words.
+            if lexical || score >= Self.threshold { scored.append((entry, score)) }
         }
         // Vectors of items no longer compared go once the cache passes its limit.
         if vectors.count > Self.cachedLimit {

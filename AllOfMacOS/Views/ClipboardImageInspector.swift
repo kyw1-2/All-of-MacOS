@@ -64,7 +64,7 @@ struct ClipboardImageInspector: View {
             .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .local)
                 .onChanged { value in
                     let origin = dragOrigin ?? value.startLocation
-                    if dragOrigin == nil { dragOrigin = origin; regionText = nil; readTask?.cancel() }
+                    if dragOrigin == nil { dragOrigin = origin; regionText = nil; reading = false; readTask?.cancel() }
                     let drawn = CGRect(x: min(origin.x, value.location.x), y: min(origin.y, value.location.y),
                                        width: abs(value.location.x - origin.x), height: abs(value.location.y - origin.y))
                     let unit = ClipboardImageText.unitRect(for: drawn, in: fitted)
@@ -102,7 +102,7 @@ struct ClipboardImageInspector: View {
                     ProgressView().controlSize(.small)
                     Text("Reading text…").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 } else {
-                    Text(regionText.map { $0.isEmpty ? "No text found in this area." : $0 } ?? "")
+                    Text(regionText.map { $0.isEmpty ? "No text found in this area." : $0 } ?? "Let go to read this area.")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.text).lineLimit(2).truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
@@ -127,12 +127,17 @@ struct ClipboardImageInspector: View {
     }
 
     private func readSelection() {
-        guard let region = selection, let data = entry.imageData else { return }
+        guard let region = selection else { return }
         readTask?.cancel()
         reading = true
-        let stored = lines
+        let stored = lines, entry = entry
         readTask = Task { @MainActor in
-            let text = await ClipboardImageText.recognizeRegion(imageData: data, region: region, storedLines: stored)
+            // 9.3.1: the picture is read and decrypted away from the main
+            // thread, where letting go of a selection waited for it. One that
+            // can't be read any more still has its indexed text.
+            let data = await Task.detached(priority: .userInitiated) { entry.imageData }.value
+            guard !Task.isCancelled else { return }
+            let text = await ClipboardImageText.recognizeRegion(imageData: data ?? Data(), region: region, storedLines: stored)
             guard !Task.isCancelled, selection == region else { return }
             regionText = text
             reading = false

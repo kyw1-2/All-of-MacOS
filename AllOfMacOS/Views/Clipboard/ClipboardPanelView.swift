@@ -387,7 +387,9 @@ struct ClipboardPanelView: View {
                         .onSubmit {
                             state.rememberSearch()
                             searchFocused = false
-                            if let first = entries.first { state.select(first.id, in: entries) }
+                            // 9.3.1: also when the search is still running. Return
+                            // pressed right after the last letter did nothing.
+                            state.selectNeighbor(at: 0, in: store)
                         }
                     // 7.40 (design-7.39 §5.4, left open): searching by meaning is a
                     // switch you can see; it writes the "~" the field always understood.
@@ -413,6 +415,8 @@ struct ClipboardPanelView: View {
                     if !state.query.isEmpty || hasFilters {
                         Text(resultsLabel)
                             .font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textGuide).fixedSize()
+                            // Not "0 results" while nobody knows yet.
+                            .opacity(state.isSearchPending ? 0 : 1)
                             .help(state.searchesAllLists(in: store)
                                   ? "Search looks through Clipboard History and every pinboard. Add board:Name to search one pinboard."
                                   : "Results in the list on screen")
@@ -534,11 +538,7 @@ struct ClipboardPanelView: View {
                         Button("Clear Filters") { state.clear(.filters) }
                     }
                 }
-                Button("Undo Delete") {
-                    let restored = store.undoDeletion()
-                    state.selected = Set(restored)
-                    state.focusedID = restored.first
-                }.disabled(!store.canUndoDeletion)
+                Button("Undo Delete") { controller.undoDelete() }.disabled(!store.canUndoDeletion)
                 Button("Erase History…") { controller.confirmEraseHistory() }
                     .disabled(!store.entries.contains { $0.pinboardIDs.isEmpty })
                 Divider()
@@ -846,6 +846,9 @@ struct ClipboardPanelView: View {
                         if let relief = state.searchRelief, !store.isLoading, !needsStorageFirst {
                             Button(relief.title) { state.clear(relief) }
                                 .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
+                        } else if let board = lockedBoard, !needsStorageFirst {
+                            Button("Unlock…") { Task { _ = await ClipboardBoardLock.unlock(board, in: store) } }
+                                .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
                         } else if !store.isLoading && state.board == nil && !isFiltering {
                             if store.storageStatus == .transientFailure {
                                 Button("Try Again") { Task { await store.retrySavingNow() } }
@@ -939,14 +942,22 @@ struct ClipboardPanelView: View {
     private var needsStorageFirst: Bool {
         store.entries.isEmpty && (store.isLoading || storageContent.isStorageProblem)
     }
+    /// 9.3.1: the pinboard on screen when it is locked: ⌘← and ⌘→ come to it
+    /// without asking, and it locks itself after a while. It was called empty.
+    private var lockedBoard: ClipboardPinboard? {
+        guard let id = state.board, !store.isBoardOpen(id) else { return nil }
+        return store.boards.first { $0.id == id }
+    }
     private var emptySymbol: String {
         if needsStorageFirst { return storageContent.systemImage }
         if isFiltering { return "magnifyingglass" }
+        if lockedBoard != nil { return "lock" }
         return state.board == nil ? "clipboard" : "pin"
     }
     private var emptyTitle: String {
         if needsStorageFirst { return storageContent.title }
         if isFiltering { return "Nothing found" }
+        if lockedBoard != nil { return "Pinboard is locked" }
         if state.board != nil { return "Pinboard is empty" }
         // Loading and storage problems say so; only a real empty history is "empty".
         if case .empty = storageContent { return "History is empty" }
@@ -955,6 +966,7 @@ struct ClipboardPanelView: View {
     private var emptyMessage: String {
         if needsStorageFirst { return storageContent.compactMessage }
         if let relief = state.searchRelief { return relief.explanation }
+        if lockedBoard != nil { return "Unlock it with Touch ID or your login password." }
         if state.board != nil { return "Drag items onto this Pinboard, or use Pin in a card's menu." }
         return storageContent.compactMessage
     }

@@ -119,6 +119,36 @@ final class ClipboardPanelController {
     private var slidingOut = false
     var store: ClipboardStore { .shared }
 
+    /// 9.3.1: how long the closed shelf is kept, so that it opens at once
+    /// again. After that its views, the pictures they hold and the list it
+    /// showed go; they stayed all day after one look. The search, the pinboard
+    /// and the stack are the state's, and stay.
+    static let keepSeconds: TimeInterval = 300
+    private var teardown: DispatchWorkItem?
+    /// The text window for a clip that is edited while the shelf is away: the
+    /// one the shelf itself opens is a part of its views.
+    private lazy var editorWithoutShelf = ClipboardTextEditorPresenter.Coordinator()
+
+    private func releaseLater() {
+        teardown?.cancel()
+        teardown = nil
+        guard panel != nil else { return }
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.releaseHiddenShelf() } }
+        teardown = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keepSeconds, execute: work)
+    }
+
+    private func releaseHiddenShelf() {
+        teardown = nil
+        guard let panel, !panel.isVisible else { return }
+        // Something is still being asked or written on it.
+        guard state.editor == nil, panel.attachedSheet == nil else { return releaseLater() }
+        panel.contentView = nil
+        self.panel = nil
+        state.visibleCardIDs = []
+        state.forgetResults()
+    }
+
     var isVisible: Bool { panel?.isVisible == true }
 
     func toggle() { (isVisible && !slidingOut) ? hide() : show() }
@@ -208,7 +238,11 @@ final class ClipboardPanelController {
                     let version = try store.writeVersion(entryIDs: [next.id],
                         plainText: plainText || store.settings.pastesPlainText(into: target.bundleIdentifier), playSound: false)
                     guard NSPasteboard.general.changeCount == version,
-                          ClipboardStackPasteMonitor.sendPaste(to: target) else { continue }
+                          ClipboardStackPasteMonitor.sendPaste(to: target) else {
+                        // 9.3.1: the ⌘V was taken and nothing said why nothing came.
+                        state.stackNotice = "Not pasted. Press ⌘V again."
+                        continue
+                    }
                     state.completeStackItem(next, expected: order)
                     // Advance rapid, explicitly pressed repeats only over our
                     // own delivery. An intervening user edit still cancels them.
@@ -303,7 +337,13 @@ final class ClipboardPanelController {
     func closePreview() {
         previewNavigationGeneration += 1
         state.preview = nil
+        // 9.3.1: a title still being typed went with the preview, and every
+        // key and click on the shelf waited for it to be finished.
+        if state.editingTitleID != nil { state.editingTitleID = nil }
         state.searchFieldActive = false
+        // Editing a colour from the detached preview comes here too, and
+        // brought back a shelf that no key or click could close.
+        guard isVisible else { return }
         panel?.makeKeyAndOrderFront(nil)
         _ = panel?.makeFirstResponder(nil)
     }
@@ -328,6 +368,8 @@ final class ClipboardPanelController {
     }
 
     func show() {
+        teardown?.cancel()
+        teardown = nil
         // 7.34: a history waiting for its Keychain key asks again now that
         // someone is here.
         ClipboardStore.shared.retryLockedStorage()
@@ -481,13 +523,17 @@ final class ClipboardPanelController {
         if state.editor != nil { state.editor = nil }
         if state.preview != nil { state.preview = nil }
         if state.editingTitleID != nil { state.editingTitleID = nil }
+        // 9.3.1: a question or the filters left open were there again the next
+        // time, about items that nobody had chosen any more.
+        if !state.pendingDeletion.isEmpty { state.pendingDeletion = [] }
+        if state.filtersExpanded { state.filtersExpanded = false }
         state.clearSelection()
         state.setCommandHeld(false)
-        state.visibleCardIDs = []
         if !state.suggestedIDs.isEmpty { state.suggestedIDs = [] }
         if !state.revealedSecrets.isEmpty { state.revealedSecrets = [] }
         // Releases deferred work: copy-time reordering and image OCR results.
         store.defersBackgroundUpdates = false
+        releaseLater()
     }
 
     private func slideDownAndHide(completion: @escaping () -> Void = {}) {
@@ -539,7 +585,9 @@ final class ClipboardPanelController {
 
     func pasteNext(expected: ClipboardStackOrder? = nil, displayed: ClipboardEntry? = nil) {
         guard let entry = state.stackHead(in: store.entries, expected: expected, displayed: displayed) else {
-            state.status = state.stack.isEmpty ? "The paste stack is empty." : "The queue changed. Choose the item again."
+            let message = state.stack.isEmpty ? "The paste stack is empty." : "The queue changed. Choose the item again."
+            state.status = message
+            tellWithoutShelf("Not Pasted", message, fromStack: true)
             return
         }
         // A stack shortcut may run with the panel closed, so its target is the
@@ -555,6 +603,14 @@ final class ClipboardPanelController {
         state.queueSelection(state.selectedIDs(in: store))
         showStack(startCollecting: false)
         state.status = "\(state.stack.count) items queued. Choose Paste Next or enable ⌘V in Paste Stack."
+    }
+
+    /// 9.3.1: the shelf goes before its item is pasted, and Paste Next runs
+    /// without it, so what went wrong was written on a shelf nobody could see
+    /// and was gone when it opened again.
+    private func tellWithoutShelf(_ title: String, _ detail: String, fromStack: Bool) {
+        guard !isVisible, !(fromStack && stackPanel?.isVisible == true) else { return }
+        GestureHUD.shared.show(title: title, detail: detail)
     }
 
     func paste(ids: [UUID], plainText: Bool = false, recipe: ClipboardRewrite? = nil, dismissAfterCopy: Bool = false,
@@ -588,6 +644,10 @@ final class ClipboardPanelController {
                 self.state.status = message
                 if stackRequest != nil { self.state.stackNotice = message }
             }
+            let conclude: (String, String, String) -> Void = { [self] message, title, detail in
+                report(message)
+                self.tellWithoutShelf(title, detail, fromStack: stackRequest != nil)
+            }
             let complete = { [self] in
                 if let request = stackRequest { self.state.completeStackItem(request.entry, expected: request.order) }
             }
@@ -599,17 +659,21 @@ final class ClipboardPanelController {
                     recipe: recipe, playSound: false,
                     shouldCommit: { [self] in self.dismissalGeneration == versionAtRequest && stillCurrent() })
             } catch is CancellationError { return }
-            catch let error as ClipboardRecipeError { report("Not pasted because \(error.localizedDescription)."); return }
-            catch let error as PasteRecipeError {
-                report("Not pasted because \(error.localizedDescription)" + (autoApplied.map { " (recipe “\($0)”). Paste As › Original skips it." } ?? "."))
+            catch let error as ClipboardRecipeError {
+                conclude("Not pasted because \(error.localizedDescription).", "Not Pasted", "Because \(error.localizedDescription).")
                 return
             }
-            catch { report(error.localizedDescription); return }
+            catch let error as PasteRecipeError {
+                let reason = "because \(error.localizedDescription)" + (autoApplied.map { " (recipe “\($0)”). Paste As › Original skips it." } ?? ".")
+                conclude("Not pasted " + reason, "Not Pasted", "B" + reason.dropFirst())
+                return
+            }
+            catch { conclude(error.localizedDescription, "Not Pasted", error.localizedDescription); return }
             guard !Task.isCancelled, dismissalGeneration == versionAtRequest, stillCurrent() else { return }
             guard canPaste, let target, !target.isTerminated else {
                 ClipboardAudioFeedback.copy()
                 complete()
-                report("Copied to clipboard.")
+                conclude("Copied to clipboard.", "Copied", "Press ⌘V to paste it")
                 if dismissAfterCopy { slideDownAndHide() }
                 return
             }
@@ -628,9 +692,12 @@ final class ClipboardPanelController {
                 ClipboardAudioFeedback.paste()
                 complete()
                 if let autoApplied { report("Pasted with recipe “\(autoApplied)”. Paste As › Original skips it.") }
-            case .clipboardChanged: report("Clipboard changed before pasting. Choose the item again.")
-            case .permissionDenied: report("Item copied. Enable Accessibility access to paste directly.")
-            case .unavailable, .activationTimedOut: report("Destination unavailable. Item copied without pasting.")
+            case .clipboardChanged:
+                conclude("Clipboard changed before pasting. Choose the item again.", "Clipboard Changed", "Choose the item again.")
+            case .permissionDenied:
+                conclude("Item copied. Enable Accessibility access to paste directly.", "Copied", "Press ⌘V to paste it")
+            case .unavailable, .activationTimedOut:
+                conclude("Destination unavailable. Item copied without pasting.", "Copied", "Press ⌘V to paste it")
             case .cancelled: break
             }
         }
@@ -658,15 +725,22 @@ final class ClipboardPanelController {
         }
     }
 
-    func editEntry(_ item: ClipboardEntry) {
-        guard mayDisplayContent(item) else { return }
-        guard let editor = ClipEditing(item, in: store) else { return openPreview(item) }
+    /// `isShown`: what it holds is on screen already, in the detached preview.
+    func editEntry(_ item: ClipboardEntry, isShown: Bool = false) {
+        guard isShown || mayDisplayContent(item) else { return }
+        guard let editor = ClipEditing(item, in: store) else {
+            // Nothing opens over a shelf that isn't there.
+            if isVisible { openPreview(item) }
+            return
+        }
         switch editor {
         case .picture: hideImmediately()
         case .color: closePreview()
         case .words: break
         }
-        editor.open(item, in: store) { state.editor = $0 }
+        editor.open(item, in: store) { request in
+            if isVisible { state.editor = request } else { editorWithoutShelf.update(request: request, store: store) {} }
+        }
     }
 
     /// 9.3 (U2): what can be done to a card, or to all the chosen ones when it
@@ -747,9 +821,7 @@ final class ClipboardPanelController {
                event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
                 self.state.searchFieldActive = false
                 _ = self.panel?.makeFirstResponder(nil)
-                if let first = self.state.displayedResults(in: self.store).first {
-                    self.state.select(first.id, in: self.state.displayedResults(in: self.store))
-                }
+                self.state.selectNeighbor(at: 0, in: self.store)
                 return nil
             }
             if event.keyCode == 53 {
@@ -799,6 +871,14 @@ final class ClipboardPanelController {
             state.selectNeighbor(at: index, in: store)
         }
         state.status = ids.count == 1 ? "Item deleted. Press ⌘Z to undo." : "\(ids.count) items deleted. Press ⌘Z to undo."
+    }
+
+    /// ⌘Z, and Undo Delete in the menu. 9.3.1: the menu's said nothing.
+    func undoDelete() {
+        let undone = store.undoLastDeletion()
+        state.selected = Set(undone.entryIDs)
+        state.focusedID = undone.entryIDs.first
+        state.status = ClipboardPanelState.restoredStatus(items: undone.entryIDs.count, boards: undone.boardCount)
     }
 
     /// Targets of a card action: the whole selection when the card is part of
@@ -890,20 +970,7 @@ final class ClipboardPanelController {
         let plain = ClipboardPreferences.shared.isPlain(event.modifierFlags)
         if event.keyCode == 53 { hide(); return true }
         if command && event.keyCode == 3 { state.searchFocusToken = UUID(); return true }
-        if command && !shift && event.keyCode == 6 {
-            let undone = store.undoLastDeletion()
-            state.selected = Set(undone.entryIDs)
-            state.focusedID = undone.entryIDs.first
-            if undone.isEmpty {
-                state.status = "Nothing to restore."
-            } else if undone.boardCount > 0 {
-                state.status = "Restored \(undone.boardCount) pinboard\(undone.boardCount == 1 ? "" : "s")"
-                    + (undone.entryIDs.isEmpty ? "." : " and \(undone.entryIDs.count) item(s).")
-            } else {
-                state.status = "Restored \(undone.entryIDs.count) item(s)."
-            }
-            return true
-        }
+        if command && !shift && event.keyCode == 6 { undoDelete(); return true }
         if command && event.keyCode == 45 {
             if shift {
                 state.editor = .init(operation: .newBoard, title: "New Pinboard", text: "")

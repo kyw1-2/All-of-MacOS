@@ -130,14 +130,21 @@ struct ClipboardVisibleRangeTracker: ViewModifier {
     let inset: CGFloat
     let viewportWidth: CGFloat
     let state: ClipboardPanelState
+    /// 9.3.1: how far the strip is scrolled, kept without drawing anything for
+    /// it. Deleting a card further on counted as being back at the start, and
+    /// ⌘1 pasted a card that wasn't on screen.
+    private final class Place { var offset: CGFloat = 0 }
+    @State private var place = Place()
 
     func body(content: Content) -> some View {
         if #available(macOS 15.0, *) {
             content.onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x }) { _, offset in
+                place.offset = offset
                 publish(offset: offset)
             }
-            .onAppear { publish(offset: 0) }
-            .onChange(of: ids) { _, _ in publish(offset: 0) }
+            .onAppear { publish(offset: place.offset) }
+            .onChange(of: ids) { _, _ in publish(offset: place.offset) }
+            .onChange(of: [viewportWidth, pitch]) { _, _ in publish(offset: place.offset) }
         } else {
             content.onPreferenceChange(ClipboardVisibleCardsKey.self) { frames in
                 let viewport = CGRect(x: 0, y: 0, width: viewportWidth, height: .greatestFiniteMagnitude)
@@ -228,9 +235,11 @@ struct ClipboardFilesPreview: View {
                     // 8.3 (UI pass, HIG lists): a file name keeps its extension.
                     Text(url.lastPathComponent).font(AOMFont.caption).foregroundStyle(AOMColor.text).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                    Button("Open") { NSWorkspace.shared.open(url) }
-                        .disabled(!FileManager.default.fileExists(atPath: url.path))
+                    Group {
+                        Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                        Button("Open") { NSWorkspace.shared.open(url) }
+                    }
+                    .disabled(!FileManager.default.fileExists(atPath: url.path))
                 }.padding(AOMSpace.x3)
             }
         }
