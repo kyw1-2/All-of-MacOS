@@ -1,3 +1,4 @@
+import Security
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -98,11 +99,16 @@ final class ClipboardPasteLogEncryptionTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("paste-events-v2.encrypted").path))
     }
 
+    /// The key is a file since 8.17, here in the tests' own folder; the login
+    /// Keychain is never asked.
     func testRealKeychainCipherRoundTrips() async throws {
         let dir = makeDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        do { _ = try ClipboardArchiveEncryption.encrypt(Data("probe".utf8)) }
-        catch { throw XCTSkip("Keychain unavailable in this environment: \(error)") }
+        XCTAssertTrue(ClipboardArchiveEncryption.keyFile.path.hasPrefix(FileManager.default.temporaryDirectory.path))
+        let (status, stored) = ClipboardArchiveEncryption.sources.readKeychain()
+        XCTAssertEqual(status, errSecItemNotFound)
+        XCTAssertNil(stored)
+        _ = try ClipboardArchiveEncryption.encrypt(Data("probe".utf8))
         let log = ClipboardPasteLog(directory: dir, cipher: .keychain, saveDelay: 0)
         let expected = event(9)
         log.record(expected)
