@@ -240,6 +240,8 @@ final class AOM931Read26Tests: XCTestCase {
         let after = look()
         XCTAssertEqual(after.withdrawn, [question.key])
         XCTAssertEqual(after.approvals.map(\.info.name), ["a probe.txt"], "asked under its new name")
+        runner.markSkipped([question], config: config)
+        XCTAssertEqual(runner.pass(.init(config: config, folderIDs: nil, pending: [question.key])).withdrawn, [question.key], "handled meanwhile")
         try FileManager.default.removeItem(at: renamed)
         XCTAssertTrue(look().approvals.isEmpty)
     }

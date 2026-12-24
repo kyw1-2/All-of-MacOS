@@ -380,8 +380,8 @@ public struct FolderRulePassOutput: Equatable {
     /// Rules the loop guard stopped, with the reason.
     public var stoppedRules: [UUID: String] = [:]
     var consumedGrants: Set<String> = []
-    /// Questions there is nothing to ask about any more: the item is gone, or
-    /// doesn't match now.
+    /// Questions there is nothing to ask about any more: the item is gone,
+    /// handled, or doesn't match now.
     var withdrawn: Set<String> = []
     /// Show Notification texts per rule, posted once per pass.
     public var notifications: [UUID: [String]] = [:]
@@ -711,7 +711,11 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     }
                     note(.yes, asked[index], info)
                     memory.touch(key, now: now)
-                    if memory.isSettled(key, signature: first[rule.id] ?? signatures[index]) { continue }
+                    if memory.isSettled(key, signature: first[rule.id] ?? signatures[index]) {
+                        // Run from the preview while the question was on its way.
+                        if pending.contains(key) { output.withdrawn.insert(key) }
+                        continue
+                    }
                     if pending.contains(key) { break }
                     // 9.3.1: a folder that is copied or unpacked here changes
                     // inside, not itself, once its first items are there.
