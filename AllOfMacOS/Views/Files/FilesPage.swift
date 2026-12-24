@@ -452,12 +452,10 @@ struct FilesPage: View {
                 Button("Restore Defaults") {
                     // 7.40.2: on ⌘Z too, not only in the 6-second toast.
                     let previous = settings.favorites
-                    AOMUndo.perform("Restore Default Favorites", undoManager: undoManager,
-                                    perform: { settings.resetFavorites() },
-                                    revert: { settings.favorites = previous })
-                    toast.show("Favorites restored", undoRegistered: true, action: { [undoManager] in
-                        if let undoManager, undoManager.canUndo { undoManager.undo() } else { settings.favorites = previous }
-                    })
+                    let change = AOMUndo.change("Restore Default Favorites", undoManager: undoManager,
+                                                perform: { settings.resetFavorites() },
+                                                revert: { settings.favorites = previous })
+                    toast.show("Favorites restored", undoRegistered: true, action: { change.undo() })
                 }
                 .disabled(FilesPageSamples.enabled || defaultFavorites.map { $0 == settings.favorites } ?? true)
             }
@@ -474,9 +472,13 @@ struct FilesPage: View {
     @discardableResult
     private func insertFavorites(_ urls: [URL], at index: Int) -> Bool {
         guard !FilesPageSamples.enabled else { return false }
-        let folders = urls.compactMap { FilesPath.jumpFolder(for: $0.path) }
-            .filter { !settings.isFavorite($0.path) }
-        guard !folders.isEmpty else { return false }
+        let there = urls.filter(\.isFileURL).compactMap { FilesPath.jumpFolder(for: $0.path) }
+        let folders = there.filter { !settings.isFavorite($0.path) }
+        guard !folders.isEmpty else {
+            // 9.3.1: the drop did nothing, and nothing said why.
+            if !there.isEmpty { toast.show(there.count == 1 ? "That folder is already a favorite" : "Those folders are already favorites", tone: .neutral) }
+            return false
+        }
         var list = settings.favorites
         list.insert(contentsOf: FilesFolderLists.unique(folders.map(\.path)), at: min(index, list.count))
         settings.favorites = list
@@ -503,12 +505,12 @@ struct FilesPage: View {
             list.insert(path, at: min(index, list.count))
             settings.favorites = list
         }
-        AOMUndo.perform("Remove Favorite", undoManager: undoManager, perform: {
+        let name = favoriteInfo[path]?.name ?? FilesPathInfo(placeholder: path).name
+        // 9.3.1: the toast takes back this change, not whatever was done last.
+        let change = AOMUndo.change("Remove Favorite", undoManager: undoManager, perform: {
             settings.removeFavorite(path)
         }, revert: restore)
-        toast.show("Removed “\(FilesPath.displayName(path))” from favorites", undoRegistered: true, action: { [undoManager] in
-            if let undoManager, undoManager.canUndo { undoManager.undo() } else { restore() }
-        })
+        toast.show("Removed “\(name)” from favorites", undoRegistered: true, action: { change.undo() })
     }
 
     // MARK: Excluded apps
@@ -522,13 +524,11 @@ struct FilesPage: View {
                 ForEach(Array(settings.excludedApps.enumerated()), id: \.element) { index, bundleID in
                     FilesAppRow(bundleID: bundleID, showsDivider: index > 0) {
                         // 7.40.2: on ⌘Z too, not only in the 6-second toast.
-                        AOMUndo.perform("Remove Excluded App", undoManager: undoManager,
-                                        perform: { settings.excludedApps.removeAll { $0 == bundleID } },
-                                        revert: { settings.exclude(bundleID) })
+                        let change = AOMUndo.change("Remove Excluded App", undoManager: undoManager,
+                                                    perform: { settings.excludedApps.removeAll { $0 == bundleID } },
+                                                    revert: { settings.exclude(bundleID) })
                         toast.show("\(AOMAppDisplayName.name(bundleID)) is no longer excluded", undoRegistered: true,
-                                   action: { [undoManager] in
-                                       if let undoManager, undoManager.canUndo { undoManager.undo() } else { settings.exclude(bundleID) }
-                                   })
+                                   action: { change.undo() })
                     }
                 }
                 HStack {
