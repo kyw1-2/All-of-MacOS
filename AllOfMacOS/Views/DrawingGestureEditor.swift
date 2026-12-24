@@ -84,7 +84,7 @@ struct DrawingStrokePad: View {
                 .onChanged { current.add(Self.place($0.location, in: geometry.size)) }
                 .onEnded { event in
                     current.end(at: Self.place(event.location, in: geometry.size))
-                    let sample = current.points
+                    let sample = Self.drawn(current.points, in: geometry.size)
                     current = DrawingStroke()
                     onComplete(sample)
                 })
@@ -92,9 +92,28 @@ struct DrawingStrokePad: View {
         .accessibilityLabel("Draw a gesture by dragging here")
     }
 
+    /// What `DrawingStrokePreview` keeps free round a stroke (12) and the pad
+    /// round it (2). 9.3.1: the line ran up to 14 points beside the pointer.
+    private static let margin: CGFloat = 14
+
+    /// The pad without its margin.
+    private static func room(_ size: CGSize) -> CGSize {
+        CGSize(width: max(1, size.width - margin * 2), height: max(1, size.height - margin * 2))
+    }
+
+    /// As shares of the pad, which is how a stroke is drawn on it.
     private static func place(_ point: CGPoint, in size: CGSize) -> DrawingPoint {
-        DrawingPoint(x: max(0, min(1, Double(point.x / max(1, size.width)))),
-                     y: max(0, min(1, Double(point.y / max(1, size.height)))))
+        let room = room(size)
+        return DrawingPoint(x: max(0, min(1, Double((point.x - margin) / room.width))),
+                            y: max(0, min(1, Double((point.y - margin) / room.height))))
+    }
+
+    /// The stroke as it was drawn. 9.3.1: the shares themselves were kept, so
+    /// on a pad three times as wide as high a circle became a tall ellipse,
+    /// and the circle drawn on the screen later never matched it.
+    static func drawn(_ points: [DrawingPoint], in size: CGSize) -> [DrawingPoint] {
+        let room = room(size)
+        return points.map { DrawingPoint(x: $0.x * Double(room.width), y: $0.y * Double(room.height)) }
     }
 }
 
@@ -103,9 +122,12 @@ struct DrawingPatternComposer: View {
     @Binding var samples: [[DrawingPoint]]
     @Binding var certainty: Double
     @Binding var ignoreDirection: Bool
-    @State private var testing = false
+    @State private var testsRecognition = false
     @State private var testFeedback: String?
     @State private var warning: String?
+    /// There has to be something to test against: with the last sample
+    /// removed, drawing did nothing at all (9.3.1).
+    private var testing: Bool { testsRecognition && !samples.isEmpty }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Choose a starter shape, or draw your own")
@@ -139,10 +161,10 @@ struct DrawingPatternComposer: View {
                 Text("\(samples.count)/3 saved").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
             }
             HStack(spacing: 8) {
-                Button("Record variations") { testing = false; testFeedback = nil }
+                Button("Record variations") { testsRecognition = false; testFeedback = nil }
                     .buttonStyle(AOMSoftButtonStyle())
                     .tint(testing ? .secondary : .accentColor)
-                Button("Test recognition") { testing = true; testFeedback = nil }
+                Button("Test recognition") { testsRecognition = true; testFeedback = nil }
                     .buttonStyle(AOMSoftButtonStyle())
                     .tint(testing ? .accentColor : .secondary)
                     .disabled(samples.isEmpty)
@@ -150,6 +172,7 @@ struct DrawingPatternComposer: View {
             }
             DrawingStrokePad { path in
                 if let normalized = DrawingRecognizer.normalized(path) {
+                    warning = nil
                     if testing {
                         let distances = samples.compactMap {
                             DrawingRecognizer.score(normalized, template: $0, directionIndependent: ignoreDirection)
@@ -164,10 +187,12 @@ struct DrawingPatternComposer: View {
                         if samples.count >= 3 { samples.removeFirst() }
                         samples.append(normalized)
                         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { name = "Custom drawing" }
-                        warning = nil
                         testFeedback = "Variation saved. Draw it again for improved reliability."
                     }
-                } else { warning = "Draw one continuous, larger stroke (at least 8 points)." }
+                } else {
+                    testFeedback = nil
+                    warning = "Draw one continuous, larger stroke (at least 8 points)."
+                }
             }
             .frame(height: 195)
             if let testFeedback { Text(testFeedback).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide) }
@@ -184,7 +209,7 @@ struct DrawingPatternComposer: View {
                         }
                 }
                 Spacer()
-                Button("Clear") { samples = []; warning = nil }
+                Button("Clear") { samples = []; warning = nil; testFeedback = nil }
                     .disabled(samples.isEmpty)
             }
             TextField("Drawing name", text: $name)
@@ -217,7 +242,7 @@ struct DrawingSamplesConfiguration: View {
                 }
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
                     Text(trigger.input.displayName).font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                    Text("\(trigger.drawingSamples.count) variations · \(Int(trigger.drawingCertainty*100))% certainty")
+                    Text("\(trigger.drawingSamples.count == 1 ? "1 variation" : "\(trigger.drawingSamples.count) variations") · \(Int(trigger.drawingCertainty*100))% certainty")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     if trigger.drawingIgnoreDirection {
                         Text("Direction ignored").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)

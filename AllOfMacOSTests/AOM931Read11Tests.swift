@@ -33,4 +33,20 @@ final class AOM931Read11Tests: XCTestCase {
         never.firedCount = 0
         XCTAssertNil(GestureStatistics.datingRuns(["Tap": never], by: [])["Tap"]?.lastFired)
     }
+
+    // MARK: Drawing
+
+    /// What is drawn on the editor's pad is what is drawn on the screen later.
+    func testAShapeDrawnOnTheWidePadKeepsItsShape() throws {
+        let pad = CGSize(width: 660, height: 195)
+        // A circle of 60 points on the pad, from its top, as the pad counts places.
+        let circle = (0..<49).map { index -> DrawingPoint in
+            let angle = -Double.pi / 2 + Double(index) * Double.pi * 2 / 48
+            return DrawingPoint(x: (300 + 60 * cos(angle)) / Double(pad.width - 28), y: (80 + 60 * sin(angle)) / Double(pad.height - 28))
+        }
+        let template = try XCTUnwrap(DrawingPatternLibrary.templates.first { $0.name == "Circle" }).samples
+        let kept = try XCTUnwrap(DrawingRecognizer.distance(DrawingStrokePad.drawn(circle, in: pad), template))
+        XCTAssertLessThan(kept, 0.02)
+        XCTAssertGreaterThan(try XCTUnwrap(DrawingRecognizer.distance(circle, template)), 0.21, "as it was kept before: no match")
+    }
 }
