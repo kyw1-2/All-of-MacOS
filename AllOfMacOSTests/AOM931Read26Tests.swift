@@ -1,0 +1,323 @@
+import XCTest
+@testable import AOMCore
+@testable import AllOfMacOS
+
+/// 9.3.1, the line-by-line read of Folder Rules and the tasks: nothing is done
+/// twice, lost, or taken back by half.
+final class AOM931Read26Tests: XCTestCase {
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        // Under its real name: /var is a link.
+        root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent("aom931-26-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
+
+    private func folder(_ name: String) throws -> URL {
+        let url = root.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    @discardableResult
+    private func file(_ name: String, in folder: URL, _ text: String = "x") throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+
+    private func names(in folder: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+    }
+
+    private func rule(_ folder: FolderRuleFolder, _ actions: [FolderRuleAction], name: String = "probe") -> FolderRule {
+        FolderRule(folderID: folder.id, name: "Probe", isEnabled: true, conditions: [.name(.contains, [name])], actions: actions,
+                   runWithoutAsking: true)
+    }
+
+    private func environment(later: TimeInterval = 300) -> FolderRulesEnvironment {
+        var environment = FolderRulesEnvironment.live
+        environment.now = { Date().addingTimeInterval(later) }
+        environment.trash = { _ in throw FolderRuleFailure("No Trash here.") }
+        environment.open = { _, _ in false }
+        environment.download = { _ in }
+        return environment
+    }
+
+    private func pass(_ runner: FolderRulesRunner, _ folder: FolderRuleFolder, _ rules: [FolderRule]) -> FolderRulePassOutput {
+        runner.pass(.init(config: FolderRulesConfig(isEnabled: true, folders: [folder], rules: rules), folderIDs: nil))
+    }
+
+    // MARK: A run that failed goes on where it stopped
+
+    func testAFileIsRenamedOnceThoughItsMoveFails() throws {
+        let inbox = try folder("Inbox"), watched = FolderRuleFolder(path: inbox.path), drive = root.appendingPathComponent("Drive", isDirectory: true)
+        try file("probe.txt", in: inbox)
+        let rule = rule(watched, [.init(kind: .rename, pattern: "{name} done"), .move(to: drive.path)])
+        let runner = FolderRulesRunner(environment: environment())
+        XCTAssertEqual(pass(runner, watched, [rule]).runs.map(\.outcome.failed), [true])
+        // As after AOM was opened again.
+        runner.adopt(try JSONDecoder().decode(FolderRuleMemory.self, from: JSONEncoder().encode(runner.memory)))
+        XCTAssertEqual(pass(runner, watched, [rule]).runs.map(\.outcome.failed), [true])
+        XCTAssertEqual(try names(in: inbox), ["probe done.txt"])
+
+        // The rule gives up after three tries; the drive comes back.
+        _ = pass(runner, watched, [rule])
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+        XCTAssertTrue(pass(runner, watched, [rule]).runs.isEmpty)
+        runner.tryAgain([rule.id])
+        XCTAssertEqual(pass(runner, watched, [rule]).runs.map(\.outcome.failed), [false])
+        XCTAssertEqual(try names(in: inbox), [])
+        XCTAssertEqual(try names(in: drive), ["probe done.txt"])
+    }
+
+    func testACopyIsMadeOnceAndAnEditedRuleBeginsAnew() throws {
+        let inbox = try folder("Inbox"), copies = try folder("Copies"), watched = FolderRuleFolder(path: inbox.path)
+        try file("probe.txt", in: inbox)
+        let missing = FolderRuleAction.move(to: root.appendingPathComponent("Missing").path)
+        var rule = rule(watched, [.init(kind: .copy, folderPath: copies.path), missing])
+        let runner = FolderRulesRunner(environment: environment())
+        for _ in 0..<2 { XCTAssertEqual(pass(runner, watched, [rule]).runs.count, 1) }
+        XCTAssertEqual(try names(in: copies), ["probe.txt"])
+        rule.actions[0].subfolderPattern = "{kind}"
+        XCTAssertEqual(pass(runner, watched, [rule]).runs.count, 1)
+        XCTAssertEqual(try names(in: copies).count, 2, "its first step is another one now")
+    }
+
+    func testACounterMovesOnWithTheNameItGave() throws {
+        let inbox = try folder("Inbox"), watched = FolderRuleFolder(path: inbox.path)
+        try file("probe a.txt", in: inbox)
+        try file("probe b.txt", in: inbox)
+        let rule = rule(watched, [.init(kind: .rename, pattern: "probe {counter}"), .move(to: root.appendingPathComponent("Missing").path)])
+        _ = pass(FolderRulesRunner(environment: environment()), watched, [rule])
+        XCTAssertEqual(try names(in: inbox), ["probe 1.txt", "probe 2.txt"])
+    }
+
+    func testAnArchiveIsMadeOnceWhereThereIsNoTrash() throws {
+        let inbox = try folder("Inbox"), watched = FolderRuleFolder(path: inbox.path)
+        try file("probe.txt", in: inbox)
+        var environment = environment()
+        environment.run = { request in
+            FileManager.default.createFile(atPath: request.arguments.last ?? "", contents: Data("zip".utf8))
+            return .init(status: 0, stdout: Data(), stderr: "")
+        }
+        let rule = rule(watched, [.init(kind: .compress)]), runner = FolderRulesRunner(environment: environment)
+        let run = try XCTUnwrap(pass(runner, watched, [rule]).runs.first)
+        XCTAssertFalse(run.outcome.failed)
+        XCTAssertTrue(run.outcome.steps[0].summary.contains("couldn't go to the Trash"), run.outcome.steps[0].summary)
+        XCTAssertNil(run.outcome.steps[0].undo)
+        XCTAssertTrue(pass(runner, watched, [rule]).runs.isEmpty)
+        XCTAssertEqual(try names(in: inbox), ["probe.txt", "probe.txt.zip"])
+    }
+
+    // MARK: Undo
+
+    func testRenameThenMoveIsTakenBackWhole() throws {
+        let inbox = try folder("Inbox"), away = try folder("Away"), watched = FolderRuleFolder(path: inbox.path)
+        try file("probe.txt", in: inbox, "mine")
+        let rule = rule(watched, [.init(kind: .rename, pattern: "{name} done"), .move(to: away.path)])
+        let runner = FolderRulesRunner(environment: environment())
+        let steps = try XCTUnwrap(pass(runner, watched, [rule]).runs.first).outcome.steps
+        // Another file took the name between the two steps.
+        try file("probe done.txt", in: inbox, "other")
+        runner.adopt(FolderRuleMemory())
+        let result = runner.undo(steps, of: rule)
+        XCTAssertNil(result.failure)
+        XCTAssertTrue(result.steps.allSatisfy(\.undone))
+        XCTAssertEqual(try String(contentsOf: inbox.appendingPathComponent("probe.txt"), encoding: .utf8), "mine")
+        XCTAssertEqual(try String(contentsOf: inbox.appendingPathComponent("probe done.txt"), encoding: .utf8), "other")
+        // The rule leaves what came back alone, and only that.
+        XCTAssertEqual(pass(runner, watched, [rule]).runs.map(\.fileName), ["probe done.txt"])
+    }
+
+    // MARK: What is still being written
+
+    func testAFolderSomethingIsCopiedIntoWaits() throws {
+        let inbox = try folder("Inbox"), inner = try folder("Inbox/probe"), away = try folder("Away"), watched = FolderRuleFolder(path: inbox.path)
+        let film = try file("film.mov", in: inner)
+        func set(_ url: URL, ago: TimeInterval) throws {
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-ago)], ofItemAtPath: url.path)
+        }
+        // The folder itself hasn't changed for an hour; its film is being written.
+        try set(inner, ago: 3_600)
+        let rule = rule(watched, [.move(to: away.path)]), runner = FolderRulesRunner(environment: environment(later: 0))
+        try set(film, ago: 0)
+        let first = pass(runner, watched, [rule])
+        XCTAssertTrue(first.runs.isEmpty)
+        XCTAssertEqual(first.rechecks[watched.id], FolderRulesRunner.fillingDelay)
+        try set(film, ago: 60)
+        XCTAssertEqual(pass(runner, watched, [rule]).runs.count, 1)
+        XCTAssertEqual(try names(in: away), ["probe"])
+    }
+
+    // MARK: The list of handled files
+
+    func testADamagedListIsKeptOnceAndNotWrittenOver() throws {
+        let store = FolderRulesStore(directory: root), damaged = Data("not json".utf8)
+        try damaged.write(to: store.stateURL)
+        let first = store.loadMemoryReport(), second = store.loadMemoryReport()
+        XCTAssertNotNil(first.problem)
+        XCTAssertEqual(first.problem, second.problem)
+        XCTAssertEqual(try names(in: root).filter { $0.hasPrefix("state.damaged") }.count, 1)
+
+        // A run by hand meanwhile.
+        let runner = FolderRulesRunner(environment: environment())
+        runner.adopt(first.memory, isSaved: false, isPartial: true)
+        let id = UUID()
+        var byHand = FolderRuleMemory()
+        byHand.markHandled("\(id)|1|1|1", signature: "s", now: Date())
+        runner.complete(with: byHand, isSaved: false)
+        runner.adopt(runner.memory, isSaved: false, isPartial: true)
+        XCTAssertNil(FolderRulesEngine.writeMemory(runner, store))
+        XCTAssertEqual(try Data(contentsOf: store.stateURL), damaged, "the rest of the list may still be read")
+
+        // It can be read again: both count.
+        var before = FolderRuleMemory()
+        before.markHandled("\(id)|1|2|1", signature: "s", now: Date())
+        runner.complete(with: before, isSaved: true)
+        XCTAssertEqual(runner.memory.entries.count, 2)
+        XCTAssertNil(FolderRulesEngine.writeMemory(runner, store))
+        XCTAssertEqual(store.loadMemoryReport().memory.entries.count, 2)
+    }
+
+    func testDamagedRulesAreCopiedOnce() throws {
+        let store = FolderRulesStore(directory: root)
+        try Data(#"{"rules":["unreadable"]}"#.utf8).write(to: store.configURL)
+        let copies = (0..<3).map { _ in store.loadConfig(defaults: { FolderRulesConfig() }).setAside?.lastPathComponent }
+        XCTAssertNotNil(copies[0])
+        XCTAssertEqual(Set(copies).count, 1)
+        XCTAssertEqual(try names(in: root).filter { $0.hasPrefix("rules.damaged") }.count, 1)
+    }
+
+    /// The disk was full: what was handled is still known, and written later.
+    @MainActor
+    func testAListThatCouldNotBeWrittenIsNotForgotten() async throws {
+        let inbox = try folder("Inbox"), copies = try folder("Copies"), watched = FolderRuleFolder(path: inbox.path)
+        let probe = try file("probe.txt", in: inbox)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-3_600)], ofItemAtPath: probe.path)
+        let place = try folder("Store"), store = FolderRulesStore(directory: place)
+        try store.save(FolderRulesConfig(isEnabled: true, folders: [watched], rules: [rule(watched, [.init(kind: .copy, folderPath: copies.path)])]))
+        let engine = FolderRulesEngine(store: store, environment: .live, publishesStatus: false)
+        engine.gateIsOpen = { true }
+        // A file where the folder was: nothing can be written into it.
+        try FileManager.default.removeItem(atPath: place.path)
+        try Data().write(to: URL(fileURLWithPath: place.path, isDirectory: false))
+        engine.runNow()
+        try await wait { engine.memoryProblem != nil }
+        try FileManager.default.removeItem(atPath: place.path)
+        engine.runNow()
+        try await wait { engine.memoryProblem == nil && FileManager.default.fileExists(atPath: store.stateURL.path) }
+        let runner = engine.runner, config = engine.config
+        XCTAssertTrue(runner.queue.sync { runner.pass(.init(config: config, folderIDs: nil)) }.runs.isEmpty)
+        XCTAssertEqual(try names(in: copies), ["probe.txt"])
+    }
+
+    /// Until `isDone`, 10 seconds at most.
+    @MainActor private func wait(_ isDone: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(10)
+        while !isDone(), Date() < end { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(isDone())
+    }
+
+    // MARK: Questions
+
+    func testAQuestionAboutAFileThatIsGoneIsWithdrawn() throws {
+        let inbox = try folder("Inbox"), watched = FolderRuleFolder(path: inbox.path)
+        let probe = try file("probe.txt", in: inbox)
+        var asks = rule(watched, [.moveToTrash])
+        asks.runWithoutAsking = false
+        let config = FolderRulesConfig(isEnabled: true, folders: [watched], rules: [asks]), runner = FolderRulesRunner(environment: environment())
+        let question = try XCTUnwrap(pass(runner, watched, [asks]).approvals.first)
+        func look() -> FolderRulePassOutput {
+            runner.pass(.init(config: config, folderIDs: nil, pending: [question.key], asked: [watched.id: [question.key: probe.path]]))
+        }
+        XCTAssertTrue(look().withdrawn.isEmpty)
+        let renamed = inbox.appendingPathComponent("a probe.txt")
+        try FileManager.default.moveItem(at: probe, to: renamed)
+        let after = look()
+        XCTAssertEqual(after.withdrawn, [question.key])
+        XCTAssertEqual(after.approvals.map(\.info.name), ["a probe.txt"], "asked under its new name")
+        try FileManager.default.removeItem(at: renamed)
+        XCTAssertTrue(look().approvals.isEmpty)
+    }
+
+    func testAnAnswerSaysWhatChangedSinceTheQuestion() {
+        XCTAssertEqual(FolderRulesEngine.selectedRunMessage(ran: 0, skipped: 1, failed: 0, since: "the question").text,
+                       "Ran on 0 items · 1 changed since the question and was left alone.")
+    }
+
+    func testRunAllSaysWhatCameOfIt() {
+        func said(ran: Int = 0, failed: Int = 0, waiting: Int = 0, isChanging: Bool = false) -> String {
+            FolderRulesEngine.resultMessage(folders: 2, ran: ran, failed: failed, waiting: waiting, isChanging: isChanging).text
+        }
+        XCTAssertEqual(said(ran: 3, failed: 1), "Ran on 3 items · 1 failed.")
+        XCTAssertEqual(said(waiting: 1), "Nothing ran. 1 action waits for your OK.")
+        XCTAssertEqual(said(isChanging: true), "Nothing ran yet: something is still being written there.")
+        XCTAssertEqual(said(), "Checked 2 folders. Nothing to do.")
+    }
+
+    // MARK: Names and conditions
+
+    func testALongNameKeepsItsExtension() throws {
+        let name = String(repeating: "영", count: 80) + ".pdf"
+        let info = FolderRuleFileInfo(url: URL(fileURLWithPath: "/tmp/\(name)"))
+        for pattern in ["{name} 청구서 {name}", "{name} 청구서 {name}.{ext}"] {
+            let made = try XCTUnwrap(FolderRulePatterns.fileName(pattern, .init(info: info, now: Date())))
+            XCTAssertTrue(made.hasSuffix(".pdf"), made)
+            XCTAssertLessThanOrEqual(made.utf8.count, 250)
+        }
+        XCTAssertEqual(FolderRulePatterns.fileName("{name} 2", .init(info: FolderRuleFileInfo(url: URL(fileURLWithPath: "/tmp/a.PDF")), now: Date())), "a 2.PDF")
+    }
+
+    func testOneConditionCanSettleWhatAnotherCannotTell() {
+        let picture = FolderRuleFileInfo(url: URL(fileURLWithPath: "/tmp/invoice.png"))
+        var rule = FolderRule(folderID: UUID(), name: "R", match: .any,
+                              conditions: [.init(attribute: .pdfText, values: ["invoice"]), .name(.contains, ["invoice"])], actions: [.moveToTrash])
+        func answer() -> FolderRuleConditionCheck.Overall {
+            FolderRuleConditionCheck.overall(rule, FolderRuleConditionCheck.checks(rule, picture, now: Date(), exists: { _ in true }))
+        }
+        XCTAssertEqual(answer(), .matches)
+        XCTAssertTrue(FolderRuleMatcher.matches(rule, picture, now: Date()))
+        rule.match = .all
+        rule.conditions[1] = .name(.contains, ["receipt"])
+        XCTAssertEqual(answer(), .doesNotMatch)
+        rule.conditions[1] = .name(.contains, ["invoice"])
+        guard case .cannotCheck = answer() else { return XCTFail("only the page could tell") }
+    }
+
+    // MARK: The page
+
+    @MainActor
+    func testEditsWaitWhileAnotherRuleIsChosen() throws {
+        let watched = FolderRuleFolder(path: root.appendingPathComponent("gone").path)
+        let first = rule(watched, [.moveToTrash]), second = rule(watched, [.moveToTrash], name: "other")
+        let store = FolderRulesStore(directory: root)
+        try store.save(FolderRulesConfig(folders: [watched], rules: [first, second]))
+        let model = FolderRulesPageModel(engine: FolderRulesEngine(store: store, environment: environment(), publishesStatus: false))
+        model.selection = .rule(first.id)
+        model.edit { $0.name = "Edited" }
+        model.selection = .rule(second.id)
+        XCTAssertEqual(model.draft, second)
+        XCTAssertFalse(model.hasUnappliedChanges)
+        model.selection = .rule(first.id)
+        XCTAssertEqual(model.draft?.name, "Edited")
+        XCTAssertTrue(model.hasUnappliedChanges)
+        XCTAssertEqual(model.selectedRule, first, "saved only by Apply Changes")
+        model.revertChanges()
+        model.selection = .rule(second.id)
+        model.selection = .rule(first.id)
+        XCTAssertEqual(model.draft, first)
+    }
+
+    // MARK: Tasks
+
+    func testATasksHintIsItsLineAndNotTheLastFile() {
+        var state = AOMJobState(startedAt: 0, progress: AOMJobProgress("Copying", done: 1, total: 2, detail: "a.txt"))
+        XCTAssertEqual(state.hint, "Copying 1 of 2 files\na.txt")
+        state.phase = .ended(AOMJobEnd(.done, "2 files copied"))
+        XCTAssertEqual(state.hint, "2 files copied")
+    }
+}
