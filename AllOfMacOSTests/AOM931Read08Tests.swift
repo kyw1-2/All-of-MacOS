@@ -86,4 +86,25 @@ final class AOM931Read08Tests: XCTestCase {
         XCTAssertEqual(asked, 2)
         AppAudioEngine.forgetProcessIDs()
     }
+
+    // MARK: The equalizer, both channels at once
+
+    func testBothChannelsAtOnceSoundExactlyAsOneAfterTheOther() {
+        let eq = AudioEQ(gains: [6, -5, 4, 2, -3, 1, 0, 2, 4, 5], sampleRate: 44_100, deviceGains: [-2, 0, 3, 0, 0, 0, 0, 0, -6, 1])
+        let apart = AudioEQProcessor(eq), together = AudioEQProcessor(eq)
+        for block in 0..<20 {
+            var left = (0..<128).map { Float(sin(Double(block * 128 + $0) * 0.07)) }
+            var right = (0..<128).map { Float(cos(Double(block * 128 + $0) * 0.31)) * 0.5 }
+            // One channel overflows for a block: the other plays on.
+            if block == 9 { right[5] = .infinity }
+            var left2 = left, right2 = right
+            left.withUnsafeMutableBufferPointer { apart.process($0.baseAddress!, frames: 128, channel: 0) }
+            right.withUnsafeMutableBufferPointer { apart.process($0.baseAddress!, frames: 128, channel: 1) }
+            left2.withUnsafeMutableBufferPointer { l in
+                right2.withUnsafeMutableBufferPointer { r in together.process(left: l.baseAddress!, right: r.baseAddress!, frames: 128) }
+            }
+            XCTAssertEqual(left, left2, "block \(block)")
+            XCTAssertEqual(right, right2, "block \(block)")
+        }
+    }
 }
