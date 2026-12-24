@@ -28,4 +28,13 @@ final class AOM931Read08Tests: XCTestCase {
         for _ in 0..<200 { XCTAssertFalse(rest.skips(sound: false, steady: false, frames: 128), "a stop fades out") }
         XCTAssertEqual(AudioSilenceRest(sampleRate: .nan).holdFrames, 48_000)
     }
+
+    // MARK: A HomePod that is reconnecting
+
+    @available(macOS 14.2, *)
+    func testAReceiverThatIsNotReadyIsLookedAtAgainSoonAndNotForever() {
+        let delays = (0..<5).map { AppAudioEngine.receiverCheckDelay(after: $0) }
+        XCTAssertEqual(delays, [2, 3, 5, 10, 20], "sooner than the backstop's minute, then the backstop alone")
+        XCTAssertNil(AppAudioEngine.receiverCheckDelay(after: 5))
+    }
 }

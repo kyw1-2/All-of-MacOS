@@ -208,6 +208,9 @@ final class AppAudioEngine {
     private var syncing = false
     private var syncScheduled = false
     private var settling: DispatchWorkItem?
+    /// The next look at a receiver that wasn't ready, and how many there were.
+    private var receiverCheck: DispatchWorkItem?
+    private var receiverChecks = 0
     var failedProcessIDs: [pid_t: [AudioObjectID]] = [:]
     private var outputTopology: [String: AudioDeviceID] = [:]
     private var processListeners: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
@@ -426,6 +429,31 @@ final class AppAudioEngine {
         }
         settling = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    /// 9.3.1: seconds until the next look at a receiver that isn't ready. After
+    /// that the backstop looks, as before. Pure.
+    static func receiverCheckDelay(after checks: Int) -> TimeInterval? {
+        let delays: [TimeInterval] = [2, 3, 5, 10, 20]
+        return delays.indices.contains(checks) ? delays[checks] : nil
+    }
+
+    /// 9.3.1: an app plays to a HomePod that is still reconnecting, by itself
+    /// and at its own level. Core Audio tells nobody when the receiver is
+    /// back, so only the backstop saw it: up to a minute after the Mac woke,
+    /// an app you had turned down or equalized played as if you hadn't.
+    private func followReceiver(waiting: Bool) {
+        receiverCheck?.cancel()
+        receiverCheck = nil
+        guard waiting else { receiverChecks = 0; return }
+        guard let delay = Self.receiverCheckDelay(after: receiverChecks) else { return }
+        receiverChecks += 1
+        let work = DispatchWorkItem { [weak self] in
+            self?.receiverCheck = nil
+            self?.scheduleGather(announce: false)
+        }
+        receiverCheck = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     /// Coalesces requests for 80 ms, then gathers off main. `announce: false`
@@ -698,6 +726,8 @@ final class AppAudioEngine {
         failedProcessIDs = failedProcessIDs.filter { livePIDs.contains($0.key) }
         idleReleasedPIDs.formIntersection(livePIDs)
         var deviceGains: [String: Float] = [:]
+        var waitsForReceiver = false
+        defer { followReceiver(waiting: waitsForReceiver) }
         // One whose capture is being made is settled when that is done.
         for app in apps where app.pid > 0 && app.pid != ProcessInfo.processInfo.processIdentifier && attaching[app.pid] == nil {
             if let session = sessions[app.pid], session.bundleID != app.bundleID { stop(pid: app.pid) }
@@ -764,7 +794,7 @@ final class AppAudioEngine {
             if decision == .detach || decision == .releaseAndWait {
                 notePathChange(decision, pid: app.pid, wantsDirect: wantsDirect, route: route, takenAt: snapshot.takenAt)
                 stop(pid: app.pid)
-                if decision == .releaseAndWait { pendingAirPlayPIDs.insert(app.pid) }
+                if decision == .releaseAndWait { pendingAirPlayPIDs.insert(app.pid); waitsForReceiver = true }
                 continue
             }
             // 7.28 (audio review P0-2): muting keeps only the tap; unmuting
@@ -932,6 +962,7 @@ final class AppAudioEngine {
             // or the backstop sweep tries again. Read in the gather, off main.
             if wantsDirect, !snapshot.isReadyAirPlay(route) {
                 pendingAirPlayPIDs.insert(app.pid)
+                waitsForReceiver = true
                 continue
             }
             guard route.canStart(isAirPlay: snapshot.isAirPlay(route)) else { continue }
