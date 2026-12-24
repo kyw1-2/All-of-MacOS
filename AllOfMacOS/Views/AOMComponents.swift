@@ -72,17 +72,17 @@ struct AOMPage<Content: View>: View {
     }
 }
 
-/// The content column of a Settings sheet (Permissions, Shortcuts,
-/// Backups): leading-aligned at `AOMSize.settingsColumn` with the page
-/// margins, so switching sheets never moves the panes. Apply inside the
-/// sheet's scroll view.
+/// The content column of a Settings pane or sheet of its own (Permissions,
+/// Shortcuts, AI, Backups): `AOMSize.settingsColumn` wide with the page
+/// margins, in the middle of a wider window, where the pane's header and the
+/// rows of the other panes stand. Apply inside its scroll view.
 extension View {
     func aomSettingsSheetContent() -> some View {
         frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
             .padding(.horizontal, AOMSpace.pageMargin)
             .padding(.top, AOMSpace.x3)
             .padding(.bottom, AOMSpace.pageMargin)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
     }
 }
 

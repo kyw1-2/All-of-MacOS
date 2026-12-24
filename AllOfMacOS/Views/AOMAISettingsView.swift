@@ -90,8 +90,7 @@ struct AOMAISettingsView: View {
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(AOMSpace.x4)
-            .frame(maxWidth: AOMSize.readableWidth, alignment: .leading)
+            .aomSettingsSheetContent()
         }
         .task { await AOMAIConfig.probeLocalProxy(); refresh &+= 1 }
         .onReceive(NotificationCenter.default.publisher(for: AOMAIConfig.didChange)) { _ in refresh &+= 1 }

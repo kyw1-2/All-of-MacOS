@@ -1491,8 +1491,8 @@ struct SettingsHubView: View {
                         }
                     }
                 }
-                // One leading-aligned column, as the Shortcuts and Permissions
-                // panes, so switching panes never moves the cards.
+                // One column, as the Shortcuts and Permissions panes, so
+                // switching panes never moves the cards.
                 .frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.x4)
