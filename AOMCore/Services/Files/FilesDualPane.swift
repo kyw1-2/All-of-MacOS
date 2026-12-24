@@ -4,9 +4,10 @@ import Combine
 // 7.23 (DeepSeek design reference 2026-11-25 §2.6, Transmit's dual pane and
 // transfer queue, the reduced scope the report proposes): two folders side
 // by side, drag between them to copy (⌘ while dropping moves), a name that
-// is taken asks Replace / Keep Both / Skip, and every transfer is a row in a
-// queue that says why it failed and can be tried again. A replaced file goes
-// to the Trash first, never overwritten in place.
+// is taken asks Replace / Keep Both / Skip. 9.3 (U1): each drop is a task that
+// asks in its own row, can be stopped inside a big file, says why an item failed
+// and tries just those again. A replaced file goes to the Trash first, never
+// overwritten in place.
 
 public enum FilesConflictChoice: String, CaseIterable, Identifiable {
     case replace, keepBoth, skip
@@ -66,6 +67,14 @@ public enum FilesDualPanePlan {
         }
     }
 
+    /// What a drop asks in its row before it starts, when names are taken.
+    static func question(_ taken: [String], in folder: URL) -> AOMJobQuestion {
+        let place = folder.lastPathComponent, first = taken.first ?? ""
+        return AOMJobQuestion(taken.count == 1 ? "“\(first)” is already in \(place)." : "“\(first)” and \(taken.count - 1) more are already in \(place).",
+                              detail: "Replace moves the old \(taken.count == 1 ? "one" : "ones") to the Trash.",
+                              choices: FilesConflictChoice.allCases.map { .init($0.rawValue, $0.title) })
+    }
+
     /// Validate a whole selection before offering a transfer. Silently dropping
     /// just one folder from a multi-item Move leaves the user guessing.
     public static func firstObstacle(_ sources: [URL], into folder: URL) -> Obstacle? {
@@ -90,7 +99,7 @@ public enum FilesDualPanePlan {
     public static func lookUp(_ sources: [URL], in folder: URL,
                               _ answer: @escaping @MainActor (_ taken: [String], _ reviewed: [String: String]) -> Void) {
         disk.async {
-            let taken = conflicts(sources, in: folder) { FileManager.default.fileExists(atPath: $0.path) }
+            let taken = conflicts(sources, in: folder) { FolderRulesSafety.exists($0.path) }
             var reviewed: [String: String] = [:]
             for name in Set(taken) { reviewed[name] = FileTools.anyIdentity(folder.appendingPathComponent(name)) }
             AOMMain.async { [reviewed] in answer(taken, reviewed) }
@@ -98,27 +107,28 @@ public enum FilesDualPanePlan {
     }
 }
 
-/// One row of the transfer queue.
-public struct FilesTransferJob: Identifiable, Equatable {
-    public enum State: Equatable { case waiting, running, done, failed(String), skipped }
+/// One item of a drop.
+public struct FilesTransferJob: Equatable {
+    public enum Outcome: Equatable { case done, skipped, stopped, failed(String) }
 
-    public let id = UUID()
     public let source: URL
     public let folder: URL
     public let move: Bool
-    /// Shared by the batch, including on a retry of one row. Replacing one
-    /// folder must never take another selected source to the Trash with it.
+    /// Shared by the drop. Replacing one folder must never take another
+    /// selected source to the Trash with it.
     let sourceFolders: Set<URL>
     public var choice: FilesConflictChoice?
     var reviewedDestination: String?
-    public var state: State = .waiting
     /// 7.53.7 (A20): the source as it was chosen (device, inode, kind,
     /// modification). A different file under the same name is not moved or
     /// copied over anything; nil (older callers) is not checked.
     var sourceIdentity: String? = nil
-    /// 7.53.7 (A21): where an item was left when a replace could not be
-    /// undone cleanly, shown in Finder from the failed row.
-    public var leftover: URL? = nil
+
+    /// A move on one disk gives it another name, and copies nothing.
+    var isRenamed: Bool {
+        var from = stat(), to = stat()
+        return move && lstat(source.path, &from) == 0 && stat(folder.path, &to) == 0 && from.st_dev == to.st_dev
+    }
 
     /// A collision is not itself permission to trash anything. In particular,
     /// Keep Both can race a new copy, and Replace may cover only part of a batch.
@@ -152,38 +162,103 @@ public struct FilesTransferJob: Identifiable, Equatable {
         }
         return true
     }
-
-    /// Retry the same row, but never inherit permission to remove an item.
-    public mutating func retry(choice: FilesConflictChoice?, reviewedDestination: String?, sourceIdentity: String? = nil) -> Bool {
-        guard case .failed = state else { return false }
-        self.choice = choice
-        self.reviewedDestination = choice == .replace ? reviewedDestination : nil
-        // Try Again is a new choice: the source is taken as it is now.
-        if let sourceIdentity { self.sourceIdentity = sourceIdentity }
-        leftover = nil
-        state = .waiting
-        return true
-    }
-
-    public var verb: String { move ? "Move" : "Copy" }
-    public var canClear: Bool { state == .done || state == .skipped }
 }
 
 @MainActor
 public final class FilesTransferQueue: ObservableObject {
     public static let shared = FilesTransferQueue()
 
-    @Published public private(set) var jobs: [FilesTransferJob] = []
-    private var working = false
+    /// What was dropped once.
+    struct Drop {
+        var sources: [URL]
+        let folder: URL
+        let move: Bool
+        /// Of all that was dropped, for a retry of some of it too.
+        let sourceFolders: Set<URL>
+        /// The sources as they are when it is queued, with the answer for the
+        /// names that are taken.
+        var items: [FilesTransferJob] = []
+        var done: String { move ? "moved" : "copied" }
+    }
 
-    public var active: Int { jobs.filter { $0.state == .waiting || $0.state == .running }.count }
-    public var failed: Int { jobs.filter { if case .failed = $0.state { return true } else { return false } }.count }
+    /// The window's rows, one for each drop: those under way, and those that
+    /// ended until the next drop.
+    @Published public private(set) var tasks: [AOMJob] = []
+    /// Brings up the window, from a row of the list.
+    public var open: (() -> Void)?
+    private var waiting: [(task: AOMJob, drop: Drop)] = []
+    private var working: AOMJob?
+    private let trash: @Sendable (URL) throws -> Void
 
-    /// Plan the entire batch before publishing it. A history limit must never
-    /// discard work the user just asked for, including earlier queued batches.
+    public nonisolated static let toTrash: @Sendable (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+
+    init(trash: @escaping @Sendable (URL) throws -> Void = FilesTransferQueue.toTrash) { self.trash = trash }
+
+    /// Copies or moves what was dropped, after those before it.
+    public func add(_ sources: [URL], to folder: URL, move: Bool) {
+        start(Drop(sources: sources, folder: folder, move: move, sourceFolders: Set(sources.map { $0.deletingLastPathComponent() })))
+    }
+
+    /// Names that are taken are asked about first; that keeps nothing else
+    /// waiting. `old`: the row whose place it takes.
+    private func start(_ drop: Drop, inPlaceOf old: AOMJob? = nil) {
+        let task = AOMJobs.shared.start(.transfer, "\(drop.move ? "Move" : "Copy") \(AOMJobUnit.items.titled(drop.sources.count)) to \(drop.folder.lastPathComponent)",
+                                        AOMJobProgress("Checking the destination"))
+        task.onOpen = open
+        task.onStop = { [weak self, weak task] in
+            // The one at work hears of it by itself.
+            guard let self, let task, self.working !== task else { return }
+            self.waiting.removeAll { $0.task === task }
+            task.end(.counted(0, of: drop.sources.count, drop.done, isStopped: true))
+        }
+        task.onLetGo = { [weak self, weak task] in
+            guard let self, self.working === task else { return }
+            self.working = nil
+            self.runNext()
+        }
+        // What ended well makes room.
+        var rows = tasks.filter { $0.state.end?.hasTrouble != false || $0 === old }
+        if let index = rows.firstIndex(where: { $0 === old }) { rows[index] = task } else { rows.append(task) }
+        tasks = rows
+        FilesDualPanePlan.lookUp(drop.sources, in: drop.folder) { taken, reviewed in
+            guard !task.state.isEnded else { return }
+            guard !taken.isEmpty else { return self.enqueue(task, drop, choice: nil) }
+            task.ask(FilesDualPanePlan.question(taken, in: drop.folder)) { answer in
+                self.enqueue(task, drop, choice: FilesConflictChoice(rawValue: answer), reviewed: reviewed)
+            }
+        }
+    }
+
+    /// Takes a row away. What its task has done stays.
+    public func close(_ task: AOMJob) {
+        tasks.removeAll { $0 === task }
+        task.dismiss()
+    }
+
+    /// Rows that were taken off the list while the window was closed.
+    public func tidy() {
+        tasks.removeAll { task in task.state.isEnded && !AOMJobs.shared.all.contains { $0 === task } }
+    }
+
+    /// Each source is noted as it is now, off the main thread.
+    private func enqueue(_ task: AOMJob, _ drop: Drop, choice: FilesConflictChoice?, reviewed: [String: String] = [:]) {
+        FilesDualPanePlan.disk.async {
+            var drop = drop
+            drop.items = Self.batch(drop.sources, to: drop.folder, move: drop.move, choice: choice, reviewed: reviewed,
+                                    sourceFolders: drop.sourceFolders)
+            AOMMain.async { [drop] in
+                guard !task.state.isEnded else { return }
+                if self.working != nil { task.wait() }
+                self.waiting.append((task, drop))
+                self.runNext()
+            }
+        }
+    }
+
+    /// `sourceFolders`: of what was dropped with them.
     public nonisolated static func batch(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
-                                         reviewed: [String: String] = [:]) -> [FilesTransferJob] {
-        let sourceFolders = Set(sources.map { $0.deletingLastPathComponent() })
+                                         reviewed: [String: String] = [:], sourceFolders: Set<URL> = []) -> [FilesTransferJob] {
+        let sourceFolders = sourceFolders.union(sources.map { $0.deletingLastPathComponent() })
         var route = FilesDualPanePlan.Route(into: folder)
         return sources.compactMap { source in
             guard route.obstacle(source) == nil else { return nil }
@@ -193,75 +268,89 @@ public final class FilesTransferQueue: ObservableObject {
         }
     }
 
-    public func enqueue(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
-                        reviewed: [String: String] = [:]) {
-        FilesDualPanePlan.disk.async {
-            let planned = Self.batch(sources, to: folder, move: move, choice: choice, reviewed: reviewed)
-            guard !planned.isEmpty else { return }
-            AOMMain.async {
-                self.jobs.append(contentsOf: planned)
-                self.runNext()
-            }
-        }
-    }
-
-    /// Only the same rows Clear Finished can remove count toward the history
-    /// limit. Preserve the order and IDs of pending transfers and retry rows.
-    public nonisolated static func record(_ state: FilesTransferJob.State, for id: UUID, in jobs: inout [FilesTransferJob]) {
-        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
-        jobs[index].state = state
-        let historyLimit = 200
-        guard jobs[index].canClear, jobs.count > historyLimit else { return }
-        var excess = jobs.lazy.filter(\.canClear).count - historyLimit
-        guard excess > 0 else { return }
-        jobs.removeAll { job in
-            guard excess > 0, job.canClear else { return false }
-            excess -= 1
-            return true
-        }
-    }
-
-    public func retry(_ id: UUID, choice: FilesConflictChoice?, reviewed: [String: String] = [:]) {
-        guard let source = jobs.first(where: { $0.id == id })?.source else { return }
-        FilesDualPanePlan.disk.async {
-            let identity = FileTools.anyIdentity(source)
-            AOMMain.async {
-                guard let index = self.jobs.firstIndex(where: { $0.id == id }),
-                      self.jobs[index].retry(choice: choice, reviewedDestination: reviewed[source.lastPathComponent],
-                                             sourceIdentity: identity) else { return }
-                self.runNext()
-            }
-        }
-    }
-
-    public func clearFinished() {
-        jobs.removeAll(where: \.canClear)
-    }
-
-    /// 7.53.6 (Astra 7.53.5 review): a failed row the person gives up on
-    /// can be closed; Clear Finished never takes failures with it.
-    public func dismissFailed(_ id: UUID) {
-        jobs.removeAll { job in
-            guard job.id == id, case .failed = job.state else { return false }
-            return true
-        }
-    }
-
     private func runNext() {
-        guard !working, let index = jobs.firstIndex(where: { $0.state == .waiting }) else { return }
-        working = true
-        jobs[index].state = .running
-        let job = jobs[index]
+        guard working == nil, !waiting.isEmpty else { return }
+        let (task, drop) = waiting.removeFirst()
+        working = task
+        task.begin()
+        let line = task.line, trash = trash
         Task.detached(priority: .userInitiated) {
-            let (state, leftover) = Self.performReporting(job)
-            await MainActor.run {
-                if let leftover, let row = self.jobs.firstIndex(where: { $0.id == job.id }) { self.jobs[row].leftover = leftover }
-                Self.record(state, for: job.id, in: &self.jobs)
-                self.working = false
-                self.changed(job.move ? [job.folder, job.source.deletingLastPathComponent()] : [job.folder])
-                self.runNext()
+            let result = Self.run(drop.items, isCancelled: { line.isStopped }, report: { line.report($0) }, trash: trash) { item in
+                AOMMain.async { self.changed(item.move ? [item.folder, item.source.deletingLastPathComponent()] : [item.folder]) }
             }
+            await MainActor.run { self.finish(task, drop, result) }
         }
+    }
+
+    private func finish(_ task: AOMJob, _ drop: Drop, _ result: Result) {
+        if !result.made.isEmpty || !result.failures.isEmpty {
+            FilesActivityLog.shared.record("\(drop.move ? "Moved" : "Copied") \(AOMJobUnit.items.count(Int64(result.made.count))) to \(drop.folder.lastPathComponent)",
+                                           tool: "Two-Pane Browser", files: result.made,
+                                           failures: result.failures.map { .init(url: $0.source, reason: $0.reason) })
+        }
+        // It was let go; the next one is under way.
+        guard working === task else { return }
+        working = nil
+        if !result.failures.isEmpty {
+            // Names are looked up again, and a Replace is asked for again.
+            var again = drop
+            again.sources = result.failures.map(\.source)
+            task.onRetry = { [weak self, weak task, again] in self?.start(again, inPlaceOf: task) }
+        }
+        task.showInFinder(result.leftovers.isEmpty ? result.made : result.leftovers, in: drop.folder)
+        task.end(result.end(of: drop.items.count, drop.done))
+        runNext()
+    }
+
+    /// What came of a drop.
+    struct Result {
+        var made: [URL] = []
+        var skipped = 0
+        var failures: [(source: URL, reason: String)] = []
+        /// 7.53.7 (A21): where an item was left when a replace could not be
+        /// undone cleanly.
+        var leftovers: [URL] = []
+        var isStopped = false
+
+        func end(of count: Int, _ done: String) -> AOMJobEnd {
+            let failed = failures.map { AOMJobFailure($0.source.lastPathComponent, $0.reason) }
+            let left = AOMJobUnit.items.count(Int64(skipped)) + " skipped"
+            if skipped == count, !isStopped { return AOMJobEnd(.done, left) }
+            var end = AOMJobEnd.counted(made.count, of: count - skipped, done, unit: .items, isStopped: isStopped, failures: failed)
+            if skipped > 0, !isStopped { end.summary += ", \(left)" }
+            return end
+        }
+    }
+
+    /// One drop's items in turn; one that fails doesn't stop the rest. Blocking.
+    nonisolated static func run(_ items: [FilesTransferJob], isCancelled: () -> Bool = { false }, report: (AOMJobProgress) -> Void = { _ in },
+                                trash: (URL) throws -> Void = FilesTransferQueue.toTrash, did: (FilesTransferJob) -> Void = { _ in }) -> Result {
+        var result = Result()
+        let verb = items.first?.move == true ? "Moving" : "Copying"
+        report(AOMJobProgress("Reading"))
+        let sizes = items.map { item in item.isRenamed ? 0 : (try? AOMFileCopy.size(of: item.source, isCancelled: isCancelled)) ?? 0 }
+        var tally = AOMJobTally(bytes: sizes.reduce(0, +), items: items.count)
+        for (number, item) in items.enumerated() {
+            if isCancelled() { result.isStopped = true; break }
+            func say() {
+                report(AOMJobProgress(verb, done: Int64(number + 1), total: Int64(items.count), unit: .items, part: tally.part,
+                                      detail: item.source.lastPathComponent))
+            }
+            tally.next(sizes[number])
+            say()
+            let came = transfer(item, isCancelled: isCancelled, copied: { tally.add($0); say() }, trash: trash)
+            if let made = came.made { result.made.append(made) }
+            if let left = came.leftover { result.leftovers.append(left) }
+            switch came.outcome {
+            case .done: break
+            case .skipped: result.skipped += 1
+            case .stopped: result.isStopped = true
+            case .failed(let reason): result.failures.append((item.source, reason))
+            }
+            did(item)
+            if result.isStopped { break }
+        }
+        return result
     }
 
     /// A folder's contents changed; its URL is the object.
@@ -296,80 +385,96 @@ public final class FilesTransferQueue: ObservableObject {
         for folder in folders { NotificationCenter.default.post(name: Self.didFinish, object: folder) }
     }
 
-    public nonisolated static func perform(_ job: FilesTransferJob, trash: (URL) throws -> Void = {
-        try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
-    }) -> FilesTransferJob.State {
-        performReporting(job, trash: trash).state
+    public nonisolated static func perform(_ job: FilesTransferJob, trash: (URL) throws -> Void = FilesTransferQueue.toTrash) -> FilesTransferJob.Outcome {
+        transfer(job, trash: trash).outcome
     }
 
-    /// The transfer, and where an item was left if a replace couldn't be
-    /// put back cleanly (A21).
-    nonisolated static func performReporting(_ job: FilesTransferJob, trash: (URL) throws -> Void = {
-        try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
-    }) -> (state: FilesTransferJob.State, leftover: URL?) {
-        let fileManager = FileManager.default
-        let exists: (URL) -> Bool = { fileManager.fileExists(atPath: $0.path) }
-        guard exists(job.source) else { return (.failed("it no longer exists"), nil) }
+    /// One item's transfer: what came of it, the new item, and where one was
+    /// left if a replace couldn't be put back cleanly (A21). What is copied gets
+    /// its name when it is whole, so stopping it leaves nothing half-way.
+    /// `rename`: false for another disk, as `AOMFileCopy.rename`.
+    nonisolated static func transfer(_ job: FilesTransferJob, isCancelled: () -> Bool = { false }, copied: (Int64) -> Void = { _ in },
+                                     rename: (URL, URL) throws -> Bool = AOMFileCopy.rename,
+                                     trash: (URL) throws -> Void = FilesTransferQueue.toTrash)
+        -> (outcome: FilesTransferJob.Outcome, made: URL?, leftover: URL?) {
+        let exists: (URL) -> Bool = { FolderRulesSafety.exists($0.path) }
+        guard exists(job.source) else { return (.failed("it no longer exists"), nil, nil) }
         // 7.53.7 (A20): the file waiting under this name must still be the
         // one that was chosen.
-        if let chosen = job.sourceIdentity, FileTools.anyIdentity(job.source) != chosen {
-            return (.failed("The source changed after you chose it. Try Again to use it as it is now."), nil)
+        let identity = FileTools.anyIdentity(job.source)
+        if let chosen = job.sourceIdentity, identity != chosen {
+            return (.failed("The source changed after you chose it. Retry takes it as it is now."), nil, nil)
         }
         guard let destination = FilesDualPanePlan.destination(for: job.source, in: job.folder, choice: job.choice, exists: exists) else {
-            return (.skipped, nil)
+            return (.skipped, nil, nil)
+        }
+        let replaces = exists(destination)
+        if replaces {
+            if job.choice == .replace, !job.replacementPreservesSources(at: destination) {
+                return (.failed("A source folder may be affected. Retry with Keep Both."), nil, nil)
+            }
+            // Recheck the exact reviewed identity after the ancestry walk.
+            guard job.mayReplace(current: FileTools.anyIdentity(destination), sourceIdentity: identity) else {
+                return (.failed("Destination changed or could not be verified. Try again to review it."), nil, nil)
+            }
+        }
+        // 7.53.6 (Astra 7.53.5 review): the new item is put next to the old one
+        // first. A copy that fails (a full disk, a file that can't be read)
+        // leaves the original where it was — before, the original was already in
+        // the Trash by then.
+        let staging = stagingURL(for: destination)
+        var isMoved = false
+        /// What a move to another disk copies: a folder with all that is in it.
+        var original: FolderCompare.TreeSignature?
+        func failed(_ reason: String) -> (FilesTransferJob.Outcome, URL?, URL?) {
+            let left = unstage(staging, move: isMoved, source: job.source)
+            return (.failed(sentence(reason) + (replaces ? " Nothing was replaced." : "") + leftoverNote(left)), nil, left)
         }
         do {
-            if exists(destination) {
-                if job.choice == .replace, !job.replacementPreservesSources(at: destination) {
-                    return (.failed("A source folder may be affected. Retry with Keep Both."), nil)
-                }
-                // Recheck the exact reviewed identity after the ancestry walk.
-                guard job.mayReplace(current: FileTools.anyIdentity(destination),
-                                     sourceIdentity: FileTools.anyIdentity(job.source)) else {
-                    return (.failed("Destination changed or could not be verified. Try again to review it."), nil)
-                }
-                // 7.53.6 (Astra 7.53.5 review): the new item is put next to
-                // the old one first. A copy that fails (a full disk, a file
-                // that can't be read) leaves the original where it was —
-                // before, the original was already in the Trash by then.
-                let staging = stagingURL(for: destination)
-                do {
-                    if job.move { try fileManager.moveItem(at: job.source, to: staging) }
-                    else { try fileManager.copyItem(at: job.source, to: staging) }
-                } catch {
-                    // A half-made copy is not left behind; the original stays.
-                    let left = unstage(staging, move: job.move, source: job.source)
-                    return (.failed(FilesFileActions.reason(error) + " Nothing was replaced." + Self.leftoverNote(left)), left)
-                }
-                // 7.53.7 (A19): preparing a large item takes time. The item
-                // that goes to the Trash must still be the one reviewed.
-                guard FileTools.anyIdentity(destination) == job.reviewedDestination else {
-                    let left = unstage(staging, move: job.move, source: job.source)
-                    return (.failed("The file in the destination changed while the copy was prepared. Nothing was replaced; try again to review it."
-                                    + Self.leftoverNote(left)), left)
-                }
-                // Replace: the reviewed item goes to the Trash, so Put Back works.
-                do {
-                    try trash(destination)
-                } catch {
-                    let left = unstage(staging, move: job.move, source: job.source)
-                    return (.failed(FilesFileActions.reason(error) + " Nothing was replaced." + Self.leftoverNote(left)), left)
-                }
-                do {
-                    try fileManager.moveItem(at: staging, to: destination)
-                } catch {
-                    return (.failed(FilesFileActions.reason(error)
-                        + " The original is in the Trash (Put Back restores it); the new copy is “\(staging.lastPathComponent)” in the same folder."),
-                            staging)
-                }
-                return (.done, nil)
+            if job.move, !replaces, try rename(job.source, destination) { return (.done, destination, nil) }
+            if job.move, replaces { isMoved = try rename(job.source, staging) }
+            if !isMoved {
+                if job.move { original = FolderCompare.treeSignature(job.source, isCancelled: isCancelled) }
+                try AOMFileCopy.item(at: job.source, to: staging, isCancelled: isCancelled, copied: copied)
             }
-            if job.move { try fileManager.moveItem(at: job.source, to: destination) }
-            else { try fileManager.copyItem(at: job.source, to: destination) }
-            return (.done, nil)
+        } catch is CancellationError {
+            return (.stopped, nil, unstage(staging, move: false, source: job.source))
         } catch {
-            return (.failed(FilesFileActions.reason(error)), nil)
+            return failed(FilesFileActions.reason(error))
         }
+        if replaces {
+            // 7.53.7 (A19): preparing a large item takes time. The item
+            // that goes to the Trash must still be the one reviewed.
+            guard FileTools.anyIdentity(destination) == job.reviewedDestination else {
+                return failed("The file in the destination changed while the copy was prepared.")
+            }
+            // Replace: the reviewed item goes to the Trash, so Put Back works.
+            do { try trash(destination) } catch { return failed(FilesFileActions.reason(error)) }
+        }
+        do {
+            guard try rename(staging, destination) else { throw CocoaError(.fileWriteUnknown) }
+        } catch {
+            guard replaces else { return failed(FilesFileActions.reason(error)) }
+            return (.failed(sentence(FilesFileActions.reason(error))
+                + " The original is in the Trash (Put Back restores it); the new copy is “\(staging.lastPathComponent)” in the same folder."),
+                    nil, staging)
+        }
+        // Moved to another disk: it was copied, and the original goes now, if it
+        // is still what was copied.
+        if job.move, !isMoved {
+            guard let original, FolderCompare.treeSignature(job.source) == original else {
+                return (.failed("It changed while it was moved. The copy is there, and the original was kept."), destination, nil)
+            }
+            do { try FileManager.default.removeItem(at: job.source) } catch {
+                return (.failed("The copy is there, but the original couldn't be removed: " + FilesFileActions.reason(error)), destination, nil)
+            }
+        }
+        return (.done, destination, nil)
+    }
+
+    /// Other sentences follow it.
+    private nonisolated static func sentence(_ reason: String) -> String {
+        reason.last.map { ".!?".contains($0) } == true ? reason : reason + "."
     }
 }
 
@@ -377,8 +482,10 @@ extension FilesTransferQueue {
     /// 7.53.6: a hidden sibling the new item is prepared at before the
     /// reviewed one goes to the Trash.
     nonisolated static func stagingURL(for destination: URL) -> URL {
-        destination.deletingLastPathComponent()
-            .appendingPathComponent(".aom-replacing-\(UUID().uuidString.prefix(8))-\(destination.lastPathComponent)")
+        // A name has 255 bytes, and a Korean one of 80 letters has 240 of them.
+        let name = destination.lastPathComponent
+        return destination.deletingLastPathComponent()
+            .appendingPathComponent(".aom-replacing-\(UUID().uuidString.prefix(8))" + (name.utf8.count > 200 ? "" : "-\(name)"))
     }
 
     /// Takes a prepared item back: a copy is removed, a move goes back to
@@ -388,9 +495,9 @@ extension FilesTransferQueue {
     @discardableResult
     nonisolated static func unstage(_ staging: URL, move: Bool, source: URL) -> URL? {
         let fileManager = FileManager.default
-        guard fileManager.fileExists(atPath: staging.path) else { return nil }
+        guard FolderRulesSafety.exists(staging.path) else { return nil }
         if move {
-            guard !fileManager.fileExists(atPath: source.path) else { return staging }
+            guard !FolderRulesSafety.exists(source.path) else { return staging }
             do { try fileManager.moveItem(at: staging, to: source); return nil } catch { return staging }
         }
         do { try fileManager.removeItem(at: staging); return nil } catch { return staging }

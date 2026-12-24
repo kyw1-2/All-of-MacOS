@@ -69,15 +69,41 @@ final class FilesReplacementSafetyTests: XCTestCase {
                 for move in [false, true] {
                     let jobs = FilesTransferQueue.batch(sources, to: root, move: move, choice: .replace,
                                                        reviewed: ["Project": identity])
-                    var job = try XCTUnwrap(jobs.first { $0.source == incoming })
+                    let job = try XCTUnwrap(jobs.first { $0.source == incoming })
                     assertProtected(job)
-                    job.state = .failed("fixture")
-                    XCTAssertTrue(job.retry(choice: .replace, reviewedDestination: identity))
-                    assertProtected(job)
+                    // A retry of one of them knows of the others.
+                    let again = try XCTUnwrap(FilesTransferQueue.batch([incoming], to: root, move: move, choice: .replace,
+                                                                       reviewed: ["Project": identity], sourceFolders: job.sourceFolders).first)
+                    assertProtected(again)
                 }
             }
             XCTAssertEqual(try Data(contentsOf: other), Data("fixture".utf8))
         }
+    }
+
+    func testCollisionNeverImplicitlyAuthorizesReplacement() throws {
+        let source = URL(fileURLWithPath: "/test-fixture/in/item-0"), destination = URL(fileURLWithPath: "/test-fixture/out", isDirectory: true)
+        let options: [FilesConflictChoice?] = [nil, .skip, .keepBoth]
+        for choice in options {
+            let job = try XCTUnwrap(FilesTransferQueue.batch([source], to: destination, move: false,
+                                                            choice: choice, reviewed: ["item-0": "old"]).first)
+            XCTAssertFalse(job.mayReplace(current: "old", sourceIdentity: "input"))
+            XCTAssertFalse(job.mayReplace(current: "arrived later", sourceIdentity: "input"))
+        }
+    }
+
+    func testReplaceCoversOnlyTheReviewedItemInAMixedDrop() throws {
+        let sources = (0..<2).map { URL(fileURLWithPath: "/test-fixture/in/item-\($0)") }
+        let jobs = FilesTransferQueue.batch(sources, to: URL(fileURLWithPath: "/test-fixture/out", isDirectory: true), move: true,
+                                            choice: .replace, reviewed: ["item-0": "reviewed"])
+        let first = try XCTUnwrap(jobs.first)
+        let other = try XCTUnwrap(jobs.last)
+        XCTAssertTrue(first.mayReplace(current: "reviewed", sourceIdentity: "source"))
+        XCTAssertFalse(first.mayReplace(current: "changed", sourceIdentity: "source"))
+        XCTAssertFalse(first.mayReplace(current: nil, sourceIdentity: "source"))
+        XCTAssertFalse(first.mayReplace(current: "reviewed", sourceIdentity: nil))
+        XCTAssertFalse(first.mayReplace(current: "reviewed", sourceIdentity: "reviewed"))
+        XCTAssertFalse(other.mayReplace(current: "new conflict", sourceIdentity: "input"))
     }
 
     func testParentReachedThroughSymlinkCannotBeReplaced() throws {

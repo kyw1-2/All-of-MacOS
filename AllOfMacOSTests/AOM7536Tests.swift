@@ -176,19 +176,16 @@ final class AOM7536Tests: XCTestCase {
 
     func testAFailedTransferCanBeClosed() async throws {
         let queue = FilesTransferQueue()
-        XCTAssertTrue(queue.jobs.isEmpty)
+        XCTAssertTrue(queue.tasks.isEmpty)
         let source = root.appendingPathComponent("gone.txt")
-        queue.enqueue([source], to: root.appendingPathComponent("Elsewhere", isDirectory: true), move: false, choice: nil)
-        for _ in 0..<100 {
-            if case .failed = queue.jobs.first?.state { break }
-            try await Task.sleep(nanoseconds: 50_000_000)
-        }
-        guard case .failed = queue.jobs.first?.state else { return XCTFail("the missing source should fail") }
-        let id = queue.jobs[0].id
-        queue.clearFinished()
-        XCTAssertEqual(queue.jobs.count, 1, "Clear Finished keeps failures")
-        queue.dismissFailed(id)
-        XCTAssertTrue(queue.jobs.isEmpty)
+        queue.add([source], to: root.appendingPathComponent("Elsewhere", isDirectory: true), move: false)
+        let task = try XCTUnwrap(queue.tasks.first)
+        for _ in 0..<100 where !task.state.isEnded { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertEqual(task.state.end?.failures.map(\.item), ["gone.txt"], "the missing source should fail")
+        XCTAssertEqual(queue.tasks.count, 1)
+        queue.close(task)
+        XCTAssertTrue(queue.tasks.isEmpty)
+        XCTAssertFalse(AOMJobs.shared.all.contains { $0 === task })
     }
 
     // MARK: Clipboard — "erased" once written

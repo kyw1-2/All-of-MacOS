@@ -21,7 +21,7 @@ final class AOM93FilesTests: XCTestCase {
 
     // MARK: Copying
 
-    func testACopyKeepsWhatAnItemHasWithoutAWordOnTheSameDisk() throws {
+    func testACopyKeepsWhatAnItemHas() throws {
         let root = try folder(), source = root.appendingPathComponent("From", isDirectory: true)
         try FileManager.default.createDirectory(at: source.appendingPathComponent("사진"), withIntermediateDirectories: true)
         let file = source.appendingPathComponent("사진/a.txt"), date = Date(timeIntervalSince1970: 1_600_000_000)
@@ -32,7 +32,7 @@ final class AOM93FilesTests: XCTestCase {
 
         for (name, way) in [("Clone", COPYFILE_CLONE | COPYFILE_ACL), ("Bytes", AOMFileCopy.everyByte)] {
             let copy = root.appendingPathComponent(name, isDirectory: true)
-            try AOMFileCopy.item(at: source, to: copy, way, isCancelled: { false }, wrote: { _ in })
+            try AOMFileCopy.item(at: source, to: copy, way, isCancelled: { false }, copied: { _ in })
             let there = copy.appendingPathComponent("사진/a.txt")
             XCTAssertEqual(try Data(contentsOf: there), Data("hello".utf8), name)
             let attributes = try FileManager.default.attributesOfItem(atPath: there.path)
@@ -63,9 +63,17 @@ final class AOM93FilesTests: XCTestCase {
         let tree = root.appendingPathComponent("Tree", isDirectory: true)
         try FileManager.default.createDirectory(at: tree, withIntermediateDirectories: true)
         for name in ["a", "b"] { try Data(count: 3 << 20).write(to: tree.appendingPathComponent(name)) }
-        var sum: Int64 = 0
-        try AOMFileCopy.item(at: tree, to: root.appendingPathComponent("Copy"), AOMFileCopy.everyByte, isCancelled: { false }) { sum += $0 }
-        XCTAssertEqual(sum, 6 << 20)
+        try FileManager.default.createSymbolicLink(atPath: tree.appendingPathComponent("link").path, withDestinationPath: "a")
+        XCTAssertEqual(try AOMFileCopy.size(of: tree), 6 << 20)
+        XCTAssertEqual(try AOMFileCopy.size(of: big), Int64(size))
+        XCTAssertThrowsError(try AOMFileCopy.size(of: tree, isCancelled: { true })) { XCTAssertTrue($0 is CancellationError) }
+        // A clone writes nothing, and says its files as they come.
+        for (name, way) in [("Clone", COPYFILE_CLONE | COPYFILE_ACL), ("Bytes", AOMFileCopy.everyByte)] {
+            var parts: [Int64] = []
+            try AOMFileCopy.item(at: tree, to: root.appendingPathComponent(name), way, isCancelled: { false }) { parts.append($0) }
+            XCTAssertEqual(parts.reduce(0, +), 6 << 20, name)
+            XCTAssertGreaterThan(parts.count, 1, name)
+        }
     }
 
     func testACopyThatFailsNamesTheItem() throws {
@@ -398,5 +406,158 @@ final class AOM93FilesTests: XCTestCase {
         XCTAssertEqual(MediaConvertModel.runIDs(model.jobs, retryFailed: false).count, 1)
         model.clear()
         XCTAssertNil(model.conversion)
+    }
+
+    // MARK: Two panes
+
+    /// Two folders with files in them, each holding its own name and the folder's.
+    private func panes(_ left: [String], _ right: [String]) throws -> (from: URL, to: URL) {
+        let root = try folder(), from = root.appendingPathComponent("From", isDirectory: true), to = root.appendingPathComponent("Desktop", isDirectory: true)
+        for (side, names) in [(from, left), (to, right)] {
+            try FileManager.default.createDirectory(at: side, withIntermediateDirectories: true)
+            for name in names { try Data("\(side.lastPathComponent) \(name)".utf8).write(to: side.appendingPathComponent(name)) }
+        }
+        return (from, to)
+    }
+
+    private func names(in folder: URL) throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() }
+    private func text(_ folder: URL, _ name: String) throws -> String { try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8) }
+
+    /// The Trash is a folder of the test.
+    @MainActor
+    private func transfers() throws -> (queue: FilesTransferQueue, trash: URL) {
+        let trash = try folder()
+        return (FilesTransferQueue { try FileManager.default.moveItem(at: $0, to: trash.appendingPathComponent($0.lastPathComponent)) }, trash)
+    }
+
+    @MainActor
+    func testADropAsksInItsRowAndKeepsNothingElseWaiting() async throws {
+        let (from, to) = try panes(["a.txt", "b.txt", "c.txt"], ["a.txt"]), (queue, trash) = try transfers()
+        queue.add(["a.txt", "b.txt"].map(from.appendingPathComponent), to: to, move: false)
+        let asking = try XCTUnwrap(queue.tasks.first)
+        XCTAssertEqual(asking.title, "Copy 2 Items to Desktop")
+        try await wait { asking.state.question != nil }
+        XCTAssertEqual(asking.state.question, FilesDualPanePlan.question(["a.txt"], in: to))
+        XCTAssertEqual(asking.state.question?.text, "“a.txt” is already in Desktop.")
+        XCTAssertEqual(asking.state.question?.choices.map(\.title), ["Replace", "Keep Both", "Skip"])
+        XCTAssertEqual(FilesDualPanePlan.question(["a", "b", "c"], in: to).text, "“a” and 2 more are already in Desktop.")
+
+        queue.add([from.appendingPathComponent("c.txt")], to: to, move: true)
+        let other = try XCTUnwrap(queue.tasks.last)
+        try await wait { other.state.isEnded }
+        XCTAssertEqual(other.title, "Move 1 Item to Desktop")
+        XCTAssertEqual(other.state.end, AOMJobEnd(.done, "1 item moved"))
+        XCTAssertNotNil(asking.state.question, "the other went before it")
+        XCTAssertEqual(try names(in: from), ["a.txt", "b.txt"])
+
+        asking.answer("replace")
+        try await wait { asking.state.isEnded }
+        XCTAssertEqual(asking.state.end, AOMJobEnd(.done, "2 items copied"))
+        XCTAssertEqual(asking.onShow?.title, "Show in Finder")
+        XCTAssertEqual(try text(to, "a.txt"), "From a.txt")
+        XCTAssertEqual(try text(trash, "a.txt"), "Desktop a.txt")
+        XCTAssertEqual(try names(in: to), ["a.txt", "b.txt", "c.txt"], "nothing half-way is left")
+
+        // What ended well makes room for the next one.
+        queue.add([from.appendingPathComponent("b.txt")], to: to, move: false)
+        XCTAssertEqual(queue.tasks.count, 1)
+        let last = queue.tasks[0]
+        try await wait { last.state.question != nil }
+        last.stop()
+        XCTAssertEqual(last.state.end, AOMJobEnd(.stopped, "Stopped before anything was copied"))
+    }
+
+    @MainActor
+    func testARetryTakesOnlyWhatFailedAndAsksAgain() async throws {
+        let (from, to) = try panes(["a.txt"], ["a.txt", "late.txt"]), (queue, trash) = try transfers()
+        queue.add(["a.txt", "late.txt"].map(from.appendingPathComponent), to: to, move: false)
+        let first = try XCTUnwrap(queue.tasks.first)
+        try await wait { first.state.question != nil }
+        first.answer("replace")
+        try await wait { first.state.isEnded }
+        XCTAssertEqual(first.state.end?.summary, "1 of 2 items copied")
+        XCTAssertEqual(first.state.end?.failures.map(\.item), ["late.txt"])
+        XCTAssertEqual(try text(to, "late.txt"), "Desktop late.txt")
+
+        try Data("From late.txt".utf8).write(to: from.appendingPathComponent("late.txt"))
+        first.retry()
+        XCTAssertEqual(queue.tasks.count, 1, "in the place of the one before")
+        let again = queue.tasks[0]
+        XCTAssertEqual(again.title, "Copy 1 Item to Desktop")
+        try await wait { again.state.question != nil }
+        again.answer("keepBoth")
+        try await wait { again.state.isEnded }
+        XCTAssertEqual(again.state.end, AOMJobEnd(.done, "1 item copied"))
+        XCTAssertEqual(try text(to, "late.txt"), "Desktop late.txt", "Replace was for the first try")
+        XCTAssertEqual(try text(to, "late 2.txt"), "From late.txt")
+        XCTAssertEqual(try names(in: trash), ["a.txt"])
+        queue.close(again)
+        XCTAssertTrue(queue.tasks.isEmpty)
+    }
+
+    func testAStopInsideAFolderLeavesNothingHalfWay() throws {
+        let (from, to) = try panes([], [])
+        let big = from.appendingPathComponent("Big", isDirectory: true)
+        try FileManager.default.createDirectory(at: big, withIntermediateDirectories: true)
+        for index in 0..<6 { try Data(count: 1 << 20).write(to: big.appendingPathComponent("\(index).bin")) }
+        let items = FilesTransferQueue.batch([big], to: to, move: false, choice: nil)
+        var isStopped = false, said: [AOMJobProgress] = []
+        let stopped = FilesTransferQueue.run(items, isCancelled: { isStopped }) {
+            said.append($0)
+            isStopped = ($0.part ?? 0) > 0.3
+        }
+        XCTAssertTrue(stopped.isStopped)
+        XCTAssertEqual(stopped.made, [])
+        XCTAssertEqual(stopped.end(of: 1, "copied"), AOMJobEnd(.stopped, "Stopped before anything was copied"))
+        XCTAssertEqual(try names(in: to), [])
+        XCTAssertEqual(said.first?.text, "Reading…")
+        XCTAssertEqual(said.last?.text, "Copying 1 of 1 item")
+        XCTAssertLessThan(try XCTUnwrap(said.last?.part), 0.9)
+
+        let whole = FilesTransferQueue.run(items)
+        XCTAssertEqual(whole.made.map(\.lastPathComponent), ["Big"])
+        XCTAssertEqual(try names(in: to), ["Big"])
+        XCTAssertEqual(try names(in: to.appendingPathComponent("Big")).count, 6)
+    }
+
+    func testAMoveToAnotherDiskKeepsWhatChangedMeanwhile() throws {
+        let (from, to) = try panes([], ["Album"]), trash = try folder()
+        let album = from.appendingPathComponent("Album", isDirectory: true)
+        try FileManager.default.createDirectory(at: album.appendingPathComponent("사진"), withIntermediateDirectories: true)
+        try Data("one".utf8).write(to: album.appendingPathComponent("사진/1.txt"))
+        /// Only what is beside its place already can be renamed.
+        let elsewhere: (URL, URL) throws -> Bool = {
+            guard $0.deletingLastPathComponent().path == $1.deletingLastPathComponent().path else { return false }
+            return try AOMFileCopy.rename($0, to: $1)
+        }
+
+        let both = try XCTUnwrap(FilesTransferQueue.batch([album], to: to, move: true, choice: .keepBoth).first)
+        let kept = FilesTransferQueue.transfer(both, copied: { _ in
+            try? Data("two".utf8).write(to: album.appendingPathComponent("사진/2.txt"))
+        }, rename: elsewhere)
+        guard case .failed(let reason) = kept.outcome else { return XCTFail("\(kept.outcome)") }
+        XCTAssertTrue(reason.contains("the original was kept"), reason)
+        XCTAssertEqual(kept.made?.lastPathComponent, "Album 2")
+        XCTAssertEqual(try names(in: album.appendingPathComponent("사진")), ["1.txt", "2.txt"])
+
+        let reviewed = ["Album": try XCTUnwrap(FileTools.anyIdentity(to.appendingPathComponent("Album")))]
+        let over = try XCTUnwrap(FilesTransferQueue.batch([album], to: to, move: true, choice: .replace, reviewed: reviewed).first)
+        let moved = FilesTransferQueue.transfer(over, rename: elsewhere) {
+            try FileManager.default.moveItem(at: $0, to: trash.appendingPathComponent($0.lastPathComponent))
+        }
+        XCTAssertEqual(moved.outcome, .done)
+        XCTAssertEqual(try names(in: to.appendingPathComponent("Album/사진")), ["1.txt", "2.txt"])
+        XCTAssertEqual(try text(trash, "Album"), "Desktop Album")
+        XCTAssertEqual(try names(in: from), [], "the original went once its copy was there")
+        XCTAssertEqual(try names(in: to), ["Album", "Album 2"])
+    }
+
+    func testALongKoreanNameHasRoomWhileItIsCopied() throws {
+        let name = String(repeating: "가", count: 80) + ".txt"
+        let (from, to) = try panes([name], [])
+        XCTAssertLessThanOrEqual(FilesTransferQueue.stagingURL(for: to.appendingPathComponent(name)).lastPathComponent.utf8.count, 255)
+        let item = try XCTUnwrap(FilesTransferQueue.batch([from.appendingPathComponent(name)], to: to, move: false, choice: nil).first)
+        XCTAssertEqual(FilesTransferQueue.perform(item), .done)
+        XCTAssertEqual(try names(in: to).map(\.precomposedStringWithCanonicalMapping), [name])
     }
 }

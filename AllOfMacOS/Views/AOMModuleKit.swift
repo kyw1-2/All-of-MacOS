@@ -163,6 +163,24 @@ private struct AOMIconButtonBody: View {
     }
 }
 
+// MARK: - Capped height
+
+/// As high as its content, and never higher than `height`: a scroll view in it
+/// takes no more room than its rows need.
+struct AOMCap: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let whole = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? whole.width, height: min(whole.height, height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 // MARK: - Flow layout
 
 /// Lays chips and tokens out left to right and wraps onto new lines.

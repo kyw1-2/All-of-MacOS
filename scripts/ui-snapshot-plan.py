@@ -41,8 +41,8 @@ HUD_PROBE = ("feedback-hud", "feedback-hud-textedit")
 # 9.2: everything that comes up over another app, AOM's main window open behind it and closed.
 # And AOM started by macOS at login, which shows no window.
 OVERLAY_PROBE = ("overlay-raise", "login-start")
-# 9.3 (U1): every state of a task, by name.
-JOB_STATES = ("jobs",)
+# 9.3 (U1): every state of a task, and drops in the two-pane browser, by name.
+JOB_STATES = ("jobs", "tool-panes")
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"
 
 # Tab IDs are AOMMainTab.allCases, not the user's reordered sidebar. Extras

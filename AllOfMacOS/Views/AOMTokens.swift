@@ -200,6 +200,8 @@ enum AOMSize {
     static let jobList: CGFloat = 400
     static let jobListHeight: CGFloat = 460
     static let jobBar: CGFloat = 140
+    /// The most that several tasks take under their window's content.
+    static let jobRows: CGFloat = 180
     static let jobRingLine: CGFloat = 2.5
     /// The board: a line, its time column (the panel's is narrower) and the
     /// coloured rule that names a line's kind.

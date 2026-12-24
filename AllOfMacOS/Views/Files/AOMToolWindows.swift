@@ -144,6 +144,16 @@ enum AOMFileToolsLauncher {
         case "pdf-empty": comparePDFs()
         case "cheat-empty": GestureHUD.shared.showCheatSheet(triggers: [], bundleID: "com.apple.Safari")
         case "folders": compareFolders(urls)
+        // 9.3 (U1): left, right; real drops of sample files, one that ends, one
+        // with an item that is gone and one whose names are taken.
+        case "panes":
+            guard urls.count == 2, let files = try? FilesPaneModel.list(urls[0]).get().map(\.url), files.count > 5 else { return }
+            FilesDualPaneStore.save(urls[0], side: "left")
+            FilesDualPaneStore.save(urls[1], side: "right")
+            dualPane()
+            let queue = FilesTransferQueue.shared
+            queue.add(files.suffix(2) + [urls[0].appendingPathComponent("Moved away.txt")], to: urls[1], move: false)
+            queue.add(Array(files.prefix(3)), to: urls[1], move: true)
         case "storageMap":
             guard let root = urls.first else { return }
             let model = StorageMapModel(root: root)
@@ -158,6 +168,7 @@ enum AOMFileToolsLauncher {
 
     /// 7.23: the two-pane browser; one window, brought forward when open.
     static func dualPane() {
+        FilesTransferQueue.shared.open = { dualPane() }
         AOMToolWindows.shared.show("dualpane", title: "Two-Pane Browser", size: NSSize(width: 980, height: 620),
                                    minSize: NSSize(width: 640, height: 420), autosave: "AOMFilesDualPane") {
             FilesDualPaneView()

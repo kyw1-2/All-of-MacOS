@@ -30,14 +30,6 @@ extension AOMJob.Kind {
     }
 }
 
-extension AOMJob {
-    /// What it made in `folder`, one click away and in one Finder window.
-    func showInFinder(_ made: [URL], in folder: URL) {
-        let items = AOMJob.items(of: folder, with: made)
-        onShow = items.isEmpty ? nil : ("Show in Finder", { NSWorkspace.shared.activateFileViewerSelecting(items) })
-    }
-}
-
 /// A task in a list: the tool's tile, what it does, how far it is, its way out.
 /// A click on it brings up its tool's window.
 struct AOMJobRow: View {
@@ -57,7 +49,7 @@ struct AOMJobRow: View {
             if job.state.showsBar { AOMJobBar(progress: job.state.progress) }
             AOMJobMore(job: job)
         }
-        .contextMenu { AOMJobMenu(job: job, isInList: true) }
+        .contextMenu { AOMJobMenu(job: job, isInList: true, close: { job.dismiss() }) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(job.title)
     }
@@ -79,6 +71,8 @@ struct AOMJobRow: View {
 struct AOMJobMenu: View {
     @ObservedObject var job: AOMJob
     let isInList: Bool
+    /// Takes the row away, where it can go.
+    var close: (() -> Void)?
 
     var body: some View {
         switch job.state.phase {
@@ -91,7 +85,7 @@ struct AOMJobMenu: View {
         Divider()
         if isInList, let open = job.onOpen { Button("Show Window", action: open) }
         Button("Copy Details") { AOMPlainText.write(job.state.details(of: job.title)) }
-        if isInList, job.state.isEnded { Button("Remove from List") { job.dismiss() } }
+        if let close, job.state.isEnded { Button("Remove from List", action: close) }
     }
 }
 
@@ -102,12 +96,15 @@ struct AOMJobFoot<Before: View>: View {
     /// Under a window's content, with a line over it; else in a row of the
     /// tool's own.
     let isStatusLine: Bool
+    /// One of several in its window: it says its name, and can go once it ended.
+    let close: (() -> Void)?
     /// What is in its place for that first second.
     private let before: Before
 
-    init(job: AOMJob, isStatusLine: Bool = true, @ViewBuilder before: () -> Before = { EmptyView() }) {
+    init(job: AOMJob, isStatusLine: Bool = true, close: (() -> Void)? = nil, @ViewBuilder before: () -> Before = { EmptyView() }) {
         self.job = job
         self.isStatusLine = isStatusLine
+        self.close = close
         self.before = before()
     }
 
@@ -133,17 +130,31 @@ struct AOMJobFoot<Before: View>: View {
     private var row: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x3) {
-                if job.state.showsBar { AOMJobBar(progress: job.state.progress).frame(width: AOMSize.jobBar) }
-                AOMJobStatus(state: job.state)
+                if close != nil {
+                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                        Text(job.title).aomText(AOMFont.callout, AOMColor.text).lineLimit(1).truncationMode(.middle).help(job.title)
+                        status
+                    }
+                } else {
+                    status
+                }
                 Spacer(minLength: AOMSpace.x2)
                 AOMJobButtons(job: job)
+                if let close, job.state.isEnded { AOMIconButton("xmark", label: "Remove from List", action: close) }
             }
             AOMJobMore(job: job)
         }
         .contentShape(Rectangle())
-        .contextMenu { AOMJobMenu(job: job, isInList: false) }
+        .contextMenu { AOMJobMenu(job: job, isInList: false, close: close) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(job.title)
+    }
+
+    private var status: some View {
+        HStack(spacing: AOMSpace.x3) {
+            if job.state.showsBar { AOMJobBar(progress: job.state.progress).frame(width: AOMSize.jobBar) }
+            AOMJobStatus(state: job.state)
+        }
     }
 }
 
@@ -382,7 +393,7 @@ struct AOMJobGallery: View {
                 .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
             VStack(spacing: AOMSpace.x3) {
                 ForEach(jobs.listed) { job in
-                    AOMJobFoot(job: job)
+                    AOMJobFoot(job: job, close: job.kind == .transfer ? {} : nil)
                         .background(AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                 }
             }

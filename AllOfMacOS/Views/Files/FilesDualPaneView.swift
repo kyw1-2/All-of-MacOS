@@ -5,29 +5,12 @@ import UniformTypeIdentifiers
 
 /// 7.23: the two-pane browser (Files › Tools › Two-Pane Browser…, or ⌘K).
 /// Each side lists one folder; drag files across to copy them, hold ⌘ while
-/// dropping to move them. Transfers run one at a time in the bar below.
+/// dropping to move them. Each drop is a task in a row of its own below.
 struct FilesDualPaneView: View {
     @StateObject private var left = FilesPaneModel(side: "left")
     @StateObject private var right = FilesPaneModel(side: "right")
     @ObservedObject private var queue = FilesTransferQueue.shared
-    @State private var pending: PendingDrop?
-    /// Questions that came up while `pending` was being asked.
-    @State private var waiting: [PendingDrop] = []
-    /// Drops whose names are being looked up in the destination.
-    @State private var looking = 0
-    @State private var showsQueue = false
-    @State private var failuresOnly = false
     @StateObject private var toast = AOMToastModel()
-
-    struct PendingDrop: Identifiable {
-        let id = UUID()
-        let sources: [URL]
-        let folder: URL
-        let move: Bool
-        let names: [String]
-        let reviewed: [String: String]
-        let retryID: UUID?
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,48 +25,26 @@ struct FilesDualPaneView: View {
                                 drop: { drop($0, into: right.folder) }, send: send)
                     .frame(minWidth: 280)
             }
-            Divider()
-            transferBar
+            if !queue.tasks.isEmpty {
+                AOMCap(height: AOMSize.jobRows) {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(queue.tasks.reversed()) { task in AOMJobFoot(job: task, close: { queue.close(task) }) }
+                        }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.aomQuiet)
+                }
+            }
+            AOMToolStatusLine { Text("Drag to copy · ⌘ while dropping moves") }
         }
         .frame(minWidth: 640, minHeight: 420)
         .aomToast(toast)
-        .confirmationDialog(dialogTitle, isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-                            presenting: pending) { drop in
-            ForEach(FilesConflictChoice.allCases) { choice in
-                Button(choice.title, role: choice == .replace ? .destructive : nil) {
-                    if let retryID = drop.retryID {
-                        queue.retry(retryID, choice: choice, reviewed: drop.reviewed)
-                    } else {
-                        queue.enqueue(drop.sources, to: drop.folder, move: drop.move, choice: choice, reviewed: drop.reviewed)
-                    }
-                    pending = nil
-                }
-            }
-            Button("Cancel", role: .cancel) { pending = nil }
-        } message: { drop in
-            let path = FolderRulesSafety.display(drop.folder)
-            Text(drop.names.count == 1 ? "“\(drop.names[0])” is already in \(path). Replace moves the old one to the Trash."
-                 : "\(drop.names.count) items are already in \(path). Replace moves the old ones to the Trash.")
-        }
-        .onChange(of: pending?.id) { _, id in
-            guard id == nil, !waiting.isEmpty else { return }
-            // Once this question's sheet has gone.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                if pending == nil, !waiting.isEmpty { pending = waiting.removeFirst() }
-            }
-        }
-        .onChange(of: queue.failed) { _, failed in
-            if failed == 0 { failuresOnly = false }
-        }
+        .onAppear { queue.tidy() }
         .onReceive(NotificationCenter.default.publisher(for: FilesTransferQueue.didFinish)) { note in
             guard let folder = note.object as? URL else { return }
             for model in [left, right] where model.folder.standardizedFileURL == folder.standardizedFileURL { model.reload() }
         }
-    }
-
-    private var dialogTitle: String {
-        guard let pending else { return "" }
-        return pending.names.count == 1 ? "An item with that name exists" : "\(pending.names.count) names are taken"
     }
 
     private func drop(_ urls: [URL], into folder: URL) -> Bool {
@@ -92,188 +53,13 @@ struct FilesDualPaneView: View {
 
     @discardableResult
     private func send(_ sources: [URL], into folder: URL, move: Bool) -> Bool {
-        plan(sources, into: folder, move: move, retryID: nil)
-    }
-
-    /// A retry rechecks conflicts just like a new drop, without adding a second
-    /// queue row. Cancel leaves the original failed row available.
-    @discardableResult
-    private func plan(_ sources: [URL], into folder: URL, move: Bool, retryID: UUID?) -> Bool {
-        guard !sources.isEmpty, pending == nil else { return false }
+        guard !sources.isEmpty else { return false }
         if let issue = FilesDualPanePlan.firstObstacle(sources, into: folder) {
             toast.show(issue.message, tone: .warning)
             return false
         }
-        looking += 1
-        FilesDualPanePlan.lookUp(sources, in: folder) { names, reviewed in
-            looking -= 1
-            if names.isEmpty {
-                if let retryID { queue.retry(retryID, choice: nil) }
-                else { queue.enqueue(sources, to: folder, move: move, choice: nil) }
-            } else {
-                let drop = PendingDrop(sources: sources, folder: folder, move: move, names: names,
-                                       reviewed: reviewed, retryID: retryID)
-                if pending == nil { pending = drop } else { waiting.append(drop) }
-            }
-            if retryID == nil { failuresOnly = false }
-            showsQueue = true
-        }
+        queue.add(sources, to: folder, move: move)
         return true
-    }
-
-    private var transferBar: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: AOMSpace.x2) {
-                Button {
-                    withAnimation(AOMMotion.standard) { showsQueue.toggle() }
-                } label: {
-                    HStack(spacing: AOMSpace.x2) {
-                        Image(systemName: showsQueue ? "chevron.down" : "chevron.right").font(AOMFont.caption)
-                        Text(queueTitle).font(AOMFont.callout)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(showsQueue ? "Expanded" : "Collapsed")
-                if queue.failed > 0 {
-                    Button {
-                        failuresOnly = !showsQueue || !failuresOnly
-                        showsQueue = true
-                    } label: {
-                        if showsQueue && failuresOnly {
-                            Label("All Transfers", systemImage: "list.bullet")
-                        } else {
-                            Label("Review \(queue.failed) Failed", systemImage: "exclamationmark.triangle")
-                        }
-                    }
-                    .controlSize(.small)
-                    .help("Filter this list without retrying any transfer")
-                    .accessibilityIdentifier("FilesReviewFailedTransfers")
-                }
-                Spacer(minLength: AOMSpace.x2)
-                if queue.active > 0 || looking > 0 { ProgressView().controlSize(.small) }
-                Text("Drag to copy · ⌘ while dropping moves")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-            }
-            .padding(.horizontal, AOMSpace.x3)
-            .frame(minHeight: AOMSize.rowStandard)
-            if showsQueue, !queue.jobs.isEmpty {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(FilesTransferList.visible(queue.jobs, failuresOnly: failuresOnly).reversed()) { job in
-                            jobRow(job)
-                        }
-                    }
-                }
-                .frame(maxHeight: 150)
-                // Clearing finished jobs while looking only at failures
-                // would remove rows the person cannot see.
-                if !failuresOnly {
-                    HStack {
-                        Spacer()
-                        Button("Clear Finished") { queue.clearFinished() }.controlSize(.small)
-                            .disabled(!queue.jobs.contains(where: \.canClear))
-                    }
-                    .padding(.horizontal, AOMSpace.x3).padding(.bottom, AOMSpace.x2)
-                }
-            }
-        }
-        .background(AOMColor.surface)
-    }
-
-    private var queueTitle: String {
-        if looking > 0, queue.active == 0 { return "Checking the destination…" }
-        if queue.jobs.isEmpty { return "Transfers" }
-        if showsQueue && failuresOnly && queue.failed > 0 { return "Failed · \(queue.failed)" }
-        let remaining = queue.active
-        if remaining == 0 { return "Transfers · \(queue.jobs.count)" }
-        return remaining == 1 ? "1 transfer remaining" : "\(remaining) transfers remaining"
-    }
-
-    private func jobRow(_ job: FilesTransferJob) -> some View {
-        let source = FolderRulesSafety.display(job.source)
-        let destination = FolderRulesSafety.display(job.folder)
-        return HStack(spacing: AOMSpace.x2) {
-            Image(systemName: symbol(job.state)).foregroundStyle(tint(job.state)).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text("\(job.verb) \(source)")
-                    .font(AOMFont.callout).lineLimit(1).truncationMode(.middle)
-                    .help(source)
-                Text("To \(destination)")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                    .lineLimit(1).truncationMode(.middle)
-                    .help(destination)
-                if case .failed(let reason) = job.state {
-                    Text(reason).font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true).help(reason)
-                }
-            }
-            Spacer(minLength: AOMSpace.x2)
-            if case .failed = job.state {
-                Button("Try Again") {
-                    guard FilesTransferList.canRetry(job, in: queue.jobs) else { return }
-                    plan([job.source], into: job.folder, move: job.move, retryID: job.id)
-                }
-                .controlSize(.small).fixedSize()
-                .accessibilityLabel("Retry \(job.verb.lowercased()) of \(source) to \(destination)")
-                // 7.53.7 (A21): an item a failed replace left behind is one click away.
-                if let leftover = job.leftover {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([leftover]) }
-                        .controlSize(.small).fixedSize()
-                        .help("Shows where the item was kept")
-                }
-                // 7.53.6: a failure that can't be fixed is closed, not kept forever.
-                AOMIconButton("xmark", label: "Close") { queue.dismissFailed(job.id) }
-                    .help("Removes this failed transfer from the list. Nothing on disk changes.")
-            } else {
-                Text(label(job.state)).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-            }
-        }
-        .padding(.horizontal, AOMSpace.x3)
-        .padding(.vertical, AOMSpace.x1)
-        .frame(minHeight: AOMSize.rowDetail)
-    }
-
-    private func symbol(_ state: FilesTransferJob.State) -> String {
-        switch state {
-        case .waiting: "clock"
-        case .running: "arrow.right.circle"
-        case .done: "checkmark.circle.fill"
-        case .failed: "exclamationmark.triangle.fill"
-        case .skipped: "forward.circle"
-        }
-    }
-
-    private func tint(_ state: FilesTransferJob.State) -> Color {
-        switch state {
-        case .done: AOMColor.successText
-        case .failed: AOMColor.warningText
-        default: AOMColor.textSecondary
-        }
-    }
-
-    private func label(_ state: FilesTransferJob.State) -> String {
-        switch state {
-        case .waiting: "Waiting"
-        case .running: "Working…"
-        case .done: "Done"
-        case .skipped: "Skipped"
-        case .failed: ""
-        }
-    }
-}
-
-/// A view of the existing queue, never a second set of transfer jobs.
-enum FilesTransferList {
-    static func visible(_ jobs: [FilesTransferJob], failuresOnly: Bool) -> [FilesTransferJob] {
-        guard failuresOnly else { return jobs }
-        let failed = jobs.filter { if case .failed = $0.state { return true }; return false }
-        return failed.isEmpty ? jobs : failed
-    }
-
-    static func canRetry(_ reviewed: FilesTransferJob, in jobs: [FilesTransferJob]) -> Bool {
-        guard case .failed = reviewed.state else { return false }
-        return jobs.first(where: { $0.id == reviewed.id }) == reviewed
     }
 }
 

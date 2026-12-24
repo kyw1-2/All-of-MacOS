@@ -9,6 +9,9 @@
 - Extract from ZIP goes on when its window is closed; the archive opened again, or the row in the list, brings that window back. What could not be extracted is named with its reason and tried again on its own. Show in Finder opens one window, whatever the number of folders. A file that cannot be previewed says why in its row.
 - Archives says how far it is while it unpacks or makes an archive, by the archive's own bytes, and both go on when the window is closed. Stop keeps what was unpacked and says how much that is. Finder no longer comes to the front by itself at the end; Show in Finder is in the row. After a wrong password, Try Again takes the one typed since.
 - Convert Media goes on when its window is closed; it used to end with the file it was at. Its row says how many files are done, by their sizes, and how much was saved. Stop puts the file it was at back in the queue, and Retry takes only those that failed.
+- Two-Pane Browser: each drop is a task of its own, with one bar for all its items by their sizes. A name that is taken is asked about in its row, where other drops go on meanwhile, instead of in a dialog over the window.
+- Two-Pane Browser: Stop is heard inside a big file, and leaves nothing half-way. What is copied gets its name only when all of it is there.
+- Two-Pane Browser: Retry takes just what failed, looks at the names again and never replaces anything on the answer that was given before. A folder moved to another disk is removed only if nothing in it changed while it was copied.
 
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 

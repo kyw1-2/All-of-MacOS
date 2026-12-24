@@ -57,7 +57,7 @@ print(int(n) if int(n) > 0 else "")' "$f")"
   done
 }
 
-if [ "$LIST_ONLY" != 1 ] && { wants tool-archives || wants tool-convert || wants tool-compare; }; then
+if [ "$LIST_ONLY" != 1 ] && { wants tool-archives || wants tool-convert || wants tool-compare || wants tool-panes; }; then
 SAMPLES="$(mktemp -d "${TMPDIR:-/tmp}/AOMSamples-XXXX")" || exit 1
 trap 'rm -rf "$SAMPLES"' EXIT
 mkdir -p "$SAMPLES/프로젝트/docs" "$SAMPLES/프로젝트/images"
@@ -68,6 +68,8 @@ seq 1 160 | sed 's/^/let value = /' > "$SAMPLES/before.swift"
 seq 1 160 | sed 's/^/let value = /; 40s/.*/let value = 40 \/\/ changed/; 80,82d; 120a\
 let added = true' > "$SAMPLES/after.swift"
 for s in Glass Ping Submarine; do cp "/System/Library/Sounds/$s.aiff" "$SAMPLES/" 2>/dev/null || true; done
+mkdir -p "$SAMPLES/Notes" && cp "$SAMPLES/프로젝트/docs"/노트-1*.txt "$SAMPLES/Notes/" && mkdir -p "$SAMPLES/Desktop" \
+  && cp "$SAMPLES/프로젝트/docs/노트-1.txt" "$SAMPLES/프로젝트/docs/노트-10.txt" "$SAMPLES/Desktop/"
 fi
 
 # 7.35 (P1-11): a shot that captures fewer windows than it needs, or a page
@@ -536,6 +538,9 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   if wants tool-compare; then
     MIN_WINDOWS=2 shot "tool-compare-${mode}" --aom-preview-file-tool "compare:$SAMPLES/before.swift|$SAMPLES/after.swift" --aom-preview-activate
     if [ "$LIST_ONLY" != 1 ]; then check_compare "tool-compare-${mode}"; fi
+  fi
+  if wants tool-panes; then
+    MIN_WINDOWS=2 shot "tool-panes-${mode}" --aom-preview-file-tool "panes:$SAMPLES/Notes|$SAMPLES/Desktop" --aom-preview-activate
   fi
   if wants tool-pdf-empty; then
     MIN_WINDOWS=2 shot "tool-pdf-empty-${mode}" --aom-preview-file-tool "pdf-empty:sample" --aom-preview-activate

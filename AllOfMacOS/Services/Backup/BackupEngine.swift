@@ -544,13 +544,13 @@ enum BackupEngine {
     /// Stage beside the target. Replacing a file or the link itself with
     /// rename cannot replace a directory with a non-directory. If a volume
     /// refuses, report the failure; never move a tree aside or remove it.
-    static func copy(_ from: URL, to: URL, isCancelled: () -> Bool = { false }, wrote: (Int64) -> Void = { _ in }) throws {
+    static func copy(_ from: URL, to: URL, isCancelled: () -> Bool = { false }, copied: (Int64) -> Void = { _ in }) throws {
         let fm = FileManager.default
         guard let source = try CopyLeaf(from) else { throw Failure.missing(from.lastPathComponent) }
         let original = try CopyLeaf(to)
         try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
         let temporary = to.deletingLastPathComponent().appendingPathComponent(".aom-copy-\(UUID().uuidString)")
-        do { try AOMFileCopy.item(at: from, to: temporary, isCancelled: isCancelled, wrote: wrote) } catch {
+        do { try AOMFileCopy.item(at: from, to: temporary, isCancelled: isCancelled, copied: copied) } catch {
             // Half a copy is of no use to anyone. It was a file or a link: never a folder.
             _ = unlink(temporary.path)
             throw error

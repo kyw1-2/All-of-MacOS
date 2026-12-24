@@ -483,27 +483,24 @@ extension FolderCompare {
     /// made by name (no path arithmetic), files copied, links copied as links,
     /// another volume not entered. Stop is checked before each item, and a
     /// folder that can't be read fails the whole copy instead of leaving a
-    /// hole in it (Gemini 7.6 review). Folders keep their dates. `wrote` hears
-    /// each file: a clone writes nothing, so its size is said once it is there.
-    static func copyTree(_ source: URL, to destination: URL, isCancelled: () -> Bool, wrote: (Int64) -> Void = { _ in }) throws {
+    /// hole in it (Gemini 7.6 review). Folders keep their dates.
+    static func copyTree(_ source: URL, to destination: URL, isCancelled: () -> Bool, copied: (Int64) -> Void = { _ in }) throws {
         let device = volume(source)
         func copy(_ folder: URL, into target: URL) throws {
             try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
-            let children = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
+            let children = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                                                                        options: [])
             for child in children {
                 if isCancelled() { throw CancellationError() }
                 let to = target.appendingPathComponent(child.lastPathComponent)
-                let values = try child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey])
+                let values = try child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
                 if values.isSymbolicLink == true {
                     try FileManager.default.createSymbolicLink(atPath: to.path, withDestinationPath: try FileManager.default.destinationOfSymbolicLink(atPath: child.path))
                 } else if values.isDirectory == true {
                     guard volume(child) == device else { continue }
                     try copy(child, into: to)
                 } else {
-                    var told: Int64 = 0
-                    try AOMFileCopy.item(at: child, to: to, isCancelled: isCancelled) { told += $0; wrote($0) }
-                    wrote(max(0, Int64(values.fileSize ?? 0) - told))
+                    try AOMFileCopy.item(at: child, to: to, isCancelled: isCancelled, copied: copied)
                 }
             }
             if let dates = try? FileManager.default.attributesOfItem(atPath: folder.path)[.modificationDate] as? Date {

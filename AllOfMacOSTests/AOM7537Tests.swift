@@ -53,14 +53,10 @@ final class AOM7537Tests: XCTestCase {
         XCTAssertTrue(reason.contains("changed"), reason)
         XCTAssertFalse(FileManager.default.fileExists(atPath: to.appendingPathComponent("a.txt").path))
         XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "someone else's")
-    }
-
-    func testRetryTakesTheSourceAsItIsNow() throws {
-        var job = FilesTransferJob(source: root.appendingPathComponent("x"), folder: root, move: false, sourceFolders: [],
-                                   sourceIdentity: "old")
-        job.state = .failed("The source changed")
-        XCTAssertTrue(job.retry(choice: nil, reviewedDestination: nil, sourceIdentity: "new"))
-        XCTAssertEqual(job.sourceIdentity, "new")
+        // Trying again takes it as it is now.
+        let again = try XCTUnwrap(FilesTransferQueue.batch([source], to: to, move: true, choice: nil).first)
+        XCTAssertEqual(FilesTransferQueue.perform(again), .done)
+        XCTAssertEqual(try String(contentsOf: to.appendingPathComponent("a.txt"), encoding: .utf8), "someone else's")
     }
 
     func testAMoveThatCantGoBackSaysWhereItIs() throws {

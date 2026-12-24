@@ -209,6 +209,12 @@ final class AOM93JobsTests: XCTestCase {
         XCTAssertEqual(answer, "skip")
         XCTAssertEqual(job.state.phase, .running)
 
+        // Behind another of its tool until its turn comes.
+        job.wait()
+        XCTAssertEqual(job.state.text, "Waiting")
+        job.begin()
+        XCTAssertEqual(job.state.phase, .running)
+
         // Stop instead of an answer.
         answer = nil
         job.ask(AOMJobQuestion("“b.txt” is already in Desktop.", choices: [.init("skip", "Skip")])) { answer = $0 }

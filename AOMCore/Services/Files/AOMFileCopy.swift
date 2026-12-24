@@ -3,35 +3,62 @@ import Foundation
 
 /// 9.3 (U1): copies an item as Finder does — a clone on the same APFS disk, else
 /// every byte; the dates, permissions, tags and other attributes with it, a link
-/// as a link — and says how much it wrote. It stops inside a big file.
+/// as a link — and says how much of it is there. It stops inside a big file.
 /// FileManager's copy does the same work, but is silent until it is over.
 public enum AOMFileCopy {
     /// What `copyfile` is told and tells while it runs.
     private final class Watch {
         let isCancelled: () -> Bool
-        let wrote: (Int64) -> Void
+        let copied: (Int64) -> Void
         /// What was said of the file it is at.
         var told: Int64 = 0
         var isStopped = false
         var failed: (path: String, code: Int32)?
 
-        init(isCancelled: @escaping () -> Bool, wrote: @escaping (Int64) -> Void) {
+        init(isCancelled: @escaping () -> Bool, copied: @escaping (Int64) -> Void) {
             self.isCancelled = isCancelled
-            self.wrote = wrote
+            self.copied = copied
+        }
+
+        func reached(_ bytes: Int64) {
+            guard bytes > told else { return }
+            copied(bytes - told)
+            told = bytes
+        }
+
+        /// A file is there: a clone comes with all its bytes at once.
+        func finished(_ info: stat) {
+            if info.st_mode & S_IFMT == S_IFREG { reached(Int64(info.st_size)) }
         }
     }
 
-    /// `wrote` hears the bytes written since it last did; a clone writes none.
-    /// What was made before a stop or an error is the caller's to remove.
+    /// `copied` hears the bytes of the files since it last did; all of them add
+    /// up to `size(of:)`. What was made before a stop or an error is the
+    /// caller's to remove.
     public static func item(at source: URL, to destination: URL, isCancelled: () -> Bool = { false },
-                            wrote: (Int64) -> Void = { _ in }) throws {
-        try item(at: source, to: destination, COPYFILE_CLONE | COPYFILE_ACL, isCancelled: isCancelled, wrote: wrote)
+                            copied: (Int64) -> Void = { _ in }) throws {
+        try item(at: source, to: destination, COPYFILE_CLONE | COPYFILE_ACL, isCancelled: isCancelled, copied: copied)
+    }
+
+    /// The bytes of the files in it, or its own.
+    public static func size(of source: URL, isCancelled: () -> Bool = { false }) throws -> Int64 {
+        let path = strdup(source.path)
+        defer { free(path) }
+        var paths = [path, nil]
+        guard let tree = fts_open(&paths, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { throw error(errno, source.path) }
+        defer { fts_close(tree) }
+        var bytes: Int64 = 0
+        while let entry = fts_read(tree) {
+            if isCancelled() { throw CancellationError() }
+            if Int32(entry.pointee.fts_info) == FTS_F { bytes += Int64(entry.pointee.fts_statp.pointee.st_size) }
+        }
+        return bytes
     }
 
     /// What `copyfile` does where a disk can't clone.
     static let everyByte = COPYFILE_ALL | COPYFILE_EXCL | COPYFILE_NOFOLLOW_SRC
 
-    static func item(at source: URL, to destination: URL, _ way: Int32, isCancelled: () -> Bool, wrote: (Int64) -> Void) throws {
+    static func item(at source: URL, to destination: URL, _ way: Int32, isCancelled: () -> Bool, copied: (Int64) -> Void) throws {
         if isCancelled() { throw CancellationError() }
         var from = stat(), there = stat()
         guard lstat(source.path, &from) == 0 else { throw error(errno, source.path) }
@@ -41,8 +68,8 @@ public enum AOMFileCopy {
         defer { copyfile_state_free(state) }
         let flags = from.st_mode & S_IFMT == S_IFDIR ? way | COPYFILE_RECURSIVE : way
         try withoutActuallyEscaping(isCancelled) { isCancelled in
-            try withoutActuallyEscaping(wrote) { wrote in
-                let watch = Watch(isCancelled: isCancelled, wrote: wrote)
+            try withoutActuallyEscaping(copied) { copied in
+                let watch = Watch(isCancelled: isCancelled, copied: copied)
                 let code: Int32 = withExtendedLifetime(watch) {
                     copyfile_state_set(state, UInt32(COPYFILE_STATE_STATUS_CB), unsafeBitCast(heard, to: UnsafeRawPointer.self))
                     copyfile_state_set(state, UInt32(COPYFILE_STATE_STATUS_CTX), Unmanaged.passUnretained(watch).toOpaque())
@@ -51,6 +78,7 @@ public enum AOMFileCopy {
                 if watch.isStopped { throw CancellationError() }
                 if let failed = watch.failed { throw error(failed.code, failed.path) }
                 guard code == 0 else { throw error(code, source.path) }
+                watch.finished(from)
             }
         }
     }
@@ -66,14 +94,27 @@ public enum AOMFileCopy {
         if what == COPYFILE_COPY_DATA, stage == COPYFILE_PROGRESS {
             var written: off_t = 0
             copyfile_state_get(state, UInt32(COPYFILE_STATE_COPIED), &written)
-            watch.wrote(written - watch.told)
-            watch.told = written
+            watch.reached(written)
         } else if what == COPYFILE_RECURSE_FILE, stage == COPYFILE_START {
             watch.told = 0
+        } else if what == COPYFILE_RECURSE_FILE, stage == COPYFILE_FINISH, let source {
+            var info = stat()
+            if lstat(source, &info) == 0 { watch.finished(info) }
         }
         guard watch.isCancelled() else { return COPYFILE_CONTINUE }
         watch.isStopped = true
         return COPYFILE_QUIT
+    }
+
+    /// Gives an item a name nothing has. False: the name is on another disk, so
+    /// the item has to be copied there.
+    static func rename(_ source: URL, to destination: URL) throws -> Bool {
+        if renamex_np(source.path, destination.path, UInt32(RENAME_EXCL)) == 0 { return true }
+        if errno == EXDEV { return false }
+        // It says why in macOS's words, or knows a way on a disk that can't
+        // rename like this.
+        try FileManager.default.moveItem(at: source, to: destination)
+        return true
     }
 
     /// In the words macOS has for it.

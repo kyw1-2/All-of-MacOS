@@ -1,5 +1,5 @@
+import AppKit
 import Combine
-import Foundation
 
 // 9.3 (U1): the one list of what takes a while. A tool starts a job, reports how
 // far it is through the job's line from whatever thread the work is on, and says
@@ -104,6 +104,12 @@ public final class AOMJob: ObservableObject, Identifiable {
         self.state = state
         self.list = list
         line.connect { [weak self] in self?.received($0) }
+    }
+
+    /// Others of its tool are before it, until `begin`.
+    public func wait() {
+        guard state.phase == .running else { return }
+        change { $0.phase = .waiting }
     }
 
     /// Its turn has come.
@@ -233,6 +239,12 @@ public final class AOMJob: ObservableObject, Identifiable {
             if seen.insert(item.path).inserted { items.append(item) }
         }
         return items
+    }
+
+    /// What it made in `folder`, one click away and in one Finder window.
+    public func showInFinder(_ made: [URL], in folder: URL) {
+        let items = Self.items(of: folder, with: made)
+        onShow = items.isEmpty ? nil : ("Show in Finder", { NSWorkspace.shared.activateFileViewerSelecting(items) })
     }
 
     /// Neither a window nor the list has it: what its buttons kept (a tool with

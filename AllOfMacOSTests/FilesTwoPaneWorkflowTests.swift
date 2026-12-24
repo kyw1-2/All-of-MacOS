@@ -2,8 +2,8 @@ import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
 
-/// Only the injected lister and simulated jobs are used. No filesystem
-/// enumeration, file transfers, Finder launches or stored folder changes.
+/// Only the injected lister is used. No filesystem enumeration, file
+/// transfers, Finder launches or stored folder changes.
 @MainActor
 final class FilesTwoPaneWorkflowTests: XCTestCase {
     private func pane() -> FilesPaneModel {
@@ -70,47 +70,5 @@ final class FilesTwoPaneWorkflowTests: XCTestCase {
         try await ready(other)
         XCTAssertEqual(other.listedFolder, b.url.standardizedFileURL)
         XCTAssertEqual(source.singleSelection, b)
-    }
-
-    func testFailureFilterPreservesIdentityOrderAndAllUnfinishedJobs() throws {
-        let input = URL(fileURLWithPath: "/fixture/in", isDirectory: true)
-        let target = URL(fileURLWithPath: "/fixture/first/out", isDirectory: true)
-        var jobs = FilesTransferQueue.batch(["A", "B", "C", "D"].map { input.appendingPathComponent($0) },
-                                            to: target, move: false, choice: nil)
-        XCTAssertEqual(jobs.count, 4)
-        guard jobs.count == 4 else { return }
-        jobs[0].state = .failed("offline")
-        jobs[1].state = .running
-        jobs[2].state = .done
-        jobs[3].state = .failed("changed")
-        let before = jobs
-        XCTAssertEqual(FilesTransferList.visible(jobs, failuresOnly: true), [jobs[0], jobs[3]])
-        XCTAssertEqual(FilesTransferList.visible(jobs, failuresOnly: false), before)
-        XCTAssertEqual(jobs, before)
-        jobs[0].state = .waiting
-        jobs[3].state = .running
-        XCTAssertEqual(FilesTransferList.visible(jobs, failuresOnly: true), jobs,
-                       "The last retry must not strand the queue on a blank filter.")
-    }
-
-    func testRetryRequiresTheExactCurrentFailureNotAnotherSameNamedFolder() throws {
-        let source = URL(fileURLWithPath: "/fixture/in/a.txt", isDirectory: false)
-        func makeJob(_ parent: String) throws -> FilesTransferJob {
-            let target = URL(fileURLWithPath: "/fixture/\(parent)/out", isDirectory: true)
-            var job = try XCTUnwrap(FilesTransferQueue.batch([source], to: target, move: true, choice: nil).first)
-            job.state = .failed("offline")
-            return job
-        }
-        let first = try makeJob("a")
-        let second = try makeJob("b")
-        XCTAssertEqual(first.folder.lastPathComponent, second.folder.lastPathComponent)
-        XCTAssertNotEqual(FolderRulesSafety.display(first.folder), FolderRulesSafety.display(second.folder))
-        XCTAssertFalse(FilesTransferList.canRetry(first, in: [second]))
-        XCTAssertTrue(FilesTransferList.canRetry(first, in: [second, first]))
-        var changed = first
-        changed.state = .failed("permission changed")
-        XCTAssertFalse(FilesTransferList.canRetry(first, in: [changed]))
-        changed.state = .waiting
-        XCTAssertFalse(FilesTransferList.canRetry(changed, in: [changed]))
     }
 }
