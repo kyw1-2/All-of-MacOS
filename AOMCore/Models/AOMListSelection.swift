@@ -47,6 +47,21 @@ public struct AOMListSelection<ID: Hashable>: Equatable {
         }
     }
 
+    /// A native list has changed its choice itself, by a click, an arrow or
+    /// Select All: `ids` is what it says is chosen now. The keys are where it
+    /// grew, at the end away from where they were.
+    public mutating func adopt(_ ids: Set<ID>, in order: [ID]) {
+        guard ids != chosen else { return }
+        let before = cursor.flatMap(order.firstIndex(of:)) ?? 0
+        let listed = order.indices.filter { ids.contains(order[$0]) }
+        let added = listed.filter { !chosen.contains(order[$0]) }
+        let end = added.max { abs($0 - before) < abs($1 - before) }
+            ?? (cursor.map(ids.contains) == true ? before : listed.min { abs($0 - before) < abs($1 - before) })
+        chosen = ids
+        cursor = end.map { order[$0] }
+        if ids.count < 2 || start.map(ids.contains) != true { start = cursor }
+    }
+
     // MARK: Keys
 
     /// An arrow, Home or End: to `id`. ⇧ takes everything on the way.

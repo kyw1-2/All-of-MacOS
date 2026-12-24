@@ -337,15 +337,20 @@ struct AOMActionsButton: View {
     /// "Clip Actions".
     let label: String
     let symbol: String
+    let told: Binding<Bool>?
     let actions: @MainActor () -> [AOMBarAction]
     @State private var isOpen = false
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
 
-    /// `symbol`: for one action that opens a list of its own.
-    init(_ label: String, symbol: String = "ellipsis", _ actions: @escaping @MainActor () -> [AOMBarAction]) {
+    /// `symbol`: for one action that opens a list of its own. `isOpen`: for a
+    /// row that shows its buttons under the pointer only, so that they stay
+    /// while the pointer is in the menu.
+    init(_ label: String, symbol: String = "ellipsis", isOpen: Binding<Bool>? = nil,
+         _ actions: @escaping @MainActor () -> [AOMBarAction]) {
         self.label = label
         self.symbol = symbol
+        told = isOpen
         self.actions = actions
     }
 
@@ -361,6 +366,7 @@ struct AOMActionsButton: View {
             .overlay { AOMPullDown(label: label, isEnabled: isEnabled, isOpen: $isOpen, actions: actions) }
             .opacity(isEnabled ? 1 : 0.4)
             .onHover { hovering = $0 }
+            .onChange(of: isOpen) { _, open in told?.wrappedValue = open }
             .aomAnimation(.quick, value: hovering)
     }
 }
@@ -551,6 +557,8 @@ struct AOMRowActions: View {
     /// The two that are used most, done to this row alone. One of them can
     /// open its short list.
     var symbols: [AOMBarAction] = []
+    /// One of its lists is open.
+    var isOpen: Binding<Bool>?
     /// The menu a right-click opens. In a row that is one of several chosen
     /// ones it is about all of them, and says how many.
     let actions: @MainActor () -> [AOMBarAction]
@@ -562,11 +570,11 @@ struct AOMRowActions: View {
                     AOMIconButton(action.identity.symbol, label: action.title) { action.run() }
                         .disabled(!action.isEnabled)
                 } else {
-                    AOMActionsButton(action.title, symbol: action.identity.symbol) { action.choices }
+                    AOMActionsButton(action.title, symbol: action.identity.symbol, isOpen: isOpen) { action.choices }
                         .disabled(!action.isEnabled)
                 }
             }
-            AOMActionsButton(target + " Actions", actions)
+            AOMActionsButton(target + " Actions", isOpen: isOpen, actions)
         }
         .fixedSize()
     }

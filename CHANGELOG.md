@@ -30,6 +30,10 @@
 - A pin shows Copy, Annotate, Save and "…" at its foot while the pointer is on it, as many as it has room for. ⌘S saves it like any capture, and Save As is ⇧⌘S.
 - The large preview has all its buttons in the bar at its foot. ⌘Y closes it as Space does.
 - View, Icon Sidebar is ⌥⌘S. ⌘S is Save.
+- **Clips: several can be chosen and copied, pinned, tagged, given an end or deleted at once,** in the list and in the gallery: ⌘-click, ⇧-click, ⌘A, or Space and then the arrows. After a deletion the next one is chosen.
+- Clips: the bar, the right-click menu, “…” and the ⇧⌘V shelf's cards have the same actions in the same words. The list has Copy, Pinboards and “…” at the end of a row under the pointer. Edit…, Expire, Duplicate, Show In, Share… and Rename… in the gallery were on the shelf or in the list only.
+- Clips: Space in the gallery picks; the large view is ⌘Y, on the shelf too, where Space goes on showing the card large. The bar's Copy is ⌘C, and Return still copies.
+- Clips: a title that was typed is kept when another item is chosen. It was dropped.
 
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 

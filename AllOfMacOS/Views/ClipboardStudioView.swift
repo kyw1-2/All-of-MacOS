@@ -120,8 +120,20 @@ struct ClipboardLibraryIntent: Equatable {
     func write(to store: ClipboardStore, plainText: Bool = false, recipe: ClipboardRewrite? = nil, playSound: Bool = true,
                current: @MainActor () -> ClipboardEntry?) async throws -> String {
         var title = ""
-        _ = try await commit(to: store, plainText: plainText, recipe: recipe, playSound: playSound, current: current) { live in
-            title = String(ClipboardSecretDisplay.title(live).prefix(40))
+        _ = try await Self.commit([self], to: store, plainText: plainText, recipe: recipe, playSound: playSound, current: { _ in current() }) { live in
+            title = String(ClipboardSecretDisplay.title(live[0]).prefix(40))
+        }
+        return title
+    }
+
+    /// Several at once, in the order they are given: words under one another,
+    /// files and pictures as they are. What was copied, for the notice.
+    @MainActor
+    static func write(_ clips: [Self], to store: ClipboardStore, plainText: Bool = false, recipe: ClipboardRewrite? = nil,
+                      playSound: Bool = true, current: @MainActor (UUID) -> ClipboardEntry?) async throws -> String {
+        var title = ""
+        _ = try await commit(clips, to: store, plainText: plainText, recipe: recipe, playSound: playSound, current: current) { live in
+            title = live.count == 1 ? "“\(ClipboardSecretDisplay.title(live[0]).prefix(40))”" : ClipWords.items(live.count)
         }
         return title
     }
@@ -131,7 +143,7 @@ struct ClipboardLibraryIntent: Equatable {
     @MainActor
     func writeVersion(to store: ClipboardStore, plainText: Bool = false, playSound: Bool = false,
                       current: @MainActor () -> ClipboardEntry?) async throws -> Int {
-        try await commit(to: store, plainText: plainText, recipe: nil, playSound: playSound, current: current) { _ in }
+        try await Self.commit([self], to: store, plainText: plainText, recipe: nil, playSound: playSound, current: { _ in current() }) { _ in }
     }
 
     /// The caller owns visibility, selection and page generation. Ask for its
@@ -139,16 +151,24 @@ struct ClipboardLibraryIntent: Equatable {
     /// A successful write can then reorder the list; the store's subsequent
     /// Paste Once hook belongs to that write, not to a new selection.
     @MainActor
-    private func commit(to store: ClipboardStore, plainText: Bool, recipe: ClipboardRewrite?, playSound: Bool,
-                        current: @MainActor () -> ClipboardEntry?,
-                        onAdmission: @MainActor (ClipboardEntry) -> Void) async throws -> Int {
+    private static func commit(_ clips: [Self], to store: ClipboardStore, plainText: Bool, recipe: ClipboardRewrite?, playSound: Bool,
+                               current: @MainActor (UUID) -> ClipboardEntry?,
+                               onAdmission: @MainActor ([ClipboardEntry]) -> Void) async throws -> Int {
+        @MainActor func live() -> [ClipboardEntry]? {
+            var found: [ClipboardEntry] = []
+            for clip in clips {
+                guard let entry = clip.resolve(current(clip.id)) else { return nil }
+                found.append(entry)
+            }
+            return found.isEmpty ? nil : found
+        }
         try Task.checkCancellation()
-        guard !PresetManager.isUIPreview, resolve(current()) != nil else { throw CancellationError() }
+        guard !PresetManager.isUIPreview, live() != nil else { throw CancellationError() }
         var admitted = false
-        return try await store.writeAsync(entryIDs: [id], plainText: plainText, recipe: recipe, playSound: playSound,
+        return try await store.writeAsync(entryIDs: clips.map(\.id), plainText: plainText, recipe: recipe, playSound: playSound,
             shouldCommit: {
                 if admitted { return true }
-                guard let live = resolve(current()) else { return false }
+                guard let live = live() else { return false }
                 onAdmission(live)
                 admitted = true
                 return true
@@ -165,7 +185,8 @@ struct ClipboardStudioView: View {
     /// is hidden or the window is closed filters no list until it is seen again.
     private let store = ClipboardStore.shared
     private let preferences = ClipboardPreferences.shared
-    @StateObject private var observation = AOMPageObservation([ClipboardStore.shared.aomChanges, ClipboardPreferences.shared.aomChanges])
+    @StateObject private var observation = AOMPageObservation([ClipboardStore.shared.aomChanges, ClipboardPreferences.shared.aomChanges,
+                                                                  PasteRecipeStore.shared.aomChanges])
     @StateObject private var engine = ClipboardLibraryEngine()
     @StateObject private var search = ClipboardPanelState()
     // 7.66 (redesign P0): a list with the item beside it by default, as Notes
@@ -174,7 +195,9 @@ struct ClipboardStudioView: View {
     @AppStorage("AOMClipboardHistoryGrouping") private var historyGrouping = ClipboardLibraryAge.oneDay
     @State private var ageCache = ClipboardLibraryAgeCache()
     @State private var calendarDay = Date()
-    @State private var target = AOMActionTarget<UUID>()
+    /// What is chosen. The first item, which the list shows by itself while
+    /// nothing is, isn't: no command is about it.
+    @State private var selection = AOMListSelection<UUID>()
     @Environment(\.aomPageActivity) private var pageActivity
     @FocusState private var galleryFocused: Bool
     @FocusState private var listFocused: Bool
@@ -204,6 +227,13 @@ struct ClipboardStudioView: View {
     @Environment(\.undoManager) private var undoManager
     @State private var showingNewTextSheet = false
     @State private var newText = ""
+    /// 9.3: the text window of Edit….
+    @State private var editing: ClipboardEditorRequest?
+    /// A card has no title to type in, so Rename… asks for it.
+    @State private var renamingCard: ClipboardLibraryIntent?
+    @State private var cardName = ""
+    /// The items that go onto the pinboard being made.
+    @State private var pinsToNewBoard: [ClipboardLibraryIntent] = []
     /// The detail's title while it is being renamed in place.
     @State private var renaming: ClipboardLibraryIntent?
     private var renamingID: UUID? { renaming?.id }
@@ -268,9 +298,13 @@ struct ClipboardStudioView: View {
         guard pageActivity.isActive, let snapshot = search.displayedSnapshot(in: store),
               let first = snapshot.entries.first,
               (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
-        if target.selected.flatMap({ snapshot.index(of: $0) }) == nil {
-            target.selected = ageSections(snapshot).first?.rows.first?.id ?? first.id
+        if selection.cursor.flatMap({ snapshot.index(of: $0) }) == nil {
+            selection = AOMListSelection(ageSections(snapshot).first?.rows.first?.id ?? first.id)
         }
+        focusCollection()
+    }
+
+    private func focusCollection() {
         if gridLayout { galleryFocused = true } else { listFocused = true }
     }
 
@@ -374,7 +408,7 @@ struct ClipboardStudioView: View {
                 .aomPreviewSection("clipboard.facets", [
                     "typeActive": search.kind != nil, "appActive": search.source != nil,
                     "dateActive": search.recentDays != 0,
-                    "selected": target.selected.map { search.displayedIDs.contains($0) } ?? false,
+                    "selected": selection.single.map { search.displayedIDs.contains($0) } ?? false,
                     "matches": count ?? -1,
                 ])
 #endif
@@ -511,6 +545,15 @@ struct ClipboardStudioView: View {
         .modifier(PasteRunbookPageSheets())
         // 8.17 (U01): the Recipes sheet.
         .modifier(PasteRecipePageSheet())
+        // 9.3 (U2): Edit… from the menu, in the shelf's own window.
+        .background { ClipboardTextEditorPresenter(request: $editing, store: store).accessibilityHidden(true) }
+        .alert("Rename Item", isPresented: Binding(get: { renamingCard != nil }, set: { if !$0 { renamingCard = nil } })) {
+            TextField("Title", text: $cardName)
+            Button("Rename") { commitCardRename() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(cardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) { renamingCard = nil }
+        }
         .alert("Rename Pinboard", isPresented: Binding(get: { boardBeingRenamed != nil },
                                                        set: { if !$0 { boardBeingRenamed = nil } })) {
             TextField("Name", text: $boardNameDraft)
@@ -543,13 +586,14 @@ struct ClipboardStudioView: View {
         let selectionAware = counted
         .onChange(of: search.displayedIDs) { _, ids in reconcileSelection(ids, pending: pending) }
         .onChange(of: pending) { _, pending in reconcileSelection(search.displayedIDs, pending: pending) }
-        .onChange(of: target.selected) { _, id in
-            if renamingID != id { cancelRename() }
+        .onChange(of: selection.single) { _, id in
+            // A title that was typed is kept when something else is chosen.
+            if let renamingID, renamingID != id { commitRename(renamingID) }
             if previewID != id { previewID = nil }
         }
         .onChange(of: gridLayout) { _, _ in cancelRename(); previewID = nil }
         .onChange(of: store.boards.map(\.id)) { _, ids in
-            if let board = search.board, !ids.contains(board) { search.board = nil; target.selected = nil }
+            if let board = search.board, !ids.contains(board) { search.board = nil; selection.end() }
         }
         let active = selectionAware.aomPageLifecycle(onActivate: {
             calendarDay = Date()
@@ -598,7 +642,7 @@ struct ClipboardStudioView: View {
         }
         if CommandLine.arguments.contains("--aom-preview-clipboard-selection"),
            let sample = samples.entries.dropFirst().first, store.entries.contains(where: { $0.id == sample.id }) {
-            target.selected = sample.id
+            selection = AOMListSelection(sample.id)
         }
     }
 #endif
@@ -649,86 +693,231 @@ struct ClipboardStudioView: View {
         } message: { Text("The unreadable file is renamed and kept; AOM then starts a new history file.") }
     }
 
-    /// Compare the fields the action bar actually shows or validates. No
-    /// concatenating UUID strings, retaining clip payloads or board item orders.
+    // MARK: - Actions (9.3: one list for the bar, the menus and the keys)
+
+    /// What the bar's words, its buttons and its "…" depend on.
     private struct BarKey: Equatable {
-        struct Board: Equatable { let id: UUID; let name: String }
-        let item: ClipboardLibraryIntent
-        let title: String
+        struct Board: Equatable { let id: UUID; let name: String; let color: String }
+        let clips: ClipSelectionSnapshot?
+        let isPicking: Bool
         let gallery: Bool
+        let onePinboardPerItem: Bool
         let boards: [Board]
+        let tags: [String]
+        let recipes: [PasteRecipe]
     }
 
     private var clipboardBarKey: BarKey? {
-        guard let entry = liveEntry() else { return nil }
-        return BarKey(item: ClipboardLibraryIntent(entry), title: ClipboardSecretDisplay.title(entry),
-                      gallery: gridLayout,
-                      boards: store.boards.prefix(4).map { BarKey.Board(id: $0.id, name: $0.name) })
-    }
-
-    /// 7.16 (GPT V03): the bar's buttons find the item and the board again
-    /// by id when pressed; one deleted or renamed meanwhile isn't acted on
-    /// through a stale copy.
-    private func liveEntry(expecting id: UUID? = nil, addressedTo row: UUID? = nil) -> ClipboardEntry? {
-        guard pageActivity.isActive, search.board.map({ id in store.boards.contains { $0.id == id } }) != false else { return nil }
-        // Refresh against the current query/revision *before* inspecting pending.
-        // This also blocks a shortcut in the same turn as a query change.
-        return search.displayedSnapshot(in: store)?.resolve(target, addressedTo: row, expecting: id)
-    }
-
-    /// The shell displays three direct buttons, then More. List already
-    /// shows a preview; only Gallery needs that action in the bar.
-    static func selectionActions(gallery: Bool, copy: @escaping @MainActor (Bool) -> Void,
-                                 preview: @escaping @MainActor () -> Void,
-                                 queue: @escaping @MainActor () -> Void) -> [AOMBarAction] {
-        let hue = AOMModule.clipboard.hue
-        let primary = AOMBarAction(id: "clip.copy", title: "Copy", identity: AOMIdentity(symbol: "doc.on.doc", color: hue),
-                                   run: { copy(false) }, key: SwiftUI.KeyboardShortcut(.return, modifiers: .command), isBound: true)
-        let plain = AOMBarAction(id: "clip.plain", title: "Copy as Plain Text", identity: AOMIdentity(symbol: "textformat", color: hue),
-                                 run: { copy(true) })
-        let stack = AOMBarAction(id: "clip.stack.add", title: "Add to Paste Stack",
-                                 identity: AOMIdentity(symbol: "square.stack", color: hue), run: queue)
-        guard gallery else { return [primary, plain, stack] }
-        let look = AOMBarAction(id: "clip.preview", title: "Preview", identity: AOMIdentity(symbol: "eye", color: hue),
-                                run: preview)
-        return [primary, look, stack, plain]
+        let clips = ClipSelectionSnapshot(chosenEntries)
+        guard clips != nil || selection.isPicking else { return nil }
+        return BarKey(clips: clips, isPicking: selection.isPicking, gallery: gridLayout,
+                      onePinboardPerItem: store.settings.onePinboardPerItem,
+                      boards: store.boards.map { BarKey.Board(id: $0.id, name: $0.name, color: $0.color) },
+                      tags: store.tagCounts.prefix(ClipActionList.tagLimit).map(\.tag),
+                      recipes: PasteRecipeStore.shared.recipes)
     }
 
     private func clipboardBarContext() -> AOMBarContext? {
-        guard let key = clipboardBarKey else { return nil }
-        let hue = AOMModule.clipboard.hue
-        let item = key.item
-        let resolve: @MainActor () -> ClipboardEntry? = {
-            item.resolve(liveEntry(expecting: item.id), matchingBoards: true)
+        let list = actionList(chosenEntries)
+        guard list != nil || selection.isPicking else { return nil }
+        let end: @MainActor () -> Void = { selection.end(); focusCollection() }
+        let isEnding = selection.isPicking || selection.chosen.count > 1
+        return AOMBarContext(title: list?.clips.title ?? "Select items", details: list?.clips.details ?? [],
+                             target: "Clip", actions: list?.actions ?? [], end: isEnding ? end : nil)
+    }
+
+    /// The results as they are now: for the current query and revision, and
+    /// only while the page is in view and its pinboard still exists.
+    private func liveSnapshot() -> ClipboardResultSnapshot? {
+        guard pageActivity.isActive, search.board.map({ id in store.boards.contains { $0.id == id } }) != false else { return nil }
+        return search.displayedSnapshot(in: store)
+    }
+
+    private func liveEntry(_ id: UUID) -> ClipboardEntry? { liveSnapshot()?.entry(id) }
+
+    /// From the first to the last as they are listed, the groups by age in turn.
+    private func order(_ snapshot: ClipboardResultSnapshot) -> [UUID] {
+        let sections = ageSections(snapshot)
+        return sections.isEmpty ? snapshot.ids : sections.flatMap { $0.rows.map(\.id) }
+    }
+
+    private var chosenEntries: [ClipboardEntry] {
+        guard !selection.chosen.isEmpty, let snapshot = liveSnapshot() else { return [] }
+        if let id = selection.single { return snapshot.entry(id).map { [$0] } ?? [] }
+        return selection.ids(in: order(snapshot)).compactMap(snapshot.entry)
+    }
+
+    /// What a right-click on `entry` or its "…" offers: about all the chosen
+    /// ones when it is one of several.
+    private func actions(on entry: ClipboardEntry) -> [AOMBarAction] {
+        let isOneOfSeveral = selection.contains(entry.id) && selection.chosen.count > 1
+        return actionList(isOneOfSeveral ? chosenEntries : [entry])?.actions ?? []
+    }
+
+    private func own(_ entry: ClipboardEntry, _ verbs: Set<AOMVerb>) -> [AOMBarAction] {
+        actionList([entry])?.actions(only: verbs) ?? []
+    }
+
+    /// For a button of the reader that does one of them.
+    private func perform(_ verb: AOMVerb, on entry: ClipboardEntry) {
+        guard let action = own(entry, [verb]).first, action.isEnabled else { return }
+        action.run()
+    }
+
+    /// `entries`: in the order of the list. Each action looks at them again: a
+    /// menu can stay open over an edit, a search or a deletion.
+    private func actionList(_ entries: [ClipboardEntry]) -> ClipActionList? {
+        guard let clips = ClipSelectionSnapshot(entries) else { return nil }
+        let look: @MainActor (ClipboardEntry) -> Void = { preview($0) }
+        return ClipActionList(
+            store: store, clips: clips,
+            isPicked: selection.isPicking && clips.ids.isSubset(of: selection.chosen),
+            page: ClipActionList.Page(
+                copy: { copy($0, as: $1) },
+                // The list shows it beside itself.
+                look: gridLayout ? look : nil,
+                places: entries.count == 1 ? places(of: entries[0]) : [],
+                show: { show($0, in: $1) },
+                edit: { edit($0) },
+                share: { AOMShare.show($0) },
+                open: { open($0) },
+                rename: { beginRename($0) },
+                choose: { choose($0) },
+                newPinboard: { presentNewBoard(pinning: $0) },
+                delete: { delete($0) },
+                say: { say($0, $1, $2) }),
+            live: {
+                guard pageActivity.isActive else { return nil }
+                guard let now = clips.current({ liveEntry($0) }) else {
+                    toast.show("The item changed. Choose it again.", tone: .neutral)
+                    return nil
+                }
+                return now
+            })
+    }
+
+    private func say(_ text: String, _ tone: AOMTone, _ undo: ClipActionList.Undo?) {
+        toast.show(text, tone: tone, action: undo.map { undo in { undo.run() } })
+    }
+
+    // MARK: - Selection
+
+    /// Several are picked from here on, one after the other: `entry` is the
+    /// first of them, or none yet. While they are being picked it is taken or
+    /// left like by a click.
+    private func choose(_ entry: ClipboardEntry? = nil) {
+        if let entry, selection.isPicking, let snapshot = liveSnapshot() {
+            selection.click(entry.id, in: order(snapshot))
+        } else {
+            selection.startPicking(with: entry?.id)
         }
-        var actions = Self.selectionActions(gallery: key.gallery, copy: { plain in
-            guard resolve() != nil else { return }
-            copy(item, plainText: plain)
-        }, preview: {
-            guard gridLayout, resolve() != nil else { return }
-            galleryFocused = true
-            previewID = item.id
-        }, queue: {
-            queueForLater(item, current: resolve())
-        })
-        if !key.gallery {
-            actions.append(AOMBarAction(id: "clip.rename", title: "Rename", identity: AOMIdentity(symbol: "pencil", color: hue),
-                                        run: { if let now = resolve() { beginRename(now) } }))
+        focusCollection()
+    }
+
+    private func click(_ entry: ClipboardEntry) {
+        guard let snapshot = liveSnapshot(), snapshot.entry(entry.id)?.contentVersion == entry.contentVersion else { return }
+        let held = NSApp.currentEvent?.modifierFlags ?? []
+        selection.click(entry.id, command: held.contains(.command), shift: held.contains(.shift), in: order(snapshot))
+        focusCollection()
+    }
+
+    /// The arrows move, Space picks (⇧ takes all up to it), Esc goes out one
+    /// level. Every other key belongs to an action, and is looked up in the
+    /// list the bar and the menu are made from; what is left filters.
+    /// `columns`: of the gallery. A native list moves by itself until several
+    /// are being picked.
+    private func handleKey(_ press: KeyPress, columns: Int? = nil, focused: Bool, scroll: (UUID) -> Void) -> KeyPress.Result {
+        guard pageActivity.isActive, renamingID == nil,
+              (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true,
+              let snapshot = liveSnapshot(), !snapshot.ids.isEmpty else { return .ignored }
+        let modifiers = press.modifiers.intersection([.command, .option, .control, .shift])
+        let key = press.shortcutKey
+        switch key {
+        case .leftArrow, .rightArrow, .upArrow, .downArrow, .home, .end:
+            guard modifiers.isEmpty || modifiers == .shift else { return .ignored }
+            if columns == nil {
+                if key == .leftArrow || key == .rightArrow { return .ignored }
+                if !selection.isPicking, key == .upArrow || key == .downArrow { return .ignored }
+            }
+            let ids = order(snapshot)
+            guard let index = ClipboardBoardCursor.destination(key, from: selection.cursor.flatMap(ids.firstIndex(of:)), count: ids.count,
+                                                               columns: columns ?? 1, rtl: layoutDirection == .rightToLeft) else { return .ignored }
+            selection.move(to: ids[index], extending: modifiers == .shift, in: ids)
+            scroll(ids[index])
+            return .handled
+        default:
+            break
         }
-        for board in key.boards {
-            let pinned = item.boards.contains(board.id)
-            actions.append(AOMBarAction(id: "clip.pin.\(board.id)", title: pinned ? "Unpin from \(board.name)" : "Pin to \(board.name)",
-                                        identity: AOMIdentity(symbol: pinned ? "pin.slash" : "pin", color: hue),
-                                        run: {
-                                            guard let now = resolve(),
-                                                  store.boards.contains(where: { $0.id == board.id && $0.name == board.name }) else { return }
-                                            togglePin(now, boardID: board.id)
-                                        }))
+        // Held down, the rest would be done over and over.
+        guard press.phase == .down else { return .ignored }
+        switch key {
+        case .escape:
+            guard modifiers.isEmpty else { return .ignored }
+            if previewID != nil {
+                previewID = nil
+                return .handled
+            }
+            return selection.end() ? .handled : .ignored
+        case .space:
+            guard modifiers.isEmpty || modifiers == .shift else { return .ignored }
+            selection.pick(extending: modifiers == .shift, in: order(snapshot))
+            return .handled
+        case .return:
+            guard modifiers.isEmpty || modifiers == .command, !selection.isPicking, !selection.chosen.isEmpty else { return .ignored }
+            copy(chosenEntries)
+            return .handled
+        default:
+            if modifiers == .command, key == "a" {
+                selection.chooseAll(in: order(snapshot))
+                return .handled
+            }
+            if actionList(chosenEntries)?.actions.answer(press) == true { return .handled }
+            return filterFromCollection(press, focused: focused)
         }
-        actions.append(AOMBarAction(id: "clip.delete", title: "Delete", identity: AOMIdentity(symbol: "trash", color: AOMColor.danger),
-                                    run: { if let now = resolve() { delete(now) } }, role: .destructive))
-        let title = key.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return AOMBarContext(title: title.isEmpty ? "Selected item" : String(title.prefix(60)), actions: actions)
+    }
+
+    // MARK: - What only the page does
+
+    /// ⌘Y in the gallery: the card's content large beside it, and away again.
+    private func preview(_ entry: ClipboardEntry) {
+        guard previewID != entry.id else {
+            previewID = nil
+            return
+        }
+        if selection.single != entry.id || selection.isPicking { selection = AOMListSelection(entry.id) }
+        galleryFocused = true
+        previewID = entry.id
+    }
+
+    private func places(of entry: ClipboardEntry) -> [ClipActionList.Place] {
+        ClipboardPanelState.showInTargets(for: entry, viewing: search.board, searching: isNarrowed, boards: store.boards).compactMap { id in
+            guard let id else { return ClipActionList.Place(board: nil, title: "History") }
+            return store.boards.first { $0.id == id }.map { ClipActionList.Place(board: id, title: $0.name) }
+        }
+    }
+
+    private func show(_ entry: ClipboardEntry, in place: ClipActionList.Place) {
+        let id = entry.id
+        openBoard(place.board) {
+            search.clearLibraryFilters()
+            selection = AOMListSelection(id)
+            focusCollection()
+        }
+    }
+
+    private func edit(_ entry: ClipboardEntry) {
+        guard !PresetManager.isUIPreview, !ClipboardSecretDisplay.conceals(entry) else { return }
+        guard let editor = ClipEditing(entry, in: store) else {
+            toast.show("Couldn't read this item to edit it. Copy it again.", tone: .danger)
+            return
+        }
+        editor.open(entry, in: store) { editing = $0 }
+    }
+
+    private func open(_ entry: ClipboardEntry) {
+        guard !PresetManager.isUIPreview, !ClipboardSecretDisplay.conceals(entry) else { return }
+        if let url = ClipActionList.link(entry) { NSWorkspace.shared.open(url) }
+        else { for url in entry.fileURLs.prefix(10) { NSWorkspace.shared.open(url) } }
     }
 
     /// The retry or recovery for a storage problem, on the same screen that
@@ -791,7 +980,7 @@ struct ClipboardStudioView: View {
                         .padding(.horizontal, AOMSpace.pageMargin)
                         .padding(.vertical, gap)
                     }
-                    if target.selected == nil {
+                    if selection.chosen.isEmpty, !selection.isPicking {
                         galleryHints(entries)
                             .padding(.horizontal, AOMSpace.pageMargin)
                             .frame(minHeight: AOMSize.actionBarHeight)
@@ -800,41 +989,15 @@ struct ClipboardStudioView: View {
                 .focusable()
                 .focusEffectDisabled()
                 .focused($galleryFocused)
-                .onKeyPress(.space, phases: .down) { press in
-                    guard press.modifiers.intersection([.command, .shift, .option, .control]).isEmpty,
-                          let entry = liveEntry() else { return .ignored }
-                    previewID = previewID == entry.id ? nil : entry.id
-                    return .handled
+                .onKeyPress(phases: [.down, .repeat]) { press in
+                    handleKey(press, columns: columns, focused: galleryFocused) { proxy.scrollTo($0) }
                 }
-                .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .home, .end, .escape]) { press in
-                    guard press.modifiers.intersection([.command, .option, .control, .shift]).isEmpty,
-                          pageActivity.isActive else { return .ignored }
-                    if press.key == .escape {
-                        if previewID != nil {
-                            previewID = nil
-                            return .handled
-                        }
-                        guard target.selected != nil else { return .ignored }
-                        target.selected = nil
-                        return .handled
-                    }
-                    guard let current = search.displayedSnapshot(in: store),
-                          let index = ClipboardBoardCursor.destination(press.key,
-                            from: target.selected.flatMap { current.index(of: $0) },
-                            count: current.ids.count, columns: columns, rtl: layoutDirection == .rightToLeft)
-                    else { return .ignored }
-                    let id = current.ids[index]
-                    target.selected = id
-                    proxy.scrollTo(id)
-                    return .handled
-                }
-                .onKeyPress(.return) { copyFromSelection() }
-                .onKeyPress(phases: .down) { press in filterFromCollection(press, focused: galleryFocused) }
-                .aomPageDeleteCommand { if let entry = liveEntry() { delete(entry) } }
+                .aomPageDeleteCommand { delete(chosenEntries) }
                 .accessibilityLabel("Clipboard items")
                 .accessibilityHint("Type to filter, or press Command F to focus search.")
                 // 7.66: switching from the list keeps the same item in view.
-                .task { if let id = target.selected { proxy.scrollTo(id, anchor: .center) } }
+                .task { if let id = selection.cursor { proxy.scrollTo(id, anchor: .center) } }
+                .onChange(of: search.board) { _, _ in if let id = selection.single { proxy.scrollTo(id, anchor: .center) } }
             }
         }
     }
@@ -850,8 +1013,10 @@ struct ClipboardStudioView: View {
         let sections = ageSections(snapshot)
         let fallback = sections.isEmpty ? (isNarrowed ? nil : snapshot.ids.first) : sections.first?.rows.first?.id
         // Displaying an automatic preview is not selection for a command.
-        let preview = snapshot.preview(selected: target.selected, fallback: fallback)
-        let previewID = preview?.id
+        let several = selection.isPicking || selection.chosen.count > 1
+        let preview = several ? nil : snapshot.preview(selected: selection.single, fallback: fallback)
+        let previewID = selection.chosen.isEmpty ? preview?.id : nil
+        let clips = several ? ClipSelectionSnapshot(chosenEntries) : nil
         let concealed = preview.map { ClipboardSecretDisplay.conceals($0) } ?? false
         let terms = ClipboardCardTitle.highlightTerms(search.query)
         // AOMListDetail draws plain columns and protects the detail's
@@ -861,17 +1026,24 @@ struct ClipboardStudioView: View {
                              onArrangementChange: { inspectorBeside = $0.showsInspectorBeside }) {
             clipboardListColumn(entries, sections: sections, terms: terms, previewID: previewID)
         } detail: {
-            clipboardListDetail(preview, concealed: concealed)
+            clipboardListDetail(preview, concealed: concealed, several: several, clips)
         } inspector: {
-            if showsInspector && inspectorBeside { inspector(preview, hidden: concealed).aomPaneCard([.vertical, .trailing]) }
+            if showsInspector && inspectorBeside { inspector(preview, hidden: concealed, clips).aomPaneCard([.vertical, .trailing]) }
         }
-        .aomListDetailSelection(target.selected)
+        .aomListDetailSelection(selection.isPicking ? nil : selection.single)
     }
 
-    private func clipboardListDetail(_ preview: ClipboardEntry?, concealed: Bool) -> some View {
+    private func clipboardListDetail(_ preview: ClipboardEntry?, concealed: Bool, several: Bool,
+                                     _ clips: ClipSelectionSnapshot?) -> some View {
         Group {
             if let preview {
                 detailPane(preview, hidden: concealed)
+            } else if several {
+                // What can be done to them is in the bar below.
+                AOMEmptyState(clips.map { "\(ClipWords.items($0.count)) selected" } ?? "Select items", systemImage: "checkmark.circle",
+                              message: clips?.isSingle == false ? clips?.details.aomMetaLine() ?? "" : "Click items, or press Space on them. Esc ends it.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .aomPaneCard([.vertical, .trailing])
             } else {
                 Label("Select an item to preview it.", systemImage: "doc.on.clipboard")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
@@ -890,16 +1062,13 @@ struct ClipboardStudioView: View {
     }
 
     private var clipboardListFooter: some View {
-        let remove: (() -> Void)? = liveEntry().map { entry in
-            let item = ClipboardLibraryIntent(entry)
-            return {
-                if let now = item.resolve(liveEntry(expecting: item.id), matchingBoards: true) { delete(now) }
-            }
-        }
+        let delete = actionList(chosenEntries)?.actions(only: [.delete]).first
         return AOMAddRemoveBar(addLabel: "New Text Item", add: {
             newText = ""
             showingNewTextSheet = true
-        }, removeLabel: "Delete Item", remove: remove) {
+        }, removeLabel: selection.chosen.count > 1 ? ClipWords.delete(selection.chosen.count) : "Delete Item",
+           remove: delete.map { action in { action.run() } }) {
+            Button(selection.isPicking ? "Done Selecting" : "Select Items") { if !selection.isPicking || !selection.end() { choose() } }
             Button("New Pinboard…") { presentNewBoard() }
             Button("Open Shelf") { ClipboardPanelController.shared.show() }
             Divider()
@@ -910,12 +1079,16 @@ struct ClipboardStudioView: View {
 
     private func clipboardNativeList(_ entries: [ClipboardEntry], sections: [ClipboardLibraryAge.Section],
                                      terms: [String], previewID: UUID?, proxy: ScrollViewProxy) -> some View {
-        let rows = List(selection: $target.selected) {
+        let chosen = Binding<Set<UUID>>(get: { selection.chosen }, set: { ids in
+            guard !selection.isPicking, let snapshot = liveSnapshot() else { return }
+            selection.adopt(ids, in: order(snapshot))
+        })
+        let rows = List(selection: chosen) {
             clipboardListRows(entries, sections: sections, terms: terms, previewID: previewID)
         }
         let styled = rows
             // 7.66: switching from the gallery keeps the same item in view.
-            .task { if let id = target.selected { proxy.scrollTo(id, anchor: .center) } }
+            .task { if let id = selection.cursor { proxy.scrollTo(id, anchor: .center) } }
             // Plain rows with hairlines; no striped fills below the history.
             .listStyle(.inset(alternatesRowBackgrounds: false))
             .aomSoftSelection()
@@ -924,12 +1097,14 @@ struct ClipboardStudioView: View {
             // Two-line rows (title over source and time), as Mail.
             .environment(\.defaultMinListRowHeight, AOMSize.listRowDouble)
         let interactive = styled
-            .onKeyPress(.return) { copyFromSelection() }
-            .onKeyPress(phases: .down) { press in filterFromCollection(press, focused: listFocused) }
-            .onChange(of: historyGrouping) { _, _ in
-                if let id = target.selected { proxy.scrollTo(id, anchor: .center) }
+            .onKeyPress(phases: [.down, .repeat]) { press in
+                handleKey(press, focused: listFocused) { proxy.scrollTo($0) }
             }
-            .aomPageDeleteCommand(perform: deleteSelectedLibraryItem)
+            .onChange(of: historyGrouping) { _, _ in
+                if let id = selection.cursor { proxy.scrollTo(id, anchor: .center) }
+            }
+            .onChange(of: search.board) { _, _ in if let id = selection.single { proxy.scrollTo(id, anchor: .center) } }
+            .aomPageDeleteCommand { delete(chosenEntries) }
             .accessibilityLabel("Clipboard items")
             .accessibilityHint("Type to filter, or press Command F to focus search.")
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -985,10 +1160,6 @@ struct ClipboardStudioView: View {
         }
     }
 
-    private func deleteSelectedLibraryItem() {
-        if let entry = liveEntry() { delete(entry) }
-    }
-
     private func ageSections(_ snapshot: ClipboardResultSnapshot) -> [ClipboardLibraryAge.Section] {
         guard !gridLayout, ClipboardLibraryAge.usesSections(historyGrouping,
                     hasQueryOrFilters: !search.query.isEmpty || search.hasFacetFilters,
@@ -998,13 +1169,24 @@ struct ClipboardStudioView: View {
 
     /// `showsPin`: not in the Pinned section, whose title already says it.
     private func presentedRow(_ entry: ClipboardEntry, matching terms: [String], previewID: UUID?, showsPin: Bool = true) -> some View {
-        libraryRow(entry, matching: terms, showsPin: showsPin)
-            .listRowSeparator(.hidden)
-            .aomRowPlate(target.selected.map { $0 == entry.id } ?? (previewID == entry.id))
+        let isChosen = selection.contains(entry.id)
+        return ClipboardLibraryRow(
+            entry: entry, title: ClipboardCardTitle.list(entry, matching: terms), source: Self.listSource(entry), showsPin: showsPin,
+            isSelected: isChosen || previewID == entry.id,
+            isAtCursor: selection.isPicking && selection.cursor == entry.id,
+            mark: selection.isPicking ? isChosen : isChosen && selection.chosen.count > 1 ? true : nil,
+            isPicking: selection.isPicking,
+            onPick: { click(entry) },
+            onCopy: { if let now = liveEntry(entry.id) { copy([now]) } },
+            onDrag: {
+                ClipboardLibraryIntent(entry).resolve(liveEntry(entry.id)).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider()
+            },
+            own: { own(entry, $0) },
+            actions: { actions(on: entry) })
+            .tag(entry.id)
     }
 
     private func filterFromCollection(_ press: KeyPress, focused: Bool) -> KeyPress.Result {
-        if press.modifiers.contains(.command), press.shortcutKey == "c" { return copyFromSelection(press) }
         guard pageActivity.isActive, !searchFocused, renamingID == nil, previewID == nil,
               let seed = AOMListTypeToFilter.seed(press, listFocused: focused) else { return .ignored }
         if findRequest { search.query += seed } else { search.query = seed }
@@ -1018,18 +1200,13 @@ struct ClipboardStudioView: View {
     }
 
     private func reconcileSelection(_ ids: [UUID], pending: Bool) {
-        var next = target
-        next.reconcile(in: ids, pending: pending)
-        if next != target { target = next }
+        if !pending {
+            var next = selection
+            next.reconcile(with: liveSnapshot().map(order) ?? ids)
+            if next != selection { selection = next }
+        }
         if let renamingID, pending || !ids.contains(renamingID) { cancelRename() }
         if let previewID, pending || !ids.contains(previewID) { self.previewID = nil }
-    }
-
-    private func copyFromSelection(_ press: KeyPress? = nil) -> KeyPress.Result {
-        if let press, press.modifiers != .command && press.modifiers != [.command, .shift] { return .ignored }
-        guard let entry = liveEntry() else { return .ignored }
-        copy(ClipboardLibraryIntent(entry))
-        return .handled
     }
 
     /// 7.40.2: the shared empty state (symbol, title, sentence, one action),
@@ -1098,54 +1275,6 @@ struct ClipboardStudioView: View {
         }
     }
 
-    /// 7.66 (redesign P0): an item as Notes and Mail list one — the source
-    /// app's icon (the picture, the colour), the title in Headline over the
-    /// kind and the source, the time at the end. Hierarchical styles turn
-    /// white on selection.
-    private func libraryRow(_ entry: ClipboardEntry, matching terms: [String], showsPin: Bool) -> some View {
-        let detail = [entry.kind.displayName, Self.listSource(entry)].compactMap { $0 }.aomMetaLine()
-        return HStack(spacing: AOMSpace.x3) {
-            ClipboardRowLead(entry: entry, concealed: ClipboardSecretDisplay.conceals(entry))
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(ClipboardCardTitle.list(entry, matching: terms))
-                    .font(AOMFont.headline)
-                    .lineLimit(1)
-                    // 7.21 (HIG Lists and tables): a link or file keeps its
-                    // beginning and its end ("developer.apple.com/…/sidebars").
-                    .truncationMode(entry.kind == .link || entry.kind == .file ? .middle : .tail)
-                Text(detail)
-                    .aomText(AOMFont.callout, .aomGuide)
-                    .lineLimit(1)
-            }
-            .layoutPriority(1)
-            Spacer(minLength: AOMSpace.x1)
-            VStack(alignment: .trailing, spacing: AOMSpace.x0_5) {
-                Text(AOMRelativeTime.string(entry.lastCopiedAt))
-                    .aomText(AOMFont.caption.monospacedDigit(), .aomGuide)
-                    .lineLimit(1)
-                if showsPin, !entry.pinboardIDs.isEmpty {
-                    Image(systemName: "pin.fill").font(AOMFont.caption).foregroundStyle(.secondary)
-                        .accessibilityLabel("Pinned")
-                }
-            }
-            .fixedSize()
-        }
-        .padding(.vertical, AOMSpace.x1)
-        .frame(minHeight: ClipboardRowLead.side + AOMSpace.x2)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .help(ClipboardSecretDisplay.title(entry))
-        .tag(entry.id)
-        .simultaneousGesture(TapGesture(count: 2).onEnded {
-            copy(ClipboardLibraryIntent(entry), fromRow: true)
-        })
-        .onDrag {
-            ClipboardLibraryIntent(entry).resolve(liveEntry(addressedTo: entry.id))
-                .map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider()
-        }
-        .contextMenu { entryMenu(entry) }
-    }
-
     /// AOM itself: items it makes (text it writes, edited images) carry the
     /// release bundle ID; copies from its own windows carry the running one.
     private static let ownBundleIDs = AOMApp.ownBundleIDs.union([Bundle.main.bundleIdentifier].compactMap { $0 })
@@ -1155,104 +1284,6 @@ struct ClipboardStudioView: View {
     private static func listSource(_ entry: ClipboardEntry) -> String? {
         guard let id = entry.sourceBundleID, ownBundleIDs.contains(id) else { return entry.sourceName }
         return nil
-    }
-
-    /// A row explicitly names its target. The selected reader menu instead
-    /// follows the action bar, and cannot act after the selection has changed.
-    @ViewBuilder private func entryMenu(_ entry: ClipboardEntry, fromRow: Bool = true) -> some View {
-        let expected = fromRow ? nil : entry.id
-        let addressed = fromRow ? entry.id : nil
-        let item = ClipboardLibraryIntent(entry)
-        let resolve: () -> ClipboardEntry? = {
-            item.resolve(liveEntry(expecting: expected, addressedTo: addressed), matchingBoards: true)
-        }
-        if fromRow {
-            Button("Copy") { copy(item, fromRow: true) }
-        } else {
-            Button("Copy") { copy(item) }
-                .aomShortcut("c", modifiers: [.command, .shift])
-        }
-        Button("Add to Paste Stack") { queueForLater(ClipboardLibraryIntent(entry), current: resolve()) }
-        // 8.16 (N03): a card that floats over other apps; never for a secret.
-        if entry.text != nil, !entry.hasImageRepresentation, entry.fileURLs.isEmpty, !ClipboardSecretDisplay.conceals(entry) {
-            Button("Pin as Card") { if let now = resolve() { ReferenceCardController.shared.pin(entry: now) } }
-        }
-        // 8.17 (U02): tags and the note, never on a hidden secret.
-        if !ClipboardSecretDisplay.conceals(entry) {
-            Menu("Tags") {
-                ForEach(store.tagCounts.prefix(12), id: \.tag) { known in
-                    Toggle(known.tag, isOn: Binding(
-                        get: { entry.tagList.contains { ClipboardTags.same($0, known.tag) } },
-                        set: { on in
-                            if on { store.addTags([known.tag], to: [entry.id]) } else { store.removeTag(known.tag, from: [entry.id]) }
-                        }))
-                }
-                if !store.tagCounts.isEmpty { Divider() }
-                Button("Add Tags…") { promptForTags(entry.id) }
-            }
-            if entry.hasNote {
-                Button("Clear Note") {
-                    let snapshot = store.clearNotes([entry.id])
-                    toast.show("Note cleared", actionTitle: "Undo") { store.restoreNotes(snapshot) }
-                }
-            }
-        }
-        if entry.kind == .text || entry.kind == .link {
-            Button("Copy as Plain Text") {
-                copy(item, fromRow: fromRow, plainText: true)
-            }
-            // 8.13 (spec C01): the same text, rewritten on its way out.
-            if !ClipboardSecretDisplay.conceals(entry) {
-                Menu("Copy As") {
-                    ForEach(ClipboardRecipe.allCases) { recipe in
-                        Button(recipe.title) { copy(item, fromRow: fromRow, recipe: .builtIn(recipe)) }
-                            .help(recipe.help)
-                    }
-                    // 8.17 (U01): the person's own recipes.
-                    PasteRecipeMenuSection { copy(item, fromRow: fromRow, recipe: .recipe($0)) }
-                }
-            }
-        }
-        if entry.kind == .link, !ClipboardSecretDisplay.conceals(entry) {
-            Button("Open Link") { openLink(resolve()) }
-        }
-        if !entry.fileURLs.isEmpty, !ClipboardSecretDisplay.conceals(entry) {
-            Button("Show in Finder") { revealFiles(resolve(), version: entry.contentVersion) }
-        }
-        if !gridLayout {
-            Button("Rename") { if let now = resolve() { beginRename(now) } }
-        }
-        if !store.boards.isEmpty, fromRow || ClipboardSecretDisplay.conceals(entry) {
-            Menu("Pinboards") { pinboardChoices(entry, resolve: resolve) }
-        }
-        Divider()
-        Button("Delete", role: .destructive) { if let now = resolve() { delete(now) } }
-    }
-
-    /// Keep a menu that was already open from turning an intended Pin
-    /// into an Unpin after another window updates the same board.
-    private func pinboardChoices(_ entry: ClipboardEntry, resolve: @escaping () -> ClipboardEntry?) -> some View {
-        ForEach(store.boards) { board in
-            let pinned = entry.pinboardIDs.contains(board.id)
-            Button(pinned ? "Unpin from \(board.name)" : "Pin to \(board.name)") {
-                guard let current = ClipboardLibraryIntent(entry).resolve(resolve(), matchingBoards: true),
-                      store.boards.contains(where: { $0.id == board.id && $0.name == board.name }) else { return }
-                togglePin(current, boardID: board.id)
-            }
-        }
-    }
-
-    private func openLink(_ entry: ClipboardEntry?) {
-        guard let entry, !ClipboardSecretDisplay.conceals(entry), entry.kind == .link, let text = entry.text,
-              let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
-        NSWorkspace.shared.open(url)
-    }
-
-    private func revealFiles(_ entry: ClipboardEntry?, version: UUID) {
-        guard !PresetManager.isUIPreview, let entry, entry.contentVersion == version,
-              !ClipboardSecretDisplay.conceals(entry), !entry.fileURLs.isEmpty else { return }
-        NSWorkspace.shared.activateFileViewerSelecting(entry.fileURLs)
     }
 
     /// Like a document reader, actions stay with the item's name while
@@ -1279,7 +1310,7 @@ struct ClipboardStudioView: View {
                     ClipNotesTagsEditor(store: store, entry: entry, hidden: hidden)
                     if !hidden, !entry.fileURLs.isEmpty {
                         Button("Show in Finder", systemImage: "folder") {
-                            revealFiles(liveEntry(addressedTo: entry.id), version: entry.contentVersion)
+                            perform(.showInFinder, on: entry)
                         }
                         .buttonStyle(AOMSoftButtonStyle())
                     }
@@ -1322,7 +1353,7 @@ struct ClipboardStudioView: View {
     }
 
     private func liveReadableEntry(matching shown: ClipboardEntry) -> ClipboardEntry? {
-        guard let current = liveEntry(addressedTo: shown.id), current.contentVersion == shown.contentVersion,
+        guard let current = liveEntry(shown.id), current.contentVersion == shown.contentVersion,
               !ClipboardSecretDisplay.conceals(current) else { return nil }
         return current
     }
@@ -1333,7 +1364,7 @@ struct ClipboardStudioView: View {
         // Prose has no well round it, so no corners to clip its first letter.
         let shape = RoundedRectangle(cornerRadius: well ? AOMRadius.card : 0, style: .continuous)
         return ClipboardStudioCard.Preview(entry: entry, large: true, onOpenLink: {
-            openLink(liveEntry(expecting: entry.id))
+            perform(.openLink, on: entry)
         }, onImageSummary: { size in
             guard !hidden, liveReadableEntry(matching: entry) != nil else { return }
             detailContent = (entry.contentVersion, size, nil)
@@ -1345,7 +1376,7 @@ struct ClipboardStudioView: View {
         .padding(media || !well ? 0 : AOMSpace.x4)
         .background { if well { shape.fill(AOMColor.sunken) } }
         .clipShape(shape)
-        .onDrag { liveEntry(expecting: entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
+        .onDrag { liveEntry(entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
     }
 
     /// The fixed metadata of an item, in one order for the detail and the
@@ -1367,9 +1398,16 @@ struct ClipboardStudioView: View {
 
     /// The trailing inspector: the selected item's details as aligned
     /// label/value rows (AOMInspectorRow), nothing when no item is selected.
-    @ViewBuilder private func inspector(_ entry: ClipboardEntry?, hidden: Bool) -> some View {
+    @ViewBuilder private func inspector(_ entry: ClipboardEntry?, hidden: Bool, _ clips: ClipSelectionSnapshot?) -> some View {
         AOMInspector {
-            if let entry {
+            if let clips {
+                AOMInspectorSection("Details", showsDivider: false) {
+                    AOMInspectorRow("Selected") { Text(ClipWords.items(clips.count)).monospacedDigit() }
+                    if !clips.isSingle {
+                        AOMInspectorRow("Kinds") { Text(clips.details.formatted(.list(type: .and))).monospacedDigit() }
+                    }
+                }
+            } else if let entry {
                 AOMInspectorSection("Details", showsDivider: false) {
                     ForEach(details(entry, hidden: hidden)) { row in
                         AOMInspectorRow(row.label) {
@@ -1409,7 +1447,7 @@ struct ClipboardStudioView: View {
 
     private func detailHeader(_ entry: ClipboardEntry, hidden: Bool) -> some View {
         let title = ClipboardCardTitle.reader(entry, concealed: hidden)
-        let unavailable = liveEntry(addressedTo: entry.id)?.contentVersion != entry.contentVersion
+        let unavailable = liveEntry(entry.id)?.contentVersion != entry.contentVersion
         let kind = title == entry.kind.displayName ? nil : entry.kind.displayName
         return HStack(alignment: .center, spacing: AOMSpace.x3) {
             Group {
@@ -1430,7 +1468,7 @@ struct ClipboardStudioView: View {
                         .task(id: renameGeneration.token) { [token = renameGeneration.token] in
                             await Task.yield()
                             guard !Task.isCancelled, renameGeneration.matches(token), renamingID == entry.id,
-                                  liveEntry(expecting: entry.id) != nil else { return }
+                                  liveEntry(entry.id) != nil else { return }
                             renameFocused = true
                         }
                         .onSubmit { commitRename(entry.id) }
@@ -1466,8 +1504,8 @@ struct ClipboardStudioView: View {
             // An automatic preview is not a selection; these explicit controls
             // name just that visible row. Once selected, Copy and Stack live in
             // the action bar and the reader exposes Pinboards instead.
-            if target.selected != entry.id {
-                Button { copy(ClipboardLibraryIntent(entry), fromRow: true) } label: {
+            if selection.single != entry.id {
+                Button { perform(.copy, on: entry) } label: {
                     Label("Copy", systemImage: "doc.on.doc")
                 }
                 .buttonStyle(AOMSoftButtonStyle())
@@ -1475,14 +1513,12 @@ struct ClipboardStudioView: View {
                 .disabled(unavailable)
                 .aomShortcut("c", modifiers: [.command, .shift])
                 .help("Copy this item (⇧⌘C, or press Return in the list)")
-                AOMIconButton("square.stack", label: "Add to Paste Stack") {
-                    queueForLater(ClipboardLibraryIntent(entry), current: liveEntry(addressedTo: entry.id))
-                }
+                AOMIconButton("square.stack", label: "Add to Paste Stack") { perform(.addToStack, on: entry) }
                 .help("Add to Paste Stack without starting collection")
                 .disabled(unavailable)
-            } else if !hidden, !store.boards.isEmpty {
+            } else if !hidden {
                 Menu {
-                    pinboardChoices(entry) { liveEntry(expecting: entry.id) }
+                    AOMActionLines(actions: own(entry, [.pinboards]).first?.choices ?? [])
                 } label: {
                     Label(entry.pinboardIDs.isEmpty ? "Pin" : "Pinned",
                           systemImage: entry.pinboardIDs.isEmpty ? "pin" : "pin.fill")
@@ -1494,22 +1530,39 @@ struct ClipboardStudioView: View {
                 .accessibilityLabel("Pinboards for this item")
                 .accessibilityValue(pinboardNames(entry) ?? "Not pinned")
             }
-            AOMIconMenu(label: "More actions", help: "More actions for this item") {
-                entryMenu(entry, fromRow: target.selected != entry.id)
-            }
-            .disabled(unavailable)
+            AOMActionsButton("Clip Actions") { actions(on: entry) }
+                .disabled(unavailable)
         }
     }
 
     private func beginRename(_ entry: ClipboardEntry) {
         let item = ClipboardLibraryIntent(entry)
-        guard !gridLayout, let live = item.resolve(liveEntry(addressedTo: entry.id)),
-              live.title == entry.title else { return }
-        target.selected = entry.id
-        renameOriginal = ClipboardSecretDisplay.conceals(live) ? "" : live.title
-        renameText = renameOriginal
+        guard let live = item.resolve(liveEntry(entry.id)), live.title == entry.title else { return }
+        // A secret's title can be the secret itself.
+        let title = ClipboardSecretDisplay.conceals(live) ? "" : live.title
+        guard !gridLayout else {
+            cardName = title
+            renamingCard = item
+            return
+        }
+        selection = AOMListSelection(entry.id)
+        renameOriginal = title
+        renameText = title
         renaming = item
         renameGeneration.invalidate()
+    }
+
+    private func commitCardRename() {
+        guard let item = renamingCard else { return }
+        renamingCard = nil
+        rename(item.resolve(liveEntry(item.id)), to: cardName)
+    }
+
+    private func rename(_ entry: ClipboardEntry?, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let entry, !trimmed.isEmpty, trimmed != entry.title else { return }
+        store.rename(entryID: entry.id, title: trimmed)
+        toast.show(ClipboardSecretDisplay.conceals(entry) ? "Renamed hidden item" : "Renamed to “\(trimmed.prefix(40))”")
     }
 
     private func cancelRename() {
@@ -1523,21 +1576,20 @@ struct ClipboardStudioView: View {
 
     private func commitRename(_ id: UUID) {
         guard let renaming, renaming.id == id else { return }
-        let entry = renaming.resolve(liveEntry(expecting: id))
-        let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let original = renameOriginal
+        let entry = renaming.resolve(liveEntry(id))
+        let typed = renameText, original = renameOriginal
         cancelRename()
-        guard let entry, !trimmed.isEmpty, trimmed != entry.title,
-              (ClipboardSecretDisplay.conceals(entry) ? "" : entry.title) == original else { return }
-        store.rename(entryID: id, title: trimmed)
-        toast.show(ClipboardSecretDisplay.conceals(entry) ? "Renamed hidden item" : "Renamed to “\(trimmed.prefix(40))”")
+        guard let entry, (ClipboardSecretDisplay.conceals(entry) ? "" : entry.title) == original else { return }
+        rename(entry, to: typed)
     }
 
     /// The toast and Edit › Undo each address this command's deletion receipt.
-    private func delete(_ entry: ClipboardEntry) {
-        let id = entry.id
-        if target.selected == id { target.selected = nil }
-        if renamingID == id { cancelRename() }
+    private func delete(_ entries: [ClipboardEntry]) {
+        guard let first = entries.first else { return }
+        let ids = entries.map(\.id)
+        // The keys land on the item that takes its place, else on the last.
+        if let snapshot = liveSnapshot() { selection.remove(Set(ids), from: order(snapshot)) }
+        if let renamingID, ids.contains(renamingID) { cancelRename() }
         let store = store
         var receipt: ClipboardStore.DeletionReceipt?
         let revert: @MainActor () -> Void = {
@@ -1545,52 +1597,41 @@ struct ClipboardStudioView: View {
             receipt = nil
             _ = store.undoDeletion(current)
         }
-        AOMUndo.perform("Delete Item", undoManager: undoManager, perform: {
-            receipt = store.deleteRecordingReceipt(entryIDs: [id])
+        AOMUndo.perform(ClipWords.delete(ids.count), undoManager: undoManager, perform: {
+            receipt = store.deleteRecordingReceipt(entryIDs: ids)
         }, revert: revert)
         // 7.40.1: toasts name a hidden secret by the lock label, not its value.
-        toast.show("Deleted “\(ClipboardSecretDisplay.title(entry).prefix(40))”", action: revert)
+        toast.show("Deleted " + (ids.count == 1 ? "“\(ClipboardSecretDisplay.title(first).prefix(40))”" : ClipWords.items(ids.count)), action: revert)
     }
 
     private func libraryCard(_ entry: ClipboardEntry, side: CGFloat) -> some View {
-        ClipboardStudioCard(entry: entry, age: AOMRelativeTime.string(entry.lastCopiedAt), cardSide: side,
+        let isChosen = selection.contains(entry.id)
+        return ClipboardStudioCard(entry: entry, age: AOMRelativeTime.string(entry.lastCopiedAt), cardSide: side,
             concealed: ClipboardSecretDisplay.conceals(entry), query: search.query,
-            isSelected: target.selected == entry.id, keyboardHere: galleryFocused, boards: store.boards,
-            onCopy: { copy(ClipboardLibraryIntent(entry), fromRow: true) },
-            onQueue: { queueForLater(ClipboardLibraryIntent(entry), current: liveEntry(addressedTo: entry.id)) }, onPreview: {
-                guard liveEntry(addressedTo: entry.id)?.contentVersion == entry.contentVersion else { return }
-                target.selected = entry.id
-                galleryFocused = true
-                previewID = entry.id
-            }, onTogglePin: { board in
-                guard let now = ClipboardLibraryIntent(entry).resolve(liveEntry(addressedTo: entry.id), matchingBoards: true),
-                      store.boards.contains(where: { $0.id == board.id && $0.name == board.name }) else { return }
-                togglePin(now, boardID: board.id)
-            }, onDelete: {
-                if let now = ClipboardLibraryIntent(entry).resolve(liveEntry(addressedTo: entry.id), matchingBoards: true) {
-                    delete(now)
-                }
-            })
+            isSelected: isChosen, keyboardHere: galleryFocused, boards: store.boards,
+            mark: selection.isPicking ? isChosen : isChosen && selection.chosen.count > 1 ? true : nil,
+            isPicking: selection.isPicking, isAtCursor: selection.isPicking && selection.cursor == entry.id,
+            own: { own(entry, $0) }, actions: { actions(on: entry) })
             .equatable()
             .onTapGesture {
-                guard liveEntry(addressedTo: entry.id)?.contentVersion == entry.contentVersion else { return }
-                target.selected = entry.id
-                galleryFocused = true
-                if NSApp.currentEvent?.clickCount == 2 { copy(ClipboardLibraryIntent(entry), fromRow: true) }
+                // While several are picked the second click would take it back.
+                if NSApp.currentEvent?.clickCount == 2 {
+                    if !selection.isPicking, let now = liveEntry(entry.id) { copy([now]) }
+                } else {
+                    click(entry)
+                }
             }
-            .accessibilityAddTraits(.aomSelected(target.selected == entry.id))
-            .accessibilityAction(named: Text("Select Item")) {
-                if liveEntry(addressedTo: entry.id) != nil { target.selected = entry.id; galleryFocused = true }
-            }
+            .accessibilityAddTraits(.aomSelected(isChosen))
+            .accessibilityAction(.default) { click(entry) }
             .onDrag {
-                guard let current = ClipboardLibraryIntent(entry).resolve(liveEntry(addressedTo: entry.id)) else { return NSItemProvider() }
+                guard let current = ClipboardLibraryIntent(entry).resolve(liveEntry(entry.id)) else { return NSItemProvider() }
                 return ClipboardStudioDrag.provider(for: current)
             }
             .aomPopover(isPresented: Binding(
-                get: { previewID == entry.id && target.selected == entry.id && pageActivity.isActive },
+                get: { previewID == entry.id && selection.single == entry.id && pageActivity.isActive },
                 set: { if !$0, previewID == entry.id { previewID = nil } }
             )) {
-                if let current = liveEntry(expecting: entry.id) {
+                if let current = liveEntry(entry.id) {
                     quickPreview(current)
                 }
             }
@@ -1615,8 +1656,9 @@ struct ClipboardStudioView: View {
         }
         .padding(AOMSpace.x4)
         .frame(width: 420, height: 300)
-        .onKeyPress(.space, phases: .down) { press in
-            guard press.modifiers.intersection([.command, .shift, .option, .control]).isEmpty else { return .ignored }
+        .onKeyPress(phases: .down) { press in
+            let modifiers = press.modifiers.intersection([.command, .shift, .option, .control])
+            guard modifiers.isEmpty && press.key == .space || modifiers == .command && press.shortcutKey == "y" else { return .ignored }
             previewID = nil
             return .handled
         }
@@ -1706,16 +1748,8 @@ struct ClipboardStudioView: View {
     private var boardTabs: some View {
         ClipboardPinboardTabs(boards: store.boards, counts: boardCounts, historyCount: store.entries.count,
                               selection: search.board, paused: !saving.status.isSaving,
-                              onSelect: { id in
-                                  if let id, !store.boards.contains(where: { $0.id == id }) { return }
-                                  // 8.9 (R-242): a locked pinboard opens after Touch ID.
-                                  if let id, let board = store.boards.first(where: { $0.id == id }), !store.isBoardOpen(id) {
-                                      Task { if await ClipboardBoardLock.unlock(board, in: store) { search.board = id } }
-                                      return
-                                  }
-                                  search.board = id
-                              },
-                              onNew: presentNewBoard,
+                              onSelect: { openBoard($0) },
+                              onNew: { presentNewBoard() },
                               onRename: { board in
                                   boardNameDraft = board.name
                                   boardBeingRenamed = board
@@ -1723,14 +1757,36 @@ struct ClipboardStudioView: View {
                               onRecolor: { board, color in store.setBoardColor(id: board.id, color: color) },
                               onDelete: { boardPendingDeletion = store.reviewBoardDeletion(id: $0.id) },
                               onPin: { id, board in
-                                  guard let entry = liveEntry(addressedTo: id),
-                                        ClipboardStudioDrag.canPin(entry, to: board.id) else { return }
-                                  togglePin(entry, boardID: board.id)
+                                  // One of several that are chosen brings them all.
+                                  let dragged = selection.contains(id) && selection.chosen.count > 1 ? chosenEntries
+                                      : liveEntry(id).map { [$0] } ?? []
+                                  let entries = dragged.filter { ClipboardStudioDrag.canPin($0, to: board.id) }
+                                  guard !entries.isEmpty else { return }
+                                  ClipActionList.setPinned(true, entries, on: board, in: store) { say($0, $1, $2) }
                               },
                               onSmartRules: { smartRulesBoard = $0 },
                               spring: search.spring,
                               isOpen: { store.isBoardOpen($0) })
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Goes to a pinboard, or to the history. 8.9 (R-242): a locked one opens
+    /// after Touch ID.
+    private func openBoard(_ id: UUID?, then: @escaping @MainActor () -> Void = {}) {
+        guard let id else {
+            search.board = nil
+            return then()
+        }
+        guard let board = store.boards.first(where: { $0.id == id }) else { return }
+        guard !store.isBoardOpen(id) else {
+            search.board = id
+            return then()
+        }
+        Task {
+            guard await ClipboardBoardLock.unlock(board, in: store) else { return }
+            search.board = id
+            then()
+        }
     }
 
     private func commitBoardRename() {
@@ -1745,7 +1801,9 @@ struct ClipboardStudioView: View {
 
     // MARK: - New Board and New Text sheets
 
-    private func presentNewBoard() {
+    /// `entries`: they go onto it once it is made.
+    private func presentNewBoard(pinning entries: [ClipboardEntry] = []) {
+        pinsToNewBoard = entries.map(ClipboardLibraryIntent.init)
         newBoardName = ""
         newBoardColor = "blue"
         showingNewBoardSheet = true
@@ -1773,7 +1831,7 @@ struct ClipboardStudioView: View {
                     let text = newText
                     showingNewTextSheet = false
                     if let entry = store.createTextItem(text) {
-                        target.selected = entry.id
+                        selection = AOMListSelection(entry.id)
                         toast.show("Added “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
                     } else {
                         toast.show("Couldn't add the text because history can't be saved right now", tone: .danger)
@@ -1824,7 +1882,10 @@ struct ClipboardStudioView: View {
                         toast.show("Pinboard limit reached", tone: .warning)
                         return
                     }
-                    toast.show("Created pinboard “\(board.name)”")
+                    let entries = pinsToNewBoard.compactMap { clip in clip.resolve(store.entries.first { $0.id == clip.id }) }
+                    pinsToNewBoard = []
+                    guard !entries.isEmpty else { return toast.show("Created pinboard “\(board.name)”") }
+                    ClipActionList.setPinned(true, entries, on: board, in: store) { say($0, $1, $2) }
                 }
                 .aomPrimaryButton()
                 .disabled(newBoardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -1837,69 +1898,22 @@ struct ClipboardStudioView: View {
 
     // MARK: - Helpers
 
-    /// An explicit queue addition is not a copy or a request to start
-    /// collecting unrelated future copies. Keep any active session's mode.
-    private func queueForLater(_ shown: ClipboardLibraryIntent, current: ClipboardEntry?) {
-        guard !PresetManager.isUIPreview, let current = shown.resolve(current) else { return }
-        let controller = ClipboardPanelController.shared
-        controller.state.queueSelection([current.id])
-        controller.showStack(startCollecting: false)
-    }
-
-    /// 8.17 (U02): "receipt, refund" adds two tags.
-    private func promptForTags(_ id: UUID) {
-        let alert = NSAlert()
-        alert.messageText = "Add Tags"
-        alert.informativeText = "Separate tags with commas. # is optional."
-        let field = NSTextField(string: "")
-        field.placeholderString = "receipt, refund"
-        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Add")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = field
-        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
-        let tags = ClipboardTags.parse(field.stringValue)
-        guard !tags.isEmpty else { return }
-        let snapshot = store.addTags(tags, to: [id])
-        toast.show("Tagged \(tags.joined(separator: ", "))", actionTitle: "Undo") { store.restoreTags(snapshot) }
-    }
-
-    private func copy(_ item: ClipboardLibraryIntent, fromRow: Bool = false, plainText: Bool = false,
-                      recipe: ClipboardRewrite? = nil) {
-        let id = fromRow ? nil : item.id
-        let row = fromRow ? item.id : nil
-        guard !PresetManager.isUIPreview, item.resolve(liveEntry(expecting: id, addressedTo: row)) != nil else { return }
+    private func copy(_ entries: [ClipboardEntry], as form: ClipActionList.Form = .full) {
+        let clips = entries.map(ClipboardLibraryIntent.init)
+        guard !PresetManager.isUIPreview, !clips.isEmpty else { return }
         let pageGeneration = pageActivity.generation
-        Task {
+        var recipe: ClipboardRewrite?
+        if case .rewritten(let rewrite) = form { recipe = rewrite }
+        Task { [recipe] in
             do {
-                let copiedTitle = try await item.write(to: store, plainText: plainText, recipe: recipe) {
+                let copied = try await ClipboardLibraryIntent.write(clips, to: store, plainText: form == .plain, recipe: recipe) { id in
                     guard pageGeneration == pageActivity.generation else { return nil }
-                    return liveEntry(expecting: id, addressedTo: row)
+                    return liveEntry(id)
                 }
-                if let recipe {
-                    toast.show("Copied as \(recipe.title)")
-                } else {
-                    toast.show("Copied “\(copiedTitle)”")
-                }
+                toast.show(recipe.map { "Copied as \($0.title)" } ?? "Copied \(copied)")
             } catch is CancellationError {
                 return
             } catch { toast.show("Couldn't copy because \(error.localizedDescription)", tone: .danger) }
-        }
-    }
-
-    private func togglePin(_ entry: ClipboardEntry, boardID: UUID) {
-        guard let board = store.boards.first(where: { $0.id == boardID }) else { return }
-        if entry.pinboardIDs.contains(board.id) {
-            if store.unpin(entryID: entry.id, boardID: board.id) {
-                toast.show("Unpinned from \(board.name). It was older than the history limit, so it was deleted; Undo Delete restores it")
-            } else {
-                toast.show("Unpinned from \(board.name)")
-            }
-        } else {
-            let moves = store.settings.onePinboardPerItem && !entry.pinboardIDs.isEmpty
-            store.pin(entryID: entry.id, boardID: board.id)
-            toast.show(moves ? "Moved to \(board.name)" : "Pinned to \(board.name)")
         }
     }
 
@@ -1958,20 +1972,23 @@ enum ClipboardBoardCursor {
 struct ClipboardKeyHints: View {
     var body: some View {
         HStack(spacing: AOMSpace.x4) {
-            hint("arrow.up.and.down.and.arrow.left.and.right", "Select")
-            hint("space", "Preview")
+            hint("arrow.up.and.down.and.arrow.left.and.right", "Move")
+            hint("space", "Select")
             hint("return", "Copy")
+            hint(text: "⌘Y", AOMVerb.quickLook.title)
             hint("delete.backward", "Delete")
         }
         .aomText(AOMFont.caption, AOMColor.textGuide)
         .fixedSize()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Arrow keys select. Space previews. Return copies. Delete removes.")
+        .accessibilityLabel("Arrow keys move. Space selects several. Return copies. Command Y is Quick Look. Delete removes.")
     }
 
-    private func hint(_ symbol: String, _ title: String) -> some View {
+    private func hint(_ symbol: String = "", text: String = "", _ title: String) -> some View {
         HStack(spacing: AOMSpace.x1) {
-            Image(systemName: symbol).imageScale(.small)
+            Group {
+                if symbol.isEmpty { Text(text) } else { Image(systemName: symbol).imageScale(.small) }
+            }
                 .padding(.horizontal, AOMSpace.x1)
                 .frame(minWidth: AOMFeatureSize.chip, minHeight: AOMFeatureSize.chip)
                 .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
@@ -1995,67 +2012,6 @@ func clipboardBoardColor(_ name: String) -> Color {
     }
 }
 
-// MARK: - List row lead (7.66)
-
-/// A list row's leading mark: the picture for an image, the colour for a
-/// colour, a lock for a hidden item, otherwise the source app's icon (the
-/// kind's symbol when the app is unknown). Images decode off the main thread.
-private struct ClipboardRowLead: View {
-    let entry: ClipboardEntry
-    let concealed: Bool
-    @Environment(\.aomPageActivity) private var pageActivity
-    @State private var decoded: (revision: UUID, image: CGImage)?
-    static let side: CGFloat = 32
-
-    var body: some View {
-        content
-            .frame(width: Self.side, height: Self.side)
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var content: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-        if concealed {
-            symbol("lock")
-        } else if entry.kind == .color, let hex = entry.text {
-            shape.fill(Color(nsColor: ClipboardColorEditor.color(hex) ?? .black))
-                .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
-        } else if entry.kind == .image {
-            Group {
-                if let image = decoded?.revision == entry.contentVersion ? decoded?.image : nil {
-                    Image(decorative: image, scale: 1).resizable().interpolation(.medium).aspectRatio(contentMode: .fill)
-                } else {
-                    symbol("photo")
-                }
-            }
-            .frame(width: Self.side, height: Self.side)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
-            .aomVisibleTask(id: entry.contentVersion) { await decode() }
-        } else if let icon = AppMetadataCache.shared.icon(for: entry.sourceBundleID) {
-            Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-        } else {
-            symbol(entry.kind.symbol)
-        }
-    }
-
-    private func symbol(_ name: String) -> some View {
-        Image(systemName: name)
-            .aomText(AOMFont.body, .secondary)
-            .frame(width: Self.side, height: Self.side)
-            .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
-    }
-
-    private func decode() async {
-        guard decoded?.revision != entry.contentVersion else { return }
-        let snapshot = entry
-        // Three times the row's side covers any display.
-        guard let result = await ClipboardThumbnailCache.shared.preview(of: snapshot, maximumPixels: Int(Self.side) * 3),
-              !Task.isCancelled, pageActivity.isActive, let image = result.image else { return }
-        decoded = (snapshot.contentVersion, image)
-    }
-}
-
 // MARK: - Clipboard Studio Card
 
 private struct ClipboardStudioCard: View, Equatable {
@@ -2065,16 +2021,23 @@ private struct ClipboardStudioCard: View, Equatable {
     let concealed: Bool
     let query: String
     @State private var isHovered = false
+    /// The menu of a right-click, or one of the footer's lists, is open.
+    @State private var isMenuOpen = false
+    @State private var isListOpen = false
     @State private var characters: (version: UUID, count: Int)?
     let isSelected: Bool
     /// False while the search field has the keyboard: the selection greys.
     let keyboardHere: Bool
     let boards: [ClipboardPinboard]
-    let onCopy: () -> Void
-    let onQueue: () -> Void
-    let onPreview: () -> Void
-    let onTogglePin: (ClipboardPinboard) -> Void
-    let onDelete: () -> Void
+    /// Whether it is among those being picked; nil: nothing is.
+    let mark: Bool?
+    let isPicking: Bool
+    /// The keys are on it while others are picked.
+    let isAtCursor: Bool
+    /// Some of what can be done to this one, whatever else is chosen.
+    let own: @MainActor (Set<AOMVerb>) -> [AOMBarAction]
+    /// The menu.
+    let actions: @MainActor () -> [AOMBarAction]
     private var appIcon: NSImage? { AppMetadataCache.shared.icon(for: entry.sourceBundleID) }
 
     /// What the card shows and what its actions check a clip against; no
@@ -2085,6 +2048,7 @@ private struct ClipboardStudioCard: View, Equatable {
         lhs.entry.looksLike(rhs.entry) && lhs.age == rhs.age &&
         lhs.cardSide == rhs.cardSide && lhs.query == rhs.query && lhs.concealed == rhs.concealed &&
         lhs.isSelected == rhs.isSelected && (!lhs.isSelected || lhs.keyboardHere == rhs.keyboardHere) &&
+        lhs.mark == rhs.mark && lhs.isPicking == rhs.isPicking && lhs.isAtCursor == rhs.isAtCursor &&
         lhs.boards.elementsEqual(rhs.boards) { $0.id == $1.id && $0.name == $1.name && $0.color == $1.color }
     }
 
@@ -2151,29 +2115,20 @@ private struct ClipboardStudioCard: View, Equatable {
         // The selection ring and the hover lift come from the object card (7.46).
         .aomObjectCard(selected: isSelected, dimSelection: !keyboardHere, radius: AOMRadius.card)
         .contentShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-        .contextMenu {
-            Button("Copy", action: onCopy)
-            Button("Add to Paste Stack", action: onQueue)
-            Button("Preview", action: onPreview)
-            if !boards.isEmpty {
-                Menu("Pinboards") {
-                    ForEach(boards) { board in
-                        Button(entry.pinboardIDs.contains(board.id) ? "Unpin from \(board.name)" : "Pin to \(board.name)") {
-                            onTogglePin(board)
-                        }
-                    }
-                }
+        .overlay {
+            if isAtCursor {
+                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
+                    .strokeBorder(AOMColor.accent, lineWidth: 2)
+                    .allowsHitTesting(false)
             }
-            Divider()
-            Button("Delete", role: .destructive, action: onDelete)
         }
+        .overlay(alignment: .bottomTrailing) { AOMPickMark(isPicked: mark).padding(AOMSpace.x2) }
+        .aomActionMenu(ring: isSelected || isAtCursor ? nil : AOMRadius.card, isOpen: $isMenuOpen, actions)
         .onHover { isHovered = $0 }
         .aomAnimation(.quick, value: isHovered)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(entry.kind.displayName): \(concealed ? ClipboardSecretDisplay.rowLabel : entry.title)")
-        .accessibilityAction(named: "Copy", onCopy)
-        .accessibilityAction(named: "Add to Paste Stack", onQueue)
-        .accessibilityAction(named: "Preview", onPreview)
+        .accessibilityActions { AOMSpokenActions(actions) }
     }
 
     /// 7.66 (redesign P0): the source as its app's icon at 16 pt beside the
@@ -2207,28 +2162,12 @@ private struct ClipboardStudioCard: View, Equatable {
         .help(origin)
     }
 
-    /// The footer: the metadata at rest; Copy, Pin and Delete while hovered or
-    /// selected (8.4: a selected card keeps them, so the keyboard reaches them
-    /// too; the same three the context menu holds). Pinboards are dots at the end.
+    /// The footer: the metadata at rest; Copy, the pinboards and "…" while
+    /// hovered or selected, as at the end of a row. Pinboards are dots at the end.
     private var footer: some View {
         HStack(spacing: AOMSpace.x2) {
-            if isHovered || isSelected {
-                Button(action: onCopy) { Image(systemName: "doc.on.doc") }
-                    .help("Copy").accessibilityLabel("Copy item")
-                Menu {
-                    ForEach(boards) { board in
-                        Button(entry.pinboardIDs.contains(board.id) ? "Unpin from \(board.name)" : "Pin to \(board.name)") {
-                            onTogglePin(board)
-                        }
-                    }
-                } label: {
-                    Image(systemName: "pin")
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .disabled(boards.isEmpty)
-                .help("Pin to a pinboard").accessibilityLabel("Pin to a pinboard")
-                Button(role: .destructive, action: onDelete) { Image(systemName: "trash") }
-                    .help("Delete").accessibilityLabel("Delete item")
+            if !isPicking, isHovered || isSelected || isListOpen {
+                AOMRowActions(target: "Clip", symbols: own(ClipActionList.row), isOpen: $isListOpen, actions: actions)
                 Spacer(minLength: 0)
             } else {
                 Image(systemName: concealed ? "lock" : entry.kind.symbol)

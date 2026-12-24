@@ -3,32 +3,6 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 8.17 (U01): the person's recipes in Paste As and Copy As. A recipe with a
-/// problem (no step on, a bad pattern) is listed but can't be chosen.
-struct PasteRecipeMenuSection: View {
-    @ObservedObject private var store = PasteRecipeStore.shared
-    let choose: (PasteRecipe) -> Void
-
-    var body: some View {
-        let own = store.recipes.filter(\.isEnabled)
-        if !own.isEmpty {
-            Divider()
-            Section("My Recipes") {
-                ForEach(own) { recipe in
-                    let problem = store.problem(in: recipe)
-                    Button(recipe.name) { choose(recipe) }
-                        .disabled(problem != nil)
-                        .help(problem.map { "Can't be used: \($0.localizedDescription)" } ?? recipe.note)
-                }
-            }
-        }
-        Button("Edit Recipes…") {
-            AppDelegate.current?.showMainWindow(on: .clipboard)
-            store.showsStudio = true
-        }
-    }
-}
-
 struct PasteRecipesButton: View {
     @ObservedObject private var store = PasteRecipeStore.shared
 

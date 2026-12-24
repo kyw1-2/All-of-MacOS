@@ -14,19 +14,13 @@ final class ClipboardResultSnapshotTests: XCTestCase {
         let missing = UUID()
         XCTAssertEqual(snapshot.ids, ids)
         for id in ids + [missing] {
-            let target = AOMActionTarget<UUID>(selected: id)
             XCTAssertEqual(snapshot.index(of: id), ids.firstIndex(of: id))
             XCTAssertEqual(snapshot.preview(selected: id, fallback: nil), entries.first { $0.id == id })
-            XCTAssertEqual(snapshot.resolve(target, addressedTo: nil, expecting: id),
-                           target.resolve(in: entries, pending: false, id: \.id, expecting: id))
-            XCTAssertNil(snapshot.resolve(target, addressedTo: nil, expecting: UUID()))
+            XCTAssertEqual(snapshot.entry(id), entries.first { $0.id == id })
         }
-        let none = AOMActionTarget<UUID>()
         XCTAssertEqual(snapshot.preview(selected: nil, fallback: ids[129]), entries[129])
-        XCTAssertNil(snapshot.resolve(none, addressedTo: nil, expecting: nil))
-        XCTAssertNil(snapshot.resolve(none, addressedTo: missing, expecting: nil))
-        XCTAssertEqual(snapshot.resolve(none, addressedTo: ids[312], expecting: nil), entries[111])
-        XCTAssertNil(snapshot.resolve(none, addressedTo: ids[112], expecting: ids[111]))
+        XCTAssertNil(snapshot.entry(missing))
+        XCTAssertEqual(snapshot.entry(ids[312]), entries[111])
         XCTAssertEqual(snapshot.entry(ids[313]), entries[0])
     }
 
@@ -105,8 +99,7 @@ final class ClipboardResultSnapshotTests: XCTestCase {
         let second = try XCTUnwrap(other.displayedSnapshot(in: store))
         XCTAssertEqual(first.ids, [text.id])
         XCTAssertEqual(second.ids, [link.id])
-        let target = AOMActionTarget<UUID>(selected: text.id)
-        XCTAssertNil(second.resolve(target, addressedTo: nil, expecting: text.id))
+        XCTAssertNil(second.entry(text.id))
         library.kind = nil
         XCTAssertEqual(library.displayedSnapshot(in: store)?.ids, [link.id, text.id])
         library.source = "missing-source"

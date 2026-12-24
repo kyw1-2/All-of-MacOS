@@ -85,7 +85,7 @@ struct ClipboardCardView: View, Equatable {
             .accessibilityAddTraits(.aomSelected(isSelected))
             // 7.40: selecting and pasting were click and double-click only.
             .accessibilityAction(.default) { selectCard() }
-            .accessibilityAction(named: "Paste") { pasteByDoubleClick() }
+            .accessibilityActions { AOMSpokenActions { controller.actions(on: entry) } }
             .accessibilityIdentifier("PasteStyleClipCard_\(entry.id.uuidString)")
     }
 
@@ -162,7 +162,9 @@ struct ClipboardCardView: View, Equatable {
         ), attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
             ClipboardPreviewSheet(entry: entry, store: store, state: state, controller: controller)
         }
-        .contextMenu { entryMenu(entry) }
+        // 9.3 (U2): the same list as on the Clipboard page. With several cards
+        // chosen it is about all of them.
+        .aomActionMenu(ring: isSelected ? nil : Self.radius) { controller.actions(on: entry) }
         // Rename in the menu or ⌘R starts the in-place title edit (3.4.0).
         // The state is not observed here, so the request arrives as an event.
         .onReceive(state.$renameRequestID) { id in
@@ -442,153 +444,6 @@ struct ClipboardCardView: View, Equatable {
         titleFocused = false
     }
 
-    /// Paste 6.5 card menu: Paste to App ↩ · Paste as Plain Text ⇧↩ · Copy ⌘C |
-    /// Edit ⌘E · Rename ⌘R · Delete ⌫ | Pin ▸ | Preview Space · Share ▸.
-    /// AOM-only commands follow in their own section. With several cards
-    /// selected, the paste/copy/pin/delete commands act on the whole selection.
-    @ViewBuilder private func entryMenu(_ entry: ClipboardEntry) -> some View {
-        // The menu is built with the card body; keep it O(1) and resolve the
-        // exact targets only when a command actually runs.
-        let selectionCount = state.selected.contains(entry.id) ? state.selected.count : 1
-        let many = selectionCount > 1
-        let suffix = many ? " \(selectionCount) Items" : ""
-        var targets: [UUID] { controller.actionTargets(for: entry) }
-        Button("\(controller.pasteActionTitle)\(suffix)") {
-            controller.paste(ids: targets, dismissAfterCopy: true)
-        }.keyboardShortcut(.return, modifiers: [])
-        Button("Paste as Plain Text") { controller.paste(ids: targets, plainText: true, dismissAfterCopy: true) }
-            .keyboardShortcut(.return, modifiers: ClipboardPreferences.shared.plainModifier.eventModifiers)
-            .disabled(!many && entry.text == nil && entry.fileURLs.isEmpty)
-        // 8.13 (spec C01, after Pastebot's filters): the text rewritten for this
-        // paste only; the item keeps its own text and formatting.
-        if many || ((entry.kind == .text || entry.kind == .link) && !concealed) {
-            Menu("Paste As") {
-                ForEach(ClipboardRecipe.allCases) { recipe in
-                    Button(recipe.title) { controller.paste(ids: targets, recipe: .builtIn(recipe), dismissAfterCopy: true) }
-                        .help(recipe.help)
-                }
-                // 8.17 (U01): the person's own recipes, and Original to skip an app's recipe.
-                PasteRecipeMenuSection { controller.paste(ids: targets, recipe: .recipe($0), dismissAfterCopy: true) }
-                Divider()
-                Button("Original") { controller.paste(ids: targets, dismissAfterCopy: true, autoRecipe: false) }
-                    .help("Pastes the item as it is, without the recipe set for this app")
-            }
-        }
-        Button("Copy\(suffix)") {
-            do { _ = try store.write(entryIDs: targets); state.status = ClipboardPanelState.multiCopyStatus(count: targets.count) }
-            catch { state.status = error.localizedDescription }
-        }.keyboardShortcut("c", modifiers: .command)
-        Divider()
-        if !many {
-            if state.isFiltering {
-                Button("Show in History") { state.showInHistory(entry.id) }
-            }
-            Button(entry.kind == .image ? "Edit Image…" : "Edit…") { controller.editEntry(entry) }
-                .keyboardShortcut("e", modifiers: .command)
-                .disabled(concealed || entry.kind == .file)
-            if !concealed, entry.kind == .image {
-                Button("Remove Background") { controller.removeBackground(entry) }
-            }
-            Button("Rename") { controller.requestRename(entry) }
-                .keyboardShortcut("r", modifiers: .command)
-            // 8.16 (N03): float it over other apps; never a secret.
-            if !concealed, entry.text != nil, !entry.hasImageRepresentation, entry.fileURLs.isEmpty {
-                Button("Pin as Card") { ReferenceCardController.shared.pin(entry: entry) }
-            }
-        }
-        Button("Delete\(suffix)", role: .destructive) {
-            if many { state.pendingDeletion = targets } else { controller.delete(targets) }
-        }.keyboardShortcut(.delete, modifiers: [])
-        // 7.22: per-item lifetime (Paste Once, an hour, tomorrow…).
-        Menu("Expire") {
-            ForEach(ClipboardStore.Lifetime.allCases) { lifetime in
-                Button {
-                    let ids = targets
-                    store.setLifetime(lifetime, entryIDs: ids)
-                    state.status = ClipboardPanelState.lifetimeStatus(lifetime, count: ids.count)
-                } label: {
-                    let current = !many && ClipboardPanelState.lifetime(of: entry) == lifetime
-                    Label(lifetime.title, systemImage: current ? "checkmark" : "")
-                        .labelStyle(.titleAndIcon)
-                }
-            }
-        }
-        if ClipboardIntelligence.shared.itemClass(entry) == .secret {
-            if concealed {
-                Button("Show Secret") { state.revealedSecrets.insert(entry.id) }
-            } else if ClipboardPreferences.shared.concealSecrets {
-                Button("Hide Secret") { state.revealedSecrets.remove(entry.id) }
-            }
-        }
-        Divider()
-        Menu(many ? "Pin \(selectionCount) Items" : (entry.pinboardIDs.isEmpty ? "Pin" : "Pinboards")) {
-            ForEach(boards) { board in
-                let pinned = !many && entry.pinboardIDs.contains(board.id)
-                // One pinboard per item (Paste): pinning elsewhere moves it.
-                let moves = !many && !pinned && !entry.pinboardIDs.isEmpty && store.settings.onePinboardPerItem
-                Button {
-                    let ids = targets
-                    let allPinned = ids.allSatisfy { id in store.entries.first { $0.id == id }?.pinboardIDs.contains(board.id) == true }
-                    var deleted = 0
-                    for id in ids {
-                        if allPinned { deleted += store.unpin(entryID: id, boardID: board.id) ? 1 : 0 }
-                        else { store.pin(entryID: id, boardID: board.id) }
-                    }
-                    if deleted > 0 {
-                        state.status = "Removed from \(board.name). \(deleted == 1 ? "It was" : "\(deleted) items were") older than the history limit, so \(deleted == 1 ? "it was" : "they were") deleted. ⌘Z brings \(deleted == 1 ? "it" : "them") back."
-                    } else if allPinned {
-                        state.status = ids.count == 1 ? "Unpinned from \(board.name)." : "Unpinned \(ids.count) items from \(board.name)."
-                    } else {
-                        state.status = moves ? "Moved to \(board.name)."
-                            : (ids.count == 1 ? "Pinned to \(board.name)." : "Pinned \(ids.count) items to \(board.name).")
-                    }
-                } label: {
-                    Label { Text(pinned ? "Unpin from \(board.name)" : moves ? "Move to \(board.name)" : board.name) } icon: {
-                        Image(nsImage: PasteClipboardPalette.swatch(board.color, selected: pinned))
-                    }
-                }
-            }
-            if !boards.isEmpty { Divider() }
-            Button("New Pinboard…") { state.editor = .init(operation: .newBoard, title: "New Pinboard", text: "") }
-        }
-        Divider()
-        if !many {
-            Button("Preview") { controller.openPreview(entry) }.keyboardShortcut(.space, modifiers: [])
-            // Paste's Show In: the lists this item lives in, other than this one.
-            let searching = state.isSearching
-            ForEach(ClipboardPanelState.showInTargets(for: entry, viewing: state.board, searching: searching, boards: boards),
-                    id: \.self) { target in
-                Button("Show in \(target.flatMap { id in boards.first { $0.id == id }?.name } ?? "Clipboard")") {
-                    state.showIn(target, entryID: entry.id)
-                }
-            }
-            if !concealed, !entry.fileURLs.isEmpty || entry.kind == .link {
-                Button(entry.kind == .link ? "Open Link" : "Open") { controller.openExternally(entry) }
-                    .keyboardShortcut("o", modifiers: .command)
-            }
-            if !concealed, !entry.fileURLs.isEmpty {
-                Button("Reveal in Finder") { if !PresetManager.isUIPreview { NSWorkspace.shared.activateFileViewerSelecting(entry.fileURLs) } }
-            }
-            if !concealed { ShareLink(item: shareItem(entry)) { Text("Share…") } }
-            Divider()
-        }
-        Button(many ? "Add \(selectionCount) Items to Paste Stack" : "Add to Paste Stack") {
-            state.queueSelection(targets)
-            controller.showStack(startCollecting: false)
-        }
-        if !many {
-            if !concealed, entry.kind == .image {
-                Button("Copy Text from Image") {
-                    do { try store.copyRecognizedText(entryID: entry.id); state.status = "Image text copied." }
-                    catch { state.status = error.localizedDescription }
-                }.disabled(entry.recognizedText?.isEmpty != false)
-            }
-            Button("Duplicate") {
-                if store.duplicate(entryID: entry.id) != nil { state.status = "Duplicated." }
-            }
-        }
-    }
-
     private static func imageRepresentation(_ entry: ClipboardEntry) -> (String, Data)? {
         for item in entry.items {
             for type in [NSPasteboard.PasteboardType.png.rawValue, "public.jpeg", "public.heic",
@@ -597,11 +452,6 @@ struct ClipboardCardView: View, Equatable {
             }
         }
         return nil
-    }
-
-    private func shareItem(_ entry: ClipboardEntry) -> String {
-        if let url = entry.fileURLs.first { return url.absoluteString }
-        return entry.text ?? entry.title
     }
 
     private func dragProvider(_ entry: ClipboardEntry) -> NSItemProvider {

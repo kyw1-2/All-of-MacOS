@@ -64,7 +64,9 @@ struct ClipboardEditorSheet: View {
         case .renameEntry(let id): store.rename(entryID: id, title: text)
         case .editEntry(let id): store.editText(entryID: id, text: text)
         case .newText: store.createTextItem(text)
-        case .newBoard: _ = store.createBoard(name: text, color: newBoardColor)
+        case .newBoard:
+            let board = store.createBoard(name: text, color: newBoardColor)
+            store.pin(entryIDs: request.pins, boardID: board.id)
         case .renameBoard(let id): store.renameBoard(id: id, name: text)
         }
     }

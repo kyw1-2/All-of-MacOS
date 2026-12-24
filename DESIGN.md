@@ -461,7 +461,8 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   it is open, a ring in the accent shows a thing it is about that isn't chosen.
 - since 9.3 choosing is one set of rules (`AOMListSelection`). An arrow moves, and with ⇧ takes in what it passes. A
   click with ⌘ takes one more in or out, with ⇧ a run. Space starts picking, where a click or Space takes one in or out;
-  in a list of files Space is Quick Look, as in Finder, and ⇧Space starts it. Esc ends it, and the bar says how.
+  in a list of files Space is Quick Look, as in Finder, and ⇧Space starts it. The ⇧⌘V shelf keeps Space for the large
+  view too: it is there to paste one thing quickly. Esc ends it, and the bar says how.
 
 ## Retired rules (and why)
 

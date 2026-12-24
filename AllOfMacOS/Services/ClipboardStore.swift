@@ -963,16 +963,24 @@ final class ClipboardStore: ObservableObject {
     /// but Undo Delete brings it back on the pinboard. Returns true when that
     /// happened, so the caller can say so.
     @discardableResult
-    func unpin(entryID: UUID, boardID: UUID) -> Bool {
-        guard let index = entries.firstIndex(where: { $0.id == entryID }),
-              entries[index].pinboardIDs.contains(boardID) else { return false }
-        entries[index].pinboardIDs.remove(boardID)
-        let removed = trim(collectingRemoved: true)
-        if !removed.isEmpty {
-            rememberDeletion(DeletionBatch(entries: removed, memberships: [entryID: [boardID]]))
+    func unpin(entryID: UUID, boardID: UUID) -> Bool { unpin(entryIDs: [entryID], boardID: boardID).deleted > 0 }
+
+    /// Several at once, told and saved once: how many of them were deleted for
+    /// being older than the limit, and what brings those back on the pinboard.
+    @discardableResult
+    func unpin(entryIDs: Set<UUID>, boardID: UUID) -> (deleted: Int, receipt: DeletionReceipt?) {
+        var updated = entries, unpinned = Set<UUID>()
+        for index in updated.indices where entryIDs.contains(updated[index].id) {
+            if updated[index].pinboardIDs.remove(boardID) != nil { unpinned.insert(updated[index].id) }
         }
+        guard !unpinned.isEmpty else { return (0, nil) }
+        entries = updated
+        let removed = trim(collectingRemoved: true)
+        let batch = DeletionBatch(entries: removed, memberships: Dictionary(uniqueKeysWithValues: unpinned.map { ($0, [boardID]) }))
+        rememberDeletion(batch)
         scheduleSave()
-        return removed.contains { $0.id == entryID }
+        let deleted = removed.reduce(0) { $0 + (unpinned.contains($1.id) ? 1 : 0) }
+        return (deleted, deleted > 0 ? batch.receipt : nil)
     }
 
     // MARK: 8.17 (U02) notes and tags
@@ -1061,6 +1069,16 @@ final class ClipboardStore: ObservableObject {
         changeEntries {
             guard let tags = snapshot[$0.id] else { return false }
             $0.tags = tags
+            return true
+        }
+    }
+
+    /// Puts items back on the pinboards they were on, those that still exist.
+    func restorePinboards(_ snapshot: [UUID: Set<UUID>]) {
+        let known = Set(boards.map(\.id))
+        changeEntries {
+            guard let places = snapshot[$0.id]?.intersection(known), $0.pinboardIDs != places else { return false }
+            $0.pinboardIDs = places
             return true
         }
     }

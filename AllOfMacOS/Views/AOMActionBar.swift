@@ -497,8 +497,8 @@ struct AOMActionPanel: View {
                 .padding(.top, AOMSpace.x1)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 .aomPreviewSection("selection.panel", [
-                    "copy": current == "clip.copy",
-                    "deleteIsDestructive": actions.contains { $0.id == "clip.delete" && $0.buttonRole == .destructive },
+                    "copy": current == AOMVerb.copy.rawValue,
+                    "deleteIsDestructive": actions.contains { $0.verb == .delete && $0.buttonRole == .destructive },
                     "unique": Set(actions.map(\.id)).count == actions.count
                 ])
 #endif

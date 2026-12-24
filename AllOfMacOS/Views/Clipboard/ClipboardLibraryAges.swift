@@ -116,13 +116,6 @@ final class ClipboardResultSnapshot {
         if let fallback { return entry(fallback) }
         return nil
     }
-
-    /// The action policy remains the same. It only needs to examine the one
-    /// candidate from the *current* page, never a highlighted preview.
-    func resolve(_ target: AOMActionTarget<UUID>, addressedTo row: UUID?, expecting id: UUID?) -> ClipboardEntry? {
-        guard let candidate = row ?? target.selected, let item = entry(candidate) else { return nil }
-        return target.resolve(in: [item], pending: false, id: \.id, addressedTo: row, expecting: id)
-    }
 }
 
 /// Cache only IDs and offsets, with a weak owner. Different windows, pin

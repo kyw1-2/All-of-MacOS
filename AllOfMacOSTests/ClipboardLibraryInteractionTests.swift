@@ -6,22 +6,6 @@ import XCTest
 
 @MainActor
 final class ClipboardLibraryInteractionTests: XCTestCase {
-    func testOneSelectionBarKeepsGalleryAndListCommandsWithoutCopyingAnything() {
-        for gallery in [true, false] {
-            var calls: [String] = []
-            let actions = ClipboardStudioView.selectionActions(gallery: gallery, copy: { plain in
-                calls.append(plain ? "plain" : "copy")
-            }, preview: { calls.append("preview") }, queue: { calls.append("queue") })
-            XCTAssertTrue(calls.isEmpty)
-            XCTAssertEqual(actions.first?.keysText, "⌘↩")
-            XCTAssertEqual(actions.prefix(3).map(\.id), ["clip.copy", gallery ? "clip.preview" : "clip.plain", "clip.stack.add"])
-            XCTAssertEqual(AOMActionBarModel.direct(actions, limit: 3).map(\.id), actions.prefix(3).map(\.id))
-            XCTAssertEqual(Set(actions.map(\.id)).count, actions.count)
-            for action in actions { action.run() }
-            XCTAssertEqual(calls, gallery ? ["copy", "preview", "queue", "plain"] : ["copy", "plain", "queue"])
-        }
-    }
-
     func testClearFiltersLeavesTheQueryBoardAndQueueIntact() {
         let state = ClipboardPanelState()
         let board = UUID(), queued = UUID()

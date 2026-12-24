@@ -580,6 +580,8 @@ struct ClipboardEditorRequest: Identifiable {
     var operation: Operation
     var title: String
     var text: String
+    /// They go onto the new pinboard.
+    var pins: Set<UUID> = []
 
     var isTextEditor: Bool {
         switch operation {
@@ -601,6 +603,7 @@ enum ClipboardHistoryKeyboard {
         if keyCode == 49, !modifiers.contains(.command) { return .preview }
         guard modifiers.contains(.command), !modifiers.contains(.shift) else { return nil }
         // Hardware key codes survive Korean and other IME composition.
+        if keyCode == 16 { return .preview } // ANSI Y: Quick Look, as everywhere
         if keyCode == 14 { return .edit }   // ANSI E
         if keyCode == 15 { return .rename } // ANSI R
         switch characters?.lowercased() {

@@ -660,20 +660,74 @@ final class ClipboardPanelController {
 
     func editEntry(_ item: ClipboardEntry) {
         guard mayDisplayContent(item) else { return }
-        if item.kind == .image, let data = item.imageData, !data.isEmpty,
-           let source = CGImageSourceCreateWithData(data as CFData, nil),
-           let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
-            let capture = CaptureHistoryEntry(image: image, kind: .area, capturedAt: item.createdAt,
-                                             windowTitle: item.title, fileURL: nil)
-            hideImmediately()
-            let edit = ClipboardImageEdit(entryID: item.id, expectedVersion: item.contentVersion, store: store)
-            AnnotationEditorController.shared.open(capture: capture, url: nil, historyEdit: edit)
-        } else if item.kind == .color, let text = item.text {
-            closePreview()
-            ClipboardColorEditor.shared.show(hex: text) { [weak self] value in self?.store.editText(entryID: item.id, text: value) }
-        } else if let text = item.text, [.text, .link].contains(item.kind) {
-            state.editor = .init(operation: .editEntry(item.id), title: "Edit Content", text: text)
-        } else { openPreview(item) }
+        guard let editor = ClipEditing(item, in: store) else { return openPreview(item) }
+        switch editor {
+        case .picture: hideImmediately()
+        case .color: closePreview()
+        case .words: break
+        }
+        editor.open(item, in: store) { state.editor = $0 }
+    }
+
+    /// 9.3 (U2): what can be done to a card, or to all the chosen ones when it
+    /// is one of several: the menu, and VoiceOver's actions.
+    func actions(on entry: ClipboardEntry) -> [AOMBarAction] { actionList(actionTargets(for: entry))?.actions ?? [] }
+
+    func actionList(_ ids: [UUID]) -> ClipActionList? {
+        let find: @MainActor (UUID) -> ClipboardEntry? = { [store] id in store.entries.first { $0.id == id } }
+        let entries = ids.compactMap(find)
+        guard let clips = ClipSelectionSnapshot(entries, revealed: state.revealedSecrets) else { return nil }
+        let places: [ClipActionList.Place] = entries.count > 1 ? [] : ClipboardPanelState.showInTargets(for: entries[0], viewing: state.board,
+                                                                               searching: state.isSearching,
+                                                                               boards: store.boards).compactMap { id in
+            guard let id else { return ClipActionList.Place(board: nil, title: "History") }
+            return store.boards.first { $0.id == id }.map { ClipActionList.Place(board: id, title: $0.name) }
+        }
+        return ClipActionList(
+            store: store, clips: clips,
+            page: ClipActionList.Page(
+                paste: { [weak self] entries, form in
+                    var recipe: ClipboardRewrite?
+                    if case .rewritten(let rewrite) = form { recipe = rewrite }
+                    self?.paste(ids: entries.map(\.id), plainText: form == .plain, recipe: recipe, dismissAfterCopy: true, autoRecipe: form != .original)
+                },
+                pasteTitle: pasteActionTitle + (clips.isSingle ? "" : " \(clips.count.formatted()) Items"),
+                copy: { [weak self] entries, form in self?.copy(entries.map(\.id), plainText: form == .plain) },
+                look: { [weak self] in self?.openPreview($0) },
+                lookKey: .init(.space, modifiers: []),
+                places: places,
+                show: { [weak self] in self?.state.showIn($1.board, entryID: $0.id) },
+                edit: { [weak self] in self?.editEntry($0) },
+                share: { [weak self] in AOMShare.show($0, in: self?.panel) },
+                open: { [weak self] in self?.openExternally($0) },
+                rename: { [weak self] in self?.requestRename($0) },
+                removeBackground: { [weak self] in self?.removeBackground($0) },
+                reveal: { [weak self] entry, shows in
+                    if shows { self?.state.revealedSecrets.insert(entry.id) } else { self?.state.revealedSecrets.remove(entry.id) }
+                },
+                newPinboard: { [weak self] entries in
+                    self?.state.editor = .init(operation: .newBoard, title: "New Pinboard", text: "", pins: Set(entries.map(\.id)))
+                },
+                delete: { [weak self] entries in
+                    if entries.count > 1 { self?.state.pendingDeletion = entries.map(\.id) } else { self?.delete(entries.map(\.id)) }
+                },
+                say: { [weak self] text, _, undo in
+                    self?.state.status = text + (text.hasSuffix(".") ? "" : ".") + (undo?.isDeletion == true ? " Press ⌘Z to undo." : "")
+                }),
+            live: { [weak self] in
+                guard let now = clips.current(find) else {
+                    self?.state.status = "The item changed. Choose it again."
+                    return nil
+                }
+                return now
+            })
+    }
+
+    private func copy(_ ids: [UUID], plainText: Bool) {
+        do {
+            _ = try store.write(entryIDs: ids, plainText: plainText)
+            state.status = ClipboardPanelState.multiCopyStatus(count: ids.count)
+        } catch { state.status = error.localizedDescription }
     }
 
     private func installMonitors() {
@@ -867,10 +921,7 @@ final class ClipboardPanelController {
         if command && event.keyCode == 8 {
             let ids = state.selectedIDs(in: store)
             guard !ids.isEmpty else { return false }
-            do {
-                _ = try store.write(entryIDs: ids, plainText: plain)
-                state.status = ClipboardPanelState.multiCopyStatus(count: ids.count)
-            } catch { state.status = error.localizedDescription }
+            copy(ids, plainText: plain)
             return true
         }
         if command && event.keyCode == 17 {

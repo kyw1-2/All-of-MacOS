@@ -167,4 +167,27 @@ final class AOM93ListSelectionTests: XCTestCase {
         selection.move(to: "d", extending: true, in: ["a", "c", "d", "e"])
         XCTAssertEqual(selection.chosen, ["c", "d"])
     }
+
+    // MARK: A native list
+
+    func testTheKeysAreWhereANativeListGrew() {
+        let order = Array(1...9)
+        var selection = AOMListSelection(4)
+        selection.adopt([4, 5], in: order)
+        XCTAssertEqual(selection.cursor, 5, "⇧↓")
+        selection.adopt([4, 5, 6], in: order)
+        XCTAssertEqual(selection.cursor, 6)
+        selection.adopt([4, 5], in: order)
+        XCTAssertEqual(selection.cursor, 5, "⇧↑ goes back to the nearest")
+        selection.adopt([3, 4], in: order)
+        XCTAssertEqual(selection.cursor, 3)
+        selection.adopt([8], in: order)
+        XCTAssertEqual(selection, AOMListSelection(8), "a click")
+        selection.adopt([2, 8], in: order)
+        XCTAssertEqual(selection.cursor, 2, "⌘-click")
+        selection.adopt(Set(order), in: order)
+        XCTAssertEqual(selection.chosen, Set(order), "Select All")
+        selection.adopt([], in: order)
+        XCTAssertEqual(selection, AOMListSelection())
+    }
 }
