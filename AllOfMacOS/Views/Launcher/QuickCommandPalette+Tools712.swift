@@ -125,14 +125,17 @@ extension QuickCommandPalette {
 
     func clipboardCompareItems(_ id: UUID) -> [PaletteItem] {
         let now = Date()
-        guard let first = clipboardStore.entries.first(where: { $0.id == id }),
+        // 9.3.1: items in a locked pinboard never show in the launcher (8.9),
+        // here neither. The names of all of them were listed.
+        let visible = clipboardStore.visibleEntries()
+        guard let first = visible.first(where: { $0.id == id }),
               !first.hasExpired(at: now), clipText(first) != nil else {
             return [screenRow("clipcompare.gone", "That copy isn’t available", "Choose another visible text copy.",
                               icon: "exclamationmark.triangle", group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() })]
         }
         let search = isSearching ? ClipboardSearchQuery(trimmed) : nil
         let boards = clipboardStore.boards
-        let others = clipboardStore.entries.lazy.filter { $0.id != id && !$0.hasExpired(at: now) && self.clipText($0) != nil }
+        let others = visible.lazy.filter { $0.id != id && !$0.hasExpired(at: now) && self.clipText($0) != nil }
             .filter { search?.matches($0, boards: boards, contentHidden: { ClipboardSecretDisplay.conceals($0) },
                                       isSecret: { ClipboardSecretDisplay.isSecret($0) }) ?? true }.prefix(200)
         return others.map { entry in
@@ -149,8 +152,9 @@ extension QuickCommandPalette {
     func clipboardDiffItems(_ a: UUID, _ b: UUID) -> [PaletteItem] {
         let job = PaletteDiffJob.shared
         let now = Date()
-        guard let one = clipboardStore.entries.first(where: { $0.id == a }),
-              let two = clipboardStore.entries.first(where: { $0.id == b }),
+        let visible = clipboardStore.visibleEntries()
+        guard let one = visible.first(where: { $0.id == a }),
+              let two = visible.first(where: { $0.id == b }),
               !one.hasExpired(at: now), !two.hasExpired(at: now),
               let old = clipText(one), let new = clipText(two) else {
             job.clear()
