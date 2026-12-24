@@ -339,9 +339,15 @@ final class ClipboardStore: ObservableObject {
 
     /// Skips every clipboard change until the returned closure is called
     /// (once; later calls do nothing). Holds nest.
+    ///
+    /// 9.3.1: a copy made just before is recorded all the same. One already
+    /// being read goes on (it reads only the change it was started for), and
+    /// one that wasn't looked at yet is on the clipboard again at the end.
+    /// Both were dropped: copying from a menu and using a Text Action within
+    /// half a second left the copy out of the history.
     func beginInternalSuppression() -> () -> Void {
+        if internalSuppressionCount == 0 { missedCopy = copyNotLookedAt() }
         internalSuppressionCount += 1
-        captureGeneration += 1
         lastChangeCount = pasteboard.changeCount
         var released = false
         return { [weak self] in
@@ -350,11 +356,26 @@ final class ClipboardStore: ObservableObject {
                 released = true
                 self.internalSuppressionCount = max(0, self.internalSuppressionCount - 1)
                 // What AOM wrote and restored meanwhile is not history.
-                self.captureGeneration += 1
                 self.lastChangeCount = self.pasteboard.changeCount
+                guard self.internalSuppressionCount == 0, let missed = self.missedCopy else { return }
+                self.missedCopy = nil
+                self.lastChangeCount -= 1
+                self.poll(sourceName: missed.name, sourceBundleID: missed.bundleID)
             }
         }
     }
+
+    private var missedCopy: (name: String?, bundleID: String?)?
+
+    /// The app of a copy that is still to be recorded. Nil for one marked as
+    /// private: what is put back may have lost the mark.
+    private func copyNotLookedAt() -> (name: String?, bundleID: String?)? {
+        guard timer != nil, settings.enabled, !paused, pasteboard.changeCount != lastChangeCount,
+              !AOMPasteboardPrivacy.isMarkedPrivate(pasteboard) else { return nil }
+        let app = isolated ? nil : NSWorkspace.shared.frontmostApplication
+        return (app?.localizedName, app?.bundleIdentifier)
+    }
+
     private var digests: [UUID: String] = [:]
     private var loadingTask: Task<Void, Never>?
     /// 7.27: keyed, and each task removes itself when done. Only poll()

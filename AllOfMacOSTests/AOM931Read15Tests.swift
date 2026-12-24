@@ -78,6 +78,37 @@ final class AOM931Read15Tests: XCTestCase {
         XCTAssertNil(pasteboard.string(forType: .string))
     }
 
+    // MARK: Copies around a borrowed clipboard
+
+    func testACopyMadeJustBeforeAHoldIsRecorded() async throws {
+        let pasteboard = NSPasteboard(name: .init("AOM931Read15.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        func put(_ text: String, isPrivate: Bool = false) {
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+            if isPrivate { pasteboard.setString("", forType: .init("org.nspasteboard.ConcealedType")) }
+        }
+        let store = ClipboardStore(directory: folder, pasteboard: pasteboard)
+        await store.ready()
+        store.start()
+        defer { store.stop() }
+        func borrowed(restoring text: String) async {
+            let release = store.beginInternalSuppression()
+            put("borrowed")
+            put(text)
+            release()
+            await store.finishPendingCaptures()
+        }
+        put("from a menu")
+        await borrowed(restoring: "from a menu")
+        XCTAssertEqual(store.entries.map(\.text), ["from a menu"])
+        await borrowed(restoring: "from a menu")
+        XCTAssertEqual(store.entries.count, 1)
+        put("a password", isPrivate: true)
+        await borrowed(restoring: "a password")
+        XCTAssertEqual(store.entries.map(\.text), ["from a menu"], "a private copy stays out, also without its mark")
+    }
+
     // MARK: What a clip keeps
 
     func testAnExpiredClipBroughtBackStays() async throws {
