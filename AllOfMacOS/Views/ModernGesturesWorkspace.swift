@@ -8,8 +8,12 @@ extension Trigger {
     /// The editor may test an ordinary disabled draft, but must never expose
     /// dormant steps as a fallback for an unrecognized value mapping.
     var canRunEditorSteps: Bool {
-        valueBindingIssue == nil && !actions.isEmpty && ActionTree.problem(actions) == nil
+        valueBindingIssue == nil && !actions.isEmpty && stepsProblem == nil
     }
+
+    /// Why the steps can't run: what is wrong in them, or (9.3.1) what the
+    /// first that would run still lacks.
+    var stepsProblem: String? { ActionTree.problem(actions) ?? ActionTree.missing(actions) }
 }
 
 /// Automation: find → select → edit, left to right.
@@ -53,6 +57,11 @@ struct ModernGesturesWorkspace: View {
     @Environment(\.undoManager) private var undoManager
     /// Confirmations with Undo (design-3.4.0 b.5): delete, duplicate, test failures.
     @StateObject private var toast = AOMToastModel()
+    /// 9.3.1: "Ran 3 min ago" in the list and the editor stayed as it was
+    /// while the automation ran. Read again once its runs pause.
+    @StateObject private var runs = AOMPageObservation([
+        GestureStatistics.shared.firedEventsChanged.debounce(for: .milliseconds(500), scheduler: DispatchQueue.main).eraseToAnyPublisher()
+    ])
     /// Narrow windows: whether the editor replaces the list.
     @State private var compactShowsEditor = false
     /// Workbench 2 (D02, D03): the arrangement, from the shared resolver with
@@ -429,6 +438,7 @@ struct ModernGesturesWorkspace: View {
             BrowseActionsSheet(appState: appState)
         }
         .aomToast(toast)
+        .aomObserving(runs)
         // Automations can change while the page is hidden.
         .aomPageLifecycle(onActivate: reconcileSelection)
         .onAppear {
@@ -689,8 +699,10 @@ struct ModernGesturesWorkspace: View {
         while child.depth > 0, index > 0 {
             index -= 1
             guard rows[index].depth == child.depth - 1 else { continue }
-            if let branch = child.branch { parts.insert(branch == .then ? "Then" : "Else", at: 0) }
-            else if child.isElse { parts.insert("Else", at: 0) }
+            // 9.3.1: a Toggle's two lists are On and Off, as in the step list.
+            let names = rows[index].action.actionType == .toggleOnOff ? (then: "On", otherwise: "Off") : (then: "Then", otherwise: "Else")
+            if let branch = child.branch { parts.insert(branch == .then ? names.then : names.otherwise, at: 0) }
+            else if child.isElse { parts.insert(names.otherwise, at: 0) }
             parts.insert(rows[index].action.displayName, at: 0)
             child = rows[index]
         }
@@ -718,7 +730,7 @@ struct ModernGesturesWorkspace: View {
                     if rows[position].depth > 0 {
                         AOMInspectorRow("In", text: Self.stepPath(rows, at: position))
                     }
-                    if let problem = ActionTree.problem([action]) {
+                    if let problem = ActionTree.problem([action]) ?? ActionTree.missing([action]) {
                         Label(problem, systemImage: "exclamationmark.triangle")
                             .aomText(AOMFont.callout, AOMColor.warningText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1219,17 +1231,15 @@ struct ModernGesturesWorkspace: View {
             state.save()
         }
         let name = AutomationWords.delete(saved.count)
-        AOMUndo.perform(name, undoManager: undoManager, perform: {
+        let change = AOMUndo.change(name, undoManager: undoManager, perform: {
             guard state.currentPreset.id == preset else { return }
             selection.reconcile(with: rows.filter { !ids.contains($0.id) }.map(identity))
             state.removeTriggers(ids)
             // The neighbouring row is a preview only, never actionable.
             if wasShown, let next { state.selectedTrigger = state.currentPreset.triggers.first { $0.id == next } }
         }, revert: revert)
-        let manager = undoManager
-        toast.show(AutomationWords.done("Deleted", saved.map(\.element)), action: {
-            if let manager, manager.canUndo, manager.undoActionName == name { manager.undo() } else { revert() }
-        })
+        // 9.3.1: this deletion, not the last change of the window that has its name.
+        toast.show(AutomationWords.done("Deleted", saved.map(\.element)), undoRegistered: undoManager != nil, action: { change.undo() })
     }
 
     // MARK: - Editor
@@ -1292,7 +1302,7 @@ struct ModernGesturesWorkspace: View {
         let status = AOMAutomationEditorStatus.resolve(
             isEnabled: trigger.isEnabled, stepCount: trigger.actions.count,
             inputProblem: TriggerValidation.problem(for: trigger),
-            stepsProblem: ActionTree.problem(trigger.actions))
+            stepsProblem: trigger.stepsProblem)
         if status != .ready {
             Label(status.text, systemImage: status.symbol)
                 .aomText(AOMFont.callout, status.tone == .warning ? AOMColor.warningText : AOMColor.textGuide)
@@ -1391,7 +1401,7 @@ struct ModernGesturesWorkspace: View {
                     Label("Run", systemImage: "play.fill")
                 }
                 .disabled(!canRun)
-                .help(trigger.valueBindingIssue ?? ActionTree.problem(trigger.actions) ?? "Runs these steps now, for real (⌘↩)")
+                .help(trigger.valueBindingIssue ?? trigger.stepsProblem ?? "Runs these steps now, for real (⌘↩)")
             }
             AOMActionsButton("Automation Actions") { actionList([trigger])?.actions ?? [] }
             Toggle("Enabled", isOn: Binding(get: { trigger.isEnabled }, set: { enabled in
@@ -1438,12 +1448,21 @@ struct ModernGesturesWorkspace: View {
             ForEach(appState.currentPreset.appTargets.filter { !$0.isGlobal }) { target in
                 if let bundleID = target.bundleID { Text("Only in " + target.name).tag("app:" + bundleID) }
             }
+            // 9.3.1: an app that isn't in the preset's list (an import, an AI
+            // tool) left the pop-up blank.
+            if let bundleID = unlistedApp(trigger) { Text("Only in " + AOMAppDisplayName.name(bundleID)).tag("app:" + bundleID) }
             ForEach(appState.currentPreset.activationGroups) { group in
                 Text("Group: " + group.name).tag("group:" + group.id.uuidString)
             }
         }
         .accessibilityLabel("Applies to")
         .help("Where this automation runs; app rules beat groups, groups beat all")
+    }
+
+    private func unlistedApp(_ trigger: Trigger) -> String? {
+        guard trigger.activationGroupID == nil, let id = trigger.appBundleID, !id.isEmpty,
+              !appState.currentPreset.appTargets.contains(where: { $0.bundleID == id }) else { return nil }
+        return id
     }
 
     private func whenSection(_ trigger: Trigger, inputs: AutomationInputIndex) -> some View {
@@ -1864,7 +1883,7 @@ struct ModernGesturesWorkspace: View {
     static func runnableStep(_ displayed: TriggerAction, for owner: Trigger, current: Trigger?) -> TriggerAction? {
         guard let current, current == owner, current.canRunEditorSteps,
               displayed.isEnabled, let step = ActionTree.rows(current.actions).first(where: { $0.id == displayed.id }),
-              step.action == displayed, ActionTree.problem([step.action]) == nil else { return nil }
+              step.action == displayed, ActionTree.problem([step.action]) == nil, ActionTree.missing([step.action]) == nil else { return nil }
         return step.action
     }
 

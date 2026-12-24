@@ -49,4 +49,33 @@ final class AOM931Read11Tests: XCTestCase {
         XCTAssertLessThan(kept, 0.02)
         XCTAssertGreaterThan(try XCTUnwrap(DrawingRecognizer.distance(circle, template)), 0.21, "as it was kept before: no match")
     }
+
+    // MARK: The automation editor
+
+    /// A step that lacks what it looks for is kept, and can't be run.
+    func testRunWaitsForAnUnfinishedStep() {
+        var trigger = Trigger(name: "Draft", input: .namedTrigger("draft"))
+        trigger.actions = [TriggerAction(actionType: .playPause)]
+        XCTAssertTrue(trigger.canRunEditorSteps)
+        let unfinished = TriggerAction(actionType: .pressAccessibilityElement, parameters: ActionType.pressAccessibilityElement.defaultParameters)
+        trigger.actions.append(unfinished)
+        XCTAssertFalse(trigger.canRunEditorSteps)
+        XCTAssertEqual(trigger.stepsProblem, ActionTree.missing([unfinished]))
+        XCTAssertNil(ModernGesturesWorkspace.runnableStep(unfinished, for: trigger, current: trigger))
+        trigger.actions[1].isEnabled = false
+        XCTAssertTrue(trigger.canRunEditorSteps, "a step that is off stops nothing")
+    }
+
+    func testWhereAStepSitsNamesTheListOfItsContainer() {
+        func path(_ type: ActionType, alternate: Bool) -> String {
+            var container = TriggerAction(actionType: type)
+            let step = TriggerAction(actionType: .playPause)
+            if alternate { container.parameters.elseChildren = [step] } else { container.parameters.children = [step] }
+            return ModernGesturesWorkspace.stepPath(ActionTree.rows([container]), at: 1)
+        }
+        XCTAssertEqual(path(.toggleOnOff, alternate: false), "\(ActionType.toggleOnOff.rawValue) › On")
+        XCTAssertEqual(path(.toggleOnOff, alternate: true), "\(ActionType.toggleOnOff.rawValue) › Off")
+        XCTAssertEqual(path(.ifElse, alternate: false), "\(ActionType.ifElse.rawValue) › Then")
+        XCTAssertEqual(path(.ifElse, alternate: true), "\(ActionType.ifElse.rawValue) › Else")
+    }
 }
