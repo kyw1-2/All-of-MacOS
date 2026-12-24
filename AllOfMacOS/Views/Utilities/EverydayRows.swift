@@ -100,3 +100,32 @@ struct FinderPicturesRow: View {
                           apply: { FinderPictures.shared.apply() })
     }
 }
+
+/// Settings › Windows › "Stash windows at the edge", with those that are away.
+struct StashWindowsRow: View {
+    static let title = "Stash windows at the edge"
+    static let detail = "One key slides the front window aside; rest the pointer at that edge to see it"
+    @ObservedObject private var stash = WindowStash.shared
+
+    var body: some View {
+        EverydayToggleRow(icon: "sidebar.squares.right", tint: .indigo, title: Self.title, detail: Self.detail, key: EverydaySettings.stashesKey,
+                          command: .stashWindow, apply: { EverydayUtilities.apply() }) {
+            if !stash.items.isEmpty {
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                    ForEach(stash.items) { item in
+                        HStack(spacing: AOMSpace.x2) {
+                            Text(item.title.isEmpty ? item.appName : item.title).aomText(AOMFont.callout, AOMColor.text).lineLimit(1).truncationMode(.middle)
+                            Text(item.side == .left ? "Left edge" : "Right edge").aomText(AOMFont.caption, AOMColor.textGuide)
+                            Spacer(minLength: AOMSpace.x2)
+                            Button("Bring Back") { stash.takeBack(item.id) }.buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
+                        }
+                    }
+                }
+                .padding(.leading, AOMSpace.rowInset + AOMSpace.x5)
+                .padding(.trailing, AOMSpace.rowInset)
+                .padding(.vertical, AOMSpace.x2)
+                .overlay(alignment: .top) { AOMRowDivider(inset: AOMSpace.rowInset + AOMSpace.x5) }
+            }
+        }
+    }
+}

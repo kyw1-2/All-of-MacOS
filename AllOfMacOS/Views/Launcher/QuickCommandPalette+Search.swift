@@ -569,7 +569,7 @@ extension QuickCommandPalette {
             }
         }
         // 9.4: the everyday tools.
-        for tool in EverydayCommand.allCases {
+        for tool in EverydayCommand.allCases where tool.isOn {
             command(tool.itemID, tool.title, tool.detail, tool.symbol, keys: AOMKey.row(tool.itemID).keys, keywords: tool.keywords) { tool.run() }
         }
         // 9.0: the small utilities.

@@ -14,6 +14,9 @@ final class AOMRestZones {
         /// The part of a display that counts.
         let area: (CGRect) -> CGRect
         let delay: TimeInterval
+        /// Of two at one place the higher one counts (9.4: a stashed window
+        /// over what opens at the edge it is behind).
+        var rank = 0
         let rested: () -> Void
     }
 
@@ -56,7 +59,8 @@ final class AOMRestZones {
     }
 
     private func measure() {
-        areas = NSScreen.screens.flatMap { screen in zones.map { (id: $0.key, rect: $0.value.area(screen.frame)) } }
+        let ranked = zones.sorted { ($1.value.rank, $0.key) < ($0.value.rank, $1.key) }
+        areas = NSScreen.screens.flatMap { screen in ranked.map { (id: $0.key, rect: $0.value.area(screen.frame)) }.filter { !$0.rect.isNull } }
     }
 
     private func leave() {
