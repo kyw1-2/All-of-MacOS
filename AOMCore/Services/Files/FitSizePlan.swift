@@ -78,6 +78,7 @@ public enum FitSizePlan {
         public var videoRate = 0
         public var soundRate = 0
         public var channels: Int { soundRate >= 64_000 ? 2 : 1 }
+        public init() {}
     }
 
     /// Below these a film or a voice can't be made out.
