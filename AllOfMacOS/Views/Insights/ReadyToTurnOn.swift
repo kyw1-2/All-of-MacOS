@@ -105,9 +105,11 @@ struct DormantFeature: Identifiable {
         // R02
         let plan = FocusSession.plan
         let week = FocusNotes.shared.week
+        // 9.3.1: "never run" was said of one that ran two weeks ago.
+        let atRest = plan.summary + (FocusNotes.shared.rounds.isEmpty ? " saved, never run" : " saved, not run this week")
         list.append(DormantFeature(
             id: "R02", title: "Focus plan", symbol: "moon",
-            state: FocusSession.shared.run != nil ? "Running" : week.sessions > 0 ? "\(week.sessions) round\(week.sessions == 1 ? "" : "s") this week" : "\(plan.summary) saved, never run",
+            state: FocusSession.shared.run != nil ? "Running" : week.sessions > 0 ? "\(week.sessions) round\(week.sessions == 1 ? "" : "s") this week" : atRest,
             why: "Class work and exam practice in rounds", place: "Focus page, or “focus plan” in the launcher",
             isOn: FocusSession.shared.run != nil || week.sessions > 0, kind: .start) { FocusSession.shared.startPlan() })
 
@@ -130,7 +132,7 @@ struct DormantFeature: Identifiable {
         let cheatSheet = triggers.contains { $0.isEnabled && Self.contains($0.actions) { $0.actionType == .showCheatSheet } }
         list.append(DormantFeature(
             id: "R05", title: "Unused deck keys and corners", symbol: "square.grid.3x3",
-            state: "\(triggers.count) triggers", why: "Put Start Focus, a scene or the cheat sheet on keys and corners not used yet",
+            state: "\(triggers.count) trigger\(triggers.count == 1 ? "" : "s")", why: "Put Start Focus, a scene or the cheat sheet on keys and corners not used yet",
             place: "Automation", isOn: false, kind: .open) { AppDelegate.current?.showMainWindow(on: .gestures) })
         list.append(DormantFeature(
             id: "R16", title: "Cheat sheet on a key", symbol: "list.bullet.rectangle",

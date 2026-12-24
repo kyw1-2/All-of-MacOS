@@ -155,7 +155,7 @@ struct TimeReportView: View {
                         .help(total > 0 ? "Saves what the figures above cover" : "Nothing is tracked in this period")
                     Button("Show Files") {
                         // Gone after Erase All, and before the first day (9.3.1: nothing happened).
-                        try? FileManager.default.createDirectory(at: TimeTracker.directory, withIntermediateDirectories: true)
+                        try? AOMAtomicFileStore.prepare(TimeTracker.directory)
                         NSWorkspace.shared.open(TimeTracker.directory)
                     }
                     Spacer()
