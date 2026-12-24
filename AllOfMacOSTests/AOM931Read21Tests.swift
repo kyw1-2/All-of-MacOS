@@ -19,7 +19,9 @@ final class AOM931Read21Tests: XCTestCase {
     private func picture(gray: CGFloat, width: Int = 64, height: Int = 40) throws -> CGImage {
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.setFillColor(CGColor(red: gray, green: gray, blue: gray, alpha: 1))
+        // In the picture's own colours: `CGColor(red:green:blue:alpha:)` is in
+        // another space, and 0.5 of it is 0.57 here.
+        context.setFillColor(try XCTUnwrap(CGColor(colorSpace: CGColorSpaceCreateDeviceRGB(), components: [gray, gray, gray, 1])))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         return try XCTUnwrap(context.makeImage())
     }
@@ -34,7 +36,8 @@ final class AOM931Read21Tests: XCTestCase {
 
     private func brightness(_ source: CGImageSource, _ index: Int) throws -> CGFloat {
         let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, index, nil))
-        return try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: image.width / 2, y: image.height / 2)?.usingColorSpace(.deviceRGB)).redComponent
+        // The value in the file, not turned into another space on the way.
+        return try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: image.width / 2, y: image.height / 2)).redComponent
     }
 
     func testAGIFKeepsItsPicturesAndTheirSpeed() throws {
@@ -49,7 +52,7 @@ final class AOM931Read21Tests: XCTestCase {
         XCTAssertEqual(CGImageSourceGetStatus(source), .statusComplete)
         XCTAssertEqual(CGImageSourceGetCount(source), 3)
         XCTAssertEqual(try (0..<3).map { try delay(source, $0) }.reduce(0, +), 0.1, accuracy: 0.001)
-        for (index, gray) in grays.enumerated() { XCTAssertEqual(try brightness(source, index), gray, accuracy: 0.08) }
+        for (index, gray) in grays.enumerated() { XCTAssertEqual(try brightness(source, index), gray, accuracy: 0.01) }
         let first = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
         XCTAssertEqual([first.width, first.height], [64, 40])
     }
