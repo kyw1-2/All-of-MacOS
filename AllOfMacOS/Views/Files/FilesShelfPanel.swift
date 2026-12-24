@@ -107,13 +107,32 @@ final class FilesShelfPanelController: NSObject {
     /// clear "Receiving…" while another is still coming in.
     private var receiving: [FilesReceiveBatch] = []
 
-    fileprivate func showReceiveProgress() {
+    /// 9.3.1: what else goes on, the newest last. The first of two copies to end,
+    /// or a drop that had come in, took the status row away while another went
+    /// on, and with it Cancel and the rule that a shelf at work stays.
+    private var working: [(id: UUID, text: String, cancel: () -> Void)] = []
+
+    private func begin(_ text: String, cancel: @escaping () -> Void) -> UUID {
+        let id = UUID()
+        working.append((id, text, cancel))
+        showProgress()
+        return id
+    }
+
+    private func end(_ id: UUID) {
+        working.removeAll { $0.id == id }
+        showProgress()
+    }
+
+    private func showProgress() {
         receiving.removeAll { $0.gaveUp || $0.finished >= $0.total }
-        guard !receiving.isEmpty else { model.progress = nil; return }
         let total = receiving.reduce(0) { $0 + $1.total }
         let finished = receiving.reduce(0) { $0 + $1.finished }
-        model.progress = total == 1 ? "Receiving…" : "Receiving \(finished) of \(total)…"
+        let receives = receiving.isEmpty ? nil : total == 1 ? "Receiving…" : "Receiving \(finished) of \(total)…"
+        model.cancelProgress = working.last?.cancel
+        model.progress = working.last?.text ?? receives
     }
+
     /// One queue for promised files, a few at a time.
     private static let promiseQueue: OperationQueue = {
         let queue = OperationQueue()
@@ -337,13 +356,13 @@ final class FilesShelfPanelController: NSObject {
         panel.makeKey()
     }
 
-    static func height(count: Int, showsMessage: Bool) -> CGFloat {
+    static func height(count: Int, showsProgress: Bool, showsMessage: Bool) -> CGFloat {
         let list = count == 0 ? 132 : CGFloat(min(max(count, 2), 6)) * FilesShelfView.rowHeight + AOMSpace.x2
-        return 48 + list + (showsMessage ? 40 : 0) + 52
+        return 48 + list + (showsProgress ? 40 : 0) + (showsMessage ? 40 : 0) + 52
     }
 
     private var currentHeight: CGFloat {
-        Self.height(count: store.items.count, showsMessage: model.message != nil || model.progress != nil)
+        Self.height(count: store.items.count, showsProgress: model.progress != nil, showsMessage: model.message != nil)
     }
 
     private func resize() {
@@ -430,7 +449,7 @@ final class FilesShelfPanelController: NSObject {
         let total = promises.reduce(0) { $0 + max(1, $1.fileNames.count) }
         let batch = FilesReceiveBatch(total: total, alreadyAdded: added.map(\.id))
         receiving.append(batch)
-        showReceiveProgress()
+        showProgress()
         let queue = Self.promiseQueue
         // 7.13 (Gemini 7.12.1 #13): an app that never delivers can't leave
         // "Receiving…" up for good (it blocks Compress and the auto-hide).
@@ -439,7 +458,7 @@ final class FilesShelfPanelController: NSObject {
             MainActor.assumeIsolated {
                 guard let self, batch.finished < batch.total, !batch.gaveUp else { return }
                 batch.gaveUp = true
-                self.showReceiveProgress()
+                self.showProgress()
                 self.model.show("Received \(batch.received.count) of \(batch.total) — the app that sent the rest hasn't delivered them", tone: .danger)
             }
         }
@@ -475,7 +494,7 @@ final class FilesShelfPanelController: NSObject {
             batch.arrived = []
         }
         guard !batch.gaveUp, !batch.isDone else { return }
-        showReceiveProgress()
+        showProgress()
         guard batch.finished >= batch.total else { return }
         batch.isDone = true
         if store.activeID == shelfID {
@@ -549,11 +568,12 @@ final class FilesShelfPanelController: NSObject {
     }
 
     func runTransfer(_ items: [FilesShelfItem], to folder: URL, move: Bool) {
-        model.progress = move ? "Moving…" : "Copying…"
+        let stop = AOMCancelFlag()
+        let work = begin(move ? "Moving…" : "Copying…", cancel: { stop.set() })
         let shelfID = store.activeID
         Task { [self] in
-            let result = await FilesFileActions.transfer(items.map(\.url), to: folder, move: move)
-            model.progress = nil
+            let result = await FilesFileActions.transfer(items.map(\.url), to: folder, move: move, isCancelled: { stop.isSet })
+            end(work)
             let folderName = FileManager.default.displayName(atPath: folder.path)
             guard move else {
                 let copies = store.add(result.done.map(\.to), to: shelfID)
@@ -579,7 +599,7 @@ final class FilesShelfPanelController: NSObject {
                                            undo: moves.isEmpty ? nil : { [weak self] in self?.undoMove(moves) })
             // 7.2.3 (audit B10): a failure no longer drops the Undo of the
             // files that did move.
-            guard !moves.isEmpty || result.failures.isEmpty else {
+            guard !moves.isEmpty else {
                 model.show(text, tone: tone)
                 return
             }
@@ -594,6 +614,10 @@ final class FilesShelfPanelController: NSObject {
     static func transferMessage(_ result: FilesTransfer, move: Bool, total: Int, folderName: String) -> (text: String, tone: AOMTone) {
         let verb = move ? "move" : "copy"
         let past = move ? "Moved" : "Copied"
+        if result.isStopped {
+            return (result.done.isEmpty ? "Stopped. Nothing was \(past.lowercased())."
+                : "Stopped. \(past) \(result.done.count) of \(count(total)) to \(folderName).", .neutral)
+        }
         guard let failure = result.failures.first else {
             return ("\(past) \(count(result.done.count)) to \(folderName)", .success)
         }
@@ -662,17 +686,19 @@ final class FilesShelfPanelController: NSObject {
         let shelfID = store.activeID
         let handle = FilesProcess.Handle()
         compressHandle = handle
-        model.progress = "Compressing \(Self.count(urls.count))…"
-        model.cancelProgress = { handle.cancel() }
+        let work = begin("Compressing \(Self.count(urls.count))…", cancel: { handle.cancel() })
         Task {
             defer {
                 compressHandle = nil
-                model.progress = nil
-                model.cancelProgress = nil
+                end(work)
             }
             do {
                 let archive = try await FilesFileActions.compress(urls, handle: handle)
-                let added = store.add([archive], to: shelfID)
+                // 9.3.1: the ZIP of a received file is made beside it, in AOM's own
+                // folder, so it goes to the Trash with its row as that file does.
+                // Taken off as if it were the person's, it stayed there unseen.
+                let isInside = FolderRulesSafety.isInside(archive, FilesStorage.receivedFolder)
+                let added = store.add([archive], received: isInside, to: shelfID)
                 if store.activeID == shelfID { model.selection = Set(added.map(\.id)) }
                 model.show("Compressed \(Self.count(urls.count)) into \(archive.lastPathComponent)")
             } catch {
@@ -1069,8 +1095,10 @@ struct FilesShelfView: View {
                 .padding(AOMSpace.x2)
             }
             content
+            // 9.3.1: both. What came of one thing, and its Undo, wasn't seen while
+            // another went on.
             if let progress = model.progress { progressRow(progress) }
-            else if let message = model.message { messageRow(message) }
+            if let message = model.message { messageRow(message) }
             AOMDivider()
             actions
         }
@@ -1235,9 +1263,11 @@ struct FilesShelfView: View {
             Spacer(minLength: 0)
             if let title = message.undoTitle {
                 Button(title) {
-                    model.undo?()
+                    // Taken before it runs: what it says stays.
+                    let undo = model.undo
                     model.message = nil
                     model.undo = nil
+                    undo?()
                 }
                 .controlSize(.small)
             }

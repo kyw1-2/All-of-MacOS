@@ -84,4 +84,60 @@ final class AOM931Read22Tests: XCTestCase {
         XCTAssertEqual(ArchiveToolModel.picked(["a/b", "ab.txt"], in: entries), ["a/b", "a/b/2.txt", "ab.txt"])
         XCTAssertEqual(ArchiveToolModel.picked(["c/3.txt"], in: entries), ["c/3.txt"])
     }
+
+    // MARK: The Drop Shelf
+
+    func testAStoppedTransferLeavesTheRestWhereItIs() async throws {
+        let root = try folder(), source = root.appendingPathComponent("a.txt"), out = root.appendingPathComponent("Out", isDirectory: true)
+        try Data("a".utf8).write(to: source)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        for move in [true, false] {
+            let result = await FilesFileActions.transfer([source], to: out, move: move, isCancelled: { true })
+            XCTAssertTrue(result.isStopped)
+            XCTAssertTrue(result.done.isEmpty && result.failures.isEmpty)
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path), [], "nothing half-way")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+
+        var stopped = FilesTransfer()
+        stopped.isStopped = true
+        XCTAssertEqual(FilesShelfPanelController.transferMessage(stopped, move: true, total: 3, folderName: "Out").text, "Stopped. Nothing was moved.")
+        stopped.done = [.init(from: source, to: out.appendingPathComponent("a.txt"))]
+        XCTAssertEqual(FilesShelfPanelController.transferMessage(stopped, move: false, total: 3, folderName: "Out").text, "Stopped. Copied 1 of 3 items to Out.")
+    }
+
+    func testAFolderIsNotCopiedIntoItself() async throws {
+        let root = try folder(), album = root.appendingPathComponent("Album", isDirectory: true), inner = album.appendingPathComponent("Inner", isDirectory: true)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        for move in [true, false] {
+            let result = await FilesFileActions.transfer([album], to: inner, move: move)
+            XCTAssertEqual(result.failures.map(\.reason), ["“Inner” is inside it"])
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: inner.path), [])
+        // Beside itself it is a second one, as in Finder.
+        let beside = await FilesFileActions.transfer([album], to: root, move: false)
+        XCTAssertEqual(beside.done.map(\.to.lastPathComponent), ["Album 2"])
+    }
+
+    func testTheZipOfAReceivedFileIsAOMsToo() async throws {
+        let received = FilesStorage.receivedFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: received, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: received) }
+        let file = received.appendingPathComponent("from Safari.png")
+        try Data("png".utf8).write(to: file)
+        let store = FilesShelfStore(directory: try folder()), controller = FilesShelfPanelController(store: store)
+        store.add([file], received: true)
+        controller.compress()
+        XCTAssertNotNil(controller.model.cancelProgress)
+        try await wait("the ZIP") { controller.model.progress == nil && controller.model.message != nil }
+        XCTAssertNil(controller.model.cancelProgress)
+        XCTAssertEqual(store.items.map(\.received), [true, true], controller.model.message?.text ?? "")
+        XCTAssertEqual(store.items.first.map { ($0.path as NSString).lastPathComponent }, "from Safari.png.zip")
+    }
+
+    func testTheShelfHasRoomForWhatGoesOnAndWhatWasSaid() {
+        let plain = FilesShelfPanelController.height(count: 3, showsProgress: false, showsMessage: false)
+        XCTAssertEqual(FilesShelfPanelController.height(count: 3, showsProgress: true, showsMessage: false), plain + 40)
+        XCTAssertEqual(FilesShelfPanelController.height(count: 3, showsProgress: true, showsMessage: true), plain + 80)
+    }
 }

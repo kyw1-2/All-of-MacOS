@@ -338,6 +338,8 @@ public final class FilesShelfStore: ObservableObject {
 public struct FilesTransfer: Equatable {
     public var done: [Move] = []
     public var failures: [Failure] = []
+    /// It was stopped before the rest had their turn.
+    public var isStopped = false
 
     public init(done: [Move] = [], failures: [Failure] = []) {
         self.done = done
@@ -374,13 +376,19 @@ public struct FilesTransfer: Equatable {
 /// overwrite: a taken name becomes "Name 2".
 public enum FilesFileActions {
     /// Moves or copies on a background thread; one failure never stops the rest.
-    public static func transfer(_ urls: [URL], to folder: URL, move: Bool) async -> FilesTransfer {
+    /// 9.3.1: it can be stopped, inside a big file too, and an item has its name
+    /// only once it is whole; FileManager went on to the end of a slow disk's copy
+    /// whatever was wanted. A folder into itself is refused: it was copied into
+    /// its own copy.
+    public static func transfer(_ urls: [URL], to folder: URL, move: Bool,
+                                isCancelled: @escaping @Sendable () -> Bool = { false }) async -> FilesTransfer {
         await Task.detached(priority: .userInitiated) {
             var result = FilesTransfer()
-            let fileManager = FileManager.default
             for url in urls {
+                if isCancelled() { result.isStopped = true }
+                if result.isStopped { break }
                 let source = url.standardizedFileURL
-                guard fileManager.fileExists(atPath: source.path) else {
+                guard FileManager.default.fileExists(atPath: source.path) else {
                     result.failures.append(.init(url: url, reason: "it no longer exists"))
                     continue
                 }
@@ -388,13 +396,19 @@ public enum FilesFileActions {
                     result.done.append(.init(from: source, to: source))
                     continue
                 }
-                let destination = FilesNaming.uniqueDestination(for: source.lastPathComponent, in: folder)
-                do {
-                    if move { try fileManager.moveItem(at: source, to: destination) }
-                    else { try fileManager.copyItem(at: source, to: destination) }
-                    result.done.append(.init(from: source, to: destination, identity: FolderRulesSafety.identity(destination)))
-                } catch {
-                    result.failures.append(.init(url: url, reason: reason(error)))
+                if FilesDualPanePlan.firstObstacle([source], into: folder) == .insideSelection {
+                    result.failures.append(.init(url: url, reason: "“\(folder.lastPathComponent)” is inside it"))
+                    continue
+                }
+                let came = FilesTransferQueue.transfer(FilesTransferJob(source: source, folder: folder, move: move, sourceFolders: []),
+                                                       isCancelled: isCancelled)
+                switch came.outcome {
+                case .done:
+                    guard let made = came.made else { continue }
+                    result.done.append(.init(from: source, to: made, identity: FolderRulesSafety.identity(made)))
+                case .failed(let reason): result.failures.append(.init(url: url, reason: reason))
+                case .stopped: result.isStopped = true
+                case .skipped: break
                 }
             }
             return result
