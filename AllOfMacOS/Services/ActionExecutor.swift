@@ -200,7 +200,7 @@ class ActionExecutor {
             }
         }
         guard sequences.count < 32 else { completion?(false); return }
-        if let problem = ActionTree.problem(actions) {
+        if let problem = ActionTree.problem(actions) ?? ActionTree.missing(actions) {
             GestureLog.shared.logFromAnyThread(problem, level: .error); completion?(false); return
         }
         let key = UUID() // Invocation identity prevents old completions removing a replacement run.

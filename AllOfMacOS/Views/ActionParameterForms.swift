@@ -80,6 +80,8 @@ struct ActionParameterForm: View {
                 if let problem = ActionParameterValidation.problem(for: action) {
                     AOMEditorNote(problem, tone: .danger)
                         .accessibilityLabel("Problem: \(problem)")
+                } else if let missing = ActionParameterValidation.missing(for: action) {
+                    AOMEditorNote("\(missing) Until then this automation can't run.", tone: .warning)
                 }
             }
         }

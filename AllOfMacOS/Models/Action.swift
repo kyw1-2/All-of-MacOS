@@ -798,6 +798,16 @@ enum ActionTree {
         }
         return inspect(actions, 0, 1)
     }
+
+    /// 9.3.1: what the first step that would run still lacks. Its automation is
+    /// kept as it is, and doesn't run.
+    static func missing(_ actions: [TriggerAction]) -> String? {
+        for action in actions where action.isEnabled {
+            if let what = ActionParameterValidation.missing(for: action)
+                ?? missing(action.parameters.children ?? []) ?? missing(action.parameters.elseChildren ?? []) { return what }
+        }
+        return nil
+    }
 }
 
 extension TriggerAction {
