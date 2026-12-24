@@ -18,6 +18,8 @@ final class SwishGestureTooltip {
     /// Bumped by every show, so a fade-out from an earlier gesture cannot
     /// close a tooltip that came back.
     private var generation = 0
+    /// A fade-out is under way.
+    private var isFading = false
 
     var isShowing: Bool { panel?.isVisible == true && text != nil }
 
@@ -33,8 +35,21 @@ final class SwishGestureTooltip {
         }
         let size = NSSize(width: ceil(label.frame.width) + 20, height: ceil(label.frame.height) + 10)
         label.frame.origin = NSPoint(x: 10, y: 5)
-        panel.setFrame(Self.frame(size: size, pointer: pointer, screen: Self.screen(containing: pointer)), display: true)
-        guard !panel.isVisible else { panel.alphaValue = 1; return }
+        let frame = Self.frame(size: size, pointer: pointer, screen: Self.screen(containing: pointer))
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
+        guard !panel.isVisible else {
+            guard isFading else { return }
+            isFading = false
+            // 9.3.1: only another animation ends one that runs. Set directly,
+            // the fade-out went on, and a swipe taken back and out again at
+            // once had its label there but not to be seen.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                panel.animator().alphaValue = 1
+            }
+            return
+        }
+        isFading = false
         let duration = Self.duration(speed)
         panel.alphaValue = duration > 0 ? 0 : 1
         panel.orderFrontRegardless()
@@ -51,12 +66,14 @@ final class SwishGestureTooltip {
         let duration = Self.duration(speed)
         guard duration > 0 else { panel.orderOut(nil); return }
         let token = generation
+        isFading = true
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = duration
             panel.animator().alphaValue = 0
         }, completionHandler: {
             MainActor.assumeIsolated {
                 guard SwishGestureTooltip.shared.generation == token else { return }
+                SwishGestureTooltip.shared.isFading = false
                 panel.orderOut(nil)
             }
         })
