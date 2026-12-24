@@ -307,8 +307,15 @@ extension AnnotationEditorView {
         guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         let name = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        presets.insert(AnnotationStylePreset(name: String(name.prefix(80)), style: style), at: 0)
-        presets = Array(presets.prefix(30))
+        changePresets { $0.insert(AnnotationStylePreset(name: String(name.prefix(80)), style: style), at: 0) }
+    }
+
+    /// 9.3.1: on the list as it is saved now: another editor may have added
+    /// one since this one opened, and it was written over.
+    func changePresets(_ change: (inout [AnnotationStylePreset]) -> Void) {
+        var fresh = AnnotationStylePreset.load()
+        change(&fresh)
+        presets = Array(fresh.prefix(30))
         AnnotationStylePreset.save(presets)
     }
 

@@ -144,7 +144,7 @@ extension AnnotationEditorView {
                 if !presets.isEmpty {
                     Menu("Remove Preset") {
                         ForEach(presets) { preset in
-                            Button(preset.name) { presets.removeAll { $0.id == preset.id }; AnnotationStylePreset.save(presets) }
+                            Button(preset.name) { changePresets { $0.removeAll { $0.id == preset.id } } }
                         }
                     }
                 }

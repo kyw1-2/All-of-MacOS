@@ -128,11 +128,12 @@ struct AnnotationBackgroundPanel: View {
                     if let preset = selectedPreset {
                         Divider()
                         Button("Update “\(preset.name)” with Current Settings") {
-                            store.update(preset.id, with: background); store.save()
+                            changeStore { $0.update(preset.id, with: background) }
                         }
                         Button("Rename “\(preset.name)”…") { presetName = preset.name; namingPreset = .rename(preset.id) }
                         Button("Delete “\(preset.name)”", role: .destructive) {
-                            store.delete(preset.id); store.save(); selectedPresetID = nil
+                            changeStore { $0.delete(preset.id) }
+                            selectedPresetID = nil
                         }
                     }
                 } label: {
@@ -150,10 +151,7 @@ struct AnnotationBackgroundPanel: View {
             }
             Toggle("Automatically apply preset to new screenshots", isOn: Binding(
                 get: { selectedPresetID != nil && store.autoApplyID == selectedPresetID },
-                set: { on in
-                    store.autoApplyID = on ? selectedPresetID : nil
-                    store.save()
-                }))
+                set: { on in changeStore { $0.autoApplyID = on ? selectedPresetID : nil } }))
                 .toggleStyle(.checkbox)
                 .font(AOMFont.caption)
                 .disabled(selectedPresetID == nil)
@@ -179,11 +177,10 @@ struct AnnotationBackgroundPanel: View {
                 Button("Save") {
                     switch mode {
                     case .add:
-                        if let id = store.add(name: presetName, background: background) { selectedPresetID = id }
+                        if let id = changeStore({ $0.add(name: presetName, background: background) }) { selectedPresetID = id }
                     case .rename(let id):
-                        store.rename(id, to: presetName)
+                        changeStore { $0.rename(id, to: presetName) }
                     }
-                    store.save()
                     namingPreset = nil
                 }
                 .keyboardShortcut(.defaultAction).aomPrimaryButton()
@@ -359,6 +356,18 @@ struct AnnotationBackgroundPanel: View {
                                  "Bottom Left", "Bottom", "Bottom Right"]
 
     // MARK: - Helpers
+
+    /// 9.3.1: on the presets as they are saved now. Every editor's panel has
+    /// the list it read when it showed, and the second one to save a preset
+    /// put its own older list over the first one's.
+    @discardableResult
+    private func changeStore<Result>(_ change: (inout AnnotationBackgroundPresetStore) -> Result) -> Result {
+        var fresh = AnnotationBackgroundPresetStore.load()
+        let result = change(&fresh)
+        fresh.save()
+        store = fresh
+        return result
+    }
 
     /// One undoable change; picking a source on a bare canvas also adds padding
     /// so the choice is visible straight away.
