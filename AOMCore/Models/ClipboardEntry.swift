@@ -197,15 +197,28 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
             entry.title = "Image"
         } else if let text {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.range(of: "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", options: .regularExpression) != nil || ClipboardColorEditor.rgbColor(trimmed) != nil {
-                entry.kind = .color
-            } else if let url = URL(string: trimmed), ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? ""),
-                      !trimmed.contains(where: \.isWhitespace) {
-                entry.kind = .link
-            }
-            entry.title = String(trimmed.split(whereSeparator: \.isNewline).first.map(String.init)?.prefix(100) ?? "Text".prefix(100))
+            if isColor(trimmed) { entry.kind = .color } else if isLink(trimmed) { entry.kind = .link }
+            let line = trimmed.prefix(100).prefix { !$0.isNewline }
+            entry.title = line.isEmpty ? "Text" : String(line)
         }
         return entry
+    }
+
+    // 9.3.1: answered from the start of the text. A long one was searched for
+    // a colour, read as an address and cut into all its lines for the first,
+    // with every copy.
+
+    private static func isColor(_ trimmed: String) -> Bool {
+        guard trimmed.utf8.count <= 40 else { return false }
+        return trimmed.range(of: "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", options: .regularExpression) != nil
+            || ClipboardColorEditor.rgbColor(trimmed) != nil
+    }
+
+    private static func isLink(_ trimmed: String) -> Bool {
+        guard let colon = trimmed.utf8.prefix(7).firstIndex(of: UInt8(ascii: ":")),
+              ["https", "http", "mailto"].contains(trimmed[..<colon].lowercased()),
+              !trimmed.contains(where: \.isWhitespace) else { return false }
+        return URL(string: trimmed) != nil
     }
 }
 

@@ -67,6 +67,28 @@ final class AOM931Read14Tests: XCTestCase {
         withExtendedLifetime(idle) {}
     }
 
+    // MARK: A copy
+
+    func testWhatACopyIsIsReadFromItsStart() {
+        func kind(_ text: String) -> ClipboardEntry.Kind { clip(text).kind }
+        for link in ["https://example.com", " HTTP://EXAMPLE.COM/a \n", "mailto:a@example.com"] { XCTAssertEqual(kind(link), .link, link) }
+        for text in ["https://example.com and more", "ftp://example.com", "note: http", "a:b", "http", ":", "C:\\x"] { XCTAssertEqual(kind(text), .text, text) }
+        for color in ["#abc", " #A1B2C3\n", "#A1B2C3D4", "rgb(1, 2, 3)"] { XCTAssertEqual(kind(color), .color, color) }
+        for text in ["#abcde", "#A1B2C3 and more", "rgb(1, 2)"] { XCTAssertEqual(kind(text), .text, text) }
+    }
+
+    func testACopysTitleIsItsFirstLine() {
+        XCTAssertEqual(clip("\n\n  first line\nsecond").title, "first line")
+        XCTAssertEqual(clip("one\r\ntwo").title, "one")
+        XCTAssertEqual(clip(String(repeating: "가", count: 300)).title, String(repeating: "가", count: 100))
+        XCTAssertEqual(clip(String(repeating: "x", count: 99) + "\nnext").title.count, 99)
+        XCTAssertEqual(clip(" \n ").title, "Text")
+        // As the card works it out by itself, so that its header says "Text".
+        for text in ["  a title\nmore", String(repeating: "long ", count: 60)] {
+            XCTAssertEqual(clip(text).title, ClipboardCardText.automaticTitle(text))
+        }
+    }
+
     // MARK: Search
 
     func testASearchByMeaningWithoutAModelStillFindsTheWords() {
