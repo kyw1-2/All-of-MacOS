@@ -394,7 +394,7 @@ struct AnnotationEditorView: View {
         let initial = document ?? AnnotationDocument(baseImage: capture.image)
         // The saved-state baseline is taken *before* an automatic preset, so a
         // preset-only edit still counts as a change worth saving.
-        _saves = State(initialValue: AnnotationSaves(opened: AnnotationSavedState(initial)))
+        _saves = State(initialValue: AnnotationSaves(opened: AnnotationSavedState(initial), isProject: projectURL != nil))
         var opened = initial
         if document == nil, historyEdit == nil, let automatic = AnnotationBackgroundPresetStore.automaticBackground() {
             opened.background = automatic
@@ -402,11 +402,10 @@ struct AnnotationEditorView: View {
         _document = State(initialValue: opened)
     }
 
-    /// Closing would lose something: no picture and no project has it.
+    /// Closing would lose something that neither a picture nor the project has.
     var isDirty: Bool { saves.loses(AnnotationSavedState(document)) }
 
-    /// No picture shows the document as it is now, whatever a project holds:
-    /// Done writes one then.
+    /// No picture shows the document as it is now, whatever a project holds.
     var needsPicture: Bool { saves.picture != AnnotationSavedState(document) }
 
     /// 9.3.1: the file that shows the picture as it is now, if there is one.

@@ -75,13 +75,29 @@ final class AOM931Read19Tests: XCTestCase {
     func testASavedProjectHasItsChanges() throws {
         var document = AnnotationDocument(baseImage: try picture())
         var saves = AnnotationSaves(opened: AnnotationSavedState(document))
+        func now() -> AnnotationSavedState { AnnotationSavedState(document) }
         document.add(AnnotationObject(kind: .arrow, rect: CGRect(x: 0, y: 0, width: 20, height: 20)))
-        saves.wroteProject(AnnotationSavedState(document))
-        XCTAssertFalse(saves.loses(AnnotationSavedState(document)), "closing doesn't ask about what the project has")
-        XCTAssertNotEqual(saves.picture, AnnotationSavedState(document), "Done still writes the picture")
-        XCTAssertNil(saves.file(showing: AnnotationSavedState(document), opened: nil))
+        saves.wroteProject(now())
+        XCTAssertFalse(saves.loses(now()), "closing doesn't ask about what the project has")
+        XCTAssertNotEqual(saves.picture, now(), "Done still writes the picture")
+        XCTAssertNil(saves.file(showing: now(), opened: nil))
+        // A picture has no layers: the project is behind, whatever was exported.
         document.add(AnnotationObject(kind: .arrow, rect: CGRect(x: 5, y: 5, width: 20, height: 20)))
+        saves.wrotePicture(now(), to: nil)
+        XCTAssertTrue(saves.loses(now()))
+        saves.wroteProject(now())
+        XCTAssertFalse(saves.loses(now()))
+    }
+
+    func testAnOpenedProjectIsAskedAboutUntilItIsWritten() throws {
+        var document = AnnotationDocument(baseImage: try picture())
+        var saves = AnnotationSaves(opened: AnnotationSavedState(document), isProject: true)
+        XCTAssertFalse(saves.loses(AnnotationSavedState(document)))
+        document.add(AnnotationObject(kind: .ellipse, rect: CGRect(x: 0, y: 0, width: 20, height: 20)))
+        saves.wrotePicture(AnnotationSavedState(document), to: nil)
         XCTAssertTrue(saves.loses(AnnotationSavedState(document)))
+        saves.wroteProject(AnnotationSavedState(document))
+        XCTAssertFalse(saves.loses(AnnotationSavedState(document)))
     }
 
     // MARK: Drawing

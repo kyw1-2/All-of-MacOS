@@ -352,10 +352,13 @@ struct AnnotationSaves {
     private(set) var picture: AnnotationSavedState
     /// That picture; nil while it is the one that was opened.
     private var pictureURL: URL?
-    /// The one the project's file holds.
+    /// The one the project's file holds; nil without a project.
     private var project: AnnotationSavedState?
 
-    init(opened: AnnotationSavedState) { picture = opened }
+    init(opened: AnnotationSavedState, isProject: Bool = false) {
+        picture = opened
+        project = isProject ? opened : nil
+    }
 
     mutating func wrotePicture(_ state: AnnotationSavedState, to file: URL?) {
         picture = state
@@ -364,8 +367,9 @@ struct AnnotationSaves {
 
     mutating func wroteProject(_ state: AnnotationSavedState) { project = state }
 
-    /// Neither a picture nor the project has `state`.
-    func loses(_ state: AnnotationSavedState) -> Bool { state != picture && state != project }
+    /// Closing would lose something of `state`: what no picture shows, or, once
+    /// there is a project, the layers it doesn't have, in a picture or not.
+    func loses(_ state: AnnotationSavedState) -> Bool { state != project ?? picture }
 
     /// The file that shows `state`. `opened`: the one the editor began with.
     func file(showing state: AnnotationSavedState, opened: URL?) -> URL? { state == picture ? pictureURL ?? opened : nil }

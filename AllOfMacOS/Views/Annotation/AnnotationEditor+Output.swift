@@ -479,6 +479,11 @@ extension AnnotationEditorView {
             applyToHistory(closeWhenDone: true)
             return false
         }
+        // 9.3.1: the picture was saved before, and only the project is behind.
+        if !needsPicture, let projectURL {
+            updateProjectAndClose(projectURL)
+            return false
+        }
         // F-04C: the export is asynchronous, so return false to keep the
         // synchronous Done / close-Save path from closing the window before the
         // file is written. `saveToExportLocation` closes it from its completion
@@ -491,10 +496,27 @@ extension AnnotationEditorView {
         return false
     }
 
+    private func updateProjectAndClose(_ url: URL) {
+        let document = document
+        exportInFlight = true
+        Task { @MainActor in
+            defer { exportInFlight = false }
+            do {
+                try await writeProject(document, to: url)
+                if markProjectSaved(AnnotationSavedState(document)) {
+                    status = "Saved editable project. Newer changes are not saved yet."
+                } else {
+                    GestureHUD.shared.show(title: "Saved", detail: url.lastPathComponent)
+                    session?.close()
+                }
+            } catch { status = "Project save failed: \(error.localizedDescription)" }
+        }
+    }
+
     /// Done: keep the changes, then close.
     func done() {
         guard !exportInFlight else { return }
-        if needsPicture, !commitChanges() { return }
+        if needsPicture || isDirty, !commitChanges() { return }
         session?.close()
     }
 
