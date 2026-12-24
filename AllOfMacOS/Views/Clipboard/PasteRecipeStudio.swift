@@ -33,6 +33,11 @@ struct PasteRecipeStudio: View {
     @State private var pane: Pane = .recipes
     @State private var selectedID: UUID?
     @State private var draft: PasteRecipe?
+    /// Changes that aren't saved yet, by recipe. 9.3.1: they are here again
+    /// when their recipe is chosen again, and Close asks about them; choosing
+    /// another recipe, New and Close dropped them without a word.
+    @State private var unsaved: [UUID: PasteRecipe] = [:]
+    @State private var asksToSave = false
     @State private var librarySearch = ""
     @State private var sample = "Hello  “world” — see https://example.com/page?utm_source=news&id=7 [1]\n• first\n• second\n"
     @State private var preview: (output: String?, trace: [PasteRecipeTrace]) = (nil, [])
@@ -40,6 +45,12 @@ struct PasteRecipeStudio: View {
 
     private var selected: PasteRecipe? { selectedID.flatMap { id in store.all.first { $0.id == id } } }
     private var isDirty: Bool { draft != nil && draft != selected }
+    /// The one on screen and those edited before it, of recipes that still exist.
+    private var allUnsaved: [PasteRecipe] {
+        var edits = unsaved
+        if let draft { edits[draft.id] = isDirty ? draft : nil }
+        return store.recipes.compactMap { edits[$0.id] }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
@@ -62,7 +73,7 @@ struct PasteRecipeStudio: View {
                 Text("The saved item never changes: a recipe rewrites only what one paste or copy writes.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 Spacer()
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Close") { if allUnsaved.isEmpty { dismiss() } else { asksToSave = true } }.keyboardShortcut(.cancelAction)
                 if pane == .recipes {
                     Button("Save") { save() }.aomPrimaryButton()
                         .keyboardShortcut(.defaultAction)
@@ -73,6 +84,16 @@ struct PasteRecipeStudio: View {
         .padding(AOMSpace.x5)
         .frame(minWidth: 900, minHeight: 620)
         .aomToast(toast)
+        .confirmationDialog("Save your changes?", isPresented: $asksToSave) {
+            Button("Save") {
+                for recipe in allUnsaved { keep(recipe) }
+                dismiss()
+            }
+            Button("Don't Save", role: .destructive) { dismiss() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Not saved yet: \(allUnsaved.map { $0.name.aomIsBlank ? "a recipe without a name" : $0.name }.formatted(.list(type: .and))).")
+        }
         .onAppear { if selectedID == nil { select(store.all.first?.id) } }
         .onChange(of: draft) { _, _ in recompute() }
         .onChange(of: sample) { _, _ in recompute() }
@@ -290,8 +311,13 @@ struct PasteRecipeStudio: View {
     // MARK: Actions
 
     private func select(_ id: UUID?) {
+        if let draft { unsaved[draft.id] = isDirty ? draft : nil }
+        show(id)
+    }
+
+    private func show(_ id: UUID?) {
         selectedID = id
-        draft = id.flatMap { id in store.all.first { $0.id == id } }
+        draft = id.flatMap { id in unsaved[id] ?? store.all.first { $0.id == id } }
     }
 
     private func newRecipe() {
@@ -317,7 +343,8 @@ struct PasteRecipeStudio: View {
         let before = store.library
         AOMDelete.now("Delete Recipe", said: "Deleted “\(recipe.name)”", undoManager: undoManager, toast: toast, perform: {
             store.delete(recipe.id)
-            select(store.all.first?.id)
+            unsaved[recipe.id] = nil
+            show(store.all.first?.id)
         }, revert: {
             store.restore(recipe, from: before)
             select(recipe.id)
@@ -325,10 +352,18 @@ struct PasteRecipeStudio: View {
     }
 
     private func save() {
-        guard var recipe = draft, !recipe.isBuiltIn else { return }
+        guard let recipe = draft, !recipe.isBuiltIn else { return }
+        keep(recipe)
+        show(recipe.id)
+    }
+
+    private func keep(_ recipe: PasteRecipe) {
+        var recipe = recipe
         recipe.name = recipe.name.trimmingCharacters(in: .whitespaces)
+        // One without a name keeps the one it had.
+        if recipe.name.isEmpty, let old = store.recipes.first(where: { $0.id == recipe.id }) { recipe.name = old.name }
         store.upsert(recipe)
-        select(recipe.id)
+        unsaved[recipe.id] = nil
     }
 
     /// The preview runs off the main thread, once typing rests; a newer edit
@@ -402,7 +437,8 @@ struct PasteRecipeAppRules: View {
                                        prompt: "Choose")
         guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url, let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return }
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-        guard let first = store.all.first else { return }
+        // 9.3.1: one that is in the list keeps its recipe; it was given the first one.
+        guard let first = store.all.first, !store.library.appRules.contains(where: { $0.bundleID == id }) else { return }
         store.setRule(bundleID: id, appName: name, recipeID: first.id)
     }
 }
