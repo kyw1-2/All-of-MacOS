@@ -1219,10 +1219,73 @@ private struct SettingsSearchStrip: View {
     }
 }
 
+/// 9.3.1: lets the page of a closed Settings window go after a minute; its
+/// switches, sliders and lists stayed in memory until AOM quit. The sidebar, the
+/// pane it was at and a search stay, and the page is made again as the window
+/// comes back.
+@MainActor
+final class SettingsPageRest: ObservableObject {
+    @Published private(set) var isResting = false
+    private var timer: Task<Void, Never>?
+    private let delay: Duration
+
+    init(after delay: Duration = .seconds(60)) { self.delay = delay }
+
+    func windowClosed() {
+        timer?.cancel()
+        timer = Task { [weak self, delay] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.isResting = true
+        }
+    }
+
+    func windowShown() {
+        timer?.cancel()
+        timer = nil
+        if isResting { isResting = false }
+    }
+}
+
+/// Tells of its window closing and coming back.
+private struct SettingsWindowWatch: NSViewRepresentable {
+    let rest: SettingsPageRest
+
+    final class Probe: NSView {
+        weak var rest: SettingsPageRest?
+        private weak var watched: NSWindow?
+        private static let shownNames = [NSWindow.didBecomeKeyNotification, NSWindow.didExposeNotification,
+                                         NSWindow.didChangeOcclusionStateNotification]
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window !== watched else { return }
+            let center = NotificationCenter.default
+            if let watched {
+                for name in Self.shownNames + [NSWindow.willCloseNotification] { center.removeObserver(self, name: name, object: watched) }
+            }
+            watched = window
+            guard let window else { return }
+            center.addObserver(self, selector: #selector(closed), name: NSWindow.willCloseNotification, object: window)
+            for name in Self.shownNames { center.addObserver(self, selector: #selector(shown), name: name, object: window) }
+        }
+
+        @objc private func closed() { rest?.windowClosed() }
+        /// Closing changes the occlusion too; the window isn't there then.
+        @objc private func shown() { if window?.isVisible == true { rest?.windowShown() } }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe(frame: .zero) }
+    func updateNSView(_ view: Probe, context: Context) { view.rest = rest }
+}
+
 struct SettingsHubView: View {
     /// For the sheets and in actions; not observed.
     let appState: AppState
     @StateObject private var rows = SettingsRows()
+    @StateObject private var rest = SettingsPageRest()
     @State private var query = ""
     @State private var category: SettingsCategory = .general
     @State private var history = SettingsPaneHistory()
@@ -1336,6 +1399,8 @@ struct SettingsHubView: View {
             sheet = target
             category = .general
         } else if let target = SettingsCategory(rawValue: place) {
+            // 9.3.1: the section came up behind a sheet that was open.
+            sheet = nil
             category = target
         } else { return }
         query = ""
@@ -1406,6 +1471,7 @@ struct SettingsHubView: View {
                idealHeight: SettingsHubMetrics.windowIdealHeight, maxHeight: .infinity)
         .preferredColorScheme(colorScheme)
         .background(AOMUnifiedToolbar())
+        .background(SettingsWindowWatch(rest: rest))
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("settings.window", ["category": category.rawValue, "search": isSearching])
 #endif
@@ -1462,7 +1528,11 @@ struct SettingsHubView: View {
                     searchScope = scope
                 }
             }
-            content(results, from: displayed)
+            if rest.isResting {
+                Color.clear
+            } else {
+                content(results, from: displayed)
+            }
         }
             .aomButtonDefaults()
             // The Settings window is not under MainShell, so it sets the

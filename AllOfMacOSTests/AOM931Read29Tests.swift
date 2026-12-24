@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import ServiceManagement
 import XCTest
 @testable import AOMCore
@@ -86,5 +87,21 @@ final class AOM931Read29Tests: XCTestCase {
         let removed = PreferenceResetRegistry.reset(defaults)
         for key in made { XCTAssertEqual(defaults.string(forKey: key), "x", key) }
         for key in preferences { XCTAssertTrue(removed.contains(key), key) }
+    }
+
+    // MARK: A closed Settings window
+
+    func testAClosedWindowsPageGoesAndComesBackWithIt() async {
+        let rest = SettingsPageRest(after: .zero)
+        let gone = expectation(description: "let go")
+        let watching = rest.$isResting.filter { $0 }.first().sink { _ in gone.fulfill() }
+        rest.windowShown()
+        XCTAssertFalse(rest.isResting)
+        rest.windowClosed()
+        XCTAssertFalse(rest.isResting, "not while it closes")
+        await fulfillment(of: [gone], timeout: 10)
+        rest.windowShown()
+        XCTAssertFalse(rest.isResting)
+        watching.cancel()
     }
 }
