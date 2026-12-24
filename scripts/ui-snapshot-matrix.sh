@@ -511,6 +511,12 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   if wants parts; then
     MIN_WINDOWS=2 shot "parts-${mode}" --aom-preview-parts --aom-preview-activate
   fi
+  if wants clip-shelf; then
+    MIN_WINDOWS=2 shot "clip-shelf-${mode}" --aom-clipboard-preview
+  fi
+  if wants settings-keys; then
+    MIN_WINDOWS=2 shot "settings-keys-${mode}" --aom-preview-settings --aom-preview-settings-pane shortcuts --aom-preview-activate
+  fi
   if wants capture-surfaces; then
     MIN_WINDOWS=5 shot "capture-surfaces-${mode}" --aom-preview-capture-surfaces --aom-preview-sample-data \
       --aom-preview-pointer --aom-preview-activate

@@ -102,9 +102,12 @@ final class AOM93KeyTests: XCTestCase {
             content.addSubview(marker)
             if let view { view.frame = frame.insetBy(dx: 4, dy: 4); content.addSubview(view) }
         }
-        let sidebar = NSTableView(), field = NSTextField(string: "")
+        // A list stands in a scroll view, which gives it its size.
+        let sidebar = NSTableView(), scroll = NSScrollView(), field = NSTextField(string: "")
+        sidebar.addTableColumn(NSTableColumn(identifier: .init("name")))
+        scroll.documentView = sidebar
         var barTook = 0
-        add(.sidebar, NSRect(x: 0, y: 0, width: 150, height: 400), sidebar)
+        add(.sidebar, NSRect(x: 0, y: 0, width: 150, height: 400), scroll)
         add(.list, NSRect(x: 150, y: 40, width: 450, height: 360), nil)
         add(.inspector, NSRect(x: 450, y: 40, width: 150, height: 360), field)
         add(.bar, NSRect(x: 150, y: 0, width: 450, height: 40), nil) { barTook += 1 }

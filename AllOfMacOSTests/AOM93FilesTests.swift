@@ -204,7 +204,8 @@ final class AOM93FilesTests: XCTestCase {
         model.swapSides()
         try await rest()
         XCTAssertNil(model.job)
-        XCTAssertFalse(AOMJobs.shared.all.contains { $0.kind == .compare })
+        // One that another test stopped may still be on its way out.
+        try await wait { !AOMJobs.shared.all.contains { $0.kind == .compare } }
     }
 
     @MainActor
