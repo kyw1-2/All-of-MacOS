@@ -16,6 +16,10 @@ final class ScratchpadController: NSObject, NSWindowDelegate {
 
     private var panel: SnippetCaretPanel?
     private var keyMonitor: Any?
+    private var letGo: DispatchWorkItem?
+    /// How long a hidden panel's view stays (9.3.1): the notes are the store's,
+    /// but the editor, its undo and the list stayed for the day after one look.
+    private static let keptSeconds: TimeInterval = 300
 
     var isVisible: Bool { panel?.isVisible == true }
     var keepsOpen: Bool { UserDefaults.standard.bool(forKey: Self.keepOpenKey) }
@@ -24,6 +28,8 @@ final class ScratchpadController: NSObject, NSWindowDelegate {
 
     func show(newNote text: String? = nil) {
         if let text { ScratchpadStore.shared.add(text) }
+        letGo?.cancel()
+        letGo = nil
         let screen = NSScreen.underPointer
         let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1_440, height: 900)
         let height = min(620, visible.height - 40)
@@ -48,7 +54,16 @@ final class ScratchpadController: NSObject, NSWindowDelegate {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         ScratchpadStore.shared.save()
-        panel?.orderOut(nil)
+        guard let panel else { return }
+        panel.orderOut(nil)
+        letGo?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let panel = self.panel, !panel.isVisible else { return }
+            panel.contentView = nil
+            self.panel = nil
+        }
+        letGo = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keptSeconds, execute: work)
     }
 
     func newFromClipboard() {
@@ -77,7 +92,9 @@ final class ScratchpadController: NSObject, NSWindowDelegate {
             guard let self, event.window === self.panel else { return event }
             if event.keyCode == 53 { self.hide(); return nil }
             if event.modifierFlags.contains(.command), AOMKeyLetter.of(event) == "n" {
-                ScratchpadStore.shared.add(); return nil
+                // Held down, one new note and not ten (9.3.1).
+                if !event.isARepeat { ScratchpadStore.shared.add() }
+                return nil
             }
             return event
         }
@@ -117,6 +134,7 @@ struct ScratchpadView: View {
     let close: () -> Void
     @AppStorage(ScratchpadController.keepOpenKey) private var keepOpen = false
     @FocusState private var editorFocused: Bool
+    @Environment(\.undoManager) private var undoManager
 
     private var selected: ScratchpadStore.Note? { store.notes.first { $0.id == store.selection } }
 
@@ -127,7 +145,10 @@ struct ScratchpadView: View {
             notesStrip
             Divider()
             if let note = selected {
-                editor(note)
+                // 9.3.1: an editor for each note. One editor changed its text
+                // under a history that went on, so ⌘Z after choosing another
+                // note undid the last note's typing in this one.
+                editor(note).id(note.id)
             } else {
                 // 7.40: the shared empty state (glyph, title, one line, the action).
                 AOMEmptyState("No notes yet", systemImage: "note.text",
@@ -137,6 +158,7 @@ struct ScratchpadView: View {
             }
         }
         .background(.regularMaterial)
+        .onChange(of: store.selection) { _, _ in undoManager?.removeAllActions() }
     }
 
     private var header: some View {
@@ -204,7 +226,7 @@ struct ScratchpadView: View {
     private func editor(_ note: ScratchpadStore.Note) -> some View {
         let answers = ScratchpadMath.answers(in: note.text)
         return VStack(spacing: 0) {
-            TextEditor(text: Binding(get: { selected?.text ?? "" }, set: { store.update(note.id, text: $0) }))
+            TextEditor(text: Binding(get: { store.notes.first { $0.id == note.id }?.text ?? "" }, set: { store.update(note.id, text: $0) }))
                 .font(.system(.body, design: .default))
                 .scrollContentBackground(.hidden)
                 .background(Self.color(note.color).opacity(0.08))
@@ -213,20 +235,30 @@ struct ScratchpadView: View {
                 .accessibilityLabel("Note text")
             if !answers.isEmpty {
                 Divider()
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(answers, id: \.line) { answer in
-                        HStack {
-                            Text(answer.expression).foregroundStyle(AOMColor.textGuide).lineLimit(1)
-                            Spacer()
-                            Text("= " + answer.answer).font(AOMFont.body.monospacedDigit().weight(.semibold)).textSelection(.enabled)
-                        }
-                        .font(AOMFont.callout)
-                    }
+                // 9.3.1: a long list of sums scrolls; it took the editor's room.
+                if answers.count > 6 {
+                    ScrollView { answerList(answers) }.frame(height: 150)
+                } else {
+                    answerList(answers)
                 }
-                .padding(10)
             }
         }
-        .onAppear { editorFocused = true }
+        // After the last note's editor has let go of the keys.
+        .onAppear { DispatchQueue.main.async { editorFocused = true } }
+    }
+
+    private func answerList(_ answers: [ScratchpadMath.Answer]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(answers, id: \.line) { answer in
+                HStack {
+                    Text(answer.expression).foregroundStyle(AOMColor.textGuide).lineLimit(1).help(answer.expression)
+                    Spacer()
+                    Text("= " + answer.answer).font(AOMFont.body.monospacedDigit().weight(.semibold)).textSelection(.enabled)
+                }
+                .font(AOMFont.callout)
+            }
+        }
+        .padding(10)
     }
 
     static func color(_ name: String) -> Color {
