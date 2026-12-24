@@ -589,7 +589,7 @@ enum SettingsCatalog {
     static func items(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         generalItems(sheet: sheet) + menuBarItems() + captureItems() + clipboardItems(sheet: sheet)
             + automationItems(sheet: sheet) + permissionItems(sheet: sheet)
-            + aiItems() + dataItems(sheet: sheet) + aboutItems()
+            + aiItems() + dataItems(sheet: sheet) + aboutItems() + extraItems()
     }
 
     /// A search-only dashboard row cannot clear the query or change panes

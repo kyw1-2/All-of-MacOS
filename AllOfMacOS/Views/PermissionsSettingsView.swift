@@ -12,6 +12,8 @@ struct PermissionsSettingsView: View {
     @State private var showsAllowed = false
     @State private var showsOptional = false
     @State private var permissionChangeMessage: String?
+    /// 9.4: macOS 27.3 can allow control of a few apps only.
+    @State private var reach = AOMAccessibilityReach.all
 
     private var requiredPermissions: [AOMPermission] { AOMPermission.required }
     private var optionalPermissions: [AOMPermission] { AOMPermission.optional }
@@ -31,6 +33,7 @@ struct PermissionsSettingsView: View {
                         Button("Open System Settings") { AOMSystemSettings.open(.privacy) }
                     }
                 }
+                if reach == .some { AOMAccessibilityNotice(reach: reach) }
                 if let permissionChangeMessage {
                     AOMNotice(info: permissionChangeMessage)
                 }
@@ -162,6 +165,10 @@ struct PermissionsSettingsView: View {
 
     static func detail(_ permission: AOMPermission, status: AOMPermissionStatus) -> String {
         if status == .manualReview { return permission.explanation }
+        // Its new name in System Settings, where it is looked for.
+        if permission == .accessibility, status != .granted, AOMAccessibilityReach.isDivided {
+            return "\(detail(permission, allowed: false)) It is called “\(AOMAccessibilityReach.settingsName)” there."
+        }
         return detail(permission, allowed: status == .granted)
     }
 
@@ -215,6 +222,8 @@ struct PermissionsSettingsView: View {
     }
 
     private func refresh() {
+        let reached = PresetManager.isUIPreview ? AOMAccessibilityReach.all : .now()
+        if reached != reach { reach = reached }
         let updated = PermissionSetupProgress.check(showsOptional ? .settingsExpanded : .core)
         if let failedDestination, updated[failedDestination] == .granted { self.failedDestination = nil }
         let changes = AOMPermissionTransitions.changed(from: statuses, to: updated)
