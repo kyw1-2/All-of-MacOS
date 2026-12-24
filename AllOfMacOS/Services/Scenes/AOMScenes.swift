@@ -48,6 +48,8 @@ struct SceneProfile: Codable, Identifiable, Equatable {
     /// Keep Awake for this many minutes; 0 until turned off; nil leaves it.
     var keepAwakeMinutes: Int?
     var quitApps: [SceneApp] = []
+    /// 9.4 (Save What's Open): pages, folders, files and window places.
+    var contents: SceneContents?
 
     /// Pure: what to fix before it can be saved.
     var problems: [String] {
@@ -58,7 +60,8 @@ struct SceneProfile: Codable, Identifiable, Equatable {
             let name = launchApps.first { $0.bundleID == id }?.name ?? id
             list.append("\(name) is set to open and to quit")
         }
-        if launchApps.isEmpty, layoutName == nil, audio == nil, appearance == nil, keepAwakeMinutes == nil, quitApps.isEmpty {
+        if launchApps.isEmpty, layoutName == nil, audio == nil, appearance == nil, keepAwakeMinutes == nil, quitApps.isEmpty,
+           contents?.isEmpty ?? true {
             list.append("Add at least one step")
         }
         return list
@@ -68,6 +71,12 @@ struct SceneProfile: Codable, Identifiable, Equatable {
 /// One step of a scene, in running order.
 enum SceneStep: Hashable, Identifiable {
     case launch(SceneApp)
+    // 9.4: what was open in them, side by side; then every window's place.
+    case pages(SceneContents.Browser)
+    case folders([String])
+    case files(SceneContents.Paths)
+    case terminals(SceneContents.Paths)
+    case windows([SavedWindowPlacement])
     case layout(String)
     case audio(SceneAudioTarget)
     case appearance(SceneAppearance)
@@ -77,6 +86,11 @@ enum SceneStep: Hashable, Identifiable {
     var id: String {
         switch self {
         case .launch(let app): return "launch.\(app.bundleID)"
+        case .pages(let browser): return "pages.\(browser.bundleID)"
+        case .folders: return "folders"
+        case .files(let files): return "files.\(files.bundleID)"
+        case .terminals(let folders): return "terminals.\(folders.bundleID)"
+        case .windows: return "windows"
         case .layout(let name): return "layout.\(name)"
         case .audio(let target): return "audio.\(target.uid)"
         case .appearance(let mode): return "appearance.\(mode.rawValue)"
@@ -88,6 +102,11 @@ enum SceneStep: Hashable, Identifiable {
     var title: String {
         switch self {
         case .launch(let app): return "Open \(app.name)"
+        case .pages(let browser): return "Open \(browser.name) with \(browser.tabs.count) tab\(browser.tabs.count == 1 ? "" : "s")"
+        case .folders(let paths): return "Open \(paths.count) folder\(paths.count == 1 ? "" : "s") in Finder"
+        case .files(let files): return "Open \(files.name) with \(files.paths.count) document\(files.paths.count == 1 ? "" : "s")"
+        case .terminals(let folders): return "Open \(folders.name) in \(folders.paths.count) folder\(folders.paths.count == 1 ? "" : "s")"
+        case .windows(let windows): return "Put \(windows.count) window\(windows.count == 1 ? "" : "s") back in place"
         case .layout(let name): return "Arrange windows: \(name)"
         case .audio(let target): return "Sound output: \(target.name)"
         case .appearance(let mode): return "Appearance: \(mode.title)"
@@ -100,14 +119,15 @@ enum SceneStep: Hashable, Identifiable {
     func runs(with other: SceneStep) -> Bool {
         switch (self, other) {
         case (.launch, .launch), (.quit, .quit): return true
-        default: return false
+        default: return stage == "Contents" && other.stage == "Contents"
         }
     }
 
     var stage: String {
         switch self {
         case .launch: return "Apps"
-        case .layout: return "Windows"
+        case .pages, .folders, .files, .terminals: return "Contents"
+        case .windows, .layout: return "Windows"
         case .audio, .appearance, .keepAwake: return "System"
         case .quit: return "Quit"
         }
@@ -148,6 +168,12 @@ struct SceneState {
     var isDark: Bool
     var keepAwakeActive: Bool
 
+    /// None of them there any more: nothing to open.
+    func exists(_ paths: [String]) -> SceneStepResult.Outcome {
+        let there = paths.filter { FileManager.default.fileExists(atPath: $0) }.count
+        return there == 0 ? .skipped(paths.count == 1 ? "it isn't there any more" : "none of them is there any more") : .done(nil)
+    }
+
     @MainActor static func live() -> SceneState {
         SceneState(runningBundleIDs: Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)),
                    layoutNames: Set(WindowManager.shared.layouts.map(\.name)),
@@ -184,7 +210,16 @@ enum SceneAudio {
 enum ScenePlanner {
     /// Pure: the steps in running order.
     static func steps(_ scene: SceneProfile) -> [SceneStep] {
-        var steps: [SceneStep] = scene.launchApps.map { .launch($0) }
+        // An app that comes with pages or files is opened with them.
+        let filled = scene.contents?.opensApps ?? []
+        var steps: [SceneStep] = scene.launchApps.filter { !filled.contains($0.bundleID) }.map { .launch($0) }
+        if let contents = scene.contents {
+            steps += contents.browsers.map { .pages($0) }
+            if !contents.folders.isEmpty { steps.append(.folders(contents.folders)) }
+            steps += contents.documents.map { .files($0) }
+            steps += contents.terminals.map { .terminals($0) }
+            if !contents.windows.isEmpty { steps.append(.windows(contents.windows)) }
+        }
         if let layout = scene.layoutName { steps.append(.layout(layout)) }
         if let audio = scene.audio { steps.append(.audio(audio)) }
         if let appearance = scene.appearance { steps.append(.appearance(appearance)) }
@@ -209,6 +244,10 @@ enum ScenePlanner {
             switch step {
             case .launch(let app):
                 return .init(step: step, outcome: state.runningBundleIDs.contains(app.bundleID) ? .already : .done(nil))
+            case .pages, .windows: return .init(step: step, outcome: .done(nil))
+            case .folders(let paths): return .init(step: step, outcome: state.exists(paths))
+            case .files(let files): return .init(step: step, outcome: state.exists(files.paths))
+            case .terminals(let folders): return .init(step: step, outcome: state.exists(folders.paths))
             case .layout(let name):
                 return .init(step: step, outcome: state.layoutNames.contains(name) ? .done(nil) : .skipped("no layout named “\(name)” in Window Tiling"))
             case .audio(let target):
@@ -355,6 +394,11 @@ final class SceneRunner: ObservableObject {
     private func perform(_ step: SceneStep) async -> SceneStepResult.Outcome {
         switch step {
         case .launch(let app): return await launch(app)
+        case .pages(let browser): return await SceneOpener.pages(browser) { await self.launch($0) }
+        case .folders(let paths): return await SceneOpener.folders(paths)
+        case .files(let files): return await SceneOpener.files(files)
+        case .terminals(let folders): return await SceneOpener.terminals(folders)
+        case .windows(let windows): return await SceneOpener.place(windows)
         case .layout(let name): return await arrange(name)
         case .audio(let target):
             // Read afresh: AirPods connected a moment ago aren't in the 0.5 s cache yet.

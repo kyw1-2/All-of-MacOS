@@ -26,6 +26,8 @@ enum PaletteBrowserTabs {
         /// Chromium and Arc tabs, every browser's windows. Safari tabs have none.
         var windowID: String? = nil
         var tabID: String? = nil
+        /// 9.4: in an incognito window (Chromium browsers say so; Safari doesn't).
+        var isPrivate = false
 
         var id: String { "\(browser.bundleID)|\(tabID ?? "\(window)/\(index)")|\(url)" }
         var host: String { URL(string: url)?.host ?? url }
@@ -58,7 +60,9 @@ enum PaletteBrowserTabs {
             const urls = w.tabs.url();
             let ids = null;
             \(browser.isSafari ? "" : "try { ids = w.tabs.id().map(String); } catch (e) {}")
-            windows.push({index: i + 1, id, titles, urls, ids});
+            let mode = null;
+            \(browser.isSafari ? "" : "try { mode = w.mode(); } catch (e) {}")
+            windows.push({index: i + 1, id, titles, urls, ids, mode});
           } catch (e) {
             windows.push({index: i + 1, id, error: String(e)});
           }
@@ -92,7 +96,7 @@ enum PaletteBrowserTabs {
                 let rawTitle = t < titles.count ? titles[t] as? String : nil
                 let title = rawTitle.flatMap { $0.isEmpty ? nil : $0 } ?? url
                 read.tabs.append(Tab(browser: browser, window: position, index: t + 1, title: title, url: url,
-                                     windowID: windowID, tabID: ids?[t]))
+                                     windowID: windowID, tabID: ids?[t], isPrivate: window["mode"] as? String == "incognito"))
             }
         }
         return read
