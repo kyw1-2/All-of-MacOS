@@ -36,7 +36,7 @@ enum AOMKey: Hashable, Identifiable {
         case .capture(let action): return action.displayName
         case .text(let action): return action.displayName
         case .clip(let command): return command.title
-        case .row(let item): return PaletteHotkeyStore.shared.binding(for: item)?.title ?? item
+        case .row(let item): return PaletteHotkeyStore.shared.binding(for: item)?.title ?? EverydayCommand(itemID: item)?.title ?? item
         }
     }
 

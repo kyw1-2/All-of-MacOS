@@ -635,7 +635,7 @@ enum SettingsCatalog {
         "hudValues": "Feedback", "hudGestures": "Feedback", "hudCompleted": "Feedback",
         "inputSourcesAtOnce": "Input Sources", "inputSourcesSwitch": "Input Sources", "inputSourcesRules": "Input Sources",
         "inputSourcesRemember": "Input Sources", "inputSourcesFallback": "Input Sources", "typingAutoFix": "Input Sources",
-        "linkRules": "Links", "wholeFileNames": "Files",
+        "linkRules": "Links", "wholeFileNames": "Files", "finderPictures": "Files",
         // 7.28
         "windowDim": "Focus and Presenting", "presenter": "Focus and Presenting", "scratchpad": "Focus and Presenting",
         "soundOutputOrder": "Connections and Devices", "connectionAlerts": "Connections and Devices",
@@ -643,7 +643,7 @@ enum SettingsCatalog {
         // row names, in boxes of 8 rows or fewer (e.2).
         "titleBarSnap": "Window Tiling", "titleBarSnapGrid": "Window Tiling", "titleBarSnapAlmost": "Window Tiling",
         "titleBarSnapNativeTiling": "Window Tiling", "titleBarSnapHotkeys": "Window Tiling",
-        "titleBarSnapTooltip": "Window Tiling", "snapAssist": "Window Tiling",
+        "titleBarSnapTooltip": "Window Tiling", "snapAssist": "Window Tiling", "reopenClosed": "Stash and Reopen",
         "titleBarSnapHoldCancel": "Title-bar Gestures", "titleBarSnapSensitivity": "Title-bar Gestures",
         "titleBarSnapMotionPause": "Title-bar Gestures", "titleBarSnapTabs": "Title-bar Gestures",
         "titleBarSnapSuperAnywhere": "Title-bar Gestures",
@@ -756,6 +756,7 @@ enum SettingsCatalog {
             item("typingAutoFix", .input, "Fix Korean typed in English", "dkssud becomes 안녕 as you press Space", ["한영 자동", "자동 변환", "오타", "dkssud", "korean", "english", "layout", "typing", "input source", "입력 소스"], AnyView(TypingAutoFixRow())),
             item("inputSourcesFallback", .input, "Other apps", "The input source for apps without a rule", ["default", "기본", "input source", "입력 소스", "한영"], AnyView(InputSourcesFallbackRow())),
             // Link rules (Velja/Choosy): which browser opens which link, tracking parameters removed.
+            item("finderPictures", .general, FinderPicturesRow.title, FinderPicturesRow.detail, ["finder", "paste", "image", "picture", "clipboard", "파인더", "그림", "붙여넣기", "이미지", "파일로"], AnyView(FinderPicturesRow())),
             item("wholeFileNames", .general, WholeFileNamesRow.title, WholeFileNamesRow.detail, ["korean", "한글", "파일 이름", "자소", "깨짐", "ㅎㅏㄴ", "nfc", "nfd", "windows", "윈도우", "zip", "압축"], AnyView(WholeFileNamesRow())),
             item("linkRules", .general, "Link rules", "Open links in the browser you choose and remove tracking parameters", ["link", "링크", "browser", "브라우저", "default browser", "기본 브라우저", "safari", "chrome", "utm", "fbclid", "tracking", "추적", "velja", "choosy", "router", "라우터"], AnyView(HubActionRow(icon: "arrow.triangle.branch", tint: .blue, title: "Link rules", subtitle: "Open links in the browser you choose, without tracking parameters") {
                 Button("Edit Link Rules…") { sheet.wrappedValue = .linkRules }
@@ -774,6 +775,7 @@ enum SettingsCatalog {
             item("titleBarSnapMotionPause", .windows, "Multi-motion pause", "Rest briefly on a swipe or pinch, then move again to start another gesture without lifting (0 = off)", ["multi", "motion", "pause", "chain", "멀티", "연속", "제스처", "멈춤", "쉬기", "swish", "스냅"], AnyView(HubSliderRow(icon: "pause.circle", tint: .indigo, title: "Multi-motion pause", subtitle: "Seconds of rest before the next gesture (0 = off)", key: TitleBarWindowSnap.motionPauseKey, fallback: TitleBarWindowSnap.motionPauseDefault, range: 0...1, step: 0.25, percent: false, decimals: 2))),
             item("titleBarSnapTabs", .windows, "Tab gestures", "Pinch in on a tab to close it; tap and hold a native or Safari tab, then lift, to move it to a new window", ["tab", "tabs", "탭", "탭 닫기", "close tab", "detach", "분리", "새 윈도우", "새 창", "new window", "safari", "finder", "swish", "스냅"], AnyView(HubToggleRow(icon: "square.on.square", tint: .indigo, title: "Tab gestures", subtitle: "Pinch in to close a tab; tap and hold to move it to a new window", key: TitleBarWindowSnap.tabGesturesKey, fallback: true))),
             item("titleBarSnapSuperAnywhere", .windows, "Super key: whole window", "Hold the Super key to start window gestures anywhere on a window, not only its title bar", ["super", "modifier", "보조 키", "수정자", "fn", "globe", "지구본", "anywhere", "어디서나", "창 전체", "swish", "스냅"], AnyView(HubToggleRow(icon: "macwindow", tint: .indigo, title: "Super key: whole window", subtitle: "Hold Super to start gestures anywhere on a window", key: TitleBarWindowSnap.superAnywhereKey, fallback: false))),
+            item("reopenClosed", .windows, ReopenClosedRow.title, ReopenClosedRow.detail, ["reopen", "undo close", "closed", "다시 열기", "닫은 창", "되살리기", "복구", "window", "app"], AnyView(ReopenClosedRow())),
             item("spaceSwipe", .windows, "Top-bar Space swipe", "Two fingers at the top of the screen switch Spaces", ["space", "스페이스", "화면"], AnyView(HubToggleRow(icon: "rectangle.split.2x1", tint: .blue, title: "Top-bar Space swipe", subtitle: "Two fingers at the top of the screen switch Spaces", key: "AOMTopBarSpaceSwipe", fallback: true))),
             item("dockPinchQuit", .windows, "Dock pinch to quit", "Pinch in on a Dock icon to quit that app", ["dock", "독", "핀치"], AnyView(HubToggleRow(icon: "dock.rectangle", tint: .pink, title: "Dock pinch to quit", subtitle: "Pinch in on a Dock icon to quit that app", key: "AOMDockPinchQuit", fallback: true))),
             item("dockGestures", .windows, "Dock gestures", "Two fingers on a Dock icon: tap and hold to activate, swipe sideways through windows, down to minimize, up to unminimize, double tap to hide, pinch out for a new window", ["dock", "독", "swish", "minimize", "최소화", "hide", "숨기기", "window", "창"], AnyView(HubToggleRow(icon: "dock.arrow.up.rectangle", tint: .pink, title: "Dock gestures", subtitle: "Swipe, tap and hold, double tap or pinch out on a Dock icon", key: TrackpadUtilityGestures.dockGesturesKey, fallback: true))),

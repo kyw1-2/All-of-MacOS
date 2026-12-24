@@ -5,8 +5,8 @@ import XCTest
 /// 9.4: Korean file names that arrive whole.
 final class WholeFileNamesTests: XCTestCase {
     private var folder: URL!
-    private let name = "한글 보고서.txt"
-    private var pieces: String { name.decomposedStringWithCanonicalMapping }
+    private let korean = "한글 보고서.txt"
+    private var pieces: String { korean.decomposedStringWithCanonicalMapping }
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("aom-names-\(UUID().uuidString)")
@@ -18,7 +18,7 @@ final class WholeFileNamesTests: XCTestCase {
     /// A file named in just these bytes.
     @discardableResult
     private func file(_ name: String, in place: String? = nil, _ text: String = "x") throws -> String {
-        let path = "\(place ?? folder.path)/\(name)"
+        let path = "\(place ?? folder.path)/\(korean)"
         let descriptor = open(path, O_CREAT | O_WRONLY, 0o644)
         XCTAssertGreaterThanOrEqual(descriptor, 0)
         _ = text.withCString { write(descriptor, $0, strlen($0)) }
@@ -32,7 +32,7 @@ final class WholeFileNamesTests: XCTestCase {
         XCTAssertTrue(WindowsNames.isInPieces(pieces))
         XCTAssertFalse(WindowsNames.isInPieces(name))
         XCTAssertFalse(WindowsNames.isInPieces("report.pdf"))
-        XCTAssertTrue(WindowsNames.safe(pieces).unicodeScalars.elementsEqual(name.unicodeScalars))
+        XCTAssertTrue(WindowsNames.safe(pieces).unicodeScalars.elementsEqual(korean.unicodeScalars))
         XCTAssertEqual(WindowsNames.safe("2026:12:24 회의?.txt"), "2026-12-24 회의_.txt")
         XCTAssertEqual(WindowsNames.safe("끝에 점..."), "끝에 점")
         XCTAssertEqual(WindowsNames.safe("con.txt"), "con_.txt")
@@ -68,7 +68,7 @@ final class WholeFileNamesTests: XCTestCase {
         let path = try file(pieces, "내용")
         XCTAssertEqual(WholeFileNames.storedName(path).map(WindowsNames.isInPieces), true)
         XCTAssertEqual(WholeFileNames.repair(path), .renamed)
-        XCTAssertEqual(WholeFileNames.storedName(path)?.unicodeScalars.elementsEqual(name.unicodeScalars), true)
+        XCTAssertEqual(WholeFileNames.storedName(path)?.unicodeScalars.elementsEqual(korean.unicodeScalars), true)
         XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "내용")
         XCTAssertEqual(WholeFileNames.repair(path), .wasWhole)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 1)
@@ -84,7 +84,7 @@ final class WholeFileNamesTests: XCTestCase {
         let result = WholeFileNames.repair([URL(fileURLWithPath: outer)])
         XCTAssertEqual(result.renamed, 3)
         XCTAssertEqual(result.failures, [])
-        for path in [outer, inner, "\(inner)/\(name)"] {
+        for path in [outer, inner, "\(inner)/\(korean)"] {
             XCTAssertEqual(WholeFileNames.storedName(path).map(WindowsNames.isInPieces), false, path)
         }
     }
@@ -115,7 +115,7 @@ final class WholeFileNamesTests: XCTestCase {
         let left = try AOMArchive.create([URL(fileURLWithPath: inside)], format: .zip, forWindows: true, to: zip)
         XCTAssertEqual(left.count, 1, "the link is named")
         let names = try names(in: zip)
-        XCTAssertEqual(Set(names.map { String(decoding: $0.bytes, as: UTF8.self) }), ["자료/", "자료/\(name)", "자료/plain.txt"])
+        XCTAssertEqual(Set(names.map { String(decoding: $0.bytes, as: UTF8.self) }), ["자료/", "자료/\(korean)", "자료/plain.txt"])
         for one in names {
             let text = String(decoding: one.bytes, as: UTF8.self)
             XCTAssertFalse(WindowsNames.isInPieces(text), text)
@@ -124,6 +124,6 @@ final class WholeFileNamesTests: XCTestCase {
         let out = folder.appendingPathComponent("out")
         let result = try AOMArchive.extract(zip, to: out)
         XCTAssertEqual(result.skipped, [])
-        XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("자료/\(name)"), encoding: .utf8), "안녕")
+        XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("자료/\(korean)"), encoding: .utf8), "안녕")
     }
 }

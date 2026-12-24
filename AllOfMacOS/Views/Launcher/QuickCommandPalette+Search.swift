@@ -568,6 +568,10 @@ extension QuickCommandPalette {
                 focus.start(minutes: 25)
             }
         }
+        // 9.4: the everyday tools.
+        for tool in EverydayCommand.allCases {
+            command(tool.itemID, tool.title, tool.detail, tool.symbol, keys: AOMKey.row(tool.itemID).keys, keywords: tool.keywords) { tool.run() }
+        }
         // 9.0: the small utilities.
         command("tool.mirror", "Mirror", "Check the camera and microphone before a meeting · 거울 카메라 확인", "video.fill",
                 keywords: "mirror camera webcam selfie microphone mic check preview meeting zoom 거울 카메라 웹캠 마이크 확인") { AOMMirror.shared.toggle() }

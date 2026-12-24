@@ -12,6 +12,8 @@ enum EverydayUtilities {
         QuickInputSwitcher.shared.apply()
         SoundOutputOrderService.shared.apply()
         WholeNameKeeper.shared.apply()
+        ClosedThingsWatcher.shared.apply()
+        FinderPictures.shared.apply()
     }
 
     static func stopForQuit() {
