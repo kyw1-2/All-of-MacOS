@@ -271,6 +271,17 @@ final class ClipboardPanelState: ObservableObject {
     private var resultsCache: (key: ResultsKey, page: ClipboardResultSnapshot)?
     var displayedIDs: [UUID] { isSearchPending ? [] : (resultsCache?.page.ids ?? []) }
 
+    /// 9.3.1: the list last shown goes with a shelf that is closed for good;
+    /// it is found again when it is asked for. It kept a copy of the history
+    /// as it was then, deleted items included.
+    func forgetResults() {
+        searchTask?.cancel()
+        searchTask = nil
+        pendingSearchKey = nil
+        selectionAfterSearch = nil
+        resultsCache = nil
+    }
+
     /// A query, or a filter chosen while the search is open.
     var isSearching: Bool {
         !query.isEmpty || (searchExpanded && (kind != nil || source != nil || recentDays != 0))
@@ -298,7 +309,9 @@ final class ClipboardPanelState: ObservableObject {
     private func resultsKey(_ store: ClipboardStore) -> ResultsKey {
         ResultsKey(store: ObjectIdentifier(store), revision: store.revision, query: query, kind: kind,
                    source: source, board: scopeBoard(in: store), recentDays: recentDays,
-                   day: Calendar.current.startOfDay(for: Date()), suggested: suggestedIDs,
+                   // 9.3.1: suggestions lead the history, never a search: one that
+                   // the shelf opened with was thrown away and run again for them.
+                   day: Calendar.current.startOfDay(for: Date()), suggested: query.isEmpty ? suggestedIDs : [],
                    concealSecrets: ClipboardPreferences.shared.concealSecrets, revealedSecrets: revealedSecrets)
     }
 

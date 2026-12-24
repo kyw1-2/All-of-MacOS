@@ -119,6 +119,36 @@ final class ClipboardPanelController {
     private var slidingOut = false
     var store: ClipboardStore { .shared }
 
+    /// 9.3.1: how long the closed shelf is kept, so that it opens at once
+    /// again. After that its views, the pictures they hold and the list it
+    /// showed go; they stayed all day after one look. The search, the pinboard
+    /// and the stack are the state's, and stay.
+    static let keepSeconds: TimeInterval = 300
+    private var teardown: DispatchWorkItem?
+    /// The text window for a clip that is edited while the shelf is away: the
+    /// one the shelf itself opens is a part of its views.
+    private lazy var editorWithoutShelf = ClipboardTextEditorPresenter.Coordinator()
+
+    private func releaseLater() {
+        teardown?.cancel()
+        teardown = nil
+        guard panel != nil else { return }
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.releaseHiddenShelf() } }
+        teardown = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keepSeconds, execute: work)
+    }
+
+    private func releaseHiddenShelf() {
+        teardown = nil
+        guard let panel, !panel.isVisible else { return }
+        // Something is still being asked or written on it.
+        guard state.editor == nil, panel.attachedSheet == nil else { return releaseLater() }
+        panel.contentView = nil
+        self.panel = nil
+        state.visibleCardIDs = []
+        state.forgetResults()
+    }
+
     var isVisible: Bool { panel?.isVisible == true }
 
     func toggle() { (isVisible && !slidingOut) ? hide() : show() }
@@ -328,6 +358,8 @@ final class ClipboardPanelController {
     }
 
     func show() {
+        teardown?.cancel()
+        teardown = nil
         // 7.34: a history waiting for its Keychain key asks again now that
         // someone is here.
         ClipboardStore.shared.retryLockedStorage()
@@ -481,13 +513,17 @@ final class ClipboardPanelController {
         if state.editor != nil { state.editor = nil }
         if state.preview != nil { state.preview = nil }
         if state.editingTitleID != nil { state.editingTitleID = nil }
+        // 9.3.1: a question or the filters left open were there again the next
+        // time, about items that nobody had chosen any more.
+        if !state.pendingDeletion.isEmpty { state.pendingDeletion = [] }
+        if state.filtersExpanded { state.filtersExpanded = false }
         state.clearSelection()
         state.setCommandHeld(false)
-        state.visibleCardIDs = []
         if !state.suggestedIDs.isEmpty { state.suggestedIDs = [] }
         if !state.revealedSecrets.isEmpty { state.revealedSecrets = [] }
         // Releases deferred work: copy-time reordering and image OCR results.
         store.defersBackgroundUpdates = false
+        releaseLater()
     }
 
     private func slideDownAndHide(completion: @escaping () -> Void = {}) {
