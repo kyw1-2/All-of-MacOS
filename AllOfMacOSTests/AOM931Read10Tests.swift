@@ -71,4 +71,31 @@ final class AOM931Read10Tests: XCTestCase {
         }
         XCTAssertEqual(ran, [.playPause, .previousTrack, .playPause])
     }
+
+    func testARunKnowsWhatItStillHoldsDown() {
+        func step(_ type: ActionType, _ key: String? = nil) -> TriggerAction {
+            var action = TriggerAction(actionType: type)
+            action.parameters.modifierKey = key
+            return action
+        }
+        var held = HeldInputs()
+        XCTAssertEqual(held, HeldInputs())
+        held.note(step(.modifierKeyDown))
+        held.note(step(.modifierKeyDown, "option"))
+        held.note(step(.startDrag))
+        held.note(step(.playPause))
+        XCTAssertEqual(held.modifiers, ["command", "option"], "⌘ is what a step without a key means")
+        XCTAssertTrue(held.isDragging)
+        held.note(step(.modifierKeyUp, "command"))
+        held.note(step(.stopDrag))
+        XCTAssertEqual(held.modifiers, ["option"])
+        XCTAssertFalse(held.isDragging)
+        held.note(step(.allModifiersUp))
+        XCTAssertEqual(held, HeldInputs(), "nothing is left to let go")
+    }
+
+    func testAPointerMovedWithTheButtonDownDrags() {
+        XCTAssertEqual(ClickPlan.move(isLeftDown: true), .leftMouseDragged)
+        XCTAssertEqual(ClickPlan.move(isLeftDown: false), .mouseMoved)
+    }
 }

@@ -21,6 +21,7 @@ class ActionExecutor {
         /// 7.46: the run came from a mouse (its buttons, or the keys its side
         /// buttons send): Back/Forward act on the window under the pointer.
         var pointerOrigin = false
+        var held = HeldInputs()
     }
     private struct Invocation {
         let triggerID: UUID
@@ -125,8 +126,30 @@ class ActionExecutor {
         active.forEach { $0.runner.cancel() }
         if onActionExecuted == nil {
             ExtendedActions.releaseHeldModifiers()
+            releaseDrag()
             WindowDragController.shared.stop()
         }
+    }
+
+    /// Start Drag pressed the left button and nothing has let it go.
+    private static var dragIsHeld = false
+    /// 9.3.1: nothing but Stop Drag let the button go; with AOM paused, or
+    /// quit, that step never came and the Mac kept dragging.
+    private static func releaseDrag() {
+        guard dragIsHeld else { return }
+        dragIsHeld = false
+        // A click of the person's own ended it already.
+        guard CGEventSource.buttonState(.combinedSessionState, button: .left) else { return }
+        SyntheticInput.post(CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: .leftMouseUp,
+                                    mouseCursorPosition: CGEvent(source: nil)?.location ?? .zero, mouseButton: .left))
+    }
+
+    /// 9.3.1: a run that failed or was stopped after Hold Modifier Key Down
+    /// left ⌘ down for every app: the step that lets it go came after.
+    private static func letGo(_ held: HeldInputs) {
+        guard onActionExecuted == nil else { return }
+        if !held.modifiers.isEmpty { ExtendedActions.releaseHeldModifiers(held.modifiers) }
+        if held.isDragging { releaseDrag() }
     }
     /// Physical inputs enter here; editor tests and Named Trigger calls never start a hold loop.
     static func fire(triggerID: UUID, fallbackActions: [TriggerAction], fromTrackpad: Bool = false,
@@ -239,6 +262,7 @@ class ActionExecutor {
                action.parameters.windowTarget != "underCursor", selected == nil {
                 GestureLog.shared.logFromAnyThread("No accessible window for this step", level: .error); done(false); return
             }
+            context.held.note(action)
             executeAction(action, windowTarget: selected, fromTrackpad: fromTrackpad, underPointer: context.pointerOrigin,
                           isCancelled: { context.cancelled }, completion: done)
         }, matches: { action in
@@ -262,7 +286,12 @@ class ActionExecutor {
                 appName: app?.localizedName ?? "")
         })
         sequences[key] = Invocation(triggerID: triggerID, context: context, runner: runner)
-        runner.run(actions, isChecked: true) { ok in sequences.removeValue(forKey: key); completion?(ok) }
+        runner.run(actions, isChecked: true) { ok in
+            sequences.removeValue(forKey: key)
+            // The run itself; a Named Trigger it called is one of its steps.
+            if !ok, path.count == 1 { letGo(context.held) }
+            completion?(ok)
+        }
     }
 
     /// The front window's title for a step's condition, for a moment: several
@@ -849,7 +878,7 @@ class ActionExecutor {
                 ?? pointerVisibleFrame(at: point)
             // y is measured from the top so it reads like the snap zones.
             let target = globalPoint(normalized: CGPoint(x: x, y: y), in: visible)
-            let move = CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
+            let move = CGEvent(mouseEventSource: source, mouseType: ClickPlan.moveNow,
                                mouseCursorPosition: target, mouseButton: .left)
             completion(post(move))
         case .saveMousePosition:
@@ -861,10 +890,11 @@ class ActionExecutor {
         case .restoreMousePosition:
             guard let saved = savedMousePosition else { completion(false); return }
             let target = globalPoint(normalized: saved, in: pointerVisibleFrame(at: point))
-            completion(post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
+            completion(post(CGEvent(mouseEventSource: source, mouseType: ClickPlan.moveNow,
                                     mouseCursorPosition: target, mouseButton: .left)))
         case .startDrag, .stopDrag:
             let dragging = type == .startDrag
+            dragIsHeld = dragging
             completion(post(CGEvent(mouseEventSource: source, mouseType: dragging ? .leftMouseDown : .leftMouseUp,
                                     mouseCursorPosition: point, mouseButton: .left)))
         case .scrollUp, .scrollDown, .scrollLeft, .scrollRight:

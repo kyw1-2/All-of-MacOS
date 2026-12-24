@@ -33,6 +33,25 @@ enum ModifierKeys {
     }
 }
 
+/// 9.3.1: what a run holds down: modifier keys, and the left button of Start
+/// Drag. A run that ends well leaves them down, for the automation that lets
+/// them go. One that stops part of the way never gets to its own step that does.
+struct HeldInputs: Equatable {
+    private(set) var modifiers = Set<String>()
+    private(set) var isDragging = false
+
+    mutating func note(_ action: TriggerAction) {
+        switch action.actionType {
+        case .modifierKeyDown: modifiers.insert(action.parameters.modifierKey ?? "command")
+        case .modifierKeyUp: modifiers.remove(action.parameters.modifierKey ?? "command")
+        case .allModifiersUp: modifiers.removeAll()
+        case .startDrag: isDragging = true
+        case .stopDrag: isDragging = false
+        default: break
+        }
+    }
+}
+
 /// Splits a scroll into events. A duration spreads the amount over ~60 Hz steps
 /// so the remainder is never lost to integer division.
 enum ScrollPlan {
@@ -74,6 +93,12 @@ enum ClickPlan {
         default: return nil
         }
     }
+    /// 9.3.1: how a pointer that AOM moves is told to the apps. With the left
+    /// button down (Start Drag) it is a drag, as from a mouse: told of a plain
+    /// move, they left the file or the window where it was.
+    static func move(isLeftDown: Bool) -> CGEventType { isLeftDown ? .leftMouseDragged : .mouseMoved }
+    static var moveNow: CGEventType { move(isLeftDown: CGEventSource.buttonState(.combinedSessionState, button: .left)) }
+
     /// The fixed-modifier click actions, as (modifiers, click count).
     static func presetClick(_ type: ActionType) -> (flags: CGEventFlags, count: Int)? {
         switch type {

@@ -54,9 +54,10 @@ enum ExtendedActions {
     static func handles(_ type: ActionType) -> Bool { handled.contains(type) }
 
     private static var heldModifiers = Set<String>()
-    /// Release only keys AOM pressed when stopping all workflows or quitting.
-    static func releaseHeldModifiers() {
-        for name in heldModifiers.sorted() {
+    /// Release only keys AOM pressed when stopping all workflows or quitting,
+    /// or (`only`) those of a run that stopped part of the way.
+    static func releaseHeldModifiers(_ only: Set<String>? = nil) {
+        for name in heldModifiers.sorted() where only?.contains(name) != false {
             heldModifiers.remove(name)
             _ = SyntheticInput.modifier(name, down: false, held: heldModifiers)
         }
@@ -124,7 +125,7 @@ enum ExtendedActions {
             let target = CGPoint(x: min(max(here.x + dx, bounds.minX), bounds.maxX - 1),
                                  y: min(max(here.y + dy, bounds.minY), bounds.maxY - 1))
             let source = CGEventSource(stateID: .hidSystemState)
-            completion(SyntheticInput.post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left)))
+            completion(SyntheticInput.post(CGEvent(mouseEventSource: source, mouseType: ClickPlan.moveNow, mouseCursorPosition: target, mouseButton: .left)))
 
         // MARK: Keyboard
         case .pasteString:
