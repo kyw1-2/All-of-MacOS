@@ -129,7 +129,7 @@ final class CaptureCoordinator {
         // 7.27: decoded off the main thread, with the same limits as an
         // opened document (a regular file of at most 200 MB, 32,768 px per
         // side, 100 MP); only MP4 among movies, as the picker offers.
-        let candidates = Array(urls.prefix(12))
+        let candidates = Array(urls.prefix(Self.importLimit))
         Task { @MainActor [weak self] in
             let decoded = await Task.detached(priority: .userInitiated) { () -> [(URL, CGImage, CaptureKind)] in
                 candidates.compactMap { url in Self.decodeQuickAccessFile(url).map { (url, $0.0, $0.1) } }
@@ -144,9 +144,15 @@ final class CaptureCoordinator {
             }
             if decoded.isEmpty {
                 GestureHUD.shared.show(title: "Import Failed", detail: "Select readable PNG, JPEG, HEIC, TIFF, WebP or MP4 files.")
+            } else if decoded.count < urls.count {
+                // 9.3.1: those that can't be read, and those past the twelfth.
+                GestureHUD.shared.show(title: "Added \(decoded.count) of \(urls.count) Files",
+                                       detail: "Up to \(Self.importLimit) readable pictures or MP4 files at a time.")
             }
         }
     }
+
+    private static let importLimit = 12
 
     nonisolated static func decodeQuickAccessFile(_ url: URL) -> (CGImage, CaptureKind)? {
         guard url.isFileURL,
@@ -164,7 +170,7 @@ final class CaptureCoordinator {
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
               (1...32_768).contains(width), (1...32_768).contains(height), Int64(width) * Int64(height) <= 100_000_000,
-              let image = CaptureHistoryEntry.unpacked(source) else { return nil }
+              let image = AnnotationImageFile.upright(source, properties: properties, side: max(width, height)) else { return nil }
         return (image, .area)
     }
 

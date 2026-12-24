@@ -243,4 +243,28 @@ final class AOM931Read19Tests: XCTestCase {
         XCTAssertEqual(again.extent, first.extent)
         AOMStudioRenderer.forgetPlates()
     }
+
+    // MARK: Files and cards
+
+    /// Red on the left half, blue on the right one, lying on its side.
+    func testAPhotoIsOpenedTheRightWayUp() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 80, height: 40, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 40, y: 0, width: 40, height: 40))
+        let lying = try XCTUnwrap(context.makeImage())
+        // 6: to be turned a quarter clockwise, so the left goes to the top.
+        let turned = try XCTUnwrap(AnnotationImageFile.read(try file(lying, orientation: 6, type: .jpeg))).image
+        XCTAssertEqual([turned.width, turned.height], [40, 80])
+        let pixels = try XCTUnwrap(AnnotationSecureRedaction.rgba(turned)).pixels
+        let top = (10 * 40 + 20) * 4, foot = (70 * 40 + 20) * 4
+        XCTAssertGreaterThan(pixels[top], pixels[top + 2], "red at the top")
+        XCTAssertGreaterThan(pixels[foot + 2], pixels[foot], "blue at the foot")
+        let plain = try XCTUnwrap(AnnotationImageFile.read(try file(lying, type: .jpeg))).image
+        XCTAssertEqual([plain.width, plain.height], [80, 40])
+        let imported = try XCTUnwrap(CaptureCoordinator.decodeQuickAccessFile(try file(lying, orientation: 6, type: .jpeg))).0
+        XCTAssertEqual([imported.width, imported.height], [40, 80])
+    }
 }

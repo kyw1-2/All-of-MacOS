@@ -165,7 +165,8 @@ extension AnnotationEditorView {
                                                                                        y: (location.y - origin.y) / fit)
                                                                    insertImageLayer(image, imageScale: imageScale ?? scale,
                                                                                     center: point)
-                                                               }))
+                                                               },
+                                                               onUnreadable: { status = "Could not read that as an image." }))
                 .shadow(color: .black.opacity(0.16), radius: 14, y: 3)
                 .padding(24)
                 .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
