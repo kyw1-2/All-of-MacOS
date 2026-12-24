@@ -134,7 +134,8 @@ final class MenuBarHider: NSObject {
         MenuBarNativeHiding.shared.release()
         isCollapsed = false
         updateAppearance()
-        GestureHUD.shared.show(title: "Menu Bar", detail: "macOS hid the hide arrow as well, so everything is shown again. Keep All of MacOS in /Applications.")
+        GestureHUD.shared.show(title: "Menu Bar", detail: "macOS hid the hide arrow as well, so everything is shown again. Keep All of MacOS in /Applications.",
+                               kind: .failure)
     }
 
     /// 9.2: looked at again when the menu bar can be back, another Space or
@@ -438,6 +439,9 @@ final class MenuBarHider: NSObject {
     /// Right-click on the hide arrow (Bartender's menu bar item menu).
     private func showOptions() {
         let menu = NSMenu()
+        // 9.3.1: AppKit turned every row on again, so "Keep Shown Until I
+        // Hide Them" could be chosen with nothing shown, and did nothing.
+        menu.autoenablesItems = false
         func add(_ title: String, _ action: Selector, on: Bool? = nil, enabled: Bool = true) {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
@@ -502,7 +506,8 @@ final class MenuBarHider: NSObject {
            !Self.canUseAlways(alwaysMinX: always?.button?.window?.frame.minX, dividerMinX: divider.button?.window?.frame.minX,
                               toggleMinX: toggle?.button?.window?.frame.minX) {
             hasAlways = false
-            GestureHUD.shared.show(title: "Always-Hidden Section", detail: "⌘-drag the fainter divider left of the first one; until then everything shows.")
+            GestureHUD.shared.show(title: "Always-Hidden Section", detail: "⌘-drag the fainter divider left of the first one; until then everything shows.",
+                                   kind: .failure)
         }
         let lengths = Self.lengths(collapsed: isCollapsed, showsAll: showsAll, hasAlways: hasAlways)
         divider.length = lengths.divider
@@ -520,7 +525,8 @@ final class MenuBarHider: NSObject {
             guard let self, self.always != nil, !self.isCollapsed, !self.showsAll else { return }
             guard !Self.chevronVisible(self.toggle?.button?.window) else { return }
             self.setAlwaysSection(false)
-            GestureHUD.shared.show(title: "Always-Hidden Section Off", detail: "On this display it pushed the hide arrow off the menu bar, so AOM went back to one section.")
+            GestureHUD.shared.show(title: "Always-Hidden Section Off", detail: "On this display it pushed the hide arrow off the menu bar, so AOM went back to one section.",
+                                   kind: .failure)
         }
         visibilityCheck = check
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: check)
@@ -543,6 +549,9 @@ final class MenuBarHider: NSObject {
     }
 
     func collapse(quiet: Bool = false) {
+        // 9.3.1: cancelled, not only forgotten: icons hidden and shown again
+        // by hand in the first second and a half were hidden once more.
+        startCollapse?.cancel()
         startCollapse = nil
         if native {
             guard toggle != nil, !isCollapsed else { return }
@@ -577,7 +586,8 @@ final class MenuBarHider: NSObject {
         let toggleX = toggle.button?.window?.frame.minX
         guard Self.canCollapse(dividerMinX: dividerX, toggleMinX: toggleX) else {
             if !quiet || dividerX != nil {
-                GestureHUD.shared.show(title: "Menu Bar Hider", detail: "⌘-drag the divider back to the left of the hide arrow, then click the hide arrow.")
+                GestureHUD.shared.show(title: "Menu Bar Hider", detail: "⌘-drag the divider back to the left of the hide arrow, then click the hide arrow.",
+                                       kind: .failure)
             }
             updateAppearance()
             return
