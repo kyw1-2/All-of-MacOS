@@ -47,7 +47,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     /// Those that are finished, for the lists that show them all.
     static let built: [AOMExtra] = [.windowGrab, .holdToQuit, .volumeLimit, .musicGuard, .finderCut,
                                     .dockHide, .lastWindowQuit, .dockPreviews, .finderMenu, .cableReport, .archivePreview,
-                                    .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic]
+                                    .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts]
 
     /// The names and words of the helpers at one place, for a search.
     static func findable(at place: Place) -> String {
@@ -190,6 +190,7 @@ final class AOMExtras {
         case .builtInDisplay: BuiltInDisplayOff.shared
         case .lidAwake: LidAwake.shared
         case .duckMusic: DuckMusic()
+        case .inUseAlerts: InUseAlerts()
         default: nil
         }
     }

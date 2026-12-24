@@ -131,7 +131,7 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
             if session.canSetSessionPreset(preset) { session.sessionPreset = preset }
             if let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) { session.addInput(input) }
             session.commitConfiguration()
-            if !session.isRunning { session.startRunning() }
+            if !session.isRunning { AOMInUse.ownCameras.withValue { $0 += 1 }; session.startRunning() }
         }
     }
 
@@ -198,7 +198,7 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
         list = nil
         let session = session
         queue.async {
-            if session.isRunning { session.stopRunning() }
+            if session.isRunning { session.stopRunning(); AOMInUse.ownCameras.withValue { $0 = max(0, $0 - 1) } }
             session.beginConfiguration()
             session.inputs.forEach(session.removeInput)
             session.commitConfiguration()

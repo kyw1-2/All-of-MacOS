@@ -134,6 +134,8 @@ enum SystemTriggerKind: Codable, Hashable {
     /// 7.22: the default microphone starts (`active`) or stops being used by
     /// any app — a call or a meeting starting or ending.
     case microphoneInUse(active: Bool)
+    /// 9.4 (E2): the first camera turns on, or the last one off.
+    case cameraInUse(active: Bool)
     /// 7.22: `text` appears on the display under the pointer, checked by
     /// on-device text recognition every `intervalSeconds` (2–60) while the
     /// screen changes. Needs Screen Recording permission.
@@ -207,6 +209,7 @@ enum SystemTriggerKind: Codable, Hashable {
         case .screenEdgeHover(let e, _, _): return "Pointer hovers \(e.rawValue.lowercased()) screen edge"
         case .variableChanged(let n): return n.isEmpty ? "Any variable changes" : "Variable changes: \(n)"
         case .microphoneInUse(let active): return active ? "Microphone turns on" : "Microphone turns off"
+        case .cameraInUse(let active): return active ? "Camera turns on" : "Camera turns off"
         case .screenTextAppears(let text, _): return text.isEmpty ? "Text appears on screen" : "Text appears on screen: \(text)"
         case .screenTextAppearsIn(let text, _, let area): return "Text appears \(area.phrase): \(text)"
         }

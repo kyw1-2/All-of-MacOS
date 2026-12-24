@@ -34,6 +34,7 @@ struct FocusPage: View {
                 .id("focus.idle")
             FocusMemorySection(idle: idle, settings: settings, activity: activity)
                 .id("focus.memory")
+            FocusInUseSection()
             // A section with nothing in it stays away until it has something
             // (DESIGN.md, Content).
             if !activity.items.isEmpty {

@@ -26,6 +26,9 @@ enum AOMInUse {
 
     // MARK: Cameras
 
+    /// How many of AOM's own windows and recordings have a camera on.
+    static let ownCameras = AOMLocked(0)
+
     static func cameras() -> [CMIOObjectID] {
         var address = cameraAddress(CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices))
         var size: UInt32 = 0

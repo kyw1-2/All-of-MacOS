@@ -43,6 +43,8 @@ enum SystemSignal: Equatable {
     /// 7.22: the default input device started or stopped running (a change,
     /// never the first reading).
     case microphone(active: Bool)
+    /// 9.4: a camera turned on, or the last one off (a change, never the first reading).
+    case camera(active: Bool)
     /// 7.22: a watched text was not on screen at the last check and now is.
     case screenTextAppeared(text: String, area: ScreenTextArea = .display)
 }
@@ -55,7 +57,7 @@ enum SignalSource: Hashable {
     case sleepWake, appFocus, screensaver, space, battery, wifi, usb, bluetooth
     case inputSource, audioOutput, clipboard, variables, pointer
     case files(Set<String>)
-    case microphone
+    case microphone, camera
     /// The texts to watch for, checked every `interval` seconds.
     case screenText(Set<String>, interval: Int, area: ScreenTextArea = .display)
 
@@ -89,6 +91,7 @@ enum SignalSource: Hashable {
             case .fileDidChange(let path):
                 if let normalized = TriggerSystemPaths.normalized(path) { paths.insert(normalized) }
             case .microphoneInUse: out.insert(.microphone)
+            case .cameraInUse: out.insert(.camera)
             case .screenTextAppears(let text, let interval), .screenTextAppearsIn(let text, let interval, _):
                 let wanted = ScreenTextWatchSet.normalized(text)
                 guard !wanted.isEmpty else { break }
@@ -184,7 +187,7 @@ enum SystemSignalMatcher {
              (.bluetoothDisconnected(let f), .bluetooth(let n, false)): return nameMatches(f, n)
         case (.fileDidChange(let path), .fileChanged(let changed)):
             return TriggerSystemPaths.normalized(path) == changed
-        case (.microphoneInUse(let wanted), .microphone(let active)): return wanted == active
+        case (.microphoneInUse(let wanted), .microphone(let active)), (.cameraInUse(let wanted), .camera(let active)): return wanted == active
         case (.screenTextAppears(let text, _), .screenTextAppeared(let seen, .display)):
             return ScreenTextWatchSet.normalized(text) == seen
         case (.screenTextAppearsIn(let text, _, let area), .screenTextAppeared(let seen, let where_)):
@@ -358,6 +361,7 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     private var pointerMonitors: [Any] = []
     private var lastVariableSnapshot: [String: String] = [:]
     private var microphoneWatcher: MicrophoneActivityWatcher?
+    private var cameraWatch: AOMCameraWatch?
     private var screenTextWatchers: [ScreenTextWatcher] = []
 
     func start(_ needs: Set<SignalSource>, emit: @escaping (SystemSignal) -> Void) {
@@ -390,6 +394,8 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
             case .microphone:
                 let watcher = MicrophoneActivityWatcher { [weak self] in self?.send(.microphone(active: $0)) }
                 microphoneWatcher = watcher; watcher.start()
+            case .camera:
+                AOMMain.now { [weak self] in self?.cameraWatch = AOMCameraWatch { self?.send(.camera(active: $0)) } }
             case .screenText(let texts, let interval, let area):
                 let watcher = ScreenTextWatcher(texts: texts, interval: TimeInterval(interval), area: area) { [weak self] in
                     self?.send(.screenTextAppeared(text: $0, area: area))
@@ -430,6 +436,7 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
         clipboardSink = nil
         pointerMonitors.forEach(NSEvent.removeMonitor); pointerMonitors.removeAll()
         microphoneWatcher?.stop(); microphoneWatcher = nil
+        cameraWatch = nil
         screenTextWatchers.forEach { $0.stop() }; screenTextWatchers.removeAll()
         emit = nil
     }

@@ -650,4 +650,46 @@ final class AOM94ExtrasTests: XCTestCase {
         XCTAssertFalse(owed.isUntouched(45))
         XCTAssertTrue(DuckMusic.rampScript("com.apple.Music", from: 80, to: 20).contains("{68, 56, 44, 32, 20}"))
     }
+
+    // MARK: Camera and microphone
+
+    func testACallIsToldOnceHoweverItIsPutThrough() {
+        var news = InUseAlerts.News(["Voice Memos"])
+        XCTAssertTrue(news.sees(["Voice Memos"], at: 0).isNothing, "it was on before anybody asked")
+        XCTAssertEqual(news.sees(["Voice Memos", "camera", "Zoom"], at: 1).began, ["camera", "Zoom"])
+        XCTAssertTrue(news.sees(["Voice Memos", "Zoom"], at: 5).isNothing, "the camera is off for a moment")
+        XCTAssertEqual(news.due, 15)
+        XCTAssertTrue(news.sees(["Voice Memos", "Zoom", "camera"], at: 9).isNothing)
+        XCTAssertNil(news.due)
+        XCTAssertTrue(news.sees([], at: 60).isNothing)
+        XCTAssertEqual(news.sees([], at: 70).ended, ["Voice Memos", "Zoom", "camera"])
+        XCTAssertTrue(news.sees([], at: 90).isNothing, "once")
+        XCTAssertEqual(news.sees(["Zoom"], at: 100).began, ["Zoom"])
+    }
+
+    func testAGuessIsSaidAsOne() {
+        func said(_ began: Set<String>, _ ended: Set<String> = [], guess: String? = nil) -> String {
+            InUseAlerts.words(.init(began: began, ended: ended), guess: guess).map { "\($0.title)|\($0.detail)" } ?? "-"
+        }
+        XCTAssertEqual(said(["camera"], guess: "Photo Booth"), "Camera on|Probably Photo Booth")
+        XCTAssertEqual(said(["camera", "Zoom"], guess: "Zoom"), "Camera and mic on|Probably Zoom")
+        XCTAssertEqual(said(["Zoom"]), "Microphone on|Zoom", "who records is known")
+        XCTAssertEqual(said(["Discord", "Zoom"]), "Microphone on|Discord and 1 more")
+        XCTAssertEqual(said([], ["camera"]), "Camera off|")
+        XCTAssertEqual(said([], ["Zoom"]), "Microphone off|Zoom")
+        XCTAssertEqual(said([]), "-")
+        XCTAssertEqual(InUseAlerts.guess(recording: ["Zoom"], front: "Notes"), "Zoom")
+        XCTAssertEqual(InUseAlerts.guess(recording: ["Discord", "Zoom"], front: "Zoom"), "Zoom")
+        XCTAssertEqual(InUseAlerts.guess(recording: [], front: "Photo Booth"), "Photo Booth")
+        XCTAssertNil(InUseAlerts.guess(recording: [], front: nil))
+    }
+
+    func testACameraIsATriggerOfItsOwn() throws {
+        XCTAssertTrue(SystemSignalMatcher.matches(.cameraInUse(active: true), .camera(active: true)))
+        XCTAssertFalse(SystemSignalMatcher.matches(.cameraInUse(active: false), .camera(active: true)))
+        XCTAssertFalse(SystemSignalMatcher.matches(.cameraInUse(active: true), .microphone(active: true)))
+        XCTAssertEqual(SignalSource.needs(for: [.cameraInUse(active: true), .cameraInUse(active: false)]), [.camera])
+        let saved = try JSONEncoder().encode(SystemTriggerKind.cameraInUse(active: true))
+        XCTAssertEqual(try JSONDecoder().decode(SystemTriggerKind.self, from: saved), .cameraInUse(active: true))
+    }
 }

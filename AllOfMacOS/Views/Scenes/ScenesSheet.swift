@@ -340,6 +340,8 @@ enum SceneAutomation {
     static let choices: [Choice] = [
         Choice(title: "When the microphone turns on", kind: .microphoneInUse(active: true)),
         Choice(title: "When the microphone turns off", kind: .microphoneInUse(active: false)),
+        Choice(title: "When a camera turns on", kind: .cameraInUse(active: true)),
+        Choice(title: "When the camera turns off", kind: .cameraInUse(active: false)),
         Choice(title: "When a display connects or disconnects", kind: .displayChanged),
         Choice(title: "When Wi-Fi connects", kind: .wifiConnected(ssid: "")),
         Choice(title: "When power is connected", kind: .powerSourceChanged(ac: true)),

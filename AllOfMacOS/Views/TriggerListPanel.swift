@@ -684,6 +684,7 @@ struct AddTriggerSheet: View {
         ("screensaverOn", "Screensaver starts"), ("screensaverOff", "Screensaver stops"),
         ("space", "Active Space changes"), ("audio", "Audio output changes"), ("input", "Input source changes"),
         ("clipboard", "Clipboard changes"), ("micOn", "Microphone turns on"), ("micOff", "Microphone turns off"),
+        ("cameraOn", "Camera turns on"), ("cameraOff", "Camera turns off"),
         ("screenText", "Text appears on screen"), ("midi", "MIDI message"), ("gamepad", "Gamepad / Siri Remote control"), ("hid", "Generic HID device input")]
         + BTTInputTriggerKinds.options.map { ($0.key, $0.title) }
 
@@ -734,6 +735,8 @@ struct AddTriggerSheet: View {
             case "clipboard": return .systemEvent(.clipboardChanged)
             case "micOn": return .systemEvent(.microphoneInUse(active: true))
             case "micOff": return .systemEvent(.microphoneInUse(active: false))
+            case "cameraOn": return .systemEvent(.cameraInUse(active: true))
+            case "cameraOff": return .systemEvent(.cameraInUse(active: false))
             case "screenText":
                 return .systemEvent(.screenText(eventFilter, interval: screenTextInterval, area: screenTextArea))
             case "power": return .systemEvent(.powerSourceChanged(ac: powerOnAC))

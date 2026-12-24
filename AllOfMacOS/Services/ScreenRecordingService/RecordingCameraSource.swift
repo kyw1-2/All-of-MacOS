@@ -13,6 +13,8 @@ import SwiftUI
 final class RecordingCameraSource: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.recording-camera")
+    /// On `queue`: counted among AOM's own cameras.
+    private var isCounted = false
     /// For the live preview bubble only; frames still arrive through `onFrame`.
     var captureSession: AVCaptureSession { session }
     /// Told on the camera's own queue; set before `start()`.
@@ -35,10 +37,15 @@ final class RecordingCameraSource: NSObject, AVCaptureVideoDataOutputSampleBuffe
         guard session.canAddOutput(output) else { session.commitConfiguration(); throw CaptureError.captureFailed("Cannot receive camera frames.") }
         session.addOutput(output); output.setSampleBufferDelegate(self, queue: queue)
         session.commitConfiguration()
-        await withCheckedContinuation { continuation in queue.async { self.session.startRunning(); continuation.resume() } }
-        guard session.isRunning else { throw CaptureError.captureFailed("The camera did not start.") }
+        await withCheckedContinuation { continuation in queue.async { self.count(true); self.session.startRunning(); continuation.resume() } }
+        guard session.isRunning else { stop(); throw CaptureError.captureFailed("The camera did not start.") }
     }
-    func stop() { queue.async { self.session.stopRunning() } }
+    func stop() { queue.async { self.session.stopRunning(); self.count(false) } }
+    private func count(_ on: Bool) {
+        guard isCounted != on else { return }
+        isCounted = on
+        AOMInUse.ownCameras.withValue { $0 += on ? 1 : -1 }
+    }
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pixel = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         onFrame?(pixel)
