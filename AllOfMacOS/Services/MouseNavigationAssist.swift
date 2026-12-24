@@ -118,21 +118,26 @@ enum MouseNavigationAssist {
               let bundleID = app.bundleIdentifier,
               let keys = eligibleKeys(for: bundleID) else { return false }
         let stroke = button == 3 ? keys.back : keys.forward
+        let name = button == 3 ? "back" : "forward"
+        // 9.3.1: the click is taken by now, so the log says when nothing came of it.
+        func missed(_ why: String) { GestureLog.shared.logFromAnyThread("mouse \(name): \(bundleID) \(why)", level: .error) }
         // The front app may have several windows. Resolve and verify the
         // actual one off the event tap even if its process is already in front.
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let target = PointerNavigationTarget.resolve(at: point, expected: owner),
-                  isEnabled, AutomationGate.allows(.mouse),
+            guard let target = PointerNavigationTarget.resolve(at: point, expected: owner) else {
+                missed("did not say which window is under the pointer")
+                return
+            }
+            guard isEnabled, AutomationGate.allows(.mouse),
                   eligibleKeys(for: bundleID) == keys else { return }
             PointerNavigationTarget.bringForward(target) { ready in
                 // Resolving a background window takes time. Do not dispatch
                 // after the user turns off the assist or restores native clicks.
                 guard isEnabled, AutomationGate.allows(.mouse),
                       eligibleKeys(for: bundleID) == keys else { return }
-                guard ready, target.isFocused() else { return }
+                guard ready, target.isFocused() else { missed("did not bring its window forward"); return }
                 send(key: stroke.key, flags: stroke.flags, to: target.pid)
-                GestureLog.shared.logFromAnyThread("mouse \(button == 3 ? "back" : "forward") → \(app.bundleIdentifier ?? "?")",
-                                                   level: .action)
+                GestureLog.shared.logFromAnyThread("mouse \(name) → \(bundleID)", level: .action)
             }
         }
         return true

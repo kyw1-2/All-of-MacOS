@@ -144,6 +144,10 @@ final class TextActionBarController {
     private var activationObserver: NSObjectProtocol?
     private var wakeTimer: Timer?
     private var confirmWork: DispatchWorkItem?
+    /// 9.3.1: how long the panel and its view are kept after a bar. They used
+    /// to stay until AOM quit; the next selection makes them again.
+    static let keepSeconds: TimeInterval = 60
+    private var teardown: DispatchWorkItem?
     private var anchor: CGRect = .zero
     private var pointer: CGPoint?
     private var position: TextActionBarPosition = .above
@@ -153,7 +157,7 @@ final class TextActionBarController {
     deinit {
         monitors.forEach(NSEvent.removeMonitor)
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
-        wakeTimer?.invalidate(); confirmWork?.cancel()
+        wakeTimer?.invalidate(); confirmWork?.cancel(); teardown?.cancel()
     }
 
     var isVisible: Bool { lifecycle.phase == .shown }
@@ -167,6 +171,8 @@ final class TextActionBarController {
               anchor: CGRect, pointer: CGPoint?, settings: TextActionsSettings) {
         guard NSApp != nil, !items.isEmpty else { return }
         if isVisible { hidePanel(.newSelection, animated: false) }
+        teardown?.cancel()
+        teardown = nil
         self.selection = selection
         self.context = context
         self.anchor = anchor
@@ -199,6 +205,9 @@ final class TextActionBarController {
         guard isVisible else { return }
         model.confirmation = text
         layout()
+        // 9.3.1: VoiceOver hears it too; the bar never has the focus.
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         confirmWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated { self?.handle(.actionFinished(keepsBar: false)) }
@@ -300,6 +309,7 @@ final class TextActionBarController {
         confirmWork = nil
         removeMonitors()
         selection = nil
+        tearDownWhenIdle()
         onDismiss?(reason)
         guard let panel, panel.isVisible else { return }
         let token = showToken
@@ -317,6 +327,24 @@ final class TextActionBarController {
                 panel.orderOut(nil)
             }
         })
+    }
+
+    private func tearDownWhenIdle() {
+        teardown?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.tearDown() }
+        }
+        teardown = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keepSeconds, execute: work)
+    }
+
+    private func tearDown() {
+        teardown = nil
+        guard !isVisible, let panel else { return }
+        panel.orderOut(nil)
+        panel.contentView = nil
+        self.panel = nil
+        hosting = nil
     }
 
     private func installMonitors() {

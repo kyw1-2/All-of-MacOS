@@ -13,6 +13,8 @@ public final class PointerAcceleration: NSObject, ObservableObject {
     private var pending: DispatchWorkItem?
     private lazy var api = API()
     private let recoveryKey = "AOMPointerAccelerationRecovery"
+    /// What an earlier run left has been given back.
+    private var recovered = false
     private struct Recovery: Codable {
         let boot: String
         let id: UInt64
@@ -86,8 +88,13 @@ public final class PointerAcceleration: NSObject, ObservableObject {
     }
 
     public func setEnabled(_ value: Bool) {
+        // 9.3.1: asked with every setting that changes in AOM. Every pointing
+        // device was looked at again for it, or, with this off, an empty
+        // record written again.
+        if value == enabled, recovered, value ? devices != nil : owned.isEmpty { return }
         enabled = value
         guard recoverPreviousRun() else { status = "Could not restore the previous mouse acceleration; retry after reconnecting"; return }
+        recovered = true
         guard value else { status = restore() ? "Off" : "Mouse acceleration restoration failed; retry after reconnecting"; return }
         guard !boot.isEmpty else { status = "Cannot record mouse acceleration recovery on this Mac"; return }
         guard let api else { status = "Pointer control is unavailable on this macOS version"; return }
@@ -125,11 +132,14 @@ public final class PointerAcceleration: NSObject, ObservableObject {
             guard key == "HIDMouseAcceleration" || key == "HIDPointerAcceleration",
                   let old = property(key) as? NSNumber else { continue }
             // This is an IOFixed value. -1.0 is -65536, not integer -1.
-            if owned[id] != nil {
-                if old.int64Value == -65_536 { count += 1 }
+            if old.int64Value == -65_536 {
+                if owned[id] != nil { count += 1 }
                 continue
             }
-            guard old.int64Value != -65_536 else { continue }
+            // 9.3.1: one AOM had set before, too. macOS puts the speed of its
+            // own settings back, after a wake for one, and the mouse stayed
+            // accelerated until the switch went off and on. That speed is
+            // then the one to give back.
             owned[id] = (service, key, old)
             saveRecovery() // Record ownership before changing a persistent HID property.
             if api.set(service, key as CFString, NSNumber(value: -65_536)),
