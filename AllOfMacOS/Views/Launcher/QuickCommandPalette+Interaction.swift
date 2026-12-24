@@ -161,6 +161,12 @@ extension QuickCommandPalette {
             }
             return true
         }
+        // 9.3.1: a row with nothing to send says so. The key went on to the
+        // field, which took ⌥↩ as a line break in the search.
+        if [36, 76].contains(event.keyCode), mods == .option, navigation.isRoot {
+            if !event.isARepeat, !showsActions, let selected { screens.report(.failure, "“\(selected.title)” has no text to send") }
+            return true
+        }
         // ⌘- and ⌘=: row density.
         if [27, 24].contains(event.keyCode), mods == .command || mods == [.command, .shift] {
             if !event.isARepeat {
@@ -190,6 +196,11 @@ extension QuickCommandPalette {
         if mods == .control, [45, 35].contains(event.keyCode) {
             if let editor = event.window?.firstResponder as? NSTextView,
                !editor.isFieldEditor || (!isFieldFocused && !showsActions) { return false }
+            // 9.3.1: like ↓ also where it opens the collapsed launcher.
+            if isCollapsed {
+                if event.keyCode == 45 { compactOpened = true }
+                return true
+            }
             moveSelection(event.keyCode == 45 ? 1 : -1, in: items, selected: selected)
             return true
         }
@@ -207,6 +218,14 @@ extension QuickCommandPalette {
     }
 
     static let quickRunModifier: NSEvent.ModifierFlags = .option
+
+    /// Hidden with ⌥ still down (a launcher shortcut with ⌥ does that), the
+    /// release goes to another app: the hints came up, or stayed, and the next
+    /// opening showed them with no key held (9.3.1).
+    func forgetQuickRunHints() {
+        commandDownTicket &+= 1
+        if showsQuickRunHints { showsQuickRunHints = false }
+    }
 
     /// ⌥ held for 0.35 s shows the ⌥1…⌥9 hints; any other key or release hides them.
     func commandFlagsChanged(_ flags: NSEvent.ModifierFlags) {
@@ -379,9 +398,23 @@ extension QuickCommandPalette {
     func end72() {
         data.end()
         contacts.reset()
-        hotkeys.resume()
         brew.launcherConfirm = nil
-        vpn.stopLive()
+        holdScreen(false)
+    }
+
+    /// What a screen holds or follows only while it is seen (9.3.1). Hidden
+    /// for a minute and a half as it was left, Set Hotkey kept every launcher
+    /// hotkey off, and VPN went on asking Tailscale. Only what this launcher
+    /// itself held is let go: at the end of any launcher, the hotkeys came
+    /// back while Settings recorded one, and System Tools' VPN sheet stood still.
+    func holdScreen(_ seen: Bool) {
+        for frame in navigation.frames {
+            switch frame.route {
+            case .tool(.vpn): if seen { vpn.startLive() } else { vpn.stopLive() }
+            case .hotkey: if seen { hotkeys.suspend() } else { hotkeys.resume() }
+            default: break
+            }
+        }
     }
 
     func queryChanged72() {

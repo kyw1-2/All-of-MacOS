@@ -500,8 +500,10 @@ extension QuickCommandPalette {
         if (!visible || kept) && navigation.current == .killProcess {
             screens.watchProcesses(visible, keepingRows: true)
         }
+        holdScreen(visible)
         guard visible else {
             compactOpened = false
+            forgetQuickRunHints()
             finishInlineActionEditor(returnFocus: false)
             isFieldFocused = false
             isActionSearchFocused = false
@@ -661,6 +663,8 @@ extension QuickCommandPalette {
             return
         }
         guard !items.isEmpty else { return }
+        // A failure stays until the next key, this one too (9.3.1).
+        if screens.feedback?.kind == .failure { screens.clearFeedback() }
         let current = items.firstIndex { $0.id == selected?.id } ?? 0
         selectedID = items[min(items.count - 1, max(0, current + offset))].id
     }
