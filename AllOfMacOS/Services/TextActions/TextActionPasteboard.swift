@@ -135,8 +135,7 @@ enum TextActionPasteboard {
     /// A normal copy: the person asked for this text on the clipboard, so
     /// clipboard history keeps it like any copy.
     @discardableResult
-    static func copy(_ text: String) -> Bool {
-        let pasteboard = NSPasteboard.general
+    static func copy(_ text: String, to pasteboard: NSPasteboard = .general) -> Bool {
         pasteboard.clearContents()
         return pasteboard.setString(text, forType: .string)
     }

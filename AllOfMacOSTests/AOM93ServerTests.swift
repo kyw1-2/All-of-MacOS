@@ -386,7 +386,10 @@ final class AOM93ServerTests: XCTestCase {
         let server = Server()
         var nas = connection("NAS")
         nas.publicBaseURL = "https://cdn.example.com/files"
-        let model = RemoteFilesModel([nas]) { _ in server }
+        // 9.3.1: never the clipboard of the person at this Mac.
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let model = RemoteFilesModel([nas], board: board) { _ in server }
         model.open(nas.id)
         // One that can't be made smaller goes as it is.
         let file = try folder().appendingPathComponent("dot.png")
@@ -400,7 +403,7 @@ final class AOM93ServerTests: XCTestCase {
         XCTAssertEqual(job.state.end, AOMJobEnd(.done, "1 file shared, link copied"))
         XCTAssertEqual(job.onShow?.title, "Copy Link")
         let shared = await server.texts.keys.first, path = try XCTUnwrap(shared)
-        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "https://cdn.example.com/files" + path)
+        XCTAssertEqual(board.string(forType: .string), "https://cdn.example.com/files" + path)
         XCTAssertTrue(path.hasSuffix("-dot.png"), path)
 
         // Without a way to a link nothing is compressed or sent.

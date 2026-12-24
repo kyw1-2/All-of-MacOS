@@ -64,10 +64,15 @@ final class RemoteFilesModel: ObservableObject {
     private var settling: [(context: SyncContext, work: Task<Void, Never>)] = []
 
     private let make: (RemoteConnection) throws -> any RemoteClient
+    /// Where the links of shared files go.
+    private let board: NSPasteboard
 
-    /// `make`: the tests talk to a server of their own.
-    init(_ connections: [RemoteConnection], make: @escaping (RemoteConnection) throws -> any RemoteClient = RemoteClients.make) {
+    /// `make`, `board`: the tests talk to a server of their own, and copy
+    /// links to a clipboard of their own (9.3.1).
+    init(_ connections: [RemoteConnection], board: NSPasteboard = .general,
+         make: @escaping (RemoteConnection) throws -> any RemoteClient = RemoteClients.make) {
         self.connections = connections
+        self.board = board
         self.make = make
     }
 
@@ -447,7 +452,7 @@ final class RemoteFilesModel: ObservableObject {
 
     /// `ready`: the compressed copy, where a try before made it.
     private func share(_ files: [(file: URL, ready: URL?)], to location: Location, inPlaceOf old: AOMJob? = nil) {
-        let count = files.count, board = NSPasteboard.general, before = board.changeCount
+        let count = files.count, board = board, before = board.changeCount
         task("Compress and Share \(Self.named(files.map(\.file)))", AOMJobProgress("Compressing"), with: location.connection, inPlaceOf: old,
              stopped: "Stopped before anything was shared", again: { [weak self] in self?.share(files, to: location, inPlaceOf: $0) }) { [self] job, client in
             // A server that gives no links says so before the first file is compressed.
@@ -482,10 +487,10 @@ final class RemoteFilesModel: ObservableObject {
                                         failures: outcome.failures.map { AOMJobFailure($0.item.lastPathComponent, $0.reason) })
             if !links.isEmpty {
                 let text = links.joined(separator: "\n"), word = links.count == 1 ? "link" : "links"
-                job.onShow = (links.count == 1 ? "Copy Link" : "Copy Links", { TextActionPasteboard.copy(text) })
+                job.onShow = (links.count == 1 ? "Copy Link" : "Copy Links", { TextActionPasteboard.copy(text, to: board) })
                 // What was copied since the start stays; the row has the links.
                 let isFree = board.changeCount == before
-                if isFree { TextActionPasteboard.copy(text) }
+                if isFree { TextActionPasteboard.copy(text, to: board) }
                 end.summary += isFree ? ", \(word) copied" : ", \(word) ready to copy"
             }
             return end
