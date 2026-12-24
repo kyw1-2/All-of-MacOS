@@ -7,6 +7,7 @@
 - Backups are tasks: each says what it copies or checks, with one bar for its bytes and the time that is left. Several wait for each other, and one that waits can be stopped too. Stop is heard inside a big file. A backup that ends says what didn't work, file by file, and tries it again.
 - Compare Folders says how far it is, also inside a big file. A copy goes on when its window is closed and is found in the list, which brings the window back; what could not be copied is named with its reason, and Retry tries only that.
 - Extract from ZIP goes on when its window is closed; the archive opened again, or the row in the list, brings that window back. What could not be extracted is named with its reason and tried again on its own. Show in Finder opens one window, whatever the number of folders. A file that cannot be previewed says why in its row.
+- Archives says how far it is while it unpacks or makes an archive, by the archive's own bytes, and both go on when the window is closed. Stop keeps what was unpacked and says how much that is. Finder no longer comes to the front by itself at the end; Show in Finder is in the row. After a wrong password, Try Again takes the one typed since.
 
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 

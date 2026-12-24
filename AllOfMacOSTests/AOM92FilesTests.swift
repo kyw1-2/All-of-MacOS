@@ -451,11 +451,12 @@ final class AOM92FilesTests: XCTestCase {
         func mode(_ url: URL) throws -> Int { try XCTUnwrap(files.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) }
         for format in AOMArchive.Format.allCases {
             let archive = root.appendingPathComponent("tool." + format.pathExtension)
-            XCTAssertEqual(try AOMArchive.create([tool], format: format, to: archive), ["Tool/pipe: not a file, folder or link"], format.title)
+            func said(_ left: [AOMJobFailure]) -> [String] { left.map { "\($0.item): \($0.reason)" }.sorted() }
+            XCTAssertEqual(said(try AOMArchive.create([tool], format: format, to: archive)), ["Tool/pipe: not a file, folder or link"], format.title)
             XCTAssertEqual(try AOMArchive.list(archive).filter(\.isLink).count, 6, format.title)
             let out = root.appendingPathComponent("out-" + format.rawValue, isDirectory: true)
             let result = try AOMArchive.extract(archive, to: out)
-            XCTAssertEqual(result.skipped.sorted(), ["Tool/out: a link that leads outside the folder", "Tool/root: a link that leads outside the folder"], format.title)
+            XCTAssertEqual(said(result.skipped), ["Tool/out: a link that leads outside the folder", "Tool/root: a link that leads outside the folder"], format.title)
             for (name, target) in kept {
                 XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: out.appendingPathComponent("Tool/" + name).path), target, format.title)
             }

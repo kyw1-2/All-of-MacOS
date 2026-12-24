@@ -7,6 +7,11 @@ import UniformTypeIdentifiers
 /// archives, or make ZIP (with a password), 7z or tar.xz.
 @MainActor
 final class ArchiveToolModel: ObservableObject {
+    enum Mode { case open, create }
+
+    /// Its window's.
+    let key = "archives:" + UUID().uuidString
+    @Published var mode = Mode.open
     @Published var archive: URL?
     @Published private(set) var entries: [AOMArchive.Entry] = []
     @Published private(set) var totals: Totals?
@@ -16,8 +21,12 @@ final class ArchiveToolModel: ObservableObject {
     @Published var needsPassword = false
     /// The archive asked for a password, or one was typed.
     @Published private(set) var showsPassword = false
-    @Published var busy = false
-    @Published var message: String?
+    @Published private(set) var busy = false
+    /// What there is to say about the list.
+    @Published private(set) var message: String?
+    /// 9.3 (U1): unpacking an archive and making one are tasks, with their row at
+    /// the foot of the window. They go on when it closes.
+    @Published private(set) var job: AOMJob?
     // Create
     @Published var sources: [URL] = []
     @Published var format: AOMArchive.Format = .zip
@@ -40,13 +49,15 @@ final class ArchiveToolModel: ObservableObject {
         }
     }
 
-    /// A fresh flag per operation (a set flag stays set).
+    /// A fresh flag per listing (a set flag stays set).
     private var cancel = AOMCancelFlag()
     /// 7.37: listings are numbered; only the newest one fills the list. An
     /// archive opened while another was still being read used to show the
     /// first archive's files under the second's name when that read finished
     /// last (and Extract Selected then picked from the wrong list).
     private var listingRequest = 0
+    /// The list has every entry, so what it counts is all there is.
+    private var isWhole = true
     /// True while the busy work is a listing, which a newer archive may replace.
     @Published private(set) var listing = false
 
@@ -65,6 +76,8 @@ final class ArchiveToolModel: ObservableObject {
 
     func open(_ url: URL) {
         guard canOpen else { return }
+        job?.dismiss()
+        job = nil
         archive = url
         entries = []
         totals = nil
@@ -99,10 +112,12 @@ final class ArchiveToolModel: ObservableObject {
                 case .success(let (listing, totals)):
                     self.entries = listing.entries
                     self.totals = totals
+                    self.isWhole = !listing.truncated
                     self.needsPassword = totals.isProtected && password.isEmpty
+                    // How many files there are is over the list.
                     self.message = listing.truncated
                         ? "Showing the first \(listing.entries.count.formatted()) entries (\(totals.files.formatted()) files); Extract All still unpacks every one."
-                        : "\(totals.files) files"
+                        : nil
                 case .failure(let error):
                     self.needsPassword = (error as? AOMArchive.Failure) == .needsPassword
                     self.message = error.localizedDescription
@@ -113,98 +128,127 @@ final class ArchiveToolModel: ObservableObject {
     }
 
     func extract(selectedOnly: Bool) {
-        guard let archive else { return }
+        guard let archive, !busy else { return }
         let panel = AOMFilePicker.open(files: false, folders: true, directory: archive.deletingLastPathComponent(), createsFolders: true,
                                        prompt: "Extract Here")
         guard AOMOverlayActivation.runModal(panel) == .OK, let folder = panel.url else { return }
-        busy = true
-        message = "Extracting…"
-        cancel = AOMCancelFlag()
-        let only = selectedOnly && !selection.isEmpty ? selection : nil
-        let password = self.password.isEmpty ? nil : self.password
-        let cancel = self.cancel
+        extract(archive, only: selectedOnly && !selection.isEmpty ? selection : nil, into: folder)
+    }
+
+    func extract(_ archive: URL, only: Set<String>?, into folder: URL) {
+        guard !busy else { return }
+        let files = only.map { picked in entries.lazy.filter { picked.contains($0.path) && !$0.isDirectory }.count } ?? (isWhole ? totals?.files : nil)
+        let what = only.map { "\(AOMJobUnit.items.titled($0.count)) from " } ?? ""
+        let job = start("Extract \(what)\(archive.lastPathComponent)", AOMJobProgress("Extracting", total: files.map(Int64.init)))
+        // As it is now: Try Again takes the one typed since.
+        let password = password.isEmpty ? nil : password
+        let line = job.line
         Task.detached(priority: .userInitiated) {
-            let result = Result { try AOMArchive.extract(archive, to: folder, passphrase: password, only: only, isCancelled: { cancel.isSet }) }
+            let result = AOMArchive.unpack(archive, to: folder, passphrase: password, only: only, expecting: files,
+                                           isCancelled: { line.isStopped }, report: { line.report($0) })
             await MainActor.run {
+                guard self.job === job, self.busy else { return }
                 self.busy = false
-                switch result {
-                case .success(let done):
-                    self.message = "Extracted \(done.written.count) files" + Self.leftOut(done.skipped)
-                    if let first = done.written.first { NSWorkspace.shared.activateFileViewerSelecting([first]) }
-                case .failure(let error):
-                    self.needsPassword = (error as? AOMArchive.Failure) == .needsPassword
-                    if self.needsPassword { self.showsPassword = true }
-                    self.message = error.localizedDescription
+                job.showInFinder(result.written, in: folder)
+                switch result.problem {
+                case nil, .cancelled:
+                    job.end(.counted(result.written.count, of: result.written.count + result.skipped.count, "extracted",
+                                     isStopped: result.problem != nil, failures: result.skipped))
+                case let problem?:
+                    if problem == .needsPassword { (self.needsPassword, self.showsPassword) = (true, true) }
+                    job.onRetry = { self.extract(archive, only: only, into: folder) }
+                    job.end(AOMJobEnd(.failed, problem.localizedDescription))
                 }
             }
         }
     }
 
     func create() {
-        guard !sources.isEmpty else { return }
+        guard !sources.isEmpty, !busy else { return }
         let panel = NSSavePanel()
         let base = sources.count == 1 ? sources[0].deletingPathExtension().lastPathComponent : "Archive"
         panel.nameFieldStringValue = base + "." + format.pathExtension
         panel.directoryURL = sources[0].deletingLastPathComponent()
         guard AOMOverlayActivation.runModal(panel) == .OK, let destination = panel.url else { return }
-        busy = true
-        message = "Making \(format.title)…"
-        cancel = AOMCancelFlag()
-        let sources = self.sources, format = self.format
-        let password = newPassword.isEmpty ? nil : newPassword
-        let cancel = self.cancel
+        create(sources, as: format, password: newPassword.isEmpty ? nil : newPassword, at: destination)
+    }
+
+    func create(_ sources: [URL], as format: AOMArchive.Format, password: String?, at destination: URL) {
+        guard !busy else { return }
+        let job = start("Make \(destination.lastPathComponent)", AOMJobProgress("Reading", unit: .items))
+        let line = job.line
         Task.detached(priority: .userInitiated) {
-            let result = Result { try AOMArchive.create(sources, format: format, passphrase: password, to: destination, isCancelled: { cancel.isSet }) }
+            let result = Result {
+                try AOMArchive.create(sources, format: format, passphrase: password, to: destination,
+                                      isCancelled: { line.isStopped }, report: { line.report($0) })
+            }
+            let size = (try? destination.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map { AOMJobUnit.bytes.count(Int64($0)) }
             await MainActor.run {
+                guard self.job === job, self.busy else { return }
                 self.busy = false
                 switch result {
                 case .success(let skipped):
-                    self.message = "Made \(destination.lastPathComponent)" + Self.leftOut(skipped)
-                    NSWorkspace.shared.activateFileViewerSelecting([destination])
-                case .failure(let error): self.message = error.localizedDescription
+                    job.showInFinder([destination], in: destination.deletingLastPathComponent())
+                    job.end(AOMJobEnd(.done, ["Made \(destination.lastPathComponent)", size].compactMap { $0 }.joined(separator: ", "), failures: skipped))
+                case .failure(let error) where error as? AOMArchive.Failure == .cancelled:
+                    job.end(AOMJobEnd(.stopped, "Stopped; no archive was made"))
+                case .failure(let error):
+                    job.onRetry = { self.create(sources, as: format, password: password, at: destination) }
+                    job.end(AOMJobEnd(.failed, error.localizedDescription))
                 }
             }
         }
     }
 
-    /// Pure: the end of the line that says what was done.
-    nonisolated static func leftOut(_ skipped: [String]) -> String {
-        skipped.isEmpty ? "." : "; left out \(skipped.count): \(skipped.prefix(3).joined(separator: ", "))"
+    private func start(_ title: String, _ progress: AOMJobProgress) -> AOMJob {
+        self.job?.dismiss()
+        let job = AOMJobs.shared.start(.archive, title, progress)
+        job.onLetGo = { [weak self, weak job] in
+            guard let self, self.job === job else { return }
+            self.busy = false
+        }
+        // The list brings the window back as it was.
+        job.onOpen = { AOMFileToolsLauncher.show(self) }
+        busy = true
+        self.job = job
+        return job
     }
 
+    /// Ends the listing; a task has its own Stop.
     func stop() { cancel.set() }
 
-    /// The window closed: nobody waits for a list any more. An archive being
-    /// unpacked or made is finished.
+    /// The window closed: nobody waits for a list any more.
     func closed() { if listing { stop() } }
 }
 
 struct ArchiveToolView: View {
     @ObservedObject var model: ArchiveToolModel
-    @State private var tab = 0
+    private var isOpening: Bool { model.mode == .open }
 
     var body: some View {
         AOMToolScaffold(focus: focus, detail: focusDetail,
-                        help: tab == 0
+                        help: isOpening
                             ? "Files keep the archive's download mark, so Gatekeeper still checks them. Entries that would land outside the folder, and links that lead out of it, are left out and named."
                             : "ZIP can carry an AES-256 password; 7z and tar.xz have none here. The archive is readable by you alone when it has a password.",
-                        helpTopic: "Archives", showsStatus: model.busy || model.message != nil) {
-            AOMSegmented("Mode", selection: $tab) {
-                Text("Open").tag(0)
-                Text("Create").tag(1)
+                        helpTopic: "Archives", showsStatus: isOpening && (model.listing || model.message != nil), job: model.job) {
+            AOMSegmented("Mode", selection: $model.mode) {
+                Text("Open").tag(ArchiveToolModel.Mode.open)
+                Text("Create").tag(ArchiveToolModel.Mode.create)
             }
             .labelsHidden()
             .fixedSize()
-            if tab == 0 { openBar } else { createBar }
+            if isOpening { openBar } else { createBar }
         } content: {
-            if tab == 0 { openContent } else { createContent }
+            if isOpening { openContent } else { createContent }
         } status: {
-            if model.busy {
+            if model.listing {
                 ProgressView().controlSize(.small)
+                Text("Reading the archive…")
+                Spacer(minLength: AOMSpace.x2)
                 Button("Stop") { model.stop() }.controlSize(.small)
+            } else if let message = model.message {
+                Text(message).truncationMode(.middle).help(message)
             }
-            if let message = model.message { Text(message).truncationMode(.middle).help(message) }
-            Spacer(minLength: 0)
         }
         .frame(minWidth: 560, minHeight: 440)
         .onDisappear { model.closed() }
@@ -213,12 +257,12 @@ struct ArchiveToolView: View {
     // MARK: Focus
 
     private var focus: String? {
-        if tab == 0 { return model.archive?.lastPathComponent }
+        if isOpening { return model.archive?.lastPathComponent }
         return model.sources.isEmpty ? nil : "\(model.sources.count) item\(model.sources.count == 1 ? "" : "s")"
     }
 
     private var focusDetail: String? {
-        if tab == 0 {
+        if isOpening {
             guard model.archive != nil, !model.entries.isEmpty, let totals = model.totals else { return nil }
             let size = ByteCountFormatter.string(fromByteCount: totals.size, countStyle: .file)
             return "\(totals.files.formatted()) files · \(size)\(totals.isProtected ? " · protected" : "")"
@@ -370,10 +414,15 @@ extension AOMFileToolsLauncher {
     /// 7.29: the Archives window, optionally opening one archive.
     static func archives(_ url: URL? = nil) {
         let model = ArchiveToolModel()
-        AOMToolWindows.shared.show("archives:" + UUID().uuidString, title: "Archives", size: NSSize(width: 680, height: 560),
+        show(model)
+        if let url { model.open(url) }
+    }
+
+    /// A window for it, or the one it has.
+    static func show(_ model: ArchiveToolModel) {
+        AOMToolWindows.shared.show(model.key, title: "Archives", size: NSSize(width: 680, height: 560),
                                    minSize: NSSize(width: 560, height: 440), autosave: "AOMArchivesWindow") {
             ArchiveToolView(model: model)
         }
-        if let url { model.open(url) }
     }
 }

@@ -84,8 +84,10 @@ public enum AOMArchive {
 
     public struct ExtractResult: Equatable {
         public var written: [URL] = []
-        /// "path: reason" for entries left out (unsafe paths, links that lead out).
-        public var skipped: [String] = []
+        /// Entries left out, and why (unsafe paths, links that lead out).
+        public var skipped: [AOMJobFailure] = []
+        /// Why it ended before the last entry; what was written is still there.
+        public var problem: Failure?
     }
 
     // MARK: Pure
@@ -205,11 +207,41 @@ public enum AOMArchive {
 
     /// Extracts the entries (all, or `only`) under `folder`. Blocking.
     public static func extract(_ url: URL, to folder: URL, passphrase: String? = nil, only: Set<String>? = nil,
-                        freeSpace: ((URL) -> Int64?)? = nil,
-                        isCancelled: () -> Bool = { false }) throws -> ExtractResult {
+                               freeSpace: ((URL) -> Int64?)? = nil, isCancelled: () -> Bool = { false }) throws -> ExtractResult {
+        var result = ExtractResult()
+        try extract(url, to: folder, passphrase: passphrase, only: only, expecting: nil, freeSpace: freeSpace,
+                    isCancelled: isCancelled, report: { _ in }, into: &result)
+        return result
+    }
+
+    /// 9.3 (U1): the same as a task, which says what it did also when it ended
+    /// early, and `report`s how far it is: by the archive's bytes, which are
+    /// known without its list. `expecting`: how many files come out, if known.
+    public static func unpack(_ url: URL, to folder: URL, passphrase: String? = nil, only: Set<String>? = nil, expecting: Int? = nil,
+                              isCancelled: () -> Bool = { false }, report: (AOMJobProgress) -> Void = { _ in }) -> ExtractResult {
+        var result = ExtractResult()
+        do {
+            try extract(url, to: folder, passphrase: passphrase, only: only, expecting: expecting, freeSpace: nil,
+                        isCancelled: isCancelled, report: report, into: &result)
+        } catch {
+            result.problem = error as? Failure ?? .write(error.localizedDescription)
+        }
+        return result
+    }
+
+    private static func extract(_ url: URL, to folder: URL, passphrase: String?, only: Set<String>?, expecting: Int?,
+                                freeSpace: ((URL) -> Int64?)?, isCancelled: () -> Bool, report: (AOMJobProgress) -> Void,
+                                into result: inout ExtractResult) throws {
         let reader = try openReader(url, passphrase: passphrase)
         defer { archive_read_free(reader) }
-        var result = ExtractResult()
+        let whole = Double((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        var number: Int64 = 0, part = 0.0
+        /// The last filter's place is the archive file's own.
+        func say(_ path: String) {
+            if whole > 0 { part = max(part, Double(archive_filter_bytes(reader, -1)) / whole) }
+            report(AOMJobProgress("Extracting", done: number, total: expecting.map { max(Int64($0), number) }, part: whole > 0 ? min(1, part) : nil,
+                                  detail: path))
+        }
         let root = folder.standardizedFileURL
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         // S1: the mark a browser or Mail put on the archive.
@@ -236,8 +268,10 @@ public enum AOMArchive {
             let path = archive_entry_pathname_utf8(header).map { String(cString: $0) } ?? ""
             if let only, !only.contains(path) { archive_read_data_skip(reader); continue }
             let type = Int32(archive_entry_filetype(header)) & 0o170000
+            if type != AOM_AE_IFDIR { number += 1 }
+            say(path)
             guard let relative = safeRelativePath(path) else {
-                result.skipped.append("\(path): outside the folder"); archive_read_data_skip(reader); continue
+                result.skipped.append(AOMJobFailure(path, "outside the folder")); archive_read_data_skip(reader); continue
             }
             // `safeRelativePath` already refused ".." and absolute paths. Not
             // standardized: once the file exists, standardizing turns
@@ -245,7 +279,7 @@ public enum AOMArchive {
             // name looked outside (7.29.2, measured).
             let target = root.appendingPathComponent(relative)
             guard target.path.hasPrefix(root.path + "/") else {
-                result.skipped.append("\(path): outside the folder"); archive_read_data_skip(reader); continue
+                result.skipped.append(AOMJobFailure(path, "outside the folder")); archive_read_data_skip(reader); continue
             }
             let parts = relative.split(separator: "/").map(String.init)
             // 7.29.2: a tar or cpio hard link carries no data of its own;
@@ -256,7 +290,7 @@ public enum AOMArchive {
             let linkCarriesData = archive_entry_size_is_set(header) != 0 && archive_entry_size(header) > 0
             if !hardlink.isEmpty, !linkCarriesData {
                 guard let original = safeRelativePath(hardlink).flatMap({ extracted[$0] }) else {
-                    result.skipped.append("\(path): a hard link to a file that wasn't unpacked"); archive_read_data_skip(reader); continue
+                    result.skipped.append(AOMJobFailure(path, "a hard link to a file that wasn't unpacked")); archive_read_data_skip(reader); continue
                 }
                 guard let destination = destination(for: target, parts: parts, root: root, mark: mark, known: &knownFolders,
                                                     path: path, skipped: &result.skipped) else { archive_read_data_skip(reader); continue }
@@ -264,7 +298,7 @@ public enum AOMArchive {
                 written += size
                 if let allowance, written > allowance { throw Failure.noRoom(root.lastPathComponent) }
                 do { try FileManager.default.copyItem(at: original, to: destination) } catch {
-                    result.skipped.append("\(path): \(error.localizedDescription)"); archive_read_data_skip(reader); continue
+                    result.skipped.append(AOMJobFailure(path, error.localizedDescription)); archive_read_data_skip(reader); continue
                 }
                 AOMQuarantine.apply(mark, to: destination)
                 extracted[relative] = destination
@@ -275,20 +309,20 @@ public enum AOMArchive {
             if type == AOM_AE_IFDIR {
                 // S2: level by level, never through a link already there.
                 if makeFolders(parts, in: root, mark: mark, known: &knownFolders) == nil {
-                    result.skipped.append("\(path): a link or a file is where this folder would go")
+                    result.skipped.append(AOMJobFailure(path, "a link or a file is where this folder would go"))
                 }
                 continue
             }
             if type == AOM_AE_IFLNK {
                 let leadsTo = archive_entry_symlink_utf8(header).map { String(cString: $0) } ?? ""
                 if linkStaysInside(leadsTo, from: parts.dropLast()) { links.append((path, target, parts, leadsTo)) } else {
-                    result.skipped.append("\(path): a link that leads outside the folder")
+                    result.skipped.append(AOMJobFailure(path, "a link that leads outside the folder"))
                 }
                 archive_read_data_skip(reader)
                 continue
             }
             guard type == AOM_AE_IFREG else {
-                result.skipped.append("\(path): special files aren't extracted"); archive_read_data_skip(reader); continue
+                result.skipped.append(AOMJobFailure(path, "special files aren't extracted")); archive_read_data_skip(reader); continue
             }
             guard let unique = destination(for: target, parts: parts, root: root, mark: mark, known: &knownFolders,
                                            path: path, skipped: &result.skipped) else { archive_read_data_skip(reader); continue }
@@ -301,7 +335,7 @@ public enum AOMArchive {
             // character the volume refuses) is left out, not the whole rest.
             guard descriptor >= 0 else {
                 let reason = String(cString: strerror(errno))
-                result.skipped.append("\(path): \(reason)"); archive_read_data_skip(reader); continue
+                result.skipped.append(AOMJobFailure(path, reason)); archive_read_data_skip(reader); continue
             }
             defer { Darwin.close(descriptor) }
             /// What was written of it goes.
@@ -319,6 +353,7 @@ public enum AOMArchive {
                 if let reason = AOMFileBytes.write(UnsafeRawBufferPointer(start: buffer, count: read), to: descriptor) {
                     throw leaving(.write("\(unique.lastPathComponent): \(reason)"))
                 }
+                say(path)
             }
             AOMQuarantine.apply(mark, to: unique)
             // cpio (newc) puts a hard-linked file's data on its last name; the
@@ -331,7 +366,7 @@ public enum AOMArchive {
                     AOMQuarantine.apply(mark, to: original)
                 } else {
                     result.written.removeAll { $0 == original }
-                    result.skipped.append("\(hardlink): its data came with \(path) and couldn't be copied back")
+                    result.skipped.append(AOMJobFailure(hardlink, "its data came with \(path) and couldn't be copied back"))
                 }
             }
             extracted[relative] = unique
@@ -341,22 +376,21 @@ public enum AOMArchive {
             guard let place = destination(for: link.target, parts: link.parts, root: root, mark: mark, known: &knownFolders,
                                           path: link.path, skipped: &result.skipped) else { continue }
             if symlink(link.leadsTo, place.path) == 0 { result.written.append(place) } else {
-                result.skipped.append("\(link.path): \(String(cString: strerror(errno)))")
+                result.skipped.append(AOMJobFailure(link.path, String(cString: strerror(errno))))
             }
         }
-        return result
     }
 
     /// Where a file entry goes: its folders made level by level (S2), never
     /// through a link at the name, a fresh name when one is taken. Nil, with
     /// the reason added to `skipped`, when it can't go anywhere safe.
     private static func destination(for target: URL, parts: [String], root: URL, mark: Data?, known: inout Set<String>,
-                                    path: String, skipped: inout [String]) -> URL? {
+                                    path: String, skipped: inout [AOMJobFailure]) -> URL? {
         guard makeFolders(Array(parts.dropLast()), in: root, mark: mark, known: &known) != nil else {
-            skipped.append("\(path): a link or a file is where its folder would go"); return nil
+            skipped.append(AOMJobFailure(path, "a link or a file is where its folder would go")); return nil
         }
         if AOMPathPolicy.isSymlink(atPath: target.path) {
-            skipped.append("\(path): a link is in the way"); return nil
+            skipped.append(AOMJobFailure(path, "a link is in the way")); return nil
         }
         return FileManager.default.fileExists(atPath: target.path) ? AOMPathPolicy.uniqueURL(target) : target
     }
@@ -377,10 +411,11 @@ public enum AOMArchive {
 
     /// Makes an archive of `items` (files and folders, kept under their own
     /// names, with their permissions; a link as a link) at `destination`.
-    /// Blocking. Returns "path: reason" for what can't be packed (a socket).
+    /// Blocking. Returns what can't be packed (a socket), and why. 9.3 (U1):
+    /// everything is counted first, for `report` to say how far it is.
     @discardableResult
     public static func create(_ items: [URL], format: Format, passphrase: String? = nil, to destination: URL,
-                       isCancelled: () -> Bool = { false }) throws -> [String] {
+                              isCancelled: () -> Bool = { false }, report: (AOMJobProgress) -> Void = { _ in }) throws -> [AOMJobFailure] {
         let password = passphrase?.isEmpty == false ? passphrase : nil
         if password != nil, !format.supportsPassword { throw Failure.passwordNotSupported(format.title) }
         guard let writer = archive_write_new() else { throw Failure.write("no memory") }
@@ -406,54 +441,69 @@ public enum AOMArchive {
         var completed = false
         defer { if !completed { try? FileManager.default.removeItem(at: partial) } }
         let own: Set<String> = [destination.standardizedFileURL.path, partial.standardizedFileURL.path]
-        var skipped: [String] = []
+        var skipped: [AOMJobFailure] = []
+        var files: [(url: URL, path: String, size: Int64)] = []
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
         for item in items {
             let base = item.deletingLastPathComponent()
-            var files: [URL] = [item]
-            if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
-               let walker = FileManager.default.enumerator(at: item, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]) {
-                for case let url as URL in walker { files.append(url) }
-            }
-            for file in files {
+            func add(_ file: URL) throws {
                 if isCancelled() { throw Failure.cancelled }
                 // An archive saved inside a folder it packs would read itself while it grows.
-                if own.contains(file.standardizedFileURL.path) { continue }
-                guard let relative = relativePath(of: file, under: base) else { continue }
-                var status = stat()
-                guard lstat(file.path, &status) == 0 else { throw Failure.write("\(relative): \(String(cString: strerror(errno)))") }
-                guard let entry = archive_entry_new() else { throw Failure.write("no memory") }
-                defer { archive_entry_free(entry) }
-                archive_entry_set_pathname_utf8(entry, relative)
-                archive_entry_set_mtime(entry, status.st_mtimespec.tv_sec, 0)
-                archive_entry_set_perm(entry, status.st_mode & 0o777)
-                switch status.st_mode & S_IFMT {
-                case S_IFREG:
-                    archive_entry_set_filetype(entry, UInt32(AOM_AE_IFREG))
-                    archive_entry_set_size(entry, Int64(status.st_size))
-                case S_IFDIR, S_IFLNK:
-                    let isLink = status.st_mode & S_IFMT == S_IFLNK
-                    archive_entry_set_filetype(entry, UInt32(isLink ? AOM_AE_IFLNK : AOM_AE_IFDIR))
-                    if isLink { archive_entry_set_symlink_utf8(entry, try FileManager.default.destinationOfSymbolicLink(atPath: file.path)) }
-                    guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
-                    continue
-                default:
-                    // Reading a pipe would wait for whoever writes to it.
-                    skipped.append("\(relative): not a file, folder or link")
-                    continue
-                }
-                guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
-                let handle = try FileHandle(forReadingFrom: file)
-                defer { try? handle.close() }
-                // 9.2: a pool for each chunk, so a large file isn't in memory
-                // whole before the next one is read.
-                while try autoreleasepool(invoking: { () throws -> Bool in
-                    guard let chunk = try handle.read(upToCount: 256 * 1024), !chunk.isEmpty else { return false }
-                    if isCancelled() { throw Failure.cancelled }
-                    let written = chunk.withUnsafeBytes { archive_write_data(writer, $0.baseAddress, chunk.count) }
-                    guard written == chunk.count else { throw Failure.write(errorString(writer)) }
-                    return true
-                }) {}
+                guard !own.contains(file.standardizedFileURL.path), let relative = relativePath(of: file, under: base) else { return }
+                files.append((file, relative, Int64((try? file.resourceValues(forKeys: Set(keys)))?.fileSize ?? 0)))
+                report(AOMJobProgress("Reading", done: Int64(files.count), unit: .items, detail: relative))
             }
+            try add(item)
+            if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+               let walker = FileManager.default.enumerator(at: item, includingPropertiesForKeys: keys) {
+                for case let url as URL in walker { try autoreleasepool { try add(url) } }
+            }
+        }
+        var tally = AOMJobTally(bytes: files.reduce(0) { $0 + $1.size }, items: files.count)
+        for (number, item) in files.enumerated() {
+            if isCancelled() { throw Failure.cancelled }
+            let (file, relative) = (item.url, item.path)
+            func say() {
+                report(AOMJobProgress("Packing", done: Int64(number + 1), total: Int64(files.count), unit: .items, part: tally.part, detail: relative))
+            }
+            tally.next(item.size)
+            say()
+            var status = stat()
+            guard lstat(file.path, &status) == 0 else { throw Failure.write("\(relative): \(String(cString: strerror(errno)))") }
+            guard let entry = archive_entry_new() else { throw Failure.write("no memory") }
+            defer { archive_entry_free(entry) }
+            archive_entry_set_pathname_utf8(entry, relative)
+            archive_entry_set_mtime(entry, status.st_mtimespec.tv_sec, 0)
+            archive_entry_set_perm(entry, status.st_mode & 0o777)
+            switch status.st_mode & S_IFMT {
+            case S_IFREG:
+                archive_entry_set_filetype(entry, UInt32(AOM_AE_IFREG))
+                archive_entry_set_size(entry, Int64(status.st_size))
+            case S_IFDIR, S_IFLNK:
+                let isLink = status.st_mode & S_IFMT == S_IFLNK
+                archive_entry_set_filetype(entry, UInt32(isLink ? AOM_AE_IFLNK : AOM_AE_IFDIR))
+                if isLink { archive_entry_set_symlink_utf8(entry, try FileManager.default.destinationOfSymbolicLink(atPath: file.path)) }
+                guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
+                continue
+            default:
+                // Reading a pipe would wait for whoever writes to it.
+                skipped.append(AOMJobFailure(relative, "not a file, folder or link"))
+                continue
+            }
+            guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
+            let handle = try FileHandle(forReadingFrom: file)
+            defer { try? handle.close() }
+            // 9.2: a pool for each chunk, so a large file isn't in memory
+            // whole before the next one is read.
+            while try autoreleasepool(invoking: { () throws -> Bool in
+                guard let chunk = try handle.read(upToCount: 256 * 1024), !chunk.isEmpty else { return false }
+                if isCancelled() { throw Failure.cancelled }
+                let written = chunk.withUnsafeBytes { archive_write_data(writer, $0.baseAddress, chunk.count) }
+                guard written == chunk.count else { throw Failure.write(errorString(writer)) }
+                tally.add(Int64(chunk.count))
+                say()
+                return true
+            }) {}
         }
         guard archive_write_close(writer) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
         guard rename(partial.path, destination.path) == 0 else { throw Failure.write(String(cString: strerror(errno))) }

@@ -281,4 +281,83 @@ final class AOM93FilesTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("Papers/Sub/a.txt"), encoding: .utf8), "a")
         model.extraction?.dismiss()
     }
+
+    // MARK: Archives
+
+    func testMakingAndUnpackingAnArchiveSayHowFarTheyAre() throws {
+        let root = try folder(), source = root.appendingPathComponent("Papers")
+        _ = try papers(in: root)
+        for format in AOMArchive.Format.allCases {
+            let archive = root.appendingPathComponent("made." + format.pathExtension)
+            var said: [AOMJobProgress] = []
+            try AOMArchive.create([source], format: format, to: archive, report: { said.append($0) })
+            XCTAssertEqual(said.first?.text, "Reading 1 item…", format.title)
+            XCTAssertEqual(said.last?.text.hasPrefix("Packing 4 of 4 items"), true, format.title)
+            var parts = said.compactMap(\.part)
+            XCTAssertEqual(parts, parts.sorted(), format.title)
+            XCTAssertGreaterThan(Set(parts).count, 4, "\(format.title): also inside a big file")
+
+            said = []
+            let result = AOMArchive.unpack(archive, to: try folder(), expecting: 2, report: { said.append($0) })
+            XCTAssertNil(result.problem, format.title)
+            XCTAssertEqual(result.written.count, 2, format.title)
+            XCTAssertEqual(said.last?.text, "Extracting 2 of 2 files", format.title)
+            parts = said.compactMap(\.part)
+            XCTAssertEqual(parts, parts.sorted(), format.title)
+            XCTAssertGreaterThan(parts.last ?? 0, 0, format.title)
+            XCTAssertLessThanOrEqual(parts.last ?? 2, 1, format.title)
+        }
+    }
+
+    func testAnUnpackingThatEndsEarlySaysWhatItWrote() throws {
+        let root = try folder(), out = try folder()
+        let files = try (0..<4).map { index in
+            let file = root.appendingPathComponent("\(index).txt")
+            try Data("\(index)".utf8).write(to: file)
+            return file
+        }
+        let archive = root.appendingPathComponent("all.zip")
+        try AOMArchive.create(files, format: .zip, to: archive)
+        var isStopped = false
+        let result = AOMArchive.unpack(archive, to: out, isCancelled: { isStopped }, report: { isStopped = $0.done == 3 })
+        XCTAssertEqual(result.problem, .cancelled)
+        XCTAssertEqual(result.written.map(\.lastPathComponent), ["0.txt", "1.txt"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path).sorted(), ["0.txt", "1.txt"], "no half file")
+        XCTAssertEqual(AOMArchive.unpack(root.appendingPathComponent("0.txt"), to: out).written, [])
+    }
+
+    @MainActor
+    func testArchivesWorkIsATask() async throws {
+        let root = try folder(), out = try folder()
+        _ = try papers(in: root)
+        let locked = root.appendingPathComponent("locked.zip")
+        let model = ArchiveToolModel()
+        model.create([root.appendingPathComponent("Papers")], as: .zip, password: "pw", at: locked)
+        XCTAssertEqual(model.job?.title, "Make locked.zip")
+        try await wait { !model.busy }
+        XCTAssertEqual(model.job?.state.end?.summary.hasPrefix("Made locked.zip, "), true)
+        XCTAssertEqual(model.job?.onShow?.title, "Show in Finder")
+
+        model.open(locked)
+        XCTAssertNil(model.job, "another matter")
+        try await wait { !model.busy }
+        XCTAssertNil(model.message, "how many files is over the list")
+        model.extract(locked, only: nil, into: out)
+        let job = try XCTUnwrap(model.job)
+        XCTAssertEqual(job.title, "Extract locked.zip")
+        try await wait { !model.busy }
+        XCTAssertEqual(job.state.end?.kind, .failed)
+        XCTAssertTrue(model.needsPassword)
+        // The password typed since is the one it is tried again with.
+        model.password = "pw"
+        job.retry()
+        try await wait { !model.busy }
+        XCTAssertEqual(model.job?.state.end?.summary, "2 files extracted")
+        XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("Papers/Sub/a.txt"), encoding: .utf8), "a")
+        model.extract(locked, only: ["Papers/Sub/a.txt"], into: try folder())
+        XCTAssertEqual(model.job?.title, "Extract 1 Item from locked.zip")
+        try await wait { !model.busy }
+        XCTAssertEqual(model.job?.state.end?.summary, "1 file extracted")
+        model.job?.dismiss()
+    }
 }

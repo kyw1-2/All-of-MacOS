@@ -28,6 +28,7 @@ int archive_read_open_filename(struct archive *, const char *, size_t);
 int archive_read_next_header(struct archive *, struct archive_entry **);
 ssize_t archive_read_data(struct archive *, void *, size_t);
 int archive_read_data_skip(struct archive *);
+int64_t archive_filter_bytes(struct archive *, int);
 int archive_read_free(struct archive *);
 const char *archive_error_string(struct archive *);
 
