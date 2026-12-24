@@ -37,6 +37,8 @@ struct AOMBarAction: Identifiable {
     /// A line above it in a menu, where the verb doesn't say so.
     var startsGroup = false
     var help: String? = nil
+    /// In a menu in place of the symbol: the dot of a pinboard.
+    var image: NSImage? = nil
     /// A short list of its own.
     var choices: [AOMBarAction] = []
     /// The same for a list that is read when it opens (AppKit's menus only).

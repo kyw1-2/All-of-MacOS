@@ -74,7 +74,7 @@ struct CapturePreviewContent: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(nsColor: .underPageBackgroundColor))
                 .contentShape(Rectangle())
-                .contextMenu { AOMActionMenu { actions } }
+                .aomActionMenu { actions }
             AOMDivider()
             HStack(spacing: AOMSpace.x3) {
                 CaptureDragHandle()

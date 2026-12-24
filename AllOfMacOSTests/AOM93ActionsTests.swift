@@ -60,10 +60,12 @@ final class AOM93ActionsTests: XCTestCase {
             AOMBarAction(verb) {}.keysText ?? ""
         }
         XCTAssertEqual(keys["⌘C"], [.copy])
-        XCTAssertEqual(keys["⌘E"], [.annotate, .editRecording], "never both for one thing")
+        XCTAssertEqual(keys["⌘E"], [.edit, .annotate, .editRecording], "never two of them for one thing")
         XCTAssertEqual(keys["⌘S"], [.save])
         XCTAssertEqual(keys["⇧⌘S"], [.saveAs])
         XCTAssertEqual(keys["⌘Y"], [.quickLook])
+        XCTAssertEqual(keys["⌘O"], [.openLink])
+        XCTAssertEqual(keys["⌘R"], [.rename])
         XCTAssertEqual(keys["⌘⌫"], [.removeFromShelf, .removeFromHistory, .delete, .moveToTrash])
         XCTAssertEqual(keys.filter { $0.value.count > 1 }.count, 2)
     }
@@ -117,9 +119,58 @@ final class AOM93ActionsTests: XCTestCase {
         var off = AOMBarAction(.copy) {}
         off.isEnabled = false
         let change = try XCTUnwrap(AOMBarAction(.changeImage, choices: [.choice("Rotate Left") {}, .choice("Resize…") {}]))
-        let spoken = AOMSpokenActions.flat([off, AOMBarAction(.save) {}, change])
-        XCTAssertEqual(spoken.map(\.title), ["Save", "Change Image: Rotate Left", "Change Image: Resize…"])
-        XCTAssertEqual(Set(spoken.map(\.id)).count, 3)
+        let boards = try XCTUnwrap(AOMBarAction(.pinboards, choices: [.choice("Work", isOn: true) {}, .choice("Home", isOn: false) {}]))
+        let spoken = AOMSpokenActions.flat([off, AOMBarAction(.save) {}, boards, change])
+        XCTAssertEqual(spoken.map(\.title), ["Save", "Pinboards: Work, on", "Pinboards: Home",
+                                             "Change Image: Rotate Left", "Change Image: Resize…"])
+        XCTAssertEqual(Set(spoken.map(\.id)).count, 5)
+    }
+
+    /// SwiftUI kept the lines of a right-click menu from its first opening: a
+    /// card said "Copy" of itself after three had been chosen.
+    func testARightClickMenuIsMadeAnewEachTimeItOpens() throws {
+        var count = 1, opened: [Bool] = []
+        let surface = AOMRightClick.Surface(frame: NSRect(x: 0, y: 0, width: 40, height: 20))
+        surface.actions = { count == 0 ? [] : [AOMBarAction(.copy, count == 1 ? nil : "Copy \(count)") {}] }
+        surface.onOpen = { opened.append($0) }
+        let click = try press(.rightMouseDown)
+        XCTAssertEqual(try XCTUnwrap(surface.menu(for: click)).items.map(\.title), ["Copy"])
+        count = 3
+        let menu = try XCTUnwrap(surface.menu(for: click))
+        XCTAssertEqual(menu.items.map(\.title), ["Copy 3"])
+        XCTAssertFalse(menu.allowsContextMenuPlugIns, "nothing of other apps at its end")
+        surface.menuWillOpen(menu)
+        surface.menuDidClose(menu)
+        XCTAssertEqual(opened, [true, false], "a ring shows what the open menu is about")
+        count = 0
+        XCTAssertNil(surface.menu(for: click), "no empty menu")
+    }
+
+    func testOnlyAPressThatAsksForAMenuIsNotForTheRow() throws {
+        XCTAssertTrue(AOMActionBarModel.opensMenu(try press(.rightMouseDown)))
+        XCTAssertTrue(AOMActionBarModel.opensMenu(try press(.leftMouseDown, .control)))
+        for held: NSEvent.ModifierFlags in [[], .command, .shift, .option] {
+            XCTAssertFalse(AOMActionBarModel.opensMenu(try press(.leftMouseDown, held)))
+        }
+        XCTAssertFalse(AOMActionBarModel.opensMenu(try press(.leftMouseUp, .control)))
+    }
+
+    private func press(_ type: NSEvent.EventType, _ held: NSEvent.ModifierFlags = []) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: 4, y: 4), modifierFlags: held, timestamp: 0, windowNumber: 0,
+                                         context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    func testALineCanHaveAPictureOfItsOwn() throws {
+        let dot = PasteClipboardPalette.swatch("red", selected: false)
+        let boards = try XCTUnwrap(AOMBarAction(.pinboards, choices: [
+            .choice("Work", id: "1", image: dot, isOn: true) {}, .choice("Work", id: "2") {}, .choice("New Pinboard…", symbol: "plus", startsGroup: true) {},
+        ]))
+        let lines = try XCTUnwrap(AOMActionBarModel.menu("Test", [boards]).items.first?.submenu?.items)
+        XCTAssertEqual(lines.map(\.title), ["Work", "Work", "", "New Pinboard…"], "two can have the same name")
+        XCTAssertTrue(lines[0].image === dot)
+        XCTAssertEqual(lines[0].state, .on)
+        XCTAssertNil(lines[1].image)
+        XCTAssertNotNil(lines[3].image)
     }
 
     // MARK: Captures

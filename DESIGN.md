@@ -456,7 +456,9 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   that list: the word, the symbol, the key and the place belong to the action, not to the screen. The menu has every
   action. The bar has the first few of them, and the end of a row two symbols; both end in "…", named for its thing
   ("Clip Actions"). What takes a thing away is last and in red, and never in the bar. A right-click on one of several
-  chosen things is about all of them, on another thing about that one alone.
+  chosen things is about all of them, on another thing about that one alone. The menu is AppKit's and is made anew each
+  time it opens (`aomActionMenu`, `AOMActionsButton`): SwiftUI's `contextMenu` keeps the lines of its first opening. While
+  it is open, a ring in the accent shows a thing it is about that isn't chosen.
 - since 9.3 choosing is one set of rules (`AOMListSelection`). An arrow moves, and with ⇧ takes in what it passes. A
   click with ⌘ takes one more in or out, with ⇧ a run. Space starts picking, where a click or Space takes one in or out;
   in a list of files Space is Quick Look, as in Finder, and ⇧Space starts it. Esc ends it, and the bar says how.

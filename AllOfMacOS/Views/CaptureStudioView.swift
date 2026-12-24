@@ -1742,6 +1742,7 @@ private struct CaptureCard: View {
     let entry: CaptureHistoryEntry
     let asRow: Bool
     @State private var isHovered = false
+    @State private var isMenuOpen = false
     let isSelected: Bool
     let isFocused: Bool
     /// A circle on its picture, with a check when it is chosen: on those that
@@ -1767,6 +1768,9 @@ private struct CaptureCard: View {
             .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
             .accessibilityAction(.default) { onSelect([]) }
             .accessibilityActions { AOMSpokenActions(actions) }
+            // The plate of a row draws the ring itself.
+            .aomActionMenu(ring: isSelected || asRow ? nil : AOMRadius.card, isOpen: $isMenuOpen, actions)
+            .help(details)
     }
 
     private var accessibilityText: LocalizedStringKey {
@@ -1802,8 +1806,6 @@ private struct CaptureCard: View {
         .onHover { isHovered = $0 }
         .aomAnimation(.hover, value: isHovered)
         .onDrag(onDrag)
-        .help(details)
-        .contextMenu { AOMActionMenu(actions) }
     }
 
     // A long or portrait capture must remain identifiable in List too.
@@ -1837,7 +1839,7 @@ private struct CaptureCard: View {
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x2)
         // 8.9 (R-13): list rows show only the selection fill.
-        .background { AOMRowPlate(selected: isSelected, inset: AOMSpace.x1) }
+        .background { AOMRowPlate(selected: isSelected, ringed: isMenuOpen, inset: AOMSpace.x1) }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         if isSelected && AOMPreviewSection.enabled {
             row.aomPreviewSection("capture.list", [
@@ -1858,21 +1860,8 @@ private struct CaptureCard: View {
             .background(AOMColor.sunken, in: shape)
             .clipShape(shape)
             .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
-            .overlay(alignment: .topTrailing) { pickMark.padding(AOMSpace.x0_5) }
+            .overlay(alignment: .topTrailing) { AOMPickMark(isPicked: mark).padding(AOMSpace.x0_5) }
             .accessibilityHidden(true)
-    }
-
-    /// On a plate of its own, so it reads on any picture.
-    @ViewBuilder private var pickMark: some View {
-        if let mark {
-            Image(systemName: mark ? "checkmark.circle.fill" : "circle")
-                .font(AOMFont.section)
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(mark ? AOMColor.onAccent(AOMColor.accent) : AOMColor.textSecondary,
-                                 mark ? AOMColor.accent : AOMColor.textSecondary)
-                .background(AOMColor.raised, in: Circle())
-                .accessibilityHidden(true)
-        }
     }
 
     /// The capture on its well, the badges, and the actions over it on hover.
@@ -1897,7 +1886,7 @@ private struct CaptureCard: View {
             .padding(AOMSpace.x2)
             .padding(.trailing, mark == nil ? 0 : AOMIcon.hitArea)
         }
-        .overlay(alignment: .topTrailing) { pickMark.padding(AOMSpace.x2) }
+        .overlay(alignment: .topTrailing) { AOMPickMark(isPicked: mark).padding(AOMSpace.x2) }
         .overlay(alignment: .bottom) {
             // Accelerators only: every one of these is also in the menu (b.4,
             // nothing exists only on hover). A click picks while they are
@@ -2175,11 +2164,11 @@ private struct CaptureStage: View {
             }
         }
         .onChange(of: entry.id) { _, _ in actualSize = false }
-        .contextMenu { AOMActionMenu(actions) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(entry.spokenName)
         .accessibilityAddTraits(.isImage)
         .accessibilityActions { AOMSpokenActions(actions) }
+        .aomActionMenu(actions)
     }
 
     private var aspect: CGFloat? {
@@ -2288,15 +2277,15 @@ private struct CaptureFilmstrip: View {
         }
         // As the Library's cards do: drag a frame into the Finder or an app.
         .onDrag { CaptureItemActions.dragProvider(entry) }
-        .contextMenu { AOMActionMenu { actions(entry) } }
-        // 7.41 (C2): thirteen frames were thirteen "Area" buttons.
-        .help("\(entry.filmstripName), \(position) of \(entries.count)")
         .accessibilityElement(children: .ignore)
+        // 7.41 (C2): thirteen frames were thirteen "Area" buttons.
         .accessibilityLabel(entry.filmstripName)
         .accessibilityValue("\(position) of \(entries.count)")
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
         .accessibilityAction { onSelect(entry) }
         .accessibilityActions { AOMSpokenActions { actions(entry) } }
+        .aomActionMenu(ring: selected ? nil : AOMRadius.well) { actions(entry) }
+        .help("\(entry.filmstripName), \(position) of \(entries.count)")
     }
 }
 

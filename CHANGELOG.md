@@ -21,6 +21,7 @@
 **One bar, one menu**
 
 - **What can be done to a thing has the same words, the same order and the same keys everywhere.** The bar at the foot of the window, the right-click menu, "…", the buttons over a picture and VoiceOver's actions are one list. The bar shows the first of it and the menu has all of it: ⌘C copies, ⌘E annotates, ⌘S saves, ⇧⌘S is Save As, ⌘P pins to the screen, ⌘Y is Quick Look.
+- A right-click menu says what it does now. It kept the words from the first time it was opened, and could say Copy of one thing after three were chosen. While it is open, a ring shows what it is about.
 - Captures: Space starts picking, a click or Space takes one in or out, ⇧ takes in a run, and Esc ends it. Space showed the capture large before; that is ⌘Y now.
 - Captures: several can be saved at once. The ones that have no file yet each get their own, and it is a task in the list.
 - Captures: a picture that can't be read any more says so. An empty one was copied, saved and shared.

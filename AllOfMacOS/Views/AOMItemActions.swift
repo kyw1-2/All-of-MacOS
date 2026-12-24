@@ -14,14 +14,14 @@ import SwiftUI
 /// and the key it is copied with in the gallery.
 enum AOMVerb: String, CaseIterable {
     // With the thing itself. The bar shows the first of these.
-    case run, turnOn, turnOff, open, copy, copyPlain, addToStack, annotate, editRecording
+    case run, turnOn, turnOff, paste, pastePlain, pasteAs, open, copy, copyPlain, addToStack, edit, annotate, editRecording
     case save, saveAs, pinToScreen, share, airDrop, makeZip, convert, compare
     // A look at it, and where it is.
-    case quickLook, openInWindow, openWith, openLink, showInFinder
+    case quickLook, openInWindow, showIn, openWith, openLink, showInFinder
     // What AOM does with it.
-    case keep, pin, pinToToday, pinboards, pinAsCard, tags, clearNote, rename, duplicate, reopen, choose
+    case keep, pin, pinToToday, pinboards, pinAsCard, tags, clearNote, rename, duplicate, expire, showSecret, reopen, choose
     // Something made of it.
-    case extractText, pinTextAsCard, copyCode, changeImage, copyAs, copyFile, copyPath, copyPathAs
+    case extractText, removeBackground, pinTextAsCard, copyCode, changeImage, copyAs, copyFile, copyPath, copyPathAs
     case linkedItems, moveTo, copyTo, compress, extractFiles, print, info
     // The window it is in.
     case opacity, zoom, frame, lock, lockPosition, allOpen, close, closeAll
@@ -45,10 +45,14 @@ enum AOMVerb: String, CaseIterable {
         case .run: ("Run", "play")
         case .turnOn: ("Turn On", "play.circle")
         case .turnOff: ("Turn Off", "pause.circle")
+        case .paste: ("Paste", "doc.on.clipboard")
+        case .pastePlain: ("Paste as Plain Text", "textformat")
+        case .pasteAs: ("Paste As", "wand.and.stars")
         case .open: ("Open", "arrow.up.forward.app")
         case .copy: ("Copy", "doc.on.doc")
         case .copyPlain: ("Copy as Plain Text", "textformat")
         case .addToStack: ("Add to Paste Stack", "square.stack")
+        case .edit: ("Edit…", "square.and.pencil")
         case .annotate: ("Annotate", "pencil.tip.crop.circle")
         case .editRecording: ("Edit Recording", "scissors")
         case .save: ("Save", "square.and.arrow.down")
@@ -61,6 +65,7 @@ enum AOMVerb: String, CaseIterable {
         case .compare: ("Compare", "square.split.2x1")
         case .quickLook: ("Quick Look", "eye")
         case .openInWindow: ("Open in Window", "macwindow")
+        case .showIn: ("Show In", "tray.full")
         case .openWith: ("Open With", "arrow.up.forward.square")
         case .openLink: ("Open Link", "safari")
         case .showInFinder: ("Show in Finder", "folder")
@@ -73,13 +78,16 @@ enum AOMVerb: String, CaseIterable {
         case .clearNote: ("Clear Note", "note")
         case .rename: ("Rename…", "pencil")
         case .duplicate: ("Duplicate", "plus.square.on.square")
+        case .expire: ("Expire", "timer")
+        case .showSecret: ("Show Secret", "lock.open")
         case .reopen: ("Reopen in Quick Access", "rectangle.bottomhalf.inset.filled")
         case .choose: ("Select", "checkmark.circle")
         case .extractText: ("Extract Text", "text.viewfinder")
+        case .removeBackground: ("Remove Background", "person.and.background.dotted")
         case .pinTextAsCard: ("Pin Text as Card", "text.rectangle")
         case .copyCode: ("Copy QR Code", "qrcode.viewfinder")
         case .changeImage: ("Change Image", "slider.horizontal.3")
-        case .copyAs: ("Copy As", "doc.on.doc")
+        case .copyAs: ("Copy As", "wand.and.stars")
         case .copyFile: ("Copy File", "doc")
         case .copyPath: ("Copy Path", "link")
         case .copyPathAs: ("Copy Path As", "link")
@@ -110,11 +118,13 @@ enum AOMVerb: String, CaseIterable {
     var key: SwiftUI.KeyboardShortcut? {
         switch self {
         case .copy: .init("c", modifiers: .command)
-        case .annotate, .editRecording: .init("e", modifiers: .command)
+        case .edit, .annotate, .editRecording: .init("e", modifiers: .command)
         case .save: .init("s", modifiers: .command)
         case .saveAs: .init("s", modifiers: [.command, .shift])
         case .pinToScreen: .init("p", modifiers: .command)
         case .quickLook: .init("y", modifiers: .command)
+        case .openLink: .init("o", modifiers: .command)
+        case .rename: .init("r", modifiers: .command)
         case .lock: .init("t", modifiers: .command)
         case .close: .init("w", modifiers: .command)
         case .removeFromShelf, .removeFromHistory, .delete, .moveToTrash: .init(.delete, modifiers: .command)
@@ -141,10 +151,13 @@ extension AOMBarAction {
                   role: verb.role, verb: verb, choices: choices)
     }
 
-    /// A line of such a list.
-    static func choice(_ title: String, symbol: String = "", isOn: Bool? = nil, startsGroup: Bool = false, help: String? = nil,
+    /// A line of such a list. `id`: for one the person has named, as another
+    /// may be named too.
+    static func choice(_ title: String, id: String? = nil, symbol: String = "", image: NSImage? = nil, isOn: Bool? = nil,
+                       startsGroup: Bool = false, help: String? = nil,
                        run: @escaping @MainActor () -> Void) -> AOMBarAction {
-        AOMBarAction(id: title, title: title, identity: .neutral(symbol), run: run, isOn: isOn, startsGroup: startsGroup, help: help)
+        AOMBarAction(id: id ?? title, title: title, identity: .neutral(symbol), run: run,
+                     isOn: isOn, startsGroup: startsGroup, help: help, image: image)
     }
 
     /// What a screen can do, in AOM's order: it says for each verb what it
@@ -155,15 +168,116 @@ extension AOMBarAction {
     }
 }
 
-/// The list as a right-click menu. It is asked for when the menu opens: a row
-/// that is only drawn works out nothing.
-struct AOMActionMenu: View {
-    let actions: @MainActor () -> [AOMBarAction]
+extension View {
+    /// The list as the menu of a right-click, of a ⌃-click and of VoiceOver's
+    /// "show menu". It is asked for each time the menu opens, so a row that is
+    /// only drawn works out nothing. Not on something inside another such view.
+    /// - ring: the corners of the ring around what the menu is about, while it
+    ///   is open; nil where it is plain to see.
+    /// - isOpen: for a row, whose plate draws that ring.
+    func aomActionMenu(ring: CGFloat? = nil, isOpen: Binding<Bool>? = nil,
+                       _ actions: @escaping @MainActor () -> [AOMBarAction]) -> some View {
+        modifier(AOMActionMenu(ring: ring, told: isOpen, actions: actions))
+    }
+}
 
-    init(_ actions: @escaping @MainActor () -> [AOMBarAction]) { self.actions = actions }
+/// AppKit's own menu, filled when it opens, as "…" is. SwiftUI asks for the
+/// lines of its `contextMenu` once and keeps them while the view has nothing
+/// new to draw: a card said "Copy" of itself after three had been chosen.
+struct AOMActionMenu: ViewModifier {
+    let ring: CGFloat?
+    let told: Binding<Bool>?
+    let actions: @MainActor () -> [AOMBarAction]
+    @State private var isOpen = false
+    @State private var opener = Opener()
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                AOMRightClick(opener: opener, actions: actions) { open in
+                    isOpen = open
+                    told?.wrappedValue = open
+                }
+                .accessibilityHidden(true)
+            }
+            .overlay {
+                if isOpen, let ring {
+                    RoundedRectangle(cornerRadius: ring, style: .continuous)
+                        .strokeBorder(AOMColor.accent, lineWidth: 2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityAction(.showMenu) { opener.open() }
+    }
+
+    /// VoiceOver has no pointer to open the menu at.
+    @MainActor final class Opener {
+        weak var view: AOMRightClick.Surface?
+        func open() { DispatchQueue.main.async { [weak view] in view?.open() } }
+    }
+}
+
+/// Lies over what the menu is about and hears nothing but the click that opens
+/// it: every other click, the pointer and a drag are for what is under it.
+struct AOMRightClick: NSViewRepresentable {
+    let opener: AOMActionMenu.Opener
+    let actions: @MainActor () -> [AOMBarAction]
+    let onOpen: @MainActor (Bool) -> Void
+
+    func makeNSView(context: Context) -> Surface {
+        let view = Surface(frame: .zero)
+        opener.view = view
+        return view
+    }
+
+    func updateNSView(_ view: Surface, context: Context) {
+        view.actions = actions
+        view.onOpen = onOpen
+        if opener.view !== view { opener.view = view }
+    }
+
+    final class Surface: NSView, NSMenuDelegate {
+        var actions: @MainActor () -> [AOMBarAction] = { [] }
+        var onOpen: @MainActor (Bool) -> Void = { _ in }
+
+        /// In a panel that never takes the keys the first press has to count.
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent, event.window === window, AOMActionBarModel.opensMenu(event) else { return nil }
+            // Words that are being typed have a menu of their own.
+            if let text = window?.firstResponder as? NSTextView,
+               text.visibleRect.contains(text.convert(event.locationInWindow, from: nil)) { return nil }
+            return super.hitTest(point)
+        }
+
+        override func menu(for event: NSEvent) -> NSMenu? { filled() }
+
+        func open() {
+            filled()?.popUp(positioning: nil, at: NSPoint(x: bounds.minX + AOMSpace.x2, y: bounds.midY), in: self)
+        }
+
+        private func filled() -> NSMenu? {
+            let actions = actions()
+            guard !actions.isEmpty else { return nil }
+            let menu = AOMActionBarModel.menu("", actions)
+            // The list and nothing else: no services at its end.
+            menu.allowsContextMenuPlugIns = false
+            menu.delegate = self
+            return menu
+        }
+
+        func menuWillOpen(_ menu: NSMenu) { onOpen(true) }
+        func menuDidClose(_ menu: NSMenu) { onOpen(false) }
+    }
+}
+
+/// Lines for a button with words that opens a short list ("Pinned").
+struct AOMActionLines: View {
+    let actions: [AOMBarAction]
 
     var body: some View {
-        let actions = actions()
         ForEach(actions) { action in
             if AOMActionBarModel.hasLine(above: action, in: actions) { Divider() }
             item(action).disabled(!action.isEnabled)
@@ -172,17 +286,22 @@ struct AOMActionMenu: View {
 
     @ViewBuilder private func item(_ action: AOMBarAction) -> some View {
         if !action.choices.isEmpty {
-            Menu { AOMActionMenu { action.choices } } label: { words(action) }
+            Menu { AOMActionLines(actions: action.choices) } label: { words(action) }
         } else if let isOn = action.isOn {
             Toggle(isOn: Binding(get: { isOn }, set: { _ in action.run() })) { words(action) }
         } else {
             Button(role: action.buttonRole) { action.run() } label: { words(action) }
-                .keyboardShortcut(action.key)
         }
     }
 
     @ViewBuilder private func words(_ action: AOMBarAction) -> some View {
-        if action.identity.symbol.isEmpty { Text(action.title) } else { Label(action.title, systemImage: action.identity.symbol) }
+        if let image = action.image {
+            Label { Text(action.title) } icon: { Image(nsImage: image) }
+        } else if action.identity.symbol.isEmpty {
+            Text(action.title)
+        } else {
+            Label(action.title, systemImage: action.identity.symbol)
+        }
     }
 }
 
@@ -203,7 +322,8 @@ struct AOMSpokenActions: View {
         actions.filter(\.isEnabled).flatMap { action -> [AOMBarAction] in
             guard !action.choices.isEmpty else { return action.fill == nil ? [action] : [] }
             return action.choices.filter(\.isEnabled).map { choice in
-                AOMBarAction(id: action.id + "." + choice.id, title: "\(action.title): \(choice.title)", identity: choice.identity, run: choice.run)
+                AOMBarAction(id: action.id + "." + choice.id, title: "\(action.title): \(choice.title)\(choice.isOn == true ? ", on" : "")",
+                             identity: choice.identity, run: choice.run)
             }
         }
     }
@@ -216,19 +336,22 @@ struct AOMSpokenActions: View {
 struct AOMActionsButton: View {
     /// "Clip Actions".
     let label: String
+    let symbol: String
     let actions: @MainActor () -> [AOMBarAction]
     @State private var isOpen = false
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
 
-    init(_ label: String, _ actions: @escaping @MainActor () -> [AOMBarAction]) {
+    /// `symbol`: for one action that opens a list of its own.
+    init(_ label: String, symbol: String = "ellipsis", _ actions: @escaping @MainActor () -> [AOMBarAction]) {
         self.label = label
+        self.symbol = symbol
         self.actions = actions
     }
 
     var body: some View {
         let lit = isEnabled && (hovering || isOpen)
-        Image(systemName: "ellipsis")
+        Image(systemName: symbol)
             .font(AOMFont.body.weight(.medium))
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(lit ? AOMColor.text : AOMColor.textSecondary)
@@ -359,6 +482,11 @@ extension AOMActionBarModel {
         return action.startsGroup || action.verb?.group != actions[index - 1].verb?.group
     }
 
+    /// Whether a press asks for a menu.
+    nonisolated static func opensMenu(_ event: NSEvent) -> Bool {
+        event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
+    }
+
     /// The same list for a panel that AppKit asks for its menu.
     @MainActor
     static func menu(_ title: String, _ actions: [AOMBarAction]) -> NSMenu {
@@ -374,6 +502,7 @@ extension AOMActionBarModel {
             if hasLine(above: action, in: actions) { menu.addItem(.separator()) }
             let symbol = action.identity.symbol
             let item = QuickAccessMenuAction.item(action.title, symbol: symbol.isEmpty ? nil : symbol) { action.run() }
+            if let image = action.image { item.image = image }
             if let key = action.key {
                 item.keyEquivalent = key.key == .delete ? "\u{8}" : String(key.key.character)
                 item.keyEquivalentModifierMask = NSEvent.ModifierFlags(key.modifiers)
@@ -419,7 +548,8 @@ extension SwiftUI.EventModifiers {
 /// all of them. `target`: whose they are, for the help ("Clip Actions").
 struct AOMRowActions: View {
     let target: String
-    /// The two that are used most, done to this row alone.
+    /// The two that are used most, done to this row alone. One of them can
+    /// open its short list.
     var symbols: [AOMBarAction] = []
     /// The menu a right-click opens. In a row that is one of several chosen
     /// ones it is about all of them, and says how many.
@@ -428,12 +558,36 @@ struct AOMRowActions: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(symbols.prefix(2)) { action in
-                AOMIconButton(action.identity.symbol, label: action.title) { action.run() }
-                    .disabled(!action.isEnabled)
+                if action.choices.isEmpty {
+                    AOMIconButton(action.identity.symbol, label: action.title) { action.run() }
+                        .disabled(!action.isEnabled)
+                } else {
+                    AOMActionsButton(action.title, symbol: action.identity.symbol) { action.choices }
+                        .disabled(!action.isEnabled)
+                }
             }
             AOMActionsButton(target + " Actions", actions)
         }
         .fixedSize()
+    }
+}
+
+/// Whether a thing is among those being picked, on a plate of its own, so that
+/// it reads on any picture. VoiceOver is told by the thing itself.
+struct AOMPickMark: View {
+    /// Nil: nothing is being picked.
+    let isPicked: Bool?
+
+    var body: some View {
+        if let isPicked {
+            Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
+                .font(AOMFont.section)
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(isPicked ? AOMColor.onAccent(AOMColor.accent) : AOMColor.textSecondary,
+                                 isPicked ? AOMColor.accent : AOMColor.textSecondary)
+                .background(AOMColor.raised, in: Circle())
+                .accessibilityHidden(true)
+        }
     }
 }
 

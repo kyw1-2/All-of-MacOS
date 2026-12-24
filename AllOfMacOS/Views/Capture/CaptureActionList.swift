@@ -149,11 +149,12 @@ struct CaptureActionList {
 enum AOMShare {
     private static var picker: NSSharingServicePicker?
 
-    static func show(_ items: [Any]) {
+    /// `window`: a panel that AppKit doesn't count among the app's own.
+    static func show(_ items: [Any], in window: NSWindow? = nil) {
         guard !items.isEmpty else { return }
         // After the menu that asked has closed.
         DispatchQueue.main.async {
-            guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let view = window.contentView else { return }
+            guard let window = window ?? NSApp.keyWindow ?? NSApp.mainWindow, let view = window.contentView else { return }
             let pointer = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
             let foot = CGPoint(x: view.bounds.midX, y: view.isFlipped ? view.bounds.maxY - AOMSize.actionBarHeight : AOMSize.actionBarHeight)
             let picker = NSSharingServicePicker(items: items)
