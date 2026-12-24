@@ -53,10 +53,19 @@ private struct AOMTodayDay: View {
                     Color.clear
                     ForEach(placed) { block($0) }
                     if today {
-                        Capsule().fill(AOMColor.text)
-                            .frame(width: AOMSize.dayNow)
-                            .offset(x: CGFloat(AOMDayRibbon.x(nowHour, width: Double(width))) - AOMSize.dayNow / 2)
-                            .accessibilityLabel("Now, \(AOMDayRibbonView.clock(nowHour))")
+                        let x = AOMDayRibbon.x(nowHour, width: Double(width))
+                        let lane = AOMSize.dayLane + AOMSpace.x1
+                        ZStack(alignment: .topLeading) {
+                            Color.clear
+                            ForEach(AOMDayRibbon.nowLanes(placed, at: x), id: \.lowerBound) { run in
+                                Capsule().fill(AOMColor.text)
+                                    .frame(width: AOMSize.dayNow, height: CGFloat(run.count) * lane - AOMSpace.x1)
+                                    .offset(x: CGFloat(x) - AOMSize.dayNow / 2, y: CGFloat(run.lowerBound) * lane)
+                            }
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityElement()
+                        .accessibilityLabel("Now, \(AOMDayRibbonView.clock(nowHour))")
                     }
                 }
                 .frame(height: CGFloat(lanes) * (AOMSize.dayLane + AOMSpace.x1) - AOMSpace.x1)

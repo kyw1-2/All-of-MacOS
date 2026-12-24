@@ -296,6 +296,7 @@ public enum AOMDayRibbon {
         public let width: Double
         /// Where the name starts; nil when there is no room for it.
         public let labelX: Double?
+        public let labelWidth: Double
         public let labelInside: Bool
     }
 
@@ -329,9 +330,21 @@ public enum AOMDayRibbon {
             let chosen = lane ?? laneLimit - 1
             while taken.count <= chosen { taken.append([]) }
             taken[chosen].append((span.lowerBound - 2)...(span.upperBound + 2))
-            placed.append(Placed(block: block, lane: chosen, x: x, width: w, labelX: labelX, labelInside: inside))
+            placed.append(Placed(block: block, lane: chosen, x: x, width: w, labelX: labelX, labelWidth: label, labelInside: inside))
         }
         return placed
+    }
+
+    /// The lanes the line at now is drawn in, next to each other in one piece:
+    /// it stands aside where it would run through a name.
+    public static func nowLanes(_ placed: [Placed], at x: Double) -> [ClosedRange<Int>] {
+        guard let last = placed.map(\.lane).max() else { return [] }
+        let named = Set(placed.filter { item in
+            item.labelX.map { ($0 - 2)...($0 + item.labelWidth + 2) ~= x } ?? false
+        }.map(\.lane))
+        return (0...last).filter { !named.contains($0) }.reduce(into: []) { runs, lane in
+            if let run = runs.last, run.upperBound == lane - 1 { runs[runs.count - 1] = run.lowerBound...lane } else { runs.append(lane...lane) }
+        }
     }
 
     /// Blocks for today's events and Focus rounds.

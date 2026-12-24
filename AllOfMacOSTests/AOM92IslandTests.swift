@@ -83,4 +83,21 @@ final class AOM92IslandTests: XCTestCase {
         view.followed = nil
         XCTAssertTrue(view.trackingAreas.isEmpty)
     }
+
+    // MARK: The line at now
+
+    /// It crosses blocks, never the name that stands beside one.
+    func testTheLineAtNowStandsAsideForAName() {
+        func block(_ id: String, _ start: Double, _ end: Double) -> AOMRibbonBlock {
+            AOMRibbonBlock(id: id, kind: .event, title: id, start: start, end: end)
+        }
+        let width = 950.0 // 50 a column
+        // "late" has its name on its left, across 22:50; "now" is under way.
+        let placed = AOMDayRibbon.place([block("now", 22.5, 23), block("late", 23.6, 24)], width: width) { $0 == "late" ? 90 : 60 }
+        let late = placed.first { $0.block.id == "late" }, now = placed.first { $0.block.id == "now" }
+        XCTAssertNotEqual(late?.lane, now?.lane)
+        XCTAssertEqual(AOMDayRibbon.nowLanes(placed, at: AOMDayRibbon.x(22.8, width: width)), [now!.lane...now!.lane])
+        XCTAssertEqual(AOMDayRibbon.nowLanes(placed, at: AOMDayRibbon.x(12, width: width)), [0...1], "in one piece where nothing is in the way")
+        XCTAssertTrue(AOMDayRibbon.nowLanes([], at: 10).isEmpty)
+    }
 }

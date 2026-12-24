@@ -11,6 +11,7 @@
 - White words keep their contrast on the whole of the day's sky: its light was a little too strong low in a short card.
 - The Class context turns on ten minutes before a class also when Meeting Alerts is off, and stays on until the class is over. A context you chose yourself no longer has AOM look at the front app and the calendar for it.
 - Clearing the statistics no longer brings back the suggestion to make a first automation.
+- The Day: the line at now no longer runs through the name of an event
 
 **Menu bar panel**
 
