@@ -12,11 +12,12 @@ final class AOM92ClipboardSearchTests: XCTestCase {
                                 sourceName: "Notes", sourceBundleID: "com.apple.Notes", at: Date())
     }
 
-    /// The classifier with a count, put back afterwards.
-    private func counting(_ body: (AOMLocked<Int>) async throws -> Void) async rethrows {
-        let intelligence = ClipboardIntelligence.shared, original = intelligence.classifier, calls = AOMLocked(0)
+    /// The classifier with a list of the items it was asked about, put back
+    /// afterwards. Other tests' stores may still be asking about theirs.
+    private func counting(_ body: (AOMLocked<[UUID]>) async throws -> Void) async rethrows {
+        let intelligence = ClipboardIntelligence.shared, original = intelligence.classifier, calls = AOMLocked([UUID]())
         intelligence.forgetClasses()
-        intelligence.classifier = { entry in calls.withValue { $0 += 1 }; return original(entry) }
+        intelligence.classifier = { entry in calls.withValue { $0.append(entry.id) }; return original(entry) }
         defer { intelligence.classifier = original; intelligence.forgetClasses() }
         try await body(calls)
     }
@@ -47,16 +48,17 @@ final class AOM92ClipboardSearchTests: XCTestCase {
         try await counting { calls in
             let intelligence = ClipboardIntelligence.shared
             let known = clip("ghp_" + String(repeating: "a1", count: 18)), unknown = clip("lunch at noon")
+            func asked() -> Int { calls.value.filter { $0 == known.id || $0 == unknown.id }.count }
             XCTAssertEqual(intelligence.itemClass(known), .secret)
-            XCTAssertEqual(calls.value, 1)
+            XCTAssertEqual(asked(), 1)
             let classOf = intelligence.verdictLookup()
             let answers = await Task.detached { [classOf(known), classOf(unknown)] }.value
             XCTAssertEqual(answers.first, .secret)
-            XCTAssertEqual(calls.value, 2, "looked up, and worked out once")
+            XCTAssertEqual(asked(), 2, "looked up, and worked out once")
             for _ in 0..<100 where intelligence.cachedClass(unknown) == nil { try await Task.sleep(for: .milliseconds(5)) }
             XCTAssertEqual(intelligence.cachedClass(unknown), answers.last)
             _ = intelligence.itemClass(unknown)
-            XCTAssertEqual(calls.value, 2, "the card asks nothing again")
+            XCTAssertEqual(asked(), 2, "the card asks nothing again")
         }
     }
 }
