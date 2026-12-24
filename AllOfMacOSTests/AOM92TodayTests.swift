@@ -65,9 +65,11 @@ final class AOM92TodayTests: XCTestCase {
 
     /// 11-36: a day whose events are over isn't an empty one.
     func testADayThatIsOverIsNotAnEmptyOne() {
-        let now = Date(timeIntervalSince1970: 1_766_400_000)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = Date(timeIntervalSince1970: 1_766_400_000) // 10:40
         let over = AOMDayEvent(id: "a", title: "Standup", start: now.addingTimeInterval(-3_600), end: now.addingTimeInterval(-1_800))
-        XCTAssertEqual(AOMTodayBoard.nothingLeft(AOMTodayBoard.rows(events: [over], now: now)), "Nothing more today")
+        XCTAssertEqual(AOMTodayBoard.nothingLeft(AOMTodayBoard.rows(events: [over], now: now, calendar: calendar)), "Nothing more today")
         XCTAssertEqual(AOMTodayBoard.nothingLeft([]), "Nothing planned today")
     }
 
