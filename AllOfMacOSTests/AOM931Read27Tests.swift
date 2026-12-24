@@ -197,4 +197,36 @@ final class AOM931Read27Tests: XCTestCase {
         XCTAssertEqual(AOMAISSE.errorMessage(#"{"error":"model 'llama9' not found"}"#, status: 404), "model 'llama9' not found")
         XCTAssertTrue(AOMAISSE.errorMessage(#"{"error":{}}"#, status: 401).contains("401"))
     }
+
+    // MARK: Automation
+
+    func testYesterdayIsADayOfTheCalendar() throws {
+        let seoul = try calendar("Asia/Seoul")
+        let morning = try date(seoul, 24, 9)
+        func text(_ ran: Date) -> String? { AOMAutomationRun.text(ran, now: morning, calendar: seoul) }
+        XCTAssertEqual(text(try date(seoul, 23, 8)), "Ran yesterday")
+        XCTAssertEqual(text(try date(seoul, 22, 12)), "Ran 2 days ago", "45 hours, and not yesterday")
+        XCTAssertEqual(text(try date(seoul, 23, 22)), "Ran 11 h ago")
+    }
+
+    func testAnAIToolCannotSaveAStepThatNeverRuns() throws {
+        let steps = try JSONSerialization.jsonObject(with: JSONEncoder().encode([TriggerAction(actionType: .pressAccessibilityElement)]))
+        XCTAssertThrowsError(try AutomationMCP.call("automation_save_named_trigger", ["name": "Read27", "actions": steps])) { error in
+            XCTAssertTrue("\(error)".contains("exact UI title"), "\(error)")
+        }
+    }
+
+    /// Everything that runs a script or can't be taken back is called out
+    /// when a link asks to run it.
+    func testALinksQuestionWarnsOfEveryKindOfScript() {
+        for type in [ActionType.runShellScript, .runAppleScript, .runJavaScript, .runSwiftScript, .runAppleShortcut, .emptyTrash, .logOut, .forceQuitApplication] {
+            XCTAssertEqual(AOMLinkConsent.steps([TriggerAction(actionType: type)]).map(\.risky), [true], type.rawValue)
+        }
+        XCTAssertEqual(AOMLinkConsent.steps([TriggerAction(actionType: .maximizeWindow)]).map(\.risky), [false])
+        var other = TriggerAction(actionType: .triggerNamedTrigger)
+        other.parameters.namedTriggerName = "Clean"
+        // It runs a script, and itself again, which the runner refuses.
+        let named = { (name: String) in name == "Clean" ? [TriggerAction(actionType: .runShellScript), other] : [] }
+        XCTAssertEqual(AOMLinkConsent.steps([other], named: named).map(\.risky), [false, true, false])
+    }
 }

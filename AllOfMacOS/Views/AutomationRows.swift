@@ -50,14 +50,16 @@ enum AOMAutomationRun {
     /// phrases go through the string catalogue like the rest of the row (they
     /// were the only plain English literals left in it), and a clock set back
     /// says "just now" rather than a negative count.
-    static func text(_ date: Date?, now: Date = Date()) -> String? {
+    static func text(_ date: Date?, now: Date = Date(), calendar: Calendar = .current) -> String? {
         guard let date else { return nil }
         let seconds = max(0, now.timeIntervalSince(date))
         if seconds < 60 { return String(localized: "Ran just now") }
         if seconds < 3600 { return String(localized: "Ran \(Int(seconds / 60)) min ago") }
         if seconds < 86_400 { return String(localized: "Ran \(Int(seconds / 3600)) h ago") }
-        if seconds < 172_800 { return String(localized: "Ran yesterday") }
-        return String(localized: "Ran \(Int(seconds / 86_400)) days ago")
+        // By the calendar (9.3.1): what ran on Tuesday at noon was "yesterday" all Thursday morning.
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 1
+        if days <= 1 { return String(localized: "Ran yesterday") }
+        return String(localized: "Ran \(days) days ago")
     }
 }
 
@@ -84,7 +86,9 @@ struct AutomationListRow: View, Equatable {
     var isAtCursor = false
     var isPreviewed = false
     var sharedInput = false
-    var lastRun: Date?
+    /// When it last ran, in words. 9.3.1: they are compared, not the date, so
+    /// "Ran just now" doesn't stand there for an hour.
+    let ran: String?
     var scope: String?
     let setEnabled: (Bool) -> Void
     /// The menu.
@@ -94,9 +98,24 @@ struct AutomationListRow: View, Equatable {
     /// "…" is.
     @State private var isListOpen = false
 
+    init(trigger: Trigger, isSelected: Bool, mark: Bool? = nil, isAtCursor: Bool = false, isPreviewed: Bool = false,
+         sharedInput: Bool = false, lastRun: Date? = nil, scope: String? = nil,
+         setEnabled: @escaping (Bool) -> Void, actions: @escaping @MainActor () -> [AOMBarAction]) {
+        self.trigger = trigger
+        self.isSelected = isSelected
+        self.mark = mark
+        self.isAtCursor = isAtCursor
+        self.isPreviewed = isPreviewed
+        self.sharedInput = sharedInput
+        ran = AOMAutomationRun.text(lastRun)
+        self.scope = scope
+        self.setEnabled = setEnabled
+        self.actions = actions
+    }
+
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.trigger == rhs.trigger && lhs.isSelected == rhs.isSelected
-            && lhs.lastRun == rhs.lastRun && lhs.scope == rhs.scope
+            && lhs.ran == rhs.ran && lhs.scope == rhs.scope
             && lhs.isPreviewed == rhs.isPreviewed && lhs.sharedInput == rhs.sharedInput
             && lhs.mark == rhs.mark && lhs.isAtCursor == rhs.isAtCursor
     }
@@ -110,7 +129,7 @@ struct AutomationListRow: View, Equatable {
 
     /// Where and when, after the flow.
     private var flowMeta: String? {
-        let parts = [scope, AOMAutomationRun.text(lastRun)].compactMap { $0 }.filter { !$0.isEmpty }
+        let parts = [scope, ran].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
@@ -121,7 +140,7 @@ struct AutomationListRow: View, Equatable {
         // the input itself, and for shortcuts, whose keys show as caps).
         var parts = [trigger.aomRowDetail]
         if let scope, !scope.isEmpty { parts.append(scope) }
-        if let ran = AOMAutomationRun.text(lastRun) { parts.append(ran) }
+        if let ran { parts.append(ran) }
         return parts.filter { !$0.isEmpty }.aomMetaLine()
     }
 

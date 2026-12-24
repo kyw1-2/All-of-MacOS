@@ -70,7 +70,8 @@ final class CalmRedesignTests: XCTestCase {
 /// AOM 6.1: status-first automation rows and the input rail.
 final class AutomationStatusTests: XCTestCase {
     func testLastRunText() {
-        let now = Date()
+        // Noon: yesterday goes by the calendar (9.3.1).
+        let now = Calendar.current.startOfDay(for: Date()).addingTimeInterval(43_200)
         XCTAssertNil(AOMAutomationRun.text(nil, now: now))
         XCTAssertEqual(AOMAutomationRun.text(now.addingTimeInterval(-20), now: now), "Ran just now")
         XCTAssertEqual(AOMAutomationRun.text(now.addingTimeInterval(-180), now: now), "Ran 3 min ago")
