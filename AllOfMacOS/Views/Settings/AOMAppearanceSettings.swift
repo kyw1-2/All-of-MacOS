@@ -185,7 +185,7 @@ struct AOMContextSettingsRows: View {
                     }
                     Button(store.state.manual == kind ? "Back to Auto" : "Use") { store.choose(kind) }
                         .buttonStyle(AOMSoftButtonStyle())
-                        .help("⌃\(kind.shortcutDigit) in the main window")
+                        .help("⌃⌥\(kind.shortcutDigit) in the main window")
                 }
                 .padding(.horizontal, AOMSpace.x3)
                 .frame(minHeight: AOMSize.boardRow)
