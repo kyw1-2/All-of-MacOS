@@ -393,7 +393,8 @@ final class TriggerSuppression: ObservableObject {
         var parts: [String] = []
         if pause.indefinite { parts.append("Paused until resumed") }
         else if let until = pause.until { parts.append(TriggerSuppressionReason.paused(until: until).description) }
-        if !pause.appBundleIDs.isEmpty { parts.append("Paused for \(pause.appBundleIDs.count) app(s)") }
+        let apps = pause.appBundleIDs.count
+        if apps > 0 { parts.append("Paused for \(apps) \(apps == 1 ? "app" : "apps")") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
