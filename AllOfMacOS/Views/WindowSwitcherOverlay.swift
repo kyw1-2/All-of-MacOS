@@ -92,6 +92,8 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     /// await so a superseded or cancelled session can never build a panel.
     private var session = 0
     private var isPresenting = false
+    /// Presses of the trigger while the windows were still being read.
+    private var earlySteps = 0
     private var observers: [NSObjectProtocol] = []
     private var thumbnailTask: Task<Void, Never>?
     /// Cards in view whose picture is still to be taken, in the order they came.
@@ -113,6 +115,8 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     }
 
     func show() {
+        // 9.3.1: ⌥Tab twice in a row is two steps, also before the panel is there.
+        if isPresenting, !initialModifiers.isEmpty { earlySteps += 1 }
         guard panel == nil, !isPresenting else { return }
         // 7.0: the switcher takes the screen alone.
         AOMOverlayCoordinator.shared.present(.windowSwitcher, dismiss: { [weak self] in
@@ -129,6 +133,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         initialModifiers = NSEvent.modifierFlags.intersection([.command, .control, .option])
         sawHeldModifier = false
         searchMode = false
+        earlySteps = 0
         query = ""
         note = nil
         let own = ProcessInfo.processInfo.processIdentifier
@@ -194,7 +199,22 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         selectedIndex = SwitcherFilter.initialSelection(count: visibleItems.count,
                                                         firstIsFrontmost: visibleItems.first?.pid == frontmost)
         pickGone = false
+        if earlySteps > 0 { moveSelection(earlySteps) }
+        // 9.3.1: after a quick tap of ⌥Tab nobody heard ⌥ being let go: there was
+        // no panel yet, and it came up to stay. It switches, as when held longer.
+        guard !triggerIsLetGo else { activateAndClose(); return }
         buildPanel()
+        // Let go while the panel came up: the app in front was told, not AOM.
+        let opening = session
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.session == opening, self.isShowing, !self.searchMode, self.triggerIsLetGo else { return }
+            self.confirm()
+        }
+    }
+
+    /// The modifier that was held as the switcher opened is held no longer.
+    private var triggerIsLetGo: Bool {
+        !initialModifiers.isEmpty && NSEvent.modifierFlags.intersection([.command, .control, .option]).isEmpty
     }
 
     private func buildPanel() {
@@ -217,6 +237,8 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.worksWhenModal = true
         panel.hidesOnDeactivate = false
+        // AOM isn't the app in front here, and a cut title shows whole in its tip.
+        panel.allowsToolTipsWhenApplicationIsInactive = true
         panel.contentView = NSHostingView(rootView: WindowSwitcherView(controller: self))
         panel.setFrame(NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2, width: width, height: height),
                        display: false)
@@ -270,12 +292,18 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         let count = visibleItems.count
         guard count > 0 else { return }
         selectedIndex = SwitcherFilter.move(selectedIndex, by: offset, count: count, columns: columns, vertical: false)
+        picked()
+    }
+
+    /// Another window is chosen: what was said about the one before is over.
+    private func picked() {
         pickGone = false
+        if note != nil { note = nil }
     }
 
     private func moveRow(_ offset: Int) {
         selectedIndex = SwitcherFilter.move(selectedIndex, by: offset, count: visibleItems.count, columns: columns, vertical: true)
-        pickGone = false
+        picked()
     }
 
     private func clampSelection() {
@@ -349,10 +377,8 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         monitors.removeAll()
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
-        if let panel {
-            AOMHUDWindow.dismiss(panel)
-            SwitcherThumbnailCache.shared.closed()
-        }
+        if let panel { AOMHUDWindow.dismiss(panel) }
+        SwitcherThumbnailCache.shared.closed()
         panel = nil
         items = []
         query = ""
@@ -382,8 +408,9 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         let minimize = item.state != .minimized
         let opening = session
         SwitcherWindowActions.setMinimized(window, minimize) { [weak self] done in
-            guard let self, self.session == opening, self.isShowing, done,
+            guard let self, self.session == opening, self.isShowing,
                   let index = self.items.firstIndex(where: { $0.id == item.id && $0.pid == item.pid }) else { return }
+            guard done else { self.note = "\(item.appName) didn't \(minimize ? "minimize" : "bring back") the window."; return }
             self.items[index].state = minimize ? .minimized : .normal
         }
     }
@@ -422,11 +449,13 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         guard isShowing else { return false }
         if modifiers.contains(.command) {
             switch keyCode {
-            case 13: closeSelectedWindow() // W
-            case 46: toggleMinimizeSelected() // M
-            case 4: hideSelectedApp() // H
+            // 9.3.1: once for each press, as Q was. The highlight moves on to the
+            // next window, so a W held a moment too long closed that one too.
+            case 13: if !isRepeat { closeSelectedWindow() } // W
+            case 46: if !isRepeat { toggleMinimizeSelected() } // M
+            case 4: if !isRepeat { hideSelectedApp() } // H
             case 12: if !isRepeat { quitSelectedApp() } // Q
-            case 5: toggleGrouping() // G
+            case 5: if !isRepeat { toggleGrouping() } // G
             case 48: moveSelection(modifiers.contains(.shift) ? -1 : 1) // ⌘Tab-style triggers
             default: return false
             }
@@ -480,8 +509,14 @@ final class WindowSwitcherController: NSObject, ObservableObject {
             return nil
         }
         if let keys { monitors.append(keys) }
-        // A click on a card activates it (handled in SwiftUI); clicks in other
-        // apps deactivate AOM, which also cancels — closing on any outside click.
+        // A click on a card activates it (handled in SwiftUI); a click anywhere
+        // else closes the switcher. 9.3.1: in other apps too. AOM isn't in front
+        // while this panel is up, so nothing told of them, and the switcher
+        // stayed and went on taking keys. That app comes forward by itself.
+        let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.closeForHandoff() }
+        }
+        if let elsewhere { monitors.append(elsewhere) }
         let click = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             guard let self, self.isShowing, event.window !== self.panel else { return event }
             self.cancel()
@@ -635,6 +670,7 @@ private struct WindowSwitcherView: View {
                         let isSelected = index == controller.selectedIndex
                         WindowSwitcherCard(item: item, picture: item.picture, isSelected: isSelected)
                             .onTapGesture { controller.selectAndConfirm(id: item.id) }
+                            .help(item.title.isEmpty ? item.appName : "\(item.title) — \(item.appName)")
                             .onAppear { controller.cardAppeared(item.id) }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(accessibilityLabel(item))
@@ -676,11 +712,30 @@ private struct WindowSwitcherView: View {
     }
 
     private var footer: some View {
+        Group {
+            if controller.note == nil {
+                footerRow(allHints: true)
+            } else {
+                // 9.3.1: with a few windows the switcher is narrow and its note
+                // was cut to a word. Hints that don't fit beside one wait.
+                ViewThatFits(in: .horizontal) {
+                    footerRow(allHints: true)
+                    footerRow(allHints: false)
+                }
+            }
+        }
+        .padding(.horizontal, AOMSpace.x4)
+        .frame(height: AOMSize.rowStandard)
+        .background(AOMColor.track)
+    }
+
+    private func footerRow(allHints: Bool) -> some View {
         HStack(spacing: AOMSpace.x3) {
             if let note = controller.note {
                 Label(note, systemImage: "info.circle")
                     .aomText(AOMFont.caption, AOMColor.textGuide)
                     .lineLimit(1)
+                    .help(note)
             } else if !controller.screenRecordingAllowed {
                 Label("Pictures need Screen Recording", systemImage: "rectangle.dashed")
                     .aomText(AOMFont.caption, AOMColor.textGuide)
@@ -688,16 +743,15 @@ private struct WindowSwitcherView: View {
             }
             Spacer(minLength: AOMSpace.x2)
             hint("Switch", "↩")
-            hint("Close", "⌘W")
-            hint("Minimize", "⌘M")
-            hint("Hide", "⌘H")
-            hint("Quit", "⌘Q")
-            hint("Group", "⌘G")
+            if allHints {
+                hint("Close", "⌘W")
+                hint("Minimize", "⌘M")
+                hint("Hide", "⌘H")
+                hint("Quit", "⌘Q")
+                hint("Group", "⌘G")
+            }
             hint(controller.query.isEmpty ? "Cancel" : "Clear", "esc")
         }
-        .padding(.horizontal, AOMSpace.x4)
-        .frame(height: AOMSize.rowStandard)
-        .background(AOMColor.track)
     }
 
     private func hint(_ title: String, _ keys: String) -> some View {
