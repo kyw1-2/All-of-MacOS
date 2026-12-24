@@ -1,4 +1,4 @@
-## [9.2.0] - unreleased — What the reviews of 9.1 found
+## [9.2.0] - 2026-12-24 — What the reviews of 9.1 found
 
 **Today**
 
