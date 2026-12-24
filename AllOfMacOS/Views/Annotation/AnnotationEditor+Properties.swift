@@ -174,14 +174,17 @@ extension AnnotationEditorView {
     }
 
     /// Pushes the current style onto the selected object, so changing a colour
-    /// after drawing updates what is already there.
-    func applyStyleToSelection() {
+    /// after drawing updates what is already there. `step`: the change it is a
+    /// part of. 9.3.1: the colour wheel and the opacity in the colour picker
+    /// were as many steps of Undo as they had values, which was all of them.
+    func applyStyleToSelection(joining step: String? = nil) {
         guard let id = selectedID, var object = document.objects.first(where: { $0.id == id }) else { return }
         guard object.style != style else { return }
-        document.beginChange(joining: sliding ? "slider" : nil)
+        document.beginChange(joining: sliding ? "slider" : step)
+        let was = object.style.counterStyle ?? .numbers, now = style.counterStyle ?? .numbers
         object.style = style
-        if object.kind == .counter, let val = Int(object.text) {
-            object.text = (style.counterStyle ?? .numbers).format(val)
+        if object.kind == .counter, was != now, let value = was.value(of: object.text) {
+            object.text = now.format(value)
         }
         document.update(fittedText(object))
     }
@@ -415,5 +418,15 @@ extension AnnotationEditorView {
                 document.update(updated)
             }
             .onEnded { _ in resizeOriginal = nil }
+    }
+}
+
+extension CounterStyle {
+    /// The number that `text` is in this style. 9.3.1: only figures were read,
+    /// so a counter once made a letter or a Roman numeral stayed one, whatever
+    /// style was chosen for it.
+    func value(of text: String) -> Int? {
+        if self == .numbers { return Int(text) }
+        return (1...3999).first { format($0) == text }
     }
 }

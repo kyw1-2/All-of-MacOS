@@ -1,4 +1,5 @@
 import AOMCore
+import Combine
 import Foundation
 import OSLog
 import AppKit
@@ -24,6 +25,11 @@ final class CaptureCoordinator {
         let restored = QuickAccessPolicy.restoredIDs(stored, present: valid)
         let byID = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         recentlyClosed = restored.compactMap { byID[$0] }
+        closedFromHistory = Set(recentlyClosed.map(\.id))
+        // A moment later: the list can be put together again in steps.
+        historyChanges = CaptureHistory.shared.$entries.dropFirst()
+            .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.forgetRemoved() } }
     }
 
     private static let closedIDsKey = "AOMQuickAccessRecentlyClosedIDs"
@@ -38,8 +44,46 @@ final class CaptureCoordinator {
     private var selectionOverlay: SelectionOverlayController?
     private var overlayControllers: [QuickAccessOverlayController] = []
     private var recentlyClosed: [CaptureHistoryEntry] = []
+    /// Those of them that were in the history when their card closed. With the
+    /// history off none is.
+    private var closedFromHistory: Set<UUID> = []
+    private var historyChanges: AnyCancellable?
 
     var canRestoreQuickAccess: Bool { !recentlyClosed.isEmpty }
+
+    /// 9.3.1: what is removed from the history is gone from here too. It could
+    /// be brought back as a card, and its picture stayed in memory and in its
+    /// file for as long as it was in this list.
+    private func forgetRemoved() {
+        let present = Set(CaptureHistory.shared.entries.map(\.id))
+        guard recentlyClosed.contains(where: { closedFromHistory.contains($0.id) && !present.contains($0.id) }) else { return }
+        recentlyClosed.removeAll { closedFromHistory.contains($0.id) && !present.contains($0.id) }
+        persistRecentlyClosed()
+    }
+
+    private func noteClosed(_ entry: CaptureHistoryEntry) {
+        let present = Set(CaptureHistory.shared.entries.map(\.id))
+        if present.contains(entry.id) { closedFromHistory.insert(entry.id) }
+        recentlyClosed.append(entry)
+        let kept = Self.closedToKeep(recentlyClosed.map { present.contains($0.id) ? 0 : $0.residentByteCost })
+        recentlyClosed.removeFirst(recentlyClosed.count - kept)
+        closedFromHistory.formIntersection(recentlyClosed.map(\.id))
+        persistRecentlyClosed()
+    }
+
+    /// Pure: how many of the last closed captures are kept. `bytes`: what each
+    /// takes that is nowhere but in memory, the last closed at the end. 9.3.1:
+    /// with the history off, 20 full pictures were kept until AOM quit; they
+    /// have the room the history has for its own. The last one always stays.
+    nonisolated static func closedToKeep(_ bytes: [Int], within budget: Int = 64 * 1_024 * 1_024) -> Int {
+        var count = 0, total = 0
+        for size in bytes.reversed().prefix(QuickAccessPolicy.maximumRestoreHistory) {
+            total += size
+            if count > 0, size > 0, total > budget { break }
+            count += 1
+        }
+        return count
+    }
 
     func restoreRecentlyClosedOverlay() {
         guard let restored = recentlyClosed.popLast() else {
@@ -129,7 +173,7 @@ final class CaptureCoordinator {
         // 7.27: decoded off the main thread, with the same limits as an
         // opened document (a regular file of at most 200 MB, 32,768 px per
         // side, 100 MP); only MP4 among movies, as the picker offers.
-        let candidates = Array(urls.prefix(12))
+        let candidates = Array(urls.prefix(Self.importLimit))
         Task { @MainActor [weak self] in
             let decoded = await Task.detached(priority: .userInitiated) { () -> [(URL, CGImage, CaptureKind)] in
                 candidates.compactMap { url in Self.decodeQuickAccessFile(url).map { (url, $0.0, $0.1) } }
@@ -144,9 +188,15 @@ final class CaptureCoordinator {
             }
             if decoded.isEmpty {
                 GestureHUD.shared.show(title: "Import Failed", detail: "Select readable PNG, JPEG, HEIC, TIFF, WebP or MP4 files.")
+            } else if decoded.count < urls.count {
+                // 9.3.1: those that can't be read, and those past the twelfth.
+                GestureHUD.shared.show(title: "Added \(decoded.count) of \(urls.count) Files",
+                                       detail: "Up to \(Self.importLimit) readable pictures or MP4 files at a time.")
             }
         }
     }
+
+    private static let importLimit = 12
 
     nonisolated static func decodeQuickAccessFile(_ url: URL) -> (CGImage, CaptureKind)? {
         guard url.isFileURL,
@@ -164,7 +214,7 @@ final class CaptureCoordinator {
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
               (1...32_768).contains(width), (1...32_768).contains(height), Int64(width) * Int64(height) <= 100_000_000,
-              let image = CaptureHistoryEntry.unpacked(source) else { return nil }
+              let image = AnnotationImageFile.upright(source, properties: properties, side: max(width, height)) else { return nil }
         return (image, .area)
     }
 
@@ -570,8 +620,18 @@ final class CaptureCoordinator {
         if CaptureSettings.playsSound { playCaptureSound() }
 
         let action = actionOverride ?? CaptureSettings.afterCapture
-        let result = await Self.applyingAutomaticBackground(captured, action: action)
+        // 9.3.1: not for Capture Text, whose picture is only read: it was drawn on
+        // the preset's canvas, shadow and wallpaper included, for the history.
+        let result: CaptureResult
+        if actionOverride == .doNothing {
+            result = captured
+        } else {
+            result = await Self.applyingAutomaticBackground(captured, action: action)
+        }
         let stored = CaptureHistory.shared.add(result, url: nil)
+        // 9.3.1: its file is noted with the history off as well. The card said
+        // that a saved capture wasn't, and saving it there wrote it twice.
+        let target = CaptureHistory.shared.exportTarget(for: stored)
 
         switch action {
         case .doNothing:
@@ -592,7 +652,7 @@ final class CaptureCoordinator {
         case .saveToDisk:
             do {
                 let url = try await ScreenCaptureService.shared.writeToDiskAsync(result)
-                CaptureHistory.shared.attachFile(url, to: stored.id)
+                CaptureHistory.shared.attachFile(url, ifCurrent: target)
                 GestureHUD.shared.show(title: "Saved", detail: url.lastPathComponent)
                 if QuickAccessPolicy.showsOverlayAfterCapture(action: action, overlayEnabled: CaptureSettings.overlayEnabled,
                         alsoAfterCopyOrSave: CaptureSettings.overlayAfterCopyOrSave, actionSucceeded: true) {
@@ -610,7 +670,7 @@ final class CaptureCoordinator {
             AnnotationEditorController.shared.open(capture: stored, url: nil)
             Task { @MainActor in
                 do {
-                    CaptureHistory.shared.attachFile(try await ScreenCaptureService.shared.writeToDiskAsync(result), to: stored.id)
+                    CaptureHistory.shared.attachFile(try await ScreenCaptureService.shared.writeToDiskAsync(result), ifCurrent: target)
                 } catch {
                     GestureHUD.shared.show(title: "Original Save Failed", detail: error.localizedDescription)
                 }
@@ -644,7 +704,9 @@ final class CaptureCoordinator {
         document.background = background
         // 9.2: a shadow around a whole display takes a while; not on main.
         let ready = document, scale = result.scale
-        guard let rendered = await Task.detached(priority: .userInitiated, operation: { ready.render(scale: scale) }).value else { return result }
+        let drawn = await Task.detached(priority: .userInitiated, operation: { ready.render(scale: scale) }).value
+        AnnotationEditorController.shared.letGoSoon()
+        guard let rendered = drawn else { return result }
         return CaptureResult(image: rendered, globalRect: result.globalRect, scale: result.scale, kind: result.kind,
                              windowTitle: result.windowTitle, capturedAt: result.capturedAt)
     }
@@ -671,13 +733,7 @@ final class CaptureCoordinator {
         controller.onDismiss = { [weak self, weak controller] deleted in
             guard let self, let controller else { return }
             self.overlayControllers.removeAll { $0 === controller }
-            if !deleted {
-                self.recentlyClosed.append(entry)
-                if self.recentlyClosed.count > QuickAccessPolicy.maximumRestoreHistory {
-                    self.recentlyClosed.removeFirst()
-                }
-                self.persistRecentlyClosed()
-            }
+            if !deleted { self.noteClosed(entry) }
             self.reflowOverlaysByDisplay()
         }
         controller.onDisplayTopologyChange = { [weak self] in

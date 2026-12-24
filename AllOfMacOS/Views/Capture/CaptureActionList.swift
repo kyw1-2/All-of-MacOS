@@ -161,6 +161,11 @@ enum AOMShare {
             self.picker = picker
             picker.show(relativeTo: CGRect(origin: view.bounds.contains(pointer) ? pointer : foot, size: CGSize(width: 1, height: 1)),
                         of: view, preferredEdge: view.isFlipped ? .minY : .maxY)
+            // 9.3.1: a capture without a file is shared as its full picture,
+            // which stayed with the list of services until the next sharing.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak picker] in
+                MainActor.assumeIsolated { if self.picker === picker { self.picker = nil } }
+            }
         }
     }
 }

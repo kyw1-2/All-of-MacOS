@@ -48,6 +48,17 @@ extension AnnotationEditorView {
         }
     }
 
+    /// The project holds the original as a PNG: made and written on the export
+    /// queue (9.2), like every other file of the editor's.
+    private func writeProject(_ document: AnnotationDocument, to url: URL) async throws {
+        let scale = scale
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            Self.exportQueue.async {
+                continuation.resume(with: Result { try AnnotationProject(document: document, scale: scale).write(to: url) })
+            }
+        }
+    }
+
     func copyToClipboard(completionStatus: String? = nil) {
         guard let image = renderedImage() else { return }
         let result = CaptureResult(image: image, globalRect: .zero, scale: scale, kind: capture.kind,
@@ -150,7 +161,10 @@ extension AnnotationEditorView {
         case 126: delta = CGPoint(x: 0, y: -step)
         default: return false
         }
-        if !event.isARepeat { document.beginChange() }
+        // 9.3.1: one step of Undo until the keys rest. 50 taps of an arrow key
+        // were all the steps there are, and what was drawn before was past undoing.
+        if !event.isARepeat, typedIDs != selectedIDs { document.endJoining() }
+        document.beginChange(joining: "nudge")
         for object in document.objects where selectedIDs.contains(object.id) {
             document.update(object.offsetBy(dx: delta.x, dy: delta.y))
         }
@@ -296,28 +310,34 @@ extension AnnotationEditorView {
         guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
         let name = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        presets.insert(AnnotationStylePreset(name: String(name.prefix(80)), style: style), at: 0)
-        presets = Array(presets.prefix(30))
+        changePresets { $0.insert(AnnotationStylePreset(name: String(name.prefix(80)), style: style), at: 0) }
+    }
+
+    /// 9.3.1: on the list as it is saved now: another editor may have added
+    /// one since this one opened, and it was written over.
+    func changePresets(_ change: (inout [AnnotationStylePreset]) -> Void) {
+        var fresh = AnnotationStylePreset.load()
+        change(&fresh)
+        presets = Array(fresh.prefix(30))
         AnnotationStylePreset.save(presets)
     }
 
     func saveProject(saveAs: Bool) {
         guard !exportInFlight else { return }
         func write(_ url: URL) {
-            // The project holds the original as a PNG: made and written on the
-            // export queue (9.2), like every other file of the editor's.
-            let document = document, scale = scale
+            let document = document
             exportInFlight = true
             Task { @MainActor in
                 defer { exportInFlight = false }
                 do {
-                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                        Self.exportQueue.async {
-                            continuation.resume(with: Result { try AnnotationProject(document: document, scale: scale).write(to: url) })
-                        }
-                    }
+                    try await writeProject(document, to: url)
                     projectURL = url
-                    status = "Saved editable project. Original image is retained."
+                    lastSavedURL = url
+                    // 9.3.1: these changes have their file. Closing said that
+                    // they would be lost.
+                    status = markProjectSaved(AnnotationSavedState(document))
+                        ? "Saved editable project. Newer changes are not saved yet."
+                        : "Saved editable project. Original image is retained."
                 } catch { status = "Project save failed: \(error.localizedDescription)" }
             }
         }
@@ -342,7 +362,9 @@ extension AnnotationEditorView {
             + " Edited." + format.fileExtension
         panel.directoryURL = CaptureSettings.saveDirectory
         exportInFlight = true
+        choosingName = true
         AOMOverlayActivation.begin(panel) { response in
+            choosingName = false
             guard response == .OK, let url = panel.url else { exportInFlight = false; return }
             Task { @MainActor in
                 defer { exportInFlight = false }
@@ -353,7 +375,7 @@ extension AnnotationEditorView {
                     // on the export queue, never on the main actor.
                     try await encodeAndWrite(result, format: format, to: url)
                     lastSavedURL = url
-                    if markExported(exportedState) {
+                    if markExported(exportedState, to: url) {
                         status = "Saved \(url.lastPathComponent). Newer changes are not saved yet."
                     } else {
                         status = "Saved \(url.lastPathComponent)."
@@ -379,6 +401,7 @@ extension AnnotationEditorView {
         // encode/write below is asynchronous; edits made while it runs must stay
         // dirty instead of being marked saved by a completion-time `markSaved()`.
         let exportedState = AnnotationSavedState(document)
+        let exported = document
         let result = CaptureResult(image: image,
                                    globalRect: CGRect(x: 0, y: 0, width: CGFloat(image.width) / scale,
                                                       height: CGFloat(image.height) / scale),
@@ -392,13 +415,27 @@ extension AnnotationEditorView {
             defer { exportInFlight = false }
             do {
                 let url = try await writeEditedToDisk(result, fileName: name)
+                // 9.3.1: Done, and Save when the window closes, bring the
+                // project it was opened from or saved as up to date as well.
+                // Only a flat picture was written, and the layers drawn since
+                // were gone with the window.
+                var projectProblem: String?
+                if closeAfterExport, let projectURL {
+                    do {
+                        try await writeProject(exported, to: projectURL)
+                        markProjectSaved(exportedState)
+                    } catch { projectProblem = error.localizedDescription }
+                }
                 lastSavedURL = url
-                if markExported(exportedState) {
+                if markExported(exportedState, to: url) {
                     // The file holds the pre-await snapshot; the user kept editing.
                     // Keep the newer edits dirty and leave the window open so they
                     // are not silently dropped by a `closeAfterExport` close.
                     closeAfterExport = false
                     status = "Saved \(url.lastPathComponent). Newer changes are not saved yet."
+                } else if let projectProblem {
+                    closeAfterExport = false
+                    status = "Saved \(url.lastPathComponent). The project could not be updated: \(projectProblem)"
                 } else {
                     status = "Saved \(url.lastPathComponent)."
                     if closeAfterExport {
@@ -445,6 +482,11 @@ extension AnnotationEditorView {
             applyToHistory(closeWhenDone: true)
             return false
         }
+        // 9.3.1: the picture was saved before, and only the project is behind.
+        if !needsPicture, let projectURL {
+            updateProjectAndClose(projectURL)
+            return false
+        }
         // F-04C: the export is asynchronous, so return false to keep the
         // synchronous Done / close-Save path from closing the window before the
         // file is written. `saveToExportLocation` closes it from its completion
@@ -457,18 +499,40 @@ extension AnnotationEditorView {
         return false
     }
 
+    private func updateProjectAndClose(_ url: URL) {
+        let document = document
+        exportInFlight = true
+        Task { @MainActor in
+            defer { exportInFlight = false }
+            do {
+                try await writeProject(document, to: url)
+                if markProjectSaved(AnnotationSavedState(document)) {
+                    status = "Saved editable project. Newer changes are not saved yet."
+                } else {
+                    GestureHUD.shared.show(title: "Saved", detail: url.lastPathComponent)
+                    session?.close()
+                }
+            } catch { status = "Project save failed: \(error.localizedDescription)" }
+        }
+    }
+
     /// Done: keep the changes, then close.
     func done() {
         guard !exportInFlight else { return }
-        if isDirty, !commitChanges() { return }
+        if needsPicture || isDirty, !commitChanges() { return }
         session?.close()
     }
 
     func pin() {
         guard let image = renderedImage() else { return }
+        // 9.3.1: with the file that shows this picture, or none. The pin had the
+        // capture's own file, so Share, Show in Finder and Save on it gave the
+        // original, without the redactions. And as large as it was on screen:
+        // without its scale a Retina capture came up twice the size.
+        let file = pictureFile
         let entry = CaptureHistoryEntry(image: image, kind: capture.kind, capturedAt: capture.capturedAt,
-                                        windowTitle: capture.windowTitle, fileURL: capture.currentCaptureURL ?? fileURL)
-        PinnedScreenshotController.shared.pin(entry: entry, url: capture.currentCaptureURL ?? fileURL)
+                                        windowTitle: capture.windowTitle, fileURL: file, scale: scale)
+        PinnedScreenshotController.shared.pin(entry: entry, url: file)
         status = "Pinned to screen."
     }
 }

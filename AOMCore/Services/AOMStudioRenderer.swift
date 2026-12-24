@@ -190,8 +190,15 @@ public enum AOMStudioRenderer {
     static let plates = AOMLocked<[Plate]>([])
     private static let plateContext = CIContext(options: [.cacheIntermediates: false])
 
-    /// The editor closed, or an export is done.
-    public static func forgetPlates() { plates.value = [] }
+    /// The editor closed, or an export is done. 9.3.1: with the pictures they
+    /// were made of, up to 96 MB, and the key badges, which stayed until AOM
+    /// quit. An editor that is still open reads them once again.
+    public static func forgetPlates() {
+        plates.value = []
+        AOMStudioBackgroundImages.forgetPictures()
+        glyphLock.lock(); defer { glyphLock.unlock() }
+        keyGlyphs = [:]
+    }
 
     private static func plate(_ background: AOMVideoBackground, canvas: CGRect, card: CGRect, corner: CGFloat, padding: CGFloat) -> CIImage {
         let picture = [.image, .wallpaper].contains(background.kind)

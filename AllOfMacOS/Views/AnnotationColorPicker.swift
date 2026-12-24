@@ -13,6 +13,8 @@ struct AnnotationColorPickerView: View {
     let apply: (NSColor, Double) -> Void
     /// Palette swatches apply the named colour (keeps presets portable).
     let applyPalette: (AnnotationColor) -> Void
+    /// The Opacity slider was taken or let go.
+    var held: (Bool) -> Void = { _ in }
 
     @State private var library = AnnotationColorLibrary()
     @State private var hexText = ""
@@ -142,7 +144,7 @@ struct AnnotationColorPickerView: View {
                 Text("Opacity").foregroundStyle(.aomGuide)
                 Slider(value: Binding(get: { Double(alphaPercent) },
                                       set: { alphaPercent = Int($0.rounded()); commitFields() }),
-                       in: 0...100)
+                       in: 0...100, onEditingChanged: held)
                     .accessibilityLabel("Opacity")
                     .accessibilityValue("\(alphaPercent) percent")
                 Text("\(alphaPercent)%").monospacedDigit().frame(width: 38, alignment: .trailing)

@@ -143,6 +143,9 @@ struct AnnotationCanvasDropDelegate: DropDelegate {
     let onDrop: (CGImage, CGFloat?, AnnotationCombinePlacement) -> Void
     /// Image, its backing scale, and the drop location in the canvas view.
     var onDropLayer: ((CGImage, CGFloat?, CGPoint) -> Void)? = nil
+    /// 9.3.1: what was dropped is no picture, or can't be read: any file is
+    /// taken, and one that wasn't just did nothing.
+    var onUnreadable: (() -> Void)? = nil
 
     private var dropsAsLayer: Bool { onDropLayer != nil && NSEvent.modifierFlags.contains(.option) }
 
@@ -166,21 +169,26 @@ struct AnnotationCanvasDropDelegate: DropDelegate {
         let location = info.location
         let layer = dropsAsLayer ? onDropLayer : nil
         placement = nil
-        let handler = onDrop
+        let handler = onDrop, unreadable = onUnreadable
         func deliver(_ image: CGImage, _ scale: CGFloat?) {
             if let layer { layer(image, scale, location) } else { handler(image, scale, side) }
         }
         if let provider = info.itemProviders(for: [.fileURL]).first {
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url, let file = AnnotationImageFile.read(url) else { return }
-                DispatchQueue.main.async { deliver(file.image, file.scale) }
+                let file = url.flatMap(AnnotationImageFile.read)
+                DispatchQueue.main.async {
+                    if let file { deliver(file.image, file.scale) } else { unreadable?() }
+                }
             }
             return true
         }
         if let provider = info.itemProviders(for: [.image]).first {
             provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
                 guard let data, data.count <= 300_000_000, let image = NSImage(data: data),
-                      let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+                      let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                    DispatchQueue.main.async { unreadable?() }
+                    return
+                }
                 let imageScale = image.size.width > 0 ? CGFloat(cgImage.width) / image.size.width : nil
                 DispatchQueue.main.async { deliver(cgImage, imageScale) }
             }
@@ -207,8 +215,24 @@ struct AnnotationImageFile: @unchecked Sendable {
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
               width > 0, height > 0, width <= 32768, height <= 32768,
               Int64(width) * Int64(height) <= 100_000_000,
-              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
+              let image = upright(source, properties: properties, side: max(width, height)) else { return nil }
         let dpi = (properties[kCGImagePropertyDPIWidth] as? Double) ?? 72
         return AnnotationImageFile(image: image, scale: CGFloat(max(1, min(4, (dpi / 72).rounded()))))
+    }
+
+    /// The first picture of a file with its pixels, the right way up. 9.3.1: a
+    /// photo from a phone lies on its side in its file and says which way to
+    /// turn it; that was left out, and it opened lying down. `side`: the
+    /// longer one of the picture.
+    static func upright(_ source: CGImageSource, properties: [CFString: Any], side: Int) -> CGImage? {
+        guard let turned = properties[kCGImagePropertyOrientation] as? Int, (2...8).contains(turned) else {
+            return CaptureHistoryEntry.unpacked(source)
+        }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: side,
+            kCGImageSourceShouldCacheImmediately: true,
+        ] as CFDictionary)
     }
 }

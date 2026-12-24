@@ -58,6 +58,16 @@ struct AnnotationCanvasDraft {
     }
 }
 
+/// How large the canvas is drawn just now, for the next step of the zoom. Not a
+/// state: nothing is drawn from it.
+final class AnnotationShownZoom {
+    private(set) var value: CGFloat = 1
+    func note(_ value: CGFloat) -> CGFloat {
+        self.value = value
+        return value
+    }
+}
+
 extension AnnotationEditorView {
     // MARK: - Canvas
 
@@ -90,7 +100,7 @@ extension AnnotationEditorView {
             let imageSize = CGSize(width: CGFloat(document.croppedImage.width) / scale,
                                    height: CGFloat(document.croppedImage.height) / scale)
             let canvasSize = document.canvasSize(scale: scale)
-            let fit = zoom ?? fitScale(for: canvasSize, in: geometry.size)
+            let fit = shownZoom.note(zoom ?? fitScale(for: canvasSize, in: geometry.size))
             let drawn = canvasSize.scaled(by: fit)
             let origin = document.imageOrigin(scale: scale).scaled(by: fit)
             ScrollView([.horizontal, .vertical]) {
@@ -155,7 +165,8 @@ extension AnnotationEditorView {
                                                                                        y: (location.y - origin.y) / fit)
                                                                    insertImageLayer(image, imageScale: imageScale ?? scale,
                                                                                     center: point)
-                                                               }))
+                                                               },
+                                                               onUnreadable: { status = "Could not read that as an image." }))
                 .shadow(color: .black.opacity(0.16), radius: 14, y: 3)
                 .padding(24)
                 .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
@@ -163,7 +174,7 @@ extension AnnotationEditorView {
             }.scrollIndicators(.aomQuiet)
             .background(Color(nsColor: .underPageBackgroundColor))
             .overlay(alignment: .bottom) {
-                if exportInFlight || status != nil {
+                if isWriting || status != nil {
                     statusCapsule
                 }
             }
@@ -190,13 +201,17 @@ extension AnnotationEditorView {
             .contains { message.localizedCaseInsensitiveContains($0) }
     }
 
+    /// 9.3.1: a file is being written. While Save As waits for a name it isn't
+    /// yet, and the capsule said "Saving…" all that time.
+    private var isWriting: Bool { exportInFlight && !choosingName }
+
     /// A message over the canvas: the opaque capsule, not a material (c.4),
     /// with a spinner while a save runs and Show in Finder after one.
     private var statusCapsule: some View {
-        let message = exportInFlight ? "Saving…" : (status ?? "")
-        let problem = !exportInFlight && Self.isProblem(message)
+        let message = isWriting ? "Saving…" : (status ?? "")
+        let problem = !isWriting && Self.isProblem(message)
         return HStack(spacing: AOMSpace.x2) {
-            if exportInFlight {
+            if isWriting {
                 ProgressView().controlSize(.small).accessibilityHidden(true)
             } else if problem {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -205,7 +220,7 @@ extension AnnotationEditorView {
             }
             Text(message).font(AOMFont.callout).foregroundStyle(AOMColor.text)
                 .lineLimit(2)
-            if !exportInFlight, let url = lastSavedURL, message.hasPrefix("Saved ") {
+            if !isWriting, let url = lastSavedURL, message.hasPrefix("Saved ") {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     .buttonStyle(.link)
                     .font(AOMFont.callout.weight(.medium))
@@ -246,15 +261,17 @@ extension AnnotationEditorView {
 
     private static let zoomSteps: [CGFloat] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
 
-    func zoomIn() {
-        let current = zoom ?? 1
-        zoom = Self.zoomSteps.first { $0 > current + 0.001 } ?? 4
+    /// The next step from what is on show. 9.3.1: from Fit it went by 100 %, so
+    /// Zoom In on a large capture shown at 40 % went to 125 %, and Zoom Out to
+    /// 75 % made it larger.
+    static func zoomStep(from shown: CGFloat, closer: Bool) -> CGFloat {
+        closer ? zoomSteps.first { $0 > shown + 0.001 } ?? max(4, shown)
+            : zoomSteps.last { $0 < shown - 0.001 } ?? min(0.25, shown)
     }
 
-    func zoomOut() {
-        let current = zoom ?? 1
-        zoom = Self.zoomSteps.last { $0 < current - 0.001 } ?? 0.25
-    }
+    func zoomIn() { zoom = Self.zoomStep(from: zoom ?? shownZoom.value, closer: true) }
+
+    func zoomOut() { zoom = Self.zoomStep(from: zoom ?? shownZoom.value, closer: false) }
 
     private func fitScale(for imageSize: CGSize, in available: CGSize) -> CGFloat {
         guard imageSize.width > 0, imageSize.height > 0 else { return 1 }
@@ -304,14 +321,35 @@ extension AnnotationEditorView {
                         .onChanged { value in
                             if cropHandleOriginal == nil { cropHandleOriginal = cropRect }
                             guard let original = cropHandleOriginal else { return }
-                            self.cropRect = boundedCrop(handle.resize(original, to: value.location.scaled(by: 1 / fit)))
+                            self.cropRect = crop(original, by: handle, to: value.location.scaled(by: 1 / fit))
                         }
                         .onEnded { _ in cropHandleOriginal = nil })
             }
         }
     }
 
+    /// The crop with one handle moved. 9.3.1: in the ratio that was chosen,
+    /// which any handle left while the menu went on naming it.
+    private func crop(_ original: CGRect, by handle: ResizeHandle, to point: CGPoint) -> CGRect {
+        let resized = handle.resize(original, to: point)
+        guard cropAspect > 0 else { return boundedCrop(resized) }
+        return AnnotationCropPreset.rect(ratio: cropAspect, covering: resized.size, from: handle.across(original),
+                                         toward: CGPoint(x: handle.xDirection, y: handle.yDirection), in: pictureBounds)
+    }
+
     // MARK: - Gestures
+
+    /// Whether a drag drew something. 9.3.1: a click with the arrow, the tool
+    /// an editor opens with, left a small arrow's head behind, and one with the
+    /// pen a stroke of one point, which nobody sees but the layers.
+    static func isDrawn(_ draft: AnnotationObject) -> Bool {
+        if draft.kind.isFreehand { return draft.points.count > 1 }
+        if draft.kind == .line || draft.kind == .arrow {
+            let (start, end) = draft.lineEndpoints
+            return hypot(end.x - start.x, end.y - start.y) >= 2
+        }
+        return draft.rect.width >= 2
+    }
 
     /// 8.16 (N11): reads where text sits in the picture, once, for baseline
     /// guides. 9.2: of this picture; after a crop, a turn or a resize objects
@@ -335,7 +373,11 @@ extension AnnotationEditorView {
                     guard cropHandleOriginal == nil else { return }
                     var rect = CGRect(x: min(point.x, current.x), y: min(point.y, current.y),
                                       width: abs(current.x - point.x), height: abs(current.y - point.y))
-                    if cropAspect > 0 { rect.size.height = rect.width / cropAspect }
+                    if cropAspect > 0 {
+                        let toward = CGPoint(x: current.x < point.x ? -1 : 1, y: current.y < point.y ? -1 : 1)
+                        cropRect = AnnotationCropPreset.rect(ratio: cropAspect, covering: rect.size, from: point, toward: toward, in: pictureBounds)
+                        return
+                    }
                     if snapToEdges && !NSEvent.modifierFlags.contains(.command) {
                         let tolerance = 8 / fit
                         if rect.minX < tolerance { rect.size.width += rect.minX; rect.origin.x = 0 }
@@ -441,7 +483,7 @@ extension AnnotationEditorView {
                     placeTextLike(at: point)
                     return
                 }
-                if let draft, draft.rect.width >= 2 || !draft.points.isEmpty {
+                if let draft, Self.isDrawn(draft) {
                     document.add(draft)
                     selectedID = draft.id
                 }
@@ -504,13 +546,12 @@ extension AnnotationEditorView {
                             y: existing.minY + rect.minY * factor,
                             width: rect.width * factor,
                             height: rect.height * factor)
-        document.setCrop(scaled.integral)
-        for object in document.objects {
-            var updated = object
-            updated.rect = object.rect.offsetBy(dx: -rect.minX, dy: -rect.minY)
-            updated.points = object.points.map { CGPoint(x: $0.x - rect.minX, y: $0.y - rect.minY) }
-            document.update(updated)
-        }
+        let cut = scaled.integral
+        document.setCrop(cut)
+        // 9.3.1: by whole pixels, as the picture was cut: a redaction slid by
+        // up to one pixel off what it covers.
+        let dx = (existing.minX - cut.minX) / factor, dy = (existing.minY - cut.minY) / factor
+        document.objects = document.objects.map { $0.offsetBy(dx: dx, dy: dy) }
         cropRect = nil
         cropMode = false
         tool = .move

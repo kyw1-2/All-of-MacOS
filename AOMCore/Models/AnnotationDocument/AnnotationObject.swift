@@ -71,6 +71,12 @@ extension AnnotationObject {
         return bounds.insetBy(dx: -outset, dy: -outset)
     }
 
+    /// The corners of a rectangle, in points. 7.27: clamped; a radius over half
+    /// the shorter side is a CoreGraphics assertion failure.
+    public var resolvedCornerRadius: CGFloat {
+        min(max(0, style.cornerRadius), max(0, min(rect.width, rect.height) / 2))
+    }
+
     /// The same object moved by (dx, dy), freehand points included.
     public func offsetBy(dx: CGFloat, dy: CGFloat) -> AnnotationObject {
         var moved = self

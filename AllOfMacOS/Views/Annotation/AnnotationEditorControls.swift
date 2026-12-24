@@ -80,9 +80,10 @@ struct DraftOverlay: View {
         Group {
             switch object.kind {
             case .rectangle:
-                Rectangle().path(in: rect).stroke(color, lineWidth: object.style.thickness * fit)
+                RoundedRectangle(cornerRadius: object.resolvedCornerRadius * fit, style: .circular).path(in: rect)
+                    .stroke(color, lineWidth: object.style.thickness * fit)
             case .filledRectangle:
-                Rectangle().path(in: rect).fill(color)
+                RoundedRectangle(cornerRadius: object.resolvedCornerRadius * fit, style: .circular).path(in: rect).fill(color)
             case .ellipse:
                 Ellipse().path(in: rect).stroke(color, lineWidth: object.style.thickness * fit)
             case .line:
@@ -141,6 +142,12 @@ struct DraftOverlay: View {
 typealias ResizeHandle = SelectionHandle
 
 extension SelectionHandle {
+    /// The corner, or the middle of the side, across from this handle: what
+    /// stays where it is.
+    func across(_ rect: CGRect) -> CGPoint {
+        CGPoint(x: rect.midX - xDirection * rect.width / 2, y: rect.midY - yDirection * rect.height / 2)
+    }
+
     /// Returns `rect` resized by moving this handle to `point`.
     func resize(_ rect: CGRect, to point: CGPoint) -> CGRect {
         var minX = rect.minX, minY = rect.minY, maxX = rect.maxX, maxY = rect.maxY
@@ -296,7 +303,6 @@ struct AnnotationResizeDialog: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Resize") { onResize(width, height, flattenAnnotations) }
-                    .aomPrimaryButton()
                     .keyboardShortcut(.defaultAction).aomPrimaryButton()
                     .disabled(!dimensionsValid)
             }
@@ -340,6 +346,34 @@ struct AnnotationSavedState: Equatable {
     }
 }
 
+/// 9.3.1: which states of a document were written, and where.
+struct AnnotationSaves {
+    /// The last one a picture was written from; at first the one opened.
+    private(set) var picture: AnnotationSavedState
+    /// That picture; nil while it is the one that was opened.
+    private var pictureURL: URL?
+    /// The one the project's file holds; nil without a project.
+    private var project: AnnotationSavedState?
+
+    init(opened: AnnotationSavedState, isProject: Bool = false) {
+        picture = opened
+        project = isProject ? opened : nil
+    }
+
+    mutating func wrotePicture(_ state: AnnotationSavedState, to file: URL?) {
+        picture = state
+        pictureURL = file
+    }
+
+    mutating func wroteProject(_ state: AnnotationSavedState) { project = state }
+
+    /// Closing would lose something of `state`: what no picture shows, or, once
+    /// there is a project, the layers it doesn't have, in a picture or not.
+    func loses(_ state: AnnotationSavedState) -> Bool { state != project ?? picture }
+
+    /// The file that shows `state`. `opened`: the one the editor began with.
+    func file(showing state: AnnotationSavedState, opened: URL?) -> URL? { state == picture ? pictureURL ?? opened : nil }
+}
 
 /// The editor bar's own size the shared scale has no token for.
 enum AnnotationBarMetrics {
