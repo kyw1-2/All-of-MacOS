@@ -438,7 +438,8 @@ final class SceneRunner: ObservableObject {
     /// Pure: what a restored layout means for the scene.
     nonisolated static func outcome(ok: Bool, said: String?) -> SceneStepResult.Outcome {
         guard let said, !said.isEmpty else { return ok ? .done(nil) : .failed("the windows couldn't be moved; try it again in a moment") }
-        return ok || !said.hasPrefix("Restored 0") ? .done(said) : .failed(said)
+        let some = said.hasPrefix("Restored") && !said.hasPrefix("Restored 0")
+        return ok || some ? .done(said) : .failed(said)
     }
 
     private func quit(_ app: SceneApp) async -> SceneStepResult.Outcome {

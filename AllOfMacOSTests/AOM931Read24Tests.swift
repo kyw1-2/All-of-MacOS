@@ -49,6 +49,7 @@ final class AOM931Read24Tests: XCTestCase {
                        .done("Restored 2 · skipped 1 · failed 0."))
         XCTAssertEqual(SceneRunner.outcome(ok: false, said: "Restored 0 · skipped 3 · failed 0."),
                        .failed("Restored 0 · skipped 3 · failed 0."))
+        XCTAssertEqual(SceneRunner.outcome(ok: false, said: "Windows are still being moved."), .failed("Windows are still being moved."))
         // It never began.
         guard case .failed = SceneRunner.outcome(ok: false, said: nil) else { return XCTFail("nothing was moved") }
     }
