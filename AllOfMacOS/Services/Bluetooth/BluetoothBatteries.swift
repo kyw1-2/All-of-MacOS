@@ -70,7 +70,7 @@ final class BluetoothBatteries: ObservableObject {
         timer?.invalidate(); timer = nil
     }
 
-    enum Reason { case manual, connected(String), periodic }
+    enum Reason { case manual, connected(name: String, address: String), periodic }
     /// A device that connected while the last one was being read about.
     private var waiting: Reason?
 
@@ -113,9 +113,8 @@ final class BluetoothBatteries: ObservableObject {
     }
 
     private func react(to reason: Reason) {
-        if case .connected(let name) = reason, showsHUD,
-           let device = devices.first(where: { $0.connected && $0.name == name }) ?? devices.first(where: { $0.connected && !$0.levels.isEmpty }),
-           !device.levels.isEmpty {
+        if case .connected(let name, let address) = reason, showsHUD,
+           let device = Self.connected(name: name, address: address, in: devices), !device.levels.isEmpty {
             GestureHUD.shared.show(title: device.name, detail: Self.summary(device), icon: Self.symbol(device.kind))
         }
         guard alertsLow else { return }
@@ -131,6 +130,16 @@ final class BluetoothBatteries: ObservableObject {
     }
 
     // MARK: Pure
+
+    /// The device that just connected. 9.3.1: one that couldn't be told by its
+    /// name had the first other device's battery shown for its own. macOS
+    /// writes the address with dashes there and with colons here.
+    nonisolated static func connected(name: String, address: String, in devices: [Device]) -> Device? {
+        func plain(_ address: String) -> String { address.lowercased().filter(\.isHexDigit) }
+        let here = devices.filter(\.connected), wanted = plain(address)
+        if !wanted.isEmpty, let device = here.first(where: { plain($0.address) == wanted }) { return device }
+        return name.isEmpty ? nil : here.first { $0.name == name }
+    }
 
     /// Never read, or read over `maxAge` ago (7.29, D8).
     nonisolated static func isStale(_ lastRead: Date?, now: Date = Date(), maxAge: TimeInterval = 60) -> Bool {
@@ -210,10 +219,10 @@ final class BluetoothConnectSink: NSObject {
     static let shared = BluetoothConnectSink()
 
     @objc func connected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        let name = device.name ?? ""
+        let name = device.name ?? "", address = device.addressString ?? ""
         // The levels show up a few seconds after the link comes up.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-            MainActor.assumeIsolated { BluetoothBatteries.shared.refresh(reason: .connected(name)) }
+            MainActor.assumeIsolated { BluetoothBatteries.shared.refresh(reason: .connected(name: name, address: address)) }
         }
     }
 }
@@ -281,6 +290,11 @@ final class MicrophonePin {
         if throttle.record(now: now) {
             GestureHUD.shared.show(title: "Microphone not kept", detail: "macOS keeps choosing the headset; trying again in a minute",
                                    icon: "mic.slash")
+            // 9.3.1: the input may stay on the headset, and then nothing
+            // tells of a change that would have it looked at again.
+            DispatchQueue.main.asyncAfter(deadline: .now() + MicrophonePinThrottle.rest + 1) {
+                MainActor.assumeIsolated { MicrophonePin.shared.enforce() }
+            }
         } else {
             GestureHUD.shared.show(title: "Microphone kept", detail: "Input back on \(name)", icon: "mic")
         }

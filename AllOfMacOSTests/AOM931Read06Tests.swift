@@ -72,4 +72,20 @@ final class AOM931Read06Tests: XCTestCase {
         XCTAssertEqual(links.related.map(\.id), [items[2].id])
         XCTAssertEqual(ItemLinks(fileURL: file).library.links.count, 1, "and kept")
     }
+
+    // MARK: A Bluetooth device that connects
+
+    func testTheBatteryShownIsTheOneOfTheDeviceThatConnected() {
+        func device(_ name: String, _ address: String, connected: Bool = true, levels: [Int] = []) -> BluetoothBatteries.Device {
+            .init(name: name, address: address, kind: "", connected: connected, levels: levels.map { .init(part: "", percent: $0) })
+        }
+        let mouse = device("Mouse", "AA:BB:CC:00:11:22", levels: [60]), speaker = device("거실 스피커", "10:20:30:40:50:6F")
+        let away = device("Keyboard", "0A:0B:0C:0D:0E:0F", connected: false, levels: [90])
+        let all = [mouse, speaker, away]
+        XCTAssertEqual(BluetoothBatteries.connected(name: "", address: "10-20-30-40-50-6f", in: all), speaker, "by its address, however it is written")
+        XCTAssertEqual(BluetoothBatteries.connected(name: "Mouse", address: "", in: all), mouse, "by its name without one")
+        XCTAssertNil(BluetoothBatteries.connected(name: "Headset", address: "ff-ff-ff-ff-ff-ff", in: all), "never another device's battery")
+        XCTAssertNil(BluetoothBatteries.connected(name: "Keyboard", address: "0a-0b-0c-0d-0e-0f", in: all))
+        XCTAssertNil(BluetoothBatteries.connected(name: "", address: "", in: all))
+    }
 }
