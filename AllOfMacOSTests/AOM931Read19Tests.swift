@@ -267,4 +267,12 @@ final class AOM931Read19Tests: XCTestCase {
         let imported = try XCTUnwrap(CaptureCoordinator.decodeQuickAccessFile(try file(lying, orientation: 6, type: .jpeg))).0
         XCTAssertEqual([imported.width, imported.height], [40, 80])
     }
+
+    func testClosedCapturesThatAreOnlyInMemoryHaveABudget() {
+        XCTAssertEqual(CaptureCoordinator.closedToKeep([]), 0)
+        XCTAssertEqual(CaptureCoordinator.closedToKeep(Array(repeating: 0, count: 25)), QuickAccessPolicy.maximumRestoreHistory)
+        XCTAssertEqual(CaptureCoordinator.closedToKeep([30, 30, 30, 30], within: 64), 2)
+        XCTAssertEqual(CaptureCoordinator.closedToKeep([30, 0, 200], within: 64), 2, "the last one stays whatever it takes, and so do those that cost nothing")
+        XCTAssertEqual(CaptureCoordinator.closedToKeep([500, 0, 30, 0], within: 64), 3)
+    }
 }

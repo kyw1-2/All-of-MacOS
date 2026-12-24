@@ -1,4 +1,5 @@
 import AOMCore
+import Combine
 import Foundation
 import OSLog
 import AppKit
@@ -24,6 +25,11 @@ final class CaptureCoordinator {
         let restored = QuickAccessPolicy.restoredIDs(stored, present: valid)
         let byID = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         recentlyClosed = restored.compactMap { byID[$0] }
+        closedFromHistory = Set(recentlyClosed.map(\.id))
+        // A moment later: the list can be put together again in steps.
+        historyChanges = CaptureHistory.shared.$entries.dropFirst()
+            .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.forgetRemoved() } }
     }
 
     private static let closedIDsKey = "AOMQuickAccessRecentlyClosedIDs"
@@ -38,8 +44,46 @@ final class CaptureCoordinator {
     private var selectionOverlay: SelectionOverlayController?
     private var overlayControllers: [QuickAccessOverlayController] = []
     private var recentlyClosed: [CaptureHistoryEntry] = []
+    /// Those of them that were in the history when their card closed. With the
+    /// history off none is.
+    private var closedFromHistory: Set<UUID> = []
+    private var historyChanges: AnyCancellable?
 
     var canRestoreQuickAccess: Bool { !recentlyClosed.isEmpty }
+
+    /// 9.3.1: what is removed from the history is gone from here too. It could
+    /// be brought back as a card, and its picture stayed in memory and in its
+    /// file for as long as it was in this list.
+    private func forgetRemoved() {
+        let present = Set(CaptureHistory.shared.entries.map(\.id))
+        guard recentlyClosed.contains(where: { closedFromHistory.contains($0.id) && !present.contains($0.id) }) else { return }
+        recentlyClosed.removeAll { closedFromHistory.contains($0.id) && !present.contains($0.id) }
+        persistRecentlyClosed()
+    }
+
+    private func noteClosed(_ entry: CaptureHistoryEntry) {
+        let present = Set(CaptureHistory.shared.entries.map(\.id))
+        if present.contains(entry.id) { closedFromHistory.insert(entry.id) }
+        recentlyClosed.append(entry)
+        let kept = Self.closedToKeep(recentlyClosed.map { present.contains($0.id) ? 0 : $0.residentByteCost })
+        recentlyClosed.removeFirst(recentlyClosed.count - kept)
+        closedFromHistory.formIntersection(recentlyClosed.map(\.id))
+        persistRecentlyClosed()
+    }
+
+    /// Pure: how many of the last closed captures are kept. `bytes`: what each
+    /// takes that is nowhere but in memory, the last closed at the end. 9.3.1:
+    /// with the history off, 20 full pictures were kept until AOM quit; they
+    /// have the room the history has for its own. The last one always stays.
+    nonisolated static func closedToKeep(_ bytes: [Int], within budget: Int = 64 * 1_024 * 1_024) -> Int {
+        var count = 0, total = 0
+        for size in bytes.reversed().prefix(QuickAccessPolicy.maximumRestoreHistory) {
+            total += size
+            if count > 0, size > 0, total > budget { break }
+            count += 1
+        }
+        return count
+    }
 
     func restoreRecentlyClosedOverlay() {
         guard let restored = recentlyClosed.popLast() else {
@@ -679,13 +723,7 @@ final class CaptureCoordinator {
         controller.onDismiss = { [weak self, weak controller] deleted in
             guard let self, let controller else { return }
             self.overlayControllers.removeAll { $0 === controller }
-            if !deleted {
-                self.recentlyClosed.append(entry)
-                if self.recentlyClosed.count > QuickAccessPolicy.maximumRestoreHistory {
-                    self.recentlyClosed.removeFirst()
-                }
-                self.persistRecentlyClosed()
-            }
+            if !deleted { self.noteClosed(entry) }
             self.reflowOverlaysByDisplay()
         }
         controller.onDisplayTopologyChange = { [weak self] in
