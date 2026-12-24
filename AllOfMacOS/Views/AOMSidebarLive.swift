@@ -99,7 +99,7 @@ struct AOMSidebarCaptures: Equatable {
 }
 
 private extension WorkspaceValueProjection where Value == AOMSidebarCaptures {
-    convenience init(captures: CaptureHistory) {
+    convenience init(lastOf captures: CaptureHistory) {
         self.init(initial: AOMSidebarCaptures(captures.entries),
                   publisher: captures.objectWillChange.receive(on: DispatchQueue.main)) { _ in AOMSidebarCaptures(captures.entries) }
     }
@@ -107,7 +107,7 @@ private extension WorkspaceValueProjection where Value == AOMSidebarCaptures {
 
 private struct AOMSidebarCaptureTile: View {
     let size: CGFloat
-    @StateObject private var captures = WorkspaceValueProjection(captures: CaptureHistory.shared)
+    @StateObject private var captures = WorkspaceValueProjection(lastOf: CaptureHistory.shared)
 
     var body: some View {
         if let id = captures.value.last, let entry = CaptureHistory.shared.entries.first(where: { $0.id == id }) {
@@ -142,7 +142,7 @@ struct AOMSidebarClip: Equatable {
 }
 
 private extension WorkspaceValueProjection where Value == AOMSidebarClip {
-    convenience init(clipboard: ClipboardStore) {
+    convenience init(lastOf clipboard: ClipboardStore) {
         self.init(initial: AOMSidebarClip(clipboard.visibleEntries()), publisher: clipboard.overviewChanges) { AOMSidebarClip($0) }
     }
 }
@@ -151,7 +151,7 @@ private extension WorkspaceValueProjection where Value == AOMSidebarClip {
 /// say nothing at this size, so they leave the tool's icon.
 private struct AOMSidebarClipTile: View {
     let size: CGFloat
-    @StateObject private var clip = WorkspaceValueProjection(clipboard: ClipboardStore.shared)
+    @StateObject private var clip = WorkspaceValueProjection(lastOf: ClipboardStore.shared)
 
     var body: some View {
         if let entry = shown {
@@ -203,7 +203,7 @@ struct AOMSidebarRound: Equatable {
 }
 
 private extension WorkspaceValueProjection where Value == AOMSidebarRound? {
-    convenience init(focus: FocusSession) {
+    convenience init(roundOf focus: FocusSession) {
         self.init(initial: AOMSidebarRound.current,
                   publisher: NotificationCenter.default.publisher(for: FocusSession.didChange).receive(on: DispatchQueue.main)) { _ in
             AOMSidebarRound.current
@@ -215,7 +215,7 @@ private extension WorkspaceValueProjection where Value == AOMSidebarRound? {
 /// that counts seconds is on the page and in the menu bar.
 private struct AOMSidebarFocusTile: View {
     let size: CGFloat
-    @StateObject private var round = WorkspaceValueProjection(focus: FocusSession.shared)
+    @StateObject private var round = WorkspaceValueProjection(roundOf: FocusSession.shared)
 
     var body: some View {
         if let run = round.value {
@@ -291,7 +291,7 @@ private struct AOMSidebarWaitingValue: View {
 }
 
 private struct AOMSidebarCaptureValue: View {
-    @StateObject private var captures = WorkspaceValueProjection(captures: CaptureHistory.shared)
+    @StateObject private var captures = WorkspaceValueProjection(lastOf: CaptureHistory.shared)
 
     var body: some View {
         let today = captures.value.today
@@ -300,7 +300,7 @@ private struct AOMSidebarCaptureValue: View {
 }
 
 private struct AOMSidebarClipValue: View {
-    @StateObject private var clip = WorkspaceValueProjection(clipboard: ClipboardStore.shared)
+    @StateObject private var clip = WorkspaceValueProjection(lastOf: ClipboardStore.shared)
 
     var body: some View {
         if let time = clip.value.time() { AOMSidebarValueText(time, spoken: "Last copy at \(time)") }
@@ -326,7 +326,7 @@ private struct AOMSidebarPlayingValue: View {
 }
 
 private struct AOMSidebarFocusValue: View {
-    @StateObject private var round = WorkspaceValueProjection(focus: FocusSession.shared)
+    @StateObject private var round = WorkspaceValueProjection(roundOf: FocusSession.shared)
 
     var body: some View {
         if let run = round.value {
