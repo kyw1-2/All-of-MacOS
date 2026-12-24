@@ -198,21 +198,32 @@ enum HUDPolicy {
 
     /// Compatibility for old notices that were plain strings. New callers
     /// send a typed outcome instead; this is not an execution/permission gate.
+    ///
+    /// 9.3.1: what reads as a completion is not shown at all with Failures
+    /// Only, the default. macOS writes its own errors with a curly apostrophe
+    /// ("couldn’t be completed"), so those were dropped, and so was a refusal
+    /// whose title only names the tool ("Cleaning Mode", "Allow Accessibility
+    /// first"): a key that did nothing, and no word why.
     static func classifyLegacy(title: String, detail: String?) -> HUDFeedbackKind {
-        let title = title.lowercased().replacingOccurrences(of: "’", with: "'")
-        let text = title + " " + (detail ?? "").lowercased()
+        func plain(_ text: String) -> String { text.lowercased().replacingOccurrences(of: "’", with: "'") }
+        let title = plain(title), detail = plain(detail ?? "")
+        let text = title + " " + detail
         if ["permission needed", "permission denied", "needs accessibility", "needs calendar access",
             "microphone access", "screen recording needed", "권한 부족"].contains(where: text.contains) { return .permission }
         if ["unsupported", "not supported", "needs macos", "can't use", "미지원"].contains(where: text.contains) { return .unsupported }
         if ["failed", "didn't", "cannot", "couldn't", "refused", "not found", "no window", "no image",
             "nothing ran", "not opened", "not expanded", "not copied", "access denied", "실패"].contains(where: text.contains) { return .failure }
-        if ["in progress", "try again in", "already", "is running"].contains(where: title.contains) {
+        if ["in progress", "try again in", "already", "is running"].contains(where: title.contains)
+            || detail.contains("are running already") {
             return .busy
         }
+        // A detail that opens with the step to take first is the refusal.
+        if detail.hasPrefix("allow ") { return .permission }
+        if ["turn on ", "turn it on ", "isn't "].contains(where: detail.hasPrefix) { return .unsupported }
         // Background status ("Reconnecting Audio") is an acknowledgement, not
         // a refusal: All Feedback with completions only, never Failures Only.
         if ["reconnecting", "preparing"].contains(where: title.contains) { return .completed }
-        return classifyLegacyTitleWords(title) ?? .completed
+        return classifyLegacyTitleWords(title) ?? (detail.contains("could not") ? .failure : .completed)
     }
 
     /// Untyped titles that refuse or explain why nothing happened ("Could Not
