@@ -87,6 +87,13 @@ public struct AOMLiveActivity: Identifiable, Equatable {
             .joined(separator: AOMMetaSeparator.value)
     }
 
+    /// A detail whole, then without its last part and so on: a row takes the
+    /// longest that fits, so no word is cut.
+    public static func shorter(_ detail: String) -> [String] {
+        let parts = detail.components(separatedBy: AOMMetaSeparator.value)
+        return parts.indices.map { parts.dropLast($0).joined(separator: AOMMetaSeparator.value) }
+    }
+
     /// "Claude Code, Approval, Terminal 2" for VoiceOver.
     public var spoken: String {
         [leading, trailing, detail].filter { !$0.isEmpty }.joined(separator: ", ")

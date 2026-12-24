@@ -290,10 +290,12 @@ struct AOMIslandRow: View {
                         .layoutPriority(1)
                     let detail = header ? activity.headerDetail : activity.detail
                     if !detail.isEmpty {
-                        Text(detail)
-                            .font(AOMFont.callout)
-                            .foregroundStyle(AOMColor.islandInkSecondary)
-                            .lineLimit(1)
+                        ViewThatFits(in: .horizontal) {
+                            ForEach(AOMLiveActivity.shorter(detail), id: \.self) { Text($0) }
+                        }
+                        .font(AOMFont.callout)
+                        .foregroundStyle(AOMColor.islandInkSecondary)
+                        .lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     if header, !activity.trailing.isEmpty {

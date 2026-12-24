@@ -169,7 +169,7 @@ struct AOMPanelClipsCard: View {
                 .frame(width: AOMIcon.identityRow).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(state.detail).aomText(AOMFont.body.weight(.medium), AOMColor.text)
-                Text("New copies aren’t being saved").aomText(AOMFont.caption, AOMColor.textGuide)
+                Text("New copies aren't saved").aomText(AOMFont.caption, AOMColor.textGuide)
             }
             .lineLimit(1)
             Spacer(minLength: 0)

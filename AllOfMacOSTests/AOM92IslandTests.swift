@@ -100,4 +100,9 @@ final class AOM92IslandTests: XCTestCase {
         XCTAssertEqual(AOMDayRibbon.nowLanes(placed, at: AOMDayRibbon.x(12, width: width)), [0...1], "in one piece where nothing is in the way")
         XCTAssertTrue(AOMDayRibbon.nowLanes([], at: 10).isEmpty)
     }
+
+    func testADetailGetsShorterByWholeParts() {
+        XCTAssertEqual(AOMLiveActivity.shorter("Approval · Terminal 2"), ["Approval · Terminal 2", "Approval"])
+        XCTAssertEqual(AOMLiveActivity.shorter("Full Screen"), ["Full Screen"])
+    }
 }
