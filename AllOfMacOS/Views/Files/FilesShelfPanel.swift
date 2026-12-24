@@ -128,7 +128,7 @@ final class FilesShelfPanelController: NSObject {
         receiving.removeAll { $0.gaveUp || $0.finished >= $0.total }
         let total = receiving.reduce(0) { $0 + $1.total }
         let finished = receiving.reduce(0) { $0 + $1.finished }
-        let receives = receiving.isEmpty ? nil : total == 1 ? "Receiving…" : "Receiving \(finished) of \(total)…"
+        let receives: String? = receiving.isEmpty ? nil : total == 1 ? "Receiving…" : "Receiving \(finished) of \(total)…"
         model.cancelProgress = working.last?.cancel
         model.progress = working.last?.text ?? receives
     }
