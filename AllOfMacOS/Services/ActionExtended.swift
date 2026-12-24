@@ -54,9 +54,10 @@ enum ExtendedActions {
     static func handles(_ type: ActionType) -> Bool { handled.contains(type) }
 
     private static var heldModifiers = Set<String>()
-    /// Release only keys AOM pressed when stopping all workflows or quitting.
-    static func releaseHeldModifiers() {
-        for name in heldModifiers.sorted() {
+    /// Release only keys AOM pressed when stopping all workflows or quitting,
+    /// or (`only`) those of a run that stopped part of the way.
+    static func releaseHeldModifiers(_ only: Set<String>? = nil) {
+        for name in heldModifiers.sorted() where only?.contains(name) != false {
             heldModifiers.remove(name)
             _ = SyntheticInput.modifier(name, down: false, held: heldModifiers)
         }
@@ -70,6 +71,15 @@ enum ExtendedActions {
         }
     }
     private static let synthesizer = AVSpeechSynthesizer()
+    private static var hasSpoken = false
+
+    /// 9.3.1: Stop All ended the run, and the text of Speak Text, up to 5,000
+    /// characters, or a long sound went on with no way to end it.
+    static func silence() {
+        sounds.forEach { $0.stop() }
+        sounds = []
+        if hasSpoken, synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
+    }
 
     private static func log(_ message: String, error: Bool = true) {
         GestureLog.shared.logFromAnyThread(message, level: error ? .error : .action)
@@ -124,7 +134,7 @@ enum ExtendedActions {
             let target = CGPoint(x: min(max(here.x + dx, bounds.minX), bounds.maxX - 1),
                                  y: min(max(here.y + dy, bounds.minY), bounds.maxY - 1))
             let source = CGEventSource(stateID: .hidSystemState)
-            completion(SyntheticInput.post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left)))
+            completion(SyntheticInput.post(CGEvent(mouseEventSource: source, mouseType: ClickPlan.moveNow, mouseCursorPosition: target, mouseButton: .left)))
 
         // MARK: Keyboard
         case .pasteString:
@@ -236,6 +246,9 @@ enum ExtendedActions {
         case .runJavaScript:
             ScriptRunnerClient.shared.run(kind: "javascript", source: p.scriptContent ?? "", timeout: p.scriptTimeoutSeconds ?? 30) { code, output, timedOut in
                 ScriptActionResults.record(name: p.scriptResultVariable, output: output, code: code, timedOut: timedOut)
+                // 9.3.1: how it ended, as for the other kinds of script.
+                log(timedOut ? "Script timed out" : code == -1 && !output.isEmpty ? "Script did not run: \(output.prefix(200))"
+                    : "Script completed (exit \(code))", error: code != 0 || timedOut)
                 if code != 0, !timedOut { AppleEventScripts.explain(kind: "javascript", output: output) }
                 completion(code == 0 && !timedOut)
             }
@@ -387,15 +400,17 @@ enum ExtendedActions {
         }
         let ours = pasteboard.changeCount
         transientOriginal = (board, ours, snapshot)
+        // 9.3.1: something else copied meanwhile: the clipboard from before, up to
+        // 16 MB and more, is of no use any more. It stayed in memory until the
+        // next paste.
+        func forget() { if transientOriginal?.change == ours { transientOriginal = nil } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            guard pasteboard.changeCount == ours else { completion(false); return }
+            guard pasteboard.changeCount == ours else { forget(); completion(false); return }
             let ok = press()
             DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) {
                 // Leave the clipboard alone if something else wrote to it meanwhile.
-                if pasteboard.changeCount == ours {
-                    snapshot.restore(to: pasteboard)
-                    transientOriginal = nil
-                }
+                if pasteboard.changeCount == ours { snapshot.restore(to: pasteboard) }
+                forget()
                 completion(ok)
             }
         }
@@ -500,6 +515,7 @@ enum ExtendedActions {
             let utterance = AVSpeechUtterance(string: text)
             utterance.rate = Float(p.speechRate ?? Double(AVSpeechUtteranceDefaultSpeechRate))
             if let id = p.speechVoiceID, let voice = AVSpeechSynthesisVoice(identifier: id) { utterance.voice = voice }
+            hasSpoken = true
             synthesizer.speak(utterance)
             completion(true)
         }

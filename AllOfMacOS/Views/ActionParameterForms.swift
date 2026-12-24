@@ -80,6 +80,8 @@ struct ActionParameterForm: View {
                 if let problem = ActionParameterValidation.problem(for: action) {
                     AOMEditorNote(problem, tone: .danger)
                         .accessibilityLabel("Problem: \(problem)")
+                } else if let missing = ActionParameterValidation.missing(for: action) {
+                    AOMEditorNote("\(missing) Until then this automation can't run.", tone: .warning)
                 }
             }
         }
@@ -240,6 +242,10 @@ struct ActionParameterForm: View {
             Text("1 hour").tag(Double?.some(60))
             Text("2 hours").tag(Double?.some(120))
             Text("8 hours").tag(Double?.some(480))
+            // 9.3.1: a length from an import or an AI tool; the pop-up was blank.
+            if let minutes = action.parameters.keepAwakeMinutes, ![30, 60, 120, 480].contains(minutes) {
+                Text("\(ControlFlowActions.format(minutes)) minutes").tag(Double?.some(minutes))
+            }
         }
         Toggle("Also keep the display awake", isOn: Binding(
             get: { action.parameters.keepDisplayOn ?? false },
@@ -442,12 +448,7 @@ struct ActionParameterForm: View {
         let condition = p.waitCondition ?? "appRunning"
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             AOMPopUp("Wait until", selection: stringBinding(\.waitCondition, default: "appRunning")) {
-                Text("An app is running").tag("appRunning"); Text("An app is frontmost").tag("appFrontmost")
-                Text("An app quits").tag("appQuit")
-                Text("A file or folder exists").tag("fileExists"); Text("A file or folder is gone").tag("fileGone")
-                Text("The clipboard changes").tag("clipboardChange")
-                Text("The focused window changes").tag("windowChange")
-                Text("The focused window's title contains").tag("windowTitleContains")
+                ForEach(WaitFor.choices) { Text($0.title).tag($0.id) }
             }
             if !WaitFor.targetless.contains(condition) {
                 if condition.hasPrefix("app") {
@@ -462,7 +463,7 @@ struct ActionParameterForm: View {
             }.accessibilityLabel("Timeout in seconds")
             Toggle("Continue when it times out", isOn: Binding(get: { p.waitContinueOnTimeout ?? false },
                 set: { on in save { $0.parameters.waitContinueOnTimeout = on } }))
-            footnote("Checks ten times a second. Off by default, a timeout stops the sequence.")
+            footnote("Off by default: a timeout then stops the sequence.")
         }
     }
 

@@ -83,6 +83,20 @@ struct BrowseActionsSheet: View {
         if let selection, !shown.contains(selection) { self.selection = shown.first }
     }
 
+    private func step(_ offset: Int) -> KeyPress.Result {
+        // While a Korean syllable is being typed the arrows are the input method's.
+        guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true,
+              let next = Self.neighbour(of: selection, in: visible, by: offset) else { return .ignored }
+        selection = next
+        return .handled
+    }
+
+    /// Pure: the action above or below, the first when none of them is chosen.
+    static func neighbour(of type: ActionType?, in list: [ActionType], by offset: Int) -> ActionType? {
+        guard let at = type.flatMap({ list.firstIndex(of: $0) }) else { return list.first }
+        return list[min(max(at + offset, 0), list.count - 1)]
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -124,6 +138,10 @@ struct BrowseActionsSheet: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
                 TextField("Search actions", text: $query)
                     .textFieldStyle(.plain).focusEffectDisabled()
+                    // 9.3.1: ↑ and ↓ go through the list while the keys are here, as in
+                    // the launcher; Return adds what is chosen.
+                    .onKeyPress(.downArrow) { step(1) }
+                    .onKeyPress(.upArrow) { step(-1) }
                     .accessibilityLabel("Search actions")
                 if !query.isEmpty {
                     Button { query = "" } label: {
@@ -164,39 +182,44 @@ struct BrowseActionsSheet: View {
             if visible.isEmpty {
                 AOMEmptyState(query.isEmpty ? "No Actions" : "No Matches", systemImage: "magnifyingglass", message: "")
             } else {
-                List(selection: Binding<ActionType?>(get: { selection }, set: { selection = $0 })) {
-                    ForEach(visible, id: \.self) { type in
-                        // 6.1: mark, name and one line on what it does, so the
-                        // list answers "which one?" without selecting each.
-                        HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
-                            AOMIconTile(type.iconName, tint: type.category.tint, size: AOMIcon.launcherTile)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(type.rawValue)
-                                    .font(AOMFont.body.weight(.medium))
-                                    .lineLimit(1)
-                                Text(type.description)
-                                    .aomText(AOMFont.caption, .aomGuide)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
+                ScrollViewReader { proxy in
+                    List(selection: Binding<ActionType?>(get: { selection }, set: { selection = $0 })) {
+                        ForEach(visible, id: \.self) { type in
+                            // 6.1: mark, name and one line on what it does, so the
+                            // list answers "which one?" without selecting each.
+                            HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
+                                AOMIconTile(type.iconName, tint: type.category.tint, size: AOMIcon.launcherTile)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(type.rawValue)
+                                        .font(AOMFont.body.weight(.medium))
+                                        .lineLimit(1)
+                                    Text(type.description)
+                                        .aomText(AOMFont.caption, .aomGuide)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                }
                             }
+                            .padding(.vertical, 2)
+                                .tag(type)
+                                .listRowSeparator(.hidden)
+                                .aomRowPlate(selection == type)
+                                .contextMenu {
+                                    Button(favorites.contains(type) ? "Remove from Favorites" : "Add to Favorites") { toggleFavorite(type) }
+                                }
                         }
-                        .padding(.vertical, 2)
-                            .tag(type)
-                            .listRowSeparator(.hidden)
-                            .aomRowPlate(selection == type)
-                            .contextMenu {
-                                Button(favorites.contains(type) ? "Remove from Favorites" : "Add to Favorites") { toggleFavorite(type) }
-                            }
+                    }
+                    .listStyle(.inset(alternatesRowBackgrounds: false))
+                    .aomSoftSelection()
+                    .contextMenu(forSelectionType: ActionType.self) { _ in
+                        EmptyView()
+                    } primaryAction: { types in
+                        if let type = types.first { commit(type) }
+                    }
+                    .accessibilityLabel("Actions")
+                    .onChange(of: selection) { _, chosen in
+                        if let chosen { proxy.scrollTo(chosen) }
                     }
                 }
-                .listStyle(.inset(alternatesRowBackgrounds: false))
-                .aomSoftSelection()
-                .contextMenu(forSelectionType: ActionType.self) { _ in
-                    EmptyView()
-                } primaryAction: { types in
-                    if let type = types.first { commit(type) }
-                }
-                .accessibilityLabel("Actions")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -222,7 +245,8 @@ struct BrowseActionsSheet: View {
 
     /// "Add" with an automation in front, otherwise a draft automation.
     private var commitTitle: String {
-        appState.selectedTrigger == nil ? "Create Automation" : "Add"
+        if appState.selectedTrigger == nil { return "Create Automation" }
+        return replaceActionID == nil ? "Add" : "Change"
     }
 
     private func commit(_ type: ActionType) {
@@ -232,11 +256,10 @@ struct BrowseActionsSheet: View {
             dismiss()
             return
         }
-        if let replaceID = replaceActionID,
-           var target = ActionTree.rows(trigger.actions).first(where: { $0.id == replaceID })?.action {
-            target.actionType = type
-            target.parameters = type.defaultParameters
-            appState.updateAction(in: trigger, action: target)
+        if let replaceActionID {
+            if let step = ActionTree.rows(trigger.actions).first(where: { $0.id == replaceActionID })?.action, step.actionType != type {
+                appState.updateAction(in: trigger, action: step.changed(to: type))
+            }
         } else {
             let action = TriggerAction(actionType: type, parameters: type.defaultParameters)
             appState.addAction(to: trigger, action: action, parentID: parentID, toElse: toElse)

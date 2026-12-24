@@ -114,6 +114,15 @@ enum WaitFor {
     /// Conditions that need no target text.
     static let targetless: Set<String> = ["clipboardChange", "windowChange"]
 
+    /// The conditions as the form offers them, and as a step's row says them.
+    struct Choice: Identifiable { let id: String; let title: String }
+    static let choices = [
+        Choice(id: "appRunning", title: "An app is running"), Choice(id: "appFrontmost", title: "An app is frontmost"),
+        Choice(id: "appQuit", title: "An app quits"), Choice(id: "fileExists", title: "A file or folder exists"),
+        Choice(id: "fileGone", title: "A file or folder is gone"), Choice(id: "clipboardChange", title: "The clipboard changes"),
+        Choice(id: "windowChange", title: "The focused window changes"),
+        Choice(id: "windowTitleContains", title: "The focused window's title contains")]
+
     /// How things were when the wait began.
     struct Baseline {
         var clipboard = 0
@@ -304,7 +313,8 @@ enum ControlFlowActions {
             if testing && AskForInput.provider == nil { report(); completion(true); return }
             let name = p.variableName ?? ""
             guard !name.isEmpty else { completion(false); return }
-            AskForInput.ask(prompt: p.inputPrompt ?? "", initial: p.variableValue ?? "") { value in
+            // 9.3.1: the default text takes the values of the steps before it.
+            AskForInput.ask(prompt: p.inputPrompt ?? "", initial: WorkflowVariables.interpolate(p.variableValue ?? "")) { value in
                 guard let value else { GestureLog.shared.logFromAnyThread("Ask For Input cancelled", level: .action); completion(false); return }
                 let ok = WorkflowVariables.set(name, value: value)
                 if ok { report() }

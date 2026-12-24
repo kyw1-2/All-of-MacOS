@@ -178,15 +178,12 @@ enum ActionParameterValidation {
         case .setAppVolume:
             if let level = p.levelPercent, !level.isFinite || !(0...200).contains(level) { return "App volume must be 0–200%." }
         case .matchScreenImage:
-            if TriggerSystemPaths.normalized(p.imageTemplatePath ?? "") == nil { return "Choose an absolute local template image path." }
+            if let path = p.imageTemplatePath, !path.isEmpty, TriggerSystemPaths.normalized(path) == nil { return "Choose an absolute local template image path." }
             if let threshold = p.imageMatchThreshold, !threshold.isFinite || !(0.8...1).contains(threshold) { return "Image similarity must be 0.8–1.0." }
             if let name = p.imageMatchVariable, !name.isEmpty,
                name.count > 58 || !name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) {
                 return "Image result variable must use up to 58 ASCII letters, digits, or underscores."
             }
-        case .pressAccessibilityElement, .setAccessibilityValue:
-            if (p.uiElementTitle ?? "").isEmpty && (p.uiElementIdentifier ?? "").isEmpty { return "Choose an exact UI title or accessibility identifier." }
-
         case .moveResizeWindow:
             guard finite([p.moveResizeX, p.moveResizeY, p.moveResizeWidth, p.moveResizeHeight]) else { return "Move / Resize values must be numbers." }
             if let unit = p.moveResizeUnit, !["percent", "pixels"].contains(unit) { return "Unit must be percent or pixels." }
@@ -277,6 +274,23 @@ enum ActionParameterValidation {
         default: break
         }
         return nil
+    }
+
+    /// 9.3.1: what a step still lacks before it can do anything. It is added
+    /// first and filled in after, so this stops a run and never an automation
+    /// from being kept. `problem` said it, and with a new "Press Accessible UI
+    /// Element" among the steps Add did nothing, and no automation at all was
+    /// saved any more.
+    static func missing(for action: TriggerAction) -> String? {
+        let p = action.parameters
+        switch action.actionType {
+        case .matchScreenImage:
+            return (p.imageTemplatePath ?? "").isEmpty ? "Choose a template image." : nil
+        case .pressAccessibilityElement, .setAccessibilityValue:
+            return (p.uiElementTitle ?? "").isEmpty && (p.uiElementIdentifier ?? "").isEmpty
+                ? "Choose an exact UI title or accessibility identifier." : nil
+        default: return nil
+        }
     }
 
     static func isVariableName(_ name: String, maximum: Int) -> Bool {

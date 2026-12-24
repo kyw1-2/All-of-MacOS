@@ -141,6 +141,9 @@ final class AppInputSources: ObservableObject {
     /// the person last switched away from it themself (that always wins).
     private var holding: (target: String, since: Date)?
     private var userSwitchedAt: Date?
+    /// 9.3.1: the source as AOM last read it. macOS tells of a change a moment
+    /// after it, so another one means a change that nobody has judged yet.
+    private var lastRead: String?
     private let settings = AppInputSourcesSettings()
     private let log = AOMApp.log("InputSources")
 
@@ -198,6 +201,7 @@ final class AppInputSources: ObservableObject {
             log.debug("person switched away from \(holding.target, privacy: .public)")
         }
         activeSource = now
+        lastRead = now
     }
 
     private func appDidActivate(_ app: NSRunningApplication?) {
@@ -238,6 +242,7 @@ final class AppInputSources: ObservableObject {
                 log.error("select failed for \(bundleID ?? "?", privacy: .public) → \(target, privacy: .public); retrying")
             }
         }
+        lastRead = InputSources.currentID()
         for delay in AppInputSourcesPolicy.checkDelays {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 MainActor.assumeIsolated { self?.check(bundleID, target: target, began: began, activation: activation) }
@@ -248,12 +253,17 @@ final class AppInputSources: ObservableObject {
     private func check(_ bundleID: String?, target: String, began: Date, activation: UUID) {
         guard isRunning, activationID == activation, mayAct(in: bundleID),
               NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleID,
-              !PaletteInputSource.isHolding,
-              (userSwitchedAt ?? .distantPast) < began else { return }
+              !PaletteInputSource.isHolding else { return }
         let current = InputSources.currentID()
         guard current != target else { return }
+        // 9.3.1: 한/영 pressed a moment ago, of which macOS hasn't told yet, was
+        // taken for macOS's own switch and undone: just after changing the app
+        // the key sometimes did nothing.
+        if current != lastRead { sourceDidChange() }
+        guard (userSwitchedAt ?? .distantPast) < began else { return }
         log.info("\(bundleID ?? "?", privacy: .public) was on \(current ?? "?", privacy: .public); selecting \(target, privacy: .public) again")
         if let chosen = InputSources.select(target) { activeSource = chosen.id }
+        lastRead = InputSources.currentID()
     }
 
     /// 7.40.2: the launcher closed after an action and left its English in

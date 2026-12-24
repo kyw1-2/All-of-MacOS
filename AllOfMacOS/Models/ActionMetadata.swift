@@ -183,7 +183,7 @@ extension ActionType {
         case .lockScreen: return ActionMetadata(category: .systemActions, symbol: "lock",
                                      description: "Locks the screen.")
         case .toggleDarkMode: return ActionMetadata(category: .systemActions, symbol: "circle.lefthalf.filled",
-                                     description: "Switches AOM between light and dark appearance.")
+                                     description: "Switches macOS between light and dark appearance.")
         case .toggleDoNotDisturb: return ActionMetadata(category: .systemActions, symbol: "moon.circle",
                                      description: "Runs your “Toggle Focus” shortcut, which holds one Set Focus action.")
         case .volumeUp: return ActionMetadata(category: .systemActions, symbol: "speaker.plus",
@@ -429,7 +429,7 @@ extension ActionType {
         case .debounce: return ActionMetadata(category: .controlFlow, symbol: "timer",
                                      description: "Waits, and only the last run within that time continues.")
         case .stopAllSequences: return ActionMetadata(category: .controlFlow, symbol: "stop.circle",
-                                     description: "Cancels every action sequence that is currently running.")
+                                     description: "Cancels every action sequence that is running, with what it reads aloud or plays.")
         case .enableTrigger: return ActionMetadata(category: .controlFlow, symbol: "checkmark.circle",
                                      description: "Turns a configured trigger on, found by name or UUID.")
         case .disableTrigger: return ActionMetadata(category: .controlFlow, symbol: "nosign",
