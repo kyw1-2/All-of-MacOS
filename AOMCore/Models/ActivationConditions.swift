@@ -82,6 +82,10 @@ public enum ActivationConditionsContext {
     private static let lock = NSLock()
     private static var cached: (time: TimeInterval, value: ActivationConditions.Snapshot)?
     private static var refreshing = false
+    /// 9.4: counts what was told. A read that began before the last of it is
+    /// old when it ends, and isn't kept: with macOS telling, it would have
+    /// stayed until the next word.
+    private static var word = 0
     private static let refreshQueue = DispatchQueue(label: "com.kyw.allofmacos.activation-context", qos: .utility)
 
     /// What a call may answer from the cache (pure, for tests): fresh within
@@ -113,7 +117,9 @@ public enum ActivationConditionsContext {
     public static func follow(_ conditions: [ActivationConditions]) {
         let used = conditions.filter { !$0.isEmpty }
         lock.lock()
-        windowsWanted = used.contains { !($0.requiresWindowOfBundleID ?? "").isEmpty }
+        let wanted = used.contains { !($0.requiresWindowOfBundleID ?? "").isEmpty }
+        if wanted != windowsWanted || used.isEmpty == isTold { word += 1 }
+        windowsWanted = wanted
         let was = isTold
         isTold = !used.isEmpty
         // What was read before anyone told of changes may be old.
@@ -133,11 +139,17 @@ public enum ActivationConditionsContext {
     }
 
     private static func readSoon() {
+        lock.lock()
+        word += 1
+        let mine = word
+        lock.unlock()
         refreshQueue.async {
-            lock.lock(); let windows = windowsWanted; lock.unlock()
+            lock.lock(); let windows = windowsWanted, isLast = word == mine; lock.unlock()
+            // The one after it reads for both.
+            guard isLast else { return }
             let fresh = read(needsWindows: windows)
             lock.lock()
-            if isTold { cached = (ProcessInfo.processInfo.systemUptime, fresh) }
+            if isTold, word == mine { cached = (ProcessInfo.processInfo.systemUptime, fresh) }
             lock.unlock()
         }
     }
@@ -146,7 +158,7 @@ public enum ActivationConditionsContext {
         let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
         if requested, !isTold { windowsWanted = true }
-        let needsWindows = requested || windowsWanted
+        let needsWindows = requested || windowsWanted, mine = word
         // What is told is right until the next word; only other apps' windows have to be looked at.
         let use = isTold && !requested && cached != nil ? .fresh
             : cacheUse(age: cached.map { now - $0.time }, hasWindows: cached?.value.bundleIDsWithWindows != nil, needsWindows: needsWindows)
@@ -159,7 +171,10 @@ public enum ActivationConditionsContext {
                 let windows = value.bundleIDsWithWindows != nil
                 refreshQueue.async {
                     let fresh = read(needsWindows: windows)
-                    lock.lock(); cached = (ProcessInfo.processInfo.systemUptime, fresh); refreshing = false; lock.unlock()
+                    lock.lock()
+                    if word == mine { cached = (ProcessInfo.processInfo.systemUptime, fresh) }
+                    refreshing = false
+                    lock.unlock()
                 }
             }
             return value
@@ -167,7 +182,7 @@ public enum ActivationConditionsContext {
         lock.unlock()
         let snapshot = read(needsWindows: needsWindows)
         lock.lock()
-        cached = (now, snapshot)
+        if word == mine { cached = (now, snapshot) }
         lock.unlock()
         return snapshot
     }

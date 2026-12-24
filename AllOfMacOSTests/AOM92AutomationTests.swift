@@ -135,6 +135,14 @@ final class AOM92AutomationTests: XCTestCase {
         XCTAssertNil(ActivationConditionsContext.current(needsWindows: false).bundleIDsWithWindows)
         XCTAssertNotNil(ActivationConditionsContext.current(needsWindows: true).bundleIDsWithWindows)
         XCTAssertFalse(ActivationConditionsContext.windowsWanted, "one look asks for no more")
+        // 9.4: a read that was on its way isn't kept after its conditions are gone.
+        for turn in 0..<20 {
+            ActivationConditionsContext.follow([.init(requiresWindowOfBundleID: "com.example.app")])
+            ActivationConditionsContext.follow([])
+            ActivationConditionsContext.follow([.init(minimumDisplayCount: 1)])
+            XCTAssertNil(ActivationConditionsContext.current(needsWindows: false).bundleIDsWithWindows, "turn \(turn)")
+            ActivationConditionsContext.follow([])
+        }
     }
 
     // MARK: 13-24: repeating while held
