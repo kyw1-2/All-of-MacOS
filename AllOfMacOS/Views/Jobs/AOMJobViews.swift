@@ -15,6 +15,7 @@ extension AOMJob.Kind {
         case .archive: "archivebox.fill"
         case .convert: "photo.fill.on.rectangle.fill"
         case .transfer: "doc.on.doc.fill"
+        case .capture: "camera.fill"
         }
     }
 
@@ -26,6 +27,7 @@ extension AOMJob.Kind {
         case .archive: .amber
         case .convert: .purple
         case .transfer: .blue
+        case .capture: .rose
         }
     }
 }

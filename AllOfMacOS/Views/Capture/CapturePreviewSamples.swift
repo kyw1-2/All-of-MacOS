@@ -52,6 +52,19 @@ enum CapturePreviewSamples {
         return selected
     }
 
+    /// 9.3 (`--aom-preview-capture-surfaces`): a capture's own windows, which no
+    /// page shows: the card after a capture, a pin with room for the bar and one
+    /// without, and the large preview.
+    static func openSurfaces() {
+        seedIfRequested(into: .shared)
+        let entries = CaptureHistory.shared.entries
+        guard entries.count > 11 else { return }
+        CaptureCoordinator.shared.restoreToQuickAccess(entries[0])
+        PinnedScreenshotController.shared.pin(entry: entries[5], url: nil)
+        PinnedScreenshotController.shared.pin(entry: entries[11], url: nil)
+        QuickAccessExpandedPreview.shared.open(entry: entries[3])
+    }
+
     /// A gradient with a few window-like blocks: enough structure to read as
     /// a screenshot in a thumbnail.
     private static func draw(size: CGSize, tint: [CGFloat], seed: Int) -> CGImage? {

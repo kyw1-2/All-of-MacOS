@@ -21,6 +21,13 @@
 **One bar, one menu**
 
 - **What can be done to a thing has the same words, the same order and the same keys everywhere.** The bar at the foot of the window, the right-click menu, "…", the buttons over a picture and VoiceOver's actions are one list. The bar shows the first of it and the menu has all of it: ⌘C copies, ⌘E annotates, ⌘S saves, ⇧⌘S is Save As, ⌘P pins to the screen, ⌘Y is Quick Look.
+- Captures: Space starts picking, a click or Space takes one in or out, ⇧ takes in a run, and Esc ends it. Space showed the capture large before; that is ⌘Y now.
+- Captures: several can be saved at once. The ones that have no file yet each get their own, and it is a task in the list.
+- Captures: a picture that can't be read any more says so. An empty one was copied, saved and shared.
+- The window of Capture History has the bar as well.
+- The Quick Access card, the large preview and a pin on the screen have the gallery's menu. The card's twenty lines are in five groups, with turning, flipping and resizing under Change Image and what is about all cards under All Open Captures.
+- A pin shows Copy, Annotate, Save and "…" at its foot while the pointer is on it, as many as it has room for. ⌘S saves it like any capture, and Save As is ⇧⌘S.
+- The large preview has all its buttons in the bar at its foot. ⌘Y closes it as Space does.
 - View, Icon Sidebar is ⌥⌘S. ⌘S is Save.
 
 ## [9.2.0] - unreleased — What the reviews of 9.1 found

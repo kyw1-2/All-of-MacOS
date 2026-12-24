@@ -29,6 +29,9 @@ enum AOMPreviewHooks {
         AOMUIPreview.isActive && ProcessInfo.processInfo.arguments.contains("--aom-preview-scroll-bottom") ? .bottom : nil
     }
 
+    /// `--aom-preview-pointer`: what comes with the pointer is there without it.
+    static let showsPointer = AOMUIPreview.isActive && ProcessInfo.processInfo.arguments.contains("--aom-preview-pointer")
+
 #if DEBUG || AOM_INTERNAL_PREVIEWS
     /// `--aom-preview-scroll-to focus.idle` opens a page at the section with
     /// that id, wherever the sections above it end.

@@ -122,6 +122,135 @@ final class AOM93ActionsTests: XCTestCase {
         XCTAssertEqual(Set(spoken.map(\.id)).count, 3)
     }
 
+    // MARK: Captures
+
+    private var done: [String] = []
+
+    private func capture(_ kind: CaptureKind = .area, title: String? = nil, file: URL? = nil) throws -> CaptureHistoryEntry {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        return CaptureHistoryEntry(image: try XCTUnwrap(context.makeImage()), kind: kind, capturedAt: Date(), windowTitle: title, fileURL: file)
+    }
+
+    private func file(_ name: String) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent(name)
+        try Data([1, 2, 3]).write(to: url)
+        return url
+    }
+
+    private func list(_ entries: [CaptureHistoryEntry], onStage: Bool = false, isPicked: Bool = false, isGone: Bool = false,
+                      live: (@MainActor () -> [CaptureHistoryEntry]?)? = nil) throws -> [AOMBarAction] {
+        let look: @MainActor (CaptureHistoryEntry) -> Void = { _ in self.done.append("look") }
+        let choose: @MainActor (CaptureHistoryEntry) -> Void = { _ in self.done.append("choose") }
+        return CaptureActionList(
+            captures: try XCTUnwrap(CaptureSelectionSnapshot(entries)), isPicked: isPicked, isGone: isGone,
+            page: CaptureActionList.Page(copy: { self.done.append("copy \($0.count)") }, save: { self.done.append("save \($0.count)") },
+                                         look: onStage ? nil : look, choose: onStage ? nil : choose,
+                                         remove: { self.done.append("remove \($0.count)") }, say: { text, _ in self.done.append(text) }),
+            live: live ?? { entries }).actions
+    }
+
+    func testOneCaptureHasTheSameActionsInTheBarAndTheMenu() throws {
+        let unsaved = try list([try capture()])
+        XCTAssertEqual(unsaved.compactMap(\.verb), [.copy, .annotate, .save, .saveAs, .pinToScreen, .share, .quickLook, .openInWindow,
+                                                    .keep, .reopen, .choose, .removeFromHistory])
+        XCTAssertEqual(AOMActionBarModel.direct(unsaved, limit: 4).map(\.title), ["Copy", "Annotate", "Save", "Pin to Screen"])
+        let saved = try list([try capture(file: try file("Notes.png"))])
+        XCTAssertEqual(saved.compactMap(\.verb), [.copy, .annotate, .saveAs, .pinToScreen, .share, .quickLook, .openInWindow, .showInFinder,
+                                                  .keep, .reopen, .choose, .copyFile, .copyPath, .removeFromHistory])
+        XCTAssertEqual(AOMActionBarModel.direct(saved, limit: 3).map(\.title), ["Copy", "Annotate", "Save As…"])
+        let large = try list([try capture()], onStage: true)
+        XCTAssertFalse(large.contains { $0.verb == .quickLook || $0.verb == .choose }, "it is shown large already")
+        for actions in [unsaved, saved, large] { AOMActionChecks.follow(actions) }
+    }
+
+    func testARecordingIsEditedAndNeverSavedAsAPicture() throws {
+        let movie = try list([try capture(.videoRecording, file: try file("Clip.mp4"))])
+        XCTAssertEqual(movie.compactMap(\.verb), [.copy, .editRecording, .saveAs, .share, .quickLook, .openInWindow, .showInFinder,
+                                                  .keep, .reopen, .choose, .copyPath, .removeFromHistory])
+        let missing = try list([try capture(.videoRecording)])
+        XCTAssertEqual(missing.compactMap(\.verb), [.copy, .editRecording, .share, .quickLook, .openInWindow,
+                                                    .keep, .reopen, .choose, .removeFromHistory])
+        XCTAssertEqual(missing.filter { !$0.isEnabled }.compactMap(\.verb), [.copy, .editRecording, .share])
+        // The large view looked for its file a moment ago.
+        let gone = try list([try capture(.videoRecording, file: try file("Clip.mp4"))], onStage: true, isGone: true)
+        XCTAssertEqual(gone.filter { !$0.isEnabled }.compactMap(\.verb), [.copy, .editRecording, .share])
+        for actions in [movie, missing, gone] { AOMActionChecks.follow(actions) }
+    }
+
+    func testSeveralCapturesSayHowMany() throws {
+        let kept = try capture(), other = try capture(), movie = try capture(.videoRecording, file: try file("Clip.mp4"))
+        kept.isPinned = true
+        let unsaved = try list([kept, other])
+        XCTAssertEqual(unsaved.map(\.title), ["Copy", "Save 2", "Share…", "Keep in History", "Remove 2 from History…"])
+        XCTAssertEqual(unsaved.first { $0.verb == .keep }?.isOn, false, "only one of them is kept")
+        let mixed = try list([kept, movie])
+        XCTAssertEqual(mixed.map(\.title), ["Copy", "Save 1", "Share…", "Keep in History", "Remove 2 from History…"])
+        let saved = try list([try capture(file: try file("A.png")), try capture(file: try file("B.png"))])
+        XCTAssertEqual(saved.compactMap(\.verb), [.copy, .share, .showInFinder, .keep, .copyFile, .copyPath, .removeFromHistory])
+        for actions in [unsaved, mixed, saved] { AOMActionChecks.follow(actions) }
+        other.isPinned = true
+        let all = try XCTUnwrap(try list([kept, other]).first { $0.verb == .keep })
+        XCTAssertEqual(all.isOn, true)
+        XCTAssertFalse(all.isEnabled, "of several nothing is let go")
+    }
+
+    func testKeysOfTheGalleryAreThoseOfTheMenu() throws {
+        let unsaved = try list([try capture()])
+        XCTAssertEqual(AOMActionChecks.verb("c", .command, in: unsaved), .copy)
+        XCTAssertEqual(AOMActionChecks.verb("e", .command, in: unsaved), .annotate)
+        XCTAssertEqual(AOMActionChecks.verb("s", .command, in: unsaved), .save)
+        XCTAssertEqual(AOMActionChecks.verb("s", [.command, .shift], in: unsaved), .saveAs)
+        XCTAssertEqual(AOMActionChecks.verb("p", .command, in: unsaved), .pinToScreen)
+        XCTAssertEqual(AOMActionChecks.verb("y", .command, in: unsaved), .quickLook)
+        XCTAssertEqual(AOMActionChecks.verb(.delete, in: unsaved), .removeFromHistory)
+        let saved = try list([try capture(file: try file("Notes.png"))])
+        XCTAssertNil(AOMActionChecks.verb("s", .command, in: saved), "it has its file")
+        let movie = try list([try capture(.videoRecording, file: try file("Clip.mp4"))])
+        XCTAssertEqual(AOMActionChecks.verb("e", .command, in: movie), .editRecording)
+    }
+
+    func testAnActionLooksAtTheCapturesAgain() throws {
+        let one = try capture(), two = try capture()
+        var now: [CaptureHistoryEntry]? = [one, two]
+        let actions = try list([one, two], live: { now })
+        actions.first { $0.verb == .copy }?.run()
+        actions.first { $0.verb == .save }?.run()
+        actions.first { $0.verb == .removeFromHistory }?.run()
+        XCTAssertEqual(done, ["copy 2", "save 2", "remove 2"])
+        done = []
+        now = nil
+        actions.forEach { $0.run() }
+        XCTAssertEqual(done, [], "a menu that stayed open over a change does nothing")
+    }
+
+    func testPickedCapturesCanBeLeftOutFromTheMenu() throws {
+        let entry = try capture()
+        let action = try XCTUnwrap(try list([entry], isPicked: true).first { $0.verb == .choose })
+        XCTAssertEqual(action.title, "Deselect")
+        action.run()
+        XCTAssertEqual(done, ["choose"])
+        XCTAssertEqual(try list([entry]).first { $0.verb == .choose }?.title, "Select")
+    }
+
+    // MARK: What the bar says
+
+    func testTheBarSaysWhatIsChosenTheMostImportantFirst() throws {
+        let entry = try capture(.window, title: "Budget")
+        let one = try XCTUnwrap(CaptureSelectionSnapshot([entry]))
+        XCTAssertEqual(one.title, "Budget")
+        XCTAssertEqual(one.details.prefix(2), ["Not saved", "2 × 2"])
+        let several = try XCTUnwrap(CaptureSelectionSnapshot([entry, try capture()]))
+        XCTAssertEqual(several.title, "2 captures")
+        XCTAssertEqual(several.details, ["2 not saved"])
+        let missing = try XCTUnwrap(CaptureSelectionSnapshot([entry, try capture(.videoRecording)]))
+        XCTAssertEqual(missing.details, ["A recording file is unavailable"])
+    }
+
     func testTheBarIsThereWhilePickingBeforeAnythingIsChosen() {
         XCTAssertFalse(AOMBarContext(title: "Select captures").isShown)
         XCTAssertTrue(AOMBarContext(title: "Select captures", end: {}).isShown)

@@ -514,6 +514,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                     self.previewIslandWindow = window
                 }
             }
+            // 9.3 (U2): the Quick Access card, two pins and the large preview.
+            if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-capture-surfaces") {
+                MainActor.assumeIsolated { CapturePreviewSamples.openSurfaces() }
+            }
             // 9.0-b: every state of the island on one sheet (`--aom-preview-island`).
             if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-island") {
                 MainActor.assumeIsolated {

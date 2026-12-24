@@ -78,6 +78,8 @@ enum CaptureError: LocalizedError {
     case noWindowFound
     case areaTooSmall
     case captureFailed(String)
+    /// History has the capture's record and not its picture.
+    case unreadable
     case encodeFailed
     case cancelled
 
@@ -89,6 +91,7 @@ enum CaptureError: LocalizedError {
         case .noWindowFound: return "No capturable window was found under the pointer."
         case .areaTooSmall: return "The selected area is too small to capture."
         case .captureFailed(let reason): return "Capture failed: \(reason)"
+        case .unreadable: return "This capture's picture can't be read."
         case .encodeFailed: return "The capture could not be encoded in the chosen format."
         case .cancelled: return "Capture cancelled."
         }

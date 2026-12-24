@@ -66,7 +66,7 @@ public final class AOMJobLine: @unchecked Sendable {
 public final class AOMJob: ObservableObject, Identifiable {
     /// The tool it belongs to; the app gives each its symbol and colour.
     public enum Kind: String, CaseIterable, Sendable {
-        case backup, server, compare, archive, convert, transfer
+        case backup, server, compare, archive, convert, transfer, capture
     }
 
     public nonisolated let id = UUID()

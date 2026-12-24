@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// No screen capture, shared history, or system pasteboard access.
@@ -25,21 +26,19 @@ final class CaptureGalleryTests: XCTestCase {
         XCTAssertEqual(all.results.count(.unsaved), 2)
         XCTAssertEqual(all.results.count(.kept), 1)
         XCTAssertEqual(all.entries.map(\.id), history.map(\.id))
-        XCTAssertEqual(all.focus(nil), .placeholder(kept.id))
-        XCTAssertEqual(all.focus(note.id), .selected(note.id))
-        XCTAssertNil(all.selection([]), "A keyboard placeholder is not an action target")
-        let chosen: Set<UUID> = [note.id, kept.id]
-        let review = try XCTUnwrap(all.selection(chosen))
+        XCTAssertEqual(all.focus(AOMListSelection()), .placeholder(kept.id), "Where the keys begin is not a choice")
+        XCTAssertEqual(all.focus(AOMListSelection(note.id)), .selected(note.id))
+        var picking = AOMListSelection(note.id)
+        picking.startPicking(with: note.id)
+        XCTAssertEqual(all.focus(picking), .placeholder(note.id), "The keys go ahead of what is picked")
+        let review = try XCTUnwrap(CaptureSelectionSnapshot([kept, note]))
         XCTAssertTrue(review.matches([kept, note]))
         XCTAssertFalse(review.matches([note, kept]))
         let pinned = search.library(in: history, query: "", scope: .kept)
-        XCTAssertEqual(pinned.focus(note.id), .placeholder(kept.id))
-        XCTAssertNil(pinned.selection([note.id]))
-        XCTAssertTrue(try XCTUnwrap(pinned.selection(chosen)).matches([kept]))
+        XCTAssertEqual(pinned.focus(AOMListSelection(note.id)), .placeholder(kept.id))
         XCTAssertEqual(search.scans, 1, "Switching density or scope must not search again")
         let none = search.library(in: history, query: "회의록", scope: .recordings)
-        XCTAssertNil(none.focus(note.id))
-        XCTAssertNil(none.selection(chosen))
+        XCTAssertNil(none.focus(AOMListSelection(note.id)))
         XCTAssertTrue(none.timeline.groups.isEmpty)
         XCTAssertEqual(none.results.showAllAction(from: .recordings), "See 1 match")
         kept.isPinned = false
@@ -56,12 +55,16 @@ final class CaptureGalleryTests: XCTestCase {
         let page = search.library(in: [first, hidden, second, old], query: "", scope: .screenshots, now: now)
         let group = try XCTUnwrap(page.timeline.groups.first)
         XCTAssertEqual(group.range, 0..<2)
-        let selected = page.toggleGroup(group, live: page, anchor: first.id, chosen: [first.id, old.id])
-        XCTAssertEqual(selected, .init(anchor: first.id, others: [second.id, old.id]))
-        let deselect = page.toggleGroup(group, live: page, anchor: first.id, chosen: [first.id, second.id, old.id])
-        XCTAssertEqual(deselect, .init(anchor: old.id, others: []))
-        let cleared = page.toggleGroup(group, live: page, anchor: second.id, chosen: [first.id, second.id])
-        XCTAssertEqual(cleared, .init(anchor: nil, others: []))
+        let ids = try XCTUnwrap(page.ids(of: group, live: page)), order = page.entries.map(\.id)
+        XCTAssertEqual(ids, [first.id, second.id])
+        var selection = AOMListSelection([first.id, old.id], cursor: first.id)
+        selection.toggleGroup(ids, in: order)
+        XCTAssertEqual(selection, AOMListSelection([first.id, second.id, old.id], cursor: first.id))
+        selection.toggleGroup(ids, in: order)
+        XCTAssertEqual(selection, AOMListSelection(old.id))
+        selection = AOMListSelection([first.id, second.id], cursor: second.id)
+        selection.toggleGroup(ids, in: order)
+        XCTAssertEqual(selection, AOMListSelection())
         XCTAssertEqual(search.scans, 1)
     }
 
@@ -75,10 +78,10 @@ final class CaptureGalleryTests: XCTestCase {
         let group = try XCTUnwrap(original.timeline.groups.first)
         for history in [[first, replacement], [second, first], [first], []] {
             let live = search.library(in: history, query: "", scope: .all, now: now)
-            XCTAssertNil(original.toggleGroup(group, live: live, anchor: first.id, chosen: [first.id]))
+            XCTAssertNil(original.ids(of: group, live: live))
         }
         let later = search.library(in: [first, second], query: "", scope: .all, now: now.addingTimeInterval(172_800))
-        XCTAssertNil(original.toggleGroup(group, live: later, anchor: nil, chosen: []))
+        XCTAssertNil(original.ids(of: group, live: later))
     }
 
     func testUnchangedCaptureOrderRebasesAcrossMidnightAndZoneWithoutReindexing() throws {
@@ -99,24 +102,22 @@ final class CaptureGalleryTests: XCTestCase {
         XCTAssertEqual(search.scans, 1)
     }
 
-    func testHeaderAndSpaceNeverTurnAnInvisibleAnchorOrMultiSelectionIntoTheFirstRow() throws {
+    func testQuickLookNeverTurnsAnInvisibleChoiceOrSeveralIntoTheFirstRow() throws {
         let first = try sample(), second = try sample()
         let page = [first, second]
-        XCTAssertNil(CaptureLibraryPreview(in: page, anchor: nil, others: [], allowFirst: false))
-        let header = try XCTUnwrap(CaptureLibraryPreview(in: page, anchor: nil, others: [], allowFirst: true))
-        XCTAssertTrue(header.resolve(in: page, anchor: nil, others: []) === first)
-        XCTAssertNil(header.resolve(in: [second, first], anchor: nil, others: []))
-        XCTAssertNil(header.resolve(in: page, anchor: first.id, others: []))
-        for allowFirst in [false, true] {
-            XCTAssertNil(CaptureLibraryPreview(in: [first], anchor: second.id, others: [], allowFirst: allowFirst))
-            XCTAssertNil(CaptureLibraryPreview(in: page, anchor: first.id, others: [second.id], allowFirst: allowFirst))
-            let action = try XCTUnwrap(CaptureLibraryPreview(in: page, anchor: second.id,
-                                                            others: [], allowFirst: allowFirst))
-            XCTAssertTrue(action.resolve(in: [second, first], anchor: second.id, others: []) === second)
-            XCTAssertNil(action.resolve(in: page, anchor: second.id, others: [first.id]))
-            XCTAssertNil(action.resolve(in: page, anchor: first.id, others: []))
-            XCTAssertNil(action.resolve(in: [first], anchor: second.id, others: []))
-        }
+        let none = AOMListSelection<UUID>(), chosen = AOMListSelection(second.id)
+        let both = AOMListSelection([first.id, second.id], cursor: second.id)
+        let header = try XCTUnwrap(CaptureLibraryPreview(in: page, selection: none))
+        XCTAssertTrue(header.resolve(in: page, selection: none) === first)
+        XCTAssertNil(header.resolve(in: [second, first], selection: none))
+        XCTAssertNil(header.resolve(in: page, selection: AOMListSelection(first.id)))
+        XCTAssertNil(CaptureLibraryPreview(in: [first], selection: chosen))
+        XCTAssertNil(CaptureLibraryPreview(in: page, selection: both))
+        let action = try XCTUnwrap(CaptureLibraryPreview(in: page, selection: chosen))
+        XCTAssertTrue(action.resolve(in: [second, first], selection: chosen) === second)
+        XCTAssertNil(action.resolve(in: page, selection: both))
+        XCTAssertNil(action.resolve(in: page, selection: AOMListSelection(first.id)))
+        XCTAssertNil(action.resolve(in: [first], selection: chosen))
     }
 
     func testStudioRejectsEditedOrReplacedPreviewAndNeverEditsAMissingRecordingThumbnail() throws {
@@ -124,12 +125,13 @@ final class CaptureGalleryTests: XCTestCase {
         let video = try sample(.videoRecording)
         XCTAssertTrue(image.studioMediaAvailable)
         XCTAssertFalse(video.studioMediaAvailable)
-        let preview = try XCTUnwrap(CaptureLibraryPreview(in: [image], anchor: image.id, others: [], allowFirst: false))
+        let chosen = AOMListSelection(image.id)
+        let preview = try XCTUnwrap(CaptureLibraryPreview(in: [image], selection: chosen))
         let replacement = CaptureHistoryEntry(id: image.id, image: image.image, kind: .area,
                                               capturedAt: image.capturedAt, windowTitle: nil, fileURL: nil)
-        XCTAssertNil(preview.resolve(in: [replacement], anchor: image.id, others: []))
+        XCTAssertNil(preview.resolve(in: [replacement], selection: chosen))
         image.replaceImage(replacement.image, scale: 1)
-        XCTAssertNil(preview.resolve(in: [image], anchor: image.id, others: []))
+        XCTAssertNil(preview.resolve(in: [image], selection: chosen))
     }
 
     func testLibraryCacheReleasesTheFrameAndItsMediaAfterUse() throws {
@@ -160,14 +162,13 @@ final class CaptureGalleryTests: XCTestCase {
         XCTAssertNil(results.showAllAction(from: .kept))
         XCTAssertEqual(results.showAllAction(from: .recordings), "See all 2 matches")
 
-        let empty = CaptureGallerySelection.reconcile(anchor: movie.id, others: [a.id],
-                                                       order: results.entries(in: .recordings).map(\.id), stage: false)
+        var selection = AOMListSelection([movie.id, a.id], cursor: movie.id)
+        selection.reconcile(with: results.entries(in: .recordings).map(\.id))
         let all = search.results(in: history, query: "budget").entries(in: .all).map(\.id)
         XCTAssertEqual(all, [b.id, a.id])
         XCTAssertEqual(search.scans, 1, "Changing scope must not repeat the query")
-        XCTAssertEqual(CaptureGallerySelection.reconcile(anchor: empty.anchor, others: empty.others,
-                                                         order: all, stage: false),
-                       .init(anchor: nil, others: []))
+        selection.reconcile(with: all)
+        XCTAssertEqual(selection, AOMListSelection())
     }
 
     func testSearchSeparatesAnEmptyScopeFromNoMatchAndNoQuery() throws {
@@ -210,62 +211,6 @@ final class CaptureGalleryTests: XCTestCase {
         XCTAssertEqual(search.results(in: history, query: "Area").count(.all), 1)
         history.removeAll()
         XCTAssertNil(removed)
-    }
-
-    func testCommandClickAddsTogglesAndPromotesAVisibleAnchor() {
-        let a = UUID(), b = UUID(), c = UUID()
-        let order = [a, b, c]
-        let added = CaptureGallerySelection.click(c, command: true, shift: false,
-                                                  anchor: a, others: [], order: order)
-        XCTAssertEqual(added, .init(anchor: c, others: [a]))
-        let removed = CaptureGallerySelection.click(c, command: true, shift: false,
-                                                    anchor: added.anchor, others: added.others, order: order)
-        XCTAssertEqual(removed, .init(anchor: a, others: []))
-        XCTAssertEqual(CaptureGallerySelection.click(a, command: true, shift: false,
-                                                     anchor: a, others: [], order: order),
-                       .init(anchor: nil, others: []))
-    }
-
-    func testShiftRangeIsInDisplayOrderInEitherDirectionAndPlainClickReplacesIt() {
-        let a = UUID(), b = UUID(), c = UUID(), d = UUID()
-        let order = [a, b, c, d]
-        XCTAssertEqual(CaptureGallerySelection.click(a, command: false, shift: true,
-                                                     anchor: c, others: [d], order: order),
-                       .init(anchor: c, others: [a, b]))
-        XCTAssertEqual(CaptureGallerySelection.click(d, command: false, shift: true,
-                                                     anchor: b, others: [a], order: order),
-                       .init(anchor: b, others: [c, d]))
-        XCTAssertEqual(CaptureGallerySelection.click(b, command: false, shift: false,
-                                                     anchor: c, others: [a, d], order: order),
-                       .init(anchor: b, others: []))
-    }
-
-    func testFilteringHidesTheAnchorWithoutLeavingSelectedCardsInert() {
-        let a = UUID(), b = UUID(), c = UUID(), d = UUID()
-        XCTAssertEqual(CaptureGallerySelection.reconcile(anchor: a, others: [b, c],
-                                                         order: [d, c, b], stage: false),
-                       .init(anchor: c, others: [b]))
-        XCTAssertEqual(CaptureGallerySelection.reconcile(anchor: a, others: [b],
-                                                         order: [c, d], stage: false),
-                       .init(anchor: nil, others: []))
-        XCTAssertEqual(CaptureGallerySelection.reconcile(anchor: a, others: [],
-                                                         order: [c, d], stage: true),
-                       .init(anchor: c, others: []))
-    }
-
-    func testRemovingOneCardNeverExpandsTheSelection() {
-        let a = UUID(), b = UUID(), c = UUID(), d = UUID()
-        let order = [a, b, c, d]
-        XCTAssertEqual(CaptureGallerySelection.removing(a, anchor: a, others: [c, d], order: order),
-                       .init(anchor: c, others: [d]))
-        XCTAssertEqual(CaptureGallerySelection.removing(c, anchor: a, others: [c, d], order: order),
-                       .init(anchor: a, others: [d]))
-        XCTAssertEqual(CaptureGallerySelection.removing(b, anchor: b, others: [], order: order),
-                       .init(anchor: c, others: []))
-        XCTAssertEqual(CaptureGallerySelection.removing(d, anchor: d, others: [], order: order),
-                       .init(anchor: c, others: []))
-        XCTAssertEqual(CaptureGallerySelection.removing(a, anchor: a, others: [], order: [a]),
-                       .init(anchor: nil, others: []))
     }
 
     func testBatchRemovalRequiresTheSameReviewedCapturesAndDisclosesKeptItems() throws {

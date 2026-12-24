@@ -68,7 +68,8 @@ final class CaptureSelectionStripTests: XCTestCase {
         let saved = try XCTUnwrap(CaptureSelectionSnapshot([entry]))
         XCTAssertEqual(saved.single?.file, url)
         XCTAssertFalse(try XCTUnwrap(saved.single).canSaveImage)
-        XCTAssertEqual(saved.detail, "Notes.png")
+        XCTAssertEqual(saved.details.first, "Notes.png")
+        XCTAssertEqual(unsaved.details.prefix(2), ["Not saved", "2 × 2"])
         entry.replaceImage(entry.image, scale: 1)
         XCTAssertFalse(saved.matches([entry]))
     }

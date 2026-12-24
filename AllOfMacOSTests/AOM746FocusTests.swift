@@ -24,5 +24,6 @@ final class AOM746FocusTests: XCTestCase {
         XCTAssertNotEqual(initial, picked, "the first arrow must reveal the item even if Tab already highlighted it")
         XCTAssertEqual(picked, .selected(first))
         XCTAssertEqual(CaptureLibraryFocus.target(selected: second, first: first)?.id, second)
+        XCTAssertEqual(CaptureLibraryFocus.target(selected: second, first: first, isPicking: true), .placeholder(second))
     }
 }

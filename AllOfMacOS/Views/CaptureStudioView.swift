@@ -4,8 +4,8 @@ import Combine
 import SwiftUI
 
 /// Capture tools above a chronological contact sheet. Selecting a capture
-/// opens its actions; Space enters the full-resolution studio. The same
-/// order drives the gallery, list, range selection and filmstrip.
+/// opens its actions in the bar; Space picks several, ⌘Y shows one large. The
+/// same order drives the gallery, list, range selection and filmstrip.
 struct CaptureStudioView: View {
     /// Observed through `observation`, so a hidden Capture page does not
     /// re-render every second of a recording.
@@ -27,11 +27,10 @@ struct CaptureStudioView: View {
     @Environment(\.aomPageActivity) private var pageActivity
     @Environment(\.aomReduceMotion) private var reduceMotion
     @State private var selectedFilter: CaptureFilter = .all
-    /// The capture the keys act on (the anchor of a ⇧-click run).
-    @State private var selectedEntryID: UUID?
-    /// 7.48: the other captures chosen with ⌘- or ⇧-click.
-    @State private var selection: Set<UUID> = []
+    /// What is chosen, and where the keys are (9.3: one rule for every list).
+    @State private var selection = AOMListSelection<UUID>()
     @State private var copyingSelection = false
+    @State private var savingSelection = false
     @State private var query = ""
     @State private var gallerySearch = CaptureGallerySearch()
     @State private var galleryWidth: CGFloat = 0
@@ -58,8 +57,8 @@ struct CaptureStudioView: View {
     @State private var fileReading: (key: CaptureReadingKey, bytes: Int64?)?
     @Environment(\.layoutDirection) private var layoutDirection
     /// 7.48: the stage — the capture large on the dark mat, the filmstrip under
-    /// it — is a look at one capture from the gallery (Space), not a second
-    /// view of the page to switch to; Esc or Space brings the gallery back.
+    /// it — is a look at one capture from the gallery (⌘Y), not a second view
+    /// of the page to switch to; Esc, Space or ⌘Y brings the gallery back.
     @State private var studioView = false
     /// The stage's full-size pixels, tied to the capture they belong to, so a
     /// late load for an earlier selection is dropped.
@@ -103,9 +102,9 @@ struct CaptureStudioView: View {
 
     private var gridMinimum: CGFloat { CaptureGalleryMetrics.columnMinimum[min(2, max(0, density))] }
 
-    /// The selected capture, only while it is one of the captures shown.
+    /// The capture chosen by itself, only while it is one of the captures shown.
     private var selectedEntry: CaptureHistoryEntry? {
-        guard let id = selectedEntryID else { return nil }
+        guard let id = selection.single else { return nil }
         return filteredEntries.first { $0.id == id }
     }
 
@@ -113,23 +112,18 @@ struct CaptureStudioView: View {
     /// the one it shows (the selected one, else the first shown), in the
     /// gallery the selected one. The stage, the filmstrip, the inspector and
     /// the keys all read this.
-    private var currentEntry: CaptureHistoryEntry? {
-        studioView && !history.entries.isEmpty ? stageEntry : selectedEntry
-    }
+    private var currentEntry: CaptureHistoryEntry? { onStage ? stageEntry : selectedEntry }
 
-    /// 7.48: every capture chosen, the selected one and the ⌘/⇧-clicked ones.
-    private var chosenIDs: Set<UUID> {
-        var ids = selection
-        if let selectedEntryID { ids.insert(selectedEntryID) }
-        return ids
-    }
+    private var onStage: Bool { studioView && !history.entries.isEmpty }
 
     /// The chosen captures in the gallery's order.
     private var chosenEntries: [CaptureHistoryEntry] {
-        let ids = chosenIDs
-        guard !ids.isEmpty else { return [] }
-        return filteredEntries.filter { ids.contains($0.id) }
+        guard !selection.chosen.isEmpty else { return [] }
+        return filteredEntries.filter { selection.contains($0.id) }
     }
+
+    /// What the bar and the keys are about.
+    private var targets: [CaptureHistoryEntry] { onStage ? [stageEntry].compactMap { $0 } : chosenEntries }
 
     private var inspectorShown: Bool { showsInspector && inspectorFits && !history.entries.isEmpty }
 
@@ -138,15 +132,14 @@ struct CaptureStudioView: View {
     }
 
     private var fileKey: CaptureReadingKey? {
-        guard inspectorShown, selection.isEmpty, let entry = currentEntry, entry.savedCaptureURL != nil else { return nil }
+        guard inspectorShown, let entry = currentEntry, entry.savedCaptureURL != nil else { return nil }
         return CaptureReadingKey(entry)
     }
 
     var body: some View {
         // Reconcile exactly the list we rendered. The stage doesn't need a
         // timeline; command handlers always fetch a fresh live list.
-        let frame = studioView && !history.entries.isEmpty ? nil :
-            gallerySearch.library(in: history.entries, query: query, scope: selectedFilter)
+        let frame = onStage ? nil : gallerySearch.library(in: history.entries, query: query, scope: selectedFilter)
         let order = (frame?.entries ?? filteredEntries).map(\.id)
         return HStack(spacing: 0) {
             pageContent(frame)
@@ -155,12 +148,12 @@ struct CaptureStudioView: View {
                     if let id = CapturePreviewSamples.seedIfRequested(into: history) {
                         if CommandLine.arguments.contains("--aom-preview-capture-list") {
                             density = 3
-                            selectedEntryID = history.entries.first(where: \.isPinned)?.id ?? id
+                            selection = AOMListSelection(history.entries.first(where: \.isPinned)?.id ?? id)
                             if CommandLine.arguments.contains("--aom-preview-capture-studio-list") {
                                 studioView = true
                             }
                         } else {
-                            selectedEntryID = id
+                            selection = AOMListSelection(id)
                         }
                     }
                 }
@@ -182,17 +175,16 @@ struct CaptureStudioView: View {
             }
         }
         // D05: a search or filter that hides the selected capture leaves
-        // nothing selected; Return, Space, ⌫ and ⌘C then do nothing.
+        // nothing selected; Return, ⌫ and ⌘C then do nothing.
         .onChange(of: order) { _, ids in
             // The stage always shows a capture; the gallery may show none selected.
-            let next = CaptureGallerySelection.reconcile(anchor: selectedEntryID, others: selection,
-                                                          order: ids, stage: studioView)
-            if next.anchor != selectedEntryID { selectedEntryID = next.anchor }
-            if next.others != selection { selection = next.others }
+            var next = selection
+            next.reconcile(with: ids, keepsOne: studioView)
+            if next != selection { selection = next }
             if studioView && ids.isEmpty { studioView = false }
         }
         .onChange(of: studioView) { _, studio in
-            if studio, selectedEntry == nil { selectedEntryID = filteredEntries.first?.id }
+            if studio, selectedEntry == nil { selection = AOMListSelection(filteredEntries.first?.id) }
             if !studio { stageActualSize = false }
             // The keys follow the capture to the stage and back to the gallery.
             DispatchQueue.main.async {
@@ -202,6 +194,7 @@ struct CaptureStudioView: View {
         .aomPageGround()
         .aomVisibleTask(id: stageKey) { await loadStage() }
         .aomVisibleTask(id: fileKey) { await readInspectorSize() }
+        .aomBarContext(id: barKey) { barContext }
         .aomPage("Capture")
         .aomObserving(observation)
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
@@ -273,14 +266,14 @@ struct CaptureStudioView: View {
         if let frame { library(frame) } else { studio }
     }
 
-    // MARK: - Stage (Space: one capture large)
+    // MARK: - Stage (⌘Y: one capture large)
 
     /// The capture on the stage: the selected one, else the first shown.
     private var stageEntry: CaptureHistoryEntry? { selectedEntry ?? filteredEntries.first }
 
-    /// The capture fills the page on a dark mat, with Annotate and Copy beside
-    /// it and the others in a strip below: arrows choose, Return annotates,
-    /// Esc (at Fit) or Space goes back to the gallery.
+    /// The capture fills the page on a dark mat, with the others in a strip
+    /// below; its name and actions are in the bar. Arrows choose, Return
+    /// annotates, Esc (at Fit), Space or ⌘Y goes back to the gallery.
     private var studio: some View {
         let entries = filteredEntries
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
@@ -293,13 +286,8 @@ struct CaptureStudioView: View {
                 CaptureStage(entry: entry,
                              image: stageImage?.key == key ? stageImage?.image : nil,
                              fileMissing: missingStageFile == key,
-                             onEdit: {
-                                 guard pageActivity.isActive, studioView, stageEntry === entry,
-                                       CaptureReadingKey(entry) == key, entry.studioMediaAvailable else { return }
-                                 CapturePreviewActions.edit(entry)
-                             },
-                             onCopy: { copy(entry) },
-                             menu: AnyView(stageMenu(entry)),
+                             onEdit: { edit(entry) },
+                             actions: { actions(on: entry) },
                              actualSize: $stageActualSize, pan: $stagePan)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -309,11 +297,8 @@ struct CaptureStudioView: View {
             if !entries.isEmpty {
                 CaptureFilmstrip(entries: entries, selectedID: stageEntry?.id,
                                  onSelect: { entry in selectFrame(entry.id) },
-                                 onEdit: { entry in
-                                     guard pageActivity.isActive, studioView, entry.studioMediaAvailable,
-                                           filteredEntries.contains(where: { $0 === entry }) else { return }
-                                     CapturePreviewActions.edit(entry)
-                                 })
+                                 onEdit: { edit($0) },
+                                 actions: { actions(on: $0) })
                     .frame(height: CaptureFilmstrip.height)
             }
         }
@@ -326,7 +311,7 @@ struct CaptureStudioView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($galleryFocused)
-        .onKeyPress(phases: .down) { press in handleKey(press, entries: entries) }
+        .onKeyPress(phases: .down) { handleKey($0, entries: entries) }
     }
 
     /// A pointer can step through the same filtered sequence as the keys.
@@ -334,8 +319,7 @@ struct CaptureStudioView: View {
     private func selectFrame(_ id: UUID) {
         guard pageActivity.isActive, studioView,
               filteredEntries.contains(where: { $0.id == id }) else { return }
-        selectedEntryID = id
-        selection = []
+        selection = AOMListSelection(id)
         galleryFocused = true
     }
 
@@ -346,7 +330,7 @@ struct CaptureStudioView: View {
                 Label(destination, systemImage: "chevron.backward")
             }
             .buttonStyle(AOMSoftButtonStyle())
-            .help(stageActualSize ? "Back to the \(destination.lowercased()). Esc first fits the image."
+            .help(stageActualSize ? "Back to the \(destination.lowercased()) (⌘Y). Esc first fits the image."
                   : "Back to the \(destination.lowercased()) (Esc)")
 #if DEBUG || AOM_INTERNAL_PREVIEWS
             .aomPreviewSection("capture.studio.return", [
@@ -381,29 +365,6 @@ struct CaptureStudioView: View {
         .frame(minHeight: AOMSize.rowStandard)
     }
 
-    private func reveal(_ entry: CaptureHistoryEntry, expected url: URL) {
-        guard entry.currentCaptureURL == url else {
-            toast.show("The capture file is missing or could not be verified.", tone: .warning)
-            return
-        }
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
-
-    @ViewBuilder
-    private func stageMenu(_ entry: CaptureHistoryEntry) -> some View {
-        Button("Open in Window") { QuickAccessExpandedPreview.shared.open(entry: entry) }
-        if let url = entry.savedCaptureURL {
-            Button("Show in Finder") { reveal(entry, expected: url) }
-        }
-        Button("Pin to Screen") {
-            PinnedScreenshotController.shared.pin(entry: entry, url: entry.currentCaptureURL)
-            toast.show("Pinned to the screen")
-        }
-        Button(entry.isPinned ? "Don't Keep" : "Keep in History") { history.togglePin(entry) }
-        Divider()
-        Button("Remove from History…", role: .destructive) { requestRemoval(entry) }
-    }
-
     // MARK: - Inspector (D20)
 
     /// The library keeps at least this much beside the inspector.
@@ -418,7 +379,7 @@ struct CaptureStudioView: View {
 
     private var captureInspector: some View {
         AOMInspector {
-            if !studioView, !selection.isEmpty {
+            if !studioView, selection.chosen.count > 1 {
                 let chosen = chosenEntries
                 let recordings = chosen.lazy.filter { $0.kind == .videoRecording }.count
                 AOMInspectorSection("Selection", showsDivider: false) {
@@ -460,36 +421,9 @@ struct CaptureStudioView: View {
                             Text("Not saved to a file.")
                                 .aomText(AOMFont.callout, AOMColor.textGuide)
                         }
-                        if !studioView { saveHistoryImage(entry) }
-                    }
-                }
-                AOMInspectorSection("Actions") {
-                    HStack(spacing: AOMSpace.x2) {
-                        Button(entry.kind == .videoRecording ? "Edit Recording" : "Annotate") {
-                            guard pageActivity.isActive, selection.isEmpty, currentEntry === entry,
-                                  entry.studioMediaAvailable else { return }
-                            CapturePreviewActions.edit(entry)
-                        }
-                        .disabled(!selection.isEmpty || !entry.studioMediaAvailable)
-                        .help("Open it in the editor (Return)")
-                        if !studioView {
-                            Button("Quick Look") {
-                                guard pageActivity.isActive, selection.isEmpty, currentEntry === entry else { return }
-                                view(entry)
-                            }
-                            .disabled(!selection.isEmpty)
-                            .help("Show it large on this page (Space)")
-                        }
-                    }
-                    HStack(spacing: AOMSpace.x2) {
-                        Button("Copy") {
-                            guard pageActivity.isActive, selection.isEmpty, currentEntry === entry else { return }
-                            copy(entry)
-                        }
-                        .disabled(!selection.isEmpty || !entry.studioMediaAvailable)
-                        .help("Copy it (⌘C)")
-                        if let url = entry.savedCaptureURL {
-                            Button("Show in Finder") { reveal(entry, expected: url) }
+                        if entry.kind != .videoRecording {
+                            Button(AOMVerb.saveAs.title) { CapturePreviewActions.saveAs(entry) }
+                                .help("Save this capture to a file")
                         }
                     }
                 }
@@ -508,14 +442,13 @@ struct CaptureStudioView: View {
     /// Follow keyboard navigation in both gallery layouts. Mere focus (Tab
     /// or Esc) must not arm Return, Copy or Delete on an unselected capture.
     private func library(_ frame: CaptureGallerySearch.Library) -> some View {
-        let focus = galleryFocused ? frame.focus(selectedEntryID) : nil
-        let chosen = chosenIDs
+        let focus = galleryFocused ? frame.focus(selection) : nil
         return ScrollViewReader { proxy in
-            libraryPage(frame, focus: focus, chosen: chosen)
+            libraryPage(frame, focus: focus)
                 .onChange(of: density, initial: true) { _, _ in
                     // A pointer can return from the filmstrip or change layout
                     // without a keyboard focus event. Reveal only a real choice.
-                    if let id = selectedEntryID, frame.entries.contains(where: { $0.id == id }) {
+                    if let id = selection.cursor, frame.entries.contains(where: { $0.id == id }) {
                         proxy.scrollTo(id)
                     }
                 }
@@ -529,8 +462,7 @@ struct CaptureStudioView: View {
 
     /// The capture bar and the gallery's filters stay put while the captures
     /// scroll under them (CleanShot's history, Photos' toolbar).
-    private func libraryPage(_ frame: CaptureGallerySearch.Library, focus: CaptureLibraryFocus?,
-                             chosen: Set<UUID>) -> some View {
+    private func libraryPage(_ frame: CaptureGallerySearch.Library, focus: CaptureLibraryFocus?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: AOMSpace.x4) {
                 pageHeader
@@ -559,7 +491,7 @@ struct CaptureStudioView: View {
                                   : "\(history.unavailableCount) captures unavailable",
                                   detail: "AOM kept the history records and will check again when you reopen it.")
                     }
-                    gallerySection(frame, focus: focus, chosen: chosen)
+                    gallerySection(frame, focus: focus)
                     // The ruler's settings come after the captures they sit beside.
                     ScreenRulerSection()
                 }
@@ -570,14 +502,6 @@ struct CaptureStudioView: View {
             }
             .scrollIndicators(.automatic)
             .aomScrollEdge()
-            if let snapshot = frame.selection(chosen) {
-                selectionStrip(snapshot)
-                    .padding(.horizontal, AOMSpace.x4)
-                    .padding(.vertical, AOMSpace.x3)
-                    .aomCardBackground()
-                    .padding(.horizontal, AOMSpace.pageMargin)
-                    .padding(.bottom, AOMSpace.x3)
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -611,7 +535,7 @@ struct CaptureStudioView: View {
                 .disabled(!inspectorFits)
                 .help(!inspectorFits ? "Widen the window to show the inspector"
                       : showsInspector ? "Hide the selected capture's details (⌥⌘I)"
-                                       : "Show the selected capture's size, file and actions (⌥⌘I)")
+                                       : "Show the selected capture's size and file (⌥⌘I)")
             }
             Menu {
                 Button("Open Image…") { AnnotationEditorController.shared.chooseImageOrProject() }
@@ -625,6 +549,8 @@ struct CaptureStudioView: View {
                 Divider()
                 if !history.entries.isEmpty {
                     if !studioView {
+                        Button("Select Captures") { choose() }
+                            .disabled(filteredEntries.isEmpty || selection.isPicking)
                         Button("Select All") { selectAll() }
                             .disabled(filteredEntries.isEmpty)
                     }
@@ -807,8 +733,7 @@ struct CaptureStudioView: View {
         let items = CaptureFilter.allCases.map { filter in
             AOMScopeItem(id: filter, title: filter.rawValue, symbol: filter.symbol, count: frame.results.count(filter))
         }
-        let preview = CaptureLibraryPreview(in: frame.entries, anchor: selectedEntryID, others: selection,
-                                            allowFirst: true)
+        let preview = CaptureLibraryPreview(in: frame.entries, selection: selection)
         return HStack(spacing: AOMSpace.x3) {
             AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Show")
                 .layoutPriority(1)
@@ -823,26 +748,27 @@ struct CaptureStudioView: View {
     }
 
     private func previewButton(_ preview: CaptureLibraryPreview?) -> some View {
-        let explicit = preview?.anchor != nil
-        let hint = preview == nil && selection.isEmpty ? "No capture to preview" : selection.isEmpty
-            ? (explicit ? "Preview the selected capture in Studio (Space)" : "Preview the first capture in Studio")
-            : "Select just one capture to preview"
-        return Button {
-            guard pageActivity.isActive, !studioView,
-                  let current = preview?.resolve(in: filteredEntries, anchor: selectedEntryID, others: selection) else { return }
-            view(current)
-        } label: {
+        let hint = preview == nil ? (selection.chosen.count > 1 ? "Select just one capture to look at it" : "No capture to look at")
+            : selection.single == nil ? "Show the first capture large (⌘Y)" : "Show the selected capture large (⌘Y)"
+        return Button { look(preview) } label: {
             HStack(spacing: AOMSpace.x1) {
-                Label(preview != nil && !explicit ? "Preview First" : "Preview", systemImage: "eye")
-                if explicit { AOMKeycap(text: "Space").accessibilityHidden(true) }
+                Label(AOMVerb.quickLook.title, systemImage: AOMVerb.quickLook.symbol)
+                AOMKeycap(text: "⌘Y").accessibilityHidden(true)
             }
         }
         .buttonStyle(AOMSoftButtonStyle())
         .fixedSize()
         .disabled(preview == nil)
         .help(hint)
-        .accessibilityLabel("Preview in Studio")
+        .accessibilityLabel(AOMVerb.quickLook.title)
         .accessibilityHint(hint)
+    }
+
+    /// The one that was asked for, or none when it is no longer there.
+    private func look(_ preview: CaptureLibraryPreview?) {
+        guard pageActivity.isActive, !studioView,
+              let current = preview?.resolve(in: filteredEntries, selection: selection) else { return }
+        view(current)
     }
 
     private func layoutPicker(compact: Bool) -> some View {
@@ -858,114 +784,76 @@ struct CaptureStudioView: View {
         .help("Small, medium or large thumbnails, or a list")
     }
 
-    /// The gallery and list share a stationary action strip. A narrow window
-    /// wraps actions, not the scope row. Mere keyboard focus shows no strip.
-    private func selectionStrip(_ snapshot: CaptureSelectionSnapshot) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: AOMSpace.x3) {
-                selectionSummary(snapshot)
-                Spacer(minLength: AOMSpace.x2)
-                HStack(spacing: AOMSpace.x2) { selectionButtons(snapshot) }.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                selectionSummary(snapshot)
-                AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
-                    selectionButtons(snapshot)
-                }
-            }
-        }
-        .controlSize(.regular)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Selected captures")
-        .accessibilityIdentifier("CaptureSelectionStrip")
+    // MARK: - Actions (9.3: one list for the bar, the menus and the keys)
+
+    /// What the bar's words and buttons depend on.
+    private struct BarKey: Equatable {
+        let captures: CaptureSelectionSnapshot?
+        let isPicking: Bool
+        let isOnStage: Bool
+        let isGone: Bool
+        let isCopying: Bool
+        let isSaving: Bool
     }
 
-    private func selectionSummary(_ snapshot: CaptureSelectionSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-            Text(snapshot.title)
-                .font(AOMFont.headline)
-                .lineLimit(1).truncationMode(.middle)
-            Text(snapshot.detail)
-                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
-                .lineLimit(1).truncationMode(.middle)
-        }
-        .help(snapshot.title + "\n" + snapshot.detail)
+    private var barKey: BarKey {
+        BarKey(captures: CaptureSelectionSnapshot(targets), isPicking: selection.isPicking, isOnStage: onStage,
+               isGone: isGone(stageEntry), isCopying: copyingSelection, isSaving: savingSelection)
     }
 
-    private func liveSelection(_ snapshot: CaptureSelectionSnapshot) -> [CaptureHistoryEntry]? {
-        guard pageActivity.isActive, !studioView else { return nil }
-        let current = chosenEntries
-        guard chosenIDs.count == current.count, snapshot.matches(current) else {
-            toast.show("Selection changed. Choose the capture again.", tone: .neutral)
-            return nil
-        }
-        return current
+    private var barContext: AOMBarContext? {
+        let list = actionList(targets)
+        guard list != nil || selection.isPicking else { return nil }
+        let end: @MainActor () -> Void = { clearSelection(); galleryFocused = true }
+        let isEnding = !onStage && (selection.isPicking || selection.chosen.count > 1)
+        return AOMBarContext(title: list?.captures.title ?? "Select captures", details: list?.captures.details ?? [],
+                             target: "Capture", actions: list?.actions ?? [], end: isEnding ? end : nil)
     }
 
-    /// 7.66 (redesign P0): the bar's verbs in reading order, Copy last and
-    /// filled; Preview, Keep and Deselect wait in the menu (and on Space,
-    /// the context menu and Esc).
-    @ViewBuilder
-    private func selectionButtons(_ snapshot: CaptureSelectionSnapshot) -> some View {
-        AOMIconMenu(label: "More Actions", help: "Preview, keep in history, or deselect (Esc)") {
-            if snapshot.single != nil {
-                Button("Preview") {
-                    if let entry = liveSelection(snapshot)?.first { view(entry) }
+    /// The stage looked for this recording's file and didn't find it.
+    private func isGone(_ entry: CaptureHistoryEntry?) -> Bool {
+        guard studioView, let entry, entry.kind == .videoRecording else { return false }
+        return missingStageFile == CaptureReadingKey(entry)
+    }
+
+    /// What a right-click on `entry` or its "…" offers: about all the chosen
+    /// ones when it is one of several.
+    private func actions(on entry: CaptureHistoryEntry) -> [AOMBarAction] {
+        let isOneOfSeveral = !onStage && selection.contains(entry.id) && selection.chosen.count > 1
+        return actionList(isOneOfSeveral ? chosenEntries : [entry])?.actions ?? []
+    }
+
+    /// `entries`: in the gallery's order. Each action looks at them again: a
+    /// menu can stay open over an edit, a search or a removal.
+    private func actionList(_ entries: [CaptureHistoryEntry]) -> CaptureActionList? {
+        guard let captures = CaptureSelectionSnapshot(entries) else { return nil }
+        let ids = Set(entries.map(\.id)), stage = onStage
+        let look: @MainActor (CaptureHistoryEntry) -> Void = { view($0) }
+        let pick: @MainActor (CaptureHistoryEntry) -> Void = { choose($0) }
+        return CaptureActionList(
+            captures: captures,
+            isPicked: selection.isPicking && ids.isSubset(of: selection.chosen),
+            isGone: entries.count == 1 && isGone(entries.first),
+            isCopying: copyingSelection, isSaving: savingSelection,
+            page: CaptureActionList.Page(
+                copy: { copy($0) }, save: { save($0) },
+                look: stage ? nil : look, choose: stage ? nil : pick,
+                remove: { requestRemoval($0) }, say: { toast.show($0, tone: $1) }),
+            live: {
+                guard pageActivity.isActive, onStage == stage else { return nil }
+                let now = filteredEntries.filter { ids.contains($0.id) }
+                guard captures.matches(now) else {
+                    toast.show("The capture changed. Choose it again.", tone: .neutral)
+                    return nil
                 }
-            }
-            // Keeping is one-way here: a second click cannot evict an older image.
-            Button(snapshot.allKept ? "Kept" : "Keep in History") {
-                if let current = liveSelection(snapshot) { keep(current) }
-            }
-            .disabled(snapshot.allKept)
-            Divider()
-            Button("Deselect All") {
-                if liveSelection(snapshot) != nil { clearSelection(); galleryFocused = true }
-            }
-        }
-        Button(role: .destructive) {
-            guard let current = liveSelection(snapshot) else { return }
-            if current.count == 1, let entry = current.first { requestRemoval(entry) }
-            else { pendingRemoval = CaptureRemovalReview(selection: current) }
-        } label: {
-            Label("Remove…", systemImage: "trash").labelStyle(.iconOnly)
-        }
-        .help("Review removal from history (⌫)")
-        if let item = snapshot.single {
-            Button(item.recording ? "Edit Recording" : "Annotate") {
-                guard let entry = liveSelection(snapshot)?.first else { return }
-                guard !item.recording || entry.playableVideoURL != nil else {
-                    toast.show("The recording file is unavailable.", tone: .warning)
-                    return
-                }
-                CapturePreviewActions.edit(entry)
-            }
-            .disabled(snapshot.missingRecording)
-            if item.canSaveImage {
-                Button("Save As…") {
-                    if let entry = liveSelection(snapshot)?.first { CapturePreviewActions.saveAs(entry) }
-                }
-                .help("Choose where to save the image")
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-                .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 && $0.size.height > 0 }) { laidOut in
-                    guard CapturePreviewSamples.isRequested, CommandLine.arguments.contains("--aom-preview-capture-selection") else { return }
-                    AOMPreviewLayoutReport.note("Capture", ["singleUnsavedSelection": laidOut])
-                }
-#endif
-            } else if let file = item.file {
-                Button("Show in Finder") {
-                    guard let entry = liveSelection(snapshot)?.first else { return }
-                    reveal(entry, expected: file)
-                }
-                .help(file.path)
-            }
-        }
-        Button(copyingSelection ? "Copying…" : "Copy") {
-            if let current = liveSelection(snapshot) { copy(current) }
-        }
-        .aomPrimaryButton()
-        .disabled(copyingSelection || snapshot.missingRecording)
-        .help("Copy the selection (⌘C)")
+                return now
+            })
+    }
+
+    /// What a double-click and Return do.
+    private func edit(_ entry: CaptureHistoryEntry) {
+        guard let action = actionList([entry])?.actions(only: CaptureActionList.edit).first, action.isEnabled else { return }
+        action.run()
     }
 
     // MARK: - Active Recording Banner
@@ -1032,18 +920,17 @@ struct CaptureStudioView: View {
     private var showsList: Bool { density == 3 }
 
     private var columnCount: Int {
-        guard !studioView || history.entries.isEmpty else { return 1 }
+        guard !onStage else { return 1 }
         guard galleryWidth > 0, !showsList else { return 1 }
         return max(1, Int((galleryWidth + CaptureGalleryMetrics.gap) / (gridMinimum + CaptureGalleryMetrics.gap)))
     }
 
     /// Each period is a selection boundary within the current filtered view,
     /// not a command to copy, keep or remove everything from that day.
-    private func periodHeading(_ group: CaptureLibraryTimeline.Group, library: CaptureGallerySearch.Library,
-                               chosen: Set<UUID>) -> some View {
+    private func periodHeading(_ group: CaptureLibraryTimeline.Group, library: CaptureGallerySearch.Library) -> some View {
         let total = group.range.count
-        let selected = chosen.isEmpty ? 0 : library.entries[group.range].reduce(0) {
-            $0 + (chosen.contains($1.id) ? 1 : 0)
+        let selected = selection.chosen.isEmpty ? 0 : library.entries[group.range].reduce(0) {
+            $0 + (selection.contains($1.id) ? 1 : 0)
         }
         let all = selected == total
         let status = selected == 0 ? total.formatted() : "\(selected.formatted()) of \(total.formatted()) selected"
@@ -1059,14 +946,13 @@ struct CaptureStudioView: View {
                 let action = all ? "Deselect" : "Select"
                 let hint = "\(action) \(total) captures, \(group.period.rawValue)"
                 Button {
-                    guard pageActivity.isActive, !studioView, chosenIDs == chosen else { return }
+                    guard pageActivity.isActive, !studioView else { return }
                     let live = gallerySearch.library(in: history.entries, query: query, scope: selectedFilter)
-                    guard let next = library.toggleGroup(group, live: live, anchor: selectedEntryID, chosen: chosen) else {
+                    guard let ids = library.ids(of: group, live: live) else {
                         toast.show("Captures changed. Select the group again.", tone: .neutral)
                         return
                     }
-                    selectedEntryID = next.anchor
-                    selection = next.others
+                    selection.toggleGroup(ids, in: live.entries.map(\.id))
                     galleryFocused = true
                 } label: {
                     Text("\(action) \(total.formatted())")
@@ -1084,8 +970,7 @@ struct CaptureStudioView: View {
     }
 
     @ViewBuilder
-    private func gallerySection(_ library: CaptureGallerySearch.Library, focus: CaptureLibraryFocus?,
-                                chosen: Set<UUID>) -> some View {
+    private func gallerySection(_ library: CaptureGallerySearch.Library, focus: CaptureLibraryFocus?) -> some View {
         let entries = library.entries
         if entries.isEmpty {
             emptyGallery(library.results)
@@ -1098,7 +983,7 @@ struct CaptureStudioView: View {
                             Section {
                                 ForEach(entries[group.range]) { entry in
                                     VStack(spacing: 0) {
-                                        card(entry, chosen: chosen, asRow: true)
+                                        card(entry, asRow: true)
                                             .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.well)
                                         if entry.id != entries[group.range.upperBound - 1].id {
                                             AOMRowDivider(inset: AOMSpace.rowInset + CaptureGalleryMetrics.listWidth + AOMSpace.x3)
@@ -1107,7 +992,7 @@ struct CaptureStudioView: View {
                                     .id(entry.id)
                                 }
                             } header: {
-                                periodHeading(group, library: library, chosen: chosen).padding(.vertical, AOMSpace.x1)
+                                periodHeading(group, library: library).padding(.vertical, AOMSpace.x1)
                             }
                         }
                     }
@@ -1119,12 +1004,12 @@ struct CaptureStudioView: View {
                         ForEach(timeline.groups) { group in
                             Section {
                                 ForEach(entries[group.range]) { entry in
-                                    card(entry, chosen: chosen)
+                                    card(entry)
                                         .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.card)
                                         .id(entry.id)
                                 }
                             } header: {
-                                periodHeading(group, library: library, chosen: chosen)
+                                periodHeading(group, library: library)
                             }
                         }
                     }
@@ -1137,7 +1022,7 @@ struct CaptureStudioView: View {
             .focusable()
             .focusEffectDisabled()
             .focused($galleryFocused)
-            .onKeyPress(phases: .down) { press in handleKey(press, entries: entries, timeline: timeline) }
+            .onKeyPress(phases: .down) { handleKey($0, entries: entries, timeline: timeline) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Captures")
         }
@@ -1211,105 +1096,61 @@ struct CaptureStudioView: View {
         return "\(lead) Every capture lands here, ready to copy, annotate, pin or drag."
     }
 
-    /// Both representations expose the same commands and permission gates.
-    private func card(_ entry: CaptureHistoryEntry, chosen: Set<UUID>, asRow: Bool = false) -> some View {
-        let key = CaptureReadingKey(entry)
-        let kept = entry.isPinned
-        // A menu can outlive an edit, an eviction or a query change. Resolve
-        // this card, never "the selected one", against the live filtered list.
-        let liveList: () -> [CaptureHistoryEntry]? = {
-            guard pageActivity.isActive, !studioView, CaptureReadingKey(entry) == key else { return nil }
-            let entries = filteredEntries
-            return entries.contains(where: { $0 === entry }) ? entries : nil
-        }
-        let current = { liveList() != nil }
+    /// Both representations offer the same actions.
+    private func card(_ entry: CaptureHistoryEntry, asRow: Bool = false) -> some View {
+        let isChosen = selection.contains(entry.id)
+        // A click can come after an edit, an eviction or a query change.
+        let isShown = { pageActivity.isActive && !studioView && filteredEntries.contains { $0 === entry } }
         return CaptureCard(
             entry: entry,
             asRow: asRow,
-            isSelected: chosen.contains(entry.id),
+            isSelected: isChosen,
             isFocused: galleryFocused,
-            showsCheck: chosen.count > 1 && chosen.contains(entry.id),
+            mark: selection.isPicking ? isChosen : isChosen && selection.chosen.count > 1 ? true : nil,
+            isPicking: selection.isPicking,
             onSelect: { modifiers in
-                if let live = liveList() { select(entry, modifiers: modifiers, in: live) }
+                guard isShown() else { return }
+                selection.click(entry.id, command: modifiers.contains(.command), shift: modifiers.contains(.shift),
+                                in: filteredEntries.map(\.id))
+                galleryFocused = true
             },
-            onDrag: { current() ? CaptureItemActions.dragProvider(entry) : NSItemProvider() },
-            onEdit: { if current(), entry.studioMediaAvailable { CapturePreviewActions.edit(entry) } },
-            onView: { if current() { view(entry) } },
-            onPreview: { if current() { QuickAccessExpandedPreview.shared.open(entry: entry) } },
-            onCopy: { if current(), entry.studioMediaAvailable { copy(entry) } },
-            onSave: { if current() { save(entry) } },
-            onShowInFinder: entry.savedCaptureURL.map { url in { if current() { reveal(entry, expected: url) } } },
-            onPin: {
-                guard current() else { return }
-                PinnedScreenshotController.shared.pin(entry: entry, url: entry.currentCaptureURL)
-                toast.show("Pinned to the screen")
-            },
-            onToggleKeep: {
-                guard current(), kept == entry.isPinned else { return }
-                history.togglePin(entry)
-                toast.show(kept ? "No longer kept in history" : "Kept in history")
-            },
-            onRestoreOverlay: { if current() { CaptureCoordinator.shared.restoreToQuickAccess(entry) } },
-            onDelete: { if current() { requestRemoval(entry) } }
-        )
+            onDrag: { isShown() ? CaptureItemActions.dragProvider(entry) : NSItemProvider() },
+            onEdit: { edit(entry) },
+            own: { actionList([entry])?.actions(only: $0) ?? [] },
+            actions: { actions(on: entry) })
     }
 
     // MARK: - Selection (7.48)
 
-    private func select(_ entry: CaptureHistoryEntry, modifiers: NSEvent.ModifierFlags, in live: [CaptureHistoryEntry]) {
-        let next = CaptureGallerySelection.click(entry.id, command: modifiers.contains(.command),
-                                                 shift: modifiers.contains(.shift),
-                                                 anchor: selectedEntryID, others: selection,
-                                                 order: live.map(\.id))
-        selectedEntryID = next.anchor
-        selection = next.others
+    /// Several are picked from here on, one after the other: `entry` is the
+    /// first of them, or none yet. While they are being picked it is taken or
+    /// left like by a click.
+    private func choose(_ entry: CaptureHistoryEntry? = nil) {
+        if let entry, selection.isPicking {
+            selection.click(entry.id, in: filteredEntries.map(\.id))
+        } else {
+            selection.startPicking(with: entry?.id)
+        }
         galleryFocused = true
     }
 
     private func selectAll() {
-        let ids = filteredEntries.map(\.id)
-        guard let first = selectedEntryID.flatMap({ ids.contains($0) ? $0 : nil }) ?? ids.first else { return }
-        selectedEntryID = first
-        selection = Set(ids).subtracting([first])
+        selection.chooseAll(in: filteredEntries.map(\.id))
         galleryFocused = true
     }
 
-    private func clearSelection() {
-        selectedEntryID = nil
-        selection = []
-    }
+    private func clearSelection() { selection.end() }
 
-    /// Space: the capture large on the stage.
+    /// ⌘Y: the capture large on the stage.
     private func view(_ entry: CaptureHistoryEntry) {
-        selectedEntryID = entry.id
-        selection = []
+        selection = AOMListSelection(entry.id)
         studioView = true
     }
 
-    // MARK: - Actions
+    // MARK: - Work
 
-    private func copy(_ entry: CaptureHistoryEntry) {
-        // The hovered card need not be selected. Validate the original
-        // selection and that exact visible card, not merely its reusable ID.
-        let anchor = selectedEntryID
-        let ids = chosenIDs
-        let stage = studioView
-        CapturePreviewActions.copyReporting(entry, isCurrent: {
-            guard pageActivity.isActive, studioView == stage, selectedEntryID == anchor, chosenIDs == ids else {
-                return false
-            }
-            if stage { return stageEntry === entry }
-            return filteredEntries.contains { $0 === entry }
-        }) { failure in
-            if let failure {
-                toast.show("Couldn't copy “\(entry.displayName)”. \(failure)", tone: .danger)
-            } else {
-                toast.show("Copied “\(entry.displayName)”")
-            }
-        }
-    }
-
-    /// Several captures at once: saved files as files, the rest as images.
+    /// One as a picture or its movie; several at once, saved ones as files and
+    /// the rest as pictures.
     private func copy(_ entries: [CaptureHistoryEntry]) {
         guard entries.count > 1 else {
             if let entry = entries.first { copy(entry) }
@@ -1341,21 +1182,40 @@ struct CaptureStudioView: View {
         }
     }
 
-    /// Hover's Save: to the export location (or the panel, as Capture
-    /// Settings asks); the card then reads as saved.
-    private func save(_ entry: CaptureHistoryEntry) {
-        CapturePreviewActions.save(entry)
+    private func copy(_ entry: CaptureHistoryEntry) {
+        // The hovered card need not be selected. Validate the original
+        // selection and that exact visible card, not merely its reusable ID.
+        let chosen = selection.chosen, stage = studioView
+        CapturePreviewActions.copyReporting(entry, isCurrent: {
+            guard pageActivity.isActive, studioView == stage, selection.chosen == chosen else { return false }
+            if stage { return stageEntry === entry }
+            return filteredEntries.contains { $0 === entry }
+        }) { failure in
+            if let failure {
+                toast.show("Couldn't copy “\(entry.displayName)”. \(failure)", tone: .danger)
+            } else {
+                toast.show("Copied “\(entry.displayName)”")
+            }
+        }
     }
 
-    private func keep(_ entries: [CaptureHistoryEntry]) {
-        history.keepInHistory(Set(entries.map(\.id)))
-        toast.show(entries.count == 1 ? "Kept in history" : "Kept \(entries.count) captures in history")
+    /// To the export folder, or where the panel says, as Capture Settings asks;
+    /// the card then reads as saved.
+    private func save(_ entries: [CaptureHistoryEntry]) {
+        guard entries.count > 1 else {
+            if let entry = entries.first { CapturePreviewActions.save(entry) }
+            return
+        }
+        guard !savingSelection else { return }
+        savingSelection = true
+        CapturePreviewActions.save(entries) { savingSelection = false }
     }
 
     /// Keyboard, pointer and VoiceOver all stage the same review. No cache
     /// is retired and no selection moves until the user confirms.
-    private func requestRemoval(_ entry: CaptureHistoryEntry) {
-        pendingRemoval = CaptureRemovalReview(single: entry)
+    private func requestRemoval(_ entries: [CaptureHistoryEntry]) {
+        guard let first = entries.first else { return }
+        pendingRemoval = entries.count > 1 ? CaptureRemovalReview(selection: entries) : CaptureRemovalReview(single: first)
     }
 
     private func confirmRemoval(_ review: CaptureRemovalReview) {
@@ -1363,58 +1223,44 @@ struct CaptureStudioView: View {
             toast.show("History changed. Nothing was removed.", tone: .neutral)
             return
         }
-        if let ids = review.selectionIDs {
-            let chosen = Set(ids)
-            guard chosen == Set(chosenEntries.map(\.id)) else {
-                toast.show("Selection changed. Nothing was removed.", tone: .neutral)
-                return
-            }
-            let entries = filteredEntries
-            // The keyboard lands on the capture after the run, else before it.
-            var after: CaptureHistoryEntry?
-            if let last = entries.lastIndex(where: { chosen.contains($0.id) }) {
-                after = entries[(last + 1)...].first(where: { !chosen.contains($0.id) })
-            }
-            if after == nil { after = entries.last(where: { !chosen.contains($0.id) }) }
-            selection = []
-            selectedEntryID = after?.id
-            withAnimation(reduceMotion ? nil : AOMMotion.standardCurve) { history.removeFromHistory(chosen) }
-            if after == nil {
-                galleryFocused = false
-                DispatchQueue.main.async { emptyActionFocused = true }
-            } else {
-                galleryFocused = true
-            }
-            toast.show("Removed \(chosen.count) captures from history. Saved files were not changed.")
-            return
-        }
-        guard let id = review.singleID else {
+        guard let ids = review.selectionIDs ?? review.singleID.map({ [$0] }) else {
             history.removeAll()
             clearSelection()
-            galleryFocused = false
-            DispatchQueue.main.async { emptyActionFocused = true }
+            focusAfterRemoval(remaining: 0)
             toast.show(history.unavailableCount > 0 ? "Available captures removed. Unavailable records kept." : "Capture history cleared")
             return
         }
-        guard let entry = history.entries.first(where: { $0.id == id }) else { return }
-        let entries = filteredEntries
-        let next = CaptureGallerySelection.removing(entry.id, anchor: selectedEntryID,
-                                                    others: selection, order: entries.map(\.id))
-        selectedEntryID = next.anchor
-        selection = next.others
-        withAnimation(reduceMotion ? nil : AOMMotion.standardCurve) { history.remove(entry) }
-        // 7.36: the keyboard stays with the captures — on the neighbour now
-        // selected, or on the empty state's action once none is left.
-        if CaptureStageKeys.focusAfterDelete(remaining: entries.filter { $0.id != entry.id }.count) == .emptyAction {
-            galleryFocused = false
-            DispatchQueue.main.async { emptyActionFocused = true }
-        } else {
-            galleryFocused = true
+        let going = Set(ids)
+        guard ids.count == 1 || going == Set(chosenEntries.map(\.id)) else {
+            toast.show("Selection changed. Nothing was removed.", tone: .neutral)
+            return
         }
-        toast.show(entry.hasExternalCopy ? "Removed from history. Saved files were not changed."
-                                         : "Removed “\(entry.displayName)” from history")
+        let single = ids.count == 1 ? history.entries.first { $0.id == ids[0] } : nil
+        let order = filteredEntries.map(\.id)
+        // The keys land on the capture that takes its place, else on the last.
+        selection.remove(going, from: order)
+        withAnimation(reduceMotion ? nil : AOMMotion.standardCurve) { history.removeFromHistory(going) }
+        focusAfterRemoval(remaining: order.filter { !going.contains($0) }.count)
+        if let single {
+            toast.show(single.hasExternalCopy ? "Removed from history. Saved files were not changed."
+                                              : "Removed “\(single.displayName)” from history")
+        } else {
+            toast.show("Removed \(going.count) captures from history. Saved files were not changed.")
+        }
     }
 
+    /// 7.36: the keyboard stays with the captures — on the neighbour now
+    /// selected, or on the empty state's action once none is left.
+    private func focusAfterRemoval(remaining: Int) {
+        galleryFocused = CaptureStageKeys.focusAfterDelete(remaining: remaining) == .captures
+        if !galleryFocused { DispatchQueue.main.async { emptyActionFocused = true } }
+    }
+
+    // MARK: - Keys
+
+    /// The arrows move, Space picks (⇧ takes all up to it), Esc goes out one
+    /// level. Every other key belongs to an action, and is looked up in the
+    /// list the bar and the menu are made from.
     private func handleKey(_ press: KeyPress, entries: [CaptureHistoryEntry],
                            timeline: CaptureLibraryTimeline? = nil) -> KeyPress.Result {
         // 7.34: the stage keeps this handler while a search or filter shows no
@@ -1424,119 +1270,95 @@ struct CaptureStudioView: View {
         let modifiers = press.modifiers.intersection([.command, .option, .control, .shift])
         // The timeline belongs to this exact render order. A key event
         // queued before a refresh must not navigate or act on a replacement.
-        let live = filteredEntries
-        guard entries.elementsEqual(live, by: { $0 === $1 }) else { return .ignored }
-        let index = selectedEntryID.flatMap { id in entries.firstIndex { $0.id == id } }
-            ?? (studioView ? entries.indices.first : nil)
-        let selected = index.map { entries[$0] }
-        // 7.36: the stage's zoom from the keyboard (on the stage only).
-        if studioView, let zoom = CaptureStageKeys.zoom(for: press.characters, key: press.key, modifiers: modifiers,
-                                                       actualSize: stageActualSize) {
+        guard entries.elementsEqual(filteredEntries, by: { $0 === $1 }) else { return .ignored }
+        let key = press.shortcutKey
+        if studioView, let result = handleStageKey(press, key, modifiers) { return result }
+        let order = entries.map(\.id)
+        switch key {
+        case .escape:
+            // 7.40.2: Esc goes out one level at a time, as on every page.
+            return modifiers.isEmpty && !studioView && selection.end() ? .handled : .ignored
+        case .leftArrow, .rightArrow, .upArrow, .downArrow:
+            guard modifiers.isEmpty || modifiers == .shift && !studioView else { return .ignored }
+            let index = (studioView ? stageEntry?.id : selection.cursor).flatMap { order.firstIndex(of: $0) }
+            selection.move(to: order[target(of: key, from: index, count: order.count, timeline: timeline)],
+                           extending: modifiers == .shift, in: order)
+            return .handled
+        case .space:
+            guard modifiers.isEmpty || modifiers == .shift else { return .ignored }
+            selection.pick(extending: modifiers == .shift, in: order)
+            return .handled
+        case .return:
+            guard modifiers.isEmpty, !selection.isPicking, let entry = currentEntry else { return .ignored }
+            edit(entry)
+            return .handled
+        default:
+            if modifiers == .command, key == "a", !studioView {
+                selectAll()
+                return .handled
+            }
+            // The first one when none is chosen: looking does nothing to it.
+            if modifiers == .command, key == "y", let preview = CaptureLibraryPreview(in: entries, selection: selection) {
+                look(preview)
+                return .handled
+            }
+            return actionList(targets)?.actions.answer(press) == true ? .handled : .ignored
+        }
+    }
+
+    /// 7.36: the stage's zoom and pan from the keyboard, and the ways back to
+    /// the gallery (7.48: at Fit; the zoom answers Esc first). Nil: the key is
+    /// for something else.
+    private func handleStageKey(_ press: KeyPress, _ key: KeyEquivalent, _ modifiers: SwiftUI.EventModifiers) -> KeyPress.Result? {
+        if let zoom = CaptureStageKeys.zoom(for: press.characters, key: press.key, modifiers: modifiers, actualSize: stageActualSize) {
             withAnimation(reduceMotion ? nil : AOMMotion.standardCurve) { stageActualSize = zoom }
             if !zoom { stagePan = .zero }
             return .handled
         }
-        if studioView, stageActualSize, let delta = CaptureStageKeys.pan(for: press.key, modifiers: modifiers) {
+        if stageActualSize, let delta = CaptureStageKeys.pan(for: press.key, modifiers: modifiers) {
             stagePan = CGSize(width: stagePan.width + delta.width, height: stagePan.height + delta.height)
             return .handled
         }
-        // 7.48: the stage is a look from the gallery — at Fit, Esc or Space
-        // goes back to it (the zoom answered Esc first, above).
-        if studioView, modifiers.isEmpty, press.key == .escape || press.key == .space {
-            studioView = false
-            return .handled
+        let goesBack = modifiers.isEmpty && (press.key == .escape || press.key == .space)
+            || modifiers == .command && key == "y"
+        guard goesBack else { return nil }
+        studioView = false
+        return .handled
+    }
+
+    /// Where an arrow goes: up and down by the rows of the grid.
+    private func target(of key: KeyEquivalent, from index: Int?, count: Int, timeline: CaptureLibraryTimeline?) -> Int {
+        guard let index else { return 0 }
+        if let timeline, key == .upArrow || key == .downArrow {
+            return timeline.verticalTarget(from: index, columns: columnCount, down: key == .downArrow)
         }
-        // 7.40.2: Esc goes out one level at a time, as on every page: the
-        // zoom first (above), then the selection.
-        if press.key == .escape {
-            guard modifiers.isEmpty, !studioView, selectedEntryID != nil else { return .ignored }
-            clearSelection()
-            return .handled
-        }
-        switch press.key {
-        case .leftArrow, .rightArrow, .upArrow, .downArrow:
-            guard modifiers.isEmpty else { return .ignored }
-            let target: Int
-            if let index, let timeline, press.key == .upArrow || press.key == .downArrow {
-                target = timeline.verticalTarget(from: index, columns: columnCount, down: press.key == .downArrow)
-            } else {
-                let rtl = layoutDirection == .rightToLeft
-                let step: Int
-                switch press.key {
-                case .leftArrow: step = rtl ? 1 : -1
-                case .rightArrow: step = rtl ? -1 : 1
-                case .upArrow: step = -1
-                default: step = 1
-                }
-                target = index.map { min(entries.count - 1, max(0, $0 + step)) } ?? 0
-            }
-            selectedEntryID = entries[target].id
-            selection = []
-            return .handled
-        case .return:
-            guard modifiers.isEmpty, selection.isEmpty, let selected, selected.studioMediaAvailable,
-                  !studioView || selected.kind != .videoRecording || missingStageFile != CaptureReadingKey(selected)
-                  else { return .ignored }
-            CapturePreviewActions.edit(selected)
-            return .handled
-        case .space:
-            guard modifiers.isEmpty, !studioView,
-                  let preview = CaptureLibraryPreview(in: entries, anchor: selectedEntryID,
-                                                      others: selection, allowFirst: false),
-                  let current = preview.resolve(in: live, anchor: selectedEntryID,
-                                                others: selection) else { return .ignored }
-            view(current)
-            return .handled
-        case .delete:
-            guard modifiers.isEmpty || modifiers == .command, let selected else { return .ignored }
-            let ids = chosenIDs
-            let chosen = studioView ? [selected] : live.filter { ids.contains($0.id) }
-            guard studioView || chosen.count == ids.count else { return .ignored }
-            if chosen.count > 1 {
-                pendingRemoval = CaptureRemovalReview(selection: chosen)
-            } else {
-                requestRemoval(selected)
-            }
-            return .handled
-        default:
-            if press.shortcutKey == "a", modifiers == .command, !studioView {
-                selectAll()
-                return .handled
-            }
-            guard press.shortcutKey == "c", modifiers == .command, let selected else { return .ignored }
-            let ids = chosenIDs
-            let chosen = studioView ? [selected] : live.filter { ids.contains($0.id) }
-            guard studioView || chosen.count == ids.count,
-                  !studioView || selected.kind != .videoRecording || missingStageFile != CaptureReadingKey(selected),
-                  chosen.allSatisfy(\.studioMediaAvailable) else { return .ignored }
-            if chosen.count > 1 { copy(chosen) } else { copy(selected) }
-            return .handled
-        }
+        let isBack = key == .upArrow || key == (layoutDirection == .rightToLeft ? .rightArrow : .leftArrow)
+        return min(count - 1, max(0, index + (isBack ? -1 : 1)))
     }
 }
 
-/// The header alone can preview the first item without selecting it. A
-/// stale explicit anchor must never degrade into an implicit first item.
+/// Which capture Quick Look is about to show large: the chosen one, or the
+/// first while none is. A choice nobody sees any more, and several, must never
+/// turn into the first one.
 struct CaptureLibraryPreview {
-    let anchor: UUID?
+    private let selection: AOMListSelection<UUID>
     private let key: CaptureReadingKey
 
-    init?(in entries: [CaptureHistoryEntry], anchor: UUID?, others: Set<UUID>, allowFirst: Bool) {
-        guard others.isEmpty, anchor != nil || allowFirst,
-              let item = Self.candidate(in: entries, anchor: anchor) else { return nil }
-        self.anchor = anchor
+    init?(in entries: [CaptureHistoryEntry], selection: AOMListSelection<UUID>) {
+        guard let item = Self.candidate(in: entries, selection) else { return nil }
+        self.selection = selection
         key = CaptureReadingKey(item)
     }
 
-    func resolve(in entries: [CaptureHistoryEntry], anchor: UUID?, others: Set<UUID>) -> CaptureHistoryEntry? {
-        guard self.anchor == anchor, others.isEmpty,
-              let item = Self.candidate(in: entries, anchor: anchor), CaptureReadingKey(item) == key else { return nil }
+    func resolve(in entries: [CaptureHistoryEntry], selection: AOMListSelection<UUID>) -> CaptureHistoryEntry? {
+        guard selection == self.selection, let item = Self.candidate(in: entries, selection),
+              CaptureReadingKey(item) == key else { return nil }
         return item
     }
 
-    private static func candidate(in entries: [CaptureHistoryEntry], anchor: UUID?) -> CaptureHistoryEntry? {
-        if let anchor { return entries.first { $0.id == anchor } }
-        return entries.first
+    private static func candidate(in entries: [CaptureHistoryEntry], _ selection: AOMListSelection<UUID>) -> CaptureHistoryEntry? {
+        guard !selection.chosen.isEmpty else { return entries.first }
+        return selection.single.flatMap { id in entries.first { $0.id == id } }
     }
 }
 
@@ -1660,27 +1482,17 @@ final class CaptureGallerySearch {
         let entries: [CaptureHistoryEntry]
         let timeline: CaptureLibraryTimeline
 
-        func focus(_ anchor: UUID?) -> CaptureLibraryFocus? {
-            let visible = anchor.flatMap { id in entries.contains(where: { $0.id == id }) ? id : nil }
-            return CaptureLibraryFocus.target(selected: visible, first: entries.first?.id)
-        }
-
-        func selection(_ chosen: Set<UUID>) -> CaptureSelectionSnapshot? {
-            guard !chosen.isEmpty else { return nil }
-            return CaptureSelectionSnapshot(entries.filter { chosen.contains($0.id) })
+        func focus(_ selection: AOMListSelection<UUID>) -> CaptureLibraryFocus? {
+            let visible = selection.cursor.flatMap { id in entries.contains(where: { $0.id == id }) ? id : nil }
+            return CaptureLibraryFocus.target(selected: visible, first: entries.first?.id, isPicking: selection.isPicking)
         }
 
         /// The ranges describe this render only. Refuse replaced or reordered
         /// items, filter changes and a date boundary that moved the heading.
-        func toggleGroup(_ group: CaptureLibraryTimeline.Group, live: Self,
-                         anchor: UUID?, chosen: Set<UUID>) -> CaptureGallerySelection.Result? {
+        func ids(of group: CaptureLibraryTimeline.Group, live: Self) -> [UUID]? {
             guard timeline.groups.contains(group), live.timeline.groups.contains(group),
                   entries.elementsEqual(live.entries, by: { $0 === $1 }) else { return nil }
-            let ids = Set(entries[group.range].map(\.id))
-            let updated = ids.isSubset(of: chosen) ? chosen.subtracting(ids) : chosen.union(ids)
-            let retained = anchor.flatMap { updated.contains($0) ? $0 : nil }
-            return CaptureGallerySelection.reconcile(anchor: retained, others: updated,
-                                                     order: entries.map(\.id), stage: false)
+            return entries[group.range].map(\.id)
         }
     }
 
@@ -1728,7 +1540,7 @@ final class CaptureGallerySearch {
 
 /// Use cached file status without reading media, decoding thumbnails, or
 /// retaining captures. Even an unavailable file association identifies a row.
-struct CaptureSelectionSnapshot {
+struct CaptureSelectionSnapshot: Equatable {
     struct Item: Equatable {
         let id: UUID
         let identity: ObjectIdentifier
@@ -1754,86 +1566,38 @@ struct CaptureSelectionSnapshot {
 
     private let items: [Item]
     let title: String
-    let detail: String
+    /// Beside the title in the bar, the one that says most first.
+    let details: [String]
+    var count: Int { items.count }
     var single: Item? { items.count == 1 ? items.first : nil }
     var allKept: Bool { items.allSatisfy(\.kept) }
+    /// Each has a file of its own.
+    var allSaved: Bool { items.allSatisfy { $0.file != nil } }
+    var unsaved: Int { items.lazy.filter(\.canSaveImage).count }
+    var recordings: Int { items.lazy.filter(\.recording).count }
     var missingRecording: Bool { items.contains { $0.recording && $0.file == nil } }
 
     init?(_ entries: [CaptureHistoryEntry]) {
         guard let first = entries.first else { return nil }
         let rows = entries.map(Item.init)
         items = rows
-        if rows.count == 1 {
+        guard rows.count > 1 else {
             title = first.displayName
-            detail = rows.first?.file?.lastPathComponent
-                ?? (first.kind == .videoRecording ? "Recording file unavailable" : "Unsaved image")
-        } else {
-            title = "\(rows.count) selected"
-            if rows.contains(where: { $0.recording && $0.file == nil }) {
-                detail = "A recording file is unavailable"
-            } else {
-                let unsaved = rows.filter(\.canSaveImage).count
-                let kept = rows.filter(\.kept).count
-                detail = ["\(unsaved) unsaved", "\(kept) kept"].aomMetaLine()
-            }
+            let file = rows[0].file?.lastPathComponent ?? (rows[0].recording ? "Recording file unavailable" : "Not saved")
+            details = [file, "\(first.pixelWidth) × \(first.pixelHeight)", first.capturedAt.formatted(date: .abbreviated, time: .shortened)]
+            return
         }
+        title = "\(rows.count.formatted()) captures"
+        guard !rows.contains(where: { $0.recording && $0.file == nil }) else {
+            details = ["A recording file is unavailable"]
+            return
+        }
+        let unsaved = rows.filter(\.canSaveImage).count, kept = rows.filter(\.kept).count
+        details = [unsaved > 0 ? "\(unsaved.formatted()) not saved" : nil, kept > 0 ? "\(kept.formatted()) kept" : nil].compactMap { $0 }
     }
 
     func matches(_ current: [CaptureHistoryEntry]) -> Bool {
         current.count == items.count && current.map(Item.init) == items
-    }
-}
-
-/// 7.48: what a click does to the gallery's selection (Finder's rules), pure
-/// for tests. A plain click chooses that capture alone; ⌘ adds it (and the
-/// keys follow it) or takes it out; ⇧ chooses the run from the anchor to it.
-enum CaptureGallerySelection {
-    struct Result: Equatable {
-        var anchor: UUID?
-        var others: Set<UUID>
-    }
-
-    /// A filter can hide the keyboard anchor but leave other selections on
-    /// screen. Promote the first remaining card so Delete/Copy and the visible
-    /// highlight always agree. Never resurrect an invisible selection.
-    static func reconcile(anchor: UUID?, others: Set<UUID>, order: [UUID], stage: Bool) -> Result {
-        let visible = Set(order)
-        var kept = others.intersection(visible)
-        let next = anchor.flatMap { visible.contains($0) ? $0 : nil }
-            ?? order.first(where: { kept.contains($0) })
-            ?? (stage ? order.first : nil)
-        if let next { kept.remove(next) }
-        return Result(anchor: next, others: stage ? [] : kept)
-    }
-
-    /// A context-menu removal acts on one card. Never silently add its
-    /// unselected neighbour to a surviving multi-selection.
-    static func removing(_ id: UUID, anchor: UUID?, others: Set<UUID>, order: [UUID]) -> Result {
-        let visible = order.filter { $0 != id }
-        let remaining = reconcile(anchor: anchor, others: others, order: visible, stage: false)
-        guard remaining.anchor == nil, anchor == id, let index = order.firstIndex(of: id),
-              !visible.isEmpty else { return remaining }
-        return Result(anchor: visible[min(index, visible.count - 1)], others: [])
-    }
-
-    static func click(_ id: UUID, command: Bool, shift: Bool, anchor: UUID?, others: Set<UUID>,
-                      order: [UUID]) -> Result {
-        var chosen = others
-        if let anchor { chosen.insert(anchor) }
-        if command {
-            if chosen.contains(id) {
-                chosen.remove(id)
-                let next = anchor == id ? order.first(where: chosen.contains) : anchor
-                return Result(anchor: next, others: chosen.subtracting([next].compactMap { $0 }))
-            }
-            if anchor == nil { return Result(anchor: id, others: []) }
-            return Result(anchor: id, others: chosen)
-        }
-        if shift, let anchor, let from = order.firstIndex(of: anchor), let to = order.firstIndex(of: id) {
-            let run = Set(order[min(from, to)...max(from, to)])
-            return Result(anchor: anchor, others: run.subtracting([anchor]))
-        }
-        return Result(anchor: id, others: [])
     }
 }
 
@@ -1950,14 +1714,15 @@ struct CaptureRemovalReview: Identifiable {
 }
 
 /// A keyboard cue is not a selection. Distinguish the two even when the
-/// first arrow selects the same item that Tab previously highlighted.
+/// first arrow selects the same item that Tab previously highlighted. While
+/// several are picked the cue goes ahead of what is chosen.
 enum CaptureLibraryFocus: Equatable {
     case placeholder(UUID)
     case selected(UUID)
 
-    static func target(selected: UUID?, first: UUID?) -> Self? {
+    static func target(selected: UUID?, first: UUID?, isPicking: Bool = false) -> Self? {
         guard let first else { return nil }
-        if let selected { return .selected(selected) }
+        if let selected { return isPicking ? .placeholder(selected) : .selected(selected) }
         return .placeholder(first)
     }
 
@@ -1971,28 +1736,25 @@ enum CaptureLibraryFocus: Equatable {
 // MARK: - Subviews
 
 /// 7.48: one capture in the gallery (CleanShot's history item, Paste's card):
-/// the picture on its well with the actions over it on hover, the name and
-/// its kind, size and time under it, and a menu that holds the same actions.
+/// the picture on its well with the most used actions over it on hover, the
+/// name and its kind, size and time under it, and "…" with all of them.
 private struct CaptureCard: View {
     let entry: CaptureHistoryEntry
     let asRow: Bool
     @State private var isHovered = false
     let isSelected: Bool
     let isFocused: Bool
-    /// A check on each chosen card while several are chosen.
-    var showsCheck = false
+    /// A circle on its picture, with a check when it is chosen: on those that
+    /// are chosen with others, and on all of them while they are being picked.
+    var mark: Bool?
+    var isPicking = false
     let onSelect: (NSEvent.ModifierFlags) -> Void
     let onDrag: () -> NSItemProvider
     let onEdit: () -> Void
-    let onView: () -> Void
-    let onPreview: () -> Void
-    let onCopy: () -> Void
-    let onSave: () -> Void
-    var onShowInFinder: (() -> Void)?
-    let onPin: () -> Void
-    let onToggleKeep: () -> Void
-    let onRestoreOverlay: () -> Void
-    let onDelete: () -> Void
+    /// Some of what can be done to this one, whatever else is chosen.
+    let own: @MainActor (Set<AOMVerb>) -> [AOMBarAction]
+    /// The menu.
+    let actions: @MainActor () -> [AOMBarAction]
 
     private var isVideo: Bool { entry.kind == .videoRecording }
     /// An image that is only in history can be saved from the card.
@@ -2004,17 +1766,7 @@ private struct CaptureCard: View {
             .accessibilityLabel(accessibilityText)
             .accessibilityAddTraits(.aomSelected(isSelected, base: .isButton))
             .accessibilityAction(.default) { onSelect([]) }
-            .accessibilityAction(named: isSelected ? "Deselect" : "Add to Selection") { onSelect(.command) }
-            .accessibilityActions {
-                if entry.studioMediaAvailable {
-                    Button("Copy", action: onCopy)
-                    Button(isVideo ? "Edit Recording" : "Annotate", action: onEdit)
-                }
-                saveHistoryImage(entry)
-            }
-            .accessibilityAction(named: "Preview in Studio", onView)
-            .accessibilityAction(named: "Pin to Screen", onPin)
-            .accessibilityAction(named: "Remove from History…", onDelete)
+            .accessibilityActions { AOMSpokenActions(actions) }
     }
 
     private var accessibilityText: LocalizedStringKey {
@@ -2043,15 +1795,15 @@ private struct CaptureCard: View {
         // the selection), the second annotates.
         .onTapGesture {
             let event = NSApp.currentEvent
-            if (event?.clickCount ?? 1) >= 2 {
-                if entry.studioMediaAvailable { onEdit() }
-            } else { onSelect(event?.modifierFlags ?? []) }
+            // While several are picked the second click would take it back.
+            if (event?.clickCount ?? 1) >= 2 { if !isPicking { onEdit() } }
+            else { onSelect(event?.modifierFlags ?? []) }
         }
         .onHover { isHovered = $0 }
         .aomAnimation(.hover, value: isHovered)
         .onDrag(onDrag)
         .help(details)
-        .contextMenu { menuItems }
+        .contextMenu { AOMActionMenu(actions) }
     }
 
     // A long or portrait capture must remain identifiable in List too.
@@ -2080,7 +1832,7 @@ private struct CaptureCard: View {
                 .lineLimit(1)
                 .frame(minWidth: 72, alignment: .trailing)
                 .fixedSize()
-            actionsMenu
+            AOMRowActions(target: "Capture", symbols: own(CaptureActionList.row), actions: actions)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x2)
@@ -2106,7 +1858,21 @@ private struct CaptureCard: View {
             .background(AOMColor.sunken, in: shape)
             .clipShape(shape)
             .overlay(shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+            .overlay(alignment: .topTrailing) { pickMark.padding(AOMSpace.x0_5) }
             .accessibilityHidden(true)
+    }
+
+    /// On a plate of its own, so it reads on any picture.
+    @ViewBuilder private var pickMark: some View {
+        if let mark {
+            Image(systemName: mark ? "checkmark.circle.fill" : "circle")
+                .font(AOMFont.section)
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(mark ? AOMColor.onAccent(AOMColor.accent) : AOMColor.textSecondary,
+                                 mark ? AOMColor.accent : AOMColor.textSecondary)
+                .background(AOMColor.raised, in: Circle())
+                .accessibilityHidden(true)
+        }
     }
 
     /// The capture on its well, the badges, and the actions over it on hover.
@@ -2129,22 +1895,14 @@ private struct CaptureCard: View {
                 badges(compact: true)
             }
             .padding(AOMSpace.x2)
-            .padding(.trailing, showsCheck ? AOMIcon.hitArea : 0)
+            .padding(.trailing, mark == nil ? 0 : AOMIcon.hitArea)
         }
-        .overlay(alignment: .topTrailing) {
-            if showsCheck {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(AOMFont.section)
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(AOMColor.onAccent(AOMColor.accent), AOMColor.accent)
-                    .padding(AOMSpace.x2)
-                    .accessibilityHidden(true)
-            }
-        }
+        .overlay(alignment: .topTrailing) { pickMark.padding(AOMSpace.x2) }
         .overlay(alignment: .bottom) {
-            // Accelerators only: every one of these is also in the ⋯ menu
-            // and the context menu (b.4, nothing exists only on hover).
-            if isHovered {
+            // Accelerators only: every one of these is also in the menu (b.4,
+            // nothing exists only on hover). A click picks while they are
+            // being picked, wherever it lands.
+            if isHovered, !isPicking {
                 hoverActions
                     .padding(.bottom, AOMSpace.x2)
                     .transition(.opacity)
@@ -2152,23 +1910,14 @@ private struct CaptureCard: View {
         }
     }
 
-    /// 7.48: Copy, Save (or Show in Finder once saved), Annotate, Pin and
-    /// Quick Look as one plate over the picture (CleanShot's overlay).
-    /// Opaque, so it reads on any capture (no material over media in a
-    /// scrolling grid).
+    /// 7.48: the most used ones as one plate over the picture (CleanShot's
+    /// overlay). Opaque, so it reads on any capture (no material over media in
+    /// a scrolling grid).
     private var hoverActions: some View {
         HStack(spacing: AOMSpace.x0_5) {
-            if entry.studioMediaAvailable { hoverButton("doc.on.doc", "Copy", action: onCopy) }
-            if canSave {
-                hoverButton("square.and.arrow.down", "Save", action: onSave)
-            } else if let onShowInFinder {
-                hoverButton("folder", "Show in Finder", action: onShowInFinder)
+            ForEach(own(CaptureActionList.plate).filter { $0.isEnabled && !($0.verb == .showInFinder && canSave) }) { action in
+                hoverButton(action)
             }
-            if entry.studioMediaAvailable {
-                hoverButton(isVideo ? "scissors" : "pencil.tip", isVideo ? "Edit Recording" : "Annotate", action: onEdit)
-            }
-            hoverButton("pin", "Pin to Screen", action: onPin)
-            hoverButton("arrow.up.left.and.arrow.down.right", "Preview in Studio", action: onView)
         }
         .padding(AOMSpace.x0_5)
         .background(AOMColor.raised, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
@@ -2197,15 +1946,11 @@ private struct CaptureCard: View {
                 .help(metadataLine)
             }
             Spacer(minLength: AOMSpace.x1)
-            actionsMenu
+            AOMActionsButton("Capture Actions", actions)
         }
         .padding(.leading, AOMSpace.x3)
         .padding(.trailing, AOMSpace.x1)
         .padding(.vertical, AOMSpace.x2)
-    }
-
-    private var actionsMenu: some View {
-        AOMIconMenu(label: "Actions for \(entry.displayName)", help: "Actions") { menuItems }
     }
 
     /// The name above may already give the kind. Keep the age intact
@@ -2217,25 +1962,6 @@ private struct CaptureCard: View {
 
     private var compactMetadata: String {
         [pixelSizeText, AOMRelativeTime.string(entry.capturedAt)].aomMetaLine()
-    }
-
-    /// The hover actions first, in their order, then the rest (b.4: flat,
-    /// unavailable items hidden).
-    @ViewBuilder
-    private var menuItems: some View {
-        Button("Copy", action: onCopy).disabled(!entry.studioMediaAvailable)
-        if canSave { Button("Save", action: onSave) }
-        saveHistoryImage(entry)
-        if let onShowInFinder { Button("Show in Finder", action: onShowInFinder) }
-        Button(isVideo ? "Edit Recording" : "Annotate", action: onEdit).disabled(!entry.studioMediaAvailable)
-        Button("Pin to Screen", action: onPin)
-        Button("Preview in Studio", action: onView)
-        Divider()
-        Button("Open in Window", action: onPreview)
-        Button("Reopen in Quick Access", action: onRestoreOverlay)
-        Button(entry.isPinned ? "Don't Keep in History" : "Keep in History", action: onToggleKeep)
-        Divider()
-        Button("Remove from History…", role: .destructive, action: onDelete)
     }
 
     private var pixelSizeText: String { "\(Int(entry.pixelSize.width))×\(Int(entry.pixelSize.height))" }
@@ -2275,16 +2001,16 @@ private struct CaptureCard: View {
         .accessibilityHidden(true)
     }
 
-    private func hoverButton(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
+    private func hoverButton(_ action: AOMBarAction) -> some View {
+        Button { action.run() } label: {
+            Image(systemName: action.identity.symbol)
                 .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
                 .frame(width: AOMIcon.hitArea + AOMSpace.x1, height: AOMIcon.hitArea)
                 .contentShape(Rectangle())
         }
         .buttonStyle(CaptureHoverActionStyle())
-        .help(help)
-        .accessibilityLabel(CaptureHoverActionStyle.spoken(help))
+        .help([action.title, action.keysText.map { "(\($0))" }].compactMap { $0 }.joined(separator: " "))
+        .accessibilityLabel(action.title)
     }
 }
 
@@ -2304,12 +2030,6 @@ private struct CaptureHoverActionStyle: ButtonStyle {
                 .onHover { hovering = $0 }
                 .aomAnimation(.hover, value: hovering)
         }
-    }
-
-    /// "Quick Look (Space)" → "Quick Look".
-    static func spoken(_ help: String) -> String {
-        guard let open = help.lastIndex(of: "("), help.hasSuffix(")") else { return help }
-        return String(help[..<open]).trimmingCharacters(in: .whitespaces)
     }
 }
 
@@ -2381,15 +2101,6 @@ private enum ModuleSettingsSheetMetrics {
 
 // MARK: - Studio subviews (7.34)
 
-/// An unsaved recording has no playable source; never export its poster as an image.
-@MainActor @ViewBuilder
-private func saveHistoryImage(_ entry: CaptureHistoryEntry) -> some View {
-    if !entry.hasExternalCopy && entry.kind != .videoRecording {
-        Button("Save As…") { CapturePreviewActions.saveAs(entry) }
-            .help("Save this capture to a file")
-    }
-}
-
 /// An in-place edit, a Save As or a replacement using the same UUID must
 /// not reuse a loaded image or size. No image data is held by the key.
 struct CaptureReadingKey: Equatable {
@@ -2422,15 +2133,14 @@ struct CaptureStageImage {
 }
 
 /// The selected capture on a dark neutral mat at its own aspect ratio (a
-/// tall scrolling capture fits whole), its name and size under it with
-/// Annotate and Copy beside them. Double-click annotates.
+/// tall scrolling capture fits whole). Its name, its size and what can be done
+/// to it are in the bar (9.3). Double-click annotates.
 private struct CaptureStage: View {
     let entry: CaptureHistoryEntry
     let image: CGImage?
     let fileMissing: Bool
     let onEdit: () -> Void
-    let onCopy: () -> Void
-    let menu: AnyView
+    let actions: @MainActor () -> [AOMBarAction]
     /// Fit (the whole capture on the mat) or actual size (100 %: one
     /// capture pixel per screen pixel), set by clicking, the control or keys.
     @Binding var actualSize: Bool
@@ -2447,34 +2157,29 @@ private struct CaptureStage: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            ZStack {
-                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(Self.mat)
-                CaptureStageCanvas(entry: entry, actualSize: $actualSize, pan: $pan,
-                                   onEdit: { if mediaAvailable { onEdit() } }) { picture }
-                    .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-                if entry.kind == .videoRecording && mediaAvailable {
-                    Image(systemName: "play.circle.fill")
-                        .aomText(AOMFont.pageDisplay.weight(.regular), Color.white.opacity(0.9))
-                        .shadow(color: .black.opacity(0.4), radius: 4)
-                        .accessibilityHidden(true)
-                }
-                if fileMissing {
-                    VStack {
-                        Spacer()
-                        missingNotice.padding(AOMSpace.x3)
-                    }
+        ZStack {
+            RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(Self.mat)
+            CaptureStageCanvas(entry: entry, actualSize: $actualSize, pan: $pan, onEdit: onEdit) { picture }
+                .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+            if entry.kind == .videoRecording && mediaAvailable {
+                Image(systemName: "play.circle.fill")
+                    .aomText(AOMFont.pageDisplay.weight(.regular), Color.white.opacity(0.9))
+                    .shadow(color: .black.opacity(0.4), radius: 4)
+                    .accessibilityHidden(true)
+            }
+            if fileMissing {
+                VStack {
+                    Spacer()
+                    missingNotice.padding(AOMSpace.x3)
                 }
             }
-            .onChange(of: entry.id) { _, _ in actualSize = false }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(entry.spokenName)
-            .accessibilityAddTraits(.isImage)
-            .accessibilityActions {
-                if mediaAvailable { Button("Edit", action: onEdit) }
-            }
-            caption
         }
+        .onChange(of: entry.id) { _, _ in actualSize = false }
+        .contextMenu { AOMActionMenu(actions) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(entry.spokenName)
+        .accessibilityAddTraits(.isImage)
+        .accessibilityActions { AOMSpokenActions(actions) }
     }
 
     private var aspect: CGFloat? {
@@ -2492,57 +2197,6 @@ private struct CaptureStage: View {
             // The small picture until the full-size pixels arrive.
             CaptureThumbnailView(entry: entry)
         }
-    }
-
-    private var caption: some View {
-        HStack(alignment: .center, spacing: AOMSpace.x2) {
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                HStack(spacing: AOMSpace.x2) {
-                    Text(entry.displayName)
-                        .font(AOMFont.headline)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    switch entry.savedCopy {
-                    case .unsaved:
-                        Text("History only")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                            .fixedSize()
-                            .help("This capture has not been saved to a file.")
-                    case .missing:
-                        // 7.53.6: saved once, the file is gone.
-                        Text("File missing")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.warning)
-                            .fixedSize()
-                            .help("The saved file is gone; only this history copy is left.")
-                    case .unverified:
-                        // 7.53.7 (A22): not provably the saved copy.
-                        Text("Check file")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.warning)
-                            .fixedSize()
-                            .help("The saved file was replaced or can’t be reached.")
-                    case .external:
-                        EmptyView()
-                    }
-                }
-                Text("\(entry.kind.displayName), \(entry.pixelWidth) × \(entry.pixelHeight), \(AOMRelativeTime.string(entry.capturedAt).lowercased())")
-                    .aomText(AOMFont.caption, AOMColor.textGuide)
-                    .monospacedDigit()
-                    .lineLimit(1)
-            }
-            Spacer(minLength: AOMSpace.x2)
-            saveHistoryImage(entry)
-            Button(action: onCopy) { Label("Copy", systemImage: "doc.on.doc") }
-                .disabled(!mediaAvailable)
-                .help("Copy the capture (⌘C)")
-            Button(entry.kind == .videoRecording ? "Edit Recording" : "Annotate", action: onEdit)
-                .aomPrimaryButton()
-                .disabled(!mediaAvailable)
-                .help("Open it in the editor (Return)")
-            AOMIconMenu(label: "More actions", help: "More") { menu }
-        }
-        .padding(.horizontal, AOMSpace.x3)
-        .padding(.vertical, AOMSpace.x2)
-        .aomCardBackground()
     }
 
     private var missingNotice: some View {
@@ -2571,6 +2225,7 @@ private struct CaptureFilmstrip: View {
     let selectedID: UUID?
     let onSelect: (CaptureHistoryEntry) -> Void
     let onEdit: (CaptureHistoryEntry) -> Void
+    let actions: @MainActor (CaptureHistoryEntry) -> [AOMBarAction]
 
     private struct Position: Identifiable {
         let index: Int
@@ -2629,12 +2284,11 @@ private struct CaptureFilmstrip: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            if (NSApp.currentEvent?.clickCount ?? 1) >= 2 {
-                if entry.studioMediaAvailable { onEdit(entry) }
-            } else { onSelect(entry) }
+            if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { onEdit(entry) } else { onSelect(entry) }
         }
         // As the Library's cards do: drag a frame into the Finder or an app.
         .onDrag { CaptureItemActions.dragProvider(entry) }
+        .contextMenu { AOMActionMenu { actions(entry) } }
         // 7.41 (C2): thirteen frames were thirteen "Area" buttons.
         .help("\(entry.filmstripName), \(position) of \(entries.count)")
         .accessibilityElement(children: .ignore)
@@ -2642,9 +2296,7 @@ private struct CaptureFilmstrip: View {
         .accessibilityValue("\(position) of \(entries.count)")
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
         .accessibilityAction { onSelect(entry) }
-        .accessibilityActions {
-            if entry.studioMediaAvailable { Button("Edit") { onEdit(entry) } }
-        }
+        .accessibilityActions { AOMSpokenActions { actions(entry) } }
     }
 }
 

@@ -42,7 +42,8 @@ HUD_PROBE = ("feedback-hud", "feedback-hud-textedit")
 # And AOM started by macOS at login, which shows no window.
 OVERLAY_PROBE = ("overlay-raise", "login-start")
 # 9.3 (U1): every state of a task, and drops in the two-pane browser, by name.
-JOB_STATES = ("jobs", "tool-panes")
+# 9.3 (U2): the Quick Access card, two pins and the large preview, with the pointer on them.
+JOB_STATES = ("jobs", "tool-panes", "capture-surfaces")
 LAUNCHER_PATH = r"Launcher/|Palette/|AOMLauncher|QuickCommandPalette"
 
 # Tab IDs are AOMMainTab.allCases, not the user's reordered sidebar. Extras

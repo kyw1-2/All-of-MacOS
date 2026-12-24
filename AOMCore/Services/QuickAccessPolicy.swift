@@ -2,30 +2,7 @@ import Foundation
 
 /// Pure quick-access rules; kept outside AppKit to make state transitions
 /// deterministic and regression-testable.
-public enum QuickAccessShortcut: Equatable {
-    case close, copy, save, edit, pin, quickLook, trash
-}
-
 public enum QuickAccessPolicy {
-    public static func shortcut(keyCode: UInt16, command: Bool) -> QuickAccessShortcut? {
-        if keyCode == 53 || (command && keyCode == 13) { return .close }
-        if command {
-            switch keyCode {
-            case 8: return .copy      // Cmd-C
-            case 1: return .save      // Cmd-S
-            case 14: return .edit     // Cmd-E
-            case 35: return .pin      // Cmd-P
-            case 51: return .trash    // Cmd-Delete
-            default: return nil
-            }
-        }
-        switch keyCode {
-        case 36, 76: return .save     // Return / keypad Enter
-        case 49: return .quickLook    // Space
-        default: return nil
-        }
-    }
-
     public static let maximumVisible = 3
 
     /// Only recordings ask before going to the Trash (CleanShot's
@@ -111,64 +88,4 @@ public enum QuickAccessPolicy {
 
 public enum QuickAccessSwipe: Equatable {
     case dismiss, hideAll
-}
-
-/// Right-click menu of a Quick Access card, in CleanShot's emitted order.
-/// Only commands AOM implements are listed; `nil` marks a separator.
-public enum QuickAccessMenuCommand: String, CaseIterable {
-    case share, closeAll, saveAll, temporarilyHide, quickLook, openInFinder,
-         print, saveAs, moveToTrash, openWith
-    case annotate, pin, rotateLeft, flipHorizontal, scaleRetina, resize, extractText, removeBackground
-    // AOM extras, kept at the end so the CleanShot block stays familiar.
-    case copyQRCode, copyFile, fileInfo, editVideo
-
-    public var title: String { aomTitleMetadata.title }
-
-    private var aomTitleMetadata: (title: String, symbol: String) {
-        switch self {
-        case .share: return ("Share", "square.and.arrow.up")
-        case .closeAll: return ("Close All…", "xmark.rectangle")
-        case .saveAll: return ("Save All…", "square.and.arrow.down.on.square")
-        case .temporarilyHide: return ("Temporarily Hide", "eye.slash")
-        case .quickLook: return ("Quick Look", "eye")
-        case .openInFinder: return ("Open in Finder", "folder")
-        case .print: return ("Print…", "printer")
-        case .saveAs: return ("Save As…", "square.and.arrow.down")
-        case .moveToTrash: return ("Move to Trash", "trash")
-        case .openWith: return ("Open With", "arrow.up.forward.app")
-        case .annotate: return ("Open Annotation Tool…", "pencil.tip.crop.circle")
-        case .pin: return ("Pin to the Screen", "pin")
-        case .rotateLeft: return ("Rotate Left", "rotate.left")
-        case .flipHorizontal: return ("Flip Horizontal", "arrow.left.and.right.righttriangle.left.righttriangle.right")
-        case .scaleRetina: return ("Scale Retina to 1x", "arrow.down.right.and.arrow.up.left")
-        case .resize: return ("Resize…", "arrow.up.left.and.arrow.down.right")
-        case .extractText: return ("Extract Text", "text.viewfinder")
-        case .removeBackground: return ("Remove Background", "person.crop.rectangle.badge.plus")
-        case .copyQRCode: return ("Copy QR Code", "qrcode.viewfinder")
-        case .copyFile: return ("Copy File", "doc.on.doc")
-        case .fileInfo: return ("File Information", "info.circle")
-        case .editVideo: return ("Open Video Editor…", "film")
-        }
-    }
-
-    public var symbol: String { aomTitleMetadata.symbol }
-
-    public static func layout(isVideo: Bool, canScaleRetina: Bool) -> [QuickAccessMenuCommand?] {
-        var items: [QuickAccessMenuCommand?] = [
-            .share, nil,
-            .closeAll, .saveAll, .temporarilyHide, nil,
-            .quickLook, .openInFinder,
-        ]
-        if !isVideo { items.append(.print) }
-        items += [.saveAs, .moveToTrash, .openWith, nil]
-        if isVideo {
-            items += [.editVideo, nil, .copyFile, .fileInfo]
-        } else {
-            items += [.annotate, .pin, .rotateLeft, .flipHorizontal]
-            if canScaleRetina { items.append(.scaleRetina) }
-            // Remove Background is an AOM extra, after CleanShot's block.
-            items += [.resize, .extractText, .removeBackground, nil, .copyQRCode, .copyFile, .fileInfo]
-        }
-        return items
-    }
 }

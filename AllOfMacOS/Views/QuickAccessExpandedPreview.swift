@@ -46,6 +46,8 @@ struct CapturePreviewContent: View {
     let entry: CaptureHistoryEntry
     var fullSizeChrome = false
     var onClose: () -> Void = {}
+    /// Save goes from the bar once the picture has its file.
+    @ObservedObject private var history = CaptureHistory.shared
     @State private var zoom: CGFloat? = nil
     @State private var player: AVPlayer?
     /// The full picture, held while the window is open (9.2). The view asked
@@ -63,87 +65,30 @@ struct CapturePreviewContent: View {
                 Text(entry.displayName).font(AOMFont.callout.weight(.medium))
                     .foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: AOMSpace.x2)
-                Button { if CapturePreviewActions.edit(entry) { onClose() } } label: {
-                    Label(isVideo ? "Edit Recording" : "Annotate", systemImage: isVideo ? "film.stack" : "pencil")
-                        .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
-                        .padding(.horizontal, AOMSpace.x3).frame(height: AOMFeatureSize.barControlHeight)
-                        .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                }
-                .keyboardShortcut("e", modifiers: .command)
-                .disabled(isVideo && entry.savedCaptureURL == nil)
-                Button { saveAs() } label: {
-                    Text("Save as…").font(AOMFont.headline)
-                        .foregroundStyle(AOMColor.onAccent(AOMColor.accent))
-                        .padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
-                        .background(AOMColor.accent, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                }.keyboardShortcut("s", modifiers: .command)
-                    .disabled(isVideo && entry.savedCaptureURL == nil)
+                if !isVideo { zoomMenu }
             }
-            .buttonStyle(.plain)
             .padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowDetail)
             .background(.bar)
             AOMDivider()
             canvas
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(nsColor: .underPageBackgroundColor))
+                .contentShape(Rectangle())
+                .contextMenu { AOMActionMenu { actions } }
             AOMDivider()
-            HStack(spacing: AOMSpace.x2) {
-                if !isVideo {
-                    Menu {
-                        Button("Fit to Window") { zoom = nil }.keyboardShortcut("0", modifiers: .command)
-                        ForEach([25, 50, 75, 100, 125, 150, 200, 300, 400], id: \.self) { percent in
-                            Button("\(percent)%") { zoom = CGFloat(percent) / 100 }
-                        }
-                    } label: {
-                        Text(zoom.map { "\(Int($0 * 100))%" } ?? "Fit").font(AOMFont.callout).monospacedDigit()
-                            .padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowSingle)
-                    }
-                    .menuStyle(.borderlessButton).fixedSize()
-                    .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                    .help("Zoom")
-                }
-                Spacer(minLength: AOMSpace.x2)
-                if !isVideo {
-                    Button { pin() } label: {
-                        previewAction("pin.fill")
-                    }.keyboardShortcut("p", modifiers: .command).help("Pin to Screen (⌘P) · ⌥ keeps the preview open")
-                }
-                if entry.savedCaptureURL != nil {
-                    CaptureShareButton(entry: entry)
-                        .frame(width: AOMFeatureSize.barButtonWidth - AOMSpace.x0_5, height: AOMSize.rowSingle)
-                        .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                }
-                Button { copy() } label: {
-                    previewAction("doc.on.doc.fill")
-                }.keyboardShortcut("c", modifiers: .command).help("Copy (⌘C) · ⌥ keeps the preview open")
-                    .disabled(isVideo && entry.savedCaptureURL == nil)
-                Button(action: onClose) { previewAction("xmark") }
-                    .keyboardShortcut(.escape, modifiers: []).help("Close Preview (Space or Esc)")
-            }
-            .overlay {
+            HStack(spacing: AOMSpace.x3) {
                 CaptureDragHandle()
                     .onDrag { CaptureItemActions.dragProvider(entry) }
+                Text((CaptureSelectionSnapshot([entry])?.details ?? []).aomMetaLine())
+                    .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide).lineLimit(1)
+                Spacer(minLength: 0)
+                AOMBarActions(target: "Capture", actions: actions, limit: 4)
             }
-            .buttonStyle(.plain)
             .padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowDetail)
             .background(.bar)
         }
         .background(AOMColor.canvas)
-        .background(CaptureKeyEventHandler { event in
-            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            if (event.keyCode == 49 && modifiers.isEmpty) ||
-                (event.keyCode == 13 && modifiers == .command) {
-                if !event.isARepeat { onClose() }
-                return true
-            }
-            guard !isVideo, modifiers == .command else { return false }
-            switch event.charactersIgnoringModifiers {
-            case "0": zoom = nil
-            case "1": zoom = 1
-            default: return false
-            }
-            return true
-        })
+        .background(CaptureKeyEventHandler { handleKey($0) })
         .onAppear {
             if let url = entry.playableVideoURL { player = AVPlayer(url: url) }
         }
@@ -153,35 +98,57 @@ struct CapturePreviewContent: View {
         .onDisappear { player?.pause(); player = nil }
     }
 
-    // Same rule as the Quick Access card (QuickAccessPolicy.closesSurface):
-    // a completed action closes the preview, ⌥ keeps it, a failure never does.
+    private var zoomMenu: some View {
+        Menu {
+            Button("Fit to Window") { zoom = nil }.keyboardShortcut("0", modifiers: .command)
+            ForEach([25, 50, 75, 100, 125, 150, 200, 300, 400], id: \.self) { percent in
+                Button("\(percent)%") { zoom = CGFloat(percent) / 100 }
+            }
+        } label: {
+            Text(zoom.map { "\(Int($0 * 100))%" } ?? "Fit").font(AOMFont.callout).monospacedDigit()
+                .padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowSingle)
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+        .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+        .help("Zoom (⌘0 fits, ⌘1 is the actual size)")
+    }
 
-    private func copy() {
-        let keepOpen = NSEvent.modifierFlags.contains(.option)
-        CapturePreviewActions.copy(entry) { ok in
-            if QuickAccessPolicy.closesSurface(afterSucceeded: ok, optionPressed: keepOpen) { onClose() }
+    // MARK: - Actions (9.3, U2)
+
+    /// The ones the gallery has, in its order.
+    private var actions: [AOMBarAction] {
+        guard let captures = CaptureSelectionSnapshot([entry]) else { return [] }
+        return CaptureActionList(captures: captures, page: CaptureActionList.Page(
+            copy: { _ in CapturePreviewActions.copy(entry, completion: ending()) },
+            save: { _ in CapturePreviewActions.save(entry, completion: ending()) },
+            say: { text, _ in GestureHUD.shared.show(title: text) },
+            ending: { ending() }
+        ), live: { [entry] }).actions
+    }
+
+    /// The same rule as the Quick Access card: what is done closes the window,
+    /// ⌥ keeps it, and what failed never closes it.
+    private func ending() -> (Bool) -> Void {
+        let keeps = NSEvent.modifierFlags.contains(.option)
+        return { isDone in
+            if QuickAccessPolicy.closesSurface(afterSucceeded: isDone, optionPressed: keeps) { onClose() }
         }
     }
 
-    private func saveAs() {
-        let keepOpen = NSEvent.modifierFlags.contains(.option)
-        CapturePreviewActions.saveAs(entry) { ok in
-            if QuickAccessPolicy.closesSurface(afterSucceeded: ok, optionPressed: keepOpen) { onClose() }
+    private func handleKey(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift]), key = AOMKeyLetter.of(event)
+        // Space and ⌘Y close what they opened.
+        if modifiers.isEmpty && (event.keyCode == 49 || event.keyCode == 53) || modifiers == .command && (key == "w" || key == "y") {
+            if !event.isARepeat { onClose() }
+            return true
         }
-    }
-
-    private func pin() {
-        let keepOpen = NSEvent.modifierFlags.contains(.option)
-        PinnedScreenshotController.shared.pin(entry: entry, url: entry.currentCaptureURL)
-        if QuickAccessPolicy.closesSurface(afterSucceeded: true, optionPressed: keepOpen) { onClose() }
-    }
-
-    private func previewAction(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(AOMFont.body.weight(.medium))
-            .foregroundStyle(AOMColor.text)
-            .frame(width: AOMFeatureSize.barButtonWidth - AOMSpace.x0_5, height: AOMSize.rowSingle)
-            .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+        if !isVideo, modifiers == .command, key == "0" || key == "1" {
+            zoom = key == "0" ? nil : 1
+            return true
+        }
+        guard let action = actions.meant(by: event, withOption: [.copy, .save, .annotate, .pinToScreen]) else { return false }
+        if action.isEnabled, !event.isARepeat { action.run() }
+        return true
     }
 
     @ViewBuilder private var canvas: some View {
@@ -226,27 +193,6 @@ struct CapturePreviewContent: View {
     }
 }
 
-/// Resolve only on the user's click, not when SwiftUI last rendered a URL.
-@MainActor
-private struct CaptureShareButton: NSViewRepresentable {
-    let entry: CaptureHistoryEntry
-    func makeCoordinator() -> Coordinator { Coordinator(entry) }
-    func makeNSView(context: Context) -> NSButton {
-        let button = NSButton(image: NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share") ?? NSImage(size: .zero),
-                              target: context.coordinator, action: #selector(Coordinator.share(_:)))
-        button.isBordered = false
-        button.toolTip = "Share"
-        button.setAccessibilityLabel("Share")
-        return button
-    }
-    func updateNSView(_ button: NSButton, context: Context) { context.coordinator.entry = entry }
-    @MainActor final class Coordinator: NSObject {
-        var entry: CaptureHistoryEntry
-        init(_ entry: CaptureHistoryEntry) { self.entry = entry }
-        @objc func share(_ sender: NSButton) { CapturePreviewActions.share(entry, from: sender) }
-    }
-}
-
 /// An old path is a hint for a deliberate Finder review, never permission
 /// to open the file. Finder receives the folder only.
 struct CaptureReviewFolderButton: View {
@@ -264,10 +210,18 @@ struct CaptureReviewFolderButton: View {
 
 @MainActor
 enum CapturePreviewActions {
-    /// Unpacked off the main thread when the history let the picture go.
-    private static func result(_ entry: CaptureHistoryEntry) async -> CaptureResult {
-        CaptureResult(image: await entry.loadImage(), globalRect: .zero, scale: entry.scale,
+    /// Unpacked off the main thread when the history let the picture go. 9.3: a
+    /// picture that can't be read is a failure; it was copied and saved as an
+    /// empty one.
+    private static func result(_ entry: CaptureHistoryEntry) async throws -> CaptureResult {
+        CaptureResult(image: try await picture(entry), globalRect: .zero, scale: entry.scale,
                       kind: entry.kind, windowTitle: entry.windowTitle, capturedAt: entry.capturedAt)
+    }
+
+    private static func picture(_ entry: CaptureHistoryEntry) async throws -> CGImage {
+        let image = await entry.loadImage()
+        guard image.width == entry.pixelWidth, image.height == entry.pixelHeight else { throw CaptureError.unreadable }
+        return image
     }
 
     @discardableResult
@@ -296,6 +250,27 @@ enum CapturePreviewActions {
             return
         }
         NSSharingServicePicker(items: [item]).show(relativeTo: view.bounds, of: view, preferredEdge: .maxY)
+    }
+
+    /// 9.3 (U2): one or several, from a menu, the bar or a key. Files as files,
+    /// the rest as pictures.
+    static func share(_ entries: [CaptureHistoryEntry]) {
+        Task { @MainActor in
+            do {
+                var items: [Any] = []
+                for entry in entries {
+                    if let url = entry.currentCaptureURL {
+                        items.append(url)
+                    } else {
+                        guard entry.kind != .videoRecording else { throw CaptureError.unreadable }
+                        items.append(NSImage(cgImage: try await picture(entry), size: entry.pointSize))
+                    }
+                }
+                AOMShare.show(items)
+            } catch {
+                GestureHUD.shared.show(title: "Couldn't Share", detail: entries.count == 1 ? error.localizedDescription : "One of the captures can't be read.")
+            }
+        }
     }
 
     static func copy(_ entry: CaptureHistoryEntry, completion: @escaping (Bool) -> Void = { _ in }) {
@@ -345,7 +320,7 @@ enum CapturePreviewActions {
         let fileIdentity = entry.fileIdentity
         Task { @MainActor in
             do {
-                let item = try await clipboard.prepare(await result(entry))
+                let item = try await clipboard.prepare(try await result(entry))
                 // The file may have been replaced while the PNG was encoding.
                 // Keep only the history pixels in that case, never the new URL.
                 if includeVerifiedFile, let url = entry.currentCaptureURL {
@@ -410,12 +385,60 @@ enum CapturePreviewActions {
         let target = CaptureHistory.shared.exportTarget(for: entry)
         Task { @MainActor in
             do {
-                let url = try await ScreenCaptureService.shared.writeToDiskAsync(await result(entry))
+                let url = try await ScreenCaptureService.shared.writeToDiskAsync(try await result(entry))
                 finishImageExport(url, target: target, completion: completion)
             } catch {
                 GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
                 completion(false)
             }
+        }
+    }
+
+    /// 9.3 (U2): the pictures among several that have no file yet, each under a
+    /// name of its own: in the export folder, or in the one that is chosen for
+    /// all of them where Capture Settings asks for a name. A task, which says
+    /// itself what came of it.
+    static func save(_ entries: [CaptureHistoryEntry], finished: @escaping @MainActor () -> Void) {
+        let pictures = entries.filter { $0.kind != .videoRecording && $0.currentCaptureURL == nil }
+        guard !pictures.isEmpty else {
+            GestureHUD.shared.show(title: "Saved Already", detail: "Each of them has its file.")
+            return finished()
+        }
+        guard QuickAccessPolicy.shouldPromptSave(asksForName: CaptureSettings.asksForNameAfterCapture,
+                                                 optionPressed: NSEvent.modifierFlags.contains(.option)) else {
+            return save(pictures, in: CaptureSettings.saveDirectory, finished: finished)
+        }
+        let panel = AOMFilePicker.open(files: false, folders: true, directory: CaptureSettings.saveDirectory, createsFolders: true,
+                                       message: "Choose a folder for the \(pictures.count) captures.", prompt: "Save")
+        AOMOverlayActivation.beginSheet(panel) { response in
+            guard response == .OK, let folder = panel.url else { return finished() }
+            save(pictures, in: folder, finished: finished)
+        }
+    }
+
+    private static func save(_ entries: [CaptureHistoryEntry], in folder: URL, finished: @escaping @MainActor () -> Void) {
+        let total = Int64(entries.count)
+        let job = AOMJobs.shared.start(.capture, total == 1 ? "Save 1 Capture" : "Save \(total.formatted()) Captures",
+                                       AOMJobProgress("Saving", total: total), isOnItsOwn: true)
+        Task { @MainActor in
+            var saved: [URL] = [], failed: [CaptureHistoryEntry] = [], failures: [AOMJobFailure] = []
+            for (index, entry) in entries.enumerated() where !job.line.isStopped {
+                job.report(AOMJobProgress("Saving", done: Int64(index + 1), total: total, detail: entry.displayName))
+                let target = CaptureHistory.shared.exportTarget(for: entry)
+                do {
+                    let url = try await ScreenCaptureService.shared.writeToDiskAsync(try await result(entry), directory: folder)
+                    // One that was edited meanwhile keeps its place among the unsaved ones.
+                    CaptureHistory.shared.attachFile(url, ifCurrent: target)
+                    saved.append(url)
+                } catch {
+                    failed.append(entry)
+                    failures.append(AOMJobFailure(entry.displayName, error.localizedDescription))
+                }
+            }
+            job.showInFinder(saved, in: folder)
+            if !failed.isEmpty { job.onRetry = { save(failed, in: folder) {} } }
+            job.end(.counted(saved.count, of: entries.count, "saved", isStopped: job.line.isStopped, failures: failures))
+            finished()
         }
     }
 
@@ -471,7 +494,7 @@ enum CapturePreviewActions {
             let target = CaptureHistory.shared.exportTarget(for: entry)
             Task { @MainActor in
                 do {
-                    try await ScreenCaptureService.shared.writeToURLAsync(await result(entry), to: destination, format: format)
+                    try await ScreenCaptureService.shared.writeToURLAsync(try await result(entry), to: destination, format: format)
                     finishImageExport(destination, target: target, completion: completion)
                 } catch {
                     GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)

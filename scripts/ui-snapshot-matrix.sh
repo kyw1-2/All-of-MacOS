@@ -508,6 +508,10 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   if wants jobs; then
     MIN_WINDOWS=2 shot "jobs-${mode}" --aom-preview-jobs --aom-preview-activate
   fi
+  if wants capture-surfaces; then
+    MIN_WINDOWS=5 shot "capture-surfaces-${mode}" --aom-preview-capture-surfaces --aom-preview-sample-data \
+      --aom-preview-pointer --aom-preview-activate
+  fi
   if wants island; then
     MIN_WINDOWS=2 shot "island-${mode}" --aom-preview-island --aom-preview-activate
   fi

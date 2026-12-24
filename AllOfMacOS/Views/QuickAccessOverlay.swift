@@ -207,25 +207,13 @@ final class QuickAccessOverlayController {
         QuickAccessOverlayView(
             entry: entry,
             thumbnail: entry.thumbnail,
-            onCopy: { [weak self] in self?.copyImage() },
-            onSave: { [weak self] in self?.save() },
-            onAnnotate: { [weak self] in self?.annotate() },
-            onPin: { [weak self] in self?.pin() },
-            onClose: { [weak self] in self?.dismiss(deleteFile: false) },
-            onTrash: { [weak self] in self?.trashFromOverlay() },
+            run: { [weak self] in self?.run($0) },
+            actions: { [weak self] in self?.actions ?? [] },
             onDragOut: { [weak self] success, option in self?.handleDragOut(success: success, optionPressed: option) },
             prepareDragFile: { [weak self] in self?.beginDragFile() },
             onHoverChange: { [weak self] hovering in self?.setHovering(hovering) },
-            onPreview: { [weak self] in self?.preview() },
             onMore: { [weak self] in self?.popUpMoreMenu() },
-            swipeTracker: swipeTracker,
-            accessibilityActions: [
-                ("Copy", { [weak self] in self?.copyImage() }),
-                ("Save", { [weak self] in self?.save() }),
-                ("Annotate", { [weak self] in self?.annotate() }),
-                ("Close", { [weak self] in self?.dismiss(deleteFile: false) }),
-                ("Move to Trash", { [weak self] in self?.trashFromOverlay() }),
-            ]
+            swipeTracker: swipeTracker
         )
     }
 
@@ -243,28 +231,27 @@ final class QuickAccessOverlayController {
             guard let self, let panel = self.panel, event.window === panel,
                   panel.attachedSheet == nil, NSApp.modalWindow == nil,
                   (panel.firstResponder as? NSTextView)?.isEditable != true else { return event }
-            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            if event.keyCode == 1, modifiers == [.command, .shift] {
-                if !event.isARepeat { self.saveAs() }
-                return nil
-            }
-            guard modifiers.isEmpty || modifiers == .command ||
-                    (modifiers == [.command, .option] && [UInt16(8), 1].contains(event.keyCode)) else { return event }
-            guard let action = QuickAccessPolicy.shortcut(
-                keyCode: event.keyCode,
-                command: event.modifierFlags.contains(.command)) else { return event }
-            if event.isARepeat { return nil }
-            switch action {
-            case .close: self.dismiss(deleteFile: false)
-            case .copy: self.copyImage()
-            case .save: self.save()
-            case .edit: self.annotate()
-            case .pin: self.pin()
-            case .quickLook: self.preview()
-            case .trash: self.trashFromOverlay()
-            }
-            return nil
+            return self.handleKey(event) ? nil : event
         }
+    }
+
+    /// What a key alone does on the card.
+    private static let bareKeys: [UInt16: AOMVerb] = [53: .close, 36: .save, 76: .save, 49: .quickLook]
+
+    private func handleKey(_ event: NSEvent) -> Bool {
+        guard let action = meant(by: event) else { return false }
+        if !event.isARepeat { action.run() }
+        return true
+    }
+
+    /// The card has the keys while the pointer is on it. So it takes only these
+    /// and its actions' whole shortcuts: ⌫ alone may be meant for the app at work.
+    func meant(by event: NSEvent) -> AOMBarAction? {
+        guard !event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else {
+            return Self.bareKeys[event.keyCode].flatMap { action($0) }
+        }
+        // ⌥ with Copy keeps the card, with Save it does what Capture Settings doesn't say.
+        return actions.meant(by: event, withOption: [.copy, .save])
     }
 
     private func removeDismissMonitors() {
@@ -661,101 +648,80 @@ final class QuickAccessOverlayController {
         transform(label: "Resized") { QuickAccessImageTools.resized($0, width: size.width, height: size.height) }
     }
 
-    // MARK: - Context menu
+    // MARK: - One list of actions (9.3, U2)
 
-    private func buildContextMenu() -> NSMenu {
-        let menu = NSMenu(title: "Quick Access")
-        menu.autoenablesItems = false
-        // The card's two everyday actions lead its menu too (History's
-        // menu starts the same way); CleanShot's block follows unchanged.
-        let copy = QuickAccessMenuAction.item(isVideo ? "Copy File" : "Copy", symbol: "doc.on.doc") { [weak self] in
-            guard let self else { return }
-            if self.isVideo { self.copyFile() } else { self.copyImage() }
-        }
-        copy.keyEquivalent = "c"; copy.keyEquivalentModifierMask = .command
-        menu.addItem(copy)
-        let save = QuickAccessMenuAction.item("Save", symbol: "square.and.arrow.down") { [weak self] in self?.save() }
-        save.keyEquivalent = "s"; save.keyEquivalentModifierMask = .command
-        menu.addItem(save)
-        menu.addItem(.separator())
-        for command in QuickAccessMenuCommand.layout(isVideo: isVideo, canScaleRetina: canScaleRetina) {
-            guard let command else {
-                if menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
-                continue
-            }
-            menu.addItem(menuItem(for: command))
-        }
-        return menu
-    }
+    /// For the menu, "…", the keys, the buttons on the card and VoiceOver.
+    var actions: [AOMBarAction] { AOMBarAction.list { action($0) } }
 
-    private func menuItem(for command: QuickAccessMenuCommand) -> NSMenuItem {
-        switch command {
-        case .openWith:
-            return openWithMenuItem()
-        default:
-            let item = QuickAccessMenuAction.item(command.title, symbol: command.symbol) { [weak self] in
-                self?.perform(command)
-            }
-            if command == .moveToTrash {
-                item.keyEquivalent = "\u{8}"
-                item.keyEquivalentModifierMask = .command
-            } else if command == .quickLook {
-                item.keyEquivalent = " "
-                item.keyEquivalentModifierMask = []
-            } else if command == .annotate || command == .editVideo {
-                item.keyEquivalent = "e"; item.keyEquivalentModifierMask = .command
-            } else if command == .pin {
-                item.keyEquivalent = "p"; item.keyEquivalentModifierMask = .command
-            } else if command == .saveAs {
-                item.keyEquivalent = "s"; item.keyEquivalentModifierMask = [.command, .shift]
-            }
-            return item
-        }
-    }
+    private func run(_ verb: AOMVerb) { action(verb)?.run() }
 
-    private func perform(_ command: QuickAccessMenuCommand) {
-        guard !mediaOperationInProgress else { return }
-        switch command {
+    private func action(_ verb: AOMVerb) -> AOMBarAction? {
+        /// Not while the card is still at the last one.
+        func act(_ title: String? = nil, _ work: @escaping @MainActor (QuickAccessOverlayController) -> Void) -> AOMBarAction {
+            AOMBarAction(verb, title) { [weak self] in
+                if let self, !self.mediaOperationInProgress { work(self) }
+            }
+        }
+        func picture(_ work: @escaping @MainActor (QuickAccessOverlayController) -> Void) -> AOMBarAction? { isVideo ? nil : act(nil, work) }
+        switch verb {
+        case .copy: return act { $0.copyImage() }
+        case .annotate: return picture { $0.annotate() }
+        case .editRecording: return isVideo ? act { $0.annotate() } : nil
+        case .save: return act { $0.save() }
+        case .saveAs: return act { $0.saveAs() }
+        case .pinToScreen: return picture { $0.pin() }
         case .share:
-            if let hostingView { CapturePreviewActions.share(entry, from: hostingView) }
-        case .openWith: break
-        case .closeAll: CaptureCoordinator.shared.confirmCloseAllQuickAccess()
-        case .saveAll: CaptureCoordinator.shared.saveAllQuickAccess()
-        case .temporarilyHide: CaptureCoordinator.shared.toggleQuickAccessVisibility()
-        case .quickLook: preview()
-        case .openInFinder: revealInFinder()
-        case .print: printCapture()
-        case .saveAs: saveAs()
-        case .moveToTrash: trashFromOverlay()
-        case .annotate, .editVideo: annotate()
-        case .pin: pin()
-        case .rotateLeft:
-            transform(label: "Rotated Left", render: QuickAccessImageTools.rotatedLeft)
-        case .flipHorizontal:
-            transform(label: "Flipped Horizontally", render: QuickAccessImageTools.flippedHorizontally)
-        case .scaleRetina: scaleRetinaToOneX()
-        case .resize: promptResize()
-        case .extractText: recognizeText()
-        case .removeBackground: removeBackground()
-        case .copyQRCode: recognizeQRCode()
-        case .copyFile: copyFile()
-        case .fileInfo: showFileInfo()
+            return act { card in if let view = card.hostingView { CapturePreviewActions.share(card.entry, from: view) } }
+        case .quickLook: return act { $0.preview() }
+        case .openWith:
+            var open = act { _ in }
+            open.fill = { [weak self] in self?.fillOpenWith($0) }
+            return open
+        case .showInFinder: return act { $0.revealInFinder() }
+        case .extractText: return picture { $0.recognizeText() }
+        case .copyCode: return picture { $0.recognizeQRCode() }
+        case .changeImage: return isVideo ? nil : AOMBarAction(verb, choices: changes)
+        // Copy on a recording copies its file already.
+        case .copyFile: return picture { $0.copyFile() }
+        case .print: return picture { $0.printCapture() }
+        case .info: return act { $0.showFileInfo() }
+        case .allOpen:
+            let all = CaptureCoordinator.shared
+            return AOMBarAction(verb, choices: [
+                .choice("Save All", symbol: AOMVerb.save.symbol) { all.saveAllQuickAccess() },
+                .choice("Temporarily Hide", symbol: "eye.slash") { all.toggleQuickAccessVisibility() },
+                .choice("Close All…", symbol: AOMVerb.closeAll.symbol) { all.confirmCloseAllQuickAccess() }
+            ])
+        case .close: return AOMBarAction(verb) { [weak self] in self?.dismiss(deleteFile: false) }
+        case .moveToTrash: return act { $0.trashFromOverlay() }
+        default: return nil
         }
     }
 
-    private func openWithMenuItem() -> NSMenuItem {
-        let root = NSMenuItem(title: QuickAccessMenuCommand.openWith.title, action: nil, keyEquivalent: "")
-        root.image = NSImage(systemSymbolName: QuickAccessMenuCommand.openWith.symbol, accessibilityDescription: nil)
-        // 9.2: filled when it opens. The apps, their names and up to 12 icons
-        // were read before the card's menu could show.
-        let filler = AOMMenuFiller { [weak self] in self?.fillOpenWith($0) }
-        let submenu = NSMenu(title: root.title)
-        submenu.delegate = filler
-        root.representedObject = filler
-        root.submenu = submenu
-        return root
+    /// What is done to the picture itself. The last makes another capture of it.
+    private var changes: [AOMBarAction] {
+        func change(_ title: String, _ symbol: String, startsGroup: Bool = false,
+                    _ work: @escaping @MainActor (QuickAccessOverlayController) -> Void) -> AOMBarAction {
+            .choice(title, symbol: symbol, startsGroup: startsGroup) { [weak self] in
+                if let self, !self.mediaOperationInProgress { work(self) }
+            }
+        }
+        var changes = [
+            change("Rotate Left", "rotate.left") { $0.transform(label: "Rotated Left", render: QuickAccessImageTools.rotatedLeft) },
+            change("Flip Horizontal", "arrow.left.and.right.righttriangle.left.righttriangle.right") {
+                $0.transform(label: "Flipped Horizontally", render: QuickAccessImageTools.flippedHorizontally)
+            }
+        ]
+        if canScaleRetina { changes.append(change("Scale to 1x", "arrow.down.right.and.arrow.up.left") { $0.scaleRetinaToOneX() }) }
+        changes.append(change("Resize…", "arrow.up.left.and.arrow.down.right") { $0.promptResize() })
+        changes.append(change("Remove Background", "person.crop.rectangle.badge.plus", startsGroup: true) { $0.removeBackground() })
+        return changes
     }
 
+    private func buildContextMenu() -> NSMenu { AOMActionBarModel.menu("Quick Access", actions) }
+
+    /// 9.2: filled when it opens. The apps, their names and up to 12 icons
+    /// were read before the card's menu could show.
     private func fillOpenWith(_ submenu: NSMenu) {
         let type: UTType = isVideo ? .mpeg4Movie : CaptureSettings.format.contentType
         let workspace = NSWorkspace.shared
@@ -1108,22 +1074,16 @@ private final class QuickAccessResizePrompt: NSObject, NSTextFieldDelegate {
 private struct QuickAccessOverlayView: View {
     let entry: CaptureHistoryEntry
     let thumbnail: NSImage
-    let onCopy: () -> Void
-    let onSave: () -> Void
-    let onAnnotate: () -> Void
-    let onPin: () -> Void
-    let onClose: () -> Void
-    let onTrash: () -> Void
+    let run: (AOMVerb) -> Void
+    let actions: @MainActor () -> [AOMBarAction]
     let onDragOut: (Bool, Bool) -> Void
     let prepareDragFile: () -> URL?
     let onHoverChange: (Bool) -> Void
-    let onPreview: () -> Void
     let onMore: () -> Void
     let swipeTracker: QuickAccessSwipeTracker
-    let accessibilityActions: [(String, () -> Void)]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovered = false
+    @State private var hovered = AOMPreviewHooks.showsPointer
     private var side: CGFloat { CaptureSettings.overlaySize.thumbnailSide }
     private var width: CGFloat { CaptureSettings.overlaySize.panelWidth }
     private var isVideo: Bool { entry.kind == .videoRecording }
@@ -1146,10 +1106,10 @@ private struct QuickAccessOverlayView: View {
                         QuickAccessDragSource(preview: thumbnail,
                                               prepareFile: prepareDragFile,
                                               didFinish: { _ in },
-                                              didDoubleClick: onAnnotate,
+                                              didDoubleClick: { run(edit) },
                                               didSwipe: {},
                                               isLeftCorner: CaptureSettings.overlayCorner.isLeft,
-                                              didClick: onPreview,
+                                              didClick: { run(.quickLook) },
                                               didFinishWithModifiers: onDragOut,
                                               swipeTracker: swipeTracker)
                     }
@@ -1182,7 +1142,7 @@ private struct QuickAccessOverlayView: View {
         // The shared floating material (glass on macOS 26+), so the card
         // matches the shelf, history and HUDs.
         .aomFloatingSurface(.hud, radius: AOMRadius.card)
-        .help("Double-click to \(isVideo ? "edit" : "annotate") · Drag to export · Right-click for more")
+        .help("Double-click to \(isVideo ? "edit" : "annotate") · Drag to export · Right-click for all actions")
         .onHover { state in
             // Appear instantly on entry (the way the tiling executor does);
             // only the leave fades, so the curtain never lags the pointer.
@@ -1195,33 +1155,31 @@ private struct QuickAccessOverlayView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Quick Access for \(entry.displayName)")
-        .modifier(QuickAccessAccessibilityActions(actions: accessibilityActions))
+        .accessibilityActions { AOMSpokenActions(actions) }
     }
+
+    private var edit: AOMVerb { isVideo ? .editRecording : .annotate }
 
     private var hoverControls: some View {
         VStack(spacing: 0) {
             HStack {
-                overlayIcon("xmark", label: "Close", hint: "Close (⌘W)", onClose)
+                overlayIcon("xmark", .close, keys: "⌘W")
                 Spacer(minLength: 4)
                 if isVideo {
-                    overlayIcon("play.fill", label: "Quick Look", hint: "Open Quick Look (Space)", onPreview)
+                    overlayIcon("play.fill", .quickLook, keys: "Space")
                 } else {
-                    overlayIcon("pin.fill", label: "Pin to the Screen", hint: "Pin to the Screen (⌘P)", onPin)
+                    overlayIcon("pin.fill", .pinToScreen, keys: "⌘P")
                 }
             }
             Spacer(minLength: 0)
             centerButtons
             Spacer(minLength: 0)
             HStack {
-                if isVideo {
-                    overlayIcon("scissors", label: "Edit Video", hint: "Edit video (⌘E or double-click)", onAnnotate)
-                } else {
-                    overlayIcon("pencil", label: "Annotate", hint: "Open Annotate tool (⌘E or double-click)", onAnnotate)
-                }
+                overlayIcon(isVideo ? "scissors" : "pencil", edit, keys: "⌘E or double-click")
                 Spacer(minLength: 4)
                 HStack(spacing: compact ? 4 : 5) {
-                    overlayIcon("trash", label: "Move to Trash", hint: "Move to Trash (⌘⌫)", onTrash)
-                    overlayIcon("ellipsis", label: "More Actions", hint: "More actions (or right-click)", onMore)
+                    overlayIcon("trash", .moveToTrash, keys: "⌘⌫")
+                    overlayIcon("ellipsis", label: "Capture Actions", hint: "Capture Actions (or right-click)", onMore)
                 }
             }
         }
@@ -1234,20 +1192,20 @@ private struct QuickAccessOverlayView: View {
         let copyHint = isVideo ? "Copy file to clipboard (⌘C)" : "Copy to clipboard (⌘C). ⌥-click keeps the overlay"
         if compact {
             HStack(spacing: 6) {
-                centralButton("Copy", hint: copyHint, action: onCopy)
-                centralButton("Save", hint: saveHint, action: onSave)
+                centralButton(.copy, hint: copyHint)
+                centralButton(.save, hint: saveHint)
             }
         } else {
             VStack(spacing: 6) {
-                centralButton("Copy", hint: copyHint, action: onCopy)
-                centralButton("Save", hint: saveHint, action: onSave)
+                centralButton(.copy, hint: copyHint)
+                centralButton(.save, hint: saveHint)
             }
         }
     }
 
-    private func centralButton(_ title: String, hint: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
+    private func centralButton(_ verb: AOMVerb, hint: String) -> some View {
+        Button { run(verb) } label: {
+            Text(verb.title)
                 .aomText((compact ? AOMFont.callout : AOMFont.body).weight(.semibold), AOMFeatureColor.mediaPillText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -1256,8 +1214,12 @@ private struct QuickAccessOverlayView: View {
                        height: compact ? AOMIcon.hitArea - AOMSpace.x1 : AOMIcon.hitArea)
         }
         .buttonStyle(QuickAccessPillStyle())
-        .accessibilityLabel(title)
+        .accessibilityLabel(verb.title)
         .help(hint)
+    }
+
+    private func overlayIcon(_ symbol: String, _ verb: AOMVerb, keys: String) -> some View {
+        overlayIcon(symbol, label: verb.title, hint: "\(verb.title) (\(keys))") { run(verb) }
     }
 
     private func overlayIcon(_ symbol: String, label: String, hint: String,
@@ -1285,16 +1247,6 @@ final class AOMMenuFiller: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         fill?(menu)
         fill = nil
-    }
-}
-
-/// Exposes the hover-only controls as VoiceOver actions on the card.
-private struct QuickAccessAccessibilityActions: ViewModifier {
-    let actions: [(String, () -> Void)]
-    func body(content: Content) -> some View {
-        actions.reduce(AnyView(content)) { view, action in
-            AnyView(view.accessibilityAction(named: Text(action.0), action.1))
-        }
     }
 }
 

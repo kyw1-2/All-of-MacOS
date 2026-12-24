@@ -160,7 +160,7 @@ private final class LockedPins {
     }
 }
 
-private final class PinnedWindow: NSPanel {
+final class PinnedWindow: NSPanel {
     var onClose: (() -> Void)?
     private let entry: CaptureHistoryEntry
     private let openedURL: URL?
@@ -193,15 +193,16 @@ private final class PinnedWindow: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         minSize = NSSize(width: 60, height: 44)
         contentAspectRatio = size
-        setAccessibilityLabel("Pinned screenshot")
+        setAccessibilityLabel("Pinned capture")
         interaction.zoom = PinnedGeometry.zoom(contentWidth: content.width, pointWidth: entry.pointSize.width)
 
         let view = PinnedScreenshotView(
             // Use the full capture so zooming does not enlarge a cached thumbnail.
             image: NSImage(cgImage: entry.image, size: entry.pointSize),
             padding: Self.padding,
-            onClose: { [weak self] in self?.closePin() },
-            onLock: { [weak self] in self?.toggleClickThrough() },
+            run: { [weak self] in self?.run($0) },
+            actions: { [weak self] in self?.actions ?? [] },
+            onMore: { [weak self] in self?.popUpMenu() },
             interaction: interaction
         )
         let hosting = PinnedHostingView(rootView: view)
@@ -226,66 +227,61 @@ private final class PinnedWindow: NSPanel {
         installInteractionMonitors()
     }
 
-    // MARK: - Menu (CleanShot order: Close, Close All, Copy, Save As…, Annotate,
-    // Opacity ▸, Shadow, Rounded Corners, Border; AOM extras after a separator)
+    // MARK: - One list of actions (9.3, U2)
 
-    private func buildMenu() -> NSMenu {
-        let menu = NSMenu(title: "Pinned Screenshot")
-        menu.autoenablesItems = false
-        func add(_ title: String, _ symbol: String?, key: String = "", mods: NSEvent.ModifierFlags = [],
-                 state: Bool? = nil, _ handler: @escaping () -> Void) {
-            let item = QuickAccessMenuAction.item(title, symbol: symbol, keyEquivalent: key, modifiers: mods, handler)
-            if let state { item.state = state ? .on : .off }
-            menu.addItem(item)
-        }
-        add("Close", "xmark", key: "w", mods: .command) { [weak self] in self?.closePin() }
-        add("Close All", "xmark.rectangle") { PinnedScreenshotController.shared.unpinAll() }
-        menu.addItem(.separator())
-        add("Copy", "doc.on.doc", key: "c", mods: .command) { [weak self] in self?.copyImage() }
-        add("Save As…", "square.and.arrow.down", key: "s", mods: .command) { [weak self] in self?.saveAs() }
-        add("Annotate", "pencil.tip.crop.circle", key: "e", mods: .command) { [weak self] in self?.annotate() }
-        add("Extract Text", "text.viewfinder") { [weak self] in self?.extractText() }
-        add("Pin Text as Card", "note.text") { [weak self] in self?.extractText(asCard: true) }
-        menu.addItem(.separator())
+    /// For the menu, the buttons over the picture, the keys and VoiceOver.
+    var actions: [AOMBarAction] { AOMBarAction.list { action($0) } }
 
-        let opacity = NSMenuItem(title: "Opacity", action: nil, keyEquivalent: "")
-        opacity.image = NSImage(systemSymbolName: "circle.lefthalf.filled", accessibilityDescription: nil)
-        let opacityMenu = NSMenu(title: "Opacity")
-        for value in PinnedGeometry.opacityPresets {
-            let item = QuickAccessMenuAction.item("\(Int((value * 100).rounded()))%", symbol: nil) { [weak self] in
-                self?.setOpacity(value)
-            }
-            item.state = abs(interaction.opacity - value) < 0.05 ? .on : .off
-            opacityMenu.addItem(item)
+    private func action(_ verb: AOMVerb) -> AOMBarAction? {
+        func act(isOn: Bool? = nil, _ work: @escaping @MainActor (PinnedWindow) -> Void) -> AOMBarAction {
+            AOMBarAction(verb, isOn: isOn) { [weak self] in if let self { work(self) } }
         }
-        opacity.submenu = opacityMenu
-        menu.addItem(opacity)
+        func choice(_ title: String, isOn: Bool, _ work: @escaping @MainActor (PinnedWindow) -> Void) -> AOMBarAction {
+            .choice(title, isOn: isOn) { [weak self] in if let self { work(self) } }
+        }
+        switch verb {
+        case .copy: return act { $0.copyImage() }
+        case .annotate: return act { $0.annotate() }
+        case .save: return url == nil ? act { CapturePreviewActions.save($0.entry) } : nil
+        case .saveAs: return act { $0.saveAs() }
+        case .share: return act { pin in if let view = pin.contentView { CapturePreviewActions.share(pin.entry, from: view) } }
+        case .showInFinder:
+            return url == nil ? nil : act { pin in if let url = pin.url { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
+        case .extractText: return act { $0.extractText() }
+        case .pinTextAsCard: return act { $0.extractText(asCard: true) }
+        case .opacity:
+            return AOMBarAction(verb, choices: PinnedGeometry.opacityPresets.map { value in
+                choice("\(Int((value * 100).rounded()))%", isOn: abs(interaction.opacity - value) < 0.05) { $0.setOpacity(value) }
+            })
+        case .zoom:
+            return AOMBarAction(verb, choices: PinnedGeometry.zoomPresets.map { value in
+                choice(value == 1 ? "Actual Size (100%)" : "\(Int(value * 100))%", isOn: abs(interaction.zoom - value) < 0.01) {
+                    $0.setZoom(value, animated: true)
+                }
+            })
+        case .frame:
+            return AOMBarAction(verb, choices: [
+                choice("Shadow", isOn: interaction.hasShadow) { $0.interaction.hasShadow.toggle() },
+                choice("Rounded Corners", isOn: interaction.rounded) { $0.interaction.rounded.toggle() },
+                choice("Border", isOn: interaction.bordered) { $0.interaction.bordered.toggle() }
+            ])
+        case .lock: return act(isOn: interaction.clickThrough) { $0.toggleClickThrough() }
+        case .lockPosition:
+            return act(isOn: interaction.positionLocked) { $0.setPositionLocked(!$0.interaction.positionLocked) }
+        case .close: return act { $0.closePin() }
+        case .closeAll: return AOMBarAction(verb) { PinnedScreenshotController.shared.unpinAll() }
+        default: return nil
+        }
+    }
 
-        let zoom = NSMenuItem(title: "Zoom", action: nil, keyEquivalent: "")
-        zoom.image = NSImage(systemSymbolName: "plus.magnifyingglass", accessibilityDescription: nil)
-        let zoomMenu = NSMenu(title: "Zoom")
-        for value in PinnedGeometry.zoomPresets {
-            let item = QuickAccessMenuAction.item(value == 1 ? "Actual Size (100%)" : "\(Int(value * 100))%",
-                                                  symbol: nil) { [weak self] in
-                self?.setZoom(value, animated: true)
-            }
-            item.state = abs(interaction.zoom - value) < 0.01 ? .on : .off
-            zoomMenu.addItem(item)
-        }
-        zoom.submenu = zoomMenu
-        menu.addItem(zoom)
+    private func run(_ verb: AOMVerb) { action(verb)?.run() }
 
-        add("Shadow", nil, state: interaction.hasShadow) { [weak self] in self?.interaction.hasShadow.toggle() }
-        add("Rounded Corners", nil, state: interaction.rounded) { [weak self] in self?.interaction.rounded.toggle() }
-        add("Border", nil, state: interaction.bordered) { [weak self] in self?.interaction.bordered.toggle() }
-        menu.addItem(.separator())
-        add("Lock and Hide on Mouse Over", "lock", key: "t", mods: .command,
-            state: interaction.clickThrough) { [weak self] in self?.toggleClickThrough() }
-        add("Lock Position", "pin", state: interaction.positionLocked) { [weak self] in
-            guard let self else { return }
-            self.setPositionLocked(!self.interaction.positionLocked)
-        }
-        return menu
+    private func buildMenu() -> NSMenu { AOMActionBarModel.menu("Pinned Capture", actions) }
+
+    /// "…" on the picture: the menu of a right-click, at the pointer.
+    private func popUpMenu() {
+        guard let view = contentView else { return }
+        buildMenu().popUp(positioning: nil, at: view.convert(mouseLocationOutsideOfEventStream, from: nil), in: view)
     }
 
     // MARK: - State
@@ -403,13 +399,12 @@ private final class PinnedWindow: NSPanel {
     private func handleKey(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
         let key = AOMKeyLetter.of(event)
+        if let action = actions.meant(by: event) {
+            if !event.isARepeat { action.run() }
+            return true
+        }
         if modifiers == .command {
             switch key {
-            case "t": toggleClickThrough(); return true
-            case "w": closePin(); return true
-            case "c": copyImage(); return true
-            case "s": saveAs(); return true
-            case "e": annotate(); return true
             case "0": setZoom(1, animated: true); return true
             case "=", "+": setZoom(interaction.zoom * 1.25, animated: true); return true
             case "-": setZoom(interaction.zoom / 1.25, animated: true); return true
@@ -528,13 +523,15 @@ private final class PinnedHostingView: NSHostingView<PinnedScreenshotView> {
     override func menu(for event: NSEvent) -> NSMenu? { menuProvider?() ?? super.menu(for: event) }
 }
 
-/// The pinned image itself. Hovering reveals close (top-left) and lock
-/// (top-right); zooming shows a transient percentage badge.
+/// The pinned image itself. Hovering reveals close (top-left), lock
+/// (top-right) and the first of its actions at the foot; zooming shows a
+/// transient percentage badge.
 private struct PinnedScreenshotView: View {
     let image: NSImage
     let padding: CGFloat
-    let onClose: () -> Void
-    let onLock: () -> Void
+    let run: (AOMVerb) -> Void
+    let actions: @MainActor () -> [AOMBarAction]
+    let onMore: () -> Void
     @ObservedObject var interaction: PinnedInteractionState
 
     /// 8.16 (N12): the controls brighten near the top edge they sit on, rest
@@ -545,7 +542,7 @@ private struct PinnedScreenshotView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var chrome: AOMApproachChrome.Level {
-        approach.level(focused: voiceOver, locked: interaction.clickThrough)
+        approach.level(focused: voiceOver || AOMPreviewHooks.showsPointer, locked: interaction.clickThrough)
     }
 
     var body: some View {
@@ -594,10 +591,9 @@ private struct PinnedScreenshotView: View {
         }
         .aomAnimation(.quick, value: interaction.zoomBadgeVisible)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Pinned screenshot")
-        // The hover buttons as actions, so VoiceOver reaches them without hovering.
-        .accessibilityAction(named: "Close", onClose)
-        .accessibilityAction(named: "Lock", onLock)
+        .accessibilityLabel("Pinned capture")
+        // The buttons come with the pointer; VoiceOver reaches all without it.
+        .accessibilityActions { AOMSpokenActions(actions) }
     }
 
     private var clipShape: AnyShape {
@@ -607,14 +603,34 @@ private struct PinnedScreenshotView: View {
     private var controls: some View {
         VStack {
             HStack {
-                iconButton("xmark", label: "Close", help: "Close (⌘W)", onClose)
+                iconButton("xmark", label: "Close", help: "Close (⌘W)") { run(.close) }
                 Spacer()
                 iconButton("lock.open", label: "Lock",
-                           help: "Lock and hide screenshot on mouse over (⌘T to unlock)", onLock)
+                           help: "Lock and hide the capture on mouse over (⌘T to unlock)") { run(.lock) }
             }
             Spacer()
+            if size.height >= Self.footFrom { foot }
         }
         .padding(AOMSpace.x1 + AOMSpace.x0_5)
+    }
+
+    /// Below this the foot would lie on the top row.
+    private static let footFrom = AOMIcon.hitArea * 3 + AOMSpace.x4
+
+    /// The bar (9.3, U2): the first of the actions a small picture has room
+    /// for, and "…" with all of them.
+    private var foot: some View {
+        let places = Int((size.width - padding * 2 - AOMSpace.x3) / (AOMIcon.hitArea + AOMSpace.x1))
+        return HStack(spacing: AOMSpace.x1) {
+            Spacer(minLength: 0)
+            ForEach(places > 1 ? AOMActionBarModel.direct(actions(), limit: min(4, places - 1)) : []) { action in
+                iconButton(action.identity.symbol, label: action.title, help: [action.title, action.keysText.map { "(\($0))" }].compactMap { $0 }.joined(separator: " ")) {
+                    action.run()
+                }
+            }
+            iconButton("ellipsis", label: "Capture Actions", help: "Capture Actions (or right-click)", onMore)
+            Spacer(minLength: 0)
+        }
     }
 
     private func iconButton(_ symbol: String, label: String, help: String,

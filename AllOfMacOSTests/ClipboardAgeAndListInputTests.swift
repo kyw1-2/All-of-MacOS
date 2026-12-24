@@ -70,10 +70,4 @@ final class ClipboardAgeAndListInputTests: XCTestCase {
         XCTAssertEqual(sections.first { $0.id == .pinned }?.rows.map(\.id), [pinned.id])
         XCTAssertTrue(ClipboardLibraryAgeCache.addresses(sections, reordered))
     }
-
-    func testCaptureOverlaySupportsReturnAndKeypadEnterButNotCommandEnter() {
-        XCTAssertEqual(QuickAccessPolicy.shortcut(keyCode: 36, command: false), .save)
-        XCTAssertEqual(QuickAccessPolicy.shortcut(keyCode: 76, command: false), .save)
-        XCTAssertNil(QuickAccessPolicy.shortcut(keyCode: 76, command: true))
-    }
 }
