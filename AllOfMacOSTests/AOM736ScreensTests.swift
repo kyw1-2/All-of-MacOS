@@ -86,6 +86,19 @@ final class AOM736ScreensTests: XCTestCase {
         XCTAssertEqual(QuickCommandPalette.upNext(events, now: now, calendar: calendar).map(\.id), ["on now", "soon"])
         XCTAssertEqual(QuickCommandPalette.upNext([event("later", start: 120)], now: now, calendar: calendar).count, 0,
                        "My Schedule keeps the rest")
+        // 9.3.1: ten to midnight, and five past.
+        let late = calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 23, minute: 50))!
+        func night(_ id: String, start minutes: Double, length: Double) -> PaletteSchedule.Event {
+            PaletteSchedule.Event(id: id, title: id, start: late.addingTimeInterval(minutes * 60),
+                                  end: late.addingTimeInterval((minutes + length) * 60), isAllDay: false,
+                                  calendar: "Work", location: nil, meetingLink: nil)
+        }
+        let around = [night("since yesterday", start: -1_440, length: 2_880), night("over midnight", start: -20, length: 60),
+                      night("after midnight", start: 20, length: 30)]
+        for minutes in [0.0, 15] {
+            XCTAssertEqual(QuickCommandPalette.upNext(around, now: late.addingTimeInterval(minutes * 60), calendar: calendar).map(\.id),
+                           ["over midnight", "after midnight"])
+        }
     }
 
     func testTheSummaryListsTheKeysLast() {
