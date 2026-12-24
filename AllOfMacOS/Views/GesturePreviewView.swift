@@ -587,7 +587,7 @@ struct EdgeDragAnimation: View {
 
 struct PositionClickAnimation: View {
     enum Position {
-        case topLeft, topRight, bottomLeft, bottomRight, middleTop, middleBottom
+        case topLeft, topRight, bottomLeft, bottomRight, middleTop, middleBottom, middleLeft, middleRight
     }
     let position: Position
     let animating: Bool
@@ -634,8 +634,8 @@ struct PositionClickAnimation: View {
 
     private var dotX: CGFloat {
         switch position {
-        case .topLeft, .bottomLeft: return -55
-        case .topRight, .bottomRight: return 55
+        case .topLeft, .bottomLeft, .middleLeft: return -55
+        case .topRight, .bottomRight, .middleRight: return 55
         case .middleTop, .middleBottom: return 0
         }
     }
@@ -644,6 +644,7 @@ struct PositionClickAnimation: View {
         switch position {
         case .topLeft, .topRight, .middleTop: return -40
         case .bottomLeft, .bottomRight, .middleBottom: return 40
+        case .middleLeft, .middleRight: return 0
         }
     }
 
@@ -697,7 +698,10 @@ extension GesturePreviewKind {
         case .fiveFingerSwipeRight: return .swipe(5, .right)
         case .oneFingerTapTopLeft, .cornerClickTopLeft, .cornerForceClickTopLeft: return .position(.topLeft)
         case .oneFingerTapTopRight, .cornerClickTopRight, .cornerForceClickTopRight: return .position(.topRight)
-        case .oneFingerTapTopMiddle, .oneFingerTapLeftSideMiddle, .oneFingerTapRightSideMiddle, .middleClickTop, .forceClick: return .position(.middleTop)
+        // 9.3.1: a tap on the middle of a side was drawn at the top.
+        case .oneFingerTapLeftSideMiddle: return .position(.middleLeft)
+        case .oneFingerTapRightSideMiddle: return .position(.middleRight)
+        case .oneFingerTapTopMiddle, .middleClickTop, .forceClick: return .position(.middleTop)
         case .oneFingerTapBottomLeft, .cornerClickBottomLeft, .cornerForceClickBottomLeft: return .position(.bottomLeft)
         case .oneFingerTapBottomRight, .cornerClickBottomRight, .cornerForceClickBottomRight: return .position(.bottomRight)
         case .oneFingerTapBottomMiddle, .middleClickBottom, .forceClickTwoFinger, .forceClickThreeFinger: return .position(.middleBottom)

@@ -106,12 +106,18 @@ class KeyboardMonitor: ObservableObject {
     private var runLoopSource: CFRunLoopSource?
     private var completionHandler: ((KeyboardShortcut) -> Void)?
     private var hasTap = false // tracks if we created a tap with a retained self
+    private var leaving: NSObjectProtocol?
 
     func startRecording(completion: @escaping (KeyboardShortcut) -> Void) {
         stopRecording()
         releaseKeys()
         completionHandler = completion
         isMonitoring = true
+        // 9.3.1: the tap below takes the next key of any app. Once another one
+        // is in front that key is meant for it: it never got there, and was
+        // kept as the shortcut.
+        leaving = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil,
+                                                         queue: .main) { [weak self] _ in self?.stopRecording() }
 
         // Local monitor for key events within our app
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -207,6 +213,8 @@ class KeyboardMonitor: ObservableObject {
     func stopRecording() {
         completionHandler = nil
 
+        if let leaving { NotificationCenter.default.removeObserver(leaving) }
+        leaving = nil
         if let monitor = localKeyMonitor {
             NSEvent.removeMonitor(monitor)
             localKeyMonitor = nil
@@ -543,7 +551,10 @@ class KeyboardMonitor: ObservableObject {
         // owns focus then, so this global tap is the only place they exist.
         if isDown, standing != .told, MainActor.assumeIsolated({
             MissionControlOverlayService.shared.isMissionControlActive &&
-            MissionControlHotKeyHandler.shared.handleGlobalKey(keyCode: keyCode, modifiers: modifiers)
+            // 9.3.1: one press, one window. The next one moves under the
+            // pointer, so W held a little long went on closing them.
+            (isRepeat ? standing == .taken
+                : MissionControlHotKeyHandler.shared.handleGlobalKey(keyCode: keyCode, modifiers: modifiers))
         }) { return true }
 
         // While the window switcher is up it owns the keyboard: the bound
@@ -827,7 +838,8 @@ class KeyboardMonitor: ObservableObject {
             if !spec.replacement.isEmpty {
                 ActionExecutor.typeReplacementText(spec.replacement, completion: nil)
             } else {
-                self.fire(trigger, keyCode: 0)
+                // On main, whose the bindings are (9.3.1).
+                DispatchQueue.main.async { self.fire(trigger, keyCode: 0) }
             }
         }
         return true
@@ -893,6 +905,7 @@ class KeyboardMonitor: ObservableObject {
     }
     deinit {
         if let monitor = localKeyMonitor { NSEvent.removeMonitor(monitor) }
+        if let leaving { NotificationCenter.default.removeObserver(leaving) }
         unregisterAll()
     }
 }

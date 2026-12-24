@@ -79,10 +79,10 @@ enum MenuBarHotkeys {
         if let item = parseItem(binding.itemID) { activate(key: item.key, activation: item.activation, title: binding.title); return }
         switch Action(rawValue: String(binding.itemID.dropFirst(prefix.count))) {
         case .toggle:
-            guard hider.isRunning else { GestureHUD.shared.show(title: "Menu Bar", detail: "Turn on Hide icons in Menu Bar › General."); return }
+            guard hider.isRunning else { sayHidingIsOff(); return }
             hider.toggleFromTrigger()
         case .showAll:
-            guard hider.isRunning else { GestureHUD.shared.show(title: "Menu Bar", detail: "Turn on Hide icons in Menu Bar › General."); return }
+            guard hider.isRunning else { sayHidingIsOff(); return }
             // Pressed again while everything shows: hide again (a toggle, like the hide arrow).
             if !hider.isCollapsed, hider.showsAll { hider.hideFromTrigger() } else { hider.revealFromTrigger(includeAlways: true) }
         case .search:
@@ -94,11 +94,20 @@ enum MenuBarHotkeys {
         }
     }
 
+    private static func sayHidingIsOff() {
+        GestureHUD.shared.show(title: "Menu Bar", detail: "Turn on Hide menu bar icons in Menu Bar › General.", kind: .unsupported)
+    }
+
+    @MainActor
+    private static func layoutItem(_ key: String) -> MenuBarLayoutItem? {
+        MenuBarLayoutModel.shared.items.first { $0.item.stableKey == key || $0.imageKey == key }
+    }
+
     /// Shows the item if it is hidden, then clicks it the chosen way.
     @MainActor
     static func activate(key: String, activation: Activation, title: String) {
         let model = MenuBarLayoutModel.shared
-        guard let entry = model.items.first(where: { $0.item.stableKey == key || $0.imageKey == key }) else {
+        guard let entry = layoutItem(key) else {
             // Not read yet (after a restart, or its app is hidden, so macOS
             // leaves it out): let its app back first — the key starts with
             // its bundle id — then read the menu bar and try once more.
@@ -109,16 +118,26 @@ enum MenuBarHotkeys {
             } else {
                 read()
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                guard let again = MenuBarLayoutModel.shared.items.first(where: { $0.item.stableKey == key || $0.imageKey == key }) else {
-                    GestureHUD.shared.show(title: title, detail: "Isn't in the menu bar right now.")
-                    return
-                }
-                perform(again, activation: activation)
-            }
+            performOnceRead(key, activation: activation, title: title)
             return
         }
         perform(entry, activation: activation)
+    }
+
+    /// 9.3.1: as soon as the menu bar has been read. The click came three
+    /// seconds after the key however soon that was, and not at all when it
+    /// took longer.
+    @MainActor
+    private static func performOnceRead(_ key: String, activation: Activation, title: String, looks: Int = 16) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            if let found = layoutItem(key), looks <= 1 || !MenuBarLayoutModel.shared.busy {
+                perform(found, activation: activation)
+            } else if looks <= 1 {
+                GestureHUD.shared.show(title: title, detail: "Isn't in the menu bar right now.", kind: .unsupported)
+            } else {
+                performOnceRead(key, activation: activation, title: title, looks: looks - 1)
+            }
+        }
     }
 
     @MainActor
@@ -146,7 +165,7 @@ enum MenuBarClick {
             // Only where it is now: an old position may be another app's icon.
             guard let frame = fresh?.frame, frame.width > 0 else {
                 DispatchQueue.main.async {
-                    MainActor.assumeIsolated { GestureHUD.shared.show(title: item.displayName, detail: "Isn't on screen right now; press the key again.") }
+                    MainActor.assumeIsolated { GestureHUD.shared.show(title: item.displayName, detail: "Isn't on screen right now; press the key again.", kind: .unsupported) }
                 }
                 return
             }

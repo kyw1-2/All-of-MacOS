@@ -72,10 +72,12 @@ struct FileActionList {
     private func several(_ word: String) -> String? { urls.count == 1 ? nil : "\(word) \(FileWords.items(urls.count))" }
 
     private func all(_ verb: AOMVerb, _ title: String? = nil, _ perform: @escaping @MainActor ([URL]) -> Void) -> AOMBarAction {
-        AOMBarAction(verb, title) { [live, say = page.say] in
-            guard let now = live() else { return say("The files changed. Choose them again.", .neutral) }
-            perform(now)
-        }
+        AOMBarAction(verb, title) { withLive(perform) }
+    }
+
+    private func withLive(_ perform: @MainActor ([URL]) -> Void) {
+        guard let now = live() else { return page.say("The files changed. Choose them again.", .neutral) }
+        perform(now)
     }
 
     /// Only for files that are there.
@@ -95,9 +97,8 @@ struct FileActionList {
 
     private var pathForms: [AOMBarAction] {
         FileReferenceFormat.allCases.filter { $0 != .path }.map { form in
-            .choice(form.title, help: form.example) { [live] in
-                if let now = live() { copyPaths(now, as: form) }
-            }
+            // 9.3.1: says so too when the files changed under the open menu.
+            .choice(form.title, help: form.example) { withLive { copyPaths($0, as: form) } }
         }
     }
 

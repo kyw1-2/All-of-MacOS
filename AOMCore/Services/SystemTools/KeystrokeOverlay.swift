@@ -139,6 +139,10 @@ public final class KeystrokeOverlay: ObservableObject {
         for observer in contextObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         contextObservers.removeAll()
         clearPresentation()
+        // Made again by the first key of the next time (9.3.1).
+        panel?.contentView = nil
+        panel = nil
+        host = nil
     }
 
     private func clearPresentation() {

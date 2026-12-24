@@ -21,6 +21,9 @@ struct GestureStatEntry: Identifiable, Codable {
     var totalCount: Int
     var firedCount: Int
     var lastDetected: Date?
+    /// 9.3.1: when it last ran something, which `lastDetected` isn't: a tap
+    /// made in another app was "Ran just now" in the list.
+    var lastFired: Date?
 }
 
 @MainActor
@@ -147,7 +150,10 @@ class GestureStatistics: ObservableObject {
 
     private func aggregate(_ event: GestureEvent) {
         var entry = summary[event.gesture] ?? GestureStatEntry(gesture: event.gesture, totalCount: 0, firedCount: 0)
-        if event.fired { entry.firedCount += 1 } else { entry.totalCount += 1 }
+        if event.fired {
+            entry.firedCount += 1
+            entry.lastFired = max(entry.lastFired ?? .distantPast, event.timestamp)
+        } else { entry.totalCount += 1 }
         entry.lastDetected = max(entry.lastDetected ?? .distantPast, event.timestamp)
         summary[event.gesture] = entry
     }
@@ -226,7 +232,7 @@ class GestureStatistics: ObservableObject {
     /// When an input last ran an automation (6.1: Automation rows show it).
     func lastFired(_ gesture: String) -> Date? {
         guard let entry = summary[gesture], entry.firedCount > 0 else { return nil }
-        return entry.lastDetected
+        return entry.lastFired ?? entry.lastDetected
     }
 
     /// 7.37 (D1): when this automation last ran — its own runs first; the
@@ -303,7 +309,34 @@ class GestureStatistics: ObservableObject {
         totalFired = saved.fired
         sessionStart = saved.start
         replaceEvents(saved.recentEvents)
-        summary = saved.summary
+        summary = Self.datingRuns(saved.summary, by: saved.recentEvents)
+        guard defaults === UserDefaults.standard else { return }
+        // Not from here: who hears of the change may ask for `shared`, which is being made.
+        DispatchQueue.main.async { [weak self] in self?.moveOldLogOut(of: defaults) }
+    }
+
+    /// Entries from before `lastFired`: the latest run in the log, or else the
+    /// time they were seen, which was taken for it until now.
+    static func datingRuns(_ summary: [String: GestureStatEntry], by events: [GestureEvent]) -> [String: GestureStatEntry] {
+        let runs = Dictionary(events.lazy.filter(\.fired).map { ($0.gesture, $0.timestamp) }, uniquingKeysWith: max)
+        return summary.mapValues { entry in
+            guard entry.firedCount > 0, entry.lastFired == nil else { return entry }
+            var dated = entry
+            dated.lastFired = runs[entry.gesture] ?? entry.lastDetected
+            return dated
+        }
+    }
+
+    /// 9.3.1: the logs from before 7.27 (187 KB on one Mac), which nothing has
+    /// read since, stayed in the preferences and were written again with every
+    /// change of them. They are kept, in files.
+    private func moveOldLogOut(of defaults: UserDefaults) {
+        for (key, name) in [("AOMGestureEvents", "gesture-events-before-7.27.json"), (snapshotKey, "gesture-stats-before-7.27.json")] {
+            let file = AOMSupportDirectory.file(name)
+            guard let old = defaults.data(forKey: key), !FileManager.default.fileExists(atPath: file.path),
+                  (try? AOMAtomicFileStore.write(old, to: file)) != nil else { continue }
+            defaults.removeObject(forKey: key)
+        }
     }
 }
 

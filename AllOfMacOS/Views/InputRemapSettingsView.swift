@@ -7,6 +7,7 @@ struct HyperKeyRow: View {
     @State private var enabled = InputRemapSettings.hyperEnabled
     @State private var source = InputRemapSettings.hyperSource
     @State private var tapEscape = InputRemapSettings.hyperTapEscape
+    @State private var trusted = AOMPermissionCache.accessibilityTrusted
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -30,16 +31,48 @@ struct HyperKeyRow: View {
                     Toggle("", isOn: $tapEscape).labelsHidden().toggleStyle(AOMRowSwitchStyle())
                         .accessibilityLabel("Tap alone for Escape")
                 }
+                // 9.3.1: macOS turns the key into F18 with or without it, so
+                // without it Caps Lock was dead and nothing said why.
+                if !trusted {
+                    KeyRemapNote("Allow Accessibility in System Settings › Privacy & Security. Until then this key does nothing.")
+                }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: PermissionWatchdog.accessibilityLost)) { _ in trusted = false }
+        .onReceive(NotificationCenter.default.publisher(for: PermissionWatchdog.accessibilityRecovered)) { _ in trusted = true }
         .onChange(of: enabled) { _, value in InputRemapSettings.hyperEnabled = value; InputRemapService.shared.apply() }
         .onChange(of: source) { _, value in InputRemapSettings.hyperSource = value; InputRemapService.shared.apply() }
         .onChange(of: tapEscape) { _, value in InputRemapSettings.hyperTapEscape = value; InputRemapService.shared.apply() }
     }
 }
 
+/// What keeps a remapped key from doing what its row says.
+private struct KeyRemapNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Label(text, systemImage: AOMTone.warning.symbol)
+            .font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, AOMSpace.rowSymbolInset).padding(.trailing, AOMSpace.rowInset)
+            .padding(.bottom, AOMSpace.x2)
+    }
+}
+
 struct KeyRemapRow: View {
     @State private var remaps = InputRemapSettings.remaps
+    /// 9.3.1: followed, so the note goes when the Hyper key above is turned off.
+    @AppStorage("AOMHyperKeyEnabled") private var hyperEnabled = false
+    @AppStorage("AOMHyperKeySource") private var hyperSource = 0x39
+    @State private var failure: String?
+
+    /// Keys with more than one row.
+    static func repeated(_ remaps: [KeyRemap]) -> [UInt32] {
+        var seen = Set<UInt32>(), twice: [UInt32] = []
+        for remap in remaps where !seen.insert(remap.from).inserted && !twice.contains(remap.from) { twice.append(remap.from) }
+        return twice
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -69,14 +102,21 @@ struct KeyRemapRow: View {
                 .padding(.leading, AOMSpace.rowSymbolInset).padding(.trailing, AOMSpace.rowInset)
                 .padding(.vertical, AOMSpace.x1)
             }
-            if remaps.contains(where: { InputRemapSettings.hyperEnabled && $0.from == InputRemapSettings.hyperSource }) {
-                Label("The Hyper key takes precedence over a remap of the same key.", systemImage: AOMTone.warning.symbol)
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
-                    .padding(.leading, AOMSpace.rowSymbolInset).padding(.trailing, AOMSpace.rowInset)
-                    .padding(.bottom, AOMSpace.x2)
+            if hyperEnabled, remaps.contains(where: { Int($0.from) == hyperSource }) {
+                KeyRemapNote("The Hyper key takes precedence over a remap of the same key.")
             }
+            ForEach(Self.repeated(remaps), id: \.self) { key in
+                KeyRemapNote("\(HIDKey.title(key)) has more than one row. The last one counts.")
+            }
+            if let failure { KeyRemapNote(failure) }
         }
-        .onChange(of: remaps) { _, value in InputRemapSettings.remaps = value; InputRemapService.shared.apply() }
+        .onChange(of: remaps) { _, value in InputRemapSettings.remaps = value; apply() }
+    }
+
+    /// 9.3.1: says so when macOS doesn't take the keys. The rows looked the same.
+    private func apply() {
+        InputRemapService.shared.apply()
+        InputRemapService.shared.outcome { failure = $0 }
     }
 }
 

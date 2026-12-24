@@ -72,7 +72,7 @@ final class GestureHUD {
             return
         }
         if let sheet, sheet.isVisible {
-            sheet.orderOut(nil)
+            closeCheatSheet()
             return
         }
         let front = ActionExecutor.externalBundleID
@@ -85,13 +85,13 @@ final class GestureHUD {
         let panel = sheet ?? FilesFloatingPanel(size: size, label: "AOM Cheat Sheet")
         sheet = panel
         panel.allowsKey = true
-        panel.onEscape = { [weak panel] in panel?.orderOut(nil) }
+        panel.onEscape = { [weak self] in self?.closeCheatSheet() }
         let hosting = NSHostingView(
             rootView: CheatSheetView(
                 triggers: triggers,
                 app: bundleID.map(AOMAppDisplayName.name) ?? "All Apps",
                 bundleID: bundleID,
-                close: { [weak panel] in panel?.orderOut(nil) }
+                close: { [weak self] in self?.closeCheatSheet() }
             )
         )
         hosting.sizingOptions = []
@@ -104,5 +104,16 @@ final class GestureHUD {
         panel.alphaValue = 1
         panel.makeKeyAndOrderFront(nil)
         return panel
+    }
+
+    /// 9.3.1: lets it go. Put away, it kept the front app's whole menu and
+    /// every automation in its views until AOM quit, though it is filled anew
+    /// each time it opens.
+    private func closeCheatSheet() {
+        guard let panel = sheet else { return }
+        sheet = nil
+        panel.orderOut(nil)
+        // Once the click or key that closed it is through with its views.
+        DispatchQueue.main.async { panel.contentView = nil }
     }
 }

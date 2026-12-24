@@ -28,6 +28,36 @@ struct ContactGestureSession {
     private var edgeOrigin2: PadEdge?
     private var edgeSwipeFired = false
     private var consumedByLongTouch = false
+    private var wanted = Wanted()
+
+    /// For how many fingers a pinch, a turn or a swipe is looked for, worked
+    /// out when the gestures change. 9.3.1: each frame of a scroll was measured
+    /// for all three, whether or not any was set for two fingers.
+    private struct Wanted {
+        private var gestures: Set<TrackpadGesture>?
+        private var turns = Set<Int>()
+        private var swipes = Set<Int>()
+
+        /// The same set is known by its storage, without comparing.
+        mutating func follow(_ next: Set<TrackpadGesture>) {
+            guard gestures != next else { return }
+            gestures = next
+            turns = []
+            swipes = []
+            for fingers in 2...5 {
+                for side in [true, false] {
+                    if let pinch = ContactGestureSession.pinchGesture(fingers: fingers, outward: side), next.contains(pinch) { turns.insert(fingers) }
+                    if let turn = ContactGestureSession.rotateGesture(fingers: fingers, clockwise: side), next.contains(turn) { turns.insert(fingers) }
+                }
+                for direction in [SwipeResolver.Direction.up, .down, .left, .right] {
+                    if let swipe = SwipeResolver.gesture(fingers: fingers, direction: direction), next.contains(swipe) { swipes.insert(fingers) }
+                }
+            }
+        }
+
+        func turn(_ fingers: Int) -> Bool { turns.contains(fingers) }
+        func swipe(_ fingers: Int) -> Bool { swipes.contains(fingers) }
+    }
     /// The Long Touch duration (seconds) that produced the most recent
     /// `*LongTouch` result, so the caller can route it to the triggers that
     /// configured exactly that duration.
@@ -152,7 +182,7 @@ struct ContactGestureSession {
 
     /// Maps a finger count and direction to the pinch case, or nil when the
     /// count has no pinch gesture (which is why the caller guards on it).
-    private func pinchGesture(fingers: Int, outward: Bool) -> TrackpadGesture? {
+    private static func pinchGesture(fingers: Int, outward: Bool) -> TrackpadGesture? {
         switch fingers {
         case 2: return outward ? .twoFingerPinchOut : .twoFingerPinchIn
         case 3: return outward ? .threeFingerPinchOut : .threeFingerPinchIn
@@ -162,7 +192,7 @@ struct ContactGestureSession {
         }
     }
 
-    private func rotateGesture(fingers: Int, clockwise: Bool) -> TrackpadGesture? {
+    private static func rotateGesture(fingers: Int, clockwise: Bool) -> TrackpadGesture? {
         switch fingers {
         case 2: return clockwise ? .twoFingerRotateLeft : .twoFingerRotateRight
         case 3: return clockwise ? .threeFingerRotateLeft : .threeFingerRotateRight
@@ -191,6 +221,7 @@ struct ContactGestureSession {
             return next.isEmpty && !previous.isEmpty ? [tapAtLift(timestamp: timestamp, enabled: enabled)].compactMap { $0 } : []
         }
         var result: [TrackpadGesture] = []
+        wanted.follow(enabled)
         lastLongTouchDuration = nil
         if previous.isEmpty && !next.isEmpty {
             land()
@@ -259,7 +290,7 @@ struct ContactGestureSession {
         // restricting this to a pair left those fingers with no pinch at all.
         // The centroid and mean radius generalize the two-finger distance and
         // angle, and for a pair they reduce to exactly the old behavior.
-        if !consumed, !pressed, (2...5).contains(peak), next.count == peak, peak >= 2 {
+        if !consumed, !pressed, (2...5).contains(peak), next.count == peak, wanted.turn(peak) {
             let sorted = next.sorted { $0.id < $1.id }
             let ids = sorted.map(\.id)
             let centroidX = sorted.reduce(Float(0)) { $0 + $1.x } / Float(sorted.count)
@@ -281,8 +312,8 @@ struct ContactGestureSession {
                 // A three-finger pinch moves the radius less than a two-finger
                 // one for the same finger travel, so the bar scales down.
                 let scaleThreshold: Float = peak == 2 ? 0.15 : 0.12
-                let pinch = pinchGesture(fingers: peak, outward: scale > 0)
-                let rotate = rotateGesture(fingers: peak, clockwise: rotation > 0)
+                let pinch = Self.pinchGesture(fingers: peak, outward: scale > 0)
+                let rotate = Self.rotateGesture(fingers: peak, clockwise: rotation > 0)
                 if abs(scale) >= scaleThreshold, let pinch, enabled.contains(pinch) {
                     result.append(pinch); consume()
                 } else if abs(rotation) >= .pi / 18, let rotate, enabled.contains(rotate) {
@@ -342,8 +373,8 @@ struct ContactGestureSession {
                 }
             }
         }
-        if !consumed, !pressed, let detected = swipe.update(next, peak: peak, timestamp: timestamp,
-                                                            enabled: swipeEnabled, minVelocity: minVelocity) {
+        if !consumed, !pressed, wanted.swipe(peak),
+           let detected = swipe.update(next, peak: peak, timestamp: timestamp, enabled: swipeEnabled, minVelocity: minVelocity) {
             result.append(detected); consume()
         }
         if next.isEmpty && !previous.isEmpty {

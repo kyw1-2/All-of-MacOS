@@ -205,6 +205,7 @@ final class InputRemapService {
     private let saveOwned: ([HIDMappingPair]) -> Void
     private let loadDisplaced: () -> [HIDMappingPair]
     private let saveDisplaced: ([HIDMappingPair]) -> Void
+    /// Why the last mapping wasn't taken, for the person. On `queue`.
     private(set) var lastError: String?
 
     /// The hidutil runner and the owned-pairs store are injectable so the
@@ -263,7 +264,7 @@ final class InputRemapService {
         queue.async {
             guard self.applied != desired else { return }
             let owned = self.loadOwned()
-            guard !desired.isEmpty || !owned.isEmpty else { return }
+            guard !desired.isEmpty || !owned.isEmpty else { self.lastError = nil; return }
             guard let remembered = self.write(desired: desired, owned: owned, displaced: self.loadDisplaced()) else { return }
             self.saveOwned(desired)
             self.saveDisplaced(remembered)
@@ -273,6 +274,14 @@ final class InputRemapService {
 
     /// After what was handed over so far (tests).
     func whenIdle(_ done: @escaping () -> Void) { queue.async(execute: done) }
+
+    /// On main, after what was handed over so far: why it wasn't taken, or nil.
+    func outcome(_ tell: @escaping (String?) -> Void) {
+        queue.async {
+            let error = self.lastError
+            DispatchQueue.main.async { tell(error) }
+        }
+    }
 
     /// The next `hand` goes to hidutil whatever it was given before.
     func forget() { queue.async { self.applied = nil } }
@@ -317,11 +326,11 @@ final class InputRemapService {
     /// Returns the pairs AOM's now replace (nil when hidutil failed).
     private func write(desired: [HIDMappingPair], owned: [HIDMappingPair], displaced: [HIDMappingPair]) -> [HIDMappingPair]? {
         guard let current = runHidutil(["property", "--get", "UserKeyMapping"]) else {
-            lastError = "hidutil could not read the current key mapping."; return nil
+            lastError = "macOS didn't say which keys are remapped, so nothing was changed."; return nil
         }
         let plan = HIDKeyMapping.plan(current: HIDKeyMapping.parse(current), previouslyOwned: owned, displaced: displaced, desired: desired)
         guard runHidutil(["property", "--set", HIDKeyMapping.json(plan.pairs)]) != nil else {
-            lastError = "hidutil could not apply the key mapping."; return nil
+            lastError = "macOS didn't take the key mapping. The keys are as they were."; return nil
         }
         lastError = nil
         return plan.displaced
