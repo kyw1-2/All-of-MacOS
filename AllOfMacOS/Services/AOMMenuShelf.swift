@@ -384,13 +384,18 @@ enum AOMMenuShelfProbe {
         AXUIElementSetMessagingTimeout(target.element, 0.2)
         guard let action = activationAction(expectedMenu: item.canShowMenu, liveActions: target.node.actions),
               !ScreenLock.isLocked else { return false }
-        return AXUIElementPerformAction(target.element, action as CFString) == .success
+        // 9.3.1: an app that answers when its menu is closed again opened it; the
+        // notice "Not Opened" came up over the open menu.
+        return PaletteMenuBarItems.opened(AXUIElementPerformAction(target.element, action as CFString))
     }
 }
 
 private final class AOMMenuShelfPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// Esc closes it, as every panel (9.3.1).
+    override func cancelOperation(_ sender: Any?) { AOMMenuShelfController.shared.dismiss() }
 }
 
 /// Optional, on-demand secondary menu bar. An extra keyboard/mouse event tap
@@ -467,7 +472,18 @@ final class AOMMenuShelfController: ObservableObject {
         refresh()
     }
 
-    func dismiss() { panel?.orderOut(nil) }
+    /// 9.3.1: its view goes with it, once the click that closed it is over; it
+    /// was drawn again, unseen, at each scan. `show` makes it and places it anew.
+    func dismiss() {
+        panel?.orderOut(nil)
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let panel = self.panel, !panel.isVisible else { return }
+                panel.contentView = nil
+                self.panel = nil
+            }
+        }
+    }
 
     /// Apps not read in the last scan (0: all were).
     @Published private(set) var appsLeft = 0
@@ -478,6 +494,8 @@ final class AOMMenuShelfController: ObservableObject {
         let generation = scanGeneration
         guard AXIsProcessTrusted() else {
             items = []; loading = false; appsLeft = 0
+            // What was asked for can't be opened, now or by a later scan.
+            pendingOpen = nil
             message = "Accessibility permission is required to list other apps' menu-bar controls."
             return
         }
@@ -489,7 +507,8 @@ final class AOMMenuShelfController: ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.scanGeneration == generation else { return }
                 guard AXIsProcessTrusted() else {
-                    self.items = []; self.loading = false
+                    self.items = []; self.loading = false; self.appsLeft = 0
+                    self.pendingOpen = nil
                     self.message = "Accessibility permission is required to list other apps' menu-bar controls."
                     return
                 }
@@ -545,7 +564,7 @@ final class AOMMenuShelfController: ObservableObject {
         }
     }
 
-    private static let keptItemRetry = "Check it in Menu Bar › Menu bar items."
+    private static let keptItemRetry = "Check it in Menu Bar › Layout."
     private var pendingOpen: String?
 
     private func finishPendingOpen() {

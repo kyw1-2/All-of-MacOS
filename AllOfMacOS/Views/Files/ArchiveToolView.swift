@@ -132,7 +132,23 @@ final class ArchiveToolModel: ObservableObject {
         let panel = AOMFilePicker.open(files: false, folders: true, directory: archive.deletingLastPathComponent(), createsFolders: true,
                                        prompt: "Extract Here")
         guard AOMOverlayActivation.runModal(panel) == .OK, let folder = panel.url else { return }
-        extract(archive, only: selectedOnly && !selection.isEmpty ? selection : nil, into: folder)
+        extract(archive, only: selectedOnly && !selection.isEmpty ? Self.picked(selection, in: entries) : nil, into: folder)
+    }
+
+    /// Pure (9.3.1): what Extract Selected takes. A folder in the list comes with
+    /// all that is in it; chosen alone it came out empty.
+    nonisolated static func picked(_ selection: Set<String>, in entries: [AOMArchive.Entry]) -> Set<String> {
+        let folders = Set(entries.lazy.filter { $0.isDirectory && selection.contains($0.path) }
+            .map { $0.path.hasSuffix("/") ? String($0.path.dropLast()) : $0.path })
+        guard !folders.isEmpty else { return selection }
+        return selection.union(entries.lazy.map(\.path).filter { (path: String) -> Bool in
+            var rest = path[...]
+            while let slash = rest.lastIndex(of: "/") {
+                rest = rest[..<slash]
+                if folders.contains(String(rest)) { return true }
+            }
+            return false
+        })
     }
 
     func extract(_ archive: URL, only: Set<String>?, into folder: URL) {
@@ -268,7 +284,9 @@ struct ArchiveToolView: View {
             return "\(totals.files.formatted()) files · \(size)\(totals.isProtected ? " · protected" : "")"
         }
         guard !model.sources.isEmpty else { return nil }
-        return "into \(model.format.title)" + (model.newPassword.isEmpty ? "" : " · AES-256")
+        // 9.3.1: with a password typed for a ZIP, "AES-256" stood beside 7z too.
+        let protection = model.newPassword.isEmpty ? "" : model.format.supportsPassword ? " · AES-256" : " · no password possible"
+        return "into \(model.format.title)\(protection)"
     }
 
     // MARK: Open
@@ -292,6 +310,7 @@ struct ArchiveToolView: View {
                 AOMNotice(.info, "This archive is protected") {
                     ArchivePasswordField(model: model)
                     Button("Unlock") { model.load() }
+                        .disabled(!model.canOpen)
                 }
             }
             AOMToolListCard("Contents", detail: model.entries.isEmpty ? nil : model.entries.count.formatted(), isEmpty: model.entries.isEmpty) {
@@ -312,13 +331,23 @@ struct ArchiveToolView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
             } empty: {
-                AOMEmptyState("No archive open", systemImage: "archivebox",
-                              message: "7z, RAR, tar and protected ZIP open here.") {
+                AOMEmptyState(emptyTitle, systemImage: "archivebox", message: emptyMessage) {
                     Button("Choose Archive…") { chooseArchive() }
                         .disabled(!model.canOpen)
                 }
             }
         }
+    }
+
+    /// 9.3.1: an archive that was being read, couldn't be or holds nothing was
+    /// called "No archive open", with its name above.
+    private var emptyTitle: String {
+        guard model.archive != nil else { return "No archive open" }
+        return model.listing ? "Reading the archive…" : model.message != nil ? "Nothing to show" : "This archive is empty"
+    }
+
+    private var emptyMessage: String {
+        model.archive.map { model.message ?? $0.lastPathComponent } ?? "7z, RAR, tar and protected ZIP open here."
     }
 
     // MARK: Create

@@ -15,13 +15,31 @@ final class FilesDialogPanelController {
     private var dialogFrame: CGRect?
     private var hideWork: DispatchWorkItem?
     private var changes: AnyCancellable?
+    /// 9.3.1: how long the panel is kept once no dialog is open. It stayed, with
+    /// its rows and their icons, for as long as AOM ran after one dialog.
+    private static let keepSeconds: TimeInterval = 300
+    private var teardown: DispatchWorkItem?
 
     init(model: FilesDialogPanelModel) {
         self.model = model
     }
 
+    private func releaseLater() {
+        teardown?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.dialogFrame == nil, let panel = self.panel, !panel.isVisible else { return }
+                panel.contentView = nil
+                self.panel = nil
+            }
+        }
+        teardown = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keepSeconds, execute: work)
+    }
+
     func attach(to axFrame: CGRect) {
         hideWork?.cancel()
+        teardown?.cancel()
         dialogFrame = axFrame
         let panel = self.panel ?? makePanel()
         self.panel = panel
@@ -66,7 +84,9 @@ final class FilesDialogPanelController {
                     panel.animator().alphaValue = 0
                 }, completionHandler: {
                     MainActor.assumeIsolated {
-                        if self.dialogFrame == nil { panel.orderOut(nil) }
+                        guard self.dialogFrame == nil else { return }
+                        panel.orderOut(nil)
+                        self.releaseLater()
                     }
                 })
             }

@@ -173,6 +173,10 @@ struct FilesShelfSection: View {
     let openShortcutSettings: () -> Void
     let quickLook: ([URL], Int) -> Void
     @State private var targeted = false
+    /// 9.3.1: what the disk says of the files, read as for the shelf itself: when
+    /// they change or the page comes up, and when the pointer comes in. Each card
+    /// asked on the main thread whenever it was drawn, a lost server included.
+    @State private var facts = FilesShelfFacts()
     @ObservedObject private var shortcuts = CaptureShortcuts.shared
     /// 7.41 (UI/UX review F1): how the shelf opens folds under one row.
     @AppStorage("AOMFilesShelfOpeningShown") private var openingShown = false
@@ -293,7 +297,7 @@ struct FilesShelfSection: View {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: AOMSpace.x3) {
                         ForEach(items) { item in
-                            FilesShelfItemRow(item: item) { shelfActions(item) }
+                            FilesShelfItemRow(item: item, file: facts[item]) { shelfActions(item) }
                         }
                     }
                     .padding(.horizontal, AOMSpace.x1)
@@ -302,17 +306,25 @@ struct FilesShelfSection: View {
                 .frame(height: FilesShelfItemRow.height + AOMSpace.x4)
                 .id(shelf.activeID)
                 .accessibilityLabel("Files on the shelf")
+                .onHover { inside in if inside { Task { await readFacts(of: shelf.items) } } }
             }
         }
+        .aomVisibleTask(id: items.map(\.path)) { await readFacts(of: items) }
         .aomDropTarget(targeted)
         .dropDestination(for: URL.self) { urls, _ in
             FilesShelfPlacement.place(urls.filter(\.isFileURL), on: shelf, destination: destination, toast: toast)
         } isTargeted: { targeted = $0 }
     }
 
+    private func readFacts(of items: [FilesShelfItem]) async {
+        let read = await FilesShelfFacts.read(items.map(\.path))
+        guard !Task.isCancelled, read != facts else { return }
+        facts = read
+    }
+
     /// The file may be gone or taken off the shelf since its card was drawn.
     private func shelfActions(_ item: FilesShelfItem) -> FileActionList {
-        FileActionList(urls: [item.url], exist: item.exists, folders: [], page: .init(
+        FileActionList(urls: [item.url], exist: facts[item].exists, folders: [], page: .init(
             quickLook: { chosen in
                 let urls = shelf.items.filter(\.exists).map(\.url)
                 guard let index = chosen.first.flatMap({ urls.firstIndex(of: $0) }) else {
@@ -427,6 +439,7 @@ private struct FilesShelfDropZone: View {
 /// A draggable file on the shelf, with its Finder thumbnail or Quick Look preview.
 struct FilesShelfItemRow: View {
     let item: FilesShelfItem
+    let file: FilesShelfFacts.File
     /// What can be done to it (`FileActionList`), asked for when it is needed.
     let list: @MainActor () -> FileActionList
     static let height: CGFloat = 112
@@ -434,8 +447,8 @@ struct FilesShelfItemRow: View {
     @State private var isMenuOpen = false
 
     var body: some View {
-        let exists = item.exists
-        let name = item.name
+        let exists = file.exists
+        let name = file.name
         let detail = exists ? item.detail : "Original missing"
         VStack(spacing: AOMSpace.x1) {
             if exists {

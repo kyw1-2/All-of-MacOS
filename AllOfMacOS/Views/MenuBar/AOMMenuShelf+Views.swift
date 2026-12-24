@@ -14,9 +14,9 @@ struct AOMMenuShelfView: View {
                     .font(AOMFont.section)
                 Spacer()
                 Button { controller.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                    .help("Refresh menu bar items")
+                    .help("Refresh menu bar items").accessibilityLabel("Refresh menu bar items")
                 Button { controller.dismiss() } label: { Image(systemName: "xmark.circle.fill") }
-                    .help("Close shelf")
+                    .help("Close shelf (Esc)").accessibilityLabel("Close shelf")
             }
             TextField("Search app or menu bar item", text: $controller.query)
                 .textFieldStyle(.roundedBorder)
@@ -60,6 +60,7 @@ struct AOMMenuShelfView: View {
                                 }
                                 .buttonStyle(.borderless)
                                 .help(controller.pinned.contains(item.pinKey) ? "Unpin item" : "Pin in shelf")
+                                .accessibilityLabel(controller.pinned.contains(item.pinKey) ? "Unpin \(item.displayName)" : "Pin \(item.displayName) in shelf")
                             }
                             .padding(.horizontal, 8).padding(.vertical, 5)
                             .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
