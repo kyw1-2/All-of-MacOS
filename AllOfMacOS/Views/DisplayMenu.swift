@@ -330,6 +330,7 @@ enum DisplayMenu {
     /// cannot be returned to — see `canReturnToCurrentMode`.
     private static func resolutionItem(_ display: DisplayTarget) -> NSMenuItem? {
         let current = DisplayControlService.currentMode(display.displayID)
+        let rate = current?.refreshRate
         // Keep the active backing scale while moving between sizes, so the
         // slider does not silently switch a HiDPI desktop to LoDPI.
         let options = DisplayControlService.resolutionOptions(display.displayID,
@@ -351,7 +352,7 @@ enum DisplayMenu {
                 // entry stands for all its rates and carries the first of them:
                 // the slider could take 120 Hz to 60, back at the same size too.
                 DisplayMenuAction.shared.change(display.displayID, pointWidth: option.pointWidth, pointHeight: option.pointHeight,
-                                                refreshRate: current.refreshRate, hiDPI: option.isHiDPI)
+                                                refreshRate: rate, hiDPI: option.isHiDPI)
             }
         )
         let item = NSMenuItem()
