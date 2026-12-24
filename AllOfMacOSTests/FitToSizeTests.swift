@@ -171,9 +171,33 @@ final class FitToSizeTests: XCTestCase {
         writer.add(sound)
         XCTAssertTrue(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
+        let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 48_000, channels: 2, interleaved: true))
+        // A writer takes a second of pictures only once it has the sound that
+        // goes with them: all of one before the other waited for ever.
+        func wait(for input: AVAssetWriterInput) async throws {
+            let end = Date().addingTimeInterval(20)
+            while !input.isReadyForMoreMediaData {
+                guard writer.status == .writing, Date() < end else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+                try await Task.sleep(nanoseconds: 2_000_000)
+            }
+        }
+        func addTone(_ second: Int) async throws {
+            let tone = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000))
+            tone.frameLength = 48_000
+            for at in 0..<96_000 { tone.int16ChannelData?[0][at] = Int16(8_000 * sin(Double(at / 2) * 440 * 2 * .pi / 48_000)) }
+            var sample: CMSampleBuffer?
+            var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 48_000), presentationTimeStamp: CMTime(value: CMTimeValue(second), timescale: 1), decodeTimeStamp: .invalid)
+            CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil, refcon: nil, formatDescription: format.formatDescription,
+                                 sampleCount: 48_000, sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &sample)
+            let ready = try XCTUnwrap(sample)
+            CMSampleBufferSetDataBufferFromAudioBufferList(ready, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0, bufferList: tone.audioBufferList)
+            try await wait(for: sound)
+            XCTAssertTrue(sound.append(ready))
+        }
         let picture = try noise(1400, 800)
         for frame in 0..<120 {
-            while !video.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+            if frame % 30 == 0 { try await addTone(frame / 30) }
+            try await wait(for: video)
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, try XCTUnwrap(frames.pixelBufferPool), &buffer)
             let pixels = try XCTUnwrap(buffer)
@@ -185,20 +209,6 @@ final class FitToSizeTests: XCTestCase {
             XCTAssertTrue(frames.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30)))
         }
         video.markAsFinished()
-        let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 48_000, channels: 2, interleaved: true))
-        for second in 0..<4 {
-            let tone = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000))
-            tone.frameLength = 48_000
-            for at in 0..<96_000 { tone.int16ChannelData?[0][at] = Int16(8_000 * sin(Double(at / 2) * 440 * 2 * .pi / 48_000)) }
-            var sample: CMSampleBuffer?
-            var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 48_000), presentationTimeStamp: CMTime(value: CMTimeValue(second), timescale: 1), decodeTimeStamp: .invalid)
-            CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil, refcon: nil, formatDescription: format.formatDescription,
-                                 sampleCount: 48_000, sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &sample)
-            let ready = try XCTUnwrap(sample)
-            CMSampleBufferSetDataBufferFromAudioBufferList(ready, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0, bufferList: tone.audioBufferList)
-            while !sound.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
-            XCTAssertTrue(sound.append(ready))
-        }
         sound.markAsFinished()
         await writer.finishWriting()
         XCTAssertEqual(writer.status, .completed)
