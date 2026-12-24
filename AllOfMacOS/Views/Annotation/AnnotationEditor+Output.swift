@@ -161,7 +161,10 @@ extension AnnotationEditorView {
         case 126: delta = CGPoint(x: 0, y: -step)
         default: return false
         }
-        if !event.isARepeat { document.beginChange() }
+        // 9.3.1: one step of Undo until the keys rest. 50 taps of an arrow key
+        // were all the steps there are, and what was drawn before was past undoing.
+        if !event.isARepeat, typedIDs != selectedIDs { document.endJoining() }
+        document.beginChange(joining: "nudge")
         for object in document.objects where selectedIDs.contains(object.id) {
             document.update(object.offsetBy(dx: delta.x, dy: delta.y))
         }
