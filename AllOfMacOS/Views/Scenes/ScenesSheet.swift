@@ -9,6 +9,8 @@ struct ScenesSheet: View {
     @ObservedObject private var store = SceneStore.shared
     @ObservedObject private var runner = SceneRunner.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.undoManager) private var undoManager
+    @StateObject private var toast = AOMToastModel()
     @State private var editing: SceneProfile?
     @State private var previewing: UUID?
     /// The previewed scene's plan. 9.2 (re-review 09-21): made for Preview, after
@@ -52,6 +54,7 @@ struct ScenesSheet: View {
             .padding(AOMSpace.x4)
         }
         .frame(width: AOMSize.readableText)
+        .aomToast(toast)
         .onChange(of: store.scenes) { _, _ in readPlan() }
         .onChange(of: runner.isRunning) { _, running in if !running { readPlan() } }
         .aomSheet(item: $editing) { scene in
@@ -60,6 +63,13 @@ struct ScenesSheet: View {
                 editing = nil
             } onCancel: { editing = nil }
         }
+    }
+
+    /// 9.3.1: with an Undo, as the clipboard's runbooks and menus have (U5);
+    /// a scene of ten steps was gone at one press.
+    private func delete(_ scene: SceneProfile) {
+        AOMDelete.now("Delete Scene", said: "Deleted “\(scene.name)”", undoManager: undoManager, toast: toast,
+                      perform: { SceneStore.shared.delete(scene.id) }, revert: { SceneStore.shared.save(scene) })
     }
 
     private func sceneCard(_ scene: SceneProfile) -> some View {
@@ -84,7 +94,7 @@ struct ScenesSheet: View {
                 Button("Run") { runner.run(scene) }.disabled(runner.isRunning)
                 AOMIconMenu(label: "More for \(scene.name)") {
                     Button("Edit…") { editing = scene }
-                    Button("Delete", role: .destructive) { SceneStore.shared.delete(scene.id) }
+                    Button("Delete", role: .destructive) { delete(scene) }
                 }
             }
             if previewing == scene.id {
@@ -159,12 +169,20 @@ struct SceneEditor: View {
     @State private var openApps: [SceneApp] = []
     @State private var automationRevision = 0
     @FocusState private var nameFocused: Bool
+    /// As it was when the editor opened, and what Done found missing.
+    @State private var opened: SceneProfile?
+    @State private var missing: String?
 
     private static let keepAwakeChoices: [(String, Int?)] = [("Leave as it is", nil), ("1 hour", 60), ("2 hours", 120), ("4 hours", 240), ("Until turned off", 0)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SnapSheetHeader(title: scene.name.isEmpty ? "New Scene" : scene.name) { onCancel() }
+            SnapSheetHeader(title: scene.name.isEmpty ? "New Scene" : scene.name) { done() }
+            if let missing, scene.problems.contains(missing) {
+                AOMEditorNote(missing, tone: .warning)
+                    .padding(.horizontal, AOMSpace.x4)
+                    .padding(.top, AOMSpace.x2)
+            }
             Form {
                 TextField("Name", text: $scene.name, prompt: Text("Coding, Meeting, Writing…"))
                     .focused($nameFocused)
@@ -241,12 +259,23 @@ struct SceneEditor: View {
         }
         .frame(width: 520, height: 640)
         .onAppear {
+            if opened == nil { opened = scene }
             AudioOutputService.invalidateDeviceCache()
             outputs = AudioOutputService.devices()
             readOpenApps()
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in readOpenApps() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in readOpenApps() }
+    }
+
+    /// 9.3.1: Done, the filled button that Return presses, threw the changes
+    /// away as Cancel does. It saves them; with nothing changed it closes, and
+    /// with something missing it says what, as Save does.
+    private func done() {
+        if scene == opened { return onCancel() }
+        guard let problem = scene.problems.first else { return onSave(scene) }
+        missing = problem
+        if scene.name.aomIsBlank { nameFocused = true }
     }
 
     private func readOpenApps() {
