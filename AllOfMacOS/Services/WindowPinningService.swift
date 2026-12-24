@@ -120,7 +120,7 @@ final class WindowPinningService: NSObject, ObservableObject {
         do { try requirePermissions() } catch { report(error); completion(false); return }
         isChoosingWindow = true
         let requestEpoch = epoch
-        let overlay = SelectionOverlayController(startInWindowMode: true) { [weak self] rect in
+        let overlay = SelectionOverlayController(startInWindowMode: true, picksParts: false) { [weak self] rect in
             guard let self else { completion(false); return }
             let selected = self.selection?.selectedMode == .window ? self.selection?.selectedWindow : nil
             self.selection = nil

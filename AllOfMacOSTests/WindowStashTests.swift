@@ -47,7 +47,7 @@ final class WindowStashTests: XCTestCase {
         let used = EverydayCommand.allCases.map(\.symbol) + (0...4).map { SoundOutputOrderService.Row(uid: "", name: "", kind: $0).symbol }
             + ["sidebar.squares.left", "sidebar.squares.right", "bolt.fill", "capslock", "keyboard", "a.square", "character.book.closed", "photo.badge.plus",
                "rectangle.righthalf.inset.filled.arrow.right", "hifispeaker.2", "arrow.triangle.swap", "hand.raised", "speaker.slash", "pc",
-               "character.cursor.ibeam", "doc.zipper", "textformat", "questionmark.app", "questionmark.folder", "app.badge", "minus.circle"]
+               "character.cursor.ibeam", "doc.zipper", "textformat", "questionmark.app", "questionmark.folder", "app.badge", "minus.circle", "cursorarrow.and.square.on.square.dashed"]
         for name in used { XCTAssertNotNil(NSImage(systemSymbolName: name, accessibilityDescription: nil), name) }
     }
 }

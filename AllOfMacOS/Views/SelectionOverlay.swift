@@ -61,10 +61,12 @@ final class SelectionOverlayController {
     /// terminated app is never kept alive and is not reactivated.
     private var previousFrontmost: SelectionOverlayFocusPolicy.Snapshot?
 
+    /// 9.4: `picksParts` false where only a whole window will do.
     init(integrated: Bool = false, startInWindowMode: Bool = false,
-         scope: SelectionOverlayScope = .areaOrWindow,
+         scope: SelectionOverlayScope = .areaOrWindow, picksParts: Bool = true,
          completion: @escaping (CGRect?) -> Void) {
         self.completion = completion
+        state.offersParts = picksParts && scope.allowsWindow && CaptureSettings.picksParts
         state.integrated = integrated
         state.scope = scope
         if startInWindowMode && scope.allowsWindow {
@@ -96,7 +98,7 @@ final class SelectionOverlayController {
             }
         }
 
-        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .scrollWheel]) { [weak self] event in
             guard let self else { return event }
             return self.handleLocal(event)
         }
@@ -170,6 +172,11 @@ final class SelectionOverlayController {
     }
 
     private func handleLocal(_ event: NSEvent) -> NSEvent? {
+        if event.type == .scrollWheel {
+            guard state.picksParts, event.window is SelectionWindow else { return event }
+            state.scrollParts(event.scrollingDeltaY, isPrecise: event.hasPreciseScrollingDeltas, isStart: event.phase == .began)
+            return nil
+        }
         if event.type == .flagsChanged {
             state.commandDown = event.modifierFlags.contains(.command)
             state.shiftDown = event.modifierFlags.contains(.shift)
@@ -203,6 +210,16 @@ final class SelectionOverlayController {
             if let next = state.scope.spaceTarget(from: state.captureMode) { activate(next) }
             return nil
         }
+        // ⇥: a part of a window; again: the whole window. In All-In-One it
+        // otherwise goes through the size fields.
+        if event.keyCode == 48, state.offersParts, state.captureMode == .window || !state.integrated {
+            pickParts(!state.picksParts)
+            return nil
+        }
+        if state.picksParts, event.keyCode == 126 || event.keyCode == 125 {
+            state.moveParts(by: event.keyCode == 126 ? 1 : -1)
+            return nil
+        }
         if state.integrated {
             if let mode = IntegratedCaptureMode.forKey(AOMKeyLetter.of(event)) {
                 activate(mode)
@@ -225,7 +242,25 @@ final class SelectionOverlayController {
 
     /// Mode buttons and single-letter keys share this path. With a pending
     /// selection an area-based mode captures immediately (CleanShot AIO).
+    private func pickParts(_ picks: Bool) {
+        guard picks else { state.picksParts = false; return }
+        guard WindowPartReader.isAllowed else {
+            GestureHUD.shared.show(title: "Parts need Accessibility", detail: "Allow AOM in System Settings › Privacy & Security", icon: "hand.raised")
+            return
+        }
+        if state.partReader == nil {
+            let reader = WindowPartReader()
+            reader.found = { [weak state] window, steps in state?.show(steps, of: window) }
+            state.partReader = reader
+        }
+        state.captureMode = .window
+        state.pendingRect = nil
+        state.mode = .window
+        state.picksParts = true
+    }
+
     private func activate(_ mode: IntegratedCaptureMode) {
+        state.picksParts = false
         switch mode {
         case .fullscreen:
             let mouse = NSEvent.mouseLocation
@@ -270,6 +305,8 @@ final class SelectionOverlayController {
         }
         state.activate = nil
         state.commitPending = nil
+        state.partReader?.stop()
+        state.partReader = nil
         NSCursor.arrow.set()
         // Tear the overlays down before handing the rect back: the capture that
         // follows must not photograph the selection UI itself.
@@ -574,7 +611,7 @@ enum SelectionOverlayScope {
         }
     }
     var areaShortcuts: String {
-        allowsWindow ? "Space to select a window · Esc to cancel" : "Esc to cancel"
+        allowsWindow ? "Space to select a window · \(CaptureSettings.picksParts ? "⇥ for one part of it · " : "")Esc to cancel" : "Esc to cancel"
     }
 
     func spaceTarget(from mode: IntegratedCaptureMode) -> IntegratedCaptureMode? {
@@ -601,6 +638,12 @@ private final class SelectionState: ObservableObject {
     @Published var mode: SelectionOverlayMode = .area
     @Published var hoveredWindow: WindowHitSnapshot.Candidate?
     var confirmedWindow: WindowHitSnapshot.Identity?
+    /// 9.4: ⇥ may pick a part of a window, and does.
+    var offersParts = false
+    @Published var picksParts = false { didSet { if !picksParts { part = nil } } }
+    @Published var part: WindowPartReader.Found?
+    var partReader: WindowPartReader?
+    private var partScroll: CGFloat = 0
     @Published var anchor: CGPoint?
     @Published var current: CGPoint?
     @Published var isDragging = false
@@ -625,6 +668,30 @@ private final class SelectionState: ObservableObject {
     var desktopBounds: CGRect = .infinite
     /// Window and display edges an area selection snaps to (empty = off).
     var snapGuides = SelectionGeometry.SnapGuides()
+
+    /// The parts under the pointer, with the one picked before when it is among them.
+    func show(_ steps: [CGRect], of window: WindowHitSnapshot.Candidate) {
+        guard picksParts, hoveredWindow?.identity == window.identity else { return }
+        let before = part?.window == window.identity ? part?.frame : nil
+        let found = WindowPartReader.Found(window: window.identity, steps: steps, index: WindowParts.kept(before, in: steps))
+        if part != found { part = found }
+    }
+
+    func moveParts(by steps: Int) {
+        guard var changed = part else { return }
+        changed.index = WindowParts.moved(changed.index, by: steps, of: changed.steps.count)
+        if changed != part { part = changed }
+    }
+
+    /// Up for a larger part: a notch of a wheel or a short way on a trackpad.
+    func scrollParts(_ delta: CGFloat, isPrecise: Bool, isStart: Bool) {
+        if isStart || partScroll * delta < 0 { partScroll = 0 }
+        partScroll += delta
+        let notch: CGFloat = isPrecise ? 28 : 0.5
+        guard abs(partScroll) >= notch else { return }
+        moveParts(by: partScroll > 0 ? 1 : -1)
+        partScroll = 0
+    }
 
     /// Snapping applies to free-form drags only: never with a ratio lock, from
     /// the centre (⌥) or while ⌃ is held.
@@ -710,8 +777,11 @@ private struct SelectionView: View {
     }
     private var hoveredTarget: WindowCandidate? {
         guard let target = state.hoveredWindow else { return nil }
-        return WindowCandidate(localRect: localRect(for: target.frame), appName: target.appName, title: target.title)
+        let frame = state.part.flatMap { $0.window == target.identity ? $0.frame : nil } ?? target.frame
+        return WindowCandidate(localRect: localRect(for: frame), appName: target.appName, title: target.title)
     }
+    /// Less than the whole window is picked.
+    private var showsPart: Bool { state.part.map { !$0.isWindow } ?? false }
     private var showsToolbar: Bool { state.integrated && state.activeDisplayID == screen.displayID }
     private var showsCrosshair: Bool {
         state.mode == .area && !state.isDragging && pendingLocal == nil && pointerInside
@@ -801,9 +871,9 @@ private struct SelectionView: View {
                     pointerInside = false
                 }
             }
-            .onChange(of: state.mode) { _, mode in
+            .onChange(of: [state.mode == .window, state.picksParts]) { _, _ in
                 let mouse = NSEvent.mouseLocation
-                if mode == .window, screen.frame.contains(mouse) {
+                if state.mode == .window, screen.frame.contains(mouse) {
                     let point = CGPoint(x: mouse.x - screen.frame.minX, y: screen.frame.maxY - mouse.y)
                     detectWindowUnderPointer(localPoint: point)
                 }
@@ -840,9 +910,10 @@ private struct SelectionView: View {
                 .fill(Color.black.opacity(0.38), style: FillStyle(eoFill: true))
             } else if state.mode == .window, let target = hoveredTarget {
                 // Cut out the hovered window from the dimming layer
+                let radius = showsPart ? 2 : AOMRadius.control
                 Path { path in
                     path.addRect(CGRect(origin: .zero, size: size))
-                    path.addRoundedRect(in: target.localRect, cornerSize: CGSize(width: AOMRadius.control, height: AOMRadius.control),
+                    path.addRoundedRect(in: target.localRect, cornerSize: CGSize(width: radius, height: radius),
                                         style: .continuous)
                 }
                 .fill(Color.black.opacity(0.42), style: FillStyle(eoFill: true))
@@ -858,26 +929,28 @@ private struct SelectionView: View {
 
     @ViewBuilder
     private func windowHighlight(target: WindowCandidate) -> some View {
+        // A part is captured to its edge, so its frame doesn't cover it.
+        let radius = showsPart ? 2 : AOMRadius.well
         ZStack {
-            RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-                .fill(Color.accentColor.opacity(0.18))
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(Color.accentColor.opacity(showsPart ? 0.08 : 0.18))
                 .frame(width: target.localRect.width, height: target.localRect.height)
                 .position(x: target.localRect.midX, y: target.localRect.midY)
 
-            RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .stroke(Color.accentColor, lineWidth: 2.5)
                 .frame(width: target.localRect.width, height: target.localRect.height)
                 .position(x: target.localRect.midX, y: target.localRect.midY)
 
             // Window Information Pill (App Name, Window Title, Dimensions)
             HStack(spacing: 6) {
-                Image(systemName: "macwindow")
+                Image(systemName: showsPart ? "cursorarrow.and.square.on.square.dashed" : "macwindow")
                     .aomText(.system(.callout, weight: .semibold), Color.accentColor)
 
                 Text(target.appName)
                     .aomText(.system(.callout, weight: .bold), .white)
 
-                if !target.title.isEmpty {
+                if !target.title.isEmpty, !showsPart {
                     Text(target.title)
                         .font(.system(.callout, weight: .medium))
                         .lineLimit(1)
@@ -978,9 +1051,10 @@ private struct SelectionView: View {
             if state.mode == .window {
                 Image(systemName: "camera.fill")
                     .aomText(.system(.callout, weight: .semibold), Color.accentColor)
-                Text("Click a window to capture it.")
+                Text(state.picksParts ? "Click a part to capture it." : "Click a window to capture it.")
                     .font(.system(.body, weight: .semibold))
-                Text("Space for area · Esc to cancel")
+                Text(state.picksParts ? "Scroll for larger or smaller · ⇥ for the window · Esc to cancel"
+                     : state.offersParts ? "⇥ for one part of it · Space for area · Esc to cancel" : "Space for area · Esc to cancel")
                     .aomText(.system(.callout), .white.opacity(0.85))
             } else {
                 Image(systemName: "viewfinder")
@@ -1147,6 +1221,7 @@ private struct SelectionView: View {
             windowSnapshot = WindowHitSnapshot.current(at: now) ?? .init(candidates: [], takenAt: now)
         }
         updateHoveredWindow(windowSnapshot?.hit(global))
+        if state.picksParts, let window = state.hoveredWindow { state.partReader?.ask(window, at: global) }
     }
 
     private func confirmWindowUnderPointer(localPoint: CGPoint) {
@@ -1160,11 +1235,25 @@ private struct SelectionView: View {
         // If another window replaced the highlight, show it without acting.
         // A new click is required for that different target.
         guard let selected = WindowHitSnapshot.confirmed(shown, freshlyHit: hit) else { return }
+        if let part = state.part, part.window == selected.identity, !part.isWindow {
+            // From here on it is an area like one that was drawn.
+            state.picksParts = false
+            state.captureMode = .area
+            state.mode = .area
+            if state.integrated {
+                state.pendingRect = part.frame
+                state.activeDisplayID = screen.displayID
+            } else {
+                onCommit(part.frame)
+            }
+            return
+        }
         state.confirmedWindow = selected.identity
         onCommit(selected.frame)
     }
 
     private func updateHoveredWindow(_ hit: WindowHitSnapshot.Candidate?) {
+        if state.part != nil, state.part?.window != hit?.identity { state.part = nil }
         if state.hoveredWindow != hit { state.hoveredWindow = hit }
     }
 
@@ -1267,7 +1356,10 @@ private struct AllInOneToolbar: View {
     }
 
     private var hint: String {
-        if state.captureMode == .window { return "Click a window to capture it. Press Space for area." }
+        if state.picksParts { return "Click a part to select it. Scroll for larger or smaller, ⇥ for the window." }
+        if state.captureMode == .window {
+            return "Click a window to capture it. Press Space for area\(state.offersParts ? ", ⇥ for one part of it" : "")."
+        }
         if state.pendingRect != nil {
             return "Press Return or choose a mode to capture. Drag inside to move, handles to resize (⇧ ratio, ⌥ center)."
         }

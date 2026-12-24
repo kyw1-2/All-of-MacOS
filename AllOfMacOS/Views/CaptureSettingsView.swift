@@ -39,6 +39,7 @@ struct CaptureSettingsView: View {
     @AppStorage("AOMCaptureSelfTimer") private var selfTimer = 0
     @AppStorage("AOMCapturePixelSnap") private var pixelSnap = true
     @AppStorage("AOMCaptureSnapSelection") private var snapsSelection = true
+    @AppStorage("AOMCapturePicksParts") private var picksParts = true
     @AppStorage("AOMCaptureFreezeScreen") private var freezeScreen = false
     @AppStorage("AOMCaptureAfterAction") private var afterActionRaw = AfterCaptureAction.showOverlay.rawValue
     @AppStorage("AOMCaptureOverlayEnabled") private var overlayEnabled = true
@@ -195,6 +196,8 @@ struct CaptureSettingsView: View {
             AOMToggleRow("Snap selection to windows",
                          help: "Edges stick to nearby window and screen edges. Hold ⌃ while dragging to place freely.",
                          isOn: $snapsSelection)
+            AOMToggleRow("Capture one part of a window",
+                         help: "Press ⇥ while selecting, then scroll for a larger or a smaller part.", isOn: $picksParts)
             AOMToggleRow("Freeze screen",
                          help: "Hold the desktop still while you draw the selection.", isOn: $freezeScreen)
             AOMSettingRow("Crosshair mode", help: "Guides while selecting an area.") {
