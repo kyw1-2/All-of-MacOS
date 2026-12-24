@@ -187,7 +187,9 @@ final class MenuBarStripController: NSObject, ObservableObject, NSWindowDelegate
     /// pointer was.
     private func place(_ panel: MenuBarStripPanel) {
         let model = MenuBarLayoutModel.shared
-        let tiles = entries.map { model.images[$0.imageKey]?.size.width ?? 28 }
+        let shown = entries
+        // An empty bar has room for its words (9.3.1): they were cut after "Not".
+        let tiles: [CGFloat] = shown.isEmpty ? [44, 44, 44, 44] : shown.map { model.images[$0.imageKey]?.size.width ?? 28 }
         let height: CGFloat = 34
         // 7.10: "Show Bartender Bar at mouse" centres it under the pointer.
         let chevron = MenuBarHider.shared.isRunning && !MenuBarPrefs.barAtMouse ? MenuBarHider.shared.toggleWindowFrame : nil
