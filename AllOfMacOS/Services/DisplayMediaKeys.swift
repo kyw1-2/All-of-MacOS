@@ -21,6 +21,7 @@ final class DisplayMediaKeys: NSObject {
     private var outputRoute: AudioOutputTarget?
     private var beforeMute: [String: Float] = [:]
     private var listener: AudioObjectPropertyListenerBlock?
+    private var followsAudioService = false
     private let routeListenerQueue = DispatchQueue(label: "aom.audio.default-route")
     private var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
         mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
@@ -40,6 +41,24 @@ final class DisplayMediaKeys: NSObject {
         for name in [PermissionWatchdog.accessibilityLost, PermissionWatchdog.accessibilityRecovered] {
             NotificationCenter.default.addObserver(self, selector: #selector(updateTap), name: name, object: nil)
         }
+        listenToRoute()
+        if !followsAudioService {
+            followsAudioService = true
+            // 9.3.1: with a restart of macOS's audio this listener is gone, and
+            // a volume key acted on the output of before it.
+            AudioServiceRestart.onRestart { [weak self] in
+                guard let self, self.listener != nil else { return }
+                self.listenToRoute()
+                self.invalidateRoute()
+                self.updateOutput()
+            }
+        }
+        displays = Self.monitors()
+        reconfigure()
+    }
+
+    private func listenToRoute() {
+        stopListeningToRoute()
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             // Advance the route epoch even if main is blocked in a driver
             // write; only the existing DDC binding update needs main.
@@ -49,8 +68,12 @@ final class DisplayMediaKeys: NSObject {
         if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, routeListenerQueue, block) == noErr {
             listener = block
         }
-        displays = Self.monitors()
-        reconfigure()
+    }
+
+    private func stopListeningToRoute() {
+        guard let listener else { return }
+        AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, routeListenerQueue, listener)
+        self.listener = nil
     }
 
     func stop() {
@@ -58,10 +81,7 @@ final class DisplayMediaKeys: NSObject {
         probe = nil
         NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
-        if let listener {
-            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, routeListenerQueue, listener)
-            self.listener = nil
-        }
+        stopListeningToRoute()
         removeTap()
         MonitorControls.shared.reset(displays: []) {}
         osd?.invalidate()

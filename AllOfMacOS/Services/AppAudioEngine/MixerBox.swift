@@ -251,26 +251,19 @@ final class MixerBox {
                 previousLeft[frame] = left[frame] * previousEQHeadroom
                 previousRight[frame] = right[frame] * previousEQHeadroom
             }
-            previousAppEQ.process(previousLeft, frames: frames, channel: 0)
-            previousAppEQ.process(previousRight, frames: frames, channel: 1)
-            previousMasterEQ.process(previousLeft, frames: frames, channel: 0)
-            previousMasterEQ.process(previousRight, frames: frames, channel: 1)
+            previousAppEQ.process(left: previousLeft, right: previousRight, frames: frames)
+            previousMasterEQ.process(left: previousLeft, right: previousRight, frames: frames)
         }
         if renderEQHeadroom != 1 {
             for frame in 0..<frames { left[frame] *= renderEQHeadroom; right[frame] *= renderEQHeadroom }
         }
         // 7.28.1 (audio review P0-4c): no retain/release of the processors
         // on the IO thread; `renderApp`/`renderMaster` always name the
-        // processors `appEQ`/`masterEQ` keep alive.
+        // processors `appEQ`/`masterEQ` keep alive. 9.3.1: both channels in
+        // one pass, half the time of one after the other.
         let left = self.left, right = self.right
-        renderApp._withUnsafeGuaranteedRef { eq in
-            eq.process(left, frames: frames, channel: 0)
-            eq.process(right, frames: frames, channel: 1)
-        }
-        renderMaster._withUnsafeGuaranteedRef { eq in
-            eq.process(left, frames: frames, channel: 0)
-            eq.process(right, frames: frames, channel: 1)
-        }
+        renderApp._withUnsafeGuaranteedRef { $0.process(left: left, right: right, frames: frames) }
+        renderMaster._withUnsafeGuaranteedRef { $0.process(left: left, right: right, frames: frames) }
         guard transition else { return }
         for frame in 0..<frames where eqTransitionRemaining > 0 {
             let blend = Float(481 - eqTransitionRemaining) / 480

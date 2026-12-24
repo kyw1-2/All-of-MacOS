@@ -65,7 +65,11 @@ final class MicMuteHUDPanel: MicMuteHUDPresenting {
                     panel.animator().alphaValue = 0
                 } completionHandler: {
                     MainActor.assumeIsolated {
-                        if self.generation == token { panel.orderOut(nil) }
+                        guard self.generation == token else { return }
+                        panel.orderOut(nil)
+                        // 9.3.1: the next notice builds its view anew anyway;
+                        // the last one stayed in memory until then.
+                        self.panel = nil
                     }
                 }
             }

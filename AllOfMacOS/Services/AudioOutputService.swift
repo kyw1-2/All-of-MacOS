@@ -433,7 +433,13 @@ final class AudioOutputService {
         guard let initial = hardwareVolume(device, property), request.isCurrent else { done(false, "Cannot read the selected output"); return true }
         guard let requested = level(for: request, from: initial) else { done(false, Self.savedVolumeIsInvalid); return true }
         if case .step(let step) = request.change, step > 0, requested == initial {
-            done(false, "Output is already at the requested limit"); return true
+            // 9.3.1: a step up at 100% has what it asked for, as one down at 0%
+            // has. Each notch of a wheel turned on was a failure in the log,
+            // and a Volume Up shortcut said it hadn't worked. Muted, it stays
+            // so: a full level is not brought out by a step.
+            let muted = currentMuteState(device) == true
+            done(!muted, muted ? "The output is muted at 100%. Unmute it to hear it." : "Volume is at 100%")
+            return true
         }
         applyNativeVolume(initial: initial, desired: requested, target: target,
                           property: property, isCurrent: { request.isCurrent }, attempts: 20,

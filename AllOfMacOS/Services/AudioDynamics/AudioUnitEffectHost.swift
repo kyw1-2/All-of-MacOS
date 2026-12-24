@@ -137,6 +137,17 @@ final class AudioUnitEffectHost {
     /// The instance, for an editor view (control thread only).
     var audioUnit: AudioUnit { unit }
 
+    /// The component's name. 9.3.1: `choice` has none once it was read from
+    /// the settings, and the editor's window had no title (control thread).
+    var name: String {
+        guard choice.name.isEmpty else { return choice.name }
+        var description = choice.description
+        var found: Unmanaged<CFString>?
+        guard let component = AudioComponentFindNext(nil, &description), AudioComponentCopyName(component, &found) == noErr,
+              let found else { return "Audio Unit Effect" }
+        return found.takeRetainedValue() as String
+    }
+
     /// The unit's state (kAudioUnitProperty_ClassInfo) as a property list.
     var state: Data? {
         var info: Unmanaged<CFPropertyList>?

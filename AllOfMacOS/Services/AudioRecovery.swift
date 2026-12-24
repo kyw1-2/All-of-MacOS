@@ -154,5 +154,47 @@ enum AudioSystemLoad {
     }
 }
 
-extension AudioRecovery {
+/// macOS's audio service starting again, by itself after a fault or from
+/// Restart Core Audio (9.3.1). Every Core Audio listener an app had is gone
+/// then, and nothing says so but this: what AOM shows and does by them stood
+/// still until the next launch. Listened to once for all of AOM.
+@MainActor
+enum AudioServiceRestart {
+    /// Posted after the handlers, for what comes and goes.
+    nonisolated static let didRestart = Notification.Name("AOMAudioServiceDidRestart")
+    /// The service is back before its devices are.
+    static let settleSeconds: TimeInterval = 1.5
+    private static var handlers: [@MainActor () -> Void] = []
+    private static var listener: AudioObjectPropertyListenerBlock?
+
+    /// `handler` adds its own listeners again and reads what they tell of. It
+    /// is kept for good: for what lives as long as AOM, asked once.
+    static func onRestart(_ handler: @escaping @MainActor () -> Void) {
+        handlers.append(handler)
+        if listener == nil { listen() }
+    }
+
+    private static func listen() {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var address = AOMCoreAudio.address(kAudioHardwarePropertyServiceRestarted)
+        let block: AudioObjectPropertyListenerBlock
+        if let listener {
+            // Taken away first, so that none is told twice.
+            AudioObjectRemovePropertyListenerBlock(system, &address, DispatchQueue.main, listener)
+            block = listener
+        } else {
+            block = { _, _ in MainActor.assumeIsolated { restarted() } }
+        }
+        listener = AudioObjectAddPropertyListenerBlock(system, &address, DispatchQueue.main, block) == noErr ? block : nil
+    }
+
+    private static func restarted() {
+        listen()
+        DispatchQueue.main.asyncAfter(deadline: .now() + settleSeconds) {
+            MainActor.assumeIsolated {
+                for handler in handlers { handler() }
+                NotificationCenter.default.post(name: didRestart, object: nil)
+            }
+        }
+    }
 }

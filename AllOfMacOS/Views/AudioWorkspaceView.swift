@@ -269,7 +269,8 @@ struct AudioWorkspaceView: View {
             balanceCentered: AudioBalance.percent(app.balance) == 0,
             equalizer: service.appEQEnabled(app.bundleID) ? service.appEQPreset(app.bundleID) : nil,
             outputEffect: SharedOutputRenderer.shared.masterEffect.map { $0.name.isEmpty ? "Audio Unit" : $0.name },
-            outputName: outputs.route(for: app).label)
+            outputName: outputs.route(for: app).label,
+            outputEffectHeard: !(AirPlayDirectStream.isEnabled() && outputs.playsToAirPlay(app)))
     }
 
     // MARK: Header (d.9)
@@ -1050,12 +1051,16 @@ final class AudioWorkspaceOutputs: ObservableObject {
     }
 
     func presentation(for app: AppAudioState, enabled: Bool, airPlayEffects: Bool = true) -> AudioMixPresentation {
-        let route = route(for: app)
-        let airPlay = !route.missing && (route.uid ?? directory.current?.uid).map(directory.airPlay.contains) == true
-        return AudioMixPresentation(app: app, enabled: enabled, route: route,
+        AudioMixPresentation(app: app, enabled: enabled, route: route(for: app),
                              currentUID: directory.current?.uid,
                              simulatedSignal: app.pid == 0 && PresetManager.isUIPreview,
-                             airPlayBypass: airPlay && !airPlayEffects)
+                             airPlayBypass: !airPlayEffects && playsToAirPlay(app))
+    }
+
+    /// Whether the app's output, its own or the system's, is an AirPlay receiver.
+    func playsToAirPlay(_ app: AppAudioState) -> Bool {
+        let route = route(for: app)
+        return !route.missing && (route.uid ?? directory.current?.uid).map(directory.airPlay.contains) == true
     }
 
     func route(for app: AppAudioState) -> AudioWorkspaceDirectory.Route {
@@ -1489,6 +1494,13 @@ private struct OutputBoostRow: View {
                 DeviceGlyph(symbol: "hifispeaker")
                 DeviceTitle("Output")
             }
+            // 9.3.1: the button lit while the HomePod that plays runs each
+            // app's own boost and not this one.
+            if service.airPlayProcessingActive, AirPlayDirectStream.isEnabled() {
+                Text("Not for the HomePod playing now. There, turn on Magic Boost for each app.")
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Spacer(minLength: AOMSpace.x2)
             MagicBoostButton(isOn: service.allAppsBoostEnabled, label: "Magic Boost for the output") {
                 service.allAppsBoostEnabled.toggle()
@@ -1573,7 +1585,7 @@ private struct OutputEffectsPanel: View {
                 .disabled(!canAdjustBalance)
                 RowValue(text: canAdjustBalance ? AudioBalance.shortLabel(balance) : "—")
                     .accessibilityHidden(true)
-                    .help(canAdjustBalance ? "" : "This output has no left and right volume (HomePod and AirPlay have one)")
+                    .help(canAdjustBalance ? "" : "This output has one volume for both sides, as a HomePod does")
                 Button("Center") { setBalance(0, expected: output) }
                     .disabled(!canAdjustBalance || gesture.active || balance == 0)
                 Spacer(minLength: 0)
@@ -1643,6 +1655,7 @@ struct AudioInputPickerSnapshot: Equatable {
 
 private struct InputDeviceRow: View {
     @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var toast: AOMToastModel
     @State private var input = AudioInputPickerSnapshot()
     @State private var gesture = AudioDeviceGesture()
     @State private var volume: Double?
@@ -1662,7 +1675,9 @@ private struct InputDeviceRow: View {
                         guard !PresetManager.isUIPreview, !gesture.active,
                               !uid.isEmpty, uid != input.selectedUID,
                               input.devices.contains(where: { $0.uid == uid }) else { return }
-                        AudioOutputService.selectInput(uid: uid)
+                        if !AudioOutputService.selectInput(uid: uid) {
+                            toast.show("macOS didn’t switch the input. Reconnect it and try again.", tone: .danger)
+                        }
                         refresh()
                     })) {
                     if let message = input.unavailableLabel {
@@ -1725,7 +1740,9 @@ private struct InputDeviceRow: View {
 
     private func toggleMute(expected device: AudioOutputDevice?) {
         guard !PresetManager.isUIPreview, canMute, !gesture.active, let device, device == input.current else { return }
-        _ = AudioOutputService.toggleInputMute(expected: device)
+        if AudioOutputService.toggleInputMute(expected: device) == nil {
+            toast.show("Mute wasn’t confirmed by \(device.name). Check it before you speak.", tone: .danger)
+        }
         refresh()
     }
 

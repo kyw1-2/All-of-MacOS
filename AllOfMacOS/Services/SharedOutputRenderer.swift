@@ -73,6 +73,9 @@ final class SharedOutputRenderer {
     private(set) var masterEffect: AudioUnitEffectHost.Choice? =
         UserDefaults.standard.string(forKey: AudioUnitEffectHost.choiceKey).flatMap { AudioUnitEffectHost.Choice(key: $0) }
 
+    /// Posted when another output effect, or none, was chosen.
+    nonisolated static let masterEffectDidChange = Notification.Name("AOMAudioMasterEffectDidChange")
+
     private func makeMasterEffect() -> AudioUnitEffectHost? {
         guard let masterEffect else { return nil }
         return AudioUnitEffectHost(choice: masterEffect, sampleRate: Self.sampleRate,
@@ -98,20 +101,26 @@ final class SharedOutputRenderer {
         for bus in allBuses { bus.setEffect(makeMasterEffect()) }
         AudioEventLog.shared.record(.effectChanged, source: "system",
                                     detail: "output effect: \(choice.map { "\($0.name) (\($0.key))" } ?? "none")")
+        NotificationCenter.default.post(name: Self.masterEffectDidChange, object: nil)
         return true
     }
 
     /// The instance an editor shows: on the default output if it has one.
+    /// 9.3.1: with no output of AOM's running (nothing plays, or a HomePod
+    /// does, whose stream runs no output effect) one of its own, whose state
+    /// is saved like the others'. Edit… only beeped then.
     func masterEffectForEditing() -> AudioUnitEffectHost? {
         let uid = AudioOutputService.currentDeviceID().map { AudioOutputService.string($0, kAudioDevicePropertyDeviceUID) }
         if let uid, let bus = graphs[uid]?.bus ?? airPlayOutputs[uid]?.bus, let effect = bus.effect { return effect }
-        return allBuses.lazy.compactMap(\.effect).first
+        return allBuses.lazy.compactMap(\.effect).first ?? makeMasterEffect()
     }
 
     /// After editing `edited`: its state is saved and the other outputs get
     /// fresh instances with it (each swapped in with the crossfade).
     func saveMasterEffectState(from edited: AudioUnitEffectHost) {
-        guard let state = edited.state else { return }
+        // 9.3.1: another effect may have been chosen while the window was
+        // open; the settings of the one before are nothing to it.
+        guard edited.choice.key == masterEffect?.key, let state = edited.state else { return }
         UserDefaults.standard.set(state, forKey: AudioUnitEffectHost.stateKey)
         for bus in allBuses where bus.effect !== edited { bus.setEffect(makeMasterEffect()) }
     }
@@ -121,6 +130,7 @@ final class SharedOutputRenderer {
     /// is retired after a grace interval only if no new live source exists.
     nonisolated static let idleGraphReleaseDelay: TimeInterval = 15
     private var graphs: [String: DeviceGraph] = [:]
+    private var preparations: [String: Preparation] = [:]
     private var airPlayOutputs: [String: AirPlayOutputRenderer] = [:]
 
     /// Start asynchronously before creating a muting process tap. A real HAL
@@ -183,13 +193,20 @@ final class SharedOutputRenderer {
             output.bus.add(id: id, render: render)
             return SourceToken(id: id, uid: uid, deviceID: device.id, isAirPlay: true)
         }
+        if let preparation = preparations[uid] {
+            // Nothing is started twice: the rest of it is waited for, but not
+            // for longer than a start can take.
+            let passed = DispatchSemaphore(value: 0)
+            Self.engineQueue.async { passed.signal() }
+            if passed.wait(timeout: .now() + 2) == .success { finish(preparation) }
+        }
         if let existing = graphs[uid], existing.deviceID != device.id {
             // A reconnected device may reuse its UID with a different object ID.
             // The caller first moves/removes its old sources; never overwrite
             // them. The old object is gone, so fading ones do not count.
             guard existing.bus.hasNoLiveSources else { return nil }
-            existing.engine.stop()
             graphs.removeValue(forKey: uid)
+            Self.engineQueue.async { existing.engine.stop() }
         }
         if graphs[uid] == nil {
             guard let graph = makeGraph(uid: uid, device: device) else { return nil }
@@ -201,7 +218,80 @@ final class SharedOutputRenderer {
         return SourceToken(id: id, uid: uid, deviceID: device.id)
     }
 
+    // MARK: Starting an output (9.3.1)
+
+    /// Core Audio takes its time over an engine that is made, started or
+    /// stopped, and the main thread, with every key, click and gesture AOM
+    /// looks at, waited: each time an app played again after its output had
+    /// been let go, and each time one was.
+    private static let engineQueue = DispatchQueue(label: "com.kyw.allofmacos.audio.output-engine", qos: .userInitiated)
+
+    private struct StartedEngine { let engine: AVAudioEngine; let node: AVAudioSourceNode }
+
+    /// An output being started on `engineQueue`.
+    private final class Preparation {
+        let device: AudioOutputDevice
+        let bus: AppAudioRenderBus
+        /// Written on `engineQueue`, read once that has passed.
+        var started: StartedEngine?
+        var ready: [@MainActor () -> Void] = []
+        init(device: AudioOutputDevice, bus: AppAudioRenderBus) { self.device = device; self.bus = bus }
+    }
+
+    /// Starts a local output off the main thread, so that `addSource` finds
+    /// it running. `ready` comes on the main thread, whether it started or
+    /// not: `addSource` says why it can't.
+    func prepareLocal(device: AudioOutputDevice, ready: (@MainActor () -> Void)? = nil) {
+        let uid = device.uid
+        if let preparation = preparations[uid] {
+            if let ready { preparation.ready.append(ready) }
+            return
+        }
+        guard graphs[uid] == nil else {
+            if let ready { AOMMain.async(ready) }
+            return
+        }
+        let preparation = Preparation(device: device, bus: makeBus())
+        if let ready { preparation.ready.append(ready) }
+        preparations[uid] = preparation
+        Self.engineQueue.async { [weak self] in
+            if device.canStart(isAirPlay: false) { preparation.started = Self.startEngine(device: device, bus: preparation.bus) }
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.finish(preparation) } }
+        }
+    }
+
+    /// Takes over what a preparation made, once.
+    private func finish(_ preparation: Preparation) {
+        let uid = preparation.device.uid
+        guard preparations[uid] === preparation else { return }
+        preparations[uid] = nil
+        if let started = preparation.started {
+            if graphs[uid] == nil, started.engine.isRunning {
+                let graph = adopt(started, bus: preparation.bus, uid: uid, device: preparation.device)
+                graphs[uid] = graph
+                retireIfIdle(graph, uid: uid)
+            } else {
+                Self.engineQueue.async { started.engine.stop() }
+            }
+        }
+        for ready in preparation.ready { AOMMain.async(ready) }
+    }
+
+    private func makeBus() -> AppAudioRenderBus {
+        let bus = AppAudioRenderBus()
+        bus.setBoostLevel(masterBoostLevel)
+        bus.setBoostPreset(masterBoostPreset)
+        bus.setEffect(makeMasterEffect())
+        return bus
+    }
+
     private func makeGraph(uid: String, device: AudioOutputDevice) -> DeviceGraph? {
+        let bus = makeBus()
+        return Self.startEngine(device: device, bus: bus).map { adopt($0, bus: bus, uid: uid, device: device) }
+    }
+
+    /// Any thread.
+    private nonisolated static func startEngine(device: AudioOutputDevice, bus: AppAudioRenderBus) -> StartedEngine? {
         let engine = AVAudioEngine()
         let output = engine.outputNode
         guard let unit = output.audioUnit else { return nil }
@@ -212,10 +302,6 @@ final class SharedOutputRenderer {
               output.outputFormat(forBus: 0).channelCount > 0,
               output.outputFormat(forBus: 0).sampleRate > 0,
               let format = AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 2) else { return nil }
-        let bus = AppAudioRenderBus()
-        bus.setBoostLevel(masterBoostLevel)
-        bus.setBoostPreset(masterBoostPreset)
-        bus.setEffect(makeMasterEffect())
         let node = AVAudioSourceNode(format: format) { _, _, frames, buffers in
             bus.render(frames: Int(frames), output: buffers)
             return noErr
@@ -230,7 +316,12 @@ final class SharedOutputRenderer {
             engine.stop()
             return nil
         }
-        let graph = DeviceGraph(engine: engine, bus: bus, node: node, deviceID: device.id)
+        return StartedEngine(engine: engine, node: node)
+    }
+
+    private func adopt(_ started: StartedEngine, bus: AppAudioRenderBus, uid: String, device: AudioOutputDevice) -> DeviceGraph {
+        let engine = started.engine
+        let graph = DeviceGraph(engine: engine, bus: bus, node: started.node, deviceID: device.id)
         graph.eventSource = AudioEventLog.shared.register(name: "output:\(uid)", rings: [bus.events]) { [weak bus] in
             ["output.limiterEngagements": bus?.limiterEngagements.load() ?? 0]
         }
@@ -293,12 +384,16 @@ final class SharedOutputRenderer {
         // Do not tear down an active output when a process briefly changes
         // gain/route. Retire an empty graph only after the fade and a quiet
         // grace interval. Never stop a graph carrying a live muted process tap.
-        let uid = token.uid
+        retireIfIdle(graph, uid: token.uid)
+    }
+
+    /// Stops an output that no app uses `idleGraphReleaseDelay` from now.
+    private func retireIfIdle(_ graph: DeviceGraph, uid: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.idleGraphReleaseDelay) { [weak self, weak graph] in
             guard let self, let graph, self.graphs[uid] === graph,
                   graph.bus.hasNoLiveSources else { return }
-            graph.engine.stop()
             self.graphs.removeValue(forKey: uid)
+            Self.engineQueue.async { graph.engine.stop() }
         }
     }
 
@@ -351,8 +446,8 @@ final class SharedOutputRenderer {
                 // Retire a vanished object even while tokens still reference it.
                 // A reconnect can preserve the UID while replacing the numeric ID.
                 graph.bus.removeAll()
-                graph.engine.stop()
                 graphs.removeValue(forKey: uid)
+                Self.engineQueue.async { graph.engine.stop() }
             }
         }
     }
@@ -385,6 +480,9 @@ final class SharedOutputRenderer {
         let stopped = Array(airPlayOutputs.values)
         for output in stopped { output.stop() }
         airPlayOutputs.removeAll()
+        // One still being started is stopped behind that.
+        for preparation in preparations.values { Self.engineQueue.async { preparation.started?.engine.stop() } }
+        preparations.removeAll()
         for graph in graphs.values { graph.engine.stop(); graph.bus.removeAll() }
         graphs.removeAll()
         return stopped

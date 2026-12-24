@@ -104,6 +104,8 @@ final class MicMuteController: ObservableObject {
     private var systemListener: AudioObjectPropertyListenerBlock?
     private var deviceListeners: [(AudioDeviceID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     private var listenedDevice: AudioDeviceID?
+    private var followsAudioService = false
+    private var recoveryObserver: NSObjectProtocol?
     private var statusItem: NSStatusItem?
 
     init(hardware: MicMuteHardware, defaults: UserDefaults, hud: MicMuteHUDPresenting?, usesSystemHUD: Bool = false) {
@@ -327,9 +329,23 @@ final class MicMuteController: ObservableObject {
             MainActor.assumeIsolated { self?.handleFlagsChanged(keyCode: code, flags: flags) }
             return event
         }
+        // 9.3.1: a monitor made while Accessibility was missing hears nothing
+        // after it is allowed either; push to talk did nothing until the next
+        // launch, with no notice any more to say why.
+        guard recoveryObserver == nil else { return }
+        recoveryObserver = NotificationCenter.default.addObserver(
+            forName: PermissionWatchdog.accessibilityRecovered, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.removeKeyMonitors()
+                self.installKeyMonitors()
+            }
+        }
     }
 
     private func removeKeyMonitors() {
+        if let recoveryObserver { NotificationCenter.default.removeObserver(recoveryObserver) }
+        recoveryObserver = nil
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         globalMonitor = nil
@@ -364,6 +380,16 @@ final class MicMuteController: ObservableObject {
             }
         }
         listenToDevice(hardware.deviceID())
+        guard !followsAudioService else { return }
+        followsAudioService = true
+        // 9.3.1: the menu bar's crossed-out microphone and the mute kept over
+        // a change of microphone go by these listeners.
+        AudioServiceRestart.onRestart { [weak self] in
+            guard let self, self.systemListener != nil else { return }
+            self.removeAudioListeners()
+            self.installAudioListeners()
+            self.defaultInputChanged()
+        }
     }
 
     private func removeAudioListeners() {

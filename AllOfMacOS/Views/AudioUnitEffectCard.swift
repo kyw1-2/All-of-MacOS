@@ -15,10 +15,16 @@ struct AudioUnitEffectCard: View {
         case panel
     }
 
-    static let help = "Runs on every output after the apps are mixed, before Magic Boost and the limiter. Edit… opens the effect's own controls; every output gets the change when that window closes."
+    /// 9.3.1: a HomePod's own stream takes one app through its chain, with no
+    /// output to put an effect on, and this said "every output".
+    static var help: String {
+        "Runs on every output after the apps are mixed, before Magic Boost and the limiter. Edit… opens the effect's own controls; every output gets the change when that window closes."
+            + (AirPlayDirectStream.isEnabled() ? " A HomePod plays without it: there, each app has its own effects." : "")
+    }
 
     var style: Style
     @State private var effects: [AudioUnitEffectHost.Choice] = []
+    @State private var searched = false
     @State private var selection = ""
     @State private var message: String?
     @Environment(\.aomPageActivity) private var pageActivity
@@ -61,10 +67,12 @@ struct AudioUnitEffectCard: View {
         .task {
             let found = await Task.detached(priority: .userInitiated) { AudioUnitEffectHost.installedEffects() }.value
             if found != effects { effects = found }
+            searched = true
         }
         // The page and the mixer panel can both show this card; a choice in
-        // one reaches the other (the renderer's choice is stored in defaults).
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+        // one reaches the other. 9.3.1: told by the renderer; every setting
+        // saved anywhere in AOM had it look.
+        .onReceive(NotificationCenter.default.publisher(for: SharedOutputRenderer.masterEffectDidChange)
             .receive(on: DispatchQueue.main)) { _ in
             guard pageActivity.isActive else { return }
             let current = SharedOutputRenderer.shared.masterEffect?.key ?? ""
@@ -95,12 +103,19 @@ struct AudioUnitEffectCard: View {
             AOMPopUp("Effect", selection: Binding(get: { selection }, set: chooseEffect), fills: true) {
                 Text("None").tag("")
                 ForEach(effects, id: \.key) { effect in Text(effect.name).tag(effect.key) }
+                // 9.3.1: a plug-in taken off this Mac left the menu blank.
+                if !selection.isEmpty, !effects.contains(where: { $0.key == selection }) {
+                    Text(searched ? "Not installed any more" : "Looking for the effect…").tag(selection)
+                }
             }
             .frame(maxWidth: AOMSize.tileMin)
             .accessibilityLabel("Audio Unit effect for every output")
-            Button("Edit…") { AudioUnitEffectEditor.shared.show() }
-                .disabled(selection.isEmpty)
-                .help("Open the effect's controls; changes apply when the window closes")
+            Button("Edit…") {
+                let opened = AudioUnitEffectEditor.shared.show()
+                message = opened ? nil : "The effect's controls could not be opened. Choose it again, or another one."
+            }
+            .disabled(selection.isEmpty)
+            .help(selection.isEmpty ? "Choose an effect first" : "Open the effect's controls; changes apply when the window closes")
         }
     }
 }
@@ -114,15 +129,18 @@ final class AudioUnitEffectEditor: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var editing: AudioUnitEffectHost?
 
-    func show() {
-        guard let host = SharedOutputRenderer.shared.masterEffectForEditing() else { NSSound.beep(); return }
+    /// False when the effect can't be loaded any more (9.3.1: it only beeped).
+    func show() -> Bool {
+        // Closed first: that saves its settings and gives the outputs new
+        // instances, one of which this may show.
         window?.close()
+        guard let host = SharedOutputRenderer.shared.masterEffectForEditing() else { return false }
         let view = AUGenericView(audioUnit: host.audioUnit)
         view.showsExpertParameters = true
         let size = NSSize(width: max(360, view.frame.width), height: max(120, view.frame.height))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable],
                               backing: .buffered, defer: false)
-        window.title = host.choice.name
+        window.title = host.name
         window.contentView = view
         window.delegate = self
         window.isReleasedWhenClosed = false
@@ -130,11 +148,24 @@ final class AudioUnitEffectEditor: NSObject, NSWindowDelegate {
         AOMOverlayActivation.present(window)
         self.window = window
         editing = host
+        // 9.3.1: quitting closes no window, and the settings went with it.
+        NotificationCenter.default.addObserver(self, selector: #selector(quitting), name: NSApplication.willTerminateNotification, object: nil)
+        return true
+    }
+
+    @objc private func quitting() {
+        if let editing { SharedOutputRenderer.shared.saveMasterEffectState(from: editing) }
     }
 
     func windowWillClose(_ notification: Notification) {
-        if let editing { SharedOutputRenderer.shared.saveMasterEffectState(from: editing) }
+        NotificationCenter.default.removeObserver(self, name: NSApplication.willTerminateNotification, object: nil)
+        let host = editing
+        if let host { SharedOutputRenderer.shared.saveMasterEffectState(from: host) }
+        window?.contentView = nil
         editing = nil
         window = nil
+        // 9.3.1: the controls look at the instance until they are gone, and
+        // this may be the last to hold it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { withExtendedLifetime(host) {} }
     }
 }
