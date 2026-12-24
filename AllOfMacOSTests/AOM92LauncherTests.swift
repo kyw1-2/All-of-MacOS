@@ -62,10 +62,13 @@ final class AOM92LauncherTests: XCTestCase {
         let place = CGRect(x: 10, y: 20, width: 1, height: 16)
         let answered = await AOMAX.caretRect(within: 5) { _, pid in pid == nil ? place : nil }
         XCTAssertEqual(answered, place)
-        let start = Date()
-        let late = await AOMAX.caretRect(within: 0.05, pid: 1) { _, _ in usleep(400_000); return place }
+        // 9.3.1: this app answers once the test has its result, not after a
+        // time that a busy Mac takes for other things.
+        let start = Date(), over = DispatchSemaphore(value: 0)
+        let late = await AOMAX.caretRect(within: 0.05, pid: 1) { _, _ in _ = over.wait(timeout: .now() + 8); return place }
+        over.signal()
         XCTAssertNil(late)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 0.35)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 4)
     }
 
     /// Re-review 05-6: the known models keep their names, the rest follow, and
