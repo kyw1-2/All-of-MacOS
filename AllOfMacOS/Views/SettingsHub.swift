@@ -213,6 +213,40 @@ struct ClipboardPreferenceRow: View {
     }
 }
 
+/// 9.3.1: the two modifiers of pasting, with the keys each can be, as on the
+/// Clipboard page. All four were offered to both: ⇧ for quick paste, ⌘ for plain
+/// text or the other one's key were put back without a word.
+struct ClipboardModifierRow: View {
+    enum Role { case quick, plain }
+
+    @ObservedObject private var prefs = ClipboardPreferences.shared
+    let role: Role
+    let title: String
+    let subtitle: String
+
+    /// Pure: what `role` can be while quick paste has `quick`.
+    static func choices(_ role: Role, quick: ClipboardPreferences.Modifier) -> [ClipboardPreferences.Modifier] {
+        ClipboardPreferences.Modifier.allCases.filter { role == .quick ? $0 != .shift : $0 != .command && $0 != quick }
+    }
+
+    var body: some View {
+        let value = Binding(get: { role == .quick ? prefs.quickModifier : prefs.plainModifier }, set: { new in
+            if role == .quick { prefs.quickModifier = new } else { prefs.plainModifier = new }
+            NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+        })
+        HubRowShell(icon: "command", tint: .indigo, title: title, subtitle: subtitle) {
+            AOMPopUp(title, selection: value) {
+                ForEach(Self.choices(role, quick: prefs.quickModifier)) { choice in
+                    Text(choice.symbol + " " + choice.rawValue.capitalized).tag(choice)
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityLabel(title)
+        }
+    }
+}
+
 /// Link cards fetch page titles and images only while private web previews
 /// are on (clipboard P03), so the row is disabled and says why until then.
 struct ClipboardLinkCardsRow: View {
@@ -319,6 +353,20 @@ struct HubToggleRow: View {
     }
 }
 
+/// 9.3.1: an option of the title-bar snap, which does something only while Swipe
+/// to snap is on. It could be set with the snap off, and nothing came of it.
+struct SnapOptionRow<Row: View>: View {
+    @AppStorage(TitleBarWindowSnap.enabledKey) private var isOn = false
+    private let row: Row
+
+    init(@ViewBuilder row: () -> Row) { self.row = row() }
+
+    var body: some View {
+        row.dependentSetting(on: isOn)
+            .help(isOn ? "" : "Turn on Swipe to snap first")
+    }
+}
+
 struct HubChoiceRow: View {
     let icon: String
     let tint: Color
@@ -413,11 +461,14 @@ struct HubIntChoiceRow: View {
     let fallback: Int
     let options: [(label: String, value: Int)]
     var width: CGFloat = 130
+    /// What the choice does at once, for a value nothing listens to.
+    var apply: () -> Void = {}
 
     var body: some View {
         HubSaved(aomSettingInt(key, fallback)) { value in
             HubRowShell(icon: icon, tint: tint, title: title, subtitle: subtitle) {
-                HubChoicePicker(title: title, selection: value, options: options)
+                HubChoicePicker(title: title, selection: Binding(get: { value.wrappedValue },
+                                                                 set: { value.wrappedValue = $0; apply() }), options: options)
                     .frame(minWidth: width, alignment: .trailing)
             }
         }
@@ -831,15 +882,15 @@ enum SettingsCatalog {
             // Window tiling: the Window Tiling page's row names. Words of the
             // old titles stay searchable as keywords ("title-bar", "snap").
             item("titleBarSnap", .windows, "Swipe to snap", "Swipe two fingers on a title bar to snap the window", ["snap", "swish", "스냅", "창", "트랙패드", "trackpad", "title-bar"], AnyView(HubToggleRow(icon: "hand.draw", tint: .indigo, title: "Swipe to snap", subtitle: "Swipe two fingers on a title bar to snap the window", key: TitleBarWindowSnap.enabledKey, fallback: false))),
-            item("titleBarSnapGrid", .windows, "Grid", "2 × 2 halves and quarters, 3 × 2 thirds and sixths, or 3 × 3 ninths", ["grid", "thirds", "sixths", "ninths", "3분할", "삼분할", "6분할", "9분할", "격자", "그리드", "swish", "스냅", "title-bar", "snap"], AnyView(HubChoiceRow(icon: "square.grid.3x3", tint: .indigo, title: "Grid", subtitle: "2 × 2 keeps halves and quarters only", key: TitleBarWindowSnap.gridKey, fallback: TitleBarWindowSnap.grid().rawValue, options: SwishSnap.Grid.allCases.map { (label: $0.rawValue.replacingOccurrences(of: "x", with: " × "), value: $0.rawValue) }))),
-            item("titleBarSnapAlmost", .windows, "Almost maximize", "Swipe up to fill almost the whole screen; swipe up again to maximize", ["almost", "maximize", "최대화", "거의", "여백", "swish", "스냅"], AnyView(HubToggleRow(icon: "arrow.up.left.and.arrow.down.right", tint: .indigo, title: "Almost maximize", subtitle: "Swipe up again to maximize", key: TitleBarWindowSnap.almostKey, fallback: false))),
+            item("titleBarSnapGrid", .windows, "Grid", "2 × 2 halves and quarters, 3 × 2 thirds and sixths, or 3 × 3 ninths", ["grid", "thirds", "sixths", "ninths", "3분할", "삼분할", "6분할", "9분할", "격자", "그리드", "swish", "스냅", "title-bar", "snap"], AnyView(SnapOptionRow { HubChoiceRow(icon: "square.grid.3x3", tint: .indigo, title: "Grid", subtitle: "2 × 2 keeps halves and quarters only", key: TitleBarWindowSnap.gridKey, fallback: TitleBarWindowSnap.grid().rawValue, options: SwishSnap.Grid.allCases.map { (label: $0.rawValue.replacingOccurrences(of: "x", with: " × "), value: $0.rawValue) }) })),
+            item("titleBarSnapAlmost", .windows, "Almost maximize", "Swipe up to fill almost the whole screen; swipe up again to maximize", ["almost", "maximize", "최대화", "거의", "여백", "swish", "스냅"], AnyView(SnapOptionRow { HubToggleRow(icon: "arrow.up.left.and.arrow.down.right", tint: .indigo, title: "Almost maximize", subtitle: "Swipe up again to maximize", key: TitleBarWindowSnap.almostKey, fallback: false) })),
             item("titleBarSnapNativeTiling", .windows, "Native window tiling", "Halves, quarters and Fill use macOS's own tiling where the app offers Window › Move & Resize (macOS 15 or later); other places use AOM's engine", ["native", "tiling", "타일링", "창 타일링", "네이티브", "기본", "macos", "move & resize", "이동 및 크기 조절", "fill", "채우기", "swish", "스냅"], AnyView(HubToggleRow(icon: "rectangle.split.2x2", tint: .indigo, title: "Native window tiling", subtitle: "Use macOS tiling for halves, quarters and Fill", key: TitleBarWindowSnap.nativeTilingKey, fallback: false))),
-            item("titleBarSnapHotkeys", .windows, "Keyboard shortcuts", "⌃⌥ with the arrows, WASD, IJKL, HJKL or ,AOE moves the front window like a swipe; add ⌘ for the display that way or ⇧ for the 3 × 2 grid", ["hotkey", "keyboard", "shortcut", "단축키", "키보드", "arrows", "화살표", "wasd", "ijkl", "hjkl", ",aoe", "aoe", "dvorak", "드보락", "swish", "스냅", "snap"], AnyView(HubChoiceRow(icon: "keyboard", tint: .indigo, title: "Keyboard shortcuts", subtitle: "⌃⌥ and four keys swipe the front window", key: TitleBarWindowSnap.hotkeysKey, fallback: SwishSnap.HotkeyScheme.off.rawValue, options: [("Off", "off"), ("⌃⌥ Arrows", "arrows"), ("⌃⌥ WASD", "wasd"), ("⌃⌥ IJKL", "ijkl"), ("⌃⌥ HJKL", "hjkl"), ("⌃⌥ ,AOE", SwishSnap.HotkeyScheme.dvorak.rawValue)]))),
+            item("titleBarSnapHotkeys", .windows, "Keyboard shortcuts", "⌃⌥ with the arrows, WASD, IJKL, HJKL or ,AOE moves the front window like a swipe; add ⌘ for the display that way or ⇧ for the 3 × 2 grid", ["hotkey", "keyboard", "shortcut", "단축키", "키보드", "arrows", "화살표", "wasd", "ijkl", "hjkl", ",aoe", "aoe", "dvorak", "드보락", "swish", "스냅", "snap"], AnyView(SnapOptionRow { HubChoiceRow(icon: "keyboard", tint: .indigo, title: "Keyboard shortcuts", subtitle: "⌃⌥ and four keys swipe the front window", key: TitleBarWindowSnap.hotkeysKey, fallback: SwishSnap.HotkeyScheme.off.rawValue, options: [("Off", "off"), ("⌃⌥ Arrows", "arrows"), ("⌃⌥ WASD", "wasd"), ("⌃⌥ IJKL", "ijkl"), ("⌃⌥ HJKL", "hjkl"), ("⌃⌥ ,AOE", SwishSnap.HotkeyScheme.dvorak.rawValue)]) })),
             item("titleBarSnapTooltip", .windows, "Gesture tooltip", "Name where the window goes beside the pointer while you swipe", ["tooltip", "툴팁", "label", "이름", "pointer", "포인터", "preview", "미리보기", "swish", "스냅"], AnyView(HubToggleRow(icon: "text.bubble", tint: .indigo, title: "Gesture tooltip", subtitle: "Name where the window goes beside the pointer", key: TitleBarWindowSnap.tooltipKey, fallback: true))),
             item("titleBarSnapHoldCancel", .windows, "Hold still to cancel", "Seconds of resting fingers that cancel a title-bar, top-bar or Dock gesture (0 = off)", ["cancel", "취소", "hold", "가만히", "swish", "2초"], AnyView(HubSliderRow(icon: "hand.raised", tint: .indigo, title: "Hold still to cancel", subtitle: "Seconds of resting fingers (0 = off)", key: TitleBarWindowSnap.holdCancelKey, fallback: TitleBarWindowSnap.holdCancelDefault, range: 0...3, step: 0.5, percent: false))),
-            item("titleBarSnapSensitivity", .windows, "Swipe sensitivity", "How little travel starts a title-bar swipe (1 = 3.3.1, higher reacts sooner)", ["sensitivity", "민감도", "반응", "속도", "swish", "스냅", "snap"], AnyView(HubSliderRow(icon: "speedometer", tint: .indigo, title: "Swipe sensitivity", subtitle: "Higher reacts after less travel", key: TitleBarWindowSnap.sensitivityKey, fallback: TitleBarWindowSnap.sensitivityDefault, range: 0.5...2, step: 0.05, percent: false, decimals: 2))),
-            item("titleBarSnapMotionPause", .windows, "Multi-motion pause", "Rest briefly on a swipe or pinch, then move again to start another gesture without lifting (0 = off)", ["multi", "motion", "pause", "chain", "멀티", "연속", "제스처", "멈춤", "쉬기", "swish", "스냅"], AnyView(HubSliderRow(icon: "pause.circle", tint: .indigo, title: "Multi-motion pause", subtitle: "Seconds of rest before the next gesture (0 = off)", key: TitleBarWindowSnap.motionPauseKey, fallback: TitleBarWindowSnap.motionPauseDefault, range: 0...1, step: 0.25, percent: false, decimals: 2))),
-            item("titleBarSnapTabs", .windows, "Tab gestures", "Pinch in on a tab to close it; tap and hold a native or Safari tab, then lift, to move it to a new window", ["tab", "tabs", "탭", "탭 닫기", "close tab", "detach", "분리", "새 윈도우", "새 창", "new window", "safari", "finder", "swish", "스냅"], AnyView(HubToggleRow(icon: "square.on.square", tint: .indigo, title: "Tab gestures", subtitle: "Pinch in to close a tab; tap and hold to move it to a new window", key: TitleBarWindowSnap.tabGesturesKey, fallback: true))),
+            item("titleBarSnapSensitivity", .windows, "Swipe sensitivity", "How little travel starts a title-bar swipe (1 = 3.3.1, higher reacts sooner)", ["sensitivity", "민감도", "반응", "속도", "swish", "스냅", "snap"], AnyView(SnapOptionRow { HubSliderRow(icon: "speedometer", tint: .indigo, title: "Swipe sensitivity", subtitle: "Higher reacts after less travel", key: TitleBarWindowSnap.sensitivityKey, fallback: TitleBarWindowSnap.sensitivityDefault, range: 0.5...2, step: 0.05, percent: false, decimals: 2) })),
+            item("titleBarSnapMotionPause", .windows, "Multi-motion pause", "Rest briefly on a swipe or pinch, then move again to start another gesture without lifting (0 = off)", ["multi", "motion", "pause", "chain", "멀티", "연속", "제스처", "멈춤", "쉬기", "swish", "스냅"], AnyView(SnapOptionRow { HubSliderRow(icon: "pause.circle", tint: .indigo, title: "Multi-motion pause", subtitle: "Seconds of rest before the next gesture (0 = off)", key: TitleBarWindowSnap.motionPauseKey, fallback: TitleBarWindowSnap.motionPauseDefault, range: 0...1, step: 0.25, percent: false, decimals: 2) })),
+            item("titleBarSnapTabs", .windows, "Tab gestures", "Pinch in on a tab to close it; tap and hold a native or Safari tab, then lift, to move it to a new window", ["tab", "tabs", "탭", "탭 닫기", "close tab", "detach", "분리", "새 윈도우", "새 창", "new window", "safari", "finder", "swish", "스냅"], AnyView(SnapOptionRow { HubToggleRow(icon: "square.on.square", tint: .indigo, title: "Tab gestures", subtitle: "Pinch in to close a tab; tap and hold to move it to a new window", key: TitleBarWindowSnap.tabGesturesKey, fallback: true) })),
             item("titleBarSnapSuperAnywhere", .windows, "Super key: whole window", "Hold the Super key to start window gestures anywhere on a window, not only its title bar", ["super", "modifier", "보조 키", "수정자", "fn", "globe", "지구본", "anywhere", "어디서나", "창 전체", "swish", "스냅"], AnyView(HubToggleRow(icon: "macwindow", tint: .indigo, title: "Super key: whole window", subtitle: "Hold Super to start gestures anywhere on a window", key: TitleBarWindowSnap.superAnywhereKey, fallback: false))),
             item("spaceSwipe", .windows, "Top-bar Space swipe", "Two fingers at the top of the screen switch Spaces", ["space", "스페이스", "화면"], AnyView(HubToggleRow(icon: "rectangle.split.2x1", tint: .blue, title: "Top-bar Space swipe", subtitle: "Two fingers at the top of the screen switch Spaces", key: "AOMTopBarSpaceSwipe", fallback: true))),
             item("dockPinchQuit", .windows, "Dock pinch to quit", "Pinch in on a Dock icon to quit that app", ["dock", "독", "핀치"], AnyView(HubToggleRow(icon: "dock.rectangle", tint: .pink, title: "Dock pinch to quit", subtitle: "Pinch in on a Dock icon to quit that app", key: "AOMDockPinchQuit", fallback: true))),
@@ -871,8 +922,8 @@ enum SettingsCatalog {
             item("magnifier", .capture, "Show magnifier", "Show a magnifier beside the pointer", ["돋보기", "확대"], AnyView(HubToggleRow(icon: "magnifyingglass", tint: .teal, title: "Show magnifier", subtitle: "Hold Shift to show the pixel magnifier", key: "AOMCaptureShowsMagnifier", fallback: false))),
             item("playsSound", .capture, "Play sound", "Play a sound when capturing", ["소리", "사운드"], AnyView(HubToggleRow(icon: "speaker.wave.2", tint: .green, title: "Play sound", subtitle: "", key: "AOMCapturePlaysSound", fallback: true))),
             item("selfTimer", .capture, "Delay every capture", "Delay before each capture", ["타이머", "지연", "딜레이"], AnyView(HubIntChoiceRow(icon: "timer.circle", tint: .orange, title: "Delay every capture", subtitle: "", key: "AOMCaptureSelfTimer", fallback: 0, options: [("Off", 0), ("3 s", 3), ("5 s", 5), ("10 s", 10)], width: 100))),
-            item("historyCapacity", .capture, "History capacity", "Maximum number of saved captures", ["히스토리", "개수"], AnyView(HubIntChoiceRow(icon: "tray.full", tint: .brown, title: "History capacity", subtitle: "Maximum number of saved captures", key: "AOMCaptureHistoryCapacity", fallback: 40, options: CaptureHistoryChoices.capacities, width: 110))),
-            item("historyRetention", .capture, "Keep history for", "How long to keep captures", ["보관", "기간"], AnyView(HubIntChoiceRow(icon: "calendar", tint: .brown, title: "Keep history for", subtitle: "", key: CaptureSettings.PreferenceKey.historyRetentionDays, fallback: 30, options: CaptureHistoryChoices.retention, width: 130))),
+            item("historyCapacity", .capture, "History capacity", "Maximum number of saved captures", ["히스토리", "개수"], AnyView(HubIntChoiceRow(icon: "tray.full", tint: .brown, title: "History capacity", subtitle: "Maximum number of saved captures", key: "AOMCaptureHistoryCapacity", fallback: 40, options: CaptureHistoryChoices.capacities, width: 110, apply: { CaptureHistory.shared.applyRetention() }))),
+            item("historyRetention", .capture, "Keep history for", "How long to keep captures", ["보관", "기간"], AnyView(HubIntChoiceRow(icon: "calendar", tint: .brown, title: "Keep history for", subtitle: "", key: CaptureSettings.PreferenceKey.historyRetentionDays, fallback: 30, options: CaptureHistoryChoices.retention, width: 130, apply: { CaptureHistory.shared.applyRetention() }))),
             item("recordingFPS", .capture, "Recording frame rate", "Lower frame rates use less space", ["녹화", "fps"], AnyView(HubIntChoiceRow(icon: "speedometer", tint: .indigo, title: "Recording frame rate", subtitle: "Lower frame rates use less space", key: "AOMCaptureRecordingFPS", fallback: 30, options: [("15 fps", 15), ("30 fps", 30), ("60 fps", 60)], width: 110))),
             item("recordingFormat", .capture, "Recording format", "GIF does not include audio", ["녹화", "gif", "mp4"], AnyView(HubChoiceRow(icon: "film", tint: .blue, title: "Recording format", subtitle: "GIF does not include audio", key: CaptureSettings.PreferenceKey.recordingOutputFormat, fallback: "mp4", options: [("MP4", "mp4"), ("GIF", "gif")], width: 110))),
             item("recordingAudio", .capture, "Audio source", "System audio, microphone, or both", ["오디오", "마이크", "소리"], AnyView(HubChoiceRow(icon: "speaker.wave.2.fill", tint: .blue, title: "Audio source", subtitle: "", key: "AOMCaptureRecordingAudioSource", fallback: RecordingAudioSource.off.rawValue, options: audio, width: 190))),
@@ -894,15 +945,14 @@ enum SettingsCatalog {
     }
 
     private static func clipboardItems(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
-        let modifiers = ClipboardPreferences.Modifier.allCases.map { (label: $0.symbol + " " + $0.rawValue.capitalized, value: $0.rawValue) }
-        return [
+        [
             item("compressClipboard", .clipboard, "Compress images", "Shrink large images copied to the clipboard", ["compression", "압축"], AnyView(CompressionSettingsView())),
             item("clipboardCompact", .clipboard, "Compact shelf", "Use a smaller clipboard shelf", ["컴팩트", "선반", "shelf"], AnyView(ClipboardPreferenceRow(icon: "rectangle.compress.vertical", tint: .blue, title: "Compact shelf", subtitle: "", keyPath: \.compact))),
             item("clipboardCapture", .clipboard, "Visible in screen capture", "Include clipboard windows in screen sharing", ["캡처", "공유", "녹화"], AnyView(ClipboardPreferenceRow(icon: "eye", tint: .purple, title: "Visible in screen capture", subtitle: "Include clipboard windows in screen sharing", keyPath: \.showInScreenCapture))),
             item("clipboardPreviews", .clipboard, "Link previews", "Private web previews on link cards", ["링크", "미리보기"], AnyView(ClipboardPreferenceRow(icon: "link", tint: .teal, title: "Link previews", subtitle: "Private link previews, off by default", keyPath: \.networkPreviews))),
             item("clipboardLinkCards", .clipboard, "Link cards", "Show page titles and images on link cards; needs Link previews", ["link", "링크", "card", "카드", "title", "제목", "image", "이미지", "preview", "미리보기", "web", "웹"], AnyView(ClipboardLinkCardsRow())),
-            item("clipboardQuickModifier", .clipboard, "Quick paste modifier", "Modifier for quick paste with keys 1–9", ["붙여넣기", "단축키"], AnyView(HubChoiceRow(icon: "command", tint: .indigo, title: "Quick paste modifier", subtitle: "Modifier for quick paste with keys 1–9", key: "AOMClipboardQuickModifier", fallback: "command", options: modifiers, width: 150))),
-            item("clipboardPlainModifier", .clipboard, "Plain text modifier", "Modifier for pasting without formatting", ["텍스트", "서식"], AnyView(HubChoiceRow(icon: "textformat", tint: .gray, title: "Plain text modifier", subtitle: "Modifier for pasting without formatting", key: "AOMClipboardPlainModifier", fallback: "shift", options: modifiers, width: 150))),
+            item("clipboardQuickModifier", .clipboard, "Quick paste modifier", "Modifier for quick paste with keys 1–9", ["붙여넣기", "단축키"], AnyView(ClipboardModifierRow(role: .quick, title: "Quick paste modifier", subtitle: "Modifier for quick paste with keys 1–9"))),
+            item("clipboardPlainModifier", .clipboard, "Plain text modifier", "Modifier for pasting without formatting", ["텍스트", "서식"], AnyView(ClipboardModifierRow(role: .plain, title: "Plain text modifier", subtitle: "Modifier for pasting without formatting"))),
             item("clipboardStorage", .clipboard, "Storage & retention", "Retention, storage limits and excluded apps", ["저장", "용량", "보관", "히스토리", "shortcut", "hotkey", "단축키"], AnyView(HubActionRow(icon: "externaldrive", tint: .brown, title: "Storage & retention", subtitle: "Retention, storage limits and excluded apps") {
                 Button("Edit Storage…") { sheet.wrappedValue = .clipboardDetail }
             })),

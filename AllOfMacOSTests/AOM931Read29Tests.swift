@@ -23,4 +23,24 @@ final class AOM931Read29Tests: XCTestCase {
         XCTAssertEqual(Hold.after(asking: true, status: .notRegistered, error: "No signature"), .refused("No signature"))
         XCTAssertEqual(Hold.after(asking: false, status: .enabled, error: "Busy"), .refused("Busy"))
     }
+
+    // MARK: Clipboard modifiers
+
+    /// What Settings offers is what the clipboard takes: nothing is put back.
+    func testEachPasteModifierIsOfferedOnlyWhatItCanBe() throws {
+        let name = "AOM931Read29Tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let prefs = ClipboardPreferences(defaults: defaults)
+        XCTAssertEqual(ClipboardModifierRow.choices(.quick, quick: .command), [.command, .option, .control])
+        for quick in ClipboardModifierRow.choices(.quick, quick: .command) {
+            for plain in ClipboardModifierRow.choices(.plain, quick: quick) {
+                defaults.set(quick.rawValue, forKey: "AOMClipboardQuickModifier")
+                defaults.set(plain.rawValue, forKey: "AOMClipboardPlainModifier")
+                prefs.reloadFromDefaults()
+                XCTAssertEqual(prefs.quickModifier, quick)
+                XCTAssertEqual(prefs.plainModifier, plain, "with \(quick.rawValue) for quick paste")
+            }
+        }
+    }
 }
