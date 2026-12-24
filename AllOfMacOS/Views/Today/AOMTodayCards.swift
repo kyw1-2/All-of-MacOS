@@ -273,7 +273,9 @@ struct AOMTodayWorkCard: View {
             if shown.isEmpty, tasks.isEmpty {
                 VStack(spacing: AOMSpace.x1) { ForEach(starters) { AOMTodayNoteRow(note: $0) } }
             } else {
-                VStack(spacing: 0) { ForEach(shown) { row($0) } }
+                // A row's own margin stands outside the card's, so its words
+                // begin under the title.
+                VStack(spacing: 0) { ForEach(shown) { row($0) } }.padding(.horizontal, -AOMSpace.x2)
             }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -466,12 +468,13 @@ struct AOMTodayActions<Tiles: View>: View {
             HStack(alignment: .top, spacing: AOMSpace.x1) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: columns),
                           alignment: .leading, spacing: AOMSpace.x2) { tiles }
+                    .layoutPriority(1)
                 if let expanded {
                     AOMIconButton(expanded.wrappedValue ? "chevron.up" : "chevron.down",
                                   label: expanded.wrappedValue ? "Show Fewer Quick Actions" : "Show All \(total) Quick Actions") {
                         withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { expanded.wrappedValue.toggle() }
                     }
-                    .frame(height: AOMSize.actionRow)
+                    .frame(width: AOMIcon.hitArea, height: AOMSize.actionRow)
                 }
             }
             .accessibilityElement(children: .contain)

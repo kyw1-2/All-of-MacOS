@@ -160,6 +160,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                     live
                     ForEach(shown) { item in AOMBoardRow(item: item, now: clock, open: opener(of: item)) }
                 }
+                .padding(.horizontal, -AOMSpace.x2)
             } else if notes.isEmpty {
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
                     Text(AOMTodayBoard.nothingLeft(rows)).aomText(AOMFont.headline, AOMColor.text)
