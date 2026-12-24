@@ -542,6 +542,14 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   chosen things is about all of them, on another thing about that one alone. The menu is AppKit's and is made anew each
   time it opens (`aomActionMenu`, `AOMActionsButton`): SwiftUI's `contextMenu` keeps the lines of its first opening. While
   it is open, a ring in the accent shows a thing it is about that isn't chosen.
+- since 9.4 the menu of a capture (`asCaptureMenu`) begins with a row of symbols, AppKit's own, for what is done most: copy,
+  annotate, save, pin, share. Then come the lines that open it, those that make something of it, the person's scripts,
+  what AOM keeps, and last what takes it away. No other menu has such a row.
+- since 9.4 a selection ends where it was made (`CaptureFinish`): the All-In-One bar has Copy, Save, Annotate and Pin at its end,
+  with ↩ on the one the settings name, and an arrow, a box or a cover can be drawn on the selection with 1, 2 and 3.
+  The letters choose what is captured. A picture whose marks can't be drawn opens in the editor; it never goes out without.
+- since 9.4 what goes by itself says when, also when nobody set it: a secret clip has its time left on the card, and with
+  the clip goes its copy on the system clipboard. ⌥↩ on the shelf lists only the recipes that change the clip.
 - since 9.3 choosing is one set of rules (`AOMListSelection`). An arrow moves, and with ⇧ takes in what it passes. A
   click with ⌘ takes one more in or out, with ⇧ a run. Space starts picking, where a click or Space takes one in or out;
   in a list of files Space is Quick Look, as in Finder, and ⇧Space starts it. The ⇧⌘V shelf keeps Space for the large

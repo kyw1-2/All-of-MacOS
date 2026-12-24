@@ -831,7 +831,7 @@ struct CaptureShelfCard: View, Equatable {
         }
         .onHover { isHovered = $0 }
         .onDrag { CaptureItemActions.dragProvider(entry) }
-        .aomActionMenu(ring: ShelfCardMetrics.radius) { controller.actions(on: controller.targets(entry)) }
+        .aomActionMenu(ring: ShelfCardMetrics.radius) { controller.actions(on: controller.targets(entry)).asCaptureMenu }
         .aomPopover(isPresented: Binding(get: { isPreviewing }, set: { if !$0, isPreviewing { controller.closePreview() } }),
                     attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
             CapturePreviewContent(entry: entry, onClose: { controller.closePreview() })

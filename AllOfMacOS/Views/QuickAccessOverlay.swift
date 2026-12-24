@@ -709,7 +709,7 @@ final class QuickAccessOverlayController {
         return changes
     }
 
-    private func buildContextMenu() -> NSMenu { AOMActionBarModel.menu("Quick Access", actions) }
+    private func buildContextMenu() -> NSMenu { AOMActionBarModel.menu("Quick Access", actions.asCaptureMenu) }
 
     /// 9.2: filled when it opens. The apps, their names and up to 12 icons
     /// were read before the card's menu could show.

@@ -1851,7 +1851,7 @@ private struct CaptureCard: View {
             .accessibilityAction(.default) { onSelect([]) }
             .accessibilityActions { AOMSpokenActions(actions) }
             // The plate of a row draws the ring itself.
-            .aomActionMenu(ring: isSelected || asRow ? nil : AOMRadius.well, isOpen: $isMenuOpen, actions)
+            .aomActionMenu(ring: isSelected || asRow ? nil : AOMRadius.well, isOpen: $isMenuOpen) { actions().asCaptureMenu }
             .help(details)
     }
 
@@ -2248,7 +2248,7 @@ private struct CaptureStage: View {
         .accessibilityLabel(entry.spokenName)
         .accessibilityAddTraits(.isImage)
         .accessibilityActions { AOMSpokenActions(actions) }
-        .aomActionMenu(actions)
+        .aomActionMenu { actions().asCaptureMenu }
     }
 
     private var aspect: CGFloat? {
@@ -2364,7 +2364,7 @@ private struct CaptureFilmstrip: View {
         .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
         .accessibilityAction { onSelect(entry) }
         .accessibilityActions { AOMSpokenActions { actions(entry) } }
-        .aomActionMenu(ring: selected ? nil : AOMRadius.well) { actions(entry) }
+        .aomActionMenu(ring: selected ? nil : AOMRadius.well) { actions(entry).asCaptureMenu }
         .help("\(entry.filmstripName), \(position) of \(entries.count)")
     }
 }

@@ -107,6 +107,18 @@ struct CaptureActionList {
             // 9.4: the cells of the table in the picture.
             guard single?.recording == false else { return nil }
             return one(verb, isEnabled: !isMissing, help: "Opens the table in the picture as cells") { CaptureActions.copyTable(of: $0) }
+        case .runScript:
+            // 9.4: the launcher's own scripts that take a word, with its file.
+            guard captures.single != nil, captures.allSaved else { return nil }
+            return AOMBarAction(verb, choices: CaptureScripts.offered().map { script in
+                .choice(script.title, id: script.id, help: script.description) { [live] in
+                    guard let entry = live()?.first else { return }
+                    guard let file = entry.currentCaptureURL else {
+                        return page.say("The capture's file is missing or could not be verified.", .warning)
+                    }
+                    CaptureScripts.run(script, on: file)
+                }
+            })
         case .removeFromHistory:
             return page.remove.map { remove in
                 all(verb, single == nil ? "Remove \(captures.count.formatted()) from History…" : nil) { remove($0) }

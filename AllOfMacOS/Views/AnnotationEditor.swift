@@ -18,22 +18,22 @@ final class AnnotationEditorController {
     private var editors: [UUID: AnnotationEditorWindow] = [:]
     private var lettingGo: DispatchWorkItem?
 
-    func open(capture: CaptureHistoryEntry, url: URL?, historyEdit: ClipboardImageEdit? = nil) {
+    func open(capture: CaptureHistoryEntry, url: URL?, historyEdit: ClipboardImageEdit? = nil, marks: [AnnotationObject] = []) {
         guard capture.residentByteCost > 0 else {
             // 9.3.1: an older capture is unpacked from its file first, and not
             // on the main thread.
             Task { @MainActor in
                 _ = await capture.loadImage()
-                show(capture: capture, url: url, historyEdit: historyEdit)
+                show(capture: capture, url: url, historyEdit: historyEdit, marks: marks)
             }
             return
         }
-        show(capture: capture, url: url, historyEdit: historyEdit)
+        show(capture: capture, url: url, historyEdit: historyEdit, marks: marks)
     }
 
-    private func show(capture: CaptureHistoryEntry, url: URL?, historyEdit: ClipboardImageEdit?) {
+    private func show(capture: CaptureHistoryEntry, url: URL?, historyEdit: ClipboardImageEdit?, marks: [AnnotationObject]) {
         let id = UUID()
-        let window = AnnotationEditorWindow(capture: capture, url: url, historyEdit: historyEdit)
+        let window = AnnotationEditorWindow(capture: capture, url: url, historyEdit: historyEdit, marks: marks)
         window.onClose = { [weak self] in self?.closed(id) }
         editors[id] = window
         window.present()
@@ -210,7 +210,8 @@ private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate
     private let historyEdit: ClipboardImageEdit?
     private var closeConfirmed = false
 
-    init(capture: CaptureHistoryEntry, url: URL?, document: AnnotationDocument? = nil, projectURL: URL? = nil, historyEdit: ClipboardImageEdit? = nil) {
+    init(capture: CaptureHistoryEntry, url: URL?, document: AnnotationDocument? = nil, projectURL: URL? = nil, historyEdit: ClipboardImageEdit? = nil,
+         marks: [AnnotationObject] = []) {
         self.capture = capture
         self.historyEdit = historyEdit
         let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
@@ -230,7 +231,7 @@ private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 740, height: 480)
         super.init(window: window)
-        window.contentView = NSHostingView(rootView: AnnotationEditorView(capture: capture, fileURL: url, document: document, projectURL: projectURL, historyEdit: historyEdit, session: session))
+        window.contentView = NSHostingView(rootView: AnnotationEditorView(capture: capture, fileURL: url, document: document, projectURL: projectURL, historyEdit: historyEdit, marks: marks, session: session))
         window.delegate = self
         session.close = { [weak self] in
             self?.closeConfirmed = true
@@ -388,7 +389,7 @@ struct AnnotationEditorView: View {
     @State var eraserCount = 0
 
     init(capture: CaptureHistoryEntry, fileURL: URL?, document: AnnotationDocument? = nil, projectURL: URL? = nil, historyEdit: ClipboardImageEdit? = nil,
-         session: AnnotationEditorSession? = nil) {
+         marks: [AnnotationObject] = [], session: AnnotationEditorSession? = nil) {
         self.capture = capture
         self.fileURL = fileURL
         self.historyEdit = historyEdit
@@ -403,6 +404,8 @@ struct AnnotationEditorView: View {
         if document == nil, historyEdit == nil, let automatic = AnnotationBackgroundPresetStore.automaticBackground() {
             opened.background = automatic
         }
+        // 9.4: drawn on the selection, and not in any picture yet.
+        opened.objects += marks
         _document = State(initialValue: opened)
     }
 

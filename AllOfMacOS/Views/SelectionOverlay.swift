@@ -55,6 +55,9 @@ final class SelectionOverlayController {
     private var localKeyMonitor: Any?
     var selectedMode: IntegratedCaptureMode { state.captureMode }
     var selectedWindow: WindowHitSnapshot.Identity? { state.confirmedWindow }
+    /// 9.4: chosen at the end of the bar in place of what Return does.
+    var finish: CaptureFinish? { state.finish }
+    var marks: [CaptureMark] { state.marks }
     /// The desktop the selection was made on, with Freeze Screen on.
     var frozen: FrozenDesktop? {
         guard state.showsBackdrop, !state.backdrops.isEmpty else { return nil }
@@ -100,6 +103,7 @@ final class SelectionOverlayController {
 
         state.activate = { [weak self] mode in self?.activate(mode) }
         state.commitPending = { [weak self] in self?.commitPending() }
+        state.commit = { [weak self] in self?.commit($0) }
         state.activeDisplayID = (NSScreen.underPointer ?? screens[0]).displayID
         state.desktopBounds = screens.map(\.sckFrame).reduce(CGRect.null) { $0.union($1) }
         if CaptureSettings.snapsSelection { state.snapGuides = Self.snapGuides(screens: screens) }
@@ -232,6 +236,8 @@ final class SelectionOverlayController {
             default: break
             }
         }
+        // The mark in the hand goes first, then the selection.
+        if event.keyCode == 53, state.markKind != nil { state.markKind = nil; return nil }
         if event.keyCode == 53 { finish(nil); return nil }
         // Typing into the W × H fields must not switch modes.
         if NSApp.keyWindow?.firstResponder is NSText { return event }
@@ -242,7 +248,16 @@ final class SelectionOverlayController {
             state.toggleRatioMenu()
             return nil
         }
+        if state.canBeMarked, modifiers == .command {
+            let letter = AOMKeyLetter.of(event)
+            if letter == "z" { _ = state.marks.popLast(); return nil }
+            if let chosen = CaptureFinish.forKey(letter) { commit(chosen); return nil }
+        }
         guard modifiers.isEmpty else { return event }
+        if state.canBeMarked, let kind = CaptureMark.Kind.forKey(event.charactersIgnoringModifiers ?? "") {
+            state.markKind = state.markKind == kind ? nil : kind
+            return nil
+        }
 
         if event.keyCode == 49 { // Space: window ↔ area, only when supported
             if let next = state.scope.spaceTarget(from: state.captureMode) { activate(next) }
@@ -316,6 +331,14 @@ final class SelectionOverlayController {
         }
     }
 
+    /// Copy, Save, Annotate or Pin: a picture of the area, whatever the bar was set to.
+    private func commit(_ chosen: CaptureFinish) {
+        guard state.pendingRect != nil else { return }
+        state.finish = chosen
+        state.captureMode = .area
+        commitPending()
+    }
+
     private func commitPending() {
         guard let pending = state.pendingRect else { return }
         if state.captureMode == .window || state.captureMode == .fullscreen { state.captureMode = .area }
@@ -337,6 +360,7 @@ final class SelectionOverlayController {
         }
         state.activate = nil
         state.commitPending = nil
+        state.commit = nil
         state.partReader?.stop()
         state.partReader = nil
         NSCursor.arrow.set()
@@ -696,6 +720,14 @@ private final class SelectionState: ObservableObject {
     @Published var activeDisplayID: CGDirectDisplayID = 0
     var activate: ((IntegratedCaptureMode) -> Void)?
     var commitPending: (() -> Void)?
+    /// 9.4: one of the four at the end of the bar.
+    var commit: ((CaptureFinish) -> Void)?
+    var finish: CaptureFinish?
+    /// Drawn on the selection; `markKind` is the one a drag draws now.
+    @Published var marks: [CaptureMark] = []
+    @Published var markKind: CaptureMark.Kind?
+    @Published var markInHand: CaptureMark?
+    var canBeMarked: Bool { integrated && pendingRect != nil }
     /// Union of every display, in global top-left points.
     var desktopBounds: CGRect = .infinite
     /// Window and display edges an area selection snaps to (empty = off).
@@ -855,6 +887,9 @@ private struct SelectionView: View {
                 if state.mode == .area, let rect = activeRect {
                     border(rect: rect, showsHandles: state.integrated && !(state.isDragging && moveOrigin == nil)
                                                      && pendingLocal != nil)
+                }
+                if state.mode == .area, let rect = pendingLocal, !state.marks.isEmpty || state.markInHand != nil {
+                    CaptureMarksView(marks: state.marks + [state.markInHand].compactMap { $0 }, origin: screen.sckFrame.origin, clip: rect)
                 }
                 if state.mode == .area, state.isDragging, moveOrigin == nil, let rect = selectionRect {
                     dimensionLabel(rect: rect)
@@ -1155,6 +1190,7 @@ private struct SelectionView: View {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 if state.ratioMenuOpen { state.ratioMenuOpen = false }
+                if draws(value) { return }
                 if state.anchor == nil && moveOrigin == nil && resizeOrigin == nil {
                     if state.integrated, let pending = state.pendingRect,
                        let handle = SelectionHandle.hit(value.startLocation, in: localRect(for: pending)) {
@@ -1167,6 +1203,8 @@ private struct SelectionView: View {
                         moveOrigin = pending
                         NSCursor.closedHand.set()
                     } else {
+                        // Another area: its marks are its own.
+                        if !state.marks.isEmpty { state.marks = [] }
                         state.anchor = state.snapping(globalRect(for: CGRect(origin: value.startLocation, size: .zero)).origin)
                     }
                 }
@@ -1199,6 +1237,11 @@ private struct SelectionView: View {
                 pointer = value.location
             }
             .onEnded { _ in
+                if let mark = state.markInHand {
+                    state.markInHand = nil
+                    if mark.isDrawn { state.marks.append(mark) }
+                    return
+                }
                 if resizeOrigin != nil {
                     resizeOrigin = nil
                     state.activeHandle = nil
@@ -1224,6 +1267,20 @@ private struct SelectionView: View {
             }
     }
 
+    /// With 1, 2 or 3 a drag inside the selection draws in place of moving it.
+    private func draws(_ value: DragGesture.Value) -> Bool {
+        let point = globalRect(for: CGRect(origin: value.location, size: .zero)).origin
+        if state.markInHand != nil {
+            state.markInHand?.end = point
+            pointer = value.location
+            return true
+        }
+        guard state.anchor == nil, moveOrigin == nil, resizeOrigin == nil, state.canBeMarked, let kind = state.markKind,
+              let pending = state.pendingRect, localRect(for: pending).contains(value.startLocation) else { return false }
+        state.markInHand = CaptureMark(kind: kind, start: globalRect(for: CGRect(origin: value.startLocation, size: .zero)).origin, end: point)
+        return true
+    }
+
     /// Moving and resizing stay on the display(s) the selection already occupies.
     private func clampBounds(for rect: CGRect) -> CGRect {
         NSScreen.span(under: rect) ?? screen.sckFrame
@@ -1234,7 +1291,9 @@ private struct SelectionView: View {
         guard state.integrated, state.mode == .area, !state.isDragging, state.activeHandle == nil,
               moveOrigin == nil else { return }
         guard let pending = pendingLocal else { return }
-        if let handle = SelectionHandle.hit(point, in: pending) {
+        if state.markKind != nil, pending.contains(point) {
+            NSCursor.crosshair.set()
+        } else if let handle = SelectionHandle.hit(point, in: pending) {
             handle.cursor.set()
         } else if pending.contains(point) {
             NSCursor.openHand.set()
@@ -1320,7 +1379,9 @@ private struct SelectionView: View {
     }
 
     private func toolbarPosition(in size: CGSize) -> CGPoint {
-        let clampX: (CGFloat) -> CGFloat = { min(max($0, 260), size.width - 260) }
+        // Half the bar: with a selection it also has the marks and the four ends.
+        let half = min(state.canBeMarked ? AllInOneToolbar.fullWidth / 2 : 260, size.width / 2)
+        let clampX: (CGFloat) -> CGFloat = { min(max($0, half), size.width - half) }
         if let rect = pendingLocal {
             // Below the selection when there is room, else above, else inside.
             if rect.maxY + 72 < size.height { return CGPoint(x: clampX(rect.midX), y: rect.maxY + 40) }
@@ -1362,6 +1423,7 @@ private struct AllInOneToolbar: View {
                 separator
                 sizeFields
                 ratioButton
+                if state.canBeMarked { marksAndEnds }
                 separator
                 ToolbarIconButton(symbol: "xmark", label: "Cancel", help: "Cancel (Esc)", selected: false,
                                   action: onCancel)
@@ -1393,8 +1455,11 @@ private struct AllInOneToolbar: View {
         if state.captureMode == .window {
             return "Click a window to capture it. Press Space for area\(state.offersParts ? ", ⇥ for one part of it" : "")."
         }
+        if let kind = state.markKind, state.pendingRect != nil {
+            return "Drag inside to draw: \(kind.title). ⌘Z takes the last one back, \(kind.rawValue) or Esc puts it away."
+        }
         if state.pendingRect != nil {
-            return "Press Return or choose a mode to capture. Drag inside to move, handles to resize (⇧ ratio, ⌥ center)."
+            return CaptureFinish.words(CaptureSettings.afterCapture) + ". Drag inside to move, handles to resize (⇧ ratio, ⌥ center)."
         }
         switch state.captureMode {
         case .recording: return "Drag to select the area to record."
@@ -1402,6 +1467,25 @@ private struct AllInOneToolbar: View {
         case .text: return "Drag to select the text to recognize."
         case .timer: return "Drag to select capture area. The timer starts after you confirm."
         default: return "Drag to select capture area."
+        }
+    }
+
+    /// The bar with a selection; measured from its parts, all of a fixed width.
+    static let fullWidth: CGFloat = 830
+
+    /// 9.4 (U17): marks to draw right here, then what the picture becomes.
+    @ViewBuilder private var marksAndEnds: some View {
+        separator
+        ForEach(CaptureMark.Kind.allCases) { kind in
+            ToolbarIconButton(symbol: kind.symbol, label: "Draw: \(kind.title)", help: "\(kind.title) (\(kind.rawValue))", selected: state.markKind == kind) {
+                state.markKind = state.markKind == kind ? nil : kind
+            }
+        }
+        separator
+        let usual = CaptureFinish.usual(CaptureSettings.afterCapture)
+        ForEach(CaptureFinish.allCases) { end in
+            ToolbarIconButton(symbol: end.symbol, label: end.title, help: "\(end.title) (\(end == usual ? "↩ or " : "")⌘\(end.key.uppercased()))",
+                              selected: false, mark: end == usual ? "↩" : nil) { state.commit?(end) }
         }
     }
 
@@ -1580,14 +1664,18 @@ private struct ToolbarIconButton: View {
     let label: String
     let help: String
     let selected: Bool
+    /// The key that does it without a choice (↩).
+    var mark: String?
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(.title3, weight: .medium))
-                .frame(width: 34, height: 30)
+            HStack(spacing: 0) {
+                Image(systemName: symbol).font(.system(.title3, weight: .medium))
+                if let mark { Text(mark).font(.system(.callout, weight: .semibold)).padding(.leading, 4) }
+            }
+                .frame(width: mark == nil ? 34 : 50, height: 30)
                 .foregroundStyle(selected ? Color.white : Color.primary)
                 .background(selected ? Color.accentColor : hovering ? Color.white.opacity(0.12) : .clear,
                             in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))

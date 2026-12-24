@@ -22,7 +22,7 @@ enum AOMVerb: String, CaseIterable {
     case keep, pin, pinToToday, pinboards, pinAsCard, tags, clearNote, rename, duplicate, expire, showSecret, reopen, choose
     // Something made of it.
     case extractText, copyTable, removeBackground, pinTextAsCard, copyCode, changeImage, copyAs, copyFile, copyPath, copyPathAs
-    case linkedItems, moveTo, copyTo, compress, extractFiles, print, info
+    case linkedItems, moveTo, copyTo, compress, extractFiles, print, info, runScript
     // The window it is in.
     case opacity, zoom, frame, lock, lockPosition, allOpen, close, closeAll
     // Away with it.
@@ -102,6 +102,7 @@ enum AOMVerb: String, CaseIterable {
         case .extractFiles: ("Extract Files…", "tray.and.arrow.up")
         case .print: ("Print…", "printer")
         case .info: ("Get Info", "info.circle")
+        case .runScript: ("My Scripts", "terminal")
         case .opacity: ("Opacity", "circle.lefthalf.filled")
         case .zoom: ("Zoom", "plus.magnifyingglass")
         case .frame: ("Frame", "square.dashed")
@@ -508,7 +509,21 @@ extension AOMActionBarModel {
 
     @MainActor
     static func fill(_ menu: NSMenu, _ actions: [AOMBarAction]) {
-        for action in actions {
+        let row = actions.filter(\.inRow), hasRow = row.count > 1
+        if hasRow {
+            // AppKit's own row: its symbols take the arrow keys and say their names.
+            let symbols = self.menu("", row.map { action in
+                var action = action
+                action.inRow = false
+                action.help = action.title + (action.keysText.map { " (\($0))" } ?? "")
+                return action
+            })
+            symbols.presentationStyle = .palette
+            let item = NSMenuItem()
+            item.submenu = symbols
+            menu.addItem(item)
+        }
+        for action in actions where !(hasRow && action.inRow) {
             if hasLine(above: action, in: actions) { menu.addItem(.separator()) }
             let symbol = action.identity.symbol
             let item = QuickAccessMenuAction.item(action.title, symbol: symbol.isEmpty ? nil : symbol) { action.run() }
@@ -531,6 +546,23 @@ extension AOMActionBarModel {
             }
             menu.addItem(item)
         }
+    }
+}
+
+extension Array where Element == AOMBarAction {
+    /// 9.4 (U17; Windows 11): the menu of a capture. What is done to it most
+    /// often is a row of symbols, then come its open, convert and script lines,
+    /// what AOM keeps of it, its window, and what takes it away.
+    var asCaptureMenu: [AOMBarAction] {
+        let row: Set<AOMVerb> = [.copy, .annotate, .editRecording, .save, .pinToScreen, .share], groups = [0, 1, 3, 2, 4, 5]
+        let place = { (action: AOMBarAction) -> Int in
+            action.inRow ? -1 : action.verb.flatMap { groups.firstIndex(of: $0.group) } ?? 0
+        }
+        return map { action in
+            var action = action
+            action.inRow = action.isPlain && action.verb.map(row.contains) == true
+            return action
+        }.enumerated().sorted { (place($0.element), $0.offset) < (place($1.element), $1.offset) }.map(\.element)
     }
 }
 

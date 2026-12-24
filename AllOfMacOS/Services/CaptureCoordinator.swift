@@ -234,9 +234,11 @@ final class CaptureCoordinator {
     /// One selection surface switches between capture tools before committing.
     func captureAllInOne(completion: ((Bool) -> Void)? = nil) {
         var deliveredWithoutImage = false
-        run(kind: .area, completion: completion, succeededWithoutImage: { deliveredWithoutImage }) { [weak self] in
+        var chosen: CaptureOverlaySelection?
+        run(kind: .area, completion: completion, succeededWithoutImage: { deliveredWithoutImage }, chosen: { chosen }) { [weak self] in
             guard let self else { return nil }
             guard let choice = await self.presentSelection(integrated: true) else { return nil }
+            chosen = choice
             let rect = choice.rect, mode = choice.mode
             switch mode {
             case .recording:
@@ -559,6 +561,7 @@ final class CaptureCoordinator {
     private func run(kind: CaptureKind, appliesSelfTimer: Bool = true, appliesDesktopSettings: Bool = true,
                      afterCaptureOverride: AfterCaptureAction? = nil, completion: ((Bool) -> Void)? = nil,
                      succeededWithoutImage: @escaping () -> Bool = { false },
+                     chosen: @escaping () -> CaptureOverlaySelection? = { nil },
                      _ body: @escaping () async throws -> (CaptureResult, CaptureKind)?) {
         guard beginCaptureRequest() else { completion?(false); return }
         guard ScreenCaptureService.hasPermission else {
@@ -587,7 +590,9 @@ final class CaptureCoordinator {
                 if hiddenIcons != nil { await Self.waitForFinder(timeout: 0.4) }
 
                 guard let (result, resolvedKind) = try await body() else { succeeded = succeededWithoutImage(); return }
-                succeeded = await finish(result, kind: resolvedKind, actionOverride: afterCaptureOverride)
+                let choice = chosen()
+                succeeded = await finish(result, kind: resolvedKind, actionOverride: afterCaptureOverride ?? choice?.finish?.action,
+                                         pins: choice?.finish == .pin, marks: choice?.marks ?? [])
             } catch CaptureError.cancelled {
                 // A cancelled capture is a normal outcome, not a failure to report.
             } catch {
@@ -643,11 +648,24 @@ final class CaptureCoordinator {
         if cancelled() { throw CaptureError.cancelled }
     }
 
-    private func finish(_ captured: CaptureResult, kind: CaptureKind,
-                        actionOverride: AfterCaptureAction? = nil) async -> Bool {
+    /// `marks`: drawn on the selection. The editor gets them as its own
+    /// objects; every other way has them in the picture.
+    private func finish(_ clean: CaptureResult, kind: CaptureKind, actionOverride: AfterCaptureAction? = nil,
+                        pins: Bool = false, marks: [CaptureMark] = []) async -> Bool {
         if CaptureSettings.playsSound { playCaptureSound() }
 
-        let action = actionOverride ?? CaptureSettings.afterCapture
+        let action = pins ? .doNothing : actionOverride ?? CaptureSettings.afterCapture
+        var captured = clean
+        if !marks.isEmpty, action != .openAnnotate {
+            guard let marked = await CaptureMark.drawn(marks, on: clean) else {
+                // Without them a cover would be missing: nothing goes out as if it were there.
+                GestureHUD.shared.show(title: "Marks Not Drawn", detail: "The capture opens in the editor with them", kind: .failure)
+                let stored = CaptureHistory.shared.add(clean, url: nil)
+                AnnotationEditorController.shared.open(capture: stored, url: nil, marks: marks.map { $0.object(on: clean.globalRect) })
+                return false
+            }
+            captured = marked
+        }
         // 9.3.1: not for Capture Text, whose picture is only read: it was drawn on
         // the preset's canvas, shadow and wallpaper included, for the history.
         let result: CaptureResult
@@ -661,6 +679,7 @@ final class CaptureCoordinator {
         // that a saved capture wasn't, and saving it there wrote it twice.
         let target = CaptureHistory.shared.exportTarget(for: stored)
 
+        if pins { PinnedScreenshotController.shared.pin(entry: stored, url: nil) }
         switch action {
         case .doNothing:
             break
@@ -695,7 +714,7 @@ final class CaptureCoordinator {
             // Annotation is still useful even if persisting the original fails;
             // never silently disguise that failure as a successful save. 9.2:
             // the editor has the pixels and doesn't wait for the file.
-            AnnotationEditorController.shared.open(capture: stored, url: nil)
+            AnnotationEditorController.shared.open(capture: stored, url: nil, marks: marks.map { $0.object(on: clean.globalRect) })
             Task { @MainActor in
                 do {
                     CaptureHistory.shared.attachFile(try await ScreenCaptureService.shared.writeToDiskAsync(result), ifCurrent: target)
@@ -886,7 +905,8 @@ final class CaptureCoordinator {
                 self?.selectionOverlay = nil
                 guard let rect, let overlay else { continuation.resume(returning: nil); return }
                 continuation.resume(returning: CaptureOverlaySelection(
-                    rect: rect, mode: overlay.selectedMode, window: overlay.selectedWindow, frozen: overlay.frozen?.cut(to: rect)))
+                    rect: rect, mode: overlay.selectedMode, window: overlay.selectedWindow, frozen: overlay.frozen?.cut(to: rect),
+                    finish: overlay.finish, marks: overlay.marks))
             }
             selectionOverlay = controller
             controller.present()
@@ -915,6 +935,9 @@ struct CaptureOverlaySelection {
     /// capture itself. The screen as it is by then was taken instead, without
     /// the tooltip or the moment of a video it was frozen for.
     var frozen: CaptureResult?
+    /// 9.4: Copy, Save, Annotate or Pin, chosen on the selection itself.
+    var finish: CaptureFinish?
+    var marks: [CaptureMark] = []
 
     /// Neither scrolling nor a persistent screen-text trigger can track a window.
     var fixedRegion: CGRect? { mode == .area && window == nil ? rect : nil }

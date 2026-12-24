@@ -650,6 +650,7 @@ final class ClipboardStore: ObservableObject {
             // 8.15 (C02): Smart Rules pin a new copy before anyone hears of it.
             fileBySmartRules(capturedID)
             scheduleSave()
+            if pasteboard.changeCount == count { onClipboard = ([capturedID], count) }
             if entries.contains(where: { $0.id == capturedID }) { onCapture?(capturedID) }
             scheduleImageIndexing()
             tellApart(capturedID)
@@ -1628,6 +1629,7 @@ final class ClipboardStore: ObservableObject {
         let result = pasteboard.writeObjects(objects)
         let writtenVersion = pasteboard.changeCount
         lastChangeCount = writtenVersion
+        onClipboard = (seen, writtenVersion)
         guard result else { throw StoreError.cannotWrite }
         let copiedAt = now()
         if defersBackgroundUpdates {
@@ -1678,6 +1680,28 @@ final class ClipboardStore: ObservableObject {
         guard pasteboard.changeCount == burnedCopy else { return }
         pasteboard.clearContents()
         lastChangeCount = pasteboard.changeCount
+    }
+
+    /// The items the system clipboard holds, and its change count then.
+    private var onClipboard: (ids: Set<UUID>, change: Int)?
+
+    /// 9.4 (U17; Android): an item that goes by itself doesn't stay behind on
+    /// the system clipboard. Copied before AOM was opened, its text tells.
+    private func clearClipboard(of leaving: [ClipboardEntry]) {
+        let ids = Set(leaving.map(\.id))
+        let isKnown = onClipboard.map { $0.change == pasteboard.changeCount && !$0.ids.isDisjoint(with: ids) } ?? false
+        guard isKnown || pasteboard.string(forType: .string).map({ text in !text.isEmpty && leaving.contains { $0.text == text } }) == true else { return }
+        pasteboard.clearContents()
+        lastChangeCount = pasteboard.changeCount
+        onClipboard = nil
+    }
+
+    /// When an item goes by itself: the time set for it, or the one for
+    /// secrets. A verdict that isn't there yet is not worked out here.
+    func leaves(_ entry: ClipboardEntry) -> Date? {
+        guard entry.pinboardIDs.isEmpty, settings.secretLifetimeHours > 0, ClipboardIntelligence.shared.cachedClass(entry) == .secret else { return entry.expiresAt }
+        let asSecret = entry.lastCopiedAt.addingTimeInterval(Double(settings.secretLifetimeHours) * 3_600)
+        return entry.expiresAt.map { min($0, asSecret) } ?? asSecret
     }
 
     enum Lifetime: String, CaseIterable, Identifiable {
@@ -1828,7 +1852,10 @@ final class ClipboardStore: ObservableObject {
         if !collectingRemoved {
             let early = entries.filter { removed.contains($0.id)
                 && ($0.expiresAt != nil || isSecret($0)) }
-            if !early.isEmpty { rememberDeletion(early) }
+            if !early.isEmpty {
+                rememberDeletion(early)
+                clearClipboard(of: early)
+            }
         }
         entries.removeAll { removed.contains($0.id) }
         pruneDigests()

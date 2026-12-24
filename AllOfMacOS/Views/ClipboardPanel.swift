@@ -583,6 +583,34 @@ final class ClipboardPanelController {
         paste(ids: ids, plainText: plainText, dismissAfterCopy: true)
     }
 
+    /// 9.4 (U17): what the chosen clip can be pasted as, under its card.
+    func convertSelected() {
+        let shown = state.displayedResults(in: store)
+        guard !state.isSearchPending else { return }
+        var ids = state.selectedIDs(in: store)
+        if ids.isEmpty, let first = shown.first { state.selectNeighbor(at: 0, in: store); ids = [first.id] }
+        let entries = ids.compactMap { id in store.entries.first { $0.id == id } }
+        guard let last = entries.last else { return }
+        guard !entries.contains(where: { ClipboardSecretDisplay.conceals($0, revealed: state.revealedSecrets) }) else {
+            state.status = "Show the secret first to paste it as something else."
+            return
+        }
+        let texts = entries.compactMap(\.text), saved = PasteRecipeStore.shared
+        let own = saved.recipes.filter { $0.isEnabled && saved.problem(in: $0) == nil }
+        convertTask?.cancel()
+        convertTask = Task { [weak self] in
+            let fitting = texts.count == entries.count
+                ? await Task.detached(priority: .userInitiated) { ClipboardConvertMenu.fitting(texts, own: own) }.value : []
+            guard !Task.isCancelled, let self, self.isVisible, self.state.preview == nil, self.state.editor == nil else { return }
+            guard !fitting.isEmpty else {
+                self.state.status = entries.count == 1 ? "No recipe changes this clip." : "No recipe changes these clips."
+                return
+            }
+            ClipboardConvertMenu.show(fitting, under: last.id) { [weak self] in self?.paste(ids: ids, recipe: $0, dismissAfterCopy: true) }
+        }
+    }
+    private var convertTask: Task<Void, Never>?
+
     func pasteNext(expected: ClipboardStackOrder? = nil, displayed: ClipboardEntry? = nil) {
         guard let entry = state.stackHead(in: store.entries, expected: expected, displayed: displayed) else {
             let message = state.stack.isEmpty ? "The paste stack is empty." : "The queue changed. Choose the item again."
@@ -844,7 +872,7 @@ final class ClipboardPanelController {
                         keyCode: event.keyCode,
                         characters: event.charactersIgnoringModifiers,
                         modifiers: event.modifierFlags) != nil)
-                guard quickPaste || selectedAction else { return event }
+                guard quickPaste || selectedAction || ClipboardConvertMenu.isAsked(event) else { return event }
             }
             return self.handleKey(event) ? nil : event
         }
@@ -1040,6 +1068,7 @@ final class ClipboardPanelController {
                 paste(ids: [quickIDs[number - 1]], plainText: plain, dismissAfterCopy: true); return true
             }
         }
+        if ClipboardConvertMenu.isAsked(event) { convertSelected(); return true }
         if event.keyCode == 36 || event.keyCode == 76 { pasteSelected(plainText: plain); return true }
         let editingText = (panel?.firstResponder as? NSTextView)?.isEditable == true
         if !editingText && (event.keyCode == 123 || event.keyCode == 124),

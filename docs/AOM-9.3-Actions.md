@@ -66,6 +66,7 @@ there, and `AOM93ActionTableTests` holds this table to it. "On the screen" is a 
 | Extract Files… |  |  | Files |
 | Print… |  |  | On the screen |
 | Get Info |  |  | On the screen |
+| My Scripts |  |  | Captures, On the screen |
 | Opacity |  | ⌥-scroll over a pinned capture | On the screen |
 | Zoom |  | Scroll or pinch over a pinned capture | On the screen |
 | Frame |  |  | On the screen |

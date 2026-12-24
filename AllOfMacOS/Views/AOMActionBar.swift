@@ -36,6 +36,8 @@ struct AOMBarAction: Identifiable {
     var isEnabled = true
     /// A line above it in a menu, where the verb doesn't say so.
     var startsGroup = false
+    /// At the top of the menu, in a row of symbols.
+    var inRow = false
     var help: String? = nil
     /// In a menu in place of the symbol: the dot of a pinboard.
     var image: NSImage? = nil

@@ -929,6 +929,7 @@ struct ClipboardPanelView: View {
     private var keyHints: [AOMKeyHint] {
         let plain = KeyboardShortcut(keyCode: 36, modifiers: preferences.plainModifier.flags).displayString
         return [.init(keys: "↩", title: "Paste"), .init(keys: plain, title: "Paste as Plain Text"),
+                .init(keys: ClipboardConvertMenu.modifier.symbol + "↩", title: AOMVerb.pasteAs.title),
                 .init(keys: "Space", title: AOMVerb.quickLook.title), .init(keys: "⌘C", title: "Copy"), .init(keys: "⌘F", title: "Search")]
     }
 
