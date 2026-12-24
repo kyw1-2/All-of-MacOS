@@ -219,8 +219,11 @@ final class ZipExtractModel: ObservableObject {
                     self.previewProblems[entry.id] = outcome.refusal ?? outcome.failures.first?.reason ?? "It can't be shown"
                     return
                 }
+                let earlier = self.previewURLs
                 self.previewURLs = [file]
                 self.previewURL = file
+                // 9.3.1: each look left its copy, up to 512 MB, until the window closed.
+                for url in earlier { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
             }
         }
     }
@@ -234,6 +237,7 @@ final class ZipExtractModel: ObservableObject {
         previewStop?.set()
         previewGeneration += 1
         previewURL = nil
+        previewURLs = []
         if let previewFolder { try? FileManager.default.removeItem(at: previewFolder) }
         previewFolder = nil
     }
@@ -253,6 +257,9 @@ struct ZipExtractView: View {
     @ObservedObject var model: ZipExtractModel
     /// ⌘F and the window opening put the cursor in the search field.
     @State private var focusSearch = true
+    /// The row the arrow keys and Space are on.
+    @State private var chosen: ZipArchive.Entry.ID?
+    @FocusState private var tableFocused: Bool
 
     var body: some View {
         // 7.65: the tool window layout (bar, focal line, the work in a card,
@@ -301,7 +308,7 @@ struct ZipExtractView: View {
     }
 
     private var table: some View {
-        Table(model.list.shown, sortOrder: $model.sortOrder.endingInOwnOrder()) {
+        Table(model.list.shown, selection: $chosen, sortOrder: $model.sortOrder.endingInOwnOrder()) {
             TableColumn("") { entry in
                 Toggle("", isOn: Binding(get: { model.picked.contains(entry.id) }, set: { _ in model.toggle(entry) }))
                     .labelsHidden()
@@ -317,7 +324,10 @@ struct ZipExtractView: View {
                         Text(why).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1).help(why)
                     }
                 }
-                .aomTapTarget(isSelected: model.picked.contains(entry.id)) { model.toggle(entry) }
+                .aomTapTarget(isSelected: model.picked.contains(entry.id)) {
+                    model.toggle(entry)
+                    (chosen, tableFocused) = (entry.id, true)
+                }
                 .accessibilityElement(children: .combine)
                 .accessibilityHint(entry.unsupported == nil ? "Picks or unpicks the file" : "")
             }
@@ -337,6 +347,13 @@ struct ZipExtractView: View {
                     .accessibilityLabel("Quick Look \(entry.name)")
             }
             .width(28)
+        }
+        .focused($tableFocused)
+        // 9.3.1: the help promised Space, and no row could have the keys.
+        .onKeyPress(.space, phases: .down) { _ in
+            guard let entry = model.list.shown.first(where: { $0.id == chosen }) else { return .ignored }
+            model.quickLook(entry)
+            return .handled
         }
         .quickLookPreview($model.previewURL, in: model.previewURLs)
         .frame(minHeight: 220)

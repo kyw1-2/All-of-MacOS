@@ -38,6 +38,18 @@ struct PDFCompareSync: Equatable {
         if let otherCount = counts[other], target >= 0, target < otherCount { pages[other] = target }
     }
 
+    /// Pure: another document on this side, at its first page or, linked, at the
+    /// page that goes with the one beside it. 9.3.1: it came up at its first
+    /// while the other stood at its sixth, and the two were judged as linked.
+    mutating func arrive(_ side: Side, count: Int?) {
+        counts[side] = count
+        pages[side] = 0
+        let other = Self.other(side)
+        guard linked, let count, counts[other] != nil, let there = pages[other] else { return }
+        let page = counterpart(of: there, from: other)
+        if (0..<count).contains(page) { pages[side] = page }
+    }
+
     /// "No page 7 here · this PDF has 5" when linked and the page that goes
     /// with the other side's is past this side's end (or before its start).
     func missingPage(on side: Side) -> String? {
@@ -145,14 +157,13 @@ final class PDFCompareModel: ObservableObject {
         show(pane, side: side, texts: PDFPageTexts(url))
     }
 
-    /// Another document on this side, at its first page.
+    /// Another document on this side.
     private func show(_ pane: Pane, side: PDFCompareSync.Side, texts: PDFPageTexts?) {
         var pane = pane
         let isReadable = pane.document != nil && !pane.locked
         pane.texts = isReadable ? texts : nil
         panes[side] = pane
-        sync.counts[side] = isReadable ? pane.document?.pageCount : nil
-        sync.pages[side] = 0
+        sync.arrive(side, count: isReadable ? pane.document?.pageCount : nil)
         if textAnswer != nil { textAnswer = nil }
         compareText()
     }

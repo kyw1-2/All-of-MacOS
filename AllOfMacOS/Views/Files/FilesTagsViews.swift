@@ -61,9 +61,19 @@ struct FilesTagFilterBar: View {
 
     var body: some View {
         let counts = model.tagCounts
-        if !counts.isEmpty {
+        // 9.3.1: a chosen tag that nothing here has any more (its last file lost
+        // it, or a workspace brought it) went with the bar, and the list stayed
+        // empty with no way back.
+        let gone = FinderTags.missing(model.tagFilter, among: counts)
+        if !counts.isEmpty || !gone.isEmpty {
             ScrollView(.horizontal) {
                 HStack(spacing: AOMSpace.x1) {
+                    ForEach(gone, id: \.self) { tag in
+                        Button { model.toggleTagFilter(tag) } label: { FinderTagChip(tag: tag, count: 0, selected: true) }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(.isSelected)
+                            .help("Nothing here is tagged “\(tag)” now. Click to show the other items again")
+                    }
                     ForEach(counts.prefix(20), id: \.tag) { entry in
                         let on = model.tagFilter.contains { FinderTags.same($0, entry.tag) }
                         Button { model.toggleTagFilter(entry.tag) } label: {

@@ -69,7 +69,14 @@ enum HangulLayoutConverter {
 
     /// Converts in the direction the text suggests.
     static func convert(_ text: String) -> String {
-        direction(of: text) == .toHangul ? toHangul(text) : toLatin(text)
+        let text = composed(text)
+        return direction(of: text) == .toHangul ? toHangul(text) : toLatin(text)
+    }
+
+    /// 9.3.1: a name copied from Finder has each syllable in its parts, which
+    /// were taken for no Korean at all and stayed as they were.
+    static func composed(_ text: String) -> String {
+        text.unicodeScalars.contains { (0x1100...0x11FF).contains($0.value) } ? text.precomposedStringWithCanonicalMapping : text
     }
 
     /// True when the letters compose into whole syllables on the 2-set
@@ -205,7 +212,7 @@ enum KeyboardLayoutFixer {
                 SelectedTextReader.read { word in
                     MainActor.assumeIsolated {
                         guard let word, !word.isEmpty else { completion(false, "No text to fix"); return }
-                        apply(word, isCancelled: isCancelled, completion: completion)
+                        apply(word, selectedHere: true, isCancelled: isCancelled, completion: completion)
                     }
                 }
             }
@@ -213,11 +220,21 @@ enum KeyboardLayoutFixer {
         }
     }
 
-    private static func apply(_ text: String, isCancelled: () -> Bool, completion: @escaping (Bool, String?) -> Void) {
-        guard !isCancelled(), text.count <= 10_000 else { completion(false, nil); return }
+    private static func apply(_ selected: String, selectedHere: Bool = false, isCancelled: () -> Bool,
+                              completion: @escaping (Bool, String?) -> Void) {
+        // 9.3.1: the word that was selected for this stayed selected when it was
+        // left alone, and the next letter typed took its place. → is where the
+        // caret was.
+        func leave(_ ok: Bool, _ message: String?) {
+            if selectedHere { _ = SyntheticInput.key(124) }
+            completion(ok, message)
+        }
+        guard !isCancelled() else { return leave(false, nil) }
+        guard selected.count <= 10_000 else { return leave(false, "Select less text: at most 10,000 characters are converted at once") }
+        let text = HangulLayoutConverter.composed(selected)
         let direction = HangulLayoutConverter.direction(of: text)
         let converted = HangulLayoutConverter.convert(text)
-        guard converted != text else { completion(true, "Nothing to convert"); return }
+        guard converted != text else { return leave(true, "Nothing to convert") }
         ExtendedActions.pasteString(converted) { ok in
             MainActor.assumeIsolated {
                 if ok { switchInputSource(korean: direction == .toHangul) }

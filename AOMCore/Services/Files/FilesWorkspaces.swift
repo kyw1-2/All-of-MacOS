@@ -39,6 +39,14 @@ public enum FilesWorkspaces {
         if let data = try? JSONEncoder().encode(Array(list.prefix(limit))) { defaults.set(data, forKey: key) }
     }
 
+    /// Undo of a deletion: back in its place, among whatever was saved since.
+    public static func putBack(_ workspace: FilesWorkspace, at index: Int, in list: [FilesWorkspace]) -> [FilesWorkspace] {
+        guard !list.contains(where: { $0.id == workspace.id }) else { return list }
+        var list = list
+        list.insert(workspace, at: min(max(0, index), list.count))
+        return list
+    }
+
     /// "Work", then "Work (2)", "Work (3)".
     public static func freshName(_ wanted: String, existing: [String]) -> String {
         let base = wanted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Workspace" : wanted.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -142,6 +142,14 @@ enum RemoteHTTPPolicy {
                    delegate: RedirectDelegate(kind: kind), delegateQueue: nil)
     }
 
+    /// 9.3.1: what asks for a sign-in gets none, and the request ends with what
+    /// the server says then (401, 407). To cancel the challenge ended the
+    /// request instead: a wrong WebDAV password read "cancelled", and each file
+    /// of an upload was sent to meet it.
+    static func answer(to method: String) -> URLSession.AuthChallengeDisposition {
+        method == NSURLAuthenticationMethodServerTrust ? .performDefaultHandling : .rejectProtectionSpace
+    }
+
     /// A meter can be a request's own delegate beside this one: what it has no
     /// answer to is still asked here.
     private final class RedirectDelegate: NSObject, URLSessionTaskDelegate {
@@ -158,11 +166,7 @@ enum RemoteHTTPPolicy {
             // Only the explicit request header carries remote credentials.
             // Preserve system TLS certificate validation; never answer a
             // server, TLS client-certificate or proxy credential challenge.
-            if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
-                completionHandler(.performDefaultHandling, nil)
-            } else {
-                completionHandler(.cancelAuthenticationChallenge, nil)
-            }
+            completionHandler(RemoteHTTPPolicy.answer(to: challenge.protectionSpace.authenticationMethod), nil)
         }
     }
 }

@@ -63,8 +63,12 @@ public enum FinderTags {
         return nil
     }
 
+    /// From the disk: a URL keeps what it was asked before, and gave the tags
+    /// that had just been written, kept or not (9.3.1).
     public static func read(_ url: URL) -> [String] {
-        (try? url.resourceValues(forKeys: [.tagNamesKey]))?.tagNames ?? []
+        var fresh = url
+        fresh.removeAllCachedResourceValues()
+        return (try? fresh.resourceValues(forKeys: [.tagNamesKey]))?.tagNames ?? []
     }
 
     /// Writes merged tags to each file and reads them back; a location that
@@ -122,6 +126,11 @@ public enum FinderTags {
             }
         }
         return counts.sorted { $0.count != $1.count ? $0.count > $1.count : $0.tag.localizedStandardCompare($1.tag) == .orderedAscending }
+    }
+
+    /// The chosen tags that nothing in a folder's listing has.
+    public static func missing(_ chosen: [String], among counts: [(tag: String, count: Int)]) -> [String] {
+        chosen.filter { tag in !counts.contains { same($0.tag, tag) } }
     }
 
     /// Finder's seven standard tags, in its order, and their colours.

@@ -77,7 +77,16 @@ struct FilesWorkspaceBar: View {
         return AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn ? field.stringValue : nil
     }
 
+    /// 9.3.1: one more than are kept pushed another out of the settings, while
+    /// the menu still showed it.
+    private var hasRoom: Bool {
+        guard workspaces.count >= FilesWorkspaces.limit else { return true }
+        toast.show("\(FilesWorkspaces.limit) workspaces are the most AOM keeps. Delete one first.", tone: .warning)
+        return false
+    }
+
     private func saveNew() {
+        guard hasRoom else { return }
         guard let typed = ask("Save Workspace", "\(left.folder.lastPathComponent) and \(right.folder.lastPathComponent)", button: "Save")
         else { return }
         let workspace = FilesWorkspace(name: FilesWorkspaces.freshName(typed, existing: workspaces.map(\.name)),
@@ -119,17 +128,20 @@ struct FilesWorkspaceBar: View {
     }
 
     private func duplicate(_ workspace: FilesWorkspace) {
+        guard hasRoom else { return }
         let copy = FilesWorkspace(name: FilesWorkspaces.freshName(workspace.name, existing: workspaces.map(\.name)),
                                   left: workspace.left, right: workspace.right)
         store(workspaces + [copy])
+        toast.show("Saved a copy as “\(copy.name)”")
     }
 
     private func delete(_ workspace: FilesWorkspace) {
-        let before = workspaces
+        let index = workspaces.firstIndex { $0.id == workspace.id } ?? 0
         store(workspaces.filter { $0.id != workspace.id })
         if currentID == workspace.id.uuidString { currentID = "" }
         toast.show("Deleted “\(workspace.name)”. The folders stay.", actionTitle: "Undo") {
-            store(before)
+            // What was saved since stays; the whole list from before took its place.
+            store(FilesWorkspaces.putBack(workspace, at: index, in: FilesWorkspaces.load()))
             currentID = workspace.id.uuidString
         }
     }

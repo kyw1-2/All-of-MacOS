@@ -167,7 +167,7 @@ final class RemoteFilesModel: ObservableObject {
         // listing arrived, and a Delete… on one ran against the new server).
         items = []
         listedLocation = nil
-        path = connection.map { $0.rootPath.isEmpty ? "/" : $0.rootPath } ?? "/"
+        path = RemotePath.start(connection?.rootPath ?? "/")
         refresh()
     }
 
@@ -339,6 +339,10 @@ final class RemoteFilesModel: ObservableObject {
         guard AOMOverlayActivation.runModal(panel) == .OK else { return }
         guard self.location == location else { error = Self.movedMessage; return }
         upload(panel.urls.filter { !$0.hasDirectoryPath }, to: location)
+        // 9.3.1: an app or a document that is one was left out without a word.
+        if let package = panel.urls.first(where: \.hasDirectoryPath) {
+            error = "“\(package.lastPathComponent)” is a folder of files. Compress it first to upload it."
+        }
     }
 
     /// Names that are taken are asked about in the row first; nothing else waits
@@ -432,7 +436,7 @@ final class RemoteFilesModel: ObservableObject {
         task("Delete \(item.name) from \(location.connection.name)", AOMJobProgress("Deleting"), with: location.connection,
              stopped: item.isFolder ? "Stopped. Some of the folder may be gone already" : "Stopped. The file may be gone already") { [self] job, client in
             defer { changed(location.connection, location.folder) }
-            try await client.delete(item.path)
+            if item.isFolder { try await client.deleteFolder(item.path) } else { try await client.delete(item.path) }
             return AOMJobEnd(.done, "Deleted from the server")
         }
         return true

@@ -232,9 +232,16 @@ public struct RemoteSyncLocalRoot: Sendable {
                 throw Failure.fileChanged
             }
         }
-        let statusCode = expected == nil
+        var statusCode = expected == nil
             ? renameatx_np(AT_FDCWD, stagedFile.path, directory, leaf, UInt32(RENAME_EXCL))
             : renameat(AT_FDCWD, stagedFile.path, directory, leaf)
+        if statusCode != 0, expected == nil, errno == ENOTSUP {
+            // 9.3.1: a disk that has no such rename (exFAT, some servers) took no
+            // new file at all. The name is looked at once more instead.
+            var there = stat()
+            guard fstatat(directory, leaf, &there, AT_SYMLINK_NOFOLLOW) != 0, errno == ENOENT else { throw Failure.fileChanged }
+            statusCode = renameat(AT_FDCWD, stagedFile.path, directory, leaf)
+        }
         guard statusCode == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }

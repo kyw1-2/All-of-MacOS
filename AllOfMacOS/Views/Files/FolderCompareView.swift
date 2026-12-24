@@ -82,6 +82,8 @@ final class FolderCompareModel: ObservableObject {
 
     private func startOver() {
         comparison = nil
+        picked = []
+        notes = [:]
         job?.dismiss()
         job = nil
         if left != nil, right != nil { compare() }
@@ -89,9 +91,9 @@ final class FolderCompareModel: ObservableObject {
 
     func compare() {
         guard let left, let right, !isBusy else { return }
+        // 9.3.1: one that is stopped, or fails, leaves the last one as it was,
+        // with what was picked in it.
         problem = nil
-        notes = [:]
-        picked = []
         let job = start(.comparing, "Compare \(Self.names(left, right))", AOMJobProgress("Reading", unit: .items))
         let line = job.line
         Task.detached(priority: .userInitiated) {
@@ -103,6 +105,7 @@ final class FolderCompareModel: ObservableObject {
                 self.work = nil
                 switch outcome {
                 case .success(let comparison?):
+                    self.notes = [:]
                     self.comparison = comparison
                     // Missing items start picked: that is what the window is for.
                     self.picked = Set(self.copyable.map(\.id))
@@ -118,6 +121,20 @@ final class FolderCompareModel: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Picks those of them that can be copied, or lets go of them when all are.
+    func togglePicks(_ ids: Set<String>) {
+        let these = ids.intersection(copyable.map(\.id))
+        if these.isSubset(of: picked) { picked.subtract(these) } else { picked.formUnion(these) }
+    }
+
+    /// Pure: what an empty list says. 9.3.1: with nothing missing on one side it
+    /// said that nothing differs, whatever did.
+    nonisolated static func emptyText(_ filter: Filter, _ direction: FolderCompare.Direction, holdsItems: Bool) -> String {
+        guard holdsItems else { return "Both folders are empty" }
+        guard filter == .missing else { return "Nothing differs: every file is on both sides with the same contents" }
+        return "Nothing is missing on the \(direction == .leftToRight ? "right" : "left")"
     }
 
     func copy() { copy(pickedItems) }
@@ -193,6 +210,8 @@ final class FolderCompareModel: ObservableObject {
 
 struct FolderCompareView: View {
     @ObservedObject var model: FolderCompareModel
+    /// The rows the arrow keys are on.
+    @State private var chosen: Set<FolderCompare.Item.ID> = []
 
     var body: some View {
         AOMToolScaffold(help: "Files of the same size are compared byte by byte. Only what's missing is copied; nothing is replaced.",
@@ -227,7 +246,7 @@ struct FolderCompareView: View {
                     Text(model.counts).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                     Spacer()
                 }
-                Table(model.shown, sortOrder: $model.sortOrder.endingInOwnOrder()) {
+                Table(model.shown, selection: $chosen, sortOrder: $model.sortOrder.endingInOwnOrder()) {
                     TableColumn("") { item in
                         if item.canCopy && item.status == model.direction.copies {
                             Toggle("", isOn: Binding(get: { model.picked.contains(item.id) },
@@ -247,7 +266,7 @@ struct FolderCompareView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.path).lineLimit(1).truncationMode(.middle).help(item.path)
                             if let note = model.notes[item.id] ?? item.note {
-                                Text(note).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
+                                Text(note).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1).help(note)
                             }
                         }
                     }
@@ -258,29 +277,40 @@ struct FolderCompareView: View {
                 }
                 // Gemini 7.5 idea (ForkLift): a row that differs opens in the tool that shows how.
                 .contextMenu(forSelectionType: FolderCompare.Item.ID.self) { ids in
-                    if let item = comparison.items.first(where: { ids.contains($0.id) }) {
-                        let urls = [item.left?.url, item.right?.url].compactMap { $0 }
+                    let items = comparison.items.filter { ids.contains($0.id) }
+                    let urls = items.flatMap { sides($0) }
+                    if items.count == 1, let item = items.first {
                         if urls.count == 2, urls.allSatisfy({ $0.pathExtension.lowercased() == "pdf" }) {
                             Button("Compare the Two PDFs") { AOMFileToolsLauncher.comparePDFs(urls) }
                         } else if urls.count == 2, item.left?.isFolder == false, item.right?.isFolder == false {
                             // 7.29 (DeepSeek R3): what differs inside the two files.
                             Button("Compare the Two Files") { AOMFileToolsLauncher.compareFiles(urls) }
                         }
-                        Button(urls.count == 2 ? "Show Both in Finder" : "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(urls) }
-                        Button("Copy Path") {
+                    }
+                    if !urls.isEmpty {
+                        Button(items.count == 1 && urls.count == 2 ? "Show Both in Finder" : "Show in Finder") {
+                            NSWorkspace.shared.activateFileViewerSelecting(urls)
+                        }
+                        Button(items.count == 1 ? "Copy Path" : "Copy Paths") {
                             AOMPlainText.write(urls.map(\.path).joined(separator: "\n"))
                         }
                     }
                 } primaryAction: { ids in
                     guard let item = comparison.items.first(where: { ids.contains($0.id) }) else { return }
-                    let urls = [item.left?.url, item.right?.url].compactMap { $0 }
+                    let urls = sides(item)
                     if urls.count == 2, urls.allSatisfy({ $0.pathExtension.lowercased() == "pdf" }) { AOMFileToolsLauncher.comparePDFs(urls) }
                     else if urls.count == 2, item.left?.isFolder == false, item.right?.isFolder == false { AOMFileToolsLauncher.compareFiles(urls) }
                     else { NSWorkspace.shared.activateFileViewerSelecting(urls) }
                 }
+                // 9.3.1: the arrow keys had no row to be on, and Space none to pick.
+                .onKeyPress(.space, phases: .down) { _ in
+                    guard !chosen.isEmpty, !model.isBusy else { return .ignored }
+                    model.togglePicks(chosen)
+                    return .handled
+                }
                 .overlay {
                     if model.shown.isEmpty {
-                        Text(comparison.items.isEmpty ? "Both folders are empty" : "Nothing differs: every file is on both sides with the same contents")
+                        Text(FolderCompareModel.emptyText(model.filter, model.direction, holdsItems: !comparison.items.isEmpty))
                             .foregroundStyle(AOMColor.textGuide)
                     }
                 }
@@ -305,11 +335,16 @@ struct FolderCompareView: View {
             Spacer()
             Text("\(model.picked.count) of \(model.copyable.count) missing picked")
                 .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+            // The other direction starts with none picked, however many there are.
+            Button(model.picked.count < model.copyable.count ? "Pick All" : "Pick None") { model.togglePicks(Set(model.copyable.map(\.id))) }
+                .disabled(model.copyable.isEmpty || model.isBusy)
             Button("Copy Missing") { model.copy() }
                 .aomPrimaryButton()
                 .disabled(model.picked.isEmpty || model.isBusy)
         }
     }
+
+    private func sides(_ item: FolderCompare.Item) -> [URL] { [item.left?.url, item.right?.url].compactMap { $0 } }
 
     private func describe(_ side: FolderCompare.Side?) -> String {
         guard let side else { return "—" }

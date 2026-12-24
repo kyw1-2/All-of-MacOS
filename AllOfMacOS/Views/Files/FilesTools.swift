@@ -50,12 +50,23 @@ final class FileToolsModel: ObservableObject {
         let panel = AOMFilePicker.save(name: source.deletingPathExtension().lastPathComponent + " (\(suffix))." + (type.preferredFilenameExtension ?? "pdf"),
                                        types: [type], directory: source.deletingLastPathComponent(), createsFolders: true)
         guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return nil }
-        guard url.standardizedFileURL != source.standardizedFileURL else {
+        guard !Self.isOne(of: [source], url) else {
             fail("Original Not Replaced", "Choose another name; the PDF tools never overwrite the original.")
             return nil
         }
         return url
     }
+
+    /// Whether what was typed in a save panel is one of the files a tool reads.
+    /// 9.3.1: by the file too, as "report.pdf" is "Report.pdf" on a Mac's disk.
+    nonisolated static func isOne(of sources: [URL], _ destination: URL) -> Bool {
+        if sources.contains(where: { $0.standardizedFileURL == destination.standardizedFileURL }) { return true }
+        guard let there = FolderRulesSafety.identity(destination) else { return false }
+        return sources.contains { FolderRulesSafety.identity($0) == there }
+    }
+
+    /// "1 page", "3 pages".
+    nonisolated static func counted(_ number: Int, _ word: String) -> String { "\(number) \(word)\(number == 1 ? "" : "s")" }
 
     /// 7.42 (U-08): the button says what runs ("Split", "Rotate"), not "OK".
     private func promptText(_ title: String, _ message: String, placeholder: String, action: String) -> String? {
@@ -82,9 +93,18 @@ final class FileToolsModel: ObservableObject {
         _ = menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
-    private func run(_ tool: Tool, _ work: @escaping () throws -> String, then shown: @escaping (String) -> Void = { _ in }) {
+    /// `words`: said once it takes a second, until what came of it is.
+    private func run(_ tool: Tool, saying words: String? = "Working…", _ work: @escaping () throws -> String,
+                     then shown: @escaping (String) -> Void = { _ in }) {
         guard !running.contains(tool) else { return }
         running.insert(tool)
+        if let words {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, self.running.contains(tool) else { return }
+                self.say(words)
+            }
+        }
         Task.detached(priority: .userInitiated) {
             let outcome = Swift.Result { try work() }
             await MainActor.run {
@@ -103,6 +123,10 @@ final class FileToolsModel: ObservableObject {
 
     func succeed(_ message: String) { toasts.show(message, tone: .success) }
 
+    /// What is under way; what comes of it takes its place. 9.3.1: most tools
+    /// said nothing before they were done, the rest for a few seconds.
+    private func say(_ message: String) { toasts.show(message, tone: .info, seconds: 3_600) }
+
     // MARK: - PDF
 
     private func pickPDF(_ message: String) -> URL? {
@@ -115,7 +139,10 @@ final class FileToolsModel: ObservableObject {
     }
 
     func run(_ tool: Tool) {
-        guard !running.contains(tool) else { return }
+        guard !running.contains(tool) else {
+            toasts.show("That tool is still at work on the last file", tone: .info)
+            return
+        }
         switch tool {
         case .pdfMerge: mergePDFs()
         case .pdfCompress: compressPDF()
@@ -149,6 +176,11 @@ final class FileToolsModel: ObservableObject {
               urls.count >= 2 else { return }
         let panel = AOMFilePicker.save(name: "Merged.pdf", types: [UTType.pdf])
         guard AOMOverlayActivation.runModal(panel) == .OK, let destination = panel.url else { return }
+        // 9.3.1: it was written over while its own pages were read from it.
+        guard !Self.isOne(of: urls, destination) else {
+            fail("Not Merged", "“\(destination.lastPathComponent)” is one of the PDFs you chose. Choose another name; the originals stay as they are.")
+            return
+        }
         run(.pdfMerge, {
             let skipped = try self.service.combinePDFs(urls: urls, to: destination)
             guard !skipped.isEmpty else { return "Merged \(urls.count) PDFs" }
@@ -163,7 +195,7 @@ final class FileToolsModel: ObservableObject {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOMCompress-\(UUID().uuidString)", isDirectory: true)
         guard !running.contains(.pdfCompress) else { return }
         running.insert(.pdfCompress)
-        toasts.show("Compressing \(url.lastPathComponent) two ways…", tone: .info)
+        say("Compressing \(url.lastPathComponent) two ways…")
         let service = self.service
         Task.detached(priority: .userInitiated) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -214,7 +246,7 @@ final class FileToolsModel: ObservableObject {
         menu.addItem(header("\(url.lastPathComponent) · \(count) page\(count == 1 ? "" : "s")"))
         menu.addItem(SystemToolMenuItem(title: "Every Page as Its Own PDF…") {
             guard let folder = self.pickFolder(near: url, message: "Choose where the \(count) single-page PDFs go.") else { return }
-            self.run(.pdfSplit, { "Saved \(try PDFTools.splitIntoPages(url, into: folder).count) PDFs in \(folder.lastPathComponent)" }) { self.succeed($0) }
+            self.run(.pdfSplit, { "Saved \(Self.counted(try PDFTools.splitIntoPages(url, into: folder).count, "PDF")) in \(folder.lastPathComponent)" }) { self.succeed($0) }
         })
         menu.addItem(SystemToolMenuItem(title: "By Ranges…") {
             guard let ranges = self.promptText("Split PDF", "One PDF per range, separated by commas (\(count) pages), for example 1-3, 4-6, 7-",
@@ -223,7 +255,7 @@ final class FileToolsModel: ObservableObject {
                 self.fail("Ranges Not Understood", error.localizedDescription); return
             }
             guard let folder = self.pickFolder(near: url, message: "Choose where the PDFs go.") else { return }
-            self.run(.pdfSplit, { "Saved \(try PDFTools.split(url, ranges: ranges, into: folder).count) PDFs in \(folder.lastPathComponent)" }) { self.succeed($0) }
+            self.run(.pdfSplit, { "Saved \(Self.counted(try PDFTools.split(url, ranges: ranges, into: folder).count, "PDF")) in \(folder.lastPathComponent)" }) { self.succeed($0) }
         })
         popUp(menu)
     }
@@ -255,7 +287,7 @@ final class FileToolsModel: ObservableObject {
         run(tool, {
             switch tool {
             case .pdfExtract:
-                return "Saved \(try PDFTools.extract(url, pages: text, to: output)) pages as \(output.lastPathComponent)"
+                return "Saved \(Self.counted(try PDFTools.extract(url, pages: text, to: output), "page")) as \(output.lastPathComponent)"
             case .pdfRemove:
                 return "Saved \(output.lastPathComponent) with \(try PDFTools.remove(url, pages: text, to: output)) of \(count) pages"
             default:
@@ -279,7 +311,7 @@ final class FileToolsModel: ObservableObject {
                     catch { self.fail("Pages Not Understood", error.localizedDescription); return }
                 }
                 guard let output = self.saveURL(for: url, suffix: "rotated") else { return }
-                self.run(.pdfRotate, { "Turned \(try PDFTools.rotate(url, pages: trimmed, degrees: degrees, to: output)) pages in \(output.lastPathComponent)" }) { self.succeed($0) }
+                self.run(.pdfRotate, { "Turned \(Self.counted(try PDFTools.rotate(url, pages: trimmed, degrees: degrees, to: output), "page")) in \(output.lastPathComponent)" }) { self.succeed($0) }
             })
         }
         popUp(menu)
@@ -299,8 +331,8 @@ final class FileToolsModel: ObservableObject {
                 self.run(.imagesToPDF, {
                     let pages = try PDFTools.imagesToPDF(sorted, pageSize: size, to: output)
                     let skipped = sorted.count - pages
-                    return "Saved \(output.lastPathComponent) with \(pages) pages"
-                        + (skipped > 0 ? " (\(skipped) file\(skipped == 1 ? "" : "s") weren't readable images)" : "")
+                    return "Saved \(output.lastPathComponent) with \(Self.counted(pages, "page"))"
+                        + (skipped > 0 ? " (\(Self.counted(skipped, "file")) couldn't be read as an image)" : "")
                 }) { self.succeed($0) }
             })
         }
@@ -317,7 +349,10 @@ final class FileToolsModel: ObservableObject {
                     guard let folder = self.pickFolder(near: url, message: "Choose where the \(count) images go.") else { return }
                     self.run(.pdfToImages, {
                         let outputs = try PDFTools.pdfToImages(url, format: format, dpi: dpi, into: folder)
-                        return "Saved \(outputs.count) \(format.title) images in \(folder.lastPathComponent)"
+                        // A page over 100 megapixels isn't drawn (9.3.1: said, not only left out).
+                        let skipped = count - outputs.count
+                        return "Saved \(Self.counted(outputs.count, format.title + " image")) in \(folder.lastPathComponent)"
+                            + (skipped > 0 ? "; \(Self.counted(skipped, "page")) couldn't be drawn at \(dpi) dpi" : "")
                     }) { self.succeed($0) }
                 })
             }
@@ -358,7 +393,7 @@ final class FileToolsModel: ObservableObject {
                 let sample = style.text(page: 1, total: count)
                 menu.addItem(SystemToolMenuItem(title: "\(position.title): \(sample)…") {
                     guard let output = self.saveURL(for: url, suffix: "numbered") else { return }
-                    self.run(.pdfPageNumbers, { "Numbered \(try PDFTools.addPageNumbers(url, position: position, style: style, to: output)) pages in \(output.lastPathComponent)" }) { self.succeed($0) }
+                    self.run(.pdfPageNumbers, { "Numbered \(Self.counted(try PDFTools.addPageNumbers(url, position: position, style: style, to: output), "page")) in \(output.lastPathComponent)" }) { self.succeed($0) }
                 })
             }
         }
@@ -406,6 +441,7 @@ final class FileToolsModel: ObservableObject {
     private func convert(_ url: URL, to format: MacMagicSystemToolService.ImageFormat) {
         guard !running.contains(.convertImage) else { return }
         running.insert(.convertImage)
+        say("Converting \(url.lastPathComponent)…")
         let service = service
         Task.detached(priority: .userInitiated) {
             let outcome = Swift.Result { try service.convertImage(url: url, to: format) }
@@ -428,10 +464,14 @@ final class FileToolsModel: ObservableObject {
     private func convertVideo() {
         guard let url = pickFiles(types: [UTType.movie, UTType.mpeg4Movie], multiple: false, message: nil)?.first else { return }
         let panel = AOMFilePicker.save(name: url.deletingPathExtension().lastPathComponent + "-converted.mp4", types: [.mpeg4Movie])
-        guard AOMOverlayActivation.runModal(panel) == .OK, let destination = panel.url,
-              destination.standardizedFileURL != url.standardizedFileURL else { return }
+        guard AOMOverlayActivation.runModal(panel) == .OK, let destination = panel.url else { return }
+        guard !Self.isOne(of: [url], destination) else {
+            fail("Original Not Replaced", "Choose another name; the video you chose stays as it is.")
+            return
+        }
         guard !running.contains(.convertVideo) else { return }
         running.insert(.convertVideo)
+        say("Converting \(url.lastPathComponent)…")
         Task {
             defer { running.remove(.convertVideo) }
             do {
@@ -460,33 +500,46 @@ final class FileToolsModel: ObservableObject {
         renameFiles = RenameFiles(urls: urls)
     }
 
-    /// Runs the previewed renames (all or none) and offers Undo.
+    /// Runs the previewed renames (all or none) and offers Undo. 9.3.1: away
+    /// from the main thread; thousands of names, or a folder on a server, held
+    /// all of AOM up.
     func applyRename(_ rows: [BatchRename.Row]) {
         renameFiles = nil
-        do {
-            let done = try BatchRename.apply(rows)
-            let count = done.moves.count
-            guard count > 0 else { succeed("No name changed"); return }
-            FilesActivityLog.shared.record("Renamed \(count) file\(count == 1 ? "" : "s")", tool: "Batch Rename",
-                                           files: done.moves.map(\.to), failures: [])
-            toasts.show("Renamed \(count) file\(count == 1 ? "" : "s")", tone: .success, actionTitle: "Undo") { [weak self] in
+        Task {
+            let outcome = await Task.detached(priority: .userInitiated) { Swift.Result { try BatchRename.apply(rows) } }.value
+            switch outcome {
+            case .failure(let error): fail("Files Not Renamed", error.localizedDescription)
+            case .success(let done): renamed(done)
+            }
+        }
+    }
+
+    private func renamed(_ done: BatchRename.Done) {
+        let count = done.moves.count
+        guard count > 0 else { succeed("No name changed"); return }
+        FilesActivityLog.shared.record("Renamed \(Self.counted(count, "file"))", tool: "Batch Rename",
+                                       files: done.moves.map(\.to), failures: [])
+        toasts.show("Renamed \(Self.counted(count, "file"))", tone: .success, actionTitle: "Undo") { [weak self] in
+            Task {
                 // 7.3: only the files that are still the renamed ones go back;
                 // the rest are named with where they are now.
-                let back = BatchRename.undoResult(done)
+                let back = await Task.detached(priority: .userInitiated) { BatchRename.undoResult(done) }.value
                 FilesActivityLog.shared.record("Put back \(back.done.count) of \(count) names", tool: "Batch Rename",
                                                files: back.done.map(\.to), failures: back.failures)
-                if back.failures.isEmpty { self?.succeed("Names put back") }
-                else {
-                    let shown = back.failures.prefix(3).map { "\($0.reason) (\(($0.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath))" }
-                    let more = back.failures.count > 3 ? " … and \(back.failures.count - 3) more" : ""
-                    let urls = back.failures.map(\.url)
-                    self?.toasts.show("\(back.done.count) of \(count) names put back: " + shown.joined(separator: "; ") + more + ".",
-                                      tone: .danger, seconds: 12, actionTitle: "Show in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting(urls)
-                    }
-                }
+                self?.putBack(back, of: count)
             }
-        } catch { fail("Files Not Renamed", error.localizedDescription) }
+        }
+    }
+
+    private func putBack(_ back: FilesTransfer, of count: Int) {
+        guard !back.failures.isEmpty else { succeed("Names put back"); return }
+        let shown = back.failures.prefix(3).map { "\($0.reason) (\(($0.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath))" }
+        let more = back.failures.count > 3 ? " … and \(back.failures.count - 3) more" : ""
+        let urls = back.failures.map(\.url)
+        toasts.show("\(back.done.count) of \(count) names put back: " + shown.joined(separator: "; ") + more + ".",
+                    tone: .danger, seconds: 12, actionTitle: "Show in Finder") {
+            NSWorkspace.shared.activateFileViewerSelecting(urls)
+        }
     }
 
     private func whatIsUsingFile() {
@@ -496,9 +549,11 @@ final class FileToolsModel: ObservableObject {
             guard !running.contains(.whatsUsing) else { return }
             running.insert(.whatsUsing)
             defer { running.remove(.whatsUsing) }
+            say("Looking for what has \(url.lastPathComponent) open…")
             do {
                 let users = try await service.findProcessesLockingFile(at: url)
                 guard !users.isEmpty else { succeed("Nothing has \(url.lastPathComponent) open"); return }
+                toasts.dismiss()
                 processReview = ProcessReview(title: "Using \(url.lastPathComponent)", rows: users.map {
                     .init(id: $0.id, pid: $0.pid, command: $0.command, detail: "PID \($0.pid) · \($0.user) · fd \($0.fileDescriptor)")
                 })
@@ -526,8 +581,8 @@ final class FileToolsModel: ObservableObject {
     private func hashFile() {
         guard let url = pickFiles(types: [.item], multiple: false, message: nil)?.first else { return }
         let expected = FileTools.expectedHash(in: NSPasteboard.general.string(forType: .string))
-        toasts.show("Hashing \(url.lastPathComponent)…", tone: .info, seconds: 4)
-        run(.fileHash, { try FileTools.sha256Hex(fileAt: url) }) { hash in
+        say("Hashing \(url.lastPathComponent)…")
+        run(.fileHash, saying: nil, { try FileTools.sha256Hex(fileAt: url) }) { hash in
             if let expected {
                 // Keep the hash the user pasted; just say whether it matches.
                 if expected == hash { self.succeed("SHA-256 matches the clipboard") }
