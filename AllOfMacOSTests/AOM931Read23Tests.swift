@@ -243,4 +243,14 @@ final class AOM931Read23Tests: XCTestCase {
         XCTAssertTrue(text(.differences).hasPrefix("Nothing differs"))
         XCTAssertEqual(text(.missing, holdsItems: false), "Both folders are empty")
     }
+
+    // MARK: Typing
+
+    /// A name copied from Finder has its syllables in parts.
+    func testSyllablesInPartsAreConvertedToo() {
+        let parts = "안녕".decomposedStringWithCanonicalMapping
+        XCTAssertEqual(parts.unicodeScalars.count, 6)
+        XCTAssertEqual(HangulLayoutConverter.convert(parts), "dkssud")
+        XCTAssertEqual(Array(HangulLayoutConverter.composed("cafe\u{301} dkssud").unicodeScalars).count, 12, "other text stays as it is")
+    }
 }
