@@ -156,7 +156,7 @@ final class LauncherActionContextTests: XCTestCase {
         XCTAssertNil(ticket.resolve(clip, concealed: { _ in true }))
     }
 
-    func testDelayedCaptureCopyRechecksIdentityAndRecentWindow() throws {
+    func testDelayedCaptureCopyRechecksIdentityWhereverItStands() throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
                                              space: CGColorSpaceCreateDeviceRGB(),
                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -169,7 +169,8 @@ final class LauncherActionContextTests: XCTestCase {
         XCTAssertTrue(Palette.currentCapture(key, in: [capture]) === capture)
         XCTAssertNil(Palette.currentCapture(key, in: []))
         XCTAssertNil(Palette.currentCapture(key, in: [sample(capture.id)]))
-        XCTAssertNil(Palette.currentCapture(key, in: (0..<6).map { _ in sample() } + [capture]))
+        // 9.3.1: the Captures scope lists thirty, so one further down is found too.
+        XCTAssertTrue(Palette.currentCapture(key, in: (0..<29).map { _ in sample() } + [capture]) === capture)
     }
 
     func testLatestFileRejectsSamePathReplacementAndDisappearanceAfterDismissal() async throws {

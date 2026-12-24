@@ -172,7 +172,7 @@ extension QuickCommandPalette {
     /// Rows that stay as they are from letter to letter; `part` names them.
     /// The rows of a screen show no hotkey or alias of their own.
     func fixedRows(_ part: String, hotkeys: Bool = true, _ build: () -> [PaletteItem]) -> [PaletteItem] {
-        resultsCache.fixed(part, for: .init(refresh: refreshToken, generation: generation, isSearching: isSearching,
+        resultsCache.fixed(part, for: .init(refresh: refreshToken, generation: fixedGeneration, isSearching: isSearching,
                                             minute: Int(Date().timeIntervalSinceReferenceDate / 60))) {
             hotkeys ? build().map(withHotkey) : build()
         }
@@ -266,7 +266,7 @@ extension QuickCommandPalette {
                 return [PaletteItem(id: "calculator.world", title: "Getting Exchange Rates…",
                                     subtitle: "The ECB's daily rates · needs the internet once", icon: "dollarsign.circle",
                                     section: .calculator, primary: PaletteAction(title: "Wait", effect: .stay) {},
-                                    placement: .pinned, accessory: "Currency")]
+                                    placement: .pinned, accessory: "Currency", isDimmed: true)]
             }
         }
         guard let answer else { return [] }
@@ -454,7 +454,7 @@ extension QuickCommandPalette {
                 return [PaletteItem(id: "quicklink.\(link.id)", title: "Search \(link.name)…",
                                     subtitle: "Type what to search for after “\(link.keyword) ”", icon: "link",
                                     section: .quicklinks,
-                                    primary: PaletteAction(title: "Type a Search", effect: .stay) { isFieldFocused = true },
+                                    primary: PaletteAction(title: "Type a Search", effect: .stay, saysDone: false) { isFieldFocused = true },
                                     placement: .pinned, accessory: link.keyword)]
             }
             return [PaletteItem(id: "quicklink.\(link.id)", title: "Search \(link.name) for “\(match.query)”",
@@ -767,11 +767,11 @@ extension QuickCommandPalette {
         }
         items.append(PaletteItem(id: "quicklinks.edit", title: "Edit Quicklinks…",
                                  subtitle: "Keywords that search a site: g Google, n Naver, gh GitHub …", icon: "link.circle",
-                                 section: .commands, primary: PaletteAction(title: "Edit", effect: .stay) { editingQuicklinks = true }))
+                                 section: .commands, primary: PaletteAction(title: "Edit", effect: .stay, saysDone: false) { editingQuicklinks = true }))
         items.append(PaletteItem(id: "links.router", title: "Link Rules…",
                                  subtitle: "Open links in the right browser or app and remove tracking parameters",
                                  icon: "arrow.triangle.branch", section: .commands,
-                                 primary: PaletteAction(title: "Edit", effect: .stay) { editingLinkRouter = true }))
+                                 primary: PaletteAction(title: "Edit", effect: .stay, saysDone: false) { editingLinkRouter = true }))
         // 6.7: Raycast's System Commands are found from the root search too.
         if isSearching {
             items += PaletteSystemCommand.all.map(systemCommandItem)
@@ -874,7 +874,10 @@ extension QuickCommandPalette {
     }
 
     static func currentCapture(_ key: CaptureReadingKey, in entries: [CaptureHistoryEntry]) -> CaptureHistoryEntry? {
-        guard let current = entries.prefix(6).first(where: { $0.id == key.id }),
+        // 9.3.1: wherever it stands. Only the first six were looked at, and the
+        // Captures scope lists thirty: Edit and Copy of the others always said
+        // that the capture had changed.
+        guard let current = entries.first(where: { $0.id == key.id }),
               CaptureReadingKey(current) == key else { return nil }
         return current
     }
@@ -1283,9 +1286,15 @@ extension QuickCommandPalette {
         }
     }
 
+    /// The list, and the rows it keeps from letter to letter, made again.
+    func remakeRows() {
+        generation &+= 1
+        fixedGeneration &+= 1
+    }
+
     func sourcesChanged() {
         // After the change lands (objectWillChange fires before it).
-        DispatchQueue.main.async { generation &+= 1 }
+        DispatchQueue.main.async { remakeRows() }
     }
 
     /// Runs one of a row's actions and lets ⌘K learn the pick. In the
@@ -1404,7 +1413,7 @@ extension QuickCommandPalette {
         let before = screens.feedbackTicketValue
         let noticeBefore = screens.notice
         action.run()
-        guard navigation.isRoot, host == .launcher, isPresented,
+        guard action.saysDone, navigation.isRoot, host == .launcher, isPresented,
               screens.feedbackTicketValue == before, screens.notice == noticeBefore else { return }
         let subject = Self.footerSubject(verb: action.title, target: item.actionSubject)
         screens.report(.success, LauncherFeedback.fallbackText(verb: subject.verb, target: subject.target))

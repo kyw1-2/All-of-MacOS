@@ -23,9 +23,7 @@ extension QuickCommandPalette {
     func cycleBrewTab(from tab: HomebrewModel.Tab, backwards: Bool) {
         let tabs = HomebrewModel.Tab.allCases
         let index = tabs.firstIndex(of: tab) ?? 0
-        let next = tabs[(index + (backwards ? tabs.count - 1 : 1)) % tabs.count]
-        pop()
-        push(.tool(.brew(next, "")))
+        cycleTo(tabs[(index + (backwards ? tabs.count - 1 : 1)) % tabs.count])
     }
 
     static func brewPage(_ package: Homebrew.Package) -> URL? {
@@ -175,8 +173,7 @@ extension QuickCommandPalette {
     }
 
     private func cycleTo(_ tab: HomebrewModel.Tab) {
-        pop()
-        push(.tool(.brew(tab, "")))
+        replaceScreen(with: .tool(.brew(tab, "")))
     }
 
     func brewHeader(_ tab: HomebrewModel.Tab) -> RouteHeader? {
@@ -201,6 +198,11 @@ extension QuickCommandPalette {
         case .search where trimmed.isEmpty:
             return RouteHeader(symbol: "magnifyingglass", tint: tint, title: "Search Homebrew",
                                detail: "Type a formula or app name; results come from brew search, formulae and casks.")
+        // 9.3.1: one brew can't search for (Korean letters, for one) is never
+        // looked for, and nothing said so.
+        case .search where !Homebrew.isValidSearchText(LauncherTool.packageQuery(trimmed)):
+            return RouteHeader(symbol: "magnifyingglass", tint: tint, title: "Can't Search for “\(trimmed)”",
+                               detail: "Homebrew's names have the letters A to Z, digits and - . _ @ + only.")
         case .search where brew.searchResults?.isEmpty == true && brew.searchText == LauncherTool.packageQuery(trimmed):
             return RouteHeader(symbol: "magnifyingglass", tint: tint, title: "Nothing Called “\(trimmed)”",
                                detail: "brew search found no formula or cask with that name.")
@@ -216,9 +218,9 @@ extension QuickCommandPalette {
     func networkItems() -> [PaletteItem] {
         guard let net = data.network else { return [] }
         var items: [PaletteItem] = []
-        func value(_ id: String, _ title: String, _ subtitle: String, _ icon: String, group: String, copy: String?) {
+        func value(_ id: String, _ title: String, _ subtitle: String, _ icon: String, group: String, copy: String?, waits: Bool = false) {
             var row = screenRow(id, title, subtitle, icon: icon, group: group,
-                                primary: PaletteAction(title: "Copy", symbol: "doc.on.doc", effect: .stay) {
+                                primary: PaletteAction(title: waits ? "Waiting" : "Copy", symbol: "doc.on.doc", effect: .stay) {
                                     if let copy { copyToClipboard(copy, announce: copy); screens.show("Copied \(copy)") }
                                 }, dimmed: copy == nil)
             row.sendText = copy
@@ -227,7 +229,7 @@ extension QuickCommandPalette {
         value("network.local", net.local ?? "No IPv4 address", "Local address\(net.interface.map { " · \($0)" } ?? "")", "laptopcomputer",
               group: "This Mac", copy: net.local)
         value("network.public", net.publicIP ?? (net.checkingPublic ? "Checking…" : net.publicError ?? "Not checked"),
-              "Public address · api64.ipify.org", "globe", group: "This Mac", copy: net.publicIP)
+              "Public address · api64.ipify.org", "globe", group: "This Mac", copy: net.publicIP, waits: net.checkingPublic)
         for (index, line) in net.wifi.enumerated() {
             value("network.wifi.\(index)", line, "Wi-Fi", "wifi", group: "Wi-Fi", copy: line)
         }
@@ -254,20 +256,20 @@ extension QuickCommandPalette {
             let up = service.state.isUp
             items.append(screenRow("vpn.\(service.id)", service.name, "\(service.kindTitle) · \(busy ? "Working…" : service.state.title)",
                                    icon: up ? "lock.shield.fill" : "lock.shield", group: "VPN",
-                                   primary: PaletteAction(title: up ? "Disconnect" : "Connect", symbol: up ? "xmark.shield" : "checkmark.shield",
+                                   primary: PaletteAction(title: busy ? "Waiting" : up ? "Disconnect" : "Connect", symbol: up ? "xmark.shield" : "checkmark.shield",
                                                           effect: .stay) { vpn.toggle(service) },
                                    accessory: up ? "Connected" : nil, dimmed: busy || !service.enabled))
         }
         if vpn.hasTailscale {
             let status = vpn.tailscale
-            let running = status?.backend == .running
+            let running = status?.backend == .running, busy = vpn.busy.contains("tailscale")
             let detail = [status?.backend.title, status?.ipv4, status?.exitNode.map { "exit node \($0)" }]
                 .compactMap { $0 }.aomMetaLine()
             var row = screenRow("vpn.tailscale", "Tailscale", detail.isEmpty ? (vpn.tailscaleMessage ?? "Reading…") : detail,
                                 icon: running ? "network.badge.shield.half.filled" : "network", group: "Tailscale",
-                                primary: PaletteAction(title: running ? "Disconnect" : "Connect", effect: .stay) { vpn.setTailscale(up: !running) },
+                                primary: PaletteAction(title: busy ? "Waiting" : running ? "Disconnect" : "Connect", effect: .stay) { vpn.setTailscale(up: !running) },
                                 secondaries: [PaletteAction(title: "Open Tailscale", symbol: "arrow.up.forward.app") { vpn.openTailscaleApp() }],
-                                accessory: running ? "Connected" : nil, dimmed: vpn.busy.contains("tailscale"))
+                                accessory: running ? "Connected" : nil, dimmed: busy)
             row.sendText = status?.ipv4
             items.append(row)
         }
@@ -327,7 +329,7 @@ extension QuickCommandPalette {
         if url.path != "/" {
             items.append(screenRow("folder.up", "Enclosing Folder", (parent.path as NSString).abbreviatingWithTildeInPath,
                                    icon: "arrow.turn.left.up", group: nil,
-                                   primary: PaletteAction(title: "Go Up", effect: .stay) { pop(); push(.folder(parent)) }))
+                                   primary: PaletteAction(title: "Go Up", effect: .stay) { replaceScreen(with: .folder(parent)) }))
         }
         guard let folder = data.folder, folder.url == url else { return items }
         if folder.loading {

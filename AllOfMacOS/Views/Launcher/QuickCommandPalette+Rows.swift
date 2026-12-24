@@ -329,9 +329,8 @@ extension QuickCommandPalette {
     }
 
     func row(_ item: PaletteItem, selected: Bool, index: Int, style: ResultStyle) -> some View {
-        // The hover lives in the row (6.5): moving the pointer redraws one
-        // row, not the palette and its search. 6.7: a destructive answer is
-        // selected in red.
+        // Rows draw nothing under the pointer (9.3.1). 6.7: a destructive
+        // answer is selected in red.
         let subtitle = item.visibleSubtitle(for: query)
         return PaletteRowButton(selected: selected,
                          tint: item.isDimmed || showsActions ? AOMCraftColor.inkSecondary
