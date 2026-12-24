@@ -137,4 +137,39 @@ final class AOM931Read10Tests: XCTestCase {
         ControlFlowActions.perform(ask, testing: false, isCancelled: { false }) { XCTAssertFalse($0) }
         XCTAssertEqual(offered, "seoul")
     }
+
+    // MARK: The steps in the editor
+
+    func testAStepOfAToggleSaysOnAndOff() {
+        let on = TriggerAction(actionType: .playPause), off = TriggerAction(actionType: .nextTrack)
+        for (type, names) in [(ActionType.toggleOnOff, ["On", "Off", "Toggle"]), (ActionType.ifElse, ["Then", "Else", "If"])] {
+            var container = TriggerAction(actionType: type)
+            container.parameters.children = [on]
+            container.parameters.elseChildren = [off]
+            for step in [on, off] {
+                let words = ActionTree.listNames(around: step.id, in: [container])
+                XCTAssertEqual([words.then, words.otherwise, words.container], names)
+            }
+        }
+    }
+
+    func testARowSaysWhatAStepDoesInWords() {
+        var wait = TriggerAction(actionType: .waitFor)
+        wait.parameters.waitCondition = "appQuit"
+        wait.parameters.waitTarget = "com.apple.Safari"
+        XCTAssertEqual(ActionSummary.detail(wait), "An app quits · com.apple.Safari")
+        wait.parameters.waitCondition = "clipboardChange"
+        XCTAssertEqual(ActionSummary.detail(wait), "The clipboard changes", "no target, though one was typed before")
+        XCTAssertEqual(Set(WaitFor.choices.map(\.id)), Set(ActionParameterValidation.waitConditions), "each has its words")
+
+        var script = TriggerAction(actionType: .runSwiftScript)
+        script.parameters.scriptContent = "1"
+        script.parameters.scriptTimeoutSeconds = 0.5
+        XCTAssertEqual(ActionSummary.detail(script), "1 byte · timeout 0.5 s")
+        script.parameters.scriptTimeoutSeconds = 1e300
+        XCTAssertNotNil(ActionSummary.detail(script), "a number no Int holds is only a wrong number")
+        var loop = TriggerAction(actionType: .repeatLoop)
+        loop.parameters.children = [wait]
+        XCTAssertEqual(ActionSummary.detail(loop), "2× · 1 step")
+    }
 }

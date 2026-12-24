@@ -687,6 +687,15 @@ enum ActionTree {
         return nil
     }
 
+    /// 9.3.1: what the two lists around a step are called, and what holds them.
+    /// Those of a Toggle On/Off are On and Off, as its own menu says; its steps
+    /// read "Then" and "Else", and could be moved "Out of the If".
+    static func listNames(around id: UUID, in actions: [TriggerAction]) -> (then: String, otherwise: String, container: String) {
+        guard let place = parent(of: id, in: actions),
+              rows(actions).first(where: { $0.id == place.container })?.action.actionType == .toggleOnOff else { return ("Then", "Else", "If") }
+        return ("On", "Off", "Toggle")
+    }
+
     /// 7.36 (UX-08): moves a step of an If/Else to the end of its other list
     /// (Then ↔ Else); nil when it isn't in a two-list container.
     static func movedToOtherBranch(_ actions: [TriggerAction], step id: UUID) -> [TriggerAction]? {

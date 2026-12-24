@@ -83,6 +83,10 @@ enum ActionSummary {
     /// in an imported preset.
     static func whole(_ value: Double) -> String { Int(exactly: value.rounded(.towardZero)).map(String.init) ?? "—" }
 
+    static func script(_ p: ActionParameters) -> String {
+        "\(ClipboardPreviewCache.counted(p.scriptContent?.utf8.count ?? 0, "byte")) · timeout \(ControlFlowActions.format(p.scriptTimeoutSeconds ?? 30)) s"
+    }
+
     static func detail(_ action: TriggerAction) -> String? {
         let p = action.parameters
         func short(_ text: String?) -> String? { text.flatMap { $0.isEmpty ? nil : String($0.prefix(40)) } }
@@ -95,26 +99,30 @@ enum ActionSummary {
         case .customClick: return "button \((p.clickButton ?? 0) + 1) × \(p.clickCount ?? 1)"
         case .scrollCustom: return "\(p.scrollDirection ?? "down") \((p.scrollAmount ?? 3).magnitude) \(p.scrollUnit ?? "lines")"
         case .moveMouseRelative: return "Δ \(whole(p.mouseDeltaX ?? 0)), \(whole(p.mouseDeltaY ?? 0))"
-        case .pasteString, .copyTextToClipboard, .speakText: return p.text.map { "\($0.count) characters" }
+        case .pasteString, .copyTextToClipboard, .speakText: return p.text.map { ClipboardPreviewCache.counted($0.count, "character") }
         case .pressFunctionKey: return "F\(p.functionKeyNumber ?? 1)"
-        case .modifierKeyDown, .modifierKeyUp: return p.modifierKey ?? "command"
+        case .modifierKeyDown, .modifierKeyUp: return ActionParameterForm.modifierTitle(p.modifierKey ?? "command")
         case .pressArrowKey: return "\(p.arrowDirection ?? "down") × \(p.keyRepeatCount ?? 1)"
         case .setVolume, .setBrightness: return "\(whole(p.levelPercent ?? 0)) %"
         case .playSoundFile, .openFileOrFolder, .revealInFinder: return short(p.filePath)
         case .showNotification: return short(p.notificationTitle)
         case .runAppleShortcut: return short(p.shortcutName)
-        case .runJavaScript: return "\(p.scriptContent?.utf8.count ?? 0) bytes · timeout \(Int(p.scriptTimeoutSeconds ?? 30)) s"
-        case .repeatLoop: return "\(p.loopCount ?? 2)× · \(p.children?.count ?? 0) steps"
-        case .cycleActions: return "\(p.children?.count ?? 0) steps"
+        case .runJavaScript, .runSwiftScript: return script(p)
+        case .repeatLoop: return "\(p.loopCount ?? 2)× · \(ClipboardPreviewCache.counted(p.children?.count ?? 0, "step"))"
+        case .cycleActions: return ClipboardPreviewCache.counted(p.children?.count ?? 0, "step")
         case .toggleOnOff: return "ON \(p.children?.count ?? 0) / OFF \(p.elseChildren?.count ?? 0)"
         case .increaseVariable, .decreaseVariable: return "\(p.variableName ?? "") by \(ControlFlowActions.format(p.variableStep ?? 1))"
         case .askForInput: return "→ \(p.variableName ?? "")"
         case .debounce: return "\(p.waitMs ?? 500) ms"
         case .enableTrigger, .disableTrigger: return short(p.triggerSelector)
-        case .waitFor: return "\(p.waitCondition ?? "appRunning") \(short(p.waitTarget) ?? "")"
+        case .waitFor:
+            // 9.3.1: in the words of its form; it showed the stored name, "appRunning".
+            let condition = p.waitCondition ?? "appRunning"
+            let title = WaitFor.choices.first { $0.id == condition }?.title ?? condition
+            return [title, WaitFor.targetless.contains(condition) ? nil : short(p.waitTarget)].compactMap { $0 }.joined(separator: " · ")
         case .disableTriggersForSeconds: return "\(ControlFlowActions.format(p.pauseSeconds ?? 5)) s"
         case .startMovingWindow, .toggleMovingWindow, .startResizingWindow, .toggleResizingWindow:
-            return "timeout \(Int(p.windowDragTimeoutSeconds ?? 60)) s"
+            return "timeout \(ControlFlowActions.format(p.windowDragTimeoutSeconds ?? 60)) s"
         case .zoomWindow, .closeWindow, .toggleFullscreenWindow:
             return (p.windowTarget ?? "focused") == "underCursor" ? "window under pointer" : nil
         case .emptyTrash, .logOut: return p.requiresConfirmation == false ? "no confirmation" : "asks first"

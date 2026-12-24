@@ -33,6 +33,7 @@ struct ActionCardView: View {
     var total: Int
 
     private var optionsVisible: Bool { isExpanded || isInspected }
+    private var lists: (then: String, otherwise: String, container: String) { ActionTree.listNames(around: action.id, in: trigger.actions) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -71,7 +72,7 @@ struct ActionCardView: View {
                                 size: AOMIcon.launcherTile, active: action.isEnabled)
                     VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                         if let branch {
-                            Label(branch == .then ? "Then" : "Else",
+                            Label(branch == .then ? lists.then : lists.otherwise,
                                   systemImage: branch == .then ? "arrow.turn.down.right" : "arrow.triangle.branch")
                                 .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
                         } else if isElse {
@@ -116,7 +117,7 @@ struct ActionCardView: View {
     }
 
     private var spokenName: String {
-        let prefix = branch.map { $0 == .then ? "Then, " : "Else, " } ?? ""
+        let prefix = branch.map { ($0 == .then ? lists.then : lists.otherwise) + ", " } ?? ""
         return prefix + action.displayName + (actionDetail.map { ", " + $0 } ?? "")
     }
 
@@ -130,11 +131,14 @@ struct ActionCardView: View {
             Button(action.actionType == .toggleOnOff ? "Add to Off…" : "Add to Else…", action: onAddElse)
         }
         Divider()
+        // 9.3.1: dimmed where there is nothing to move past; they did nothing.
         Button("Move Up", action: onMoveUp)
+            .disabled(AutomationStepOrder.move(trigger.actions, source: action.id, offset: -1) == nil)
         Button("Move Down", action: onMoveDown)
+            .disabled(AutomationStepOrder.move(trigger.actions, source: action.id, offset: 1) == nil)
         if let branch {
-            Button(branch == .then ? "Move to Else" : "Move to Then", action: onMoveToOtherBranch)
-            Button("Move Out of the If", action: onMoveOut)
+            Button("Move to " + (branch == .then ? lists.otherwise : lists.then), action: onMoveToOtherBranch)
+            Button("Move Out of the " + lists.container, action: onMoveOut)
         }
         Button("Copy", action: onCopy)
         Button("Duplicate", action: onDuplicate)
@@ -145,7 +149,7 @@ struct ActionCardView: View {
 
     private var actionDetail: String? {
         switch action.actionType {
-        case .actionGroup: return "\(action.parameters.children?.count ?? 0) actions"
+        case .actionGroup: return ClipboardPreviewCache.counted(action.parameters.children?.count ?? 0, "action")
         case .ifElse:
             let p = action.parameters
             if p.conditionKind == "appName", let app = p.conditionValue, !app.isEmpty,
@@ -156,8 +160,11 @@ struct ActionCardView: View {
         case .setVariable: return "\(action.parameters.variableName ?? "") = \(action.parameters.variableValue ?? "")"
         case .customSnapWindow: return "\(ActionSummary.whole((action.parameters.snapWidth ?? 0.5) * 100))% × \(ActionSummary.whole((action.parameters.snapHeight ?? 1) * 100))%"
         case .wait: return "\(action.parameters.waitMs ?? 250) ms"
-        case .typeText: return "\(action.parameters.text?.count ?? 0) characters"
-        case .runAppleScript, .runShellScript: return "\(action.parameters.scriptContent?.utf8.count ?? 0) bytes · timeout \(action.parameters.scriptTimeoutSeconds ?? 30) s"
+        case .typeText:
+            // 9.3.1: its text is empty then, and the row said "0 characters".
+            if let item = action.parameters.keychainItem, !item.isEmpty { return "Keychain item “\(item)”" }
+            return ClipboardPreviewCache.counted(action.parameters.text?.count ?? 0, "character")
+        case .runAppleScript, .runShellScript: return ActionSummary.script(action.parameters)
         case .launchApplication, .quitApplication, .forceQuitApplication, .hideApplication, .toggleApplication:
             return action.parameters.applicationName
         case .openURL: return action.parameters.url
