@@ -75,6 +75,20 @@ struct ScheduleMemory {
     }
 }
 
+/// Whether the Mac went from the power adapter to its battery, or back. 9.3.1:
+/// macOS sends the same notice for every percent and each new estimate of the
+/// time left, and "Switched to battery" and "Power connected" ran again for
+/// all of them, for as long as the Mac was charging or on its battery.
+struct PowerSourceTurns {
+    private var onAC: Bool
+    init(onAC: Bool) { self.onAC = onAC }
+
+    mutating func turned(onAC now: Bool) -> Bool {
+        defer { onAC = now }
+        return now != onAC
+    }
+}
+
 /// Fires triggers that have no physical input: scheduled times and system
 /// events. This is the AOM counterpart of BTT's Other Triggers section, which
 /// covers everything that is not a trackpad, keyboard, or mouse gesture.
@@ -385,6 +399,7 @@ final class SystemTriggerMonitor {
 
         let needsPower = entries.contains { if case .powerSourceChanged = $0.kind { return true }; return false }
         if needsPower {
+            powerTurns = PowerSourceTurns(onAC: Self.isOnACPower())
             // 7.27: the shared monitor (common modes; this one used the default mode).
             powerSource = AOMPowerSourceMonitor.shared.add { [weak self] in self?.powerSourceChanged() }
         }
@@ -408,9 +423,11 @@ final class SystemTriggerMonitor {
     }
 
     private var powerSource: UUID?
+    private var powerTurns = PowerSourceTurns(onAC: true)
 
     private func powerSourceChanged() {
         let onAC = SystemTriggerMonitor.isOnACPower()
+        guard powerTurns.turned(onAC: onAC) else { return }
         fireMatching {
             if case .powerSourceChanged(let wantsAC) = $0 { return wantsAC == onAC }
             return false
