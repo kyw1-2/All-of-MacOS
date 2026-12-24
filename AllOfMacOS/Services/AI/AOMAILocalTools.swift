@@ -637,8 +637,8 @@ enum AOMAILocalTools {
                                    summary: "Read past the end of \(tilde(full, home: home))", isError: true)
         }
         var shown: [String] = []
-        var size = 0
-        for line in lines.dropFirst(first - 1).prefix(take) where size < answerLimit {
+        var sent = 0
+        for line in lines.dropFirst(first - 1).prefix(take) where sent < answerLimit {
             // Secrets are hidden in a little more than is shown, so one at the
             // cut isn't sent as its first half.
             let isLong = line.utf8.count > lineLimit && String(line).isLonger(than: lineLimit)
@@ -652,7 +652,7 @@ enum AOMAILocalTools {
             }
             if isLong { kept = String(kept.prefix(lineLimit)) + "… [the line goes on; search_records finds words in it]" }
             shown.append("\(first + shown.count)\t\(kept)")
-            size += kept.count
+            sent += kept.count
         }
         let more = first - 1 + shown.count < lines.count ? "\n… \(lines.count) lines in all; read on with start_line \(first + shown.count)." : ""
         return AOMAIToolResult(text: "\(tilde(full, home: home)) (lines \(first)–\(first + shown.count - 1))\n" + shown.joined(separator: "\n") + more,
