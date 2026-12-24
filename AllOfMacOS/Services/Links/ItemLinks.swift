@@ -24,10 +24,12 @@ final class ItemLinks: ObservableObject {
         var added: Date
     }
 
-    struct Link: Codable, Equatable {
+    struct Link: Codable, Equatable, Identifiable {
         var a: UUID
         var b: UUID
         var created: Date
+        /// Not stored: two items are linked once.
+        var id: String { a.uuidString + b.uuidString }
         func involves(_ id: UUID) -> Bool { a == id || b == id }
         func other(_ id: UUID) -> UUID? { a == id ? b : (b == id ? a : nil) }
     }
@@ -42,8 +44,10 @@ final class ItemLinks: ObservableObject {
     /// the library changed.
     private var index: [String: [Item]]?
     @Published private(set) var marked: (item: Item, at: Date)?
-    @Published var related: [Item] = []
-    @Published var relatedTitle = ""
+    @Published private(set) var related: [Item] = []
+    @Published private(set) var relatedTitle = ""
+    /// The item the Linked Items window is about.
+    private var relatedTo: URL?
 
     private let fileURL: URL
 
@@ -143,7 +147,8 @@ final class ItemLinks: ObservableObject {
                Self.key(string: marked.item.url) != Self.key(string: item.url) {
                 library = Self.linking(library, marked.item, item)
                 self.marked = nil
-                save()
+                refreshRelated()
+                guard save() else { return }
                 GestureHUD.shared.show(title: "Linked", detail: "\(marked.item.title) ↔ \(item.title)", icon: "link")
             } else {
                 marked = (item, Date())
@@ -163,15 +168,13 @@ final class ItemLinks: ObservableObject {
             GestureHUD.shared.show(title: "Link not found", detail: "That item isn't in Linked Items any more.", icon: "link")
             return
         }
-        related = Self.related(to: url, in: library) { Self.resolveBookmark($0) }
-        relatedTitle = item.title
+        follow(url, title: item.title)
         AOMFileToolsLauncher.linkedItems()
     }
 
     /// Opens the Linked Items window for a file (a Files row's menu).
     func showRelated(toFile url: URL) {
-        related = Self.related(to: url, in: library) { Self.resolveBookmark($0) }
-        relatedTitle = url.lastPathComponent
+        follow(url, title: url.lastPathComponent)
         AOMFileToolsLauncher.linkedItems()
     }
 
@@ -179,10 +182,24 @@ final class ItemLinks: ObservableObject {
     func showRelatedToCurrentItem() {
         Task {
             guard let item = await Self.currentItem(), let url = URL(string: item.url) else { return }
-            related = Self.related(to: url, in: library) { Self.resolveBookmark($0) }
-            relatedTitle = item.title
+            follow(url, title: item.title)
             AOMFileToolsLauncher.linkedItems()
         }
+    }
+
+    /// What the window lists: the items linked to the one at `url`.
+    func follow(_ url: URL, title: String) {
+        relatedTo = url
+        relatedTitle = title
+        refreshRelated()
+    }
+
+    /// 9.3.1: looked up again when the links change. A link made or removed
+    /// while the window was open left it as it was, or took away an item that
+    /// was still linked.
+    private func refreshRelated() {
+        guard let relatedTo else { return }
+        related = Self.related(to: relatedTo, in: library) { Self.resolveBookmark($0) }
     }
 
     func open(_ item: Item) {
@@ -211,7 +228,7 @@ final class ItemLinks: ObservableObject {
 
     func unlink(_ a: UUID, _ b: UUID) {
         library = Self.unlinking(library, a, b)
-        related.removeAll { $0.id == a || $0.id == b }
+        refreshRelated()
         save()
     }
 
@@ -221,13 +238,20 @@ final class ItemLinks: ObservableObject {
         guard let index = library.items.firstIndex(where: { $0.id == item.id }) else { return }
         library.items[index].url = url.absoluteString
         library.items[index].bookmark = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+        if let relatedTo, Self.key(relatedTo) == Self.key(string: item.url) { self.relatedTo = url }
+        refreshRelated()
         save()
     }
 
     /// The front app's current item, as "Copy Link to Current Item" reads it.
     private static func currentItem() async -> Item? {
-        guard let app = NSWorkspace.shared.frontmostApplication,
-              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let front = NSWorkspace.shared.frontmostApplication
+        // 9.3.1: the button in the Linked Items window has AOM in front, and
+        // always said to switch to the app with the item. It means the app
+        // that was in front before.
+        guard let app = front?.processIdentifier == own ? AppActivationHistory.shared.previousApp() : front,
+              app.processIdentifier != own else {
             GestureHUD.shared.show(title: "No Item in Front", detail: "Switch to the app with the item first.", icon: "link")
             return nil
         }
@@ -254,11 +278,18 @@ final class ItemLinks: ObservableObject {
         }
     }
 
-    private func save() {
+    /// False, and said, when the links could not be written.
+    @discardableResult
+    private func save() -> Bool {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
-        guard let data = try? encoder.encode(library) else { return }
-        try? AOMAtomicFileStore.write(data, to: fileURL)
+        do {
+            try AOMAtomicFileStore.write(try encoder.encode(library), to: fileURL)
+            return true
+        } catch {
+            GestureHUD.shared.show(title: "Links Not Saved", detail: error.localizedDescription, icon: "link", kind: .failure)
+            return false
+        }
     }
 }

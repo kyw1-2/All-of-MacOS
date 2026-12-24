@@ -44,4 +44,32 @@ final class AOM931Read06Tests: XCTestCase {
         XCTAssertEqual(AOMSilenceCutter.missingFrames(before: 0.9, read: 1), 0)
         XCTAssertEqual(AOMSilenceCutter.missingFrames(before: .nan, read: 0), 0)
     }
+
+    // MARK: Linked Items
+
+    @MainActor
+    func testUnlinkingTwoItemsKeepsBothInTheListOfAThird() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("AOM931Read06-\(UUID().uuidString)/links.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let items = ["https://example.com/a", "https://example.com/b", "https://example.com/c"].map {
+            ItemLinks.Item(id: UUID(), title: $0, url: $0, bookmark: nil, added: Date(timeIntervalSince1970: 0))
+        }
+        var library = ItemLinks.Library()
+        library = ItemLinks.linking(library, items[0], items[1], now: Date(timeIntervalSince1970: 1))
+        library = ItemLinks.linking(library, items[0], items[2], now: Date(timeIntervalSince1970: 2))
+        library = ItemLinks.linking(library, items[1], items[2], now: Date(timeIntervalSince1970: 3))
+        XCTAssertEqual(Set(library.links.map(\.id)).count, 3, "a row for each link")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try AOMAtomicFileStore.write(encoder.encode(library), to: file)
+
+        let links = ItemLinks(fileURL: file)
+        links.follow(try XCTUnwrap(URL(string: items[0].url)), title: "a")
+        XCTAssertEqual(links.related.map(\.id), [items[2].id, items[1].id])
+        links.unlink(items[1].id, items[2].id)
+        XCTAssertEqual(links.related.map(\.id), [items[2].id, items[1].id], "both are still linked to it")
+        links.unlink(items[0].id, items[1].id)
+        XCTAssertEqual(links.related.map(\.id), [items[2].id])
+        XCTAssertEqual(ItemLinks(fileURL: file).library.links.count, 1, "and kept")
+    }
 }
