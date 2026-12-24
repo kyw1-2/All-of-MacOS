@@ -140,6 +140,8 @@ final class HotspotSaver: ObservableObject {
     }
 
     private func pathChanged(costly: Bool, constrained: Bool, interface: String?) {
+        // 9.3.1: one that was on its way when this was turned off quit the apps.
+        guard monitor != nil else { return }
         let transition = HotspotSaverLogic.transition(wasCostly: isCostly, isCostly: costly)
         // 7.27: the last stretch is counted while the hotspot's state and
         // interface are still current; count() returned at once once
@@ -182,7 +184,9 @@ final class HotspotSaver: ObservableObject {
               HotspotSaverLogic.keepsClosed(bundleID, listed: apps) else { return }
         guard app.terminate() else { return }
         if !paused.contains(bundleID) { paused.append(bundleID) }
-        GestureHUD.shared.show(title: "Kept closed on the hotspot", detail: Self.name(bundleID) ?? bundleID, icon: "personalhotspot")
+        // 9.3.1: `.explicit`, here and below: as completions, which the default
+        // feedback leaves out, neither this nor the budget's two warnings showed.
+        GestureHUD.shared.show(title: "Kept closed on the hotspot", detail: Self.name(bundleID) ?? bundleID, icon: "personalhotspot", kind: .explicit)
     }
 
     private func pauseApps() {
@@ -197,22 +201,26 @@ final class HotspotSaver: ObservableObject {
         paused = quit
         let names = quit.compactMap(Self.name).joined(separator: ", ")
         GestureHUD.shared.show(title: "On a hotspot", detail: quit.isEmpty ? "Counting data against your budget" : "Quit to save data: \(names)",
-                               icon: "personalhotspot")
+                               icon: "personalhotspot", kind: quit.isEmpty ? .completed : .explicit)
     }
 
     private func resumeApps() {
         defer { paused = [] }
         guard reopens else { return }
+        var opened: [String] = []
         for bundleID in paused {
-            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { continue }
+            // One that stayed (it asked to save, say) would only be hidden.
+            guard NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).allSatisfy(\.isTerminated),
+                  let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { continue }
+            opened.append(bundleID)
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = false
             configuration.hides = true
             NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in }
         }
-        if !paused.isEmpty {
-            GestureHUD.shared.show(title: "Off the hotspot", detail: "Opened again: \(paused.compactMap(Self.name).joined(separator: ", "))",
-                                   icon: "wifi")
+        if !opened.isEmpty {
+            GestureHUD.shared.show(title: "Off the hotspot", detail: "Opened again: \(opened.compactMap(Self.name).joined(separator: ", "))",
+                                   icon: "wifi", kind: .completed)
         }
     }
 
@@ -248,7 +256,7 @@ final class HotspotSaver: ObservableObject {
         for level in HotspotSaverLogic.crossed(before: before, after: after, budget: budgetBytes) {
             let used = ByteCountFormatter.string(fromByteCount: Int64(after), countStyle: .file)
             GestureHUD.shared.show(title: level >= 1 ? "Hotspot budget used up" : "80 % of the hotspot budget",
-                                   detail: "\(used) today on this connection", icon: "exclamationmark.triangle.fill")
+                                   detail: "\(used) today on hotspots", icon: "exclamationmark.triangle.fill", kind: .explicit)
         }
     }
 

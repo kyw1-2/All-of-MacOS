@@ -153,8 +153,10 @@ final class ConnectionMap: ObservableObject {
         events = Array((added + events).prefix(200))
         if let first = added.first {
             let more = added.count > 1 ? " and \(added.count - 1) more" : ""
+            // 9.3.1: an alert that was switched on is no completion, which the
+            // default feedback leaves out: it never showed.
             GestureHUD.shared.show(title: "New connection", detail: "\(first.process) → \(first.remote)\(more)",
-                                   icon: "point.3.connected.trianglepath.dotted")
+                                   icon: "point.3.connected.trianglepath.dotted", kind: .explicit)
         }
     }
 
@@ -166,7 +168,8 @@ final class ConnectionMap: ObservableObject {
     func quit(pid: Int, started: UInt64?, name: String) {
         // 7.29 (DeepSeek D1): never AOM itself (its own rows are listed too).
         guard Self.canQuit(pid: pid) else {
-            GestureHUD.shared.show(title: "Not Quit", detail: "That is All of MacOS itself.", icon: "xmark.octagon")
+            GestureHUD.shared.show(title: "Not Quit", detail: pid > 1 ? "That is All of MacOS itself." : "macOS itself needs that process.",
+                                   icon: "xmark.octagon")
             return
         }
         guard started == nil || PaletteProcesses.bsd(pid_t(pid))?.started == started else {

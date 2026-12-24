@@ -34,7 +34,7 @@ final class AOMCleaningMode: ObservableObject {
     func start(seconds: Int = standardLength) {
         guard !isOn, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         guard AOMPermission.accessibility.status == .granted, installTap() else {
-            GestureHUD.shared.show(title: "Cleaning Mode", detail: "Allow Accessibility first", icon: "hand.raised.fill")
+            GestureHUD.shared.show(title: "Cleaning Mode", detail: "Allow Accessibility first", icon: "hand.raised.fill", kind: .permission)
             _ = AOMPermission.accessibility.openSettings()
             return
         }
