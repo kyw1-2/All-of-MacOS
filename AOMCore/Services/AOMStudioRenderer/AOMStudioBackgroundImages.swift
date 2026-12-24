@@ -13,7 +13,8 @@ public enum AOMStudioBackgroundImages {
     // Keep recent backgrounds without flushing every image at capacity.
     // This bounds retained decoded pixels, not the renderer's GPU allocations.
     public static let maximumCachedBytes = 96 * 1024 * 1024
-    private static var cache = BoundedLRUCache<String, CIImage>(countLimit: 4, costLimit: maximumCachedBytes)
+    private static var cache = emptyCache()
+    private static func emptyCache() -> BoundedLRUCache<String, CIImage> { .init(countLimit: 4, costLimit: maximumCachedBytes) }
     private static var unreadable = BoundedLRUCache<String, Bool>(countLimit: 64)
 
     public static func image(atPath path: String) -> CIImage? {
@@ -59,6 +60,12 @@ public enum AOMStudioBackgroundImages {
         let image = CIImage(cgImage: picture)
         cache.insert(image, forKey: path, cost: picture.bytesPerRow * picture.height)
         return image
+    }
+
+    /// Nothing is drawn with them just now.
+    static func forgetPictures() {
+        lock.lock(); defer { lock.unlock() }
+        cache = emptyCache()
     }
 
     /// Forget a path, so a file chosen again (or replaced) is read afresh.

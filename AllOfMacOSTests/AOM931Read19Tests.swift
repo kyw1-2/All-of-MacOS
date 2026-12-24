@@ -220,4 +220,27 @@ final class AOM931Read19Tests: XCTestCase {
             XCTAssertEqual(after[i + 3], 255)
         }
     }
+
+    // MARK: The recording studio
+
+    private func file(_ image: CGImage, orientation: Int = 1, type: UTType = .png) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("AOM931-19-\(UUID().uuidString).\(type.preferredFilenameExtension ?? "png")")
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    func testTheStudioLetsGoOfItsBackgrounds() throws {
+        let path = try file(try picture(64, 64)).path
+        AOMStudioRenderer.forgetPlates()
+        let first = try XCTUnwrap(AOMStudioBackgroundImages.image(atPath: path))
+        XCTAssertTrue(try XCTUnwrap(AOMStudioBackgroundImages.image(atPath: path)) === first)
+        AOMStudioRenderer.forgetPlates()
+        let again = try XCTUnwrap(AOMStudioBackgroundImages.image(atPath: path))
+        XCTAssertFalse(again === first)
+        XCTAssertEqual(again.extent, first.extent)
+        AOMStudioRenderer.forgetPlates()
+    }
 }
