@@ -17,4 +17,23 @@ final class AOM931Read03Tests: XCTestCase {
         XCTAssertTrue(line(80, 60, true).hasPrefix("Charges to 80%"))
         XCTAssertFalse(line(85, 85, false).contains("rests"), "on battery nothing rests")
     }
+
+    // MARK: Keep Awake
+
+    /// A rule ends it without telling the display rule that a person did.
+    @MainActor
+    func testARuleEndsASessionAndGivesTheAssertionBack() {
+        let service = KeepAwakeService()
+        service.blockedByLowPower = { false }
+        service.blockedBatteryPercent = { nil }
+        var released: [UInt32] = []
+        service.createAssertion = { minutes, display in .init(id: 9, minutes: minutes, keepDisplay: display, endsAt: nil) }
+        service.releaseAssertion = { released.append($0) }
+        service.end(byRule: "Low Power Mode is on")
+        XCTAssertTrue(released.isEmpty, "nothing was on")
+        XCTAssertTrue(service.start(minutes: 90, keepDisplay: false))
+        service.end(byRule: "Low Power Mode is on")
+        XCTAssertEqual(released, [9])
+        XCTAssertFalse(service.hasAssertion)
+    }
 }

@@ -104,14 +104,16 @@ final class KeepAwakeService: ObservableObject {
 
     @discardableResult
     func start(minutes: Int?, keepDisplay: Bool, origin: Origin = .manual) -> Bool {
+        // 9.3.1: said as refusals. As completions they weren't shown at all
+        // with the default feedback: the key did nothing, and no word why.
         if let percent = blockedBatteryPercent() {
             clearCurrent()
-            GestureHUD.shared.show(title: "Keep Awake Off", detail: "Battery at \(percent)%")
+            GestureHUD.shared.show(title: "Keep Awake Didn't Start", detail: "Battery at \(percent)%", kind: .failure)
             return false
         }
         if blockedByLowPower() {
             clearCurrent()
-            GestureHUD.shared.show(title: "Keep Awake Off", detail: "Low Power Mode is on")
+            GestureHUD.shared.show(title: "Keep Awake Didn't Start", detail: "Low Power Mode is on", kind: .failure)
             return false
         }
         // Acquire the replacement first so a refusal leaves a live session intact.
@@ -124,17 +126,30 @@ final class KeepAwakeService: ObservableObject {
         current = assertion
         self.origin = origin
         scheduleExpiry(assertion)
-        let detail = minutes.map { "Active (\($0) min)" } ?? "Active indefinitely"
+        let detail = minutes.map { "On for " + KeepAwakeDurationQuery.title(minutes: $0).lowercased() } ?? "On until turned off"
         GestureLog.shared.logFromAnyThread("Keep Awake enabled\(minutes.map { " for \($0) min" } ?? "")", level: .action)
-        GestureHUD.shared.show(title: "Caffeine", detail: "ON — \(detail)")
+        GestureHUD.shared.show(title: "Keep Awake", detail: detail, kind: .completed)
         return true
     }
 
+    /// Turned off by a person.
     func stop() {
         guard current != nil else { return }
         clearCurrent()
         GestureLog.shared.logFromAnyThread("Keep Awake disabled", level: .action)
-        GestureHUD.shared.show(title: "Caffeine", detail: "OFF")
+        let holdsRule = self === Self.shared && KeepAwakeRules.shared.turnedOffByHand()
+        GestureHUD.shared.show(title: "Keep Awake", detail: holdsRule ? "Off until a display is connected again" : "Off", kind: .completed)
+    }
+
+    /// Ended by a rule. 9.3.1: the Mac may sleep now, against what a person
+    /// asked for, so the end of their own session is shown like a failure; the
+    /// default feedback leaves completions out.
+    func end(byRule reason: String?) {
+        guard current != nil else { return }
+        let wasAskedFor = origin == .manual && reason != nil
+        clearCurrent()
+        GestureLog.shared.logFromAnyThread("Keep Awake ended by a rule\(reason.map { ": " + $0 } ?? "")", level: .action)
+        GestureHUD.shared.show(title: "Keep Awake Off", detail: reason, kind: wasAskedFor ? .failure : .completed)
     }
 
     /// An assertion object may still exist after its deadline released it;
@@ -160,6 +175,9 @@ final class KeepAwakeService: ObservableObject {
                 guard let self, self.current?.id == assertion.id else { return }
                 self.clearCurrent()
                 GestureLog.shared.logFromAnyThread("Keep Awake ended (time was up)", level: .action)
+                // 9.3.1: a timed session takes the display rule's place; after
+                // it the Mac slept with the display connected.
+                if self === Self.shared { KeepAwakeRules.shared.evaluateDisplays() }
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -182,10 +200,14 @@ final class KeepAwakeRules {
     private var observers: [NSObjectProtocol] = []
     private var powerSource: UUID? // 7.27: AOMPowerSourceMonitor token
     private var session: AnyCancellable?
+    /// The external displays there were when Keep Awake was turned off by hand.
+    /// 9.3.1: the rule turned it on again with the battery's next percent, so
+    /// Turn Off lasted a minute. It waits until one is connected or taken away.
+    private var declined: Set<CGDirectDisplayID>?
 
     var whileExternalDisplay: Bool {
         get { UserDefaults.standard.bool(forKey: Self.externalDisplayKey) }
-        set { UserDefaults.standard.set(newValue, forKey: Self.externalDisplayKey); followPower(hasSession: KeepAwakeService.shared.hasAssertion); evaluateDisplays() }
+        set { UserDefaults.standard.set(newValue, forKey: Self.externalDisplayKey); declined = nil; followPower(hasSession: KeepAwakeService.shared.hasAssertion); evaluateDisplays() }
     }
 
     /// On unless turned off: Low Power Mode lets the Mac sleep again.
@@ -243,8 +265,7 @@ final class KeepAwakeRules {
             forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated {
                     // KeepingYouAwake: another user at the Mac ends it.
-                    guard KeepAwakeService.shared.hasAssertion else { return }
-                    KeepAwakeService.shared.stop()
+                    KeepAwakeService.shared.end(byRule: nil)
                 }
             })
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(
@@ -264,22 +285,38 @@ final class KeepAwakeRules {
         evaluateDisplays()
     }
 
+    /// The connected displays' numbers, and which are built in.
+    private static func displays() -> [CGDirectDisplayID: Bool] {
+        let numbers = NSScreen.screens.compactMap { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value }
+        return Dictionary(numbers.map { ($0, CGDisplayIsBuiltin($0) != 0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private static func external(_ displays: [CGDirectDisplayID: Bool]) -> Set<CGDirectDisplayID> {
+        Set(displays.filter { !$0.value }.keys)
+    }
+
+    /// Whether the display rule is on and now waits for a change of displays.
+    func turnedOffByHand() -> Bool {
+        guard whileExternalDisplay else { return false }
+        let external = Self.external(Self.displays())
+        declined = external
+        return !external.isEmpty
+    }
+
     func evaluateDisplays() {
         let awake = KeepAwakeService.shared
         guard whileExternalDisplay || awake.hasAssertion else { return }
-        let flags = NSScreen.screens.compactMap { screen -> Bool? in
-            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
-                .map { CGDisplayIsBuiltin($0.uint32Value) != 0 }
-        }
+        let displays = Self.displays()
+        if declined != Self.external(displays) { declined = nil }
         let battery = batteryFloor > 0 ? SystemStatus.battery() : nil
         let lowBattery = Self.shouldStopForBattery(floor: batteryFloor, percent: battery?.percent,
                                                    onBattery: battery.map { !$0.onPower } ?? false)
-        let wanted = Self.wantsDisplayAssertion(enabled: whileExternalDisplay, builtInFlags: flags)
+        let wanted = Self.wantsDisplayAssertion(enabled: whileExternalDisplay, builtInFlags: Array(displays.values))
             && !lowBattery && !awake.blockedByLowPower()
-        if wanted, !awake.isActive {
+        if wanted, declined == nil, !awake.isActive {
             awake.start(minutes: nil, keepDisplay: false, origin: .externalDisplay)
         } else if !wanted, awake.isActive, awake.origin == .externalDisplay {
-            awake.stop()
+            awake.end(byRule: lowBattery ? "Battery at \(battery?.percent ?? 0)%" : nil)
         }
         // 7.27: the reading above, not a second IOKit read.
         evaluateBattery(battery: battery)
@@ -294,9 +331,7 @@ final class KeepAwakeRules {
             if whileExternalDisplay { evaluateDisplays() }
             return
         }
-        guard awake.hasAssertion else { return }
-        awake.stop()
-        GestureHUD.shared.show(title: "Keep Awake Off", detail: "Low Power Mode is on")
+        awake.end(byRule: "Low Power Mode is on")
     }
 
     func evaluateBattery(battery: SystemStatus.Battery?) {
@@ -304,7 +339,6 @@ final class KeepAwakeRules {
         guard awake.hasAssertion, batteryFloor > 0 else { return }
         let onBattery = battery.map { !$0.onPower } ?? false
         guard Self.shouldStopForBattery(floor: batteryFloor, percent: battery?.percent, onBattery: onBattery) else { return }
-        awake.stop()
-        GestureHUD.shared.show(title: "Keep Awake Off", detail: "Battery at \(battery?.percent ?? 0)%")
+        awake.end(byRule: "Battery at \(battery?.percent ?? 0)%")
     }
 }
