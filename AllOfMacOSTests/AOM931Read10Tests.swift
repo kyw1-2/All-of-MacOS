@@ -39,4 +39,36 @@ final class AOM931Read10Tests: XCTestCase {
         image.parameters.imageTemplatePath = "button.png"
         XCTAssertNotNil(ActionTree.problem([image]), "a path that leads nowhere is still refused")
     }
+
+    // MARK: A run
+
+    func testTheStepsAfterAnAnswerFromAnotherThreadRunOnTheMainThread() {
+        let ended = expectation(description: "the run ended")
+        var onMain: [Bool] = []
+        let runner = ActionSequenceRunner(perform: { _, done in
+            onMain.append(Thread.isMainThread)
+            DispatchQueue.global().async { done(true) }
+        })
+        runner.run([TriggerAction(actionType: .toggleApplication), TriggerAction(actionType: .playPause)]) { ok in
+            XCTAssertTrue(ok)
+            onMain.append(Thread.isMainThread)
+            ended.fulfill()
+        }
+        wait(for: [ended], timeout: 5)
+        XCTAssertEqual(onMain, [true, true, true])
+        withExtendedLifetime(runner) {}
+    }
+
+    func testACycleHasNoTurnForAStepThatIsOff() {
+        var off = TriggerAction(actionType: .nextTrack)
+        off.isEnabled = false
+        var cycle = TriggerAction(actionType: .cycleActions)
+        cycle.parameters.children = [TriggerAction(actionType: .playPause), off, TriggerAction(actionType: .previousTrack)]
+        var ran: [ActionType] = []
+        for _ in 0..<3 {
+            let runner = ActionSequenceRunner(perform: { action, done in ran.append(action.actionType); done(true) })
+            runner.run([cycle]) { XCTAssertTrue($0) }
+        }
+        XCTAssertEqual(ran, [.playPause, .previousTrack, .playPause])
+    }
 }

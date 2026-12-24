@@ -87,7 +87,9 @@ final class ActionSequenceRunner {
             ActionExecutor.onActionExecuted?(action)
             breakPending = true; done(true)
         } else if action.actionType == .cycleActions {
-            let steps = action.parameters.children ?? []
+            // 9.3.1: a step that is off isn't a turn of its own, in which the
+            // shortcut did nothing.
+            let steps = (action.parameters.children ?? []).filter(\.isEnabled)
             guard !steps.isEmpty else { done(true); return }
             let step = ActionFlowState.nextCycleIndex(id: action.id, count: steps.count, resetAfter: action.parameters.cycleResetSeconds)
             sequence([steps[step]], index: 0, completion: done)
@@ -101,7 +103,12 @@ final class ActionSequenceRunner {
             later(action.parameters.waitMs ?? 500) {
                 done(ActionFlowState.isLatestDebounce(action.id, token: token))
             }
-        } else { perform(action, done) }
+        } else {
+            // 9.3.1: some steps answer from a thread of macOS's own (an app that
+            // was opened). The steps after it, and the list of what is running,
+            // which has no lock, belong to the main thread.
+            perform(action) { ok in AOMMain.now { done(ok) } }
+        }
     }
     /// Repeat N Times. Yields between passes so a long loop never recurses deeply
     /// or starves the main queue.
