@@ -73,6 +73,13 @@ final class ConnectionMap: ObservableObject {
 
     func stopViewing() { viewTimer?.invalidate(); viewTimer = nil }
 
+    /// The window is closed: it opens on a new reading, not on this one.
+    func endViewing() {
+        stopViewing()
+        if !processes.isEmpty { processes = [] }
+        if foundNone { foundNone = false }
+    }
+
     /// At launch and when the switch moves.
     func refreshWatching() {
         if watches, !PresetManager.isRunningTests, !PresetManager.isUIPreview {

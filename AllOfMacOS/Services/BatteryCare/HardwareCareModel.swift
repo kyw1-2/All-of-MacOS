@@ -140,7 +140,7 @@ final class HardwareCareModel: ObservableObject {
     /// On the worker queue.
     private func readLimit() -> LimitReading {
         if !nativeChecked { native = NativeChargeLimit(); nativeChecked = true }
-        guard let native else { return LimitReading(text: "Native charge limit unavailable; optional helper required", state: nil, isAvailable: false) }
+        guard let native else { return LimitReading(text: "This macOS has no charge limit of its own (macOS 26.4 or later has one)", state: nil, isAvailable: false) }
         do {
             let state = try native.state()
             return LimitReading(text: state.enabled ? "macOS charge limit: \(state.percent)%" : "macOS native charge limit available",
@@ -498,7 +498,7 @@ final class HardwareCareModel: ObservableObject {
             // by "the adapter is back"; now what the helper said stays.
             if success {
                 self.message = reached.map { "Reached \($0)%; the adapter is back" } ?? "Discharge stopped; the adapter is back"
-            } else if reached != nil {
+            } else if reached != nil || done == nil {
                 self.sayUnseen("Discharge Not Ended", self.message)
             }
             done?(self.message)

@@ -106,7 +106,11 @@ final class HotspotSaver: ObservableObject {
     private var counterTimer: Timer?
     private var lastCounter: (received: UInt64, sent: UInt64)?
 
-    func present() { isPresented = true }
+    func present() {
+        // 9.3.1: after midnight it still showed the day before.
+        todayBytes = usage()[Self.dayKey()] ?? 0
+        isPresented = true
+    }
 
     func refresh() {
         guard isEnabled else {

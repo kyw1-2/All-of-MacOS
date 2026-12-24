@@ -110,7 +110,7 @@ struct ConnectionsView: View {
         .frame(minWidth: 520, minHeight: 420)
         // 9.3.1: it ran nettop every 3 s in a minimized window too, and behind others.
         .aomOnWindowVisibilityChange { if $0 { map.startViewing() } else { map.stopViewing() } }
-        .onDisappear { map.stopViewing() }
+        .onDisappear { map.endViewing() }
     }
 }
 
