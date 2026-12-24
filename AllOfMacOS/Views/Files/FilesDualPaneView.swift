@@ -35,6 +35,10 @@ struct FilesDualPaneView: View {
             guard let folder = note.object as? URL else { return }
             for model in [left, right] where model.folder.standardizedFileURL == folder.standardizedFileURL { model.reload() }
         }
+        // 9.3.1: what was done in Finder meanwhile showed only after Reload.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            for model in [left, right] { model.reload() }
+        }
     }
 
     private func drop(_ urls: [URL], into folder: URL) -> Bool {
@@ -219,7 +223,7 @@ final class FilesPaneModel: ObservableObject {
         loading = false
         switch result {
         case .success(let listed):
-            items = listed
+            if items != listed { items = listed }
             problem = nil
         case .failure(let error):
             items = []
