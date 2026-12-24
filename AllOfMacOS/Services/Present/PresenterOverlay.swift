@@ -77,7 +77,7 @@ final class PresenterOverlay {
         for panel in panels { panel.ignoresMouseEvents = !on }
         if on {
             let mouse = NSEvent.mouseLocation
-            let target = panels.first { $0.frame.contains(mouse) } ?? panels.first
+            let target = panel(under: mouse) ?? panels.first
             target?.makeKeyAndOrderFront(nil)
             if let view = target?.contentView { target?.makeFirstResponder(view) }
             GestureHUD.shared.show(title: "Drawing on screen",
@@ -99,9 +99,15 @@ final class PresenterOverlay {
     }
 
     func undo() {
-        let mouse = NSEvent.mouseLocation
-        (panels.first { $0.frame.contains(mouse) }?.contentView as? PresenterCanvasView)?.removeLastStroke()
+        (panel(under: NSEvent.mouseLocation)?.contentView as? PresenterCanvasView)?.removeLastStroke()
         settle()
+    }
+
+    /// 9.3.1: `contains` leaves out a display's upper edge, where the pointer
+    /// rests at the top: Undo did nothing there, and drawing took the keys on
+    /// the display above.
+    private func panel(under mouse: CGPoint) -> PresenterPanel? {
+        panels.first { NSMouseInRect(mouse, $0.frame, false) }
     }
 
     /// Esc: drawing, effects and strokes all go.
@@ -325,7 +331,7 @@ final class PresenterOverlay {
         config.sourceRect = CGRect(x: min(max(point.x - side / 2, frame.minX), frame.maxX - side) - frame.minX,
                                    y: min(max(point.y - side / 2, frame.minY), frame.maxY - side) - frame.minY,
                                    width: side, height: side)
-        let scale = NSScreen.screens.first { $0.frame.contains(mouse) }?.backingScaleFactor ?? 2
+        let scale = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }?.backingScaleFactor ?? 2
         config.width = Int(side * scale)
         config.height = Int(side * scale)
         config.showsCursor = false
