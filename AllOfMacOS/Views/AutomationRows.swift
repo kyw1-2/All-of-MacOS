@@ -50,14 +50,19 @@ enum AOMAutomationRun {
     /// phrases go through the string catalogue like the rest of the row (they
     /// were the only plain English literals left in it), and a clock set back
     /// says "just now" rather than a negative count.
-    static func text(_ date: Date?, now: Date = Date()) -> String? {
+    ///
+    /// 9.3.1: yesterday and the days are the calendar's. They were runs of 24
+    /// hours: on Wednesday at 10 a run of Monday noon still read "yesterday".
+    static func text(_ date: Date?, now: Date = Date(), calendar: Calendar = .current) -> String? {
         guard let date else { return nil }
         let seconds = max(0, now.timeIntervalSince(date))
         if seconds < 60 { return String(localized: "Ran just now") }
         if seconds < 3600 { return String(localized: "Ran \(Int(seconds / 60)) min ago") }
         if seconds < 86_400 { return String(localized: "Ran \(Int(seconds / 3600)) h ago") }
-        if seconds < 172_800 { return String(localized: "Ran yesterday") }
-        return String(localized: "Ran \(Int(seconds / 86_400)) days ago")
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day
+            ?? Int(seconds / 86_400)
+        if days < 2 { return String(localized: "Ran yesterday") }
+        return String(localized: "Ran \(days) days ago")
     }
 }
 
