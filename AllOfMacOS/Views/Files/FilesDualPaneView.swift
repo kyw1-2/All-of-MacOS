@@ -520,7 +520,8 @@ struct FilesPaneColumn: View {
         }
         .dropDestination(for: URL.self) { urls, _ in
             spring.drop()
-            return drop(urls)
+            // 9.3.1: a web address dragged here is no file; it became a task that failed.
+            return drop(urls.filter(\.isFileURL))
         } isTargeted: { targeted = $0 }
         .aomCoachAnchor(model.side == "left" ? "files.leftPane" : "files.rightPane")
     }
