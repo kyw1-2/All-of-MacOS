@@ -177,7 +177,8 @@ final class AOM90TodayTests: XCTestCase {
         let rain = [14: hour("", code: 61), 15: hour("", code: 61), 16: hour("", code: 3), 17: hour("", code: 0)]
         XCTAssertEqual(WeatherTimeline.outlook(rain, now: 10, code: 0), "Rain at 14:00")
         XCTAssertEqual(WeatherTimeline.outlook(rain, now: 14.2, code: 61), "Rain until 16:00")
-        XCTAssertEqual(WeatherTimeline.outlook([20: hour("", code: 73)], now: 19, code: 71), "Snow all day")
+        XCTAssertEqual(WeatherTimeline.outlook([20: hour("", code: 73)], now: 9, code: 71), "Snow all day")
+        XCTAssertEqual(WeatherTimeline.outlook([20: hour("", code: 73)], now: 19, code: 71), "Snow all evening", "it says nothing of the day before that")
         XCTAssertEqual(WeatherTimeline.outlook([12: hour("", code: 0)], now: 9, code: 1), "Dry today")
         XCTAssertEqual(WeatherTimeline.outlook([22: hour("", code: 0)], now: 21, code: 1), "Dry tonight")
         XCTAssertNil(WeatherTimeline.outlook([:], now: 9, code: 0))
