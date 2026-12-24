@@ -163,7 +163,7 @@ extension AnnotationEditorView {
             }.scrollIndicators(.aomQuiet)
             .background(Color(nsColor: .underPageBackgroundColor))
             .overlay(alignment: .bottom) {
-                if exportInFlight || status != nil {
+                if isWriting || status != nil {
                     statusCapsule
                 }
             }
@@ -190,13 +190,17 @@ extension AnnotationEditorView {
             .contains { message.localizedCaseInsensitiveContains($0) }
     }
 
+    /// 9.3.1: a file is being written. While Save As waits for a name it isn't
+    /// yet, and the capsule said "Saving…" all that time.
+    private var isWriting: Bool { exportInFlight && !choosingName }
+
     /// A message over the canvas: the opaque capsule, not a material (c.4),
     /// with a spinner while a save runs and Show in Finder after one.
     private var statusCapsule: some View {
-        let message = exportInFlight ? "Saving…" : (status ?? "")
-        let problem = !exportInFlight && Self.isProblem(message)
+        let message = isWriting ? "Saving…" : (status ?? "")
+        let problem = !isWriting && Self.isProblem(message)
         return HStack(spacing: AOMSpace.x2) {
-            if exportInFlight {
+            if isWriting {
                 ProgressView().controlSize(.small).accessibilityHidden(true)
             } else if problem {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -205,7 +209,7 @@ extension AnnotationEditorView {
             }
             Text(message).font(AOMFont.callout).foregroundStyle(AOMColor.text)
                 .lineLimit(2)
-            if !exportInFlight, let url = lastSavedURL, message.hasPrefix("Saved ") {
+            if !isWriting, let url = lastSavedURL, message.hasPrefix("Saved ") {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     .buttonStyle(.link)
                     .font(AOMFont.callout.weight(.medium))

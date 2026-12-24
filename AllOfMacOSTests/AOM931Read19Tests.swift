@@ -51,4 +51,36 @@ final class AOM931Read19Tests: XCTestCase {
                                       windowTitle: nil, fileURL: nil, pointSize: CGSize(width: 100, height: 53), scale: 2)
         XCTAssertEqual(AnnotationEditorView.scale(of: odd), 1.5)
     }
+
+    // MARK: What was saved, and where
+
+    func testAPictureIsOnlyTakenForAFileThatShowsIt() throws {
+        var document = AnnotationDocument(baseImage: try picture())
+        let original = URL(fileURLWithPath: "/tmp/original.png"), edited = URL(fileURLWithPath: "/tmp/edited.png")
+        var saves = AnnotationSaves(opened: AnnotationSavedState(document))
+        func now() -> AnnotationSavedState { AnnotationSavedState(document) }
+        XCTAssertFalse(saves.loses(now()))
+        XCTAssertEqual(saves.file(showing: now(), opened: original), original)
+        // Something is covered: the original must not pass for it.
+        document.add(AnnotationObject(kind: .redact, rect: CGRect(x: 0, y: 0, width: 20, height: 20)))
+        XCTAssertTrue(saves.loses(now()))
+        XCTAssertNil(saves.file(showing: now(), opened: original))
+        saves.wrotePicture(now(), to: edited)
+        XCTAssertFalse(saves.loses(now()))
+        XCTAssertEqual(saves.file(showing: now(), opened: original), edited)
+        document.undo()
+        XCTAssertNil(saves.file(showing: now(), opened: original), "the file on record shows the covered one")
+    }
+
+    func testASavedProjectHasItsChanges() throws {
+        var document = AnnotationDocument(baseImage: try picture())
+        var saves = AnnotationSaves(opened: AnnotationSavedState(document))
+        document.add(AnnotationObject(kind: .arrow, rect: CGRect(x: 0, y: 0, width: 20, height: 20)))
+        saves.wroteProject(AnnotationSavedState(document))
+        XCTAssertFalse(saves.loses(AnnotationSavedState(document)), "closing doesn't ask about what the project has")
+        XCTAssertNotEqual(saves.picture, AnnotationSavedState(document), "Done still writes the picture")
+        XCTAssertNil(saves.file(showing: AnnotationSavedState(document), opened: nil))
+        document.add(AnnotationObject(kind: .arrow, rect: CGRect(x: 5, y: 5, width: 20, height: 20)))
+        XCTAssertTrue(saves.loses(AnnotationSavedState(document)))
+    }
 }

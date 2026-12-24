@@ -340,6 +340,30 @@ struct AnnotationSavedState: Equatable {
     }
 }
 
+/// 9.3.1: which states of a document were written, and where.
+struct AnnotationSaves {
+    /// The last one a picture was written from; at first the one opened.
+    private(set) var picture: AnnotationSavedState
+    /// That picture; nil while it is the one that was opened.
+    private var pictureURL: URL?
+    /// The one the project's file holds.
+    private var project: AnnotationSavedState?
+
+    init(opened: AnnotationSavedState) { picture = opened }
+
+    mutating func wrotePicture(_ state: AnnotationSavedState, to file: URL?) {
+        picture = state
+        pictureURL = file
+    }
+
+    mutating func wroteProject(_ state: AnnotationSavedState) { project = state }
+
+    /// Neither a picture nor the project has `state`.
+    func loses(_ state: AnnotationSavedState) -> Bool { state != picture && state != project }
+
+    /// The file that shows `state`. `opened`: the one the editor began with.
+    func file(showing state: AnnotationSavedState, opened: URL?) -> URL? { state == picture ? pictureURL ?? opened : nil }
+}
 
 /// The editor bar's own size the shared scale has no token for.
 enum AnnotationBarMetrics {

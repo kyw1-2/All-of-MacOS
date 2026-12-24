@@ -300,8 +300,8 @@ struct AnnotationEditorView: View {
     /// It was worked out from the capture at every use, which read the full
     /// picture back from its file each time the history had let go of it.
     let scale: CGFloat
-    /// Snapshot at open / last save, for the unsaved-changes prompt.
-    @State private var savedState: AnnotationSavedState
+    /// What was opened and what was saved since, for the unsaved-changes prompt.
+    @State private var saves: AnnotationSaves
     @State var redactKind: AnnotationKind = .pixelate
     @FocusState var textFieldFocused: Bool
     @State var tool: AnnotationKind = .arrow
@@ -320,6 +320,8 @@ struct AnnotationEditorView: View {
     /// F-04C: a full-image export is encoding/writing off the main thread; this
     /// blocks re-entry so a double click can never start two writes.
     @State var exportInFlight = false
+    /// 9.3.1: Save As waits for a name; nothing is being written yet.
+    @State var choosingName = false
     /// F-04C: a Done / close-Save commit is waiting for the in-flight export to
     /// finish; the export closes the window itself once the file is written.
     @State var closeAfterExport = false
@@ -391,7 +393,7 @@ struct AnnotationEditorView: View {
         let initial = document ?? AnnotationDocument(baseImage: capture.image)
         // The saved-state baseline is taken *before* an automatic preset, so a
         // preset-only edit still counts as a change worth saving.
-        _savedState = State(initialValue: AnnotationSavedState(initial))
+        _saves = State(initialValue: AnnotationSaves(opened: AnnotationSavedState(initial)))
         var opened = initial
         if document == nil, historyEdit == nil, let automatic = AnnotationBackgroundPresetStore.automaticBackground() {
             opened.background = automatic
@@ -399,19 +401,39 @@ struct AnnotationEditorView: View {
         _document = State(initialValue: opened)
     }
 
-    var isDirty: Bool { AnnotationSavedState(document) != savedState }
+    /// Closing would lose something: no picture and no project has it.
+    var isDirty: Bool { saves.loses(AnnotationSavedState(document)) }
+
+    /// No picture shows the document as it is now, whatever a project holds:
+    /// Done writes one then.
+    var needsPicture: Bool { saves.picture != AnnotationSavedState(document) }
+
+    /// 9.3.1: the file that shows the picture as it is now, if there is one.
+    /// The capture's own file still has what a redaction covers here.
+    var pictureFile: URL? {
+        saves.file(showing: AnnotationSavedState(document), opened: capture.currentCaptureURL ?? fileURL)
+            .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+    }
 
     /// F-04C: records the exact document state that was written to disk.
     ///
     /// `exportedState` is captured *before* the asynchronous encode/write starts.
-    /// If an edit lands while that write is in flight, `savedState` is set to the
+    /// If an edit lands while that write is in flight, `saves` has the
     /// exported snapshot and the newer edit stays dirty, instead of the old
     /// `markSaved()` behaviour that stamped the (possibly changed) live document
     /// as saved. Returns `true` when the document has moved past what was written.
     @discardableResult
-    func markExported(_ exportedState: AnnotationSavedState) -> Bool {
-        savedState = exportedState
+    func markExported(_ exportedState: AnnotationSavedState, to file: URL? = nil) -> Bool {
+        saves.wrotePicture(exportedState, to: file)
         return AnnotationSavedState(document) != exportedState
+    }
+
+    /// The project's file has `state`. Not for a clip that is being edited:
+    /// Done still has to put the picture back into the clipboard's history.
+    @discardableResult
+    func markProjectSaved(_ state: AnnotationSavedState) -> Bool {
+        if historyEdit == nil { saves.wroteProject(state) }
+        return AnnotationSavedState(document) != state
     }
 
     static func scale(of capture: CaptureHistoryEntry) -> CGFloat {
