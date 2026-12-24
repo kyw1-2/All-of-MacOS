@@ -494,6 +494,19 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// 8.19 perf: the memory as last written (on `queue`); an unchanged
     /// memory is not written again.
     var savedMemory: FolderRuleMemory?
+    /// 9.3.1: `memory` holds what the file on the disk lacks: writing it failed.
+    /// Reading that file again forgot it, and the rules ran again on what they
+    /// had just handled.
+    var isUnsaved = false
+    /// 9.3.1: what was handled before couldn't be read, so `memory` isn't all of
+    /// it and mustn't be written over the file: a run by hand did, and every rule
+    /// then acted again on all it had handled.
+    private(set) var isPartial = false
+    /// Writes `memory` during a long pass, so that AOM quitting in the middle of
+    /// one doesn't have its files handled again.
+    var keep: (@Sendable () -> Void)?
+    private var keptAt = ProcessInfo.processInfo.systemUptime
+    static let keepsEvery: TimeInterval = 5
     private var stability = FolderRuleStability()
     private var limiter = FolderRuleRateLimiter()
     /// 7.12 (NEW-2): PDFs already recorded as needing review, by key, with
@@ -804,6 +817,11 @@ public final class FolderRulesRunner: @unchecked Sendable {
         if !outcome.notifications.isEmpty { output.notifications[rule.id, default: []].append(contentsOf: outcome.notifications) }
         output.runs.append(FolderRuleRunRecord(ruleID: rule.id, ruleName: rule.name, folderID: folder.id, folderName: folder.name,
                                                fileName: info.name, originalPath: info.url.path, outcome: outcome))
+        let time = ProcessInfo.processInfo.systemUptime
+        if let keep, time - keptAt >= Self.keepsEvery {
+            keep()
+            keptAt = ProcessInfo.processInfo.systemUptime
+        }
     }
 
     /// The person chose Skip: those items count as handled by their rule.
@@ -820,9 +838,26 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// The memory that was read from the disk (on `queue`), written again only
     /// when it differs from what is there.
     public func adopt(_ memory: FolderRuleMemory, isSaved: Bool = false) {
+        adopt(memory, isSaved: isSaved, isPartial: false)
+    }
+
+    /// `isPartial`: the file couldn't be read, and `memory` stands in for it.
+    func adopt(_ memory: FolderRuleMemory, isSaved: Bool, isPartial: Bool) {
         self.memory = memory
         savedMemory = isSaved ? memory : nil
+        isUnsaved = false
+        self.isPartial = isPartial
     }
+
+    /// The file can be read now: what was run by hand meanwhile counts too.
+    func complete(with memory: FolderRuleMemory, isSaved: Bool) {
+        let meanwhile = self.memory
+        adopt(memory, isSaved: isSaved)
+        self.memory.add(meanwhile)
+    }
+
+    /// What these rules gave up on is tried again.
+    func tryAgain(_ rules: Set<UUID>) { memory.forgetFailures(of: rules) }
 
     /// Forgets what a rule did, so it runs on everything that matches again.
     public func forget(rule: UUID) {

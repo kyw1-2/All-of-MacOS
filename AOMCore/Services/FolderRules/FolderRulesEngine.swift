@@ -125,7 +125,9 @@ public final class FolderRulesEngine: ObservableObject {
         setAside = loaded.setAside
         savesBlocked = loaded.savesBlocked
         loadLosses = loaded.config.decodeLosses
-        runner = FolderRulesRunner(environment: environment)
+        let runner = FolderRulesRunner(environment: environment)
+        self.runner = runner
+        runner.keep = { [unowned runner] in FolderRulesEngine.writeMemory(runner, store) }
         if !loaded.existed, loaded.savesBlocked == nil { saveConfig(immediately: true) }
         sortRules()
         refreshStatus()
@@ -150,7 +152,7 @@ public final class FolderRulesEngine: ObservableObject {
         // What is asked of the runner after this finds the items there.
         runner.queue.async { [weak self] in
             let memory = store.loadMemoryReport()
-            runner.adopt(memory.memory, isSaved: memory.isSaved)
+            runner.adopt(memory.memory, isSaved: memory.isSaved, isPartial: memory.problem != nil)
             let lines = store.loadActivity()
             AOMMain.async { self?.recordsAreRead(lines, memoryProblem: memory.problem) }
         }
@@ -929,45 +931,74 @@ public final class FolderRulesEngine: ObservableObject {
     /// a failure stops automatic runs until it is written.
     nonisolated static func saveMemory(_ runner: FolderRulesRunner, _ store: FolderRulesStore,
                                        report: @escaping @MainActor (String) -> Void) {
+        guard let problem = writeMemory(runner, store) else { return }
+        AOMMain.async { report(problem) }
+    }
+
+    /// On the runner's queue. Why it can't be written, or nil.
+    @discardableResult
+    nonisolated static func writeMemory(_ runner: FolderRulesRunner, _ store: FolderRulesStore) -> String? {
+        // The file holds more than this, once it can be read.
+        guard !runner.isPartial else { return nil }
         // 8.19 perf: a pass that changed nothing writes nothing.
-        guard runner.savedMemory != runner.memory else { return }
+        guard runner.savedMemory != runner.memory else { runner.isUnsaved = false; return nil }
         do {
             try store.save(memory: runner.memory)
             runner.savedMemory = runner.memory
+            runner.isUnsaved = false
+            return nil
         } catch {
-            let text = "Folder Rules couldn't record which files it handled (\(error.localizedDescription)), so automatic runs wait."
-            DispatchQueue.main.async { MainActor.assumeIsolated { report(text) } }
+            runner.isUnsaved = true
+            return "Folder Rules couldn't record which files it handled (\(error.localizedDescription)), so automatic runs wait."
         }
     }
 
-    /// Reads the memory again; when the file reads, the runner takes it (on
-    /// its queue, after any run in progress), the problem clears and a pass
-    /// is scheduled.
+    private var isRetryingMemory = false
+
+    /// Tries again what the memory's problem was, on the runner's queue: writes
+    /// it, or reads the file, which the runner then takes. The problem clears and
+    /// a pass is scheduled when that works. 9.3.1: a memory that couldn't be
+    /// written was read again, without what had just been handled.
     public func retryMemory(quietly: Bool = false) {
-        let loaded = store.loadMemoryReport()
-        guard loaded.problem == nil else {
-            if !quietly { message = FolderRulesMessage(text: loaded.problem ?? "", tone: .danger) }
-            return
+        guard !isRetryingMemory else { return }
+        isRetryingMemory = true
+        let runner = self.runner
+        let store = self.store
+        runner.queue.async { [weak self] in
+            var problem: String?
+            if runner.isUnsaved {
+                problem = Self.writeMemory(runner, store)
+            } else {
+                let loaded = store.loadMemoryReport()
+                problem = loaded.problem
+                if problem == nil { runner.complete(with: loaded.memory, isSaved: loaded.isSaved) }
+            }
+            AOMMain.async { self?.memoryRetried(problem, quietly: quietly) }
         }
-        adopt(loaded.memory, save: false)
+    }
+
+    private func memoryRetried(_ problem: String?, quietly: Bool) {
+        isRetryingMemory = false
+        if memoryProblem != problem { memoryProblem = problem }
+        refreshStatus()
+        if let problem {
+            if !quietly { message = FolderRulesMessage(text: problem, tone: .danger) }
+        } else {
+            schedulePass(nil, after: 0)
+        }
     }
 
     /// The person's choice: start a new memory (the damaged one stays as a
     /// copy); rules may then act again on files they handled before.
     public func startNewMemory() {
-        adopt(FolderRuleMemory(), save: true)
-    }
-
-    private func adopt(_ memory: FolderRuleMemory, save: Bool) {
         let runner = self.runner
         let store = self.store
         runner.queue.async { [weak self] in
-            runner.adopt(memory)
+            runner.adopt(FolderRuleMemory())
             var failure: String?
-            if save {
-                do { try store.save(memory: memory) } catch {
-                    failure = "Folder Rules couldn't start a new list of handled files: \(error.localizedDescription)"
-                }
+            do { try store.save(memory: FolderRuleMemory()) } catch {
+                runner.isUnsaved = true
+                failure = "Folder Rules couldn't start a new list of handled files: \(error.localizedDescription)"
             }
             AOMMain.async {
                 guard let self else { return }
