@@ -27,7 +27,7 @@ enum SettingKeys {
         "finderPictures": [.flag(EverydaySettings.finderPicturesKey)],
         "wholeFileNames": [.flag(EverydaySettings.wholeNamesKey)],
         // Menu Bar
-        "showMenuBarIcon": [.flag("showMenuBarIcon", true), .text(AOMMenuBarStatus.pinnedKey, "none"), .flag(MenuBarWeather.combinedKey)],
+        "showMenuBarIcon": [.flag("showMenuBarIcon", true), .text(AOMMenuBarStatus.pinnedKey, AOMMenuBarStatus.Pinned.none.rawValue), .flag(MenuBarWeather.combinedKey)],
         "menuBarBackground": [.flag(MenuBarBackdrop.enabledKey, true), .text(MenuBarBackdrop.strengthKey, "medium")],
         "panelCalendar": [.flag(PanelCalendar.enabledKey), .any(PanelCalendar.clocksKey)],
         "sensors": [.text(SensorHistory.menuKey, SensorMenuMetric.off.rawValue), .flag(SensorHistory.alertsKey),
