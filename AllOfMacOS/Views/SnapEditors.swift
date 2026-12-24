@@ -22,6 +22,24 @@ private enum SnapEditorMetrics {
     static let maximumZones = 32
 }
 
+extension CustomSnapZone {
+    /// What keeps the zone from being saved, in words. 9.3.1: an empty name was
+    /// told as a rectangle off the screen.
+    var editorProblem: String? {
+        if isValid { return nil }
+        if name.isEmpty { return "Give the zone a name." }
+        if name.count > 128 { return "Use a zone name of 128 characters or fewer." }
+        return "Keep the rectangles inside the screen and at least 5% wide and tall."
+    }
+
+    /// The nearest place or size that keeps a rectangle on the screen: a place
+    /// leaves room for the size (`beside`), a size for the place.
+    static func fitted(_ value: Double, isSize: Bool, beside other: Double) -> Double {
+        guard value.isFinite else { return isSize ? 0.05 : 0 }
+        return isSize ? min(max(value, 0.05), max(0.05, 1 - other)) : min(max(value, 0), max(0, 1 - other))
+    }
+}
+
 /// The header the tiling sheets share (the Settings sheet pattern): the
 /// title on the left in Headline, Done on the right, a hairline under it.
 struct SnapSheetHeader: View {
@@ -197,8 +215,8 @@ struct CustomSnapZonesEditor: View {
                     for index in zones.indices { zones[index].isEnabled = true }
                 }
                 .controlSize(.small)
-                .disabled(zones.isEmpty)
-                .help("Turn on every zone in this set")
+                .disabled(zones.allSatisfy(\.isEnabled))
+                .help(zones.isEmpty || !zones.allSatisfy(\.isEnabled) ? "Turn on every zone in this set" : "Every zone in this set is on")
             }
             ScrollView {
                 LazyVStack(spacing: AOMSpace.x1) {
@@ -220,10 +238,10 @@ struct CustomSnapZonesEditor: View {
                     .frame(width: SnapEditorMetrics.zoneDiagram)
                     .opacity(zone.isEnabled ? 1 : AOMRowControlMetrics.dependentOpacity)
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text(zone.name)
+                    Text(zone.name.isEmpty ? "Unnamed zone" : zone.name)
                         .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                         .lineLimit(1)
-                    Text("\(Int(zone.targetWidth * 100))% × \(Int(zone.targetHeight * 100))%\(zone.isEnabled ? "" : " · Off")")
+                    Text("\(Int((zone.targetWidth * 100).rounded()))% × \(Int((zone.targetHeight * 100).rounded()))%\(zone.isEnabled ? "" : " · Off")")
                         .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 }
                 Spacer(minLength: 0)
@@ -239,7 +257,8 @@ struct CustomSnapZonesEditor: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(zone.name), \(zone.isEnabled ? "on" : "off")")
+        .help(zone.name)
+        .accessibilityLabel("\(zone.name.isEmpty ? "Unnamed zone" : zone.name), \(zone.isEnabled ? "on" : "off")")
         .accessibilityAddTraits(.aomSelected(selected))
     }
 
@@ -310,6 +329,9 @@ struct CustomSnapZonesEditor: View {
     @ViewBuilder private var footerNote: some View {
         if saveRefused {
             AOMEditorNote("Not saved: the active preset changed, or this layout was removed. Cancel and open the zones again.", tone: .warning)
+        } else if let zone = zones.first(where: { !$0.isValid }), let problem = zone.editorProblem {
+            // 9.3.1: Save was dimmed for it, and only the zone itself said why.
+            AOMEditorNote(zone.name.isEmpty ? "A zone has no name. Give it one to save." : "“\(zone.name.prefix(24))”: \(problem)", tone: .warning)
         } else if enabled {
             AOMEditorNote("\(zones.count) zones, \(zones.filter(\.isEnabled).count) on · Changes apply when you save.")
         } else {
@@ -414,17 +436,31 @@ private struct SnapZoneDetailEditor: View {
             zone.targetX=x; zone.targetY=y; zone.targetWidth=width; zone.targetHeight=height
         }
     }
-    private func preciseValue(_ key: WritableKeyPath<CustomSnapZone, Double>) -> Binding<Double> {
-        Binding(get: { zone[keyPath: key] }, set: { val in
-            var candidate = zone
-            candidate[keyPath: key] = val
-            if candidate.isValid { zone = candidate }
-        })
+    /// 9.3.1: a value past the edge goes to the edge. It was refused without a
+    /// word: the slider sprang back, and a typed number was gone.
+    private func preciseValue(_ title: String) -> Binding<Double> {
+        let key = coordinate(title), isSize = title == "Width" || title == "Height"
+        let other = coordinate(["X": "Width", "Y": "Height", "Width": "X", "Height": "Y"][title] ?? "X")
+        return Binding(get: { zone[keyPath: key] },
+                       set: { zone[keyPath: key] = CustomSnapZone.fitted($0, isSize: isSize, beside: zone[keyPath: other]) })
+    }
+    /// A number of the drop area or the window target, by its title.
+    private func coordinate(_ title: String) -> WritableKeyPath<CustomSnapZone, Double> {
+        switch (mode, title) {
+        case (0, "X"): return \.hotX
+        case (0, "Y"): return \.hotY
+        case (0, "Width"): return \.hotWidth
+        case (0, _): return \.hotHeight
+        case (_, "X"): return \.targetX
+        case (_, "Y"): return \.targetY
+        case (_, "Width"): return \.targetWidth
+        default: return \.targetHeight
+        }
     }
     /// 7.63 (Ghidra report §2 #6, Moom's and Rectangle Pro's number fields):
-    /// the same value as a percentage to type, through the same validity check.
-    private func percent(_ key: WritableKeyPath<CustomSnapZone, Double>) -> Binding<Double> {
-        let value = preciseValue(key)
+    /// the same value as a percentage to type, through the same check.
+    private func percent(_ title: String) -> Binding<Double> {
+        let value = preciseValue(title)
         return Binding(get: { (value.wrappedValue * 1000).rounded() / 10 }, set: { value.wrappedValue = min(max($0, 0), 100) / 100 })
     }
     var body: some View {
@@ -479,20 +515,9 @@ private struct SnapZoneDetailEditor: View {
                     ForEach(["X", "Y", "Width", "Height"], id: \.self) { title in
                         HStack {
                             Text(title).frame(width: AOMSpace.x12, alignment: .leading)
-                            let key: WritableKeyPath<CustomSnapZone, Double> = {
-                                switch (mode,title) {
-                                case (0,"X"): return \.hotX
-                                case (0,"Y"): return \.hotY
-                                case (0,"Width"): return \.hotWidth
-                                case (0,_): return \.hotHeight
-                                case (1,"X"): return \.targetX
-                                case (1,"Y"): return \.targetY
-                                case (1,"Width"): return \.targetWidth
-                                default: return \.targetHeight
-                                }
-                            }()
-                            Slider(value: preciseValue(key), in: 0...1, step: 0.01)
-                            TextField(title, value: percent(key), format: .number.precision(.fractionLength(0...1)))
+                            Slider(value: preciseValue(title), in: 0...1, step: 0.01)
+                                .accessibilityLabel(title)
+                            TextField(title, value: percent(title), format: .number.precision(.fractionLength(0...1)))
                                 .labelsHidden().textFieldStyle(.roundedBorder).monospacedDigit()
                                 .multilineTextAlignment(.trailing).frame(width: AOMRowControlMetrics.valueWidth + AOMSpace.x2)
                             Text("%").foregroundStyle(AOMColor.textGuide)
@@ -500,9 +525,7 @@ private struct SnapZoneDetailEditor: View {
                     }
                 }.padding(.vertical, AOMSpace.x2)
             }
-            if !zone.isValid {
-                AOMEditorNote("Keep the rectangles inside the screen and at least 5% wide and tall.", tone: .warning)
-            }
+            if let problem = zone.editorProblem { AOMEditorNote(problem, tone: .warning) }
         }
     }
 }
@@ -630,6 +653,8 @@ struct SnapProfilesEditor: View {
 struct WindowLayoutsEditor: View {
     @ObservedObject private var manager = WindowManager.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.undoManager) private var undoManager
+    @StateObject private var toast = AOMToastModel()
     @State private var name = ""
     /// D22: the layout whose restore plan is shown, and that plan.
     @State private var previewing: String?
@@ -649,27 +674,32 @@ struct WindowLayoutsEditor: View {
                            ? "Replace Saved Layout" : "Save Current Windows") { manager.saveLayout(name: name) { _ in } }
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || manager.layoutBusy)
                 }
-                List(manager.layouts) { layout in
-                    HStack(spacing: AOMSpace.x2) {
-                        Text(layout.name).font(AOMFont.headline)
-                        Text("\(layout.windows.count) windows").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                        Spacer()
-                        Button("Preview…") {
-                            manager.restorePreview(name: layout.name) { plan in
-                                preview = plan.map { (layout: layout, plan: $0) }
-                                previewing = layout.name
+                if manager.layouts.isEmpty {
+                    AOMInlineEmpty(symbol: "macwindow.on.rectangle", message: "Arrange your windows, then name the layout to save the first one.")
+                } else {
+                    List(manager.layouts) { layout in
+                        HStack(spacing: AOMSpace.x2) {
+                            Text(layout.name).font(AOMFont.headline).lineLimit(1).help(layout.name)
+                            Text(WindowManager.windows(layout.windows.count)).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                            Spacer()
+                            Button("Preview…") {
+                                manager.restorePreview(name: layout.name) { plan in
+                                    preview = plan.map { (layout: layout, plan: $0) }
+                                    previewing = layout.name
+                                }
                             }
-                        }
-                        .help("What Restore would move now, and what it would skip")
-                        .aomPopover(isPresented: Binding(get: { previewing == layout.name },
-                                                      set: { if !$0 { previewing = nil } }), arrowEdge: .bottom) {
-                            restorePreview()
-                        }
-                        Button("Restore") { manager.restoreLayout(name: layout.name) { _ in } }
-                        Button("Remove") { manager.removeLayout(layout.id) }
-                    }.disabled(manager.layoutBusy)
+                            .help("What Restore would move now, and what it would skip")
+                            .aomPopover(isPresented: Binding(get: { previewing == layout.name },
+                                                          set: { if !$0 { previewing = nil } }), arrowEdge: .bottom) {
+                                restorePreview()
+                            }
+                            Button("Restore") { manager.restoreLayout(name: layout.name) { _ in } }
+                            Button("Remove") { remove(layout) }
+                                .accessibilityLabel("Remove layout: \(layout.name)")
+                        }.disabled(manager.layoutBusy)
+                    }
+                    .frame(height: SnapEditorMetrics.sheetListHeight)
                 }
-                .frame(height: SnapEditorMetrics.sheetListHeight)
                 HStack(spacing: AOMSpace.x2) {
                     if !manager.lastLayoutResult.isEmpty { AOMEditorNote(manager.lastLayoutResult) }
                     Spacer()
@@ -681,6 +711,14 @@ struct WindowLayoutsEditor: View {
             .padding(AOMSpace.x4)
         }
         .frame(width: AOMSize.readableText)
+        .aomToast(toast)
+    }
+
+    /// 9.3.1: with an Undo; the saved places of a dozen windows went at one press.
+    private func remove(_ layout: SavedWindowLayout) {
+        guard let index = manager.layouts.firstIndex(where: { $0.id == layout.id }) else { return }
+        AOMDelete.now("Remove Layout", said: "Removed “\(layout.name)”", undoManager: undoManager, toast: toast,
+                      perform: { manager.removeLayout(layout.id) }, revert: { manager.bringBackLayout(layout, at: index) })
     }
 
     /// The plan: each saved window that would move (and to which display),
@@ -731,7 +769,7 @@ struct WindowLayoutsEditor: View {
     }
 
     private static func windowName(_ window: SavedWindowPlacement) -> String {
-        let app = window.bundleID.split(separator: ".").last.map(String.init) ?? window.bundleID
+        let app = AOMAppDisplayName.name(window.bundleID)
         return window.title.isEmpty ? app : "\(app): \(window.title)"
     }
 }

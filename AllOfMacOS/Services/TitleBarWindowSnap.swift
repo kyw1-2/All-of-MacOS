@@ -793,7 +793,7 @@ final class TitleBarWindowSnap {
             ?? SwishSnap.place(of: capture.frame, visible: area, margin: margin,
                                grid: options.grid, almost: options.almostMaximize, overflowing: false)
         // Bounded (3.3.2 review): this runs on main as the swipe engages.
-        fullscreen = Self.boundedIsFullscreen(capture.window)
+        fullscreen = Self.isFullscreen(capture.window)
         // 3.4.12: the waiting close or full-screen toggle of this app, which
         // this gesture completes as the second half of a "twice" gesture.
         repeating = pending.flatMap {
@@ -803,14 +803,6 @@ final class TitleBarWindowSnap {
         shownAction = nil
         targetTab = capture.tab
         return true
-    }
-
-    /// Whether the window is in native full screen, asked with a bounded wait;
-    /// the element goes back to the default timeout for the commit's writes.
-    private static func boundedIsFullscreen(_ target: WindowManager.Target, timeout: Float = 0.25) -> Bool {
-        AXUIElementSetMessagingTimeout(target.window, timeout)
-        defer { AXUIElementSetMessagingTimeout(target.window, 0) }
-        return isFullscreen(target)
     }
 
     /// Two fingers landed: find the window now, so `begin` has nothing slow
@@ -847,7 +839,10 @@ final class TitleBarWindowSnap {
 
     /// 9.2 (re-review 09-11): the part of a window that has no title bar, for a
     /// second after the pointer was found there: most touches scroll a document,
-    /// and each asked the window server twice what is under the pointer.
+    /// and each asked the window server twice what is under the pointer. 9.3.1:
+    /// only round the pointer, and also where an app said that its top band has
+    /// neither title bar nor tabs (a page under a thin toolbar): each scroll
+    /// there walked up its Accessibility tree twice.
     private var lastBody: (place: CGRect, until: TimeInterval)?
 
     /// The window whose title bar (or toolbar) is under the pointer, or nil.
@@ -888,16 +883,20 @@ final class TitleBarWindowSnap {
               let boundsDictionary = info[kCGWindowBounds as String] as? NSDictionary,
               let bounds = CGRect(dictionaryRepresentation: boundsDictionary) else { return nil }
         guard SwishSnap.inPreFilterBand(pointerY: pointerTopLeft.y, windowTop: bounds.minY, anywhere: anywhere) else {
-            lastBody = (SwishSnap.belowPreFilterBand(of: bounds), at + 1)
+            lastBody = (SwishSnap.quietPlace(round: pointerTopLeft, reach: 8, in: SwishSnap.belowPreFilterBand(of: bounds)), at + 1)
             return nil
         }
         guard !Self.protectedApp(owner) else { return nil }
         if let hit = WindowManager.shared.titleBarHit(atMousePoint: mouse, pid: owner, anywhere: anywhere),
            let frame = Self.boundedFrame(of: hit.target),
-           SwishSnap.sameWindow(accessibilityFrame: frame, windowServerBounds: bounds),
-           SwishSnap.isStartArea(onTitleBar: hit.onTitleBar, onTabBar: hit.onTabBar,
-                                 inTitleBand: SwishSnap.titleBarHit(pointerTopLeft: pointerTopLeft, windowFrame: frame),
-                                 anywhere: anywhere) {
+           SwishSnap.sameWindow(accessibilityFrame: frame, windowServerBounds: bounds) {
+            guard SwishSnap.isStartArea(onTitleBar: hit.onTitleBar, onTabBar: hit.onTabBar,
+                                        inTitleBand: SwishSnap.titleBarHit(pointerTopLeft: pointerTopLeft, windowFrame: frame),
+                                        anywhere: anywhere) else {
+                // Its own window said so: finding that window by its frame can't say otherwise.
+                lastBody = (SwishSnap.quietPlace(round: pointerTopLeft, reach: 2, in: bounds), at + 1)
+                return nil
+            }
             let tab = Self.tabGesturesOn() ? hit.tab : nil
             return Capture(mouse: mouse, window: hit.target, frame: frame, at: at, tab: tab)
         }
@@ -905,8 +904,10 @@ final class TitleBarWindowSnap {
         // that is not the one under the pointer: the window server's record,
         // matched by frame, decides. The title band is checked here instead of
         // the hit-test's toolbar and tab bar, so a pointer below the band (a
-        // document, a list) never starts a gesture.
-        guard let match = WindowManager.shared.window(matching: bounds, pid: owner),
+        // document, a list) never starts a gesture. 9.3.1: then the app isn't
+        // asked for its windows either (2 pt: the two frames can differ by one).
+        guard anywhere || pointerTopLeft.y - bounds.minY <= SwishSnap.titleBand + 2,
+              let match = WindowManager.shared.window(matching: bounds, pid: owner),
               SwishSnap.isStartArea(onTitleBar: false, onTabBar: false,
                                     inTitleBand: SwishSnap.titleBarHit(pointerTopLeft: pointerTopLeft, windowFrame: match.frame),
                                     anywhere: anywhere) else { return nil }
@@ -1279,7 +1280,17 @@ final class TitleBarWindowSnap {
         // A swipe that engaged meanwhile carries on with this window (3.3.2
         // review), only when the follow-ups may run.
         let chained = chain.landed(succeeded: followUps)
-        guard let actual else { hideOwnPreview(); reset(); return }
+        guard let actual else {
+            hideOwnPreview()
+            reset()
+            // 9.3.1: the preview went, the window stayed, and nothing said why.
+            if landingAllowed(target, generation: generation, keyboard: fromKeyboard, windowAnswers: true) {
+                let name = NSRunningApplication(processIdentifier: target.pid)?.localizedName ?? "The app"
+                GestureHUD.shared.show(title: "Window Not Placed", detail: "\(name) didn't take that size or position.",
+                                       kind: .unsupported, about: .snap)
+            }
+            return
+        }
         if !followUps {
             GestureLog.shared.logFromAnyThread("Title-bar snap landed after a pause or a change: "
                                                + "no activation, pointer move or chained gesture", level: .detect)
@@ -1380,6 +1391,26 @@ final class TitleBarWindowSnap {
             AXUIElementSetMessagingTimeout(target.window, 0)
         }
         updateMouseMonitor()
+    }
+
+    /// 9.3.1: Undo put the window back to where it was before its last
+    /// placement. The history kept the place that was undone, so the window no
+    /// longer counted as snapped: dragging it by its title bar didn't give it
+    /// its old size, and the next swipe took the place in between for the
+    /// frame to go back to.
+    @MainActor
+    func windowWasPutBack(_ target: WindowManager.Target, at frame: CGRect) {
+        cancelResnap(for: target)
+        let key = Self.key(target)
+        guard let entry = history.entries[key], !WindowGeometry.close(entry.snapped, frame) else { return }
+        guard !WindowGeometry.close(entry.original, frame) else { forgetSnap(key); return }
+        let screens = WindowManager.shared.screens()
+        let options = Self.gestureOptions()
+        let place = WindowGeometry.screenIndex(for: frame, screens: screens.map(\.frame)).flatMap { index in
+            SwishSnap.place(of: frame, visible: Self.snapArea(screens[index].visible), margin: margin,
+                            grid: options.grid, almost: options.almostMaximize)
+        }
+        history.putBack(key: key, to: frame, place: place)
     }
 
     @MainActor
@@ -1563,7 +1594,8 @@ final class TitleBarWindowSnap {
                 MainActor.assumeIsolated { TitleBarWindowSnap.shared.delayedStepAllowed(target) }
             }, work: {
                 MainActor.assumeIsolated {
-                    if Self.isFullscreen(target), attempt < 3 { check(attempt + 1); return }
+                    // An app busy with the animation may not answer: not yet out of it.
+                    if Self.fullscreenAnswer(target) != false, attempt < 3 { check(attempt + 1); return }
                     work()
                 }
             }, skipped: { report(false) })
@@ -1666,7 +1698,17 @@ final class TitleBarWindowSnap {
         return role == kAXToolbarRole as String
     }
 
-    static func isFullscreen(_ target: WindowManager.Target) -> Bool { AOMAX.attribute(target.window, "AXFullScreen") as? Bool == true }
+    static func isFullscreen(_ target: WindowManager.Target) -> Bool { fullscreenAnswer(target) == true }
+
+    /// Whether the window is in native full screen, asked with a bounded wait;
+    /// the element goes back to the default timeout for the commit's writes.
+    /// Nil: its app didn't say. 9.3.1: always bounded. A display move, Minimize
+    /// and leaving full screen asked with macOS's own limit, on the main thread.
+    private static func fullscreenAnswer(_ target: WindowManager.Target, timeout: Float = 0.25) -> Bool? {
+        AXUIElementSetMessagingTimeout(target.window, timeout)
+        defer { AXUIElementSetMessagingTimeout(target.window, 0) }
+        return AOMAX.attribute(target.window, "AXFullScreen") as? Bool
+    }
 
     @discardableResult
     private static func setFullscreen(_ on: Bool, _ target: WindowManager.Target) -> Bool {

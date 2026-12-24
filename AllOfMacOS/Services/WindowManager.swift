@@ -10,7 +10,10 @@ final class WindowManager: ObservableObject {
         init(window: AXUIElement, pid: pid_t) { self.window = window; self.pid = pid }
     }
     struct Saved { let target: Target; let frame: CGRect }
-    private var saved: [Saved] = []
+    /// For Restore Window Size: where a window was before AOM placed it, and
+    /// the frame it took when AOM last did.
+    private struct Original { let target: Target; var frame: CGRect; var placed: CGRect? }
+    private var saved: [Original] = []
     @Published private var history = PlacementHistory<Saved>()
     @Published private var moving = Set<String>()
     var historyCount: Int { history.count }
@@ -194,11 +197,21 @@ final class WindowManager: ObservableObject {
         guard !layoutBusy, moving.isEmpty else { completion(0, placements.count); return }
         applyBatch(placements.map { Saved(target: $0.0, frame: $0.1) }, recordUndo: true, completion: completion)
     }
+    /// 9.3.1: said when a save or a restore couldn't begin; the words of the
+    /// one before stayed, as if they were about this one.
+    static let stillMoving = "Windows are still being moved. Try again in a moment."
+
+    static func windows(_ count: Int) -> String { "\(count) window\(count == 1 ? "" : "s")" }
+
     func saveLayout(name: String, completion: @escaping (Bool) -> Void) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name.count <= 128 else { completion(false); return }
+        guard !name.isEmpty, name.count <= 128 else {
+            lastLayoutResult = name.isEmpty ? "Give the layout a name first." : "Use a name of 128 characters or fewer."
+            completion(false)
+            return
+        }
         readPlacements { found in
-            guard let found else { completion(false); return }
+            guard let found else { self.lastLayoutResult = Self.stillMoving; completion(false); return }
             completion(self.keep(found.map(\.placement), as: name))
         }
     }
@@ -214,7 +227,7 @@ final class WindowManager: ObservableObject {
         }
         guard persistLayouts() else { layouts = previousLayouts; lastLayoutResult = "Could not save the layout; previous layouts kept."; return false }
         // 7.62 (Ghidra report N17): a replaced layout says so.
-        lastLayoutResult = existing == nil ? "Saved \(windows.count) windows." : "Replaced \u{201C}\(name)\u{201D} with \(windows.count) windows."
+        lastLayoutResult = existing == nil ? "Saved \(Self.windows(windows.count))." : "Replaced \u{201C}\(name)\u{201D} with \(Self.windows(windows.count))."
         return true
     }
     /// 7.62 (N17): a layout whose removal cannot be stored stays in the list.
@@ -224,6 +237,13 @@ final class WindowManager: ObservableObject {
         layouts.removeAll { $0.id == id }
         if !persistLayouts() { layouts = previousLayouts; lastLayoutResult = "Could not remove the layout; it is kept." }
     }
+    /// 9.3.1: a removed layout comes back with Undo, to its place in the list.
+    func bringBackLayout(_ layout: SavedWindowLayout, at index: Int) {
+        guard layouts.count < 20, !layouts.contains(where: { $0.id == layout.id || $0.name == layout.name }) else { return }
+        let previousLayouts = layouts
+        layouts.insert(layout, at: min(max(0, index), layouts.count))
+        if !persistLayouts() { layouts = previousLayouts; lastLayoutResult = "Could not bring the layout back." }
+    }
     @discardableResult
     private func persistLayouts() -> Bool {
         guard let data = try? JSONEncoder().encode(layouts) else { return false }
@@ -231,9 +251,14 @@ final class WindowManager: ObservableObject {
         return true
     }
     func restoreLayout(name: String, completion: @escaping (Bool) -> Void) {
-        guard moving.isEmpty, let layout = layouts.first(where: { $0.name == name }) else { completion(false); return }
+        guard let layout = layouts.first(where: { $0.name == name }) else {
+            lastLayoutResult = "There is no layout named \u{201C}\(name)\u{201D}."
+            completion(false)
+            return
+        }
+        guard moving.isEmpty else { lastLayoutResult = Self.stillMoving; completion(false); return }
         readPlacements { live in
-            guard let live, self.moving.isEmpty else { completion(false); return }
+            guard let live, self.moving.isEmpty else { self.lastLayoutResult = Self.stillMoving; completion(false); return }
             // Workbench 2 (D22): the same matching, as a plan the editor can show first.
             let plan = self.plan(for: layout, among: live.map(\.placement))
             let skipped = plan.skipped.count
@@ -263,11 +288,26 @@ final class WindowManager: ObservableObject {
     }
 
     func undoLastPlacement(completion: @escaping (Bool) -> Void) {
-        guard !layoutBusy, moving.isEmpty, let changes = history.popLast() else { completion(false); return }
+        guard !layoutBusy, moving.isEmpty else { completion(false); return }
+        // 9.3.1: with the last placed window closed, Undo had nothing to put
+        // back and did nothing. The placement before it is meant then.
+        var step = history.popLast()
+        while let windows = step, history.count > 0, windows.allSatisfy({ Self.isGone($0.target) }) { step = history.popLast() }
+        guard let changes = step else { completion(false); return }
         applyBatch(changes, recordUndo: false) { success, failed in
             self.lastLayoutResult = "Undo: \(success) restored · \(failed) unavailable."
             completion(success > 0 && failed == 0)
         }
+    }
+
+    /// Its app has quit or it was closed. A window whose app only doesn't
+    /// answer in time is still there.
+    private static func isGone(_ target: Target) -> Bool {
+        guard let app = NSRunningApplication(processIdentifier: target.pid), !app.isTerminated else { return true }
+        AXUIElementSetMessagingTimeout(target.window, patience)
+        defer { AXUIElementSetMessagingTimeout(target.window, 0) }
+        var role: CFTypeRef?
+        return AXUIElementCopyAttributeValue(target.window, kAXRoleAttribute as CFString, &role) == .invalidUIElement
     }
 
     /// Only the exact window AOM just snapped, and only if it is still
@@ -287,6 +327,8 @@ final class WindowManager: ObservableObject {
         applyFrame(item.frame, target: item.target) { success in
             if success {
                 TitleBarWindowSnap.shared.cancelResnap(for: item.target)
+                TitleBarWindowSnap.shared.windowWasPutBack(item.target, at: item.frame)
+                self.placed(item.target, at: item.frame)
                 self.history.consume(request)
             }
             self.layoutBusy = false
@@ -343,8 +385,13 @@ final class WindowManager: ObservableObject {
                 next(ok: false); return
             }
             self.applyFrame(item.frame, target: item.target) { ok in
-                if let actual = self.frame(of: item.target, within: Self.patience), !WindowGeometry.close(original, actual) {
-                    before.append(Saved(target: item.target, frame: original))
+                if let actual = self.frame(of: item.target, within: Self.patience) {
+                    if !WindowGeometry.close(original, actual) { before.append(Saved(target: item.target, frame: original)) }
+                    self.placed(item.target, at: actual)
+                    // Undo: the title-bar snap still had the place that was undone.
+                    if !recordUndo, ok, TitleBarWindowSnap.isOn() {
+                        AOMMain.now { TitleBarWindowSnap.shared.windowWasPutBack(item.target, at: actual) }
+                    }
                 }
                 next(ok: ok)
             }
@@ -635,7 +682,9 @@ final class WindowManager: ObservableObject {
         case "primary": chosenIndex = 0
         case "pointer":
             let pointer = NSEvent.mouseLocation
-            chosenIndex = snapshot.firstIndex { $0.frame.contains(pointer) } ?? index
+            // 9.3.1: at the top edge of a display the pointer has its `maxY`,
+            // which `contains` gives to the display above.
+            chosenIndex = snapshot.firstIndex { NSMouseInRect(pointer, $0.frame, false) } ?? index
         case "next": chosenIndex = (index + (displays.count > 1 ? 1 : 0)) % displays.count
         default: chosenIndex = index
         }
@@ -668,10 +717,10 @@ final class WindowManager: ObservableObject {
             desired = WindowGeometry.moved(current, into: displays[next].visible,
                 maximize: type == .moveWindowNextMonitorAndMaximize)
         case .restoreWindowSize:
-            guard let item = saved.first(where: { CFEqual($0.target.window, target.window) && $0.target.pid == target.pid }) else {
+            guard let index = savedIndex(target) else {
                 fail("No saved frame for this window", completion); return
             }
-            desired = item.frame
+            desired = saved[index].frame
         case .snapWindowLeft: desired = CGRect(x: visible.minX, y: visible.minY, width: visible.width/2, height: visible.height)
         case .snapWindowRight: desired = CGRect(x: visible.midX, y: visible.minY, width: visible.width/2, height: visible.height)
         case .snapWindowTopLeft: desired = CGRect(x: visible.minX, y: visible.minY, width: visible.width/2, height: visible.height/2)
@@ -725,10 +774,7 @@ final class WindowManager: ObservableObject {
             return
         default: completion(false); return
         }
-        if type != .restoreWindowSize && !saved.contains(where: { $0.target.pid == target.pid && CFEqual($0.target.window, target.window) }) {
-            saved.append(Saved(target: target, frame: current))
-            if saved.count > 100 { saved.removeFirst() }
-        }
+        if type != .restoreWindowSize { keepOriginal(of: target, at: current) }
         let undoFrame = referenceFrame ?? current
         // Grid cells anchor inside the display they were computed for; a
         // maximize onto the next display anchors inside that display (its
@@ -736,17 +782,51 @@ final class WindowManager: ObservableObject {
         let anchor: CGRect? = Self.anchoredTypes.contains(type) ? visible
             : (type == .moveWindowNextMonitorAndMaximize ? desired : nil)
         applyFrame(desired, target: target, anchorIn: anchor) { success in
-            if let actual = self.frame(of: target, within: Self.patience), !WindowGeometry.close(undoFrame, actual) {
+            let actual = self.frame(of: target, within: Self.patience)
+            if let actual, !WindowGeometry.close(undoFrame, actual) {
                 self.history.append([Saved(target: target, frame: undoFrame)],
                                     snap: SnapUndo(request: request, successful: success, interactiveSnap: anchor != nil,
                                                    before: undoFrame, landed: actual))
             }
+            self.placed(target, at: actual)
             if success && type == .restoreWindowSize {
                 self.saved.removeAll { CFEqual($0.target.window, target.window) && $0.target.pid == target.pid }
             }
             completion(success)
         }
     }
+    private func savedIndex(_ target: Target) -> Int? {
+        saved.firstIndex { $0.target.pid == target.pid && CFEqual($0.target.window, target.window) }
+    }
+
+    /// Pure: whether the person gave a window a size of their own since AOM
+    /// placed it: neither the one AOM gave it (it was only moved) nor the one
+    /// from before (Drag to unsnap gives that back).
+    static func hasNewSize(_ current: CGRect, original: CGRect, placed: CGRect?) -> Bool {
+        guard let placed else { return false }
+        return [original, placed].allSatisfy { abs($0.width - current.width) > 3 || abs($0.height - current.height) > 3 }
+    }
+
+    /// Notes where a window is before AOM places it. 9.3.1: the note was made
+    /// once and kept, so Restore Window Size gave a window resized since then
+    /// the size from hours before. `byHand`: the person asked for this
+    /// placement, it doesn't follow a display or a neighbour.
+    private func keepOriginal(of target: Target, at current: CGRect, byHand: Bool = true) {
+        if let index = savedIndex(target) {
+            guard byHand, Self.hasNewSize(current, original: saved[index].frame, placed: saved[index].placed) else { return }
+            saved[index].frame = current
+            saved[index].placed = nil
+            return
+        }
+        saved.append(Original(target: target, frame: current, placed: nil))
+        if saved.count > 100 { saved.removeFirst() }
+    }
+
+    private func placed(_ target: Target, at frame: CGRect?) {
+        guard let frame, let index = savedIndex(target) else { return }
+        saved[index].placed = frame
+    }
+
     private func applyFrame(_ desired: CGRect, target: Target, anchorIn anchor: CGRect? = nil,
                             completion: @escaping (Bool) -> Void) {
         let key = "\(target.pid):\(CFHash(target.window))"
@@ -892,12 +972,10 @@ final class WindowManager: ObservableObject {
         let request = nativeRequest ?? history.begin()
         guard !layoutBusy, let current = frame(of: target, within: Self.patience),
               !moving.contains("\(target.pid):\(CFHash(target.window))") else { completion(nil); return }
-        if visible != nil, !saved.contains(where: { $0.target.pid == target.pid && CFEqual($0.target.window, target.window) }) {
-            saved.append(Saved(target: target, frame: current))
-            if saved.count > 100 { saved.removeFirst() }
-        }
+        if visible != nil { keepOriginal(of: target, at: current, byHand: interactiveSnap) }
         applyFrame(desired, target: target, anchorIn: visible) { success in
             let actual = self.frame(of: target, within: Self.patience)
+            self.placed(target, at: actual)
             if let actual, !WindowGeometry.close(current, actual) {
                 self.history.append([Saved(target: target, frame: current)],
                                     snap: SnapUndo(request: request, successful: success,

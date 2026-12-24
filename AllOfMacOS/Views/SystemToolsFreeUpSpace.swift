@@ -49,7 +49,11 @@ struct FreeUpSpaceSheet: View {
                             Text(model.cleanupScan.help).font(AOMFont.callout)
                                 .foregroundStyle(AOMColor.textGuide)
                                 .multilineTextAlignment(.center)
+                            // 9.3.1: under a running scan it asked for a folder and then did nothing.
+                            let isScanning = model.running.contains(.freeUpSpace) && model.cleanupScan != .folderSizes
                             Button("Start Scan…") { model.startCleanup(model.cleanupScan) }
+                                .disabled(isScanning)
+                                .help(isScanning ? "A scan is running; this one can start when it is done" : "")
                             if model.running.contains(.freeUpSpace) {
                                 ProgressView().controlSize(.small)
                             } else if let notice = model.cleanupNotice, notice.scan == model.cleanupScan {

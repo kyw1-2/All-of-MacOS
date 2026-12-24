@@ -185,6 +185,13 @@ enum SwishSnap {
         return CGRect(x: window.minX, y: window.minY + tabBarBand + 0.5, width: window.width, height: window.height - tabBarBand - 0.5)
     }
 
+    /// Pure: the part of `area` round the pointer that a look at it holds for.
+    /// 9.3.1: all of a window's body counted for a second, and with it the
+    /// title bar of a smaller window lying over it: a swipe there did nothing.
+    static func quietPlace(round pointer: CGPoint, reach: CGFloat, in area: CGRect) -> CGRect {
+        CGRect(x: pointer.x - reach, y: pointer.y - reach, width: 2 * reach, height: 2 * reach).intersection(area)
+    }
+
     /// Pure (F04): the places a title-bar gesture may start: the title bar or
     /// a toolbar (the hit-test found an AXToolbar, the window itself or a
     /// window button), a tab bar (an AXTabGroup), the top `band` of the
@@ -230,8 +237,11 @@ enum SwishSnap {
         return own.contains(bundleID) || protectedGestureBundleIDs.contains(bundleID)
     }
 
+    /// The height of a plain title bar.
+    static let titleBand: CGFloat = 30
+
     /// Whether a top-left pointer sits in a window's title-bar band.
-    static func titleBarHit(pointerTopLeft: CGPoint, windowFrame: CGRect, band: CGFloat = 30) -> Bool {
+    static func titleBarHit(pointerTopLeft: CGPoint, windowFrame: CGRect, band: CGFloat = titleBand) -> Bool {
         guard windowFrame.width > 0, windowFrame.height > 0 else { return false }
         let strip = CGRect(x: windowFrame.minX, y: windowFrame.minY,
                            width: windowFrame.width, height: min(band, windowFrame.height))
@@ -261,7 +271,7 @@ enum SwishSnap {
     /// Where the pointer goes after a snap when "Keep pointer on title bar" is
     /// on: the middle of the title-bar band, so the next swipe chains. Swish
     /// warps to its title bar the same way. Global top-left coordinates.
-    static func titleBarRestPoint(for frame: CGRect, band: CGFloat = 30) -> CGPoint {
+    static func titleBarRestPoint(for frame: CGRect, band: CGFloat = titleBand) -> CGPoint {
         CGPoint(x: frame.midX, y: frame.minY + min(band, frame.height) / 2)
     }
 

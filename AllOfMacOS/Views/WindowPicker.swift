@@ -93,6 +93,7 @@ private struct WindowPickerView: View {
     let onCancel: () -> Void
 
     @State private var search = ""
+    @FocusState private var isSearching: Bool
 
     private var filtered: [SCWindow] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -111,6 +112,9 @@ private struct WindowPickerView: View {
                 TextField("Search windows", text: $search)
                     .textFieldStyle(.plain).focusEffectDisabled()
                     .font(AOMFont.body)
+                    .focused($isSearching)
+                    // 9.3.1: typed down to one window, Return takes it.
+                    .onSubmit { if visible.count == 1 { onSelect(visible[0]) } }
             }
             .padding(AOMSpace.x3)
             AOMDivider()
@@ -124,6 +128,11 @@ private struct WindowPickerView: View {
                 }
                 .padding(AOMSpace.x3)
             }.scrollIndicators(.aomQuiet)
+            .overlay {
+                if visible.isEmpty, !windows.isEmpty {
+                    Text("No windows match “\(search)”").aomText(AOMFont.callout, AOMColor.textGuide)
+                }
+            }
 
             AOMDivider()
             HStack {
@@ -136,6 +145,7 @@ private struct WindowPickerView: View {
         }
         .frame(minWidth: AOMFeatureSize.windowPickerMin.width, minHeight: AOMFeatureSize.windowPickerMin.height)
         .background(AOMColor.canvas)
+        .onAppear { isSearching = true }
     }
 }
 
@@ -208,6 +218,7 @@ private struct WindowCell: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
+        .help(title)
         .accessibilityLabel("\(actionLabel) window \(title) from \(appName)")
         .task(id: window.windowID) {
             thumbnail = nil
