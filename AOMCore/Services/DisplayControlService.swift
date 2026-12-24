@@ -90,14 +90,15 @@ public enum DisplayControlService {
         return CGDisplayIsBuiltin(id) != 0 ? "Built-in Display" : "Display \(id)"
     }
 
-    package static func configureDisplays(_ change: (CGDisplayConfigRef) -> Bool) -> Bool {
+    /// `lasts`: `.forAppOnly` for what must not outlive AOM (9.4).
+    package static func configureDisplays(_ lasts: CGConfigureOption = .permanently, _ change: (CGDisplayConfigRef) -> Bool) -> Bool {
         var config: CGDisplayConfigRef?
         guard CGBeginDisplayConfiguration(&config) == .success, let config else { return false }
         guard change(config) else {
             CGCancelDisplayConfiguration(config)
             return false
         }
-        return CGCompleteDisplayConfiguration(config, .permanently) == .success
+        return CGCompleteDisplayConfiguration(config, lasts) == .success
     }
 
     // MARK: - Main Display
