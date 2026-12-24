@@ -76,6 +76,13 @@ struct MIDITriggerFilterFields: View {
 struct ContinuousValueBindingEditor: View {
     @Binding var binding: ContinuousValueBinding?
     let input: TriggerInput
+    /// 9.3.1: the one that was turned off here, for this input. Its rows stay
+    /// as they were, and turning it on again brings it back.
+    @State private var kept: (input: TriggerInput, binding: ContinuousValueBinding)?
+
+    private var current: ContinuousValueBinding {
+        binding ?? (kept?.input == input ? kept?.binding : nil) ?? ContinuousValueBinding()
+    }
 
     private var isScroll: Bool { if case .trackpadGesture = input { return true }; return false }
     private var isPressure: Bool {
@@ -92,8 +99,12 @@ struct ContinuousValueBindingEditor: View {
                          help: "The input sets the system volume, an app's volume or the display brightness directly, through the range and curve below. While this is on, the trigger's actions don't run.",
                          isOn: Binding(
                             get: { binding != nil },
-                            set: { binding = $0 ? (binding ?? ContinuousValueBinding()) : nil }))
-            let current = binding ?? ContinuousValueBinding()
+                            set: { on in
+                                if on { binding = current } else {
+                                    if let binding { kept = (input, binding) }
+                                    binding = nil
+                                }
+                            }))
             Group {
                 AOMSettingRow("Target", indent: true, help: current.target.help) {
                     AOMPopUp("Target", selection: field(\.target), ContinuousValueBinding.Target.allCases) { Text($0.title).tag($0) }
@@ -145,7 +156,7 @@ struct ContinuousValueBindingEditor: View {
     }
 
     private func field<T>(_ keyPath: WritableKeyPath<ContinuousValueBinding, T>) -> Binding<T> {
-        Binding(get: { (binding ?? ContinuousValueBinding())[keyPath: keyPath] },
+        Binding(get: { current[keyPath: keyPath] },
                 set: { binding?[keyPath: keyPath] = $0 })
     }
 }

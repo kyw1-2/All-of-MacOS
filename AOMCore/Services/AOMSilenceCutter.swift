@@ -91,6 +91,13 @@ public enum AOMSilenceCutter {
         return out
     }
 
+    /// 9.3.1: the silent frames that stand for time no sample covers. A track
+    /// that starts after the picture had all its pauses cut that much too early.
+    static func missingFrames(before time: Double, read: Double) -> Int {
+        guard time.isFinite, time - read >= 0.05 else { return 0 }
+        return Int((min(time - read, 86_400) / frameSeconds).rounded())
+    }
+
     // MARK: Reading the movie
 
     public enum Failure: LocalizedError {
@@ -103,17 +110,26 @@ public enum AOMSilenceCutter {
         }
     }
 
-    /// Reads the first audio track as 16 kHz mono and returns its frame levels.
-    public static func levels(of url: URL) async throws -> [Float] {
-        let asset = AVURLAsset(url: url)
-        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw Failure.noAudio }
+    /// Reads the movie's sound as 16 kHz mono and returns its frame levels.
+    public static func levels(of url: URL) async throws -> [Float] { try await levels(of: AVURLAsset(url: url)) }
+
+    /// 9.3.1: every audio track, heard together. A recording whose two could
+    /// not be mixed keeps the computer's sound and then the microphone's. Only
+    /// the first was looked at, so whoever spoke while the computer was silent
+    /// was cut out, or no pause was found at all.
+    static func levels(of asset: AVAsset) async throws -> [Float] {
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
+        guard let first = tracks.first else { throw Failure.noAudio }
         return try await Task.detached(priority: .userInitiated) { () throws -> [Float] in
             let reader = try AVAssetReader(asset: asset)
-            let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            let settings: [String: Any] = [
                 AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
                 AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false,
                 AVLinearPCMIsBigEndianKey: false,
-            ])
+            ]
+            let output: AVAssetReaderOutput = tracks.count == 1
+                ? AVAssetReaderTrackOutput(track: first, outputSettings: settings)
+                : AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: settings)
             guard reader.canAdd(output) else { throw Failure.unreadable }
             reader.add(output)
             guard reader.startReading() else { throw Failure.unreadable }
@@ -137,6 +153,9 @@ public enum AOMSilenceCutter {
                                                       destination: base)
                 }
                 guard status == kCMBlockBufferNoErr else { throw Failure.unreadable }
+                let missing = missingFrames(before: CMSampleBufferGetPresentationTimeStamp(buffer).seconds,
+                                            read: Double(levels.count) * frameSeconds + Double(counted) / 16_000)
+                levels.append(contentsOf: repeatElement(-120, count: missing))
                 for index in 0..<count {
                     let sample = scratch[index]
                     sum += sample * sample

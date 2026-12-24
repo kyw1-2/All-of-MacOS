@@ -22,7 +22,7 @@ struct LinkedItemsView: View {
             .fixedSize()
             Spacer(minLength: AOMSpace.x2)
             Button("Link Current Item") { links.linkCurrentItem() }
-                .help("Mark the item in front, then link it to the next one")
+                .help("Mark the item in the app you came from, then link it to the next one")
         } content: {
             if showAll { allLinks } else { current }
         }
@@ -43,12 +43,12 @@ struct LinkedItemsView: View {
     private var allLinks: some View {
         AOMToolListCard("All links", isEmpty: links.library.links.isEmpty) {
             List {
-                ForEach(Array(links.library.links.enumerated()), id: \.offset) { _, link in
+                ForEach(links.library.links) { link in
                     if let a = links.item(link.a), let b = links.item(link.b) {
                         HStack(spacing: AOMSpace.x2) {
-                            Button(a.title) { links.open(a) }.buttonStyle(.link).lineLimit(1)
+                            Button(a.title) { links.open(a) }.buttonStyle(.link).lineLimit(1).help("Open \(a.title)")
                             Image(systemName: "arrow.left.arrow.right").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
-                            Button(b.title) { links.open(b) }.buttonStyle(.link).lineLimit(1)
+                            Button(b.title) { links.open(b) }.buttonStyle(.link).lineLimit(1).help("Open \(b.title)")
                             Spacer(minLength: AOMSpace.x2)
                             Button { links.unlink(link.a, link.b) } label: { Image(systemName: "link.badge.minus") }
                                 .buttonStyle(.borderless).help("Remove this link").accessibilityLabel("Remove link")
@@ -68,8 +68,9 @@ struct LinkedItemsView: View {
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: Self.symbol(item)).frame(width: AOMIcon.row).foregroundStyle(AOMColor.textSecondary)
             VStack(alignment: .leading, spacing: 0) {
-                Text(item.title).font(AOMFont.headline).lineLimit(1)
+                Text(item.title).font(AOMFont.headline).lineLimit(1).help(item.title)
                 Text(Self.detail(item)).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
+                    .help(Self.detail(item))
             }
             Spacer(minLength: AOMSpace.x2)
             Button("Open") { links.open(item) }.controlSize(.small)

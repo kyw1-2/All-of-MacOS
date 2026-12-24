@@ -2,7 +2,6 @@ import AOMCore
 import AppKit
 import Combine
 import SwiftUI
-import ImageIO
 import UniformTypeIdentifiers
 import os
 
@@ -415,7 +414,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 AOMSystemSound.prewarm()
                 ShortcutConflicts.resolveIfNeeded()
-                DispatchQueue.global(qos: .utility).async { _ = TextPostProcessor.linkDetector }
             }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -578,7 +576,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         let source = NSAppleEventManager.shared().currentAppleEvent?
             .attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))
             .flatMap { NSRunningApplication(processIdentifier: $0.int32Value)?.bundleIdentifier }
-        for link in urls.prefix(8) {
+        Self.saySomeStayClosed(of: urls.filter(\.isFileURL).count)
+        for link in urls.prefix(Self.openLimit) {
             if let scheme = link.scheme?.lowercased(), scheme == "http" || scheme == "https" {
                 Task { @MainActor in PaletteLinkRouter.shared.route(link, from: source) }
                 continue
@@ -634,6 +633,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         }
     }
 
+    /// A page or a selection can't flood the screen with windows.
+    private static let openLimit = 8
+
+    /// 9.3.1: the files past the limit were left out without a word.
+    private static func saySomeStayClosed(of files: Int) {
+        guard files > openLimit else { return }
+        GestureHUD.shared.show(title: "Opening \(openLimit) of \(files) Files", detail: "AOM opens up to \(openLimit) at a time.")
+    }
+
     @MainActor
     private func handleCaptureDeepLink(_ command: AOMCaptureDeepLink) {
         switch command {
@@ -647,11 +655,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         case .recordScreen: ScreenRecordingService.shared.promptAndStartRecording()
         case .pauseRecording: ScreenRecordingService.shared.pauseRecording()
         case .resumeRecording: ScreenRecordingService.shared.resumeRecording()
-        case .stopRecording:
-            Task { @MainActor in
-                do { _ = try await ScreenRecordingService.shared.stopRecording() }
-                catch { GestureHUD.shared.show(title: "Recording", detail: error.localizedDescription) }
-            }
+        // It says itself why a take can't be finished and how to get it back;
+        // a notice of the link's own took that one's place.
+        case .stopRecording: Task { @MainActor in _ = try? await ScreenRecordingService.shared.stopRecording() }
         case .openProject(let url): AnnotationEditorController.shared.openProject(at: url)
         case .captureText(let keepsLineBreaks):
             CaptureCoordinator.shared.captureText(keepsLineBreaks: keepsLineBreaks)
@@ -683,14 +689,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         case .openSettings: openSettings()
         case .pin: CaptureActions.pinLastCapture()
         case .openAnnotate: AnnotationEditorController.shared.openMostRecent()
-        case .openFromClipboard:
-            guard let image = NSPasteboard.general.readObjects(forClasses: [NSImage.self], options: nil)?.first as? NSImage,
-                  let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-                GestureHUD.shared.show(title: "No Image", detail: "Copy an image first.")
-                return
-            }
-            let entry = CaptureHistoryEntry(image: cg, kind: .area, capturedAt: Date(), windowTitle: nil, fileURL: nil)
-            AnnotationEditorController.shared.open(capture: entry, url: nil)
+        // 9.3.1: the editor's own way, which also takes a copied file and
+        // opens a Retina picture at its size on screen.
+        case .openFromClipboard: AnnotationEditorController.shared.openFromClipboard()
         case .addQuickAccessOverlay(let url):
             guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
                   values.isRegularFile == true,
@@ -708,18 +709,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             AnnotationEditorController.shared.openProject(at: url)
             return
         }
-        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-              values.isRegularFile == true, (values.fileSize ?? Int.max) <= 200_000_000,
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight] as? Int,
-              width > 0, height > 0, width <= 32768, height <= 32768,
-              Int64(width) * Int64(height) <= 100_000_000,
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
-        let entry = CaptureHistoryEntry(image: image, kind: .area, capturedAt: Date(),
-                                        windowTitle: url.lastPathComponent, fileURL: url)
-        AnnotationEditorController.shared.open(capture: entry, url: url)
+        // 9.3.1: read and unpacked off the main thread, like Open… in the
+        // editor. "Annotate" is offered for any file in Finder, and on one that
+        // isn't a picture nothing happened at all.
+        Task {
+            guard let entry = await AnnotationEditorController.reading(imageAt: url) else {
+                GestureHUD.shared.show(title: "Could Not Open", detail: "“\(url.lastPathComponent)” isn't a picture, or is too large to annotate.",
+                                       kind: .failure)
+                return
+            }
+            AnnotationEditorController.shared.open(capture: entry, url: url)
+        }
     }
 
     @objc func compressFiles(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
@@ -737,7 +737,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         if urls.isEmpty, let paths = pasteboard.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String] {
             urls = paths.map { URL(fileURLWithPath: $0) }
         }
-        for url in urls.prefix(8) where url.isFileURL {
+        guard !urls.isEmpty else { error.pointee = "Select one or more pictures to annotate."; return }
+        Self.saySomeStayClosed(of: urls.count)
+        for url in urls.prefix(Self.openLimit) where url.isFileURL {
             Task { @MainActor in self.openLocalDocument(url) }
         }
     }
@@ -1401,13 +1403,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
 
     // MARK: - Pause AOM (TriggerSuppression)
 
-    /// "Pause AOM ▸ for 5 min / 1 h / until resumed · Pause for <App> · Resume".
+    /// "Pause AOM ▸ For 5 Minutes / For 1 Hour / Until Resumed · Pause for <App> · Resume".
     private func pauseMenuItem() -> NSMenuItem {
         let suppression = TriggerSuppression.shared
         let item = NSMenuItem(title: "Pause AOM", action: nil, keyEquivalent: "")
         item.image = NSImage(systemSymbolName: suppression.isPaused ? "pause.circle.fill" : "pause.circle", accessibilityDescription: nil)
         item.state = suppression.isPaused ? .on : .off
         let submenu = NSMenu()
+        // 9.3.1: left to itself the menu enables every item that has an
+        // action, so Resume could be chosen with nothing paused.
+        submenu.autoenablesItems = false
         if let status = suppression.statusDescription {
             let header = NSMenuItem(title: status, action: nil, keyEquivalent: "")
             header.isEnabled = false
@@ -1448,7 +1453,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         return item
     }
 
-    static let pauseDurations: [(String, TimeInterval)] = [("for 5 Minutes", 300), ("for 1 Hour", 3600)]
+    static let pauseDurations: [(String, TimeInterval)] = [("For 5 Minutes", 300), ("For 1 Hour", 3600)]
 
     @objc private func pauseForDuration(_ sender: NSMenuItem) {
         guard let seconds = (sender.representedObject as? NSNumber)?.doubleValue else { return }
@@ -1493,7 +1498,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         // (MenuBarWeather sets the same); a disabled-looking button washes
         // the temperature out.
         if button.appearsDisabled { button.appearsDisabled = false }
-        statusExpiryTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? "" : "s") expire within the hour" : nil
+        statusExpiryTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? " expires" : "s expire") within the hour" : nil
         MainActor.assumeIsolated {
             updateStatusTitle()
             updateContextDot(on: button)
