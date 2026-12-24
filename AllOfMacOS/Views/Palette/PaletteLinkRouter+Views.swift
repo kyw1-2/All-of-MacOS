@@ -39,7 +39,8 @@ struct PaletteLinkRouterSettingsView: View {
             AOMSection("Default Browser",
                        footer: "macOS sends a clicked link to one app. When that is All of MacOS, it removes tracking parameters and passes the link on by your rules. macOS asks you to confirm the change.") {
                 AOMSettingRow(isDefault ? "All of MacOS opens your links" : "Links open in your browser directly",
-                              detail: isDefault ? "Rules below decide the browser." : "Make All of MacOS the default browser to use rules.",
+                              detail: !isDefault ? "Make All of MacOS the default browser to use rules."
+                                  : settings.isEnabled ? "Rules below decide the browser." : "Turn on the rules below to choose a browser for each link.",
                               symbol: isDefault ? "checkmark.seal" : "safari") {
                     if !isDefault {
                         Button("Make Default Browser…") { makeDefault() }
@@ -82,6 +83,8 @@ struct PaletteLinkRouterSettingsView: View {
                 AOMSettingRow("Other links open in", symbol: "globe") { browserPicker($settings.fallbackBrowserBundleID) }
                 AOMSettingRow("Test a link", detail: testResult, symbol: "link") {
                     TextField("https://…", text: $testURL).textFieldStyle(.roundedBorder)
+                        .onSubmit { testLink() }
+                        .accessibilityLabel("Link to test")
                     Button("Test") { testLink() }
                 }
             }
@@ -121,6 +124,10 @@ struct PaletteLinkRouterSettingsView: View {
             isDefault = PaletteLinkRouter.shared.isDefaultBrowser
         }
         .onChange(of: settings) { _, value in value.save() }
+        // Changed in System Settings meanwhile.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            isDefault = PaletteLinkRouter.shared.isDefaultBrowser
+        }
         .task(id: browsers.map(\.bundleID)) {
             let ids = browsers.map(\.bundleID)
             profiles = await Task.detached(priority: .utility) {
@@ -135,12 +142,15 @@ struct PaletteLinkRouterSettingsView: View {
             return
         }
         let settings = settings
+        // A short link takes up to three seconds.
+        testResult = "Testing…"
         Task {
             let resolved = await PaletteShortLinks.resolve(url, domains: settings.shortLinkDomains ?? [])
             let cleaned = settings.removesTracking ? PaletteLinkCleaner.clean(resolved, parameters: settings.trackingParameters) : resolved
             let target = PaletteLinkRouter.destination(for: cleaned, settings: settings)
             let profileName = profiles[target.bundleID]?.first { $0.id == target.profile }?.name ?? target.profile
-            testResult = [target.bundleID, profileName, target.url.absoluteString].compactMap { $0 }.aomMetaLine()
+            let app = browsers.first { $0.bundleID == target.bundleID }?.name ?? AOMAppDisplayName.name(target.bundleID)
+            testResult = [app, profileName, target.url.absoluteString].compactMap { $0 }.aomMetaLine()
         }
     }
 
