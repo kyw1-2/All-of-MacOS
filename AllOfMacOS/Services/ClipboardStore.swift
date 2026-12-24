@@ -1112,7 +1112,9 @@ final class ClipboardStore: ObservableObject {
     /// Plain text is always present; RTF is kept only when it adds formatting.
     static func textRepresentations(_ text: String, rtfData: Data?) -> [String: Data] {
         var item = [NSPasteboard.PasteboardType.string.rawValue: Data(text.utf8)]
-        if let rtfData, !rtfData.isEmpty, hasFormatting(rtfData) {
+        // 9.3.1: within an item's limit together. One item above it made the
+        // whole saved history count as unreadable at the next launch.
+        if let rtfData, !rtfData.isEmpty, text.utf8.count + rtfData.count <= maximumEntryBytes, hasFormatting(rtfData) {
             item[NSPasteboard.PasteboardType.rtf.rawValue] = rtfData
         }
         return item
@@ -1341,6 +1343,9 @@ final class ClipboardStore: ObservableObject {
             // A restored item gets a fresh retention period, so Undo is not
             // immediately undone by the next periodic expiration pass.
             entry.lastCopiedAt = now()
+            // 9.3.1: nor by a time of its own that is over: an item brought
+            // back after it expired left again within the minute.
+            if entry.hasExpired(at: entry.lastCopiedAt) { entry.expiresAt = nil }
             return entry
         }
         var updated = restored + entries
