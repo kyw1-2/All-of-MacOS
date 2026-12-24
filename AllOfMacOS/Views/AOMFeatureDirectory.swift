@@ -122,6 +122,8 @@ struct AOMFeatureDirectory: View {
                         let results = pages
                         if results.count == 1, let tab = results.first { open(tab) }
                         else if results.isEmpty, let topic = topics.first { topic.open() }
+                        // Only a Settings pane answers: Return did nothing (9.3.1).
+                        else if results.isEmpty, let category = settings.first { AOMSettingsLink.open(category) }
                     }
                 if !query.isEmpty {
                     Button { query = ""; searchFocused = true } label: { Image(systemName: "xmark.circle.fill") }
@@ -136,10 +138,9 @@ struct AOMFeatureDirectory: View {
             AOMScopeBar(items: Self.scopes, selection: $scope, accessibilityLabel: "Group", wrapsLabels: true)
                 .onChange(of: scope) { _, value in if value == .setup { searchFocused = true } }
             let results = pages
-            let settings = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? [] : SettingsCategory.allCases.filter { $0.matchesDiscovery(query) }
+            let matchedSettings = settings
             let matchedTopics = topics
-            if results.isEmpty && settings.isEmpty && matchedTopics.isEmpty {
+            if results.isEmpty && matchedSettings.isEmpty && matchedTopics.isEmpty {
                 AOMEmptyState("No matching tools", systemImage: "magnifyingglass",
                               message: "Try a task like screenshot, clipboard or audio, or browse all tools.") {
                     Button("Show All Tools") { query = ""; scope = .all }
@@ -158,9 +159,9 @@ struct AOMFeatureDirectory: View {
                         ForEach(matchedTopics) { route in setupRow(route) }
                     }
                 }
-                if !settings.isEmpty {
+                if !matchedSettings.isEmpty {
                     AOMSection("Matching Settings") {
-                        ForEach(settings) { category in
+                        ForEach(matchedSettings) { category in
                             Button { AOMSettingsLink.open(category) } label: {
                                 HStack {
                                     Label { Text("\(category.title) Settings") } icon: {
@@ -190,6 +191,11 @@ struct AOMFeatureDirectory: View {
     /// Every page but this one.
     private var pages: [AOMMainTab] {
         scope == .setup ? [] : AOMFeatureSearch.results(query: query, group: scope.group).filter { $0 != .home }
+    }
+
+    /// The Settings panes that a search finds.
+    private var settings: [SettingsCategory] {
+        query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : SettingsCategory.allCases.filter { $0.matchesDiscovery(query) }
     }
 
     /// The Setup Guide's topics: all of them in its scope, the matching ones

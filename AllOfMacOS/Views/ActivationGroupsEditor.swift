@@ -49,6 +49,8 @@ struct ActivationGroupsEditor: View {
                         }
                     }
                     .listStyle(.inset(alternatesRowBackgrounds: false))
+                    // The key a list is emptied with; the minus button was the only way (9.3.1).
+                    .onDeleteCommand { pendingDeletion = deletion(of: selectedID) }
                     AOMDivider()
                     HStack(spacing: AOMSpace.x1) {
                         Button { add() } label: { Image(systemName: "plus") }.help("New Group")
@@ -215,6 +217,9 @@ private struct ConditionsForm: View {
                             conditions.timeWindow = next
                         }))
                     .toggleStyle(.button)
+                    // Two of the letters stand for two days each (9.3.1).
+                    .help(Calendar.current.weekdaySymbols[day - 1])
+                    .accessibilityLabel(Calendar.current.weekdaySymbols[day - 1])
                 }
             }
             HStack {
