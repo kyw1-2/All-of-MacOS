@@ -427,6 +427,9 @@ final class ClipboardPasteLog {
         if writable && !pending.isEmpty { scheduleSave() }
     }
 
+    /// Once what was saved has been read.
+    func ready() async { await loadingTask?.value }
+
     func record(_ event: ClipboardPasteEvent) {
         events.append(event)
         if events.count > Self.limit { events.removeFirst(events.count - Self.limit) }
