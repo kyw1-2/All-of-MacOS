@@ -109,6 +109,8 @@ extension ActionType {
         case .setAppVolume: p.levelPercent = 100
         case .setVolume: p.levelPercent = 50
         case .setBrightness: p.levelPercent = 70
+        // What the form shows is what the step holds.
+        case .setDisplayInputSource: p.displayInputCode = ParityActions.defaultDisplayInput
         case .moveResizeWindow:
             p.moveResizeUnit = "percent"; p.moveResizeAnchor = "center"; p.moveResizeX = 0; p.moveResizeY = 0
             p.moveResizeWidth = 60; p.moveResizeHeight = 60; p.windowTarget = "focused"

@@ -85,6 +85,7 @@ enum PanelCalendar {
 struct PanelCalendarCard: View {
     @State private var month = Date()
     @State private var busy: Set<Date> = []
+    var resized: () -> Void = {}
     let onOpenSchedule: () -> Void
 
     private var calendar: Calendar { .current }
@@ -115,6 +116,8 @@ struct PanelCalendarCard: View {
         .padding(AOMSpace.x3)
         .aomPanelTile()
         .onAppear(perform: load)
+        // A month of six weeks is a row taller; the panel cut it off.
+        .onChange(of: PanelCalendar.cells(for: month).count) { _, _ in resized() }
     }
 
     @ViewBuilder private func dayCell(_ day: Date?) -> some View {

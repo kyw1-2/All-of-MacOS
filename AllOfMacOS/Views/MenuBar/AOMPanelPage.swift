@@ -175,7 +175,7 @@ struct AOMNowPage: View {
             }
             AOMPanelClipsCard(model: model, actions: actions)
             if showsMonth {
-                PanelCalendarCard { open(.home) }
+                PanelCalendarCard(resized: { DispatchQueue.main.async { actions.resized() } }) { open(.home) }
             }
         }
         .onAppear {

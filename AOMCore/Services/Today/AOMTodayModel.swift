@@ -89,7 +89,10 @@ public struct AOMDayEvent: Equatable {
     /// the same of it.
     public var isClass: Bool {
         let lowered = (title + " " + place).lowercased()
-        return ["class", "lecture", "seminar", "수업", "강의"].contains { lowered.contains($0) }
+        if ["수업", "강의"].contains(where: { lowered.contains($0) }) { return true }
+        // Whole words (9.3.1): a "Classic concert" is no class.
+        let words = Set(lowered.split { !$0.isLetter }.map(String.init))
+        return !words.isDisjoint(with: ["class", "classes", "lecture", "lectures", "seminar", "seminars", "classroom"])
     }
 }
 

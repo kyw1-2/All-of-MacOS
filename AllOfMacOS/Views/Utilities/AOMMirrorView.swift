@@ -144,7 +144,7 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
             guard isAllowed, let device = AVCaptureDevice.default(for: .audio) else {
                 checksMicrophone = false
                 GestureHUD.shared.show(title: "Mirror", detail: isAllowed ? "No microphone found" : "Allow Microphone in System Settings",
-                                       icon: "mic.slash.fill")
+                                       icon: "mic.slash.fill", kind: isAllowed ? .failure : .permission)
                 return
             }
             // Pressed again or closed while macOS asked. A second press used

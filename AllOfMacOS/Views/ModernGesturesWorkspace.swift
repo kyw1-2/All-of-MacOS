@@ -408,6 +408,7 @@ struct ModernGesturesWorkspace: View {
         }
         .aomPageGround()
         .aomToolbarSubtitle(subtitle)
+        .aomKeepsPage(.gestures, searching: searchQuery)
         .aomPageToolbar {
             toolbarContent
             AOMToolbarSearchItem(text: $searchQuery, prompt: "Search automations", focusRequest: $searchPresented)
@@ -1619,7 +1620,8 @@ struct ModernGesturesWorkspace: View {
                     onRecord: { recordSteps(for: id) },
                     scrolls: false,
                     canRun: canRun && !trigger.actions.isEmpty,
-                    runSummary: Self.recipeRunSummary(runState))
+                    runSummary: Self.recipeRunSummary(runState),
+                    runProblem: trigger.valueBindingIssue ?? trigger.stepsProblem)
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in

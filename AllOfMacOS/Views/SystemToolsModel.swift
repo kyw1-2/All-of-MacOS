@@ -557,12 +557,14 @@ final class SystemToolsModel: ObservableObject {
         // Homebrew
         case .homebrew: HomebrewModel.shared.present(.outdated, refresh: true)
         // Fix It
-        case .finder: Task { await service.restartFinder(); succeed(id, "Finder restarted") }
+        case .finder: restartFinder(id, "Finder restarted")
         case .restartDock:
             runInBackground(id, { try SystemToolsCommand.restartProcesses(["Dock"]) }) { _ in self.succeed(id, "Dock restarted") }
         case .restartMenuBar:
-            runInBackground(id, { try SystemToolsCommand.restartProcesses(["SystemUIServer", "ControlCenter"]) }) { _ in
-                self.succeed(id, "Menu bar restarted")
+            // All of its processes; the third draws macOS 27's own items.
+            runInBackground(id, { AOMSystemRestarter.restart() }) { restarted in
+                if restarted.isEmpty { self.fail(id, "Menu Bar Didn't Restart", "None of its processes answered.") }
+                else { self.succeed(id, "Menu bar restarted") }
             }
         case .launchServices: rebuildLaunchServices()
         case .spotlight:
@@ -715,6 +717,13 @@ final class SystemToolsModel: ObservableObject {
         }
     }
 
+    private func restartFinder(_ id: SystemToolID, _ done: String) {
+        Task {
+            if await service.restartFinder() { succeed(id, done) }
+            else { fail(id, "Finder Didn't Restart", "Finder is busy, copying perhaps. It opens again once it has quit.") }
+        }
+    }
+
     private func toggleTweak(_ id: SystemToolID, _ tweak: SystemTweak, on: String, off: String) {
         do {
             let next = try tweak.toggle(in: preferences)
@@ -725,7 +734,7 @@ final class SystemToolsModel: ObservableObject {
     private func applyTweak(_ id: SystemToolID, _ tweak: SystemTweak, message: String) {
         switch tweak.apply {
         case .restartFinder:
-            Task { await service.restartFinder(); succeed(id, message) }
+            restartFinder(id, message)
         case .restartDock:
             runInBackground(id, { try SystemToolsCommand.restartProcesses(["Dock"]) }) { _ in self.succeed(id, message) }
         case .nextScreenshot:

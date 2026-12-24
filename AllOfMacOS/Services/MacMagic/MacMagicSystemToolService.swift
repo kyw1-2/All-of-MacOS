@@ -234,6 +234,10 @@ final class MacMagicSystemToolService {
         if let launchError = result.launchError {
             throw SystemToolError.commandFailed(command: "lsof", status: -1, message: launchError)
         }
+        // Not "nothing has it open": it wasn't finished looking.
+        if result.timedOut {
+            throw SystemToolError.commandFailed(command: "lsof", status: result.status, message: "It took longer than 20 seconds.")
+        }
         return Self.parseLsofFields(result.stdoutText)
     }
 

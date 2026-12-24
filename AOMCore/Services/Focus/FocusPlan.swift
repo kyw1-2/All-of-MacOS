@@ -203,10 +203,13 @@ public struct FocusWeek: Equatable {
 
     public static let keepDays = 90
 
-    /// The rounds that ended in the seven days up to `now`, newest note first.
-    public static func summary(_ rounds: [FocusNote], now: Date) -> FocusWeek {
-        let start = now.addingTimeInterval(-7 * 86_400)
-        let week = rounds.filter { $0.ended > start && $0.ended <= now }
+    /// The rounds that ended today or in the six days before, newest note
+    /// first: the days the bars draw. Seven times 24 hours were counted, which
+    /// had an eighth day's evening in them.
+    public static func summary(_ rounds: [FocusNote], now: Date, calendar: Calendar = .current) -> FocusWeek {
+        let today = calendar.startOfDay(for: now)
+        let start = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+        let week = rounds.filter { $0.ended >= start && $0.ended <= now }
         return FocusWeek(sessions: week.count, minutes: week.reduce(0) { $0 + $1.minutes },
                          notes: week.filter { !$0.text.isEmpty }.sorted { $0.ended > $1.ended })
     }

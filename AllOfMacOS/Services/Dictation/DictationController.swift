@@ -225,7 +225,7 @@ final class DictationController: ObservableObject {
               let app = NSWorkspace.shared.frontmostApplication,
               !TriggerSuppression.shared.isPaused, !TriggerSuppression.shared.isPaused(forApp: app.bundleIdentifier) else { return false }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
-            GestureHUD.shared.show(title: "Dictation", detail: "Allow microphone access in Settings → Dictation first.")
+            GestureHUD.shared.show(title: "Dictation", detail: "Allow microphone access in Settings › Dictation first.", kind: .permission)
             return false
         }
         let id = UUID()
@@ -299,7 +299,7 @@ final class DictationController: ObservableObject {
         guard engine != nil else {
             // Let go before the recognizer was ready: nothing was recorded.
             cancel()
-            GestureHUD.shared.show(title: "Dictation", detail: "Wait until “Listening…” appears, then speak.")
+            GestureHUD.shared.show(title: "Dictation", detail: "Wait until “Listening…” appears, then speak.", kind: .busy)
             return true
         }
         stopping = true
@@ -392,7 +392,7 @@ final class DictationController: ObservableObject {
         guard self.id == id else { return }
         if stopping, !latest.isEmpty { update(latest, final: true, id: id); return }
         cancel()
-        GestureHUD.shared.show(title: "Dictation", detail: error.localizedDescription)
+        GestureHUD.shared.show(title: "Dictation", detail: error.localizedDescription, kind: .failure)
     }
 
     /// 9.2: an audio engine waits for Core Audio while it is made, started and

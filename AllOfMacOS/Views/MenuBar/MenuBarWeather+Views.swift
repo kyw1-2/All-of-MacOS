@@ -91,7 +91,9 @@ struct WeatherMenuCard: View {
             if let reading {
                 hero(reading)
                 details(reading)
-                if let hours = reading.hours, hours.count > 1 { hourly(hours) }
+                // From the hour it is now, not the one it was read in.
+                let hours = AOMSkyNow.ahead(reading, in: city, at: Date())
+                if hours.count > 1 { hourly(hours) }
                 if let days = reading.days, days.count > 1 { weekly(days, now: reading) }
             } else {
                 Text(city == nil ? "Choose a city below to see the weather." : "No reading yet — Refresh when you're online.")
