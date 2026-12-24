@@ -533,6 +533,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                     self.previewIslandWindow = window
                 }
             }
+            // 9.4: Copy Table, Local Servers, Repositories and Save What's Open.
+            MainActor.assumeIsolated { AOM94PreviewSamples.openIfRequested() }
             // 9.3 (U2): the Quick Access card, two pins and the large preview.
             if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-capture-surfaces") {
                 MainActor.assumeIsolated { CapturePreviewSamples.openSurfaces() }

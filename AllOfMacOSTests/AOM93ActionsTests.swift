@@ -208,11 +208,11 @@ final class AOM93ActionsTests: XCTestCase {
     func testOneCaptureHasTheSameActionsInTheBarAndTheMenu() throws {
         let unsaved = try list([try capture()])
         XCTAssertEqual(unsaved.compactMap(\.verb), [.copy, .annotate, .save, .saveAs, .pinToScreen, .share, .quickLook, .openInWindow,
-                                                    .keep, .reopen, .choose, .removeFromHistory])
+                                                    .keep, .reopen, .choose, .copyTable, .removeFromHistory])
         XCTAssertEqual(AOMActionBarModel.direct(unsaved, limit: 4).map(\.title), ["Copy", "Annotate", "Save", "Pin to Screen"])
         let saved = try list([try capture(file: try file("Notes.png"))])
         XCTAssertEqual(saved.compactMap(\.verb), [.copy, .annotate, .saveAs, .pinToScreen, .share, .quickLook, .openInWindow, .showInFinder,
-                                                  .keep, .reopen, .choose, .copyFile, .copyPath, .removeFromHistory])
+                                                  .keep, .reopen, .choose, .copyTable, .copyFile, .copyPath, .removeFromHistory])
         XCTAssertEqual(AOMActionBarModel.direct(saved, limit: 3).map(\.title), ["Copy", "Annotate", "Save As…"])
         let large = try list([try capture()], onStage: true)
         XCTAssertFalse(large.contains { $0.verb == .quickLook || $0.verb == .choose }, "it is shown large already")

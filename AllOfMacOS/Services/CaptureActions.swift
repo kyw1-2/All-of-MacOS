@@ -127,6 +127,11 @@ enum CaptureActions {
         }
     }
 
+    /// 9.4 (Copy Table): the picture's table as cells, in a window of its own.
+    static func copyTable(of entry: CaptureHistoryEntry) {
+        Task { @MainActor in AOMFileToolsLauncher.copyTable(await entry.loadImage()) }
+    }
+
     static func copyTextFromLastCapture(keepsLineBreaks override: Bool? = nil, completion: ((Bool) -> Void)? = nil) {
         guard let entry = latest() else { completion?(false); return }
         let keepsLineBreaks = override ?? CaptureSettings.ocrKeepsLineBreaks

@@ -35,7 +35,7 @@ final class AOM93CaptureSurfacesTests: XCTestCase {
     func testTheCardOfAPictureHasOneListForItsMenuKeysAndButtons() throws {
         let card = QuickAccessOverlayController(entry: try capture())
         XCTAssertEqual(card.actions.compactMap(\.verb), [.copy, .annotate, .save, .saveAs, .pinToScreen, .share, .quickLook, .openWith, .showInFinder,
-                                                         .extractText, .copyCode, .changeImage, .copyFile, .print, .info, .allOpen, .close, .moveToTrash])
+                                                         .extractText, .copyTable, .copyCode, .changeImage, .copyFile, .print, .info, .allOpen, .close, .moveToTrash])
         AOMActionChecks.follow(card.actions)
         let change = try XCTUnwrap(card.actions.first { $0.verb == .changeImage })
         XCTAssertEqual(change.choices.first?.title, "Rotate Left")
@@ -94,7 +94,7 @@ final class AOM93CaptureSurfacesTests: XCTestCase {
         let list = CaptureActionList(captures: try XCTUnwrap(CaptureSelectionSnapshot([entry])),
                                      page: CaptureActionList.Page(copy: { _ in }, save: { _ in }, say: { _, _ in }, ending: { { ended.append($0) } }),
                                      live: { [entry] })
-        XCTAssertEqual(list.actions.compactMap(\.verb), [.copy, .annotate, .save, .saveAs, .pinToScreen, .share, .keep, .reopen])
+        XCTAssertEqual(list.actions.compactMap(\.verb), [.copy, .annotate, .save, .saveAs, .pinToScreen, .share, .keep, .reopen, .copyTable])
         XCTAssertEqual(ended, [], "nothing has begun")
         AOMActionChecks.follow(list.actions)
         XCTAssertEqual(list.actions.meant(by: try press(1, "s", .command))?.verb, .save)

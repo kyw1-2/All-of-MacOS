@@ -462,6 +462,34 @@ final class CaptureCoordinator {
         }
     }
 
+    /// 9.4 (Copy Table): an area whose table opens as cells, to look over and
+    /// copy into a spreadsheet.
+    func captureTable(completion: ((Bool) -> Void)? = nil) {
+        TextRecognitionEngine.prewarm()
+        run(kind: .area, appliesSelfTimer: false, appliesDesktopSettings: false,
+            afterCaptureOverride: .doNothing, completion: completion) {
+            let image = try await ScreenCaptureService.withoutPassiveHUD { _ in
+                try await TextCaptureSelection.capture()
+            }
+            guard !ScreenLock.isLocked else { return nil }
+            AOMFileToolsLauncher.copyTable(image)
+            let scale = max(1, NSScreen.main?.backingScaleFactor ?? 1)
+            let rect = CGRect(x: 0, y: 0, width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
+            return (CaptureResult(image: image, globalRect: rect, scale: scale, kind: .area), .area)
+        }
+    }
+
+    /// The same for a picture that was copied.
+    func copyTableFromClipboardImage() {
+        Task { @MainActor in
+            guard let image = await TextCaptureController.clipboardImage(from: .general) else {
+                GestureHUD.shared.show(title: "No Image on Clipboard", detail: "Copy an image or an image file first.")
+                return
+            }
+            AOMFileToolsLauncher.copyTable(image)
+        }
+    }
+
     static let textLog = AOMApp.log("capture-text")
 
     /// Shared tail of every screen text capture (menu, shortcut, All-In-One).

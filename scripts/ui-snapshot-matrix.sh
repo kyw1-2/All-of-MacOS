@@ -511,6 +511,12 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   if wants parts; then
     MIN_WINDOWS=2 shot "parts-${mode}" --aom-preview-parts --aom-preview-activate
   fi
+  if wants new-windows; then
+    for name in tables servers repositories save-open phone-scan; do
+      MIN_WINDOWS=2 shot "new-${name}-${mode}" "--aom-preview-${name}" --aom-preview-activate
+    done
+    MIN_WINDOWS=2 shot "new-tables-estimate-${mode}" --aom-preview-tables --aom-preview-table-estimate --aom-preview-activate
+  fi
   if wants clip-shelf; then
     MIN_WINDOWS=2 shot "clip-shelf-${mode}" --aom-clipboard-preview
   fi

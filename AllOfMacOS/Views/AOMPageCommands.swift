@@ -55,6 +55,10 @@ struct AOMPageCommands: Commands {
                 Button(newItem.title) { newItem.run() }.keyboardShortcut("n", modifiers: .command)
             }
         }
+        // 9.4: paper, through Continuity Camera.
+        CommandGroup(after: .newItem) {
+            Button("Scan with iPhone…") { AOMFileToolsLauncher.scanWithPhone() }
+        }
         CommandGroup(before: .windowArrangement) {
             if let run = snapUndo?.run {
                 Button("Undo Last Snap", action: run)

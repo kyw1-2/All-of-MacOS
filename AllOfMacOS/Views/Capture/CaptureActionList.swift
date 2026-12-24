@@ -103,6 +103,10 @@ struct CaptureActionList {
                 AOMPlainText.write(files.map(\.path).joined(separator: "\n"))
                 page.say(files.count == 1 ? "Path copied" : "\(files.count) paths copied", .success)
             }
+        case .copyTable:
+            // 9.4: the cells of the table in the picture.
+            guard single?.recording == false else { return nil }
+            return one(verb, isEnabled: !isMissing, help: "Opens the table in the picture as cells") { CaptureActions.copyTable(of: $0) }
         case .removeFromHistory:
             return page.remove.map { remove in
                 all(verb, single == nil ? "Remove \(captures.count.formatted()) from History…" : nil) { remove($0) }

@@ -669,6 +669,7 @@ final class QuickAccessOverlayController {
             return open
         case .showInFinder: return act { $0.revealInFinder() }
         case .extractText: return picture { $0.recognizeText() }
+        case .copyTable: return picture { CaptureActions.copyTable(of: $0.entry) }
         case .copyCode: return picture { $0.recognizeQRCode() }
         case .changeImage: return isVideo ? nil : AOMBarAction(verb, choices: changes)
         // Copy on a recording copies its file already.

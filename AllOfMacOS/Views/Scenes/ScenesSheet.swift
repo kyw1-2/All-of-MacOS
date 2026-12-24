@@ -48,6 +48,8 @@ struct ScenesSheet: View {
                         Button("Cancel") { runner.cancel() }
                     }
                     Spacer()
+                    // 9.4: a scene made of what is open now.
+                    Button("Save What’s Open…") { AOMFileToolsLauncher.saveWhatsOpen() }
                     Button("New Scene…") { editing = SceneProfile(name: "") }
                 }
             }
@@ -190,6 +192,8 @@ struct SceneEditor: View {
                 Section("1 · Open apps") {
                     appList($scene.launchApps, waits: true)
                 }
+                // 9.4: what Save What's Open kept; new things come from there.
+                if let contents = scene.contents { SceneContentsSection(contents: contents) { scene.contents = $0.isEmpty ? nil : $0 } }
                 Section("2 · Arrange windows") {
                     Picker("Saved layout", selection: $scene.layoutName) {
                         Text("Leave windows as they are").tag(String?.none)
@@ -357,5 +361,71 @@ enum SceneAutomation {
         var trigger = Trigger(name: "Scene: \(scene.name)", input: .systemEvent(kind))
         trigger.actions = [TriggerAction(actionType: .runScene, parameters: parameters)]
         state.addTrigger(trigger)
+    }
+}
+
+/// 9.4 (Save What's Open): what a scene opens besides its apps, each with a
+/// button that takes it out.
+struct SceneContentsSection: View {
+    let contents: SceneContents
+    let change: (SceneContents) -> Void
+
+    private struct Line: Identifiable {
+        let id: String
+        let symbol: String
+        let title: String
+        let detail: String
+        let remove: (inout SceneContents) -> Void
+    }
+
+    var body: some View {
+        Section("What was open") {
+            ForEach(lines) { line in
+                HStack {
+                    Image(systemName: line.symbol).foregroundStyle(AOMColor.textSecondary).frame(width: 18).accessibilityHidden(true)
+                    Text(line.title).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Text(line.detail).foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
+                    Button {
+                        var contents = contents
+                        line.remove(&contents)
+                        change(contents)
+                    } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Remove \(line.title)")
+                }
+            }
+        }
+    }
+
+    private var lines: [Line] {
+        var lines: [Line] = []
+        for (b, browser) in contents.browsers.enumerated() {
+            for (t, tab) in browser.tabs.enumerated() {
+                lines.append(Line(id: "page.\(b).\(t)", symbol: "globe", title: tab.title, detail: browser.name) { contents in
+                    contents.browsers[b].tabs.remove(at: t)
+                    if contents.browsers[b].tabs.isEmpty { contents.browsers.remove(at: b) }
+                })
+            }
+        }
+        for (index, path) in contents.folders.enumerated() {
+            lines.append(Line(id: "folder.\(index)", symbol: "folder", title: (path as NSString).lastPathComponent, detail: "Finder") { $0.folders.remove(at: index) })
+        }
+        func paths(_ list: [SceneContents.Paths], _ symbol: String, _ part: WritableKeyPath<SceneContents, [SceneContents.Paths]>) {
+            for (a, app) in list.enumerated() {
+                for (p, path) in app.paths.enumerated() {
+                    lines.append(Line(id: "\(symbol).\(a).\(p)", symbol: symbol, title: (path as NSString).lastPathComponent, detail: app.name) { contents in
+                        contents[keyPath: part][a].paths.remove(at: p)
+                        if contents[keyPath: part][a].paths.isEmpty { contents[keyPath: part].remove(at: a) }
+                    })
+                }
+            }
+        }
+        paths(contents.documents, "doc", \.documents)
+        paths(contents.terminals, "terminal", \.terminals)
+        if !contents.windows.isEmpty {
+            lines.append(Line(id: "windows", symbol: "macwindow.on.rectangle", title: "Window places", detail: "\(contents.windows.count)") { $0.windows = [] })
+        }
+        return lines
     }
 }
