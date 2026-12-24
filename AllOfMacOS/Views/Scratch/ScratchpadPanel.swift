@@ -227,9 +227,11 @@ struct ScratchpadView: View {
 
     /// With Undo (9.3.1): a note was gone for good, one line under Copy Text.
     private func delete(_ note: ScratchpadStore.Note) {
-        store.remove(note.id)
-        guard !note.text.allSatisfy(\.isWhitespace) else { return }
-        toast.show("Note deleted") { Self.restore(note, in: store) }
+        guard !note.text.allSatisfy(\.isWhitespace) else { store.remove(note.id); return }
+        // The window's own history is the editor's, and ends with each note;
+        // the toast's Undo answers ⌘Z while it shows.
+        AOMDelete.now("Delete Note", said: "Note deleted", undoManager: nil, toast: toast,
+                      perform: { store.remove(note.id) }, revert: { Self.restore(note, in: store) })
     }
 
     /// The note again, with its words, its colour and its pin.
