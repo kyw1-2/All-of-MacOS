@@ -1,3 +1,113 @@
+## [9.4.0] - 2026-12-25 — See it, then change it
+
+**New tools**
+
+- **Copy Table**: select a table on the screen and get its cells. They open in a window where each can be corrected, a row can join the one above it, and one press copies them for Numbers, Excel or Google Sheets, or as CSV or Markdown. Blank cells stay blank, so no column moves over. It is in More Capture Modes, in the launcher and in the menu of every capture; a copied picture works too. macOS 26 and later reads the cells itself; before that AOM sorts the text by where it stands and says that cells may be wrong.
+- **Local Servers**: which of your projects answers on which port, since when, and whether other devices can reach it, with Open, Copy URL and Stop. Stop names the program and its folder first. It looks only while its window can be seen.
+- **Repositories**: what isn't committed or pushed yet, over the folders you add and those Claude Code and Codex worked in. git runs only while the window is open and never holds up another git.
+- **Save What's Open**: the open apps, their windows' places, browser tabs, Finder folders, documents and terminal folders become a scene; take out what you don't want first. Running it opens only what isn't open, says for each step what it did and tries again only what didn't work. Incognito pages are never kept.
+- **Scan with iPhone**: in the File menu, the capture menu and the launcher. The pages come into your captures, ready to copy as text or as a table.
+- **HWP to Text**: a Hangul document as Markdown, tables included, without Hangul installed.
+
+**Everyday helpers**
+
+All are off until you switch them on in Settings, and do nothing while they are off.
+
+- **Input**: letters typed while the input source switches arrive in the right language. Right ⌘ and a letter opens an app. Hold ⌘Q to quit in the apps you choose.
+- **Windows**: snap one window and the others are offered for the other side. A key puts a window behind the edge of the display and the pointer brings it back. Drag a window from anywhere in it with ⌃⌘; the right button resizes it.
+- **Finder**: ⌘X, then ⌘V moves files. A copied picture becomes a file with ⌘V. New File, Copy Path, Open in Terminal and your folders are on a right-click, and Space on a zip or tar shows what is inside.
+- **Files**: Korean names arrive whole, in a ZIP for Windows, by hand and for new files. Fit to a Size makes a copy under the size you type and leaves the original alone.
+- **Dock and apps**: rest on a Dock icon to see its windows, click it again to hide the app, reopen what was closed last, and quit chosen apps with their last window.
+- **Sound**: outputs in your order as they come and go, a limit for a loud speaker after waking or unplugging, music that goes down while a video or a call runs, and Music that no longer opens by itself.
+- **Displays and power**: monitors follow the MacBook's brightness, the built-in display can go dark beside a monitor, the Mac stays awake with the lid closed for a set time, and Cable & Charging says what each port carries and why charging is slow.
+- **At a glance**: camera and microphone alerts with the app's name, the desktop's number beside AOM's icon, what is left of Claude Code's and Codex's limits, and the load, disk and services of the servers in Files.
+
+**Screens**
+
+- **Today** opens on the day itself and says what the Mac and AOM are doing. The weather is one button.
+- **Captures** are a wall of pictures with their days down the edge. The inspector opens in a narrow window too.
+- **A capture is finished on its selection**: Copy, Save, Annotate or Pin with ⌘C, ⌘S, ⌘E and ⌘P. 1, 2 and 3 draw an arrow, a box and a cover before it is taken.
+- **The recording editor has a timeline**: the whole recording in one band and the part around the playhead in another. Drag the ends of a part, a shortcut label or a zoom, see the pauses before they are cut and click one to keep it, bring any cut back with Show Cuts, and go from seam to seam with ↑ and ↓. ⌘Z takes back every edit.
+- **Clipboard**: ⌥↩ pastes a clip as what it can be, a copied item is listed as what it is, and one that leaves the clipboard by itself says when.
+- **Automations and folder rules** are sentences whose words can be changed. An automation's history says why nothing happened, and a rule shows what each file would become.
+- **Sound** opens on lines from each app to its output, and the equalizer is a curve you pull.
+- **System Tools** opens on the Mac itself, and the fans' curve is a graph.
+- **Window Tiling** opens on your own displays and windows, and the zone editor draws a layout whole.
+- **Recap** has one period for every number, and hours asleep are hatched.
+- **Focus**: a round's length is a ruler you pull. **The island** is one large figure when it opens.
+- **The menu bar panel**: drag its tiles to arrange them. It is grey while all is well.
+- **Settings** shows what was changed and puts it back row by row.
+- View › List Rows makes lists Comfortable or Compact. Korean words on the island and in short messages are one step larger.
+- Capture menu › My Scripts runs your own script on a capture.
+
+**Works differently now**
+
+Nothing was taken out. These do something other than before:
+
+- AI Chat: Delete Chat asks first.
+- With the rule for an external display on, Keep Awake that was switched off stays off until the display is connected again.
+- Free Up Space: closing it with the list open puts the list away. The count stays.
+- Capture: ⇧ still held from the shortcut no longer opens the magnifier; press it again for that. The recording bar is on the display that is being recorded.
+- `localhost:8080` without a scheme opens with http. A local server with a certificate needs `https://` written out.
+- The capture history (⇧⌘6) opens at its start again once it has been closed for five minutes. It and the clipboard (⇧⌘V) can take a moment longer that first time, as their windows gave their memory back.
+- From 6 pm the weather says "Rain all evening".
+- A shape drawn in the gesture editor is recognized on the screen now. One drawn before has to be drawn again.
+- Claude Code: "Waiting for approval" goes away at once when the hook is copied again (Settings › Menu Bar › Claude Code › Copy Hook).
+- If ⌥⇧⌘D was ever pressed, "Hide desktop icons while capturing" may be on: the key switched that instead of the icons.
+- An app's volume and its keys go by ear, as the main volume does: the same step sounds the same at any height.
+
+**Nothing gets lost**
+
+- Folder Sizes: moving "smaller items" to the Trash took the whole folder with it. It can't be chosen any more.
+- Deleting an App Store app put its data in the Trash and left the app. Deleting an app also chose the settings of its relatives, such as Chrome Canary's with Chrome.
+- Annotations: sharing a pinned picture sent the original from before the blur. Layers of a project that was saved as a picture only went without a question.
+- Hide Private Info covered the wrong places in some pictures and missed card numbers.
+- Captures: one that couldn't be saved on a full disk was gone at the next start. Save As in the Quick Access card could make no file and say nothing. A recovered recording was deleted again, and one bad picture threw a whole scrolling capture away.
+- Automations: a change that couldn't be saved says so, and one unfinished step no longer keeps the others from being saved.
+- Notes: a file that couldn't be read was written over, and ⌘Z could reach into another note. An unsaved note, recipe or floating menu survives closing its window.
+- Two-factor codes: "Copied" appears only when it was copied, a damaged list isn't written over, and secrets leave the memory sooner.
+- Clipboard: a copy from an excluded app could stay in the history after a quick switch, a pinboard opened with Touch ID stayed open behind the lock screen, and picking a color could change the clip edited before.
+- PDF tools write a copy first and never into the original.
+- Folder rules: no double runs, no name changed three times, and a drive that comes back is watched again. Undo works, and a folder that is still being copied is left alone.
+- Archives keep Korean file names whole, both ways.
+- Sync sees a file changed right after the last sync, copes with exFAT disks and says when a server refuses.
+- Reset Preferences leaves folder backups, servers, favorites and link rules alone.
+
+**Keys, gestures and automations**
+
+- Leaving a shortcut recorder open could switch off every AOM shortcut or swallow the next key, in five places.
+- Han/Eng pressed right after switching apps no longer jumps back.
+- "Power connected" ran again at each percent of battery.
+- Trackpad gestures work after a sleep that began with AOM off.
+- A stopped automation lets go of the ⌘ or the drag it held.
+- W held down in Mission Control or the window switcher closes one window, not several.
+- Scroll Left and Scroll Right went the wrong way. Corner triggers, triple clicks, straight mouse moves after sleep and the "app quits" trigger do what they say.
+- A menu command from the launcher is pressed once, and on the right menu bar icon.
+
+**Sound**
+
+- When macOS restarts its audio service, an app that was turned down stays down and one that was muted stays muted.
+- App volumes and the equalizer reach a HomePod at once after sleep; it took up to a minute.
+- A mute with a time ends in time after AOM restarts.
+- The limiter works only when the sound would clip, and starting a HomePod no longer holds up the window.
+
+**Lighter**
+
+- Windows that were closed give their memory back after a while, the annotation editor with up to 256 MB of undo among them, and so do thumbnails, icons and previews.
+- A GIF is written picture by picture instead of being held whole.
+- Less work for each touch, scroll, app switch and letter typed in the launcher, and none for charts and windows that can't be seen.
+
+**Windows, displays and words**
+
+- A refusal or a warning is shown in the standard setting; none was. Battery care says when macOS refused.
+- Snapping: the very top edge, moving a snapped window again, Undo, and two windows with the same name.
+- Keep or revert of a display mode, and refresh rates.
+- Focus, Today, Recap, classes and the sleep timer go by the clock through sleep.
+- Files with Korean names are found, as are "내일모레", "다다음 주" and "3시간", and searching by meaning.
+- Ask AI: a stopped answer no longer runs into the next, and old chats stay where they were.
+- Scrolling captures: far fewer missing or doubled lines.
+- Switches in Settings show what is stored, and what is chosen there applies.
+
 ## [9.3.0] - 2026-12-24 — One way to do each thing
 
 **Tasks**
