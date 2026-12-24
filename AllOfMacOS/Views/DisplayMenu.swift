@@ -538,13 +538,7 @@ final class DisplayMenuAction: NSObject {
     @objc func deletePreset(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID,
               let preset = DisplayPresetStore.shared.presets.first(where: { $0.id == id }) else { return }
-        let alert = NSAlert()
-        alert.messageText = "Delete “\(preset.trimmedName)”?"
-        alert.informativeText = "Your displays stay as they are."
-        alert.addButton(withTitle: "Delete")
-        alert.addButton(withTitle: "Cancel")
-        alert.buttons.first?.hasDestructiveAction = true
-        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
+        guard AOMDelete.ask(.forGood, "Delete “\(preset.trimmedName)”?", "Your displays stay as they are.", button: "Delete Preset") else { return }
         DisplayPresetStore.shared.delete(id)
     }
 

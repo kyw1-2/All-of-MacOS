@@ -228,6 +228,16 @@ public struct PasteRecipeLibrary: Codable, Equatable, Sendable {
         appRules.removeAll { $0.recipeID == id }
     }
 
+    /// Back in its place, with the apps that used it unless they use another now.
+    public mutating func restoreRecipe(_ recipe: PasteRecipe, from before: PasteRecipeLibrary) {
+        guard !recipes.contains(where: { $0.id == recipe.id }) else { return }
+        let index = before.recipes.firstIndex { $0.id == recipe.id } ?? recipes.count
+        recipes.insert(recipe, at: min(index, recipes.count))
+        for rule in before.appRules where rule.recipeID == recipe.id && !appRules.contains(where: { $0.bundleID == rule.bundleID }) {
+            setRule(bundleID: rule.bundleID, appName: rule.appName, recipeID: recipe.id)
+        }
+    }
+
     public mutating func setRule(bundleID: String, appName: String, recipeID: UUID?) {
         appRules.removeAll { $0.bundleID == bundleID }
         if let recipeID { appRules.append(PasteRecipeAppRule(bundleID: bundleID, appName: appName, recipeID: recipeID)) }

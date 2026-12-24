@@ -135,7 +135,7 @@ extension AnnotationEditorView {
             Button("Undo") { document.undo(); restoreSelectionAfterHistoryChange() }.disabled(!document.canUndo).keyboardShortcut("z", modifiers: .command)
             Button("Redo") { document.redo(); restoreSelectionAfterHistoryChange() }.disabled(!document.canRedo).keyboardShortcut("z", modifiers: [.command, .shift])
             Divider()
-            Button("Open…") { AnnotationEditorController.shared.chooseImageOrProject() }.keyboardShortcut("o", modifiers: .command)
+            Button("Open Image or Project…") { AnnotationEditorController.shared.chooseImageOrProject() }.keyboardShortcut("o", modifiers: .command)
             Menu("Style Presets") {
                 Button("Save Current Style…") { saveStylePreset() }
                 ForEach(presets) { preset in

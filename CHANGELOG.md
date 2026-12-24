@@ -44,6 +44,12 @@
 - **Every warning has the button that puts it right:** Try Again, Choose Another…, Open System Settings, Trim to 120 Seconds and so on. Sixteen of them only said what was wrong.
 - A folder rule that can't run yet offers to add what is missing, to move the action that ends it to the end, or to take out what is unfinished.
 - A search that finds nothing has Clear Search beside it, in ZIP contents, the menu bar editor and its icons, paste recipes and gestures too.
+- Runbooks and their steps are reordered by dragging too.
+- **What can come back is deleted at once, with Undo:** floating menus, runbooks and paste recipes, whose apps come back with them. Undo stays in the Edit menu when the message has gone. They asked first and couldn't be brought back.
+- What can't come back asks, and Return doesn't answer for you: display presets, the Trash, flattened redactions and Homebrew's removals. Several files to the Trash still take Return.
+- A fan setting waits 15 seconds to be kept, as a display mode does, and goes back by itself without an answer.
+- **Save is never dim:** pressed too early, it says what is missing and goes there. Remote connections, backups, scenes, runbooks, pinboards, menu bar presets and drawings follow it.
+- Buttons name what they open, where seven said only “Open…”, and going back to how it came is Restore Defaults everywhere.
 
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 

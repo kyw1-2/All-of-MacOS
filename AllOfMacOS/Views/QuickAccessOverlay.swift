@@ -807,13 +807,9 @@ final class QuickAccessOverlayController {
             let reviewed = TrashTarget(entry)
             guard reviewed != .unavailable else { reportUnverifiedTrash(); return }
             pauseAutoClose()
-            let alert = NSAlert()
-            alert.messageText = "Move “\(entry.displayName)” to the Trash?"
-            alert.informativeText = "The recording is removed from Capture History and its file goes to the Trash."
-            alert.addButton(withTitle: "Move to Trash")
-            alert.addButton(withTitle: "Cancel")
-            let response = AOMOverlayActivation.runModal(alert)
-            guard response == .alertFirstButtonReturn else { resumeAutoClose(); return }
+            guard AOMDelete.ask(.several, "Move “\(entry.displayName)” to the Trash?",
+                                "The recording is removed from Capture History and its file goes to the Trash.",
+                                button: "Move to Trash") else { resumeAutoClose(); return }
             guard reviewed == TrashTarget(entry) else { reportUnverifiedTrash(); return }
         }
         dismiss(deleteFile: true)

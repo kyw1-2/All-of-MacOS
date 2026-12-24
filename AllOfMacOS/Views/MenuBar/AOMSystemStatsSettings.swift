@@ -95,7 +95,7 @@ struct AOMSystemStatsSettings: View {
         }
         if current.isStat && previous != .none && previewValue == nil {
             AOMSettingRow("Previous reading", detail: previous.title, symbol: "arrow.uturn.backward") {
-                Button("Restore") { selection.wrappedValue = .none }
+                Button("Revert") { selection.wrappedValue = .none }
                     .accessibilityLabel("Restore \(previous.title)")
             }
         }

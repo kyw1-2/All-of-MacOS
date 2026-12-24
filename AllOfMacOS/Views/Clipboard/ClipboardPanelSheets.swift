@@ -13,9 +13,10 @@ struct ClipboardEditorSheet: View {
     @State var text = ""
     @State private var newBoardColor = "blue"
     @FocusState private var inputFocused: Bool
-    private var canSave: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        (!request.isTextEditor || text.utf8.count <= ClipboardStore.maximumEntryBytes)
+    private var missing: [AOMSaveButton.Missing] {
+        if text.aomIsBlank { return [.init(message: request.isTextEditor ? "Type some text." : "Type a name.") { inputFocused = true }] }
+        guard request.isTextEditor, text.utf8.count > ClipboardStore.maximumEntryBytes else { return [] }
+        return [.init(message: "Make the text shorter.") { inputFocused = true }]
     }
     let colors = ClipboardStore.boardColors
 
@@ -53,9 +54,7 @@ struct ClipboardEditorSheet: View {
                 }
             }
             HStack { Spacer(); Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") { save(); dismiss() }
-                    .keyboardShortcut(request.isTextEditor ? "s" : .return, modifiers: request.isTextEditor ? .command : [])
-                    .disabled(!canSave)
+                AOMSaveButton(missing: missing, key: request.isTextEditor ? .init("s") : .defaultAction) { save(); dismiss() }
             }
         }.padding(AOMSpace.x6).frame(width: AOMFeatureSize.sheetStandard).onAppear { text = request.text; inputFocused = true }
     }

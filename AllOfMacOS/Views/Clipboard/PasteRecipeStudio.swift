@@ -25,6 +25,8 @@ struct PasteRecipePageSheet: ViewModifier {
 struct PasteRecipeStudio: View {
     @ObservedObject private var store = PasteRecipeStore.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.undoManager) private var undoManager
+    @StateObject private var toast = AOMToastModel()
 
     enum Pane: String, CaseIterable, Identifiable { case recipes = "Recipes", apps = "Apps"; var id: String { rawValue } }
 
@@ -48,7 +50,9 @@ struct PasteRecipeStudio: View {
                     .labelsHidden().frame(width: 200)
             }
             if let error = store.lastError {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(AOMColor.warningText).font(AOMFont.callout)
+                AOMNotice(.warning, "Paste recipes need attention", detail: error) {
+                    Button("Show in Finder") { store.showFile() }
+                }
             }
             switch pane {
             case .recipes: recipesPane
@@ -68,6 +72,7 @@ struct PasteRecipeStudio: View {
         }
         .padding(AOMSpace.x5)
         .frame(minWidth: 900, minHeight: 620)
+        .aomToast(toast)
         .onAppear { if selectedID == nil { select(store.all.first?.id) } }
         .onChange(of: draft) { _, _ in recompute() }
         .onChange(of: sample) { _, _ in recompute() }
@@ -308,14 +313,15 @@ struct PasteRecipeStudio: View {
 
     private func deleteSelected() {
         guard let recipe = selected, !recipe.isBuiltIn else { return }
-        let alert = NSAlert()
-        alert.messageText = "Delete “\(recipe.name)”?"
-        alert.informativeText = "Apps that use it go back to pasting as they did before."
-        alert.addButton(withTitle: "Delete")
-        alert.addButton(withTitle: "Cancel")
-        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
-        store.delete(recipe.id)
-        select(store.all.first?.id)
+        // The recipe goes with the rules of the apps that use it, and both come back.
+        let before = store.library
+        AOMDelete.now("Delete Recipe", said: "Deleted “\(recipe.name)”", undoManager: undoManager, toast: toast, perform: {
+            store.delete(recipe.id)
+            select(store.all.first?.id)
+        }, revert: {
+            store.restore(recipe, from: before)
+            select(recipe.id)
+        })
     }
 
     private func save() {

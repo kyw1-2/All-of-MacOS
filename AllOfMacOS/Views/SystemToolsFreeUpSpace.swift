@@ -178,7 +178,7 @@ struct StartupDiskSheet: View {
                     AOMSettingRow("Reading the disk…", showsDivider: false) { EmptyView() }
                 }
                 AOMSettingRow("Free Up Space", detail: "Find large files, duplicates, caches and Trash") {
-                    Button("Open…") {
+                    Button("Free Up Space…") {
                         dismiss()
                         model.cleanupScan = .folderSizes
                         model.showFreeUpSpace = true

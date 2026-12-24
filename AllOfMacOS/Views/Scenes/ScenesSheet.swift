@@ -158,6 +158,7 @@ struct SceneEditor: View {
     /// 9.2: the open apps too, and when one opens or quits.
     @State private var openApps: [SceneApp] = []
     @State private var automationRevision = 0
+    @FocusState private var nameFocused: Bool
 
     private static let keepAwakeChoices: [(String, Int?)] = [("Leave as it is", nil), ("1 hour", 60), ("2 hours", 120), ("4 hours", 240), ("Until turned off", 0)]
 
@@ -166,6 +167,7 @@ struct SceneEditor: View {
             SnapSheetHeader(title: scene.name.isEmpty ? "New Scene" : scene.name) { onCancel() }
             Form {
                 TextField("Name", text: $scene.name, prompt: Text("Coding, Meeting, Writing…"))
+                    .focused($nameFocused)
                 Section("1 · Open apps") {
                     appList($scene.launchApps, waits: true)
                 }
@@ -231,9 +233,9 @@ struct SceneEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { onCancel() }
-                Button("Save") { onSave(scene) }.aomPrimaryButton()
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!scene.problems.isEmpty)
+                AOMSaveButton(missing: scene.problems.map { problem in
+                    .init(message: problem) { if scene.name.aomIsBlank { nameFocused = true } }
+                }) { onSave(scene) }
             }
             .padding(AOMSpace.x3)
         }

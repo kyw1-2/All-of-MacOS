@@ -383,13 +383,14 @@ final class HomebrewModel: ObservableObject {
     }
 
     private func confirm(_ title: String, _ message: String, button: String, destructive: Bool) -> Bool {
-        let alert = NSAlert()
-        alert.alertStyle = destructive ? .warning : .informational
-        alert.messageText = title
-        alert.informativeText = message
-        alert.addButton(withTitle: button)
-        alert.addButton(withTitle: "Cancel")
-        if destructive { alert.buttons.first?.hasDestructiveAction = true }
+        let alert = destructive ? AOMDelete.alert(.forGood, title, message, button: button) : NSAlert()
+        if !destructive {
+            alert.alertStyle = .informational
+            alert.messageText = title
+            alert.informativeText = message
+            alert.addButton(withTitle: button)
+            alert.addButton(withTitle: "Cancel")
+        }
         return AOMLauncherController.shared.withModalInteraction { AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn }
     }
 

@@ -140,7 +140,7 @@ private struct FanCurveEditor: View {
                 .textFieldStyle(.roundedBorder)
             }
             HStack {
-                Button("Reset Values") { curve = .standard }
+                Button("Restore Defaults") { curve = .standard }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save Curve") {

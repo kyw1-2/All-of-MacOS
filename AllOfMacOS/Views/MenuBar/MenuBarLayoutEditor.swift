@@ -472,17 +472,21 @@ struct MenuBarLayoutEditor: View {
         .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
     }
 
+    @FocusState private var presetNameFocused: Bool
     private var presetSheet: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Save Preset").font(AOMFont.title)
             Text("Keeps which section every app is in.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             TextField("Preset name (e.g. Work, Presenting)", text: $presetName).textFieldStyle(.roundedBorder).frame(width: 300)
+                .focused($presetNameFocused)
             HStack {
                 Spacer()
                 Button("Cancel") { naming = false }.keyboardShortcut(.cancelAction)
-                Button("Save") { MenuBarPresets.saveCurrent(as: presetName); naming = false; reloadPresets() }.aomPrimaryButton()
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(presetName.trimmingCharacters(in: .whitespaces).isEmpty)
+                AOMSaveButton("Save Preset", missing: presetName.aomIsBlank ? [.init(message: "Type a name.") { presetNameFocused = true }] : []) {
+                    MenuBarPresets.saveCurrent(as: presetName)
+                    naming = false
+                    reloadPresets()
+                }
             }
         }
         .padding(18)

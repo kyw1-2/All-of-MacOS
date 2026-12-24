@@ -41,7 +41,7 @@ enum CaptureMenuCommand: String, CaseIterable {
         case .captureText: return "Capture Text (OCR)"
         case .recordScreen: return isRecording ? "Stop Recording" : "Record Screen"
         case .toggleDesktopIcons: return desktopIconsVisible ? "Hide Desktop Icons" : "Show Desktop Icons"
-        case .open: return "Open…"
+        case .open: return "Open Image…"
         case .openFromClipboard: return "Open from Clipboard"
         case .pinToScreen: return "Pin to the Screen…"
         case .captureHistory: return "Capture History…"

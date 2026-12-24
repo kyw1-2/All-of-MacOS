@@ -60,6 +60,8 @@ public struct BatteryCarePolicy {
 
 public enum FanPreset: String, Codable, CaseIterable {
     case auto, quiet, max, curve
+
+    public var title: String { rawValue.capitalized }
 }
 
 /// A fixed-size, increasing temperature-to-RPM curve. The daemon validates

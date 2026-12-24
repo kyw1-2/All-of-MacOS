@@ -315,7 +315,7 @@ struct WorkspaceCustomizeSheet: View {
             }
             AOMDivider()
             HStack(spacing: AOMSpace.x2) {
-                Button("Reset") {
+                Button("Restore Defaults") {
                     layout.change("Reset Today", undoManager: undoManager) { $0.reset() }
                 }
                 .disabled(layout.isDefault)

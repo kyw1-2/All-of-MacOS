@@ -271,6 +271,14 @@ private struct RemoteConnectionEditor: View {
         })
     }
 
+    private enum Field { case name, secret }
+    @FocusState private var field: Field?
+    private var missing: [AOMSaveButton.Missing] {
+        (connection.name.aomIsBlank ? [.init(message: "Give the connection a name.") { field = .name }] : [])
+            + (changed && scope.needsSecret && input.wrappedValue.isEmpty
+               ? [.init(message: "Enter the \(connection.kind == .s3 ? "secret access key" : "password").") { field = .secret }] : [])
+    }
+
     private func clearInput() {
         secret = ""
         enteredFor = nil
@@ -290,20 +298,20 @@ private struct RemoteConnectionEditor: View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             Text("Connection").font(AOMFont.headline)
             Form {
-                TextField("Name", text: $connection.name)
+                TextField("Name", text: $connection.name).focused($field, equals: .name)
                 Picker("Kind", selection: $connection.kind) { ForEach(RemoteConnection.Kind.allCases) { Text($0.title).tag($0) } }
                 switch connection.kind {
                 case .webdav:
                     TextField("URL", text: $connection.address, prompt: Text("https://dav.example.com/remote.php/dav/files/me"))
                     TextField("User", text: $connection.user)
-                    SecureField("Password (saved in the Keychain)", text: input)
+                    SecureField("Password (saved in the Keychain)", text: input).focused($field, equals: .secret)
                         .disabled(connection.user.isEmpty)
                 case .s3:
                     TextField("Endpoint", text: $connection.address, prompt: Text("empty = AWS, or https://… for S3-compatible"))
                     TextField("Region", text: $connection.region, prompt: Text("us-east-1"))
                     TextField("Bucket", text: $connection.bucket)
                     TextField("Access key ID", text: $connection.user)
-                    SecureField("Secret access key (saved in the Keychain)", text: input)
+                    SecureField("Secret access key (saved in the Keychain)", text: input).focused($field, equals: .secret)
                 case .sftp:
                     TextField("Host", text: $connection.address, prompt: Text("user@host or a ~/.ssh/config name"))
                     TextField("Port", value: $connection.port, format: .number, prompt: Text("22"))
@@ -335,8 +343,7 @@ private struct RemoteConnectionEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel") { clearInput(); cancel() }.keyboardShortcut(.cancelAction)
-                Button("Save", action: submit).aomPrimaryButton().keyboardShortcut(.defaultAction)
-                    .disabled(connection.name.isEmpty || (changed && scope.needsSecret && input.wrappedValue.isEmpty))
+                AOMSaveButton(missing: missing, save: submit)
             }
         }
         .padding(AOMSpace.x5)

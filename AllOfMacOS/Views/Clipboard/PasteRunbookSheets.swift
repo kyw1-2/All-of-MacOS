@@ -51,8 +51,11 @@ struct PasteRunbookEditor: View {
     let done: (PasteRunbook?) -> Void
     @ObservedObject private var runbooks = PasteRunbookStore.shared
 
-    private var canSave: Bool {
-        !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !draft.steps.isEmpty
+    @FocusState private var nameFocused: Bool
+
+    private var missing: [AOMSaveButton.Missing] {
+        (draft.name.aomIsBlank ? [.init(message: "Give the runbook a name.") { nameFocused = true }] : [])
+            + (draft.steps.isEmpty ? [.init(message: "A runbook needs a step.")] : [])
     }
 
     var body: some View {
@@ -75,6 +78,7 @@ struct PasteRunbookEditor: View {
                         VStack(alignment: .leading, spacing: AOMSpace.x2) {
                             TextField("Name", text: $draft.name)
                                 .textFieldStyle(.roundedBorder)
+                                .focused($nameFocused)
                             TextField("Note (optional)", text: $draft.note)
                                 .textFieldStyle(.roundedBorder)
                         }
@@ -82,9 +86,14 @@ struct PasteRunbookEditor: View {
                     }
                     AOMSection("Steps · \(draft.steps.count)") {
                         VStack(spacing: 0) {
-                            ForEach(Array(draft.steps.enumerated()), id: \.element.id) { index, step in
-                                stepRow(index, step: step)
-                                if index < draft.steps.count - 1 { AOMRowDivider() }
+                            AOMReorderStack(items: draft.steps, name: \.label, move: {
+                                draft.steps = AOMReorderPlan.moved(draft.steps, from: $0, to: $1)
+                            }) { step, index, handle in
+                                stepRow(index, step: step, handle)
+                                    .overlay(alignment: .bottom) { if index < draft.steps.count - 1 { AOMRowDivider() } }
+                                    .aomActionMenu(ring: AOMRadius.well) {
+                                        handle.actions(remove: "Remove Step") { draft.steps.removeAll { $0.id == step.id } }
+                                    }
                             }
                         }
                     }
@@ -102,10 +111,7 @@ struct PasteRunbookEditor: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { done(nil) }
                     .keyboardShortcut(.cancelAction)
-                Button("Save Runbook") { done(runbooks.save(draft)) }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!canSave)
-                    .aomPrimaryButton()
+                AOMSaveButton("Save Runbook", missing: missing) { done(runbooks.save(draft)) }
             }
             .padding(AOMSpace.x5)
         }
@@ -113,8 +119,9 @@ struct PasteRunbookEditor: View {
         .background(AOMColor.canvas)
     }
 
-    private func stepRow(_ index: Int, step: PasteRunbook.Step) -> some View {
+    private func stepRow(_ index: Int, step: PasteRunbook.Step, _ handle: AOMReorderHandle) -> some View {
         HStack(alignment: .top, spacing: AOMSpace.x3) {
+            handle
             Text("\(index + 1)")
                 .aomText(AOMFont.headline.monospacedDigit(), AOMColor.textGuide)
                 .frame(width: AOMIcon.row, alignment: .trailing)
@@ -130,14 +137,8 @@ struct PasteRunbookEditor: View {
                       systemImage: step.isText ? "doc.text" : "photo")
                     .aomText(AOMFont.caption, AOMColor.textGuide)
             }
-            VStack(spacing: AOMSpace.x1) {
-                AOMIconButton("arrow.up", label: "Move step \(index + 1) up") { move(step.id, by: -1) }
-                    .disabled(index == 0)
-                AOMIconButton("arrow.down", label: "Move step \(index + 1) down") { move(step.id, by: 1) }
-                    .disabled(index == draft.steps.count - 1)
-                AOMIconButton("minus.circle", label: "Remove step \(index + 1)") {
-                    draft.steps.removeAll { $0.id == step.id }
-                }
+            AOMIconButton("minus.circle", label: "Remove step \(index + 1)") {
+                draft.steps.removeAll { $0.id == step.id }
             }
         }
         .padding(AOMSpace.rowInset)
@@ -149,12 +150,6 @@ struct PasteRunbookEditor: View {
                     if let index = draft.steps.firstIndex(where: { $0.id == id }) { draft.steps[index][keyPath: key] = value }
                 })
     }
-
-    private func move(_ id: UUID, by offset: Int) {
-        guard let index = draft.steps.firstIndex(where: { $0.id == id }),
-              draft.steps.indices.contains(index + offset) else { return }
-        draft.steps.swapAt(index, index + offset)
-    }
 }
 
 /// The saved runbooks: run one in the Paste Stack, edit its steps, or
@@ -162,7 +157,8 @@ struct PasteRunbookEditor: View {
 struct PasteRunbooksManager: View {
     @ObservedObject private var runbooks = PasteRunbookStore.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var pendingDeletion: PasteRunbook?
+    @Environment(\.undoManager) private var undoManager
+    @StateObject private var toast = AOMToastModel()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -188,11 +184,8 @@ struct PasteRunbooksManager: View {
                 .frame(maxHeight: .infinity)
             } else {
                 ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(runbooks.runbooks) { runbook in
-                            row(runbook)
-                            AOMRowDivider()
-                        }
+                    AOMReorderStack(items: runbooks.runbooks, name: \.name, move: { runbooks.move(runbooks.runbooks[$0].id, by: $1 - $0) }) { runbook, _, handle in
+                        row(runbook, handle).overlay(alignment: .bottom) { AOMRowDivider() }
                     }
                     .padding(.horizontal, AOMSpace.x3)
                 }
@@ -212,20 +205,19 @@ struct PasteRunbooksManager: View {
         }
         .frame(width: 560, height: 480)
         .background(AOMColor.canvas)
-        .confirmationDialog("Delete “\(pendingDeletion?.name ?? "")”?",
-                            isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } })) {
-            Button("Delete Runbook", role: .destructive) {
-                if let id = pendingDeletion?.id { runbooks.delete(id) }
-                pendingDeletion = nil
-            }
-            Button("Cancel", role: .cancel) { pendingDeletion = nil }
-        } message: {
-            Text("Only the runbook is deleted. Its items stay in your clipboard history.")
-        }
+        .aomToast(toast)
     }
 
-    private func row(_ runbook: PasteRunbook) -> some View {
+    private func delete(_ runbook: PasteRunbook) {
+        guard let index = runbooks.runbooks.firstIndex(where: { $0.id == runbook.id }) else { return }
+        AOMDelete.now("Delete Runbook", said: "Deleted “\(runbook.name)”. Its items stay in the history.",
+                      undoManager: undoManager, toast: toast, perform: { runbooks.delete(runbook.id) },
+                      revert: { runbooks.restore(runbook, at: index) })
+    }
+
+    private func row(_ runbook: PasteRunbook, _ handle: AOMReorderHandle) -> some View {
         HStack(spacing: AOMSpace.x3) {
+            handle
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(runbook.name).aomText(AOMFont.headline, AOMColor.text).lineLimit(1)
                 Text(runbook.steps.prefix(4).map(\.label).joined(separator: " → ") + (runbook.steps.count > 4 ? " → …" : ""))
@@ -247,12 +239,9 @@ struct PasteRunbooksManager: View {
                 dismiss()
             }
             .aomPrimaryButton()
-            AOMIconButton("trash", label: "Delete \(runbook.name)") { pendingDeletion = runbook }
+            AOMIconButton("trash", label: "Delete \(runbook.name)") { delete(runbook) }
         }
         .padding(.vertical, AOMSpace.x2)
-        .contextMenu {
-            Button("Move Up") { runbooks.move(runbook.id, by: -1) }
-            Button("Move Down") { runbooks.move(runbook.id, by: 1) }
-        }
+        .aomActionMenu(ring: AOMRadius.well) { handle.actions(remove: "Delete Runbook") { delete(runbook) } }
     }
 }

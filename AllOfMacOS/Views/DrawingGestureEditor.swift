@@ -262,12 +262,11 @@ private struct DrawingEditorSheet: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Save Drawing") {
+                AOMSaveButton("Save Drawing", missing: (samples.isEmpty ? [.init(message: "Draw the gesture at least once.")] : [])
+                              + (name.aomIsBlank ? [.init(message: "Give the gesture a name.")] : [])) {
                     save(name, samples, certainty, ignoreDirection)
                     dismiss()
-                }.aomPrimaryButton()
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || samples.isEmpty)
+                }
             }
         }
         .padding(20).frame(width: 710, height: 680)

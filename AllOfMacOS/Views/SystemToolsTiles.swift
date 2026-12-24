@@ -55,7 +55,7 @@ private struct SystemToolFavoriteButton: View {
 
 /// 7.46 (Paste's and CleanShot's objects): a tool as a tile of its own — a
 /// monochrome glyph, the name, its live reading in words, and one action at
-/// the foot ("Run", "Open…", "Choose…"). Favourites show a star at the top.
+/// the foot ("Run", "Show", "Choose App…"). Favourites show a star at the top.
 struct SystemToolTile: View {
     let info: SystemToolInfo
     let state: SystemToolState?
@@ -72,7 +72,7 @@ struct SystemToolTile: View {
         if dropApp != nil { return "Choose App…" }
         if info.id == .bluetooth { return "Choose Device…" }
         switch info.kind {
-        case .sheet: return "Open…"
+        case .sheet: return "Show"
         case .toggle: return "Toggle"
         case .command: return "Run"
         }

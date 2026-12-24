@@ -207,11 +207,18 @@ final class PasteRunbookStore: ObservableObject {
         persist()
     }
 
+    /// 9.3 (U5): Undo of `delete`.
+    func restore(_ runbook: PasteRunbook, at index: Int) {
+        guard mayChange(), !runbooks.contains(where: { $0.id == runbook.id }) else { return }
+        runbooks.insert(runbook, at: min(max(index, 0), runbooks.count))
+        persist()
+    }
+
     func move(_ id: UUID, by offset: Int) {
         guard mayChange(), let index = runbooks.firstIndex(where: { $0.id == id }) else { return }
         let target = index + offset
         guard runbooks.indices.contains(target) else { return }
-        runbooks.swapAt(index, target)
+        runbooks = AOMReorderPlan.moved(runbooks, from: index, to: target)
         persist()
     }
 

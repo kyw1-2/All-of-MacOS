@@ -944,13 +944,13 @@ final class SystemToolsModel: ObservableObject {
     // MARK: - Power & Session
 
     func confirm(_ title: String, _ message: String, button: String, destructive: Bool = true) -> Bool {
+        if destructive { return AOMDelete.ask(.forGood, title, message, button: button) }
         let alert = NSAlert()
-        alert.alertStyle = destructive ? .warning : .informational
+        alert.alertStyle = .informational
         alert.messageText = title
         alert.informativeText = message
         alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
-        if destructive { alert.buttons.first?.hasDestructiveAction = true }
         return AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn
     }
 

@@ -279,11 +279,9 @@ extension AnnotationEditorView {
     /// Asks first (9.2): what the redactions cover goes for good, with the
     /// undo history that still held it. The status promised an Undo.
     func flattenRedactions() {
-        let alert = NSAlert()
-        alert.messageText = "Flatten the redactions into the image?"
-        alert.informativeText = "What they cover is removed for good, here and in a project you save. This can’t be undone."
-        alert.addButton(withTitle: "Flatten"); alert.addButton(withTitle: "Cancel")
-        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn, document.flattenRedactions(scale: scale) else { return }
+        guard AOMDelete.ask(.forGood, "Flatten the redactions into the image?",
+                            "What they cover is removed for good, here and in a project you save. This can’t be undone.", button: "Flatten"),
+              document.flattenRedactions(scale: scale) else { return }
         selectedID = nil
         status = "Redactions flattened into the image. What they covered is gone."
     }

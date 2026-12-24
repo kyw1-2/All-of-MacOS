@@ -759,7 +759,7 @@ struct ModernWindowSnappingView: View {
                     .accessibilityLabel("\(item.title), \(item.ready ? "ready" : "needs attention"). \(item.detail)")
                     Spacer(minLength: AOMSpace.x2)
                     if let fix = item.fix {
-                        Button("Open…") { TrackpadReadiness.open(fix) }
+                        Button("Open System Settings") { TrackpadReadiness.open(fix) }
                             .buttonStyle(AOMSoftButtonStyle())
                             .help("Open the System Settings pane that fixes this")
                             .accessibilityLabel("Open settings for \(item.title)")

@@ -91,6 +91,13 @@ final class FloatingMenuStore: ObservableObject {
         defaults.set(data, forKey: key); menus = next
     }
     func remove(_ id: UUID) { menus.removeAll { $0.id == id }; defaults.set(try? JSONEncoder().encode(menus), forKey: key) }
+    /// 9.3 (U5): back where it was, unless another has taken its name since.
+    @discardableResult func restore(_ menu: FloatingMenuDefinition, at index: Int) -> Bool {
+        guard !menus.contains(where: { $0.id == menu.id || Self.sameName($0.name, menu.name) }) else { return false }
+        menus.insert(menu, at: min(max(index, 0), menus.count))
+        defaults.set(try? JSONEncoder().encode(menus), forKey: key)
+        return true
+    }
     /// By ID, or by a name only one menu has. Menus saved before 6.4.0 may
     /// share a name; such a name finds nothing (`isAmbiguous` says why), so
     /// an automation never opens the wrong one.

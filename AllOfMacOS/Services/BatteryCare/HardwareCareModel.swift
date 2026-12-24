@@ -244,7 +244,13 @@ final class HardwareCareModel: ObservableObject {
         // 7.1 (Codex review): a running discharge keeps its own target; the
         // request used to go without it and the helper fell back to 80 %.
         configureHelper(battery: helperBattery, fan: preset,
-                        target: helperBattery == .discharge ? dischargeTarget : nil) { _ in }
+                        target: helperBattery == .discharge ? dischargeTarget : nil) { [weak self, previous = fan] done in
+            // 9.3 (U5): fans that macOS no longer looks after wait to be kept.
+            guard done, preset != .auto, preset != previous else { return }
+            AOMKeepOrRevert.shared.ask("Keep This Fan Setting?", symbol: "fanblades", line: { "The fans return to \(previous.title) in \($0) s" }) {
+                self?.setFan(previous)
+            }
+        }
     }
 
     private func proxy() throws -> HardwareHelperProtocol {

@@ -717,16 +717,12 @@ final class FilesShelfPanelController: NSObject {
         guard store.activeID == shelfID, let shelf = store.shelf(shelfID),
               let review = ReceivedReview(urls: receivedFiles(items, shelfID: shelfID)) else { return nil }
         guard !review.urls.isEmpty else { return review }
-        let alert = NSAlert()
         let files = review.urls.count == 1 ? "1 received file" : "\(review.urls.count) received files"
-        alert.messageText = deletingShelf ? "Delete “\(shelf.name)” and move \(files) to the Trash?"
+        let title = deletingShelf ? "Delete “\(shelf.name)” and move \(files) to the Trash?"
             : "Remove \(Self.count(items.count)) from “\(shelf.name)” and move \(files) to the Trash?"
         let names = review.urls.prefix(3).map(\.lastPathComponent).joined(separator: ", ")
         let more = review.urls.count > 3 ? " and \(review.urls.count - 3) more" : ""
-        alert.informativeText = "\(names)\(more). Other files stay where they are."
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Move to Trash").hasDestructiveAction = true
-        guard AOMOverlayActivation.runModal(alert) == .alertSecondButtonReturn else { return nil }
+        guard AOMDelete.ask(.several, title, "\(names)\(more). Other files stay where they are.", button: "Move to Trash") else { return nil }
         guard store.activeID == shelfID, store.shelf(shelfID) == shelf,
               ReceivedReview(urls: receivedFiles(items, shelfID: shelfID)) == review else {
             model.show("The shelf changed. Review the items again.", tone: .neutral)

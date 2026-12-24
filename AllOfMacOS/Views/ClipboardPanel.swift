@@ -838,13 +838,8 @@ final class ClipboardPanelController {
         let review = store.reviewHistoryErase()
         let unpinned = review.count
         guard unpinned > 0 else { return }
-        let alert = NSAlert()
-        alert.messageText = "Erase clipboard history?"
-        alert.informativeText = ClipboardEraseCopy.message(unpinned: unpinned)
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "Erase History")
-        alert.addButton(withTitle: "Cancel")
-        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
+        guard AOMDelete.ask(.several, "Erase clipboard history?", ClipboardEraseCopy.message(unpinned: unpinned),
+                            button: "Erase History") else { return }
         state.status = "Erasing history…"
         Task { @MainActor in
             // 7.53.6: "erased" only once the encrypted history is written.

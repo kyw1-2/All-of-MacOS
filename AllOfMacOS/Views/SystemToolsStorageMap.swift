@@ -649,14 +649,11 @@ private struct StorageCollectorBar: View {
     }
 
     private func confirm() {
-        let alert = NSAlert()
-        alert.messageText = "Move \(model.collected.count) \(model.collected.count == 1 ? "Item" : "Items") to the Trash?"
-        alert.informativeText = model.collected.prefix(8).map { FolderRulesSafety.display($0.url) }.joined(separator: "\n")
-            + (model.collected.count > 8 ? "\nand \(model.collected.count - 8) more" : "")
-            + "\n\nFinder's Put Back works for each one."
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Move to Trash")
-        guard AOMOverlayActivation.runModal(alert) == .alertSecondButtonReturn else { return }
+        let count = model.collected.count
+        let names = model.collected.prefix(8).map { FolderRulesSafety.display($0.url) }.joined(separator: "\n")
+        guard AOMDelete.ask(.several, "Move \(count) \(count == 1 ? "Item" : "Items") to the Trash?",
+                            names + (count > 8 ? "\nand \(count - 8) more" : "") + "\n\nFinder's Put Back works for each one.",
+                            button: "Move to Trash") else { return }
         model.trashCollected()
     }
 }

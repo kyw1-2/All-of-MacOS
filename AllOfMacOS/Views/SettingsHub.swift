@@ -753,7 +753,7 @@ enum SettingsCatalog {
             item("inputSourcesFallback", .input, "Other apps", "The input source for apps without a rule", ["default", "기본", "input source", "입력 소스", "한영"], AnyView(InputSourcesFallbackRow())),
             // Link rules (Velja/Choosy): which browser opens which link, tracking parameters removed.
             item("linkRules", .general, "Link rules", "Open links in the browser you choose and remove tracking parameters", ["link", "링크", "browser", "브라우저", "default browser", "기본 브라우저", "safari", "chrome", "utm", "fbclid", "tracking", "추적", "velja", "choosy", "router", "라우터"], AnyView(HubActionRow(icon: "arrow.triangle.branch", tint: .blue, title: "Link rules", subtitle: "Open links in the browser you choose, without tracking parameters") {
-                Button("Open…") { sheet.wrappedValue = .linkRules }
+                Button("Edit Link Rules…") { sheet.wrappedValue = .linkRules }
             })),
             // Window tiling: the Window Tiling page's row names. Words of the
             // old titles stay searchable as keywords ("title-bar", "snap").
@@ -815,7 +815,7 @@ enum SettingsCatalog {
                  ["quick access", "저장", "위치", "파일", "이름", "ocr", "언어", "after capture", "단축키", "오버레이"],
                  AnyView(HubActionRow(icon: "ellipsis.circle", tint: .gray, title: "All capture options",
                                       subtitle: "Quick Access, save location, file names, text recognition and shortcuts") {
-                Button("Open…") { NotificationCenter.default.post(name: .aomOpenCaptureOptions, object: nil) }
+                Button("Show Capture Options") { NotificationCenter.default.post(name: .aomOpenCaptureOptions, object: nil) }
             })),
         ]
     }
@@ -831,7 +831,7 @@ enum SettingsCatalog {
             item("clipboardQuickModifier", .clipboard, "Quick paste modifier", "Modifier for quick paste with keys 1–9", ["붙여넣기", "단축키"], AnyView(HubChoiceRow(icon: "command", tint: .indigo, title: "Quick paste modifier", subtitle: "Modifier for quick paste with keys 1–9", key: "AOMClipboardQuickModifier", fallback: "command", options: modifiers, width: 150))),
             item("clipboardPlainModifier", .clipboard, "Plain text modifier", "Modifier for pasting without formatting", ["텍스트", "서식"], AnyView(HubChoiceRow(icon: "textformat", tint: .gray, title: "Plain text modifier", subtitle: "Modifier for pasting without formatting", key: "AOMClipboardPlainModifier", fallback: "shift", options: modifiers, width: 150))),
             item("clipboardStorage", .clipboard, "Storage & retention", "Retention, storage limits and excluded apps", ["저장", "용량", "보관", "히스토리", "shortcut", "hotkey", "단축키"], AnyView(HubActionRow(icon: "externaldrive", tint: .brown, title: "Storage & retention", subtitle: "Retention, storage limits and excluded apps") {
-                Button("Open…") { sheet.wrappedValue = .clipboardDetail }
+                Button("Edit Storage…") { sheet.wrappedValue = .clipboardDetail }
             })),
         ]
     }
@@ -839,7 +839,7 @@ enum SettingsCatalog {
     private static func automationItems(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         [
             item("gestures", .automation, "Gestures & triggers", "Edit gestures, actions and profiles", ["제스처", "트리거", "동작"], AnyView(HubActionRow(icon: "hand.draw", tint: .orange, title: "Gestures & triggers", subtitle: "Edit gestures, actions and profiles") {
-                Button("Edit…") { sheet.wrappedValue = .gestures }
+                Button("Edit Gestures…") { sheet.wrappedValue = .gestures }
             })),
             destination("launcherShortcut", .shortcuts, "Launcher shortcut", "Search apps, files and commands from any app",
                         ["⌘Space", "⌥Space", "command space", "cmd", "spacebar", "hotkey", "keyboard", "launchbar", "spotlight", "raycast",
@@ -874,11 +874,7 @@ enum SettingsCatalog {
                         // 9.0-g: the page is Privacy now; "permissions" still finds it.
                         ["permissions", "privacy", "권한", "개인정보", "접근성", "손쉬운 사용", "입력 모니터링", "화면 기록"], "checkmark.shield"),
             item("privacySettings", .permissions, "Open System Settings", "Open macOS privacy settings", ["시스템 설정", "개인정보"], AnyView(HubActionRow(icon: "gearshape.2", tint: .gray, title: "Open System Settings", subtitle: "Privacy & Security") {
-                Button("Open…") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
+                Button("Open System Settings") { AOMSystemSettings.open(.privacy) }
             })),
         ]
     }
@@ -886,13 +882,13 @@ enum SettingsCatalog {
     private static func dataItems(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         [
             item("backups", .data, "Backups", "Automatic backups, retention and restore", ["백업", "복원", "스냅샷"], AnyView(HubActionRow(icon: "clock.arrow.circlepath", tint: .orange, title: "Backups", subtitle: "Automatic backups, retention and restore") {
-                Button("Manage…") { sheet.wrappedValue = .backups }
+                Button("Manage Backups…") { sheet.wrappedValue = .backups }
             })),
             item("tutorial", .data, "Show Welcome Again", "The first-run welcome, its access and its shortcuts", ["welcome", "환영", "튜토리얼", "안내", "온보딩", "onboarding", "tour", "단축키"], AnyView(HubActionRow(icon: "hand.wave", tint: .pink, title: "Show Welcome Again", subtitle: "The first-run welcome, its access and its shortcuts") {
                 Button("Show") { NotificationCenter.default.post(name: .aomRestartTutorial, object: nil) }
             })),
             item("reset", .data, "Reset Preferences", "Restore default preferences", ["Reset", "리셋"], AnyView(HubActionRow(icon: "arrow.counterclockwise", tint: .red, title: "Reset Preferences", subtitle: "Restore default preferences; keep automations and data") {
-                Button("Reset", role: .destructive) { NotificationCenter.default.post(name: .aomResetPreferences, object: nil) }
+                Button("Restore Defaults…", role: .destructive) { NotificationCenter.default.post(name: .aomResetPreferences, object: nil) }
             })),
         ]
     }

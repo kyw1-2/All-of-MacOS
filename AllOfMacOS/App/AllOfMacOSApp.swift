@@ -258,7 +258,7 @@ struct BackupSettingsView: View {
                                 }
                             }
                             if customPath?.isEmpty == false {
-                                Button("Reset") { setFolder(nil) }
+                                Button("Use the Default Folder") { setFolder(nil) }
                             }
                         }
                     }

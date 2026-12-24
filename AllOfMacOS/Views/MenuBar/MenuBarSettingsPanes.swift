@@ -434,14 +434,14 @@ struct MenuBarAdvancedPane: View {
                     .foregroundStyle(MenuBarNativeHiding.isAvailable ? AOMColor.successText : AOMColor.textTertiary)
             }
             AOMSettingRow("Reset menu bar layout", detail: "Every app back to Shown; presets stay", symbol: "arrow.counterclockwise") {
-                Button("Reset…") { confirmReset = true }.controlSize(.small)
+                Button("Restore Defaults…") { confirmReset = true }.controlSize(.small)
             }
             AOMSettingRow("Setup guide", detail: "Permissions and how to show hidden icons", symbol: "questionmark.circle") {
                 Button("Show") { NotificationCenter.default.post(name: .aomMenuBarSetup, object: nil) }.controlSize(.small)
             }
         }
         .confirmationDialog("Show every app's icons again?", isPresented: $confirmReset) {
-            Button("Reset Layout", role: .destructive) {
+            Button("Show Every App's Icons", role: .destructive) {
                 // An applied preset is let go too, or removing it later would
                 // bring the old layout back (Gemini 7.10).
                 UserDefaults.standard.removeObject(forKey: MenuBarPresets.appliedKey)

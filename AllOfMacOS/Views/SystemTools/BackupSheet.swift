@@ -123,7 +123,7 @@ private struct BackupSetEditor: View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             Text("Backup Set").font(AOMFont.headline)
             Form {
-                TextField("Name", text: $set.name)
+                TextField("Name", text: $set.name).focused($nameFocused)
                 folderRow("Source", path: $set.source)
                 folderRow("Destination", path: $set.destination)
                 AOMPicker("Copy", selection: $set.mode, BackupSet.Mode.allCases) { Text($0.title).tag($0) }
@@ -138,8 +138,7 @@ private struct BackupSetEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Save") { save(set) }.aomPrimaryButton().keyboardShortcut(.defaultAction)
-                    .disabled(checked?.folders != folders || problem != nil || set.name.isEmpty)
+                AOMSaveButton(missing: missing(problem, isChecked: checked?.folders == folders)) { save(set) }
             }
         }
         .padding(AOMSpace.x5)
@@ -150,16 +149,30 @@ private struct BackupSetEditor: View {
         }
     }
 
+    @FocusState private var nameFocused: Bool
+
+    private func missing(_ problem: String?, isChecked: Bool) -> [AOMSaveButton.Missing] {
+        var missing: [AOMSaveButton.Missing] = []
+        if set.name.aomIsBlank { missing.append(.init(message: "Give the backup a name.") { nameFocused = true }) }
+        if set.source.isEmpty { missing.append(.init(message: "Choose the source folder.") { choose($set.source) }) }
+        if set.destination.isEmpty { missing.append(.init(message: "Choose the destination folder.") { choose($set.destination) }) }
+        guard missing.isEmpty else { return missing }
+        if let problem { return [.init(message: problem)] }
+        return isChecked ? [] : [.init(message: "Checking the two folders…")]
+    }
+
+    private func choose(_ path: Binding<String>) {
+        let panel = AOMFilePicker.open(files: false, folders: true, createsFolders: true)
+        if AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url { path.wrappedValue = url.path }
+    }
+
     private func folderRow(_ title: String, path: Binding<String>) -> some View {
         HStack {
             Text(title)
             Spacer()
             Text(path.wrappedValue.isEmpty ? "Not chosen" : (path.wrappedValue as NSString).abbreviatingWithTildeInPath)
                 .foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
-            Button("Choose…") {
-                let panel = AOMFilePicker.open(files: false, folders: true, createsFolders: true)
-                if AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url { path.wrappedValue = url.path }
-            }
+            Button("Choose…") { choose(path) }
         }
     }
 }

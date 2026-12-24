@@ -10,7 +10,7 @@ import SwiftUI
 @MainActor
 final class DisplayModeConfirmation {
     static let shared = DisplayModeConfirmation()
-    static let seconds: TimeInterval = 15
+    static let seconds = AOMKeepOrRevert.seconds
 
     private struct Pending {
         let id: CGDirectDisplayID
@@ -59,9 +59,11 @@ final class DisplayModeConfirmation {
         let single = pending.count == 1
         let name = single ? latest.name : "\(pending.count) displays"
         let previous = single ? latest.previous.label : "their previous settings"
-        let panel = self.panel ?? Self.makePanel()
-        panel.contentView = NSHostingView(rootView: DisplayModeConfirmationView(
-            name: name, previous: previous, single: single, deadline: Date().addingTimeInterval(Self.seconds),
+        let panel = self.panel ?? AOMKeepOrRevert.makePanel()
+        panel.contentView = NSHostingView(rootView: AOMKeepCard(
+            title: single ? "Keep This Display Setting?" : "Keep These Display Settings?", symbol: "display",
+            line: { "\(name) \(single ? "returns" : "return") to \(previous) in \($0) s" },
+            deadline: Date().addingTimeInterval(Self.seconds),
             keep: { [weak self] in self?.close() }, revert: { [weak self] in self?.revert() }))
         self.panel = panel
         place()
@@ -79,11 +81,8 @@ final class DisplayModeConfirmation {
 
     /// A third of the way down the changed display, where the eye already is.
     private func place() {
-        guard let panel, let latest = pending.last, let size = panel.contentView?.fittingSize else { return }
-        let screen = NSScreen.screens.first { $0.displayID == latest.id } ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? .zero
-        panel.setFrame(CGRect(x: visible.midX - size.width / 2, y: visible.maxY - visible.height / 3 - size.height / 2,
-                              width: size.width, height: size.height), display: true)
+        guard let panel, let latest = pending.last else { return }
+        AOMKeepOrRevert.place(panel, on: NSScreen.screens.first { $0.displayID == latest.id } ?? NSScreen.main)
     }
 
     private func revert() {
@@ -117,63 +116,5 @@ final class DisplayModeConfirmation {
         screensObserver = nil
         if let panel { AOMHUDWindow.dismiss(panel) }
         panel = nil
-    }
-
-    private static func makePanel() -> NSPanel {
-        let panel = KeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        AOMHUDWindow.configure(panel)
-        panel.level = .modalPanel
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        return panel
-    }
-
-    /// A borderless panel isn't key by default, which would leave ↩ and ⎋ dead.
-    private final class KeyPanel: NSPanel {
-        override var canBecomeKey: Bool { true }
-    }
-}
-
-private struct DisplayModeConfirmationView: View {
-    let name: String
-    let previous: String
-    /// One display ("returns") or several ("return").
-    let single: Bool
-    let deadline: Date
-    let keep: () -> Void
-    let revert: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: AOMSpace.x3) {
-            Image(systemName: "display")
-                .font(AOMFont.pageTitle.weight(.regular))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(AOMColor.textSecondary)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(single ? "Keep This Display Setting?" : "Keep These Display Settings?").font(AOMFont.section)
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let left = max(0, Int(deadline.timeIntervalSince(context.date).rounded(.up)))
-                    Text("\(name) \(single ? "returns" : "return") to \(previous) in \(left) s")
-                        .aomText(AOMFont.caption, AOMColor.textGuide)
-                        .monospacedDigit()
-                        .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: true))
-                        .aomAnimation(.quick, value: left)
-                        .accessibilityAddTraits(.updatesFrequently)
-                }
-            }
-            Spacer(minLength: 0)
-            VStack(spacing: 4) {
-                Button("Keep", action: keep).aomPrimaryButton().keyboardShortcut(.defaultAction)
-                Button("Revert", action: revert).keyboardShortcut(.cancelAction)
-            }
-            .controlSize(.small)
-        }
-        .padding(AOMSpace.x3)
-        .frame(width: 380)
-        .aomFloatingGlass()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(single ? "Keep this display setting?" : "Keep these display settings?")
     }
 }

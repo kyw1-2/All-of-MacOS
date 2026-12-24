@@ -78,9 +78,23 @@ final class PasteRecipeStore: ObservableObject {
         save()
     }
 
+    /// 9.3 (U5): Undo of `delete`, for this recipe alone: what else has changed
+    /// since stays.
+    func restore(_ recipe: PasteRecipe, from before: PasteRecipeLibrary) {
+        library.restoreRecipe(recipe, from: before)
+        save()
+    }
+
     func setRule(bundleID: String, appName: String, recipeID: UUID?) {
         library.setRule(bundleID: bundleID, appName: appName, recipeID: recipeID)
         save()
+    }
+
+    /// The file, or the folder it would be in.
+    func showFile() {
+        guard let fileURL else { return }
+        if FileManager.default.fileExists(atPath: fileURL.path) { NSWorkspace.shared.activateFileViewerSelecting([fileURL]) }
+        else { NSWorkspace.shared.open(fileURL.deletingLastPathComponent()) }
     }
 
     /// For tests and previews.

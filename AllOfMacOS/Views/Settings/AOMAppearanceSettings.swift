@@ -36,7 +36,7 @@ struct AOMThemeSettingsRow: View {
                     .accessibilityValue("\(Int(theme.contrast)) of 100")
             }
             AOMSettingRow("Preview", detail: "Light and Dark with these numbers") {
-                Button("Reset") { store.reset() }
+                Button("Restore Defaults") { store.reset() }
                     .buttonStyle(AOMSoftButtonStyle())
                     .disabled(theme == .standard)
                     .help("Back to macOS's own greys and the standard contrast")
