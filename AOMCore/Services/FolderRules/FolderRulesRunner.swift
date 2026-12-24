@@ -925,7 +925,21 @@ public final class FolderRulesRunner: @unchecked Sendable {
     }
 
     public func undo(_ steps: [FolderRuleStepRecord]) -> (steps: [FolderRuleStepRecord], failure: String?) {
-        executor.undo(steps)
+        undo(steps, of: nil)
+    }
+
+    /// `rule`: the one that did them. 9.3.1: it leaves what comes back alone. A
+    /// file that comes back from another drive is a new one to macOS, so the
+    /// rule moved it away again two seconds after the Undo.
+    func undo(_ steps: [FolderRuleStepRecord], of rule: FolderRule?) -> (steps: [FolderRuleStepRecord], failure: String?) {
+        let result = executor.takeBack(steps)
+        if let rule {
+            let now = environment.now(), signature = encodeSignature(rule)
+            for info in result.places.compactMap({ FolderRuleFileReader.read($0) }) {
+                memory.markHandled(FolderRuleMemory.key(rule: rule.id, info), signature: signature, now: now)
+            }
+        }
+        return (result.steps, result.failure)
     }
 
     /// The dry run: what `rule` would do now in its folder, as if it were on,

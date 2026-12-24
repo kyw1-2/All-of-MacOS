@@ -885,12 +885,20 @@ public final class FolderRulesEngine: ObservableObject {
         }
     }
 
+    /// The lines being taken back: a second click found its files gone and said
+    /// that Undo had failed.
+    private var undoing: Set<UUID> = []
+
     public func undo(_ id: UUID) {
-        guard let index = activity.firstIndex(where: { $0.id == id }), activity[index].canUndo else { return }
+        guard let index = activity.firstIndex(where: { $0.id == id }), activity[index].canUndo,
+              undoing.insert(id).inserted else { return }
         let entry = activity[index]
+        let rule = config.rules.first { $0.id == entry.ruleID }
         let runner = self.runner
+        let store = self.store
         runner.queue.async { [weak self] in
-            let result = runner.undo(entry.steps)
+            let result = runner.undo(entry.steps, of: rule)
+            Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.finishUndo(id, steps: result.steps, failure: result.failure) }
             }
@@ -898,6 +906,7 @@ public final class FolderRulesEngine: ObservableObject {
     }
 
     private func finishUndo(_ id: UUID, steps: [FolderRuleStepRecord], failure: String?) {
+        undoing.remove(id)
         guard let index = activity.firstIndex(where: { $0.id == id }) else { return }
         activity[index].steps = steps
         if failure == nil { activity[index].undone = true }

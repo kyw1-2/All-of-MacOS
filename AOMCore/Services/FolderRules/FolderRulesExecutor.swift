@@ -26,6 +26,28 @@ public enum FolderRuleUndo: Codable, Equatable, Sendable {
     /// Optimize Image put the original in the Trash: undo moves the
     /// optimized file to the Trash and the original back.
     case restoreOriginal(trashed: String, original: String, replacement: String, identity: String? = nil)
+
+    /// Where the item was before the step.
+    var original: String {
+        switch self {
+        case .moveBack(_, let original, _), .restoreOriginal(_, let original, _, _): return original
+        }
+    }
+
+    /// This step left the item at `path`, and taking back the step after it
+    /// brought it to `place`. 9.3.1: a file that comes back from another drive is
+    /// a new one to macOS, and one whose name was taken meanwhile has a number,
+    /// so "Rename, then Move" was taken back by half and never whole.
+    func following(_ path: String, to place: URL) -> FolderRuleUndo {
+        switch self {
+        case .moveBack(path, let original, _):
+            return .moveBack(current: place.path, original: original, identity: FolderRulesSafety.identity(place))
+        case .restoreOriginal(let trashed, let original, path, _):
+            return .restoreOriginal(trashed: trashed, original: original, replacement: place.path,
+                                    identity: FolderRulesSafety.identity(place))
+        default: return self
+        }
+    }
 }
 
 /// One step of one rule run, as the activity log keeps it.
@@ -462,25 +484,35 @@ public struct FolderRuleExecutor {
     /// Reverses the undoable steps of a run, last first. Returns the records
     /// with `undone` set, and the first failure if a step couldn't be undone.
     public func undo(_ steps: [FolderRuleStepRecord]) -> (steps: [FolderRuleStepRecord], failure: String?) {
+        let result = takeBack(steps)
+        return (result.steps, result.failure)
+    }
+
+    /// The same, with where each step's item was put.
+    func takeBack(_ steps: [FolderRuleStepRecord]) -> (steps: [FolderRuleStepRecord], failure: String?, places: [URL]) {
         var records = steps
+        var places: [URL] = []
         for index in records.indices.reversed() where records[index].canUndo {
             guard let undo = records[index].undo else { continue }
             do {
-                try reverse(undo)
+                let place = try reverse(undo)
                 records[index].undone = true
+                places.append(place)
+                for earlier in 0..<index { records[earlier].undo = records[earlier].undo?.following(undo.original, to: place) }
             } catch {
-                return (records, FolderRuleFailure.wrapping(error, "Couldn't undo.").message)
+                return (records, FolderRuleFailure.wrapping(error, "Couldn't undo.").message, places)
             }
         }
-        return (records, nil)
+        return (records, nil, places)
     }
 
-    private func reverse(_ undo: FolderRuleUndo) throws {
+    /// Where the item is now.
+    private func reverse(_ undo: FolderRuleUndo) throws -> URL {
         switch undo {
         case .moveBack(let current, let original, let identity):
             let currentURL = URL(fileURLWithPath: current)
             try checkIdentity(currentURL, identity)
-            try moveBack(currentURL, to: URL(fileURLWithPath: original))
+            return try moveBack(currentURL, to: URL(fileURLWithPath: original))
         case .restoreOriginal(let trashed, let original, let replacement, let identity):
             // Check everything the original's return needs before touching
             // the optimized file (Codex audit F01: it went to the Trash and
@@ -494,7 +526,7 @@ public struct FolderRuleExecutor {
                 parked = try environment.trash(replacementURL)
             }
             do {
-                try moveBack(trashedURL, to: originalURL)
+                return try moveBack(trashedURL, to: originalURL)
             } catch {
                 // Put the optimized file back where it was.
                 if let parked, FolderRulesSafety.exists(parked.path), !FolderRulesSafety.exists(replacement) {
@@ -522,7 +554,7 @@ public struct FolderRuleExecutor {
         }
     }
 
-    private func moveBack(_ current: URL, to original: URL) throws {
+    private func moveBack(_ current: URL, to original: URL) throws -> URL {
         try checkCanMoveBack(current, to: original)
         let target = FolderRulePatterns.uniqueURL(original) { candidate in
             FolderRulesSafety.exists(candidate.path) && !FolderRulesSafety.sameItem(candidate, current)
@@ -534,6 +566,7 @@ public struct FolderRuleExecutor {
         } else {
             try fileManager.moveItem(at: current, to: target)
         }
+        return target
     }
 }
 
