@@ -4,6 +4,8 @@ import Combine
 
 /// Drawn only while a window is actually being dragged. Two reusable, click-through
 /// nonactivating panels communicate the drop zones and resulting window frame.
+/// 9.3.1: they go half a minute after the last drag. Each is drawn as large as
+/// its display, about 20 MB on a Retina one, and stayed for as long as AOM ran.
 final class SnapDragOverlay {
     private final class LayerView: NSView {
         var zones: [CustomSnapZone] = []
@@ -48,13 +50,14 @@ final class SnapDragOverlay {
             }
         }
     }
-    private let dropView = LayerView()
-    private let targetView = LayerView()
-    private lazy var dropPanel = panel(view: dropView)
-    private lazy var targetPanel = panel(view: targetView)
-    private var hasShownPreview = false
+    private typealias Layer = (panel: NSPanel, view: LayerView)
+    private var drop: Layer?
+    private var target: Layer?
+    private var letGo: DispatchWorkItem?
+    static let keptAfterADrag: TimeInterval = 30
 
-    private func panel(view: NSView) -> NSPanel {
+    private func layer() -> Layer {
+        let view = LayerView()
         let window = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                              backing: .buffered, defer: false)
         window.backgroundColor = .clear
@@ -65,11 +68,14 @@ final class SnapDragOverlay {
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.hidesOnDeactivate = false
         window.contentView = view
-        return window
+        return (window, view)
     }
     func show(zones: [CustomSnapZone], pointerScreen: NSScreen, zoneScreen: NSScreen,
               active: CustomSnapZone?, windowFrame: CGRect?) {
-        hasShownPreview = true
+        letGo?.cancel()
+        letGo = nil
+        let (dropPanel, dropView) = drop ?? layer()
+        drop = (dropPanel, dropView)
         // A title bar can straddle the seam: show the matched hot zone
         // on its own screen, but keep an explicit "pointer" destination.
         let source = zoneScreen.visibleFrame
@@ -101,8 +107,10 @@ final class SnapDragOverlay {
                                        height: dest.height * active.targetHeight)
                 if screens[next] == zoneScreen {
                     dropView.target = (rectangle, active.name)
-                    targetPanel.orderOut(nil)
+                    target?.panel.orderOut(nil)
                 } else {
+                    let (targetPanel, targetView) = target ?? layer()
+                    target = (targetPanel, targetView)
                     targetPanel.setFrame(dest, display: true)
                     targetView.frame = CGRect(origin: .zero, size: dest.size)
                     targetView.zones = []
@@ -111,13 +119,20 @@ final class SnapDragOverlay {
                     targetPanel.orderFrontRegardless()
                 }
             }
-        } else { targetPanel.orderOut(nil) }
+        } else { target?.panel.orderOut(nil) }
         dropView.needsDisplay = true
         dropPanel.orderFrontRegardless()
     }
     func hide() {
-        guard hasShownPreview else { return }
-        if dropPanel.isVisible { dropPanel.orderOut(nil) }
-        if targetPanel.isVisible { targetPanel.orderOut(nil) }
+        guard drop != nil || target != nil, letGo == nil else { return }
+        drop?.panel.orderOut(nil)
+        target?.panel.orderOut(nil)
+        let work = DispatchWorkItem { [weak self] in
+            self?.drop = nil
+            self?.target = nil
+            self?.letGo = nil
+        }
+        letGo = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keptAfterADrag, execute: work)
     }
 }
