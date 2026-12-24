@@ -51,7 +51,12 @@ final class SnapPreviewOverlay {
         let move = duration(0.1, movesFrame: true)
         guard move > 0 else {
             panel.setFrame(frame, display: true)
-            panel.alphaValue = 1
+            // 9.3.1: through the animator, which ends the fade of the preview
+            // before: with Reduce Motion that one went on under this one.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                panel.animator().alphaValue = 1
+            }
             return
         }
         NSAnimationContext.runAnimationGroup { context in
