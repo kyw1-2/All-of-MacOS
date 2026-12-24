@@ -36,7 +36,7 @@ final class MissionControlHotKeyHandler {
         MissionControlOverlayService.shared.followSettings()
         guard eventMonitor == nil else { return }
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, MissionControlOverlayService.shared.isMissionControlActive else {
+            guard let self, MissionControlOverlayService.shared.isMissionControlActive, !event.isARepeat else {
                 return event
             }
             if self.handleKey(event) {

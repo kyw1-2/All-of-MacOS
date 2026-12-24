@@ -551,7 +551,10 @@ class KeyboardMonitor: ObservableObject {
         // owns focus then, so this global tap is the only place they exist.
         if isDown, standing != .told, MainActor.assumeIsolated({
             MissionControlOverlayService.shared.isMissionControlActive &&
-            MissionControlHotKeyHandler.shared.handleGlobalKey(keyCode: keyCode, modifiers: modifiers)
+            // 9.3.1: one press, one window. The next one moves under the
+            // pointer, so W held a little long went on closing them.
+            (isRepeat ? standing == .taken
+                : MissionControlHotKeyHandler.shared.handleGlobalKey(keyCode: keyCode, modifiers: modifiers))
         }) { return true }
 
         // While the window switcher is up it owns the keyboard: the bound
