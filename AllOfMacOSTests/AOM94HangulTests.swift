@@ -1,5 +1,5 @@
 @testable import AllOfMacOS
-import AOMCore
+@testable import AOMCore
 import XCTest
 
 /// 9.4: HWP to Text. The documents are made here, byte by byte, as Hangul's

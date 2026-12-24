@@ -10,7 +10,7 @@ final class AOM94SettingsKeptTests: XCTestCase {
         for folder in ["Extras", "Agents", "Utilities"] {
             let files = try FileManager.default.contentsOfDirectory(at: services.appendingPathComponent(folder), includingPropertiesForKeys: nil)
             for file in files where file.pathExtension == "swift" {
-                for match in try String(contentsOf: file, encoding: .utf8).matches(of: /"(AOM[A-Z][A-Za-z0-9.]*)"/) { found.insert(String(match.1)) }
+                for match in try String(contentsOf: file, encoding: .utf8).matches(of: #/"(AOM[A-Z][A-Za-z0-9.]*)"/#) { found.insert(String(match.1)) }
             }
         }
         found = found.filter { !$0.hasSuffix("DidChange") }
