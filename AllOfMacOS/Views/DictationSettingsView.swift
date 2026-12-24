@@ -10,7 +10,7 @@ struct DictationSettingsView: View {
     @AppStorage(DictationSettings.historyKey) private var history = false
     @State private var vocabulary = DictationSettings.vocabulary
     @State private var styles = DictationSettings.appStyles
-    @State private var permission: String?
+    @State private var allowed: Bool?
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
@@ -44,9 +44,14 @@ struct DictationSettingsView: View {
             Toggle("Keep transcripts on this Mac for seven days", isOn: $history)
             HStack {
                 Button("Allow Microphone Access…") {
-                    Task { permission = await dictation.authorize() ? "Microphone access granted." : "Permission was denied." }
+                    Task { allowed = await dictation.authorize() }
                 }
-                if let permission { Text(permission).font(AOMFont.caption) }
+                if let allowed {
+                    Text(allowed ? "Microphone access granted." : "macOS has access turned off for AOM.").font(AOMFont.caption)
+                    // 9.3.1: macOS asks once. After a no this button did
+                    // nothing more, and only Privacy & Security can change it.
+                    if !allowed { Button("Open Privacy & Security…") { AOMSystemSettings.open(.privacy) } }
+                }
                 if FileManager.default.fileExists(atPath: DictationHistory.directory.path) {
                     Button("Show History") { NSWorkspace.shared.open(DictationHistory.directory) }
                 }

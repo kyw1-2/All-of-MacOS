@@ -240,7 +240,7 @@ final class DictationController: ObservableObject {
         refreshMonitors()
         activationObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                                                object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if self?.targetIsCurrent == false { self?.cancel() } }
+            MainActor.assumeIsolated { if self?.targetIsCurrent == false { self?.stopUndelivered() } }
         }
         preparation = Task { [self] in
             do {
@@ -325,7 +325,8 @@ final class DictationController: ObservableObject {
         guard self.id == id, delivery == nil else { return }
         latest = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard final else { showHUD(latest.isEmpty ? "Listening…" : latest); return }
-        guard let app, let cancelled, targetIsCurrent, !latest.isEmpty else { cancel(); return }
+        guard !latest.isEmpty else { cancel(); return }
+        guard let app, let cancelled, targetIsCurrent else { stopUndelivered(); return }
         deadline?.cancel()
         stopCapture()
         let raw = latest
@@ -334,7 +335,7 @@ final class DictationController: ObservableObject {
         delivery = Task {
             let text = await Self.cleaned(raw, style: style)
             guard self.id == id, !Task.isCancelled else { return }
-            guard targetIsCurrent else { cancel(); return }
+            guard targetIsCurrent else { stopUndelivered(); return }
             let pid = app.processIdentifier
             let insertion: Insertion = await withCheckedContinuation { continuation in
                 TextSelectionReader.queue.async {
@@ -353,20 +354,31 @@ final class DictationController: ObservableObject {
                 }
             }
             guard self.id == id, !Task.isCancelled else { return }
-            guard targetIsCurrent else { cancel(); return }
+            // Written already is delivered, whatever is in front by now.
+            guard insertion == .written || targetIsCurrent else { stopUndelivered(); return }
             switch insertion {
             case .written: inserted(text, id: id)
             case .paste:
                 TextActionPasteboard.paste(text, into: app) { success in
                     guard self.id == id else { return }
-                    if success { self.inserted(text, id: id) } else { self.cancel() }
+                    if success { self.inserted(text, id: id) } else { self.stopUndelivered("the words couldn’t be pasted into this app.") }
                 }
-            case .blocked: cancel()
+            case .blocked: stopUndelivered()
             }
         }
     }
 
     private enum Insertion { case written, paste, blocked }
+
+    /// What was said has nowhere to go: another app or field came to the
+    /// front, or a password field did. 9.3.1: says so; the words were gone and
+    /// the capsule with them, as after a dictation that worked.
+    private func stopUndelivered(_ why: String = "the text field was left before the words were ready.") {
+        let lost = !latest.isEmpty
+        cancel()
+        guard lost else { return }
+        GestureHUD.shared.show(title: "Dictation", detail: "Nothing was typed: \(why)", kind: .failure)
+    }
 
     private func inserted(_ text: String, id: UUID) {
         guard self.id == id else { return }
@@ -428,7 +440,10 @@ final class DictationController: ObservableObject {
         latest = ""
         placing?.cancel()
         placing = nil
+        // 9.3.1: let go of with its view; it was kept from the first
+        // dictation until AOM quit.
         panel?.orderOut(nil)
+        panel = nil
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
         activationObserver = nil
         refreshMonitors()
