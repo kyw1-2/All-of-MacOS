@@ -146,6 +146,15 @@ struct AOMHomeView: View {
     private func applyPreviewArguments() {
         AOMWorkbenchPreviewData.seedAutomations(into: appState)
         guard PresetManager.isUIPreview else { return }
+        // Today shows what was made, so its pictures need something that was.
+        if AOMWorkbenchPreviewData.enabled {
+            CapturePreviewSamples.seedIfRequested(into: .shared)
+            Task {
+                await ClipboardStore.shared.ready()
+                let samples = AOMWorkbenchPreviewData.clipboard()
+                ClipboardStore.shared.seedWorkbenchPreview(entries: samples.entries, boards: samples.boards)
+            }
+        }
         let args = ProcessInfo.processInfo.arguments
         if args.contains("--aom-preview-setup-guide") { showGuide() }
         guard AOMPreviewSection.enabled else { return }

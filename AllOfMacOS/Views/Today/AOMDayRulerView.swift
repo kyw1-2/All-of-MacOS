@@ -229,8 +229,8 @@ private struct AOMDayStrip: View {
 
 // MARK: - The lanes
 
-/// What is planned: each block as long as it lasts, its name inside it or
-/// beside it, with a dot in its kind's colour.
+/// What is planned: each thing begins where it does, with its name on it and a
+/// dot in its kind's colour, and the lighter part of it is as long as it lasts.
 private struct AOMDayPlanLane: View {
     let blocks: [AOMRibbonBlock]
     let nowHour: Double
@@ -244,7 +244,7 @@ private struct AOMDayPlanLane: View {
     }
 
     var body: some View {
-        let placed = AOMDayRibbon.place(blocks, width: Double(width), labelWidth: Self.nameWidth)
+        let placed = AOMDayRibbon.place(blocks, width: Double(width), nowHour: nowHour, labelWidth: Self.nameWidth)
         let lanes = (placed.map(\.lane).max() ?? 0) + 1
         ZStack(alignment: .topLeading) {
             Color.clear
@@ -256,22 +256,23 @@ private struct AOMDayPlanLane: View {
     private func block(_ item: AOMDayRibbon.Placed) -> some View {
         let past = item.block.end <= nowHour
         let words = "\(item.block.title), \(AOMDayRibbon.clock(item.block.start)) to \(AOMDayRibbon.clock(item.block.end))\(past ? ", over" : "")"
-        let y = CGFloat(item.lane) * (AOMSize.dayLane + AOMSpace.x1)
-        return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).fill(.black.opacity(past ? 0.24 : 0.42))
-                .overlay { RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(.white.opacity(past ? 0.12 : 0.28), lineWidth: 1) }
-                .frame(width: CGFloat(item.width), height: AOMSize.dayLane)
-                .offset(x: CGFloat(item.x), y: y)
-            if let labelX = item.labelX {
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+        return ZStack(alignment: .leading) {
+            Color.black.opacity(past ? 0.2 : 0.4)
+            Color.white.opacity(past ? 0.08 : 0.16).frame(width: CGFloat(item.length)).offset(x: CGFloat(item.from))
+            if item.isNamed {
                 HStack(spacing: AOMSpace.x1) {
                     Circle().fill(AOMTint.Day(item.block.kind).color).frame(width: Self.dot, height: Self.dot)
                         .overlay { Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1) }
-                    Text(item.block.title).font(AOMFont.callout.weight(.semibold)).strikethrough(past).fixedSize()
+                    Text(item.block.title).font(AOMFont.callout.weight(past ? .regular : .semibold)).fixedSize()
                 }
-                .frame(height: AOMSize.dayLane)
-                .offset(x: CGFloat(labelX), y: y)
+                .padding(.horizontal, AOMDayRibbon.labelPadding)
             }
         }
+        .frame(width: CGFloat(item.width), height: AOMSize.dayLane, alignment: .leading)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.white.opacity(past ? 0.12 : 0.3), lineWidth: 1) }
+        .offset(x: CGFloat(item.x), y: CGFloat(item.lane) * (AOMSize.dayLane + AOMSpace.x1))
         .help(words)
         .accessibilityElement()
         .accessibilityLabel(words)
