@@ -1621,18 +1621,28 @@ final class ClipboardStore: ObservableObject {
     @Published private(set) var lastBurnReceipt: DeletionReceipt?
 
     private func scheduleBurn(_ ids: [UUID], changeCount: Int) {
+        burnedCopy = changeCount
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(Self.burnDelay))
             guard let self else { return }
             let still = ids.filter { id in self.entries.contains { $0.id == id && $0.pastesOnce } }
             if !still.isEmpty { self.lastBurnReceipt = self.deleteRecordingReceipt(entryIDs: still) }
             try? await Task.sleep(for: .seconds(Self.burnClipboardDelay - Self.burnDelay))
-            // Only the copy AOM wrote: a newer copy by the user is never cleared.
-            if self.pasteboard.changeCount == changeCount {
-                self.pasteboard.clearContents()
-                self.lastChangeCount = self.pasteboard.changeCount
-            }
+            if self.burnedCopy == changeCount { self.clearBurnedCopy() }
         }
+    }
+
+    /// The clipboard's change count of a Paste Once copy that is still to be
+    /// taken off it.
+    private var burnedCopy: Int?
+
+    /// Only the copy AOM wrote: a newer copy by the user is never cleared.
+    private func clearBurnedCopy() {
+        guard let burnedCopy else { return }
+        self.burnedCopy = nil
+        guard pasteboard.changeCount == burnedCopy else { return }
+        pasteboard.clearContents()
+        lastChangeCount = pasteboard.changeCount
     }
 
     enum Lifetime: String, CaseIterable, Identifiable {
@@ -1699,12 +1709,18 @@ final class ClipboardStore: ObservableObject {
     func flushForQuit() {
         saveTask?.cancel()
         saveTask = nil
+        // 9.3.1: nobody would be there to take a Paste Once copy off the clipboard.
+        clearBurnedCopy()
         // A debounced save already writing (it cleared pendingSave and awaits
         // the queue) must land too: wait for it before the process exits.
         // 7.53.5: but never without end. The queue reads the archive key from
         // the keychain, and macOS can hold that read on a confirmation nobody
         // answers (a locked Mac): quitting then hung for good, waiting on it.
-        guard storageWritable, !isLoading, pendingSave else {
+        // 9.3.1: also after a deletion that is saved already. What was deleted
+        // stayed on disk for Undo Delete, which ends here: the files of erased
+        // pictures and long texts lay there until something changed after the
+        // next launch.
+        guard storageWritable, !isLoading, pendingSave || !deletionHistory.isEmpty else {
             _ = Self.run(on: queue, waitingAtMost: Self.quitWait) {}
             return
         }
