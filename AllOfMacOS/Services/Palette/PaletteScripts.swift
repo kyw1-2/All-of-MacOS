@@ -163,6 +163,21 @@ enum PaletteScripts {
         var cancelled: Bool
         var succeeded: Bool { status == 0 && !timedOut && !cancelled }
 
+        /// Why it ended, when it isn't because it was done (9.3.1: a script
+        /// stopped after two minutes, or that failed without a word, ended in
+        /// red text or "No output" and no reason).
+        var ending: String? {
+            if cancelled { return "Stopped" }
+            if timedOut { return "Stopped after two minutes" }
+            return status == 0 ? nil : status < 0 ? "It didn't start" : "Failed with exit code \(status)"
+        }
+
+        /// What it wrote, and why it ended.
+        var report: String {
+            let parts = [output, ending ?? ""].filter { !$0.isEmpty }
+            return parts.isEmpty ? "No output" : parts.joined(separator: "\n")
+        }
+
         /// The line a HUD shows.
         var lastLine: String? {
             output.split(separator: "\n").last.map { String($0).trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }

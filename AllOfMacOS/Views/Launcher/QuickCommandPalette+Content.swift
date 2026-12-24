@@ -51,8 +51,9 @@ extension QuickCommandPalette {
     func snippetArgumentItems(_ id: UUID) -> [PaletteItem] {
         guard let snippet = snippet(id), let request = PaletteSnippetForm.shared.request,
               request.snippetID == id, let field = request.currentField else {
+            // 9.3.1: not dimmed, here and where no option matches: ↩ on a dimmed row does nothing.
             return [screenRow("snippetarg.gone", "This snippet isn't there any more", "Go back with esc", icon: "exclamationmark.triangle",
-                              group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() }, dimmed: true)]
+                              group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() })]
         }
         let (number, total) = request.step
         let group = "\(snippet.abbreviation) · \(number) of \(total)"
@@ -97,7 +98,7 @@ extension QuickCommandPalette {
             let shown = ordered.filter { typed.isEmpty || options[$0].localizedCaseInsensitiveContains(typed) }
             guard !shown.isEmpty else {
                 return [screenRow("snippetarg.none", "No option matches “\(typed)”", "\(field.name) has \(options.map { $0.isEmpty ? "(nothing)" : $0 }.joined(separator: ", "))",
-                                  icon: "list.bullet", group: group, primary: PaletteAction(title: "Clear", effect: .stay) { query = ""; sourcesChanged() }, dimmed: true)]
+                                  icon: "list.bullet", group: group, primary: PaletteAction(title: "Clear", effect: .stay) { query = ""; sourcesChanged() })]
             }
             return shown.map { index in
                 answerRow("option\(index)", "\(field.name): \(options[index].isEmpty ? "(nothing)" : options[index])", value: options[index],
@@ -134,7 +135,8 @@ extension QuickCommandPalette {
     func insertSnippet(_ snippet: PaletteSnippets.Snippet, arguments: [String: String], erase: Int, targetPID: pid_t?, typed: String = "") {
         guard case .success(let render) = SnippetTemplate.render(text: snippet.text, syntax: snippet.syntax,
                                                                  context: .init(arguments: arguments)) else {
-            screens.show("This snippet's text has a mistake — fix it in Automation")
+            // 9.3.1: in a HUD; the launcher that would say it has closed.
+            GestureHUD.shared.show(title: "Snippet Not Inserted", detail: "Its text has a mistake. Fix it in Automation.")
             return
         }
         let delay = host == .launcher ? 0.15 : 0
@@ -492,7 +494,7 @@ extension QuickCommandPalette {
     func scriptOutputView(_ run: PaletteLauncherData.ScriptRun) -> some View {
         ScrollViewReader { proxy in
             ScrollView { AOMOverlayScrollers {
-                Text(run.outcome?.output.isEmpty == false ? run.outcome!.output : (run.running ? "Running…" : "No output"))
+                Text(run.outcome?.report ?? (run.running ? "Running…" : "No output"))
                     .font(.system(.callout, design: .monospaced))
                     .foregroundStyle(run.outcome.map { $0.succeeded ? AOMCraftColor.ink : AOMColor.dangerText } ?? AOMCraftColor.inkSecondary)
                     .textSelection(.enabled)
@@ -513,10 +515,14 @@ extension QuickCommandPalette {
         if let link = event.meetingLink {
             secondaries.append(PaletteAction(title: "Copy Meeting Link", symbol: "link") { copyToClipboard(link.absoluteString, announce: link.absoluteString) })
         }
-        let details = "\(event.title) · \(PaletteSchedule.dayTitle(event.start, now: now)) \(timing)\(event.location.map { " · \($0)" } ?? "")"
+        let day = PaletteSchedule.dayTitle(PaletteSchedule.listedDay(event, now: now), now: now)
+        let details = "\(event.title) · \(day) \(timing)\(event.location.map { " · \($0)" } ?? "")"
         secondaries.append(PaletteAction(title: "Copy Details", symbol: "doc.on.doc") { copyToClipboard(details, announce: event.title) })
+        // 9.3.1: no day stands above a row of the root search, where
+        // tomorrow's "10:00–11:30" read as today's.
+        let when = group == nil && day != "Today" ? "\(day) \(timing)" : timing
         var row = screenRow("event.\(event.id)", event.title,
-                            [timing, event.calendar, event.location].compactMap { $0 }.filter { !$0.isEmpty }.aomMetaLine(),
+                            [when, event.calendar, event.location].compactMap { $0 }.filter { !$0.isEmpty }.aomMetaLine(),
                             icon: event.meetingLink != nil ? "video" : "calendar", group: group, section: section,
                             primary: event.meetingLink.map { link in
                                 PaletteAction(title: "Join Meeting", symbol: "video") { NSWorkspace.shared.open(link) }
@@ -546,7 +552,8 @@ extension QuickCommandPalette {
 
     func eventSearchItems() -> [PaletteItem] {
         guard schedule.access == .granted, let events = schedule.events, trimmed.count >= 2 else { return [] }
-        return events.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }.prefix(3).map { eventRow($0, group: nil) }
+        let now = Date()
+        return PaletteSchedule.matching(trimmed, in: events, now: now, limit: 3).map { eventRow($0, group: nil, now: now) }
     }
 
     func scheduleItems() -> [PaletteItem] {
@@ -565,7 +572,7 @@ extension QuickCommandPalette {
         case .granted:
             let now = Date()
             var rows = (schedule.events ?? []).filter { $0.end > now || $0.isAllDay && Calendar.current.isDate($0.start, inSameDayAs: now) }
-                .map { eventRow($0, group: PaletteSchedule.dayTitle($0.start, now: now), section: .commands, now: now) }
+                .map { eventRow($0, group: PaletteSchedule.dayTitle(PaletteSchedule.listedDay($0, now: now), now: now), section: .commands, now: now) }
             // 7.3 (7.2.1 audit B17): say when the week holds more than is listed.
             if let listed = schedule.events?.count, schedule.totalCount > listed {
                 var more = screenRow("schedule.more", "\(schedule.totalCount - listed) more events this week", "Open Calendar to see them all",
@@ -667,7 +674,9 @@ extension QuickCommandPalette {
                       primary: PaletteAction(title: "Copy") { copyToClipboard(text, announce: payload.title) }),
         ]
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let url = URL(string: trimmedText), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) {
+        // 9.3.1: a link with words after it isn't one; macOS 14 takes the spaces into the address.
+        if !trimmedText.contains(where: \.isWhitespace), let url = URL(string: trimmedText),
+           let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) {
             items.insert(screenRow("send.open", "Open Link", url.host ?? trimmedText, icon: "safari", group: "Send",
                                    primary: PaletteAction(title: "Open") { NSWorkspace.shared.open(url) }), at: 0)
         } else if trimmedText.hasPrefix("/"), FileManager.default.fileExists(atPath: trimmedText) {

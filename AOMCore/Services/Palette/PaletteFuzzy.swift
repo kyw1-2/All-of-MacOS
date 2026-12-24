@@ -29,7 +29,7 @@ public enum PaletteFuzzy {
         public init?(_ text: String) {
             var spaced: [UInt32] = []
             var pendingSpace = false
-            for scalar in text.unicodeScalars {
+            for scalar in PaletteFuzzy.composed(text).unicodeScalars {
                 if scalar.properties.isWhitespace {
                     pendingSpace = !spaced.isEmpty
                     continue
@@ -51,6 +51,7 @@ public enum PaletteFuzzy {
         public let starts: [Bool]
 
         public init(_ text: String) {
+            let text = PaletteFuzzy.composed(text)
             var scalars: [UInt32] = []
             var starts: [Bool] = []
             scalars.reserveCapacity(text.utf8.count)
@@ -281,6 +282,7 @@ public enum PaletteFuzzy {
     private static func inOrder(_ needle: [UInt32], inText text: String) -> Bool {
         var index = 0
         for scalar in text.unicodeScalars {
+            if isConjoiningJamo(scalar.value) { return inOrder(needle, in: Candidate(text).scalars) }
             guard let folded = fold(scalar) else { continue }
             if matches(needle[index], folded) {
                 index += 1
@@ -358,6 +360,17 @@ public enum PaletteFuzzy {
                                              0x3146, 0x3147, 0x3148, 0x3149, 0x314A, 0x314B, 0x314C, 0x314D, 0x314E]
 
     public static func isConsonantJamo(_ value: UInt32) -> Bool { (0x3131...0x314E).contains(value) }
+
+    /// The letters a syllable is written with when it is taken apart.
+    private static func isConjoiningJamo(_ value: UInt32) -> Bool { (0x1100...0x11FF).contains(value) }
+
+    /// 9.3.1: macOS hands a file's Korean name over with its syllables taken
+    /// apart, which no typed syllable or initial matched: a recent file or an
+    /// item of a folder called "보고서" was never found. Other text, nearly
+    /// all of it, is only looked through.
+    private static func composed(_ text: String) -> String {
+        text.unicodeScalars.contains { isConjoiningJamo($0.value) } ? text.precomposedStringWithCanonicalMapping : text
+    }
 
     public static func initialConsonant(_ value: UInt32) -> UInt32? {
         guard (0xAC00...0xD7A3).contains(value) else { return nil }

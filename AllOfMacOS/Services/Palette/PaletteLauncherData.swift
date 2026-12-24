@@ -36,7 +36,9 @@ final class PaletteLauncherData: ObservableObject {
 
     /// Names that contain `term`, anywhere in the home folder, newest first;
     /// 180 ms after the last keystroke. The rows of the last search stay until
-    /// the new ones are there (9.2: each letter emptied the list first).
+    /// the new ones are there (9.2: each letter emptied the list first), those
+    /// that fit the new one (9.3.1: ↩ right after a letter opened a file that
+    /// no longer matched what was typed).
     func searchFiles(_ term: String) {
         let text = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text != fileTerm || fileStatus == .idle else { return }
@@ -45,9 +47,11 @@ final class PaletteLauncherData: ObservableObject {
         fileTicket &+= 1
         let ticket = fileTicket
         let parsed = PaletteFileQuery.parse(text)
+        let kept = Self.stillFound(files, by: parsed, after: fileQuery)
         fileQuery = parsed
         guard !parsed.isEmpty else { files = []; fileStatus = .idle; return }
         if PresetManager.isUIPreview { files = Self.sampleFiles(); fileStatus = .done(total: files.count); return }
+        if kept.count != files.count { files = kept }
         fileStatus = .searching
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(180))
@@ -85,6 +89,17 @@ final class PaletteLauncherData: ObservableObject {
                 }
             }
             if !query.start() { self.files = []; self.fileStatus = .failed; self.stopFileSearch() }
+        }
+    }
+
+    /// Pure: the files of the last search that the next one finds too. Another
+    /// folder, kind or time can't be told from a name, so then none are kept.
+    nonisolated static func stillFound(_ files: [PaletteFileHit], by next: PaletteFileQuery, after last: PaletteFileQuery) -> [PaletteFileHit] {
+        guard next.folder == last.folder, next.kind == last.kind, next.within == last.within else { return [] }
+        let name = next.name.precomposedStringWithCanonicalMapping
+        guard !name.isEmpty else { return files }
+        return files.filter {
+            $0.name.precomposedStringWithCanonicalMapping.range(of: name, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         }
     }
 
@@ -164,11 +179,11 @@ final class PaletteLauncherData: ObservableObject {
     }
 
     nonisolated static func listing(of url: URL) -> (items: [PaletteFileHit], error: String?) {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .contentModificationDateKey]
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .contentModificationDateKey], wanted = Set(keys)
         do {
             let urls = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
             let items = urls.map { item -> PaletteFileHit in
-                let values = try? item.resourceValues(forKeys: Set(keys))
+                let values = try? item.resourceValues(forKeys: wanted)
                 return PaletteFileHit(url: item, date: values?.contentModificationDate,
                                       isFolder: values?.isDirectory == true && values?.isPackage != true)
             }
@@ -386,7 +401,7 @@ final class PaletteLauncherData: ObservableObject {
 @MainActor
 enum AOMLargeType {
     private static var window: NSPanel?
-    private static var monitor: Any?
+    private static var monitors: [Any] = []
 
     static func show(_ text: String) {
         hide()
@@ -399,15 +414,23 @@ enum AOMLargeType {
         panel.contentView = NSHostingView(rootView: LargeTypeView(text: text, size: frame.size))
         AOMHUDWindow.present(panel)
         window = panel
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { _ in
+        // 9.3.1: in AOM's own windows too. Shown over one of them, it stayed
+        // for half a minute whatever was pressed.
+        let events: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .rightMouseDown]
+        let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: events) { _ in
             MainActor.assumeIsolated { hide() }
         }
+        let own = NSEvent.addLocalMonitorForEvents(matching: events) { event in
+            MainActor.assumeIsolated { hide() }
+            return event
+        }
+        monitors = [elsewhere, own].compactMap { $0 }
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if window === panel { hide() } }
     }
 
     static func hide() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
+        monitors.forEach { NSEvent.removeMonitor($0) }
+        monitors = []
         if let window { AOMHUDWindow.dismiss(window) }
         window = nil
     }
@@ -471,8 +494,9 @@ final class PaletteFolderFavorites: ObservableObject {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let base = url.path == "/" ? "Macintosh HD" : url.lastPathComponent
         let name = trimmed.isEmpty ? base : "\(base) · \(trimmed)"
-        items.removeAll { $0.path == url.path && $0.query == trimmed }
-        items.insert(PaletteFolderFavorite(name: name, path: url.standardizedFileURL.path, query: trimmed), at: 0)
+        let path = url.standardizedFileURL.path
+        items.removeAll { $0.path == path && $0.query == trimmed }
+        items.insert(PaletteFolderFavorite(name: name, path: path, query: trimmed), at: 0)
         var dropped: PaletteFolderFavorite?
         if items.count > 30 { dropped = items.last; items.removeLast(items.count - 30) }
         save()

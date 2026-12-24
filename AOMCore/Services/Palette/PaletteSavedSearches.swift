@@ -76,9 +76,14 @@ public struct PaletteFileQuery: Equatable, Codable {
     public var hasConditions: Bool { folder != nil || kind != nil || within != nil }
     public var isEmpty: Bool { name.isEmpty && !hasConditions }
 
-    /// The folder as a URL (`~` expanded), nil for the home folder.
+    /// The folder as a URL (`~` expanded), nil for the home folder. 9.3.1:
+    /// "in:Downloads" is the one in the home folder; it was looked for at the
+    /// top of the disk and "isn't there any more".
     public var folderURL: URL? {
-        folder.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true).standardizedFileURL }
+        folder.map { folder in
+            let path = (folder as NSString).expandingTildeInPath
+            return URL(fileURLWithPath: path.hasPrefix("/") ? path : NSHomeDirectory() + "/" + path, isDirectory: true).standardizedFileURL
+        }
     }
 
     /// Pure. `in:` (또는 `폴더:`), `kind:` (`종류:`), `modified:` (`수정:`); a

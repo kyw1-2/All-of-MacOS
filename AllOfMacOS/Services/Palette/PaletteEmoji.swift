@@ -68,8 +68,15 @@ enum PaletteEmojiIndex {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var cached: [PaletteEmoji]?
 
+    /// 9.3.1: some 1,900 emoji with their words in two languages stayed until
+    /// AOM quit after one ":fire". They go when nobody has looked for a while.
+    private static let idle = ClipboardIdleClear(after: 600) {
+        PaletteEmojiIndex.lock.withLock { PaletteEmojiIndex.cached = nil }
+    }
+
     /// Every emoji, read once (about 1,900 names per language).
     static func all() -> [PaletteEmoji] {
+        idle.touch()
         lock.lock(); defer { lock.unlock() }
         if let cached { return cached }
         let loaded = load()

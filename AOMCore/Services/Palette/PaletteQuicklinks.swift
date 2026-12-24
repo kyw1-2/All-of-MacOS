@@ -18,6 +18,14 @@ public struct PaletteQuicklink: Codable, Equatable, Hashable, Identifiable {
         self.template = template
         self.isEnabled = isEnabled
     }
+
+    /// 9.3.1: without spaces at the ends of its fields. "g " passed the
+    /// editor's check and no search ever began with it, and an address pasted
+    /// with a space before it wasn't "a full URL".
+    var trimmed: PaletteQuicklink {
+        func trim(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return PaletteQuicklink(id: id, keyword: trim(keyword), name: trim(name), template: trim(template), isEnabled: isEnabled)
+    }
 }
 
 public enum PaletteQuicklinks {
@@ -52,7 +60,7 @@ public enum PaletteQuicklinks {
     public static func load(from defaults: UserDefaults = .standard) -> [PaletteQuicklink] {
         guard let data = defaults.data(forKey: storageKey),
               let links = try? JSONDecoder().decode([PaletteQuicklink].self, from: data) else { return Self.defaults }
-        return links
+        return links.map(\.trimmed)
     }
 
     public static func save(_ links: [PaletteQuicklink], to defaults: UserDefaults = .standard) {
@@ -77,7 +85,7 @@ public enum PaletteQuicklinks {
         guard validationProblem(link) == nil else { return nil }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let encoded = encode(trimmed)
-        let filled = link.template
+        let filled = link.trimmed.template
             .replacingOccurrences(of: placeholder, with: encoded)
             .replacingOccurrences(of: alternatePlaceholder, with: encoded)
         guard let url = URL(string: filled), let scheme = url.scheme?.lowercased(),
@@ -129,13 +137,14 @@ public enum PaletteQuicklinks {
     /// What is wrong with `link`, if anything; `others` are the rest of the
     /// list (for duplicate keywords).
     public static func validationProblem(_ link: PaletteQuicklink, among others: [PaletteQuicklink] = []) -> Problem? {
-        let keyword = link.keyword.trimmingCharacters(in: .whitespaces)
+        let link = link.trimmed
+        let keyword = link.keyword
         if keyword.isEmpty { return .emptyKeyword }
         if keyword.contains(where: \.isWhitespace) { return .keywordHasSpace }
-        if others.contains(where: { $0.id != link.id && $0.keyword.lowercased() == keyword.lowercased() }) {
+        if others.contains(where: { $0.id != link.id && $0.trimmed.keyword.lowercased() == keyword.lowercased() }) {
             return .duplicateKeyword
         }
-        if link.name.trimmingCharacters(in: .whitespaces).isEmpty { return .emptyName }
+        if link.name.isEmpty { return .emptyName }
         let probe = link.template.replacingOccurrences(of: placeholder, with: "x")
             .replacingOccurrences(of: alternatePlaceholder, with: "x")
         guard let url = URL(string: probe), let scheme = url.scheme?.lowercased(), !scheme.isEmpty else { return .notAURL }
@@ -170,6 +179,7 @@ public final class PaletteQuicklinkStore: ObservableObject {
     }
 
     public func replace(with links: [PaletteQuicklink]) {
+        let links = links.map(\.trimmed)
         self.links = links
         PaletteQuicklinks.save(links, to: defaults)
     }

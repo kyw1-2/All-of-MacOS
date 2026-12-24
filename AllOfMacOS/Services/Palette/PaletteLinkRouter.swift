@@ -199,7 +199,7 @@ enum PaletteLinkRouting {
         let own = Bundle.main.bundleIdentifier
         var seen = Set<String>()
         return NSWorkspace.shared.urlsForApplications(toOpen: probe).compactMap { url in
-            guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier, id != own,
+            guard let id = PaletteApplications.readBundleID(url), id != own,
                   !AOMApp.isOwn(id), seen.insert(id).inserted else { return nil }
             let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
             return Browser(bundleID: id, name: name, url: url)
@@ -297,7 +297,12 @@ final class PaletteLinkRouter {
         let selected = isAOM ? "com.apple.Safari" : bundleID
         if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: selected) {
             BrowserProfileLauncher.open(url, app: app, bundleID: selected, profile: profile) { error in
-                if error != nil, profile != nil { self.open(url, in: selected) }
+                guard let error else { return }
+                if profile != nil { self.open(url, in: selected); return }
+                // 9.3.1: a browser that doesn't start (just removed, damaged)
+                // took the link with it, and the click did nothing.
+                if selected != "com.apple.Safari" { self.open(url, in: "com.apple.Safari"); return }
+                GestureHUD.shared.show(title: "Link Not Opened", detail: error.localizedDescription)
             }
         } else if let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") {
             BrowserProfileLauncher.open(url, app: safari, bundleID: "com.apple.Safari", profile: nil)
@@ -310,8 +315,11 @@ final class PaletteLinkRouter {
         menu.addItem(withTitle: url.host ?? url.absoluteString, action: nil, keyEquivalent: "").isEnabled = false
         for browser in PaletteLinkRouting.installedBrowsers() {
             let item = PaletteLinkPickerItem(title: browser.name, url: url, appURL: browser.url)
-            item.image = AOMIconCache.file(browser.url.path)
-            item.image?.size = NSSize(width: 16, height: 16)
+            // A copy: the icon is shared, and its size was changed for every
+            // other place that shows it.
+            let icon = AOMIconCache.file(browser.url.path).copy() as? NSImage
+            icon?.size = NSSize(width: 16, height: 16)
+            item.image = icon
             menu.addItem(item)
         }
         // The link brings AOM forward, and a menu that is open by then closes

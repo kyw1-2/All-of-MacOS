@@ -2,6 +2,18 @@ import AOMCore
 import AppKit
 import Foundation
 
+/// 9.3.1: one word of an app's Info.plist. Foundation keeps every `Bundle` it
+/// has made and what each has read: one stayed for each app the launcher was
+/// opened over, and went on giving the version from before an update, by which
+/// the app's menus are kept. One is asked only where the file can't be read by
+/// itself.
+enum PaletteAppInfo {
+    static func value(_ key: String, of app: URL) -> String? {
+        if let info = CFBundleCopyInfoDictionaryInDirectory(app as CFURL) as? [String: Any], !info.isEmpty { return info[key] as? String }
+        return Bundle(url: app)?.object(forInfoDictionaryKey: key) as? String
+    }
+}
+
 /// What one opening of the ⌘K palette reads: the app that was in front
 /// before it (for menu search and Copy Link), that app's menus, the
 /// browsers' bookmarks and recent files. Everything starts when the palette
@@ -53,7 +65,7 @@ final class PaletteSession: ObservableObject {
         }
         guard !AOMSupportDirectory.isRunningTests else { return }
         if let app = frontApp ?? Self.previousApp() {
-            let version = app.bundleURL.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
+            let version = app.bundleURL.flatMap { PaletteAppInfo.value("CFBundleShortVersionString", of: $0) }
             let target = TargetApp(pid: app.processIdentifier, name: app.localizedName ?? "App", bundleID: app.bundleIdentifier,
                                    version: version, url: app.bundleURL)
             self.target = target
