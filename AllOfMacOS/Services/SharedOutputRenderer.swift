@@ -73,6 +73,9 @@ final class SharedOutputRenderer {
     private(set) var masterEffect: AudioUnitEffectHost.Choice? =
         UserDefaults.standard.string(forKey: AudioUnitEffectHost.choiceKey).flatMap { AudioUnitEffectHost.Choice(key: $0) }
 
+    /// Posted when another output effect, or none, was chosen.
+    nonisolated static let masterEffectDidChange = Notification.Name("AOMAudioMasterEffectDidChange")
+
     private func makeMasterEffect() -> AudioUnitEffectHost? {
         guard let masterEffect else { return nil }
         return AudioUnitEffectHost(choice: masterEffect, sampleRate: Self.sampleRate,
@@ -98,20 +101,26 @@ final class SharedOutputRenderer {
         for bus in allBuses { bus.setEffect(makeMasterEffect()) }
         AudioEventLog.shared.record(.effectChanged, source: "system",
                                     detail: "output effect: \(choice.map { "\($0.name) (\($0.key))" } ?? "none")")
+        NotificationCenter.default.post(name: Self.masterEffectDidChange, object: nil)
         return true
     }
 
     /// The instance an editor shows: on the default output if it has one.
+    /// 9.3.1: with no output of AOM's running (nothing plays, or a HomePod
+    /// does, whose stream runs no output effect) one of its own, whose state
+    /// is saved like the others'. Edit… only beeped then.
     func masterEffectForEditing() -> AudioUnitEffectHost? {
         let uid = AudioOutputService.currentDeviceID().map { AudioOutputService.string($0, kAudioDevicePropertyDeviceUID) }
         if let uid, let bus = graphs[uid]?.bus ?? airPlayOutputs[uid]?.bus, let effect = bus.effect { return effect }
-        return allBuses.lazy.compactMap(\.effect).first
+        return allBuses.lazy.compactMap(\.effect).first ?? makeMasterEffect()
     }
 
     /// After editing `edited`: its state is saved and the other outputs get
     /// fresh instances with it (each swapped in with the crossfade).
     func saveMasterEffectState(from edited: AudioUnitEffectHost) {
-        guard let state = edited.state else { return }
+        // 9.3.1: another effect may have been chosen while the window was
+        // open; the settings of the one before are nothing to it.
+        guard edited.choice.key == masterEffect?.key, let state = edited.state else { return }
         UserDefaults.standard.set(state, forKey: AudioUnitEffectHost.stateKey)
         for bus in allBuses where bus.effect !== edited { bus.setEffect(makeMasterEffect()) }
     }
