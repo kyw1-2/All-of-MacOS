@@ -237,6 +237,9 @@ enum ExtendedActions {
         case .runJavaScript:
             ScriptRunnerClient.shared.run(kind: "javascript", source: p.scriptContent ?? "", timeout: p.scriptTimeoutSeconds ?? 30) { code, output, timedOut in
                 ScriptActionResults.record(name: p.scriptResultVariable, output: output, code: code, timedOut: timedOut)
+                // 9.3.1: how it ended, as for the other kinds of script.
+                log(timedOut ? "Script timed out" : code == -1 && !output.isEmpty ? "Script did not run: \(output.prefix(200))"
+                    : "Script completed (exit \(code))", error: code != 0 || timedOut)
                 if code != 0, !timedOut { AppleEventScripts.explain(kind: "javascript", output: output) }
                 completion(code == 0 && !timedOut)
             }
@@ -388,15 +391,17 @@ enum ExtendedActions {
         }
         let ours = pasteboard.changeCount
         transientOriginal = (board, ours, snapshot)
+        // 9.3.1: something else copied meanwhile: the clipboard from before, up to
+        // 16 MB and more, is of no use any more. It stayed in memory until the
+        // next paste.
+        func forget() { if transientOriginal?.change == ours { transientOriginal = nil } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            guard pasteboard.changeCount == ours else { completion(false); return }
+            guard pasteboard.changeCount == ours else { forget(); completion(false); return }
             let ok = press()
             DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) {
                 // Leave the clipboard alone if something else wrote to it meanwhile.
-                if pasteboard.changeCount == ours {
-                    snapshot.restore(to: pasteboard)
-                    transientOriginal = nil
-                }
+                if pasteboard.changeCount == ours { snapshot.restore(to: pasteboard) }
+                forget()
                 completion(ok)
             }
         }
