@@ -1916,7 +1916,7 @@ final class ClipboardStore: ObservableObject {
                 updated.recognizedLines = recognition.lines
                 updated.recognizedImageDigest = digest
                 entries[index] = updated
-                scheduleSave()
+                scheduleSave(readsPictures: nextImageToIndex != nil)
             }
         }
     }
@@ -1988,14 +1988,41 @@ final class ClipboardStore: ObservableObject {
         pendingLayouts = pendingLayouts.filter { ids.contains($0.key) }
     }
 
-    private func scheduleSave() {
+    /// `readsPictures`: words of a copied picture are still to come.
+    private func scheduleSave(readsPictures: Bool? = nil) {
         pendingSave = true
+        let uptime = ProcessInfo.processInfo.systemUptime
+        if unsavedSince == nil { unsavedSince = uptime }
         guard !isLoading, storageWritable else { return }
+        save(after: Self.saveDelay(readsPictures: readsPictures ?? (indexingTask != nil || nextImageToIndex != nil),
+                                   unsavedFor: uptime - (unsavedSince ?? uptime)))
+    }
+
+    private func save(after delay: TimeInterval) {
         saveTask?.cancel()
         saveTask = Task { [weak self] in
-            do { try await Task.sleep(nanoseconds: 800_000_000) } catch { return }
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             await self?.persist()
         }
+    }
+
+    /// Since when something isn't on disk yet, by the Mac's uptime.
+    private var unsavedSince: TimeInterval?
+    /// How many saves in a row couldn't be written.
+    private var failedSaves = 0
+
+    /// Pure: how long a save waits for the next change. 9.3.1: the words of a
+    /// copied picture follow it by a second or two, and the whole index was
+    /// written once for each; now they go together. And never longer than six
+    /// seconds in all: changes in quick succession put the save off each time.
+    nonisolated static func saveDelay(readsPictures: Bool, unsavedFor: TimeInterval) -> TimeInterval {
+        min(readsPictures ? 3 : 0.8, max(0, 6 - unsavedFor))
+    }
+
+    /// Pure: when a save that failed is tried again: half a minute later, then
+    /// twice as long each time, ten minutes at most.
+    nonisolated static func saveRetryDelay(failures: Int) -> TimeInterval {
+        min(600, 30 * pow(2, Double(max(0, min(failures, 10) - 1))))
     }
 
     /// 7.27 (history-v3): payloads over `blobThreshold` live in their own
@@ -2121,6 +2148,7 @@ final class ClipboardStore: ObservableObject {
     private func writePendingHistory() async -> Bool {
         guard storageWritable, !isLoading, pendingSave else { return false }
         pendingSave = false
+        unsavedSince = nil
         let document = Document(entries: entries, boards: boards)
         let directory = directory
         let encrypt = !isolated
@@ -2129,12 +2157,23 @@ final class ClipboardStore: ObservableObject {
         let sweeps = sweepDue || Date().timeIntervalSince(sweptAt) > 600
         if sweeps { sweepDue = false; sweptAt = Date() }
         let written = await onQueue { Self.writeIndex(document, directory: directory, encrypt: encrypt, retaining: retained, sweeps: sweeps) }
+        let problem = StoreError.storageUnavailable.localizedDescription
         guard let written else {
-            pendingSave = true
             sweepDue = true
-            lastError = StoreError.storageUnavailable.localizedDescription
+            failedSaves += 1
+            if lastError != problem { lastError = problem }
+            // 9.3.1: tried again by itself. A full disk or a folder that was
+            // away left everything since in memory until the next copy, though
+            // Erase History said that AOM keeps trying. A change made meanwhile
+            // has a save of its own waiting.
+            if !pendingSave {
+                pendingSave = true
+                save(after: Self.saveRetryDelay(failures: failedSaves))
+            }
             return false
         }
+        failedSaves = 0
+        if lastError == problem { lastError = nil }
         releaseWrittenPayloads(written)
         return true
     }
