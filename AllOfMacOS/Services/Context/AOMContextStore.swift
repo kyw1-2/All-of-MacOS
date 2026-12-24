@@ -69,7 +69,22 @@ final class AOMContextStore: ObservableObject {
         // A calendar that syncs tells many times.
         watch(center.publisher(for: .EKEventStoreChanged).map { _ in () }
             .debounce(for: .seconds(2), scheduler: DispatchQueue.main).eraseToAnyPublisher()) { _ in AOMTodaySource.shared.refresh(force: true) }
-        watch(center.publisher(for: .NSCalendarDayChanged).map { _ in () }.eraseToAnyPublisher()) { _ in AOMTodaySource.shared.refresh(force: true) }
+        // Another time zone has another midnight.
+        watch(center.publisher(for: .NSCalendarDayChanged).merge(with: center.publisher(for: .NSSystemTimeZoneDidChange))
+            .map { _ in () }.eraseToAnyPublisher()) { _ in AOMTodaySource.shared.refresh(force: true) }
+        // 9.3.1: the clock `nextLook` counts on stands still while the Mac
+        // sleeps, and setting the Mac's clock moves the class: opened at five
+        // to ten, Class came as much later as the Mac had slept.
+        watch(center.publisher(for: .NSSystemClockDidChange)
+            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification))
+            .map { _ in () }.eraseToAnyPublisher()) { $0.clockMoved() }
+        AOMTodaySource.shared.refresh()
+        guess()
+    }
+
+    private func clockMoved() {
+        nextLook?.invalidate()
+        nextLook = nil
         AOMTodaySource.shared.refresh()
         guess()
     }
