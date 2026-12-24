@@ -201,7 +201,8 @@ final class CodexAuditMiscTests: XCTestCase {
         XCTAssertEqual(CaptureHistory.validatedSize(width: 40, height: 20, scale: 2, source: source)?.pixelWidth, 80)
         let fallback = try XCTUnwrap(CaptureHistory.validatedSize(width: .infinity, height: 20, scale: 1, source: source))
         XCTAssertEqual(fallback.pixelWidth, rep.pixelsWide)
-        XCTAssertNotNil(CaptureHistory.validatedSize(width: 1e300, height: 1e300, scale: 1, source: source))
+        let absurd = try XCTUnwrap(CaptureHistory.validatedSize(width: 1e300, height: 1e300, scale: 1, source: source))
+        XCTAssertEqual([absurd.pixelWidth, absurd.pixelHeight], [rep.pixelsWide, rep.pixelsHigh], "the file's own size")
     }
 }
 
@@ -223,9 +224,10 @@ final class CodexAuditInFlightTests: XCTestCase {
         let suite = "AOMPalette." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+        let shared = UserDefaults.standard.data(forKey: PaletteKnowledgeStore.defaultsKey)
         PaletteKnowledgeStore(defaults: defaults).record(itemID: "action.capture", query: "ca")
         XCTAssertEqual(PaletteKnowledgeStore(defaults: defaults).knowledge.pick(for: "ca"), "action.capture")
-        XCTAssertNil(UserDefaults.standard.data(forKey: PaletteKnowledgeStore.defaultsKey + ".never"))
+        XCTAssertEqual(UserDefaults.standard.data(forKey: PaletteKnowledgeStore.defaultsKey), shared, "the app's own are left alone")
     }
 
     /// D01: low battery stops the display rule's session, and power brings it back.
