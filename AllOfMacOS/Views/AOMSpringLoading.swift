@@ -106,7 +106,11 @@ final class AOMSpringLoader: ObservableObject {
         guard releaseTimer == nil else { return }
         releaseTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
-                guard let self, NSEvent.pressedMouseButtons & 1 == 0 else { return }
+                // 9.3.1: the view went away while the item was still held (a
+                // panel that closes as a drag leaves it). Nobody was left to
+                // stop this, and it ran ten times a second until AOM quit.
+                guard let self else { timer.invalidate(); return }
+                guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
                 timer.invalidate()
                 self.releaseTimer = nil
                 // The drop handler runs just after the button comes up.
