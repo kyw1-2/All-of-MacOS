@@ -324,9 +324,10 @@ enum PaletteMetrics {
     static let rowRadius = AOMRadius.well
 }
 
-/// A result row's button with its own hover state, so the pointer moving
-/// over the list redraws only the rows it crosses. Selection keeps the
-/// active theme; only Increase Contrast draws a border.
+/// A result row's button. Selection keeps the active theme; only Increase
+/// Contrast draws a border.
+/// 9.3.1: no hover state. Nothing has been drawn under the pointer since 8.9,
+/// but each row it crossed, or that scrolled under it, was still built twice.
 struct PaletteRowButton<Label: View>: View {
     let selected: Bool
     /// The selection colour when not neutral (a destructive answer).
@@ -335,9 +336,7 @@ struct PaletteRowButton<Label: View>: View {
     var plain = false
     let action: () -> Void
     @ViewBuilder let label: () -> Label
-    @State private var hovering = false
     @Environment(\.aomContrast) var contrast
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.aomLauncherSelection) var launcherSelection
 
     var body: some View {
@@ -358,8 +357,6 @@ struct PaletteRowButton<Label: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .animation(AOMCraftMotion.resolve(AOMCraftMotion.hoverFill, reduceMotion: reduceMotion), value: hovering)
-        .onHover { hovering = $0 }
     }
 }
 
