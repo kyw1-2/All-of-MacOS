@@ -206,7 +206,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
         buildPanel()
         // Let go while the panel came up: the app in front was told, not AOM.
         let opening = session
-        DispatchQueue.main.async { [weak self] in
+        AOMMain.async { [weak self] in
             guard let self, self.session == opening, self.isShowing, !self.searchMode, self.triggerIsLetGo else { return }
             self.confirm()
         }
