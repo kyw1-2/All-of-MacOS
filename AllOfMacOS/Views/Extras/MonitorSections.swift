@@ -21,7 +21,7 @@ struct MonitorSections: View {
                     AOMSettingRow("\(monitor.name) at its brightest", indent: true) { slider("Brightest", monitor, \.brightest) }
                     if let offset = curves[monitor.id]?.offset, abs(offset) > 0.01 {
                         AOMSettingRow("Changed by hand", detail: "\(offset > 0 ? "+" : "−")\(Int((abs(offset) * 100).rounded()))% from its sliders", indent: true) {
-                            Button("Reset") { change(monitor) { $0.offset = 0 } }
+                            Button("Undo the Change") { change(monitor) { $0.offset = 0 } }
                         }
                     }
                 }
