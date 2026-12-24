@@ -192,6 +192,12 @@ extension AudioOutputRestore {
     static func startMediaPlaybackGuard() {
         guard !mediaGuardInstalled, shouldForceLocalOutput else { return }
         mediaGuardInstalled = true
+        listenForMediaGuard()
+        // 9.4: macOS forgets who listens when its audio service starts again.
+        DispatchQueue.main.async { MainActor.assumeIsolated { AudioServiceRestart.onRestart { listenForMediaGuard() } } }
+    }
+
+    private static func listenForMediaGuard() {
         var address = propertyAddress(kAudioHardwarePropertyDefaultOutputDevice)
         let block: AudioObjectPropertyListenerBlock = { _, _ in
             // Give the change a moment to settle, then only act on a route that is
