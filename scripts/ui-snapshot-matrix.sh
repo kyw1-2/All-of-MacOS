@@ -517,6 +517,15 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     done
     MIN_WINDOWS=2 shot "new-tables-estimate-${mode}" --aom-preview-tables --aom-preview-table-estimate --aom-preview-activate
   fi
+  if wants utilities; then
+    for name in color-studio qr fit-size snap-assist app-keys; do
+      MIN_WINDOWS=2 shot "utility-${name}-${mode}" "--aom-preview-${name}" --aom-preview-activate
+    done
+    # Switched on by argument, so nothing is stored.
+    on=()
+    for key in AOMSoundOutputOrder AOMAppKeys AOMReopenClosed AOMStashWindows AOMFinderPastesPictures AOMWholeFileNames; do on+=("-$key" YES); done
+    MIN_WINDOWS=2 shot "utilities-${mode}" --aom-preview-utilities --aom-preview-activate "${on[@]}"
+  fi
   if wants clip-shelf; then
     MIN_WINDOWS=2 shot "clip-shelf-${mode}" --aom-clipboard-preview
   fi

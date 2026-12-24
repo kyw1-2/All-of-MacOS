@@ -4,7 +4,8 @@ import AppKit
 import SwiftUI
 
 /// 9.4: the four new windows with something in them, for pictures
-/// (`--aom-preview-tables`, `-servers`, `-repositories`, `-save-open`).
+/// (`--aom-preview-tables`, `-servers`, `-repositories`, `-save-open`), and
+/// the ten everyday utilities (`-utilities`, `-snap-assist`, `-app-keys` …).
 @MainActor
 enum AOM94PreviewSamples {
     static func openIfRequested() {
@@ -23,6 +24,15 @@ enum AOM94PreviewSamples {
         }
         if arguments.contains("--aom-preview-save-open") { AOMFileToolsLauncher.saveWhatsOpen() }
         if arguments.contains("--aom-preview-phone-scan") { AOMFileToolsLauncher.scanWithPhone() }
+        if arguments.contains("--aom-preview-utilities") {
+            AOMToolWindows.shared.show("utilities", title: "AOM Utilities", size: NSSize(width: 720, height: 860),
+                                       minSize: NSSize(width: 600, height: 500), autosave: "AOMUtilitiesPreview") { AOMUtilitiesGallery() }
+        }
+        if arguments.contains("--aom-preview-color-studio") { AOMColorShelf.open() }
+        if arguments.contains("--aom-preview-qr") { AOMMakers.openQR("https://example.com/lecture/3") }
+        if arguments.contains("--aom-preview-fit-size") { AOMFileToolsLauncher.fitToSize() }
+        if arguments.contains("--aom-preview-snap-assist") { SnapAssist.shared.showPreviewSample(in: CGRect(x: 660, y: 60, width: 560, height: 700)) }
+        if arguments.contains("--aom-preview-app-keys") { AppKeysService.shared.showPreviewSample() }
     }
 
     static let table = RecognizedTable([["교시", "월", "화", "수", "목", "금"],
@@ -59,6 +69,24 @@ enum AOM94PreviewSamples {
                 one("/dev/portfolio-site", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\nu UU x"),
                 one("/dev/notes", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -4"),
                 one("/dev/dotfiles", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0")]
+    }
+}
+
+/// The switches of the everyday utilities as they are when they are on.
+private struct AOMUtilitiesGallery: View {
+    var body: some View {
+        ScrollView {
+            AOMSection("Everyday Utilities") {
+                SoundOutputOrderRow()
+                AppKeysRow()
+                ReopenClosedRow()
+                StashWindowsRow()
+                FinderPicturesRow()
+                WholeFileNamesRow()
+            }
+            .padding(AOMSpace.x5)
+        }
+        .background(AOMColor.canvas)
     }
 }
 #endif
