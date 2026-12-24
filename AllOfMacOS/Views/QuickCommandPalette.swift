@@ -76,6 +76,8 @@ struct QuickCommandPalette: View {
     /// Bumped when a source of rows changes (clipboard, captures, menus,
     /// files, Keep Awake, the preset): the cached results are rebuilt.
     @State var generation = 0
+    /// Bumped as well when the rows kept from letter to letter are among them.
+    @State var fixedGeneration = 0
     @State var appeared = false
     @StateObject var resultsCache = PaletteResultsCache()
     @FocusState var isFieldFocused: Bool

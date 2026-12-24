@@ -172,7 +172,7 @@ extension QuickCommandPalette {
     /// Rows that stay as they are from letter to letter; `part` names them.
     /// The rows of a screen show no hotkey or alias of their own.
     func fixedRows(_ part: String, hotkeys: Bool = true, _ build: () -> [PaletteItem]) -> [PaletteItem] {
-        resultsCache.fixed(part, for: .init(refresh: refreshToken, generation: generation, isSearching: isSearching,
+        resultsCache.fixed(part, for: .init(refresh: refreshToken, generation: fixedGeneration, isSearching: isSearching,
                                             minute: Int(Date().timeIntervalSinceReferenceDate / 60))) {
             hotkeys ? build().map(withHotkey) : build()
         }
@@ -1286,9 +1286,15 @@ extension QuickCommandPalette {
         }
     }
 
+    /// The list, and the rows it keeps from letter to letter, made again.
+    func remakeRows() {
+        generation &+= 1
+        fixedGeneration &+= 1
+    }
+
     func sourcesChanged() {
         // After the change lands (objectWillChange fires before it).
-        DispatchQueue.main.async { generation &+= 1 }
+        DispatchQueue.main.async { remakeRows() }
     }
 
     /// Runs one of a row's actions and lets ⌘K learn the pick. In the

@@ -43,7 +43,7 @@ extension QuickCommandPalette {
         actionTarget = nil
         route.runScreenEffect { enter($0) }
         isFieldFocused = true
-        generation &+= 1
+        remakeRows()
     }
 
     func pop() {
@@ -60,7 +60,7 @@ extension QuickCommandPalette {
         // folder above it, nothing but Enclosing Folder was listed.
         if let folder = Self.folderToRead(navigation.current, kept: data.folder?.url) { data.browse(folder) }
         isFieldFocused = true
-        generation &+= 1
+        remakeRows()
     }
 
     /// Pure: the folder a screen shows, when another one was read since.

@@ -147,13 +147,32 @@ extension QuickCommandPalette {
         func object<O: ObservableObject>(_ object: O, _ source: PaletteRowSource = .rows) -> AnyPublisher<PaletteRowSource, Never> {
             object.objectWillChange.map { _ in source }.eraseToAnyPublisher()
         }
+        func value<P: Publisher>(_ value: P, _ source: PaletteRowSource = .rows) -> AnyPublisher<PaletteRowSource, Never>
+        where P.Failure == Never {
+            value.dropFirst().map { _ in source }.eraseToAnyPublisher()
+        }
         func note(_ name: Notification.Name, _ source: PaletteRowSource = .rows) -> AnyPublisher<PaletteRowSource, Never> {
             NotificationCenter.default.publisher(for: name).map { _ in source }.eraseToAnyPublisher()
         }
-        return [
-            object(clipboardStore), object(captureHistory), object(quicklinks), object(session), object(recentFiles),
-            object(appState), object(screens), object(data), object(hotkeys), object(aliasStore), object(quickKeys),
-            object(schedule), object(contacts), object(KeepAwakeService.shared), object(GlobalHotKeyManager.shared),
+        // 9.3.1: what comes in while the first letters are typed (menus,
+        // bookmarks, files, people, events) is looked through with each letter
+        // anyway. One after the other, each had the 400 rows that are kept
+        // from letter to letter made again.
+        let live = [
+            object(recentFiles, .live), object(schedule, .live), object(contacts, .live), object(screens, .live), object(data, .live),
+            value(session.$menu, .live), value(session.$bookmarks, .live), value(session.$safariAccess, .live),
+        ]
+        // Read as the launcher opens; Hold Battery Here names the level.
+        let battery = HardwareCareModel.shared
+        let level = battery.$power.map { $0?.percent }.removeDuplicates()
+        let kept = [
+            value(session.$target), value(session.$goneFolders), value(data.$scripts),
+            value(level), value(battery.$nativeLimit.removeDuplicates()), value(battery.$dischargeTarget.removeDuplicates()),
+        ]
+        let others: [AnyPublisher<PaletteRowSource, Never>] = [
+            object(clipboardStore), object(captureHistory), object(quicklinks),
+            object(appState), object(hotkeys), object(aliasStore), object(quickKeys),
+            object(KeepAwakeService.shared), object(GlobalHotKeyManager.shared),
             object(brew, .brew), object(brew.log, .brew), object(vpn, .vpn), object(ClipboardPanelController.shared.state, .pasteStack),
             object(PaletteAIChat.shared, .chat),
             PaletteCurrencyRates.shared.$rates.dropFirst().map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
@@ -165,22 +184,24 @@ extension QuickCommandPalette {
             note(AOMTimers.didChange), note(FocusSession.didChange), object(SceneStore.shared), object(PaletteFolderFavorites.shared),
             object(TwoFactorVault.shared), object(FilesShelfStore.shared), object(savedSearches)
         ]
+        return live + kept + others
     }
 
     /// A source that only one screen lists refreshes only that screen. They
     /// come together, after the changes have landed.
     private func sourcesChanged(_ sources: Set<PaletteRowSource>) {
-        var redraws = sources.contains(.rows)
+        var remakes = sources.contains(.rows)
+        var redraws = remakes || sources.contains(.live)
         if sources.contains(.pasteStack) { redraws = redraws || navigation.current == .tool(.pasteStack) }
-        if sources.contains(.power) { redraws = redraws || navigation.isRoot || navigation.current == .keepAwake }
+        if sources.contains(.power), navigation.isRoot || navigation.current == .keepAwake { remakes = true }
         if sources.contains(.brew) { redraws = redraws || isBrewScreen }
         if sources.contains(.vpn) { redraws = redraws || navigation.current == .tool(.vpn) }
         if sources.contains(.chat) {
             // 7.0: only what the AI rows show; tokens are drawn by the transcript.
             let signature = Self.aiSignature(ai)
-            if signature != aiSignature { aiSignature = signature; redraws = true }
+            if signature != aiSignature { aiSignature = signature; remakes = true }
         }
-        if redraws { generation &+= 1 }
+        if remakes { remakeRows() } else if redraws { generation &+= 1 }
     }
 
     /// The search, the selection and the Actions panel keep each other honest.
@@ -807,8 +828,9 @@ extension QuickCommandPalette {
 }
 
 /// What a change of the launcher's rows came from: most refresh any list, some
-/// only the screen that shows them.
-enum PaletteRowSource { case rows, pasteStack, power, brew, vpn, chat }
+/// only the screen that shows them. `live`: rows made with each letter, so the
+/// ones kept from letter to letter stay (9.3.1).
+enum PaletteRowSource { case rows, live, pasteStack, power, brew, vpn, chat }
 
 /// The launcher's own models, made once for each launcher. It publishes
 /// nothing: their changes come through `PaletteRowWatcher`.
