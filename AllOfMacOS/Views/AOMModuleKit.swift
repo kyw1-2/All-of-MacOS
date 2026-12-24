@@ -260,6 +260,9 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
     typealias NarrowInspector = AOMListDetailNarrowInspector
 
     @Binding var listWidth: Double
+    /// What the list may be dragged to, and what it is until it has been.
+    var listRange: ClosedRange<Double>
+    var listIdeal: Double
     /// The list card's distance from the page's leading edge.
     var listInset: CGFloat
     var showsInspector: Binding<Bool>?
@@ -283,13 +286,17 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
         Double(AOMSize.inspectorWidth.lowerBound)...Double(AOMSize.inspectorWidth.upperBound)
     }
 
-    init(listWidth: Binding<Double>, listInset: CGFloat = AOMSpace.x3, showsInspector: Binding<Bool>? = nil,
+    init(listWidth: Binding<Double>, listRange: ClosedRange<Double> = AOMSize.moduleListRange,
+         listIdeal: Double = AOMSize.moduleListIdeal,
+         listInset: CGFloat = AOMSpace.x3, showsInspector: Binding<Bool>? = nil,
          narrowInspector: AOMListDetailNarrowInspector = .overlay,
          onArrangementChange: ((AOMWorkbenchArrangement) -> Void)? = nil,
          @ViewBuilder list: () -> ListContent,
          @ViewBuilder detail: () -> Detail,
          @ViewBuilder inspector: () -> InspectorContent = { EmptyView() }) {
         self._listWidth = listWidth
+        self.listRange = listRange
+        self.listIdeal = listIdeal
         self.listInset = listInset
         self.showsInspector = showsInspector
         self.narrowInspector = narrowInspector
@@ -324,11 +331,11 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
         GeometryReader { proxy in
             let available = proxy.size.width
             let divider = AOMResizeDivider.layoutWidth(displayScale: displayScale)
-            let listShown = AOMPaneWidth.effective(stored: listWidth, range: AOMSize.moduleListRange,
-                                                   fallback: AOMSize.moduleListIdeal, available: available,
-                                                   reserved: AOMSize.detailMinimum + divider)
+            let listShown = AOMPaneWidth.effective(stored: listWidth, range: listRange,
+                                                   fallback: listIdeal, available: available,
+                                                   reserved: AOMSize.detailMinimum + divider + inspectorRoom(available: available, divider: divider))
             let resolved = AOMWorkbenchArrangement.resolve(
-                available: available, listMinimum: CGFloat(AOMSize.moduleListRange.lowerBound),
+                available: available, listMinimum: CGFloat(listRange.lowerBound),
                 detailMinimum: AOMSize.detailMinimum, inspectorMinimum: AOMSize.inspectorWidth.lowerBound,
                 inspectorRequested: inspectorRequested, current: arrangement, list: listShown, dividers: divider)
             let compact = resolved == .drillIn
@@ -359,6 +366,14 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
                     }
                 }
         }
+    }
+
+    /// A wide list that nobody has dragged leaves the inspector its place, where
+    /// the window has one. A width someone chose stands, as before.
+    private func inspectorRoom(available: CGFloat, divider: CGFloat) -> CGFloat {
+        guard inspectorRequested, listWidth == listIdeal, listIdeal > AOMSize.moduleListRange.upperBound else { return 0 }
+        let room = AOMSize.inspectorWidth.lowerBound + AOMWorkbenchPolicy.hysteresis + divider
+        return available - AOMSize.detailMinimum - divider - room >= CGFloat(listRange.lowerBound) ? room : 0
     }
 
     private func panes(available: CGFloat, divider: CGFloat, listShown: CGFloat, resolved: AOMWorkbenchArrangement,
@@ -396,7 +411,7 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
             .accessibilityHidden(!listVisible)
 
             if !compact {
-                AOMResizeDivider(width: $listWidth, range: AOMSize.moduleListRange, paneEdge: .leading,
+                AOMResizeDivider(width: $listWidth, range: listRange, paneEdge: .leading,
                                  displayed: listShown, maximum: available - AOMSize.detailMinimum - divider, line: false)
             }
 

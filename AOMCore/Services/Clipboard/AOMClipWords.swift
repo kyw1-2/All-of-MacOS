@@ -26,6 +26,15 @@ public enum AOMClipWords {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
+    /// The way to the page on its site, "design/human-interface-guidelines";
+    /// nil for the site's own page.
+    public static func way(_ link: String?) -> String? {
+        guard let link = link?.trimmingCharacters(in: .whitespacesAndNewlines), let url = URL(string: link), url.host() != nil else { return nil }
+        let way = (url.path(percentEncoded: false) + (url.query(percentEncoded: false).map { "?" + $0 } ?? ""))
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return way.isEmpty ? nil : way
+    }
+
     /// Whether white words read better on a colour than black ones.
     public static func prefersWhite(on color: NSColor) -> Bool {
         guard let rgb = color.usingColorSpace(.sRGB) else { return true }

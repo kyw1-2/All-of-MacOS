@@ -341,7 +341,7 @@ class PresetManager {
             "AOMAudioShowAllApps": "window layout", "AOMAnnotationBackgroundPanelOpen": "window layout",
             "AOMAnnotationBackgroundPrevious": "window layout",
             // 3.4.0
-            "AOMClipboardListWidth": "window layout", "AOMFolderRulesListWidth": "window layout",
+            "AOMClipboardListWidth": "window layout", "AOMClipboardItemsWidth": "window layout", "AOMFolderRulesListWidth": "window layout",
             "AOMFolderRulesInspector": "window layout", "AOMTextActionsListWidth": "window layout",
             "AOMSidebarCollapsed": "window layout", "AOMLastPage": "window layout",
             "AOMAudioMixerShowsOutputEffects": "window layout",

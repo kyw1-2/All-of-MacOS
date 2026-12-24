@@ -148,6 +148,13 @@ enum AOMSize {
     /// column, the detail minimum and the optional trailing inspector.
     static let moduleListRange: ClosedRange<Double> = 240...360
     static let moduleListIdeal: Double = 280
+    /// 9.4: the clipboard's list shows its items as what they are, so it is
+    /// wider than a list of names.
+    static let clipListRange: ClosedRange<Double> = 260...640
+    static let clipListIdeal: Double = 440
+    static let clipRowMin: CGFloat = 48
+    static let clipSwatch = CGSize(width: 96, height: 40)
+    static let clipPicture = CGSize(width: 220, height: 92)
     static let detailMinimum: CGFloat = 420
     static let inspectorWidth: ClosedRange<CGFloat> = 260...360
     static let inspectorIdeal: CGFloat = 300
