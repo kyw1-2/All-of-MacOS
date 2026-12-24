@@ -18,6 +18,42 @@ final class AOM931Read03Tests: XCTestCase {
         XCTAssertFalse(line(85, 85, false).contains("rests"), "on battery nothing rests")
     }
 
+    // MARK: Clean-up
+
+    /// "com.foo.app" is uninstalled while "com.foo.app.beta" stays.
+    func testAnUninstallLeavesTheDataOfAnAppWithALongerID() throws {
+        let library = FileManager.default.temporaryDirectory.appendingPathComponent("aom-read03-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: library) }
+        let preferences = library.appendingPathComponent("Preferences"), caches = library.appendingPathComponent("Caches")
+        for folder in [preferences, caches] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let own = ["com.foo.app.plist", "com.foo.app.helper.plist", "com.foo.app.gone.plist", "com.foo.app.trashed.plist"]
+        for name in own + ["com.foo.app.beta.plist", "com.foo.app.beta.updater.plist"] {
+            try Data([1]).write(to: preferences.appendingPathComponent(name))
+        }
+        try Data([1]).write(to: caches.appendingPathComponent("com.foo.app.beta"))
+        let installed = ["com.foo.app": "/Applications/Foo.app", "com.foo.app.beta": "/Applications/Foo Beta.app",
+                         "com.foo.app.helper": "/Applications/Foo.app/Contents/Library/LoginItems/Helper.app",
+                         "com.foo.app.trashed": "/Users/me/.Trash/Foo Old.app"]
+        let scan = CleanupTools.leftoverScan(bundleID: "com.foo.app", appName: "Foo", library: library, installedPath: { installed[$0] })
+        XCTAssertEqual(Set(scan.matches.map(\.candidate.url.lastPathComponent)), Set(own))
+        // The other way round nothing is held back.
+        let beta = CleanupTools.leftoverScan(bundleID: "com.foo.app.beta", appName: "Foo Beta", library: library, installedPath: { installed[$0] })
+        XCTAssertEqual(beta.matches.count, 3)
+    }
+
+    func testAnAgentOnADiskThatIsNotConnectedIsNoLeftover() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom-read03-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        func isMissing(_ program: String) throws -> Bool {
+            let plist = folder.appendingPathComponent("com.foo.agent.plist")
+            try PropertyListSerialization.data(fromPropertyList: ["Program": program], format: .xml, options: 0).write(to: plist)
+            return CleanupTools.launchAgentProgramIsMissing(plist)
+        }
+        XCTAssertFalse(try isMissing("/Volumes/No Such Disk \(UUID().uuidString)/tool"))
+        XCTAssertTrue(try isMissing("/Applications/No Such App \(UUID().uuidString).app/Contents/MacOS/tool"))
+    }
+
     // MARK: Keep Awake
 
     /// A rule ends it without telling the display rule that a person did.

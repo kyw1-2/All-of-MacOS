@@ -398,7 +398,9 @@ public enum CleanupTools {
     /// One pass over the leftover folders: the matches, and (6.8) the
     /// folders that exist but could not be listed — TCC-protected ones are
     /// asked once, and the review can say what it did not check.
-    public static func leftoverScan(bundleID: String, appName: String, library: URL)
+    /// `installedPath`: where the app with an ID is, nil for none.
+    public static func leftoverScan(bundleID: String, appName: String, library: URL,
+                                    installedPath: (String) -> String? = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)?.path })
         -> (matches: [(candidate: CleanupCandidate, kind: LeftoverMatcher.MatchKind)], unreadable: [String]) {
         let matcher = LeftoverMatcher(bundleID: bundleID, appName: appName)
         var found: [(candidate: CleanupCandidate, kind: LeftoverMatcher.MatchKind)] = []
@@ -413,13 +415,30 @@ public enum CleanupTools {
                 continue
             }
             for entry in names.sorted() {
-                guard let kind = matcher.matchKind(entry, allowNameMatch: location.matchesName) else { continue }
+                guard let kind = matcher.matchKind(entry, allowNameMatch: location.matchesName),
+                      !belongsToAnotherApp(entry, than: bundleID, installedPath: installedPath) else { continue }
                 let url = folder.appendingPathComponent(entry)
                 guard seen.insert(url.standardizedFileURL.path).inserted else { continue }
                 found.append((CleanupCandidate(url: url, size: allocatedSize(url), note: location.label), kind))
             }
         }
         return (found, unreadable)
+    }
+
+    /// Whether an entry is another installed app's, whose ID only begins with
+    /// this one's. 9.3.1: uninstalling Chrome (com.google.Chrome) had the
+    /// settings of Chrome Canary (com.google.Chrome.canary) checked for the
+    /// Trash, and IntelliJ those of its Community edition. A helper inside an
+    /// app's bundle is no app of its own, and neither is one in the Trash.
+    static func belongsToAnotherApp(_ entry: String, than bundleID: String, installedPath: (String) -> String?) -> Bool {
+        guard let id = bundleIDCandidate(in: entry), id.lowercased().hasPrefix(bundleID.lowercased() + ".") else { return false }
+        let own = bundleID.split(separator: ".").count
+        var parts = id.split(separator: ".")
+        while parts.count > own {
+            if let path = installedPath(parts.joined(separator: ".")), !path.contains(".app/"), !path.contains("/.Trash/") { return true }
+            parts.removeLast()
+        }
+        return false
     }
 
     /// The uninstaller's review (design-3.4.0 b.16): the app first, then
@@ -631,6 +650,9 @@ extension CleanupTools {
         let program = (object["Program"] as? String) ?? (object["ProgramArguments"] as? [String])?.first
         guard let program, program.hasPrefix("/") || program.hasPrefix("~") else { return false }
         let path = (program as NSString).expandingTildeInPath
+        // 9.3.1: on a disk that isn't connected now, nobody can tell.
+        let parts = path.split(separator: "/")
+        if parts.first == "Volumes", parts.count > 1, !FileManager.default.fileExists(atPath: "/Volumes/" + parts[1]) { return false }
         return !FileManager.default.fileExists(atPath: path)
     }
 
