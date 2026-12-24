@@ -73,8 +73,7 @@ final class CaptureDragFiles {
             .appendingPathComponent(String(key.revision), isDirectory: true)
         Task { @MainActor in
             defer { pending.remove(key) }
-            let image = await entry.loadImage()
-            guard entry.imageRevision == key.revision else { return }
+            guard let image = try? await entry.readImage(), entry.imageRevision == key.revision else { return }
             let result = CaptureResult(image: image, globalRect: CGRect(origin: .zero, size: entry.pointSize),
                                        scale: entry.scale, kind: entry.kind,
                                        windowTitle: entry.windowTitle, capturedAt: entry.capturedAt)

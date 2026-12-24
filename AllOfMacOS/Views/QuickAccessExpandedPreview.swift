@@ -15,7 +15,9 @@ final class QuickAccessExpandedPreview: NSObject, NSWindowDelegate {
             AOMOverlayActivation.present(existing)
             return
         }
-        let visible = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
+        // 9.3.1: on the display the capture is looked at on. It opened on the one
+        // with the menu bar, sized for the one with the keys.
+        let visible = NSScreen.underPointer?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         let size = CGSize(width: min(visible.width - 48, max(720, min(1100, entry.pointSize.width + 48))),
                           height: min(visible.height - 80, max(480, min(780, entry.pointSize.height + 100))))
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
@@ -29,7 +31,7 @@ final class QuickAccessExpandedPreview: NSObject, NSWindowDelegate {
         window.contentMinSize = NSSize(width: 600, height: 380)
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.center()
+        window.setFrameOrigin(NSPoint(x: visible.midX - window.frame.width / 2, y: visible.midY - window.frame.height / 2))
         window.contentView = NSHostingView(rootView: CapturePreviewContent(entry: entry, fullSizeChrome: true,
             onClose: { [weak window] in window?.close() }))
         AOMOverlayActivation.present(window)
@@ -39,6 +41,9 @@ final class QuickAccessExpandedPreview: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         guard let closing = notification.object as? NSWindow else { return }
         windows = windows.filter { $0.value !== closing }
+        // 9.3.1: with its full picture or its player, whatever still holds the
+        // window. After this event, so SwiftUI isn't torn down inside its own close.
+        DispatchQueue.main.async { closing.contentView = nil }
     }
 }
 
@@ -93,7 +98,8 @@ struct CapturePreviewContent: View {
             if let url = entry.playableVideoURL { player = AVPlayer(url: url) }
         }
         .task(id: entry.thumbnailKey) {
-            if !isVideo { picture = await entry.loadImage() }
+            // One that can't be read keeps its small picture.
+            if !isVideo { picture = try? await entry.readImage() }
         }
         .onDisappear { player?.pause(); player = nil }
     }
@@ -214,12 +220,8 @@ enum CapturePreviewActions {
     /// picture that can't be read is a failure; it was copied and saved as an
     /// empty one.
     static func result(_ entry: CaptureHistoryEntry) async throws -> CaptureResult {
-        CaptureResult(image: try await picture(entry), globalRect: .zero, scale: entry.scale,
+        CaptureResult(image: try await entry.readImage(), globalRect: CGRect(origin: .zero, size: entry.pointSize), scale: entry.scale,
                       kind: entry.kind, windowTitle: entry.windowTitle, capturedAt: entry.capturedAt)
-    }
-
-    private static func picture(_ entry: CaptureHistoryEntry) async throws -> CGImage {
-        try await entry.readImage()
     }
 
     @discardableResult
@@ -242,12 +244,26 @@ enum CapturePreviewActions {
         return NSImage(cgImage: entry.image, size: entry.pointSize)
     }
 
+    /// 9.3.1: the same with a picture without a file unpacked off the main thread
+    /// first, or why it can't be.
+    private static func loadedItem(_ entry: CaptureHistoryEntry) async throws -> Any? {
+        if entry.kind != .videoRecording, entry.currentCaptureURL == nil { _ = try await entry.readImage() }
+        return shareItem(entry)
+    }
+
     static func share(_ entry: CaptureHistoryEntry, from view: NSView) {
-        guard let item = shareItem(entry) else {
-            GestureHUD.shared.show(title: "Recording Unavailable", detail: "No verified MP4 to share.")
-            return
+        Task { @MainActor in
+            do {
+                guard let item = try await loadedItem(entry) else {
+                    GestureHUD.shared.show(title: "Recording Unavailable", detail: "No verified MP4 to share.")
+                    return
+                }
+                guard view.window != nil else { return }
+                NSSharingServicePicker(items: [item]).show(relativeTo: view.bounds, of: view, preferredEdge: .maxY)
+            } catch {
+                GestureHUD.shared.show(title: "Couldn't Share", detail: error.localizedDescription)
+            }
         }
-        NSSharingServicePicker(items: [item]).show(relativeTo: view.bounds, of: view, preferredEdge: .maxY)
     }
 
     /// 9.3 (U2): one or several, from a menu, the bar or a key. Files as files,
@@ -257,12 +273,8 @@ enum CapturePreviewActions {
             do {
                 var items: [Any] = []
                 for entry in entries {
-                    if let url = entry.currentCaptureURL {
-                        items.append(url)
-                    } else {
-                        guard entry.kind != .videoRecording else { throw CaptureError.unreadable }
-                        items.append(NSImage(cgImage: try await picture(entry), size: entry.pointSize))
-                    }
+                    guard let item = try await loadedItem(entry) else { throw CaptureError.unreadable }
+                    items.append(item)
                 }
                 AOMShare.show(items)
             } catch {
@@ -453,13 +465,33 @@ enum CapturePreviewActions {
         }
     }
 
-    static func saveAs(_ entry: CaptureHistoryEntry, completion: @escaping (Bool) -> Void = { _ in }) {
-        let panel = NSSavePanel()
-        let isVideo = entry.kind == .videoRecording
-        panel.allowedContentTypes = [isVideo ? .mpeg4Movie : CaptureSettings.format.contentType]
-        panel.directoryURL = CaptureSettings.saveDirectory
-        panel.nameFieldStringValue = entry.fileURL?.lastPathComponent
-            ?? "Screenshot-\(entry.id.uuidString.prefix(8)).\(isVideo ? "mp4" : CaptureSettings.format.fileExtension)"
+    /// `asSheet`: of the window that has the keys. A card and a pin are too small
+    /// to hold one. `name`: of the file it was opened from. Runs once.
+    ///
+    /// 9.3.1: offers the name a save to the export folder gives, with the user's
+    /// own template, in the format it is written in. It was "Screenshot-1A2B3C4D",
+    /// and one opened from a photo.heic was offered as a HEIC and written as a PNG.
+    static func saveAs(_ entry: CaptureHistoryEntry, asSheet: Bool = true, name: String? = nil,
+                       completion: @escaping (Bool) -> Void = { _ in }) {
+        if let known = name ?? entry.fileURL?.deletingPathExtension().lastPathComponent
+            ?? (entry.kind == .videoRecording ? entry.displayName : nil) {
+            return askWhereToSave(entry, name: known, asSheet: asSheet, completion: completion)
+        }
+        Task { @MainActor in
+            do {
+                let named = try await CaptureNaming.defaultName(for: result(entry))
+                askWhereToSave(entry, name: named, asSheet: asSheet, completion: completion)
+            } catch {
+                GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
+                completion(false)
+            }
+        }
+    }
+
+    private static func askWhereToSave(_ entry: CaptureHistoryEntry, name: String, asSheet: Bool, completion: @escaping (Bool) -> Void) {
+        let isVideo = entry.kind == .videoRecording, format = CaptureSettings.format
+        let panel = AOMFilePicker.save(name: name + "." + (isVideo ? "mp4" : format.fileExtension),
+                                       types: [isVideo ? .mpeg4Movie : format.contentType], directory: CaptureSettings.saveDirectory)
         let finished: (NSApplication.ModalResponse) -> Void = { response in
             guard response == .OK, let destination = panel.url else {
                 completion(false)
@@ -485,10 +517,9 @@ enum CapturePreviewActions {
                 }
                 return
             }
-            // F-04D: snapshot the format and export target on the main actor,
-            // then encode and atomically write to the panel's URL off it. The
-            // completion runs exactly once, after the write resolves.
-            let format = CaptureSettings.format
+            // F-04D: snapshot the export target on the main actor, then encode
+            // and atomically write to the panel's URL off it. The completion
+            // runs exactly once, after the write resolves.
             let target = CaptureHistory.shared.exportTarget(for: entry)
             Task { @MainActor in
                 do {
@@ -500,7 +531,7 @@ enum CapturePreviewActions {
                 }
             }
         }
-        AOMOverlayActivation.beginSheet(panel, finished)
+        if asSheet { AOMOverlayActivation.beginSheet(panel, finished) } else { AOMOverlayActivation.begin(panel, finished) }
     }
 }
 

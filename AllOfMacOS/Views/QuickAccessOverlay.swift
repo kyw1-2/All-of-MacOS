@@ -104,6 +104,10 @@ final class QuickAccessOverlayController {
     private var wasDeleted = false
     private var recycleInProgress = false
     private var mediaOperationInProgress = false
+    /// 9.3.1: a question of the card's own is open: a save panel or an alert.
+    /// The pointer leaves the card for it, which started the auto-close again; a
+    /// card that closed meanwhile took the answer with it, and nothing was saved.
+    private var isAsking = false
     var captureID: UUID { entry.id }
     private var temporarilyHidden = false
     private var visibleStackCount = 1
@@ -338,9 +342,8 @@ final class QuickAccessOverlayController {
         if isVideo { copyFile(); return }
         let keepOpen = NSEvent.modifierFlags.contains(.option)
         mediaOperation { [self] in
-            let result = await currentResultAsync()
             do {
-                try await ScreenCaptureService.shared.copyToClipboardAsync(result)
+                try await ScreenCaptureService.shared.copyToClipboardAsync(CapturePreviewActions.result(entry))
                 GestureHUD.shared.show(title: "Copied", detail: "Image on the clipboard")
                 if !keepOpen { dismiss(deleteFile: false) }
             } catch {
@@ -415,7 +418,7 @@ final class QuickAccessOverlayController {
             return
         }
         mediaOperation { [self] in
-            _ = await entry.loadImage()
+            guard await readPicture(orSay: "Couldn't Open") != nil else { return }
             AnnotationEditorController.shared.open(capture: entry, url: entry.currentCaptureURL)
             dismiss(deleteFile: false)
             keepFile()
@@ -428,10 +431,19 @@ final class QuickAccessOverlayController {
         Task { @MainActor in _ = await ensureFileAsync() }
     }
 
+    /// 9.3.1: nil once it was said that it can't be read; an empty pixel was
+    /// opened, pinned and turned in its place.
+    private func readPicture(orSay title: String) async -> CGImage? {
+        do { return try await entry.readImage() } catch {
+            GestureHUD.shared.show(title: title, detail: error.localizedDescription)
+            return nil
+        }
+    }
+
     private func pin() {
         guard !isVideo else { return }
         mediaOperation { [self] in
-            _ = await entry.loadImage()
+            guard await readPicture(orSay: "Could Not Pin") != nil else { return }
             PinnedScreenshotController.shared.pin(entry: entry, url: entry.currentCaptureURL)
             dismiss(deleteFile: false)
             keepFile()
@@ -442,7 +454,7 @@ final class QuickAccessOverlayController {
         guard !isVideo else { return }
         Task { @MainActor in
             do {
-                guard let code = try await TextRecognitionService.detectQRCodes(await entry.loadImage()).first else {
+                guard let code = try await TextRecognitionService.detectQRCodes(entry.readImage()).first else {
                     GestureHUD.shared.show(title: "No QR Code", detail: "No QR code was detected.")
                     return
                 }
@@ -466,7 +478,7 @@ final class QuickAccessOverlayController {
         mediaOperation { [self] in
             GestureHUD.shared.show(title: "Removing Background…", detail: nil)
             do {
-                let output = try await BackgroundRemoval.removingBackground(await entry.loadImage())
+                let output = try await BackgroundRemoval.removingBackground(entry.readImage())
                 let result = CaptureResult(image: output, globalRect: CGRect(origin: .zero, size: entry.pointSize),
                                            scale: entry.scale, kind: entry.kind,
                                            windowTitle: entry.windowTitle, capturedAt: Date())
@@ -483,7 +495,7 @@ final class QuickAccessOverlayController {
         let keepBreaks = CaptureSettings.ocrKeepsLineBreaks
         Task { @MainActor in
             do {
-                let read = try await TextRecognitionService.recognize(await entry.loadImage(), keepsLineBreaks: keepBreaks)
+                let read = try await TextRecognitionService.recognize(entry.readImage(), keepsLineBreaks: keepBreaks)
                 guard let text = TextCaptureController.worthCopying(read) else {
                     GestureHUD.shared.show(title: "No Text Found", detail: TextCaptureController.nothingFound)
                     return
@@ -499,40 +511,25 @@ final class QuickAccessOverlayController {
         }
     }
 
+    /// 9.3.1: as in the gallery: the capture then counts as saved, a recording is
+    /// copied off the main thread, and it may replace a file as the panel asked.
     private func saveAs() {
-        let type: UTType = isVideo ? .mpeg4Movie : CaptureSettings.format.contentType
-        let panel = AOMFilePicker.save(types: [type], directory: CaptureSettings.saveDirectory)
-        panel.nameFieldStringValue = entry.fileURL?.lastPathComponent
-            ?? "Screenshot-\(entry.id.uuidString.prefix(8)).\(isVideo ? "mp4" : CaptureSettings.format.fileExtension)"
-        pauseAutoClose()
-        AOMOverlayActivation.begin(panel) { [weak self] response in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                guard response == .OK, let url = panel.url else {
-                    self.resumeAutoClose()
-                    return
-                }
-                do {
-                    if self.isVideo {
-                        guard let source = self.entry.playableVideoURL else {
-                            throw CaptureError.captureFailed("The recording is missing or could not be verified.")
-                        }
-                        if source != url { try FileManager.default.copyItem(at: source, to: url) }
-                    } else {
-                        // F-04D: snapshot the pixels and format on the main
-                        // actor, then encode/write to the panel's URL off it.
-                        let capture = await self.currentResultAsync()
-                        let format = CaptureSettings.format
-                        try await ScreenCaptureService.shared.writeToURLAsync(capture, to: url, format: format)
-                    }
-                    GestureHUD.shared.show(title: "Saved As", detail: url.lastPathComponent)
-                    self.dismiss(deleteFile: false)
-                } catch {
-                    GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
-                    self.resumeAutoClose()
-                }
-            }
+        guard !isAsking else { return }
+        ask()
+        CapturePreviewActions.saveAs(entry, asSheet: false) { [self] isSaved in
+            answered()
+            if isSaved { dismiss(deleteFile: false) }
         }
+    }
+
+    private func ask() {
+        isAsking = true
+        pauseAutoClose()
+    }
+
+    private func answered() {
+        isAsking = false
+        resumeAutoClose()
     }
 
     private func preview() {
@@ -597,20 +594,13 @@ final class QuickAccessOverlayController {
                       windowTitle: entry.windowTitle, capturedAt: entry.capturedAt)
     }
 
-    private func currentResultAsync() async -> CaptureResult {
-        let image = await entry.loadImage()
-        return CaptureResult(image: image, globalRect: CGRect(origin: .zero, size: entry.pointSize),
-                             scale: entry.scale, kind: entry.kind,
-                             windowTitle: entry.windowTitle, capturedAt: entry.capturedAt)
-    }
-
     // MARK: - In-place image edits (CleanShot Rotate Left / Flip / Scale / Resize)
 
     private func transform(scale: CGFloat? = nil, label: String, render: @escaping @Sendable (CGImage) -> CGImage?) {
         guard !isVideo else { return }
         let revision = entry.imageRevision
         mediaOperation { [self] in
-            let source = await entry.loadImage()
+            guard let source = await readPicture(orSay: "Transform Failed") else { return }
             let rendered = await QuickAccessImageTools.renderAsync(source, render: render)
             applyTransform(rendered, scale: scale, label: label, ifRevision: revision)
         }
@@ -640,9 +630,9 @@ final class QuickAccessOverlayController {
     }
 
     private func promptResize() {
-        guard !isVideo else { return }
-        pauseAutoClose()
-        defer { resumeAutoClose() }
+        guard !isVideo, !isAsking else { return }
+        ask()
+        defer { answered() }
         let prompt = QuickAccessResizePrompt(width: entry.pixelWidth, height: entry.pixelHeight)
         guard let size = prompt.run() else { return }
         transform(label: "Resized") { QuickAccessImageTools.resized($0, width: size.width, height: size.height) }
@@ -806,10 +796,12 @@ final class QuickAccessOverlayController {
         if QuickAccessPolicy.confirmsTrash(isVideo: isVideo) {
             let reviewed = TrashTarget(entry)
             guard reviewed != .unavailable else { reportUnverifiedTrash(); return }
-            pauseAutoClose()
-            guard AOMDelete.ask(.several, "Move “\(entry.displayName)” to the Trash?",
-                                "The recording is removed from Capture History and its file goes to the Trash.",
-                                button: "Move to Trash") else { resumeAutoClose(); return }
+            ask()
+            let isSure = AOMDelete.ask(.several, "Move “\(entry.displayName)” to the Trash?",
+                                       "The recording is removed from Capture History and its file goes to the Trash.",
+                                       button: "Move to Trash")
+            answered()
+            guard isSure else { return }
             guard reviewed == TrashTarget(entry) else { reportUnverifiedTrash(); return }
         }
         dismiss(deleteFile: true)
@@ -860,7 +852,7 @@ final class QuickAccessOverlayController {
             return nil
         }
         do {
-            let capture = await currentResultAsync()
+            let capture = try await CapturePreviewActions.result(entry)
             let revision = entry.imageRevision
             let url = try await ScreenCaptureService.shared.writeToDiskAsync(capture)
             guard CaptureHistory.shared.attachFile(url, to: entry, ifRevision: revision) else {
@@ -880,7 +872,8 @@ final class QuickAccessOverlayController {
             GestureHUD.shared.show(title: "Video Unavailable", detail: "The recording is missing or could not be verified.")
             return nil
         }
-        guard let url = try? ScreenCaptureService.shared.writeToDisk(currentResult()) else {
+        let capture = currentResult()
+        guard !CaptureHistoryEntry.isEmpty(capture.image), let url = try? ScreenCaptureService.shared.writeToDisk(capture) else {
             GestureHUD.shared.show(title: "Save Failed", detail: "The capture could not be written to disk.")
             return nil
         }
@@ -929,14 +922,14 @@ final class QuickAccessOverlayController {
     }
 
     private func resumeAutoClose() {
-        guard panel != nil, !hovering, !dragging, !temporarilyHidden, !mediaOperationInProgress, resumedAt == nil,
+        guard panel != nil, !hovering, !dragging, !temporarilyHidden, !mediaOperationInProgress, !isAsking, resumedAt == nil,
               let remaining = secondsRemaining else { return }
         closeTimer?.cancel()
         resumedAt = ProcessInfo.processInfo.systemUptime
         closeTimer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
             guard !Task.isCancelled, let self, !self.hovering,
-                  !self.dragging, !self.temporarilyHidden else { return }
+                  !self.dragging, !self.temporarilyHidden, !self.isAsking else { return }
             self.resumedAt = nil
             self.closeTimer = nil
             self.secondsRemaining = nil
