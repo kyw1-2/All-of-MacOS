@@ -112,4 +112,15 @@ final class AOM931Read05Tests: XCTestCase {
         XCTAssertEqual(AOMMirror.camera(chosen: nil, usual: "virtual", among: ["c", "a"]), "c")
         XCTAssertNil(AOMMirror.camera(chosen: "b", usual: "a", among: []))
     }
+
+    /// A link whose target is gone is still in the way of a file.
+    func testANameHeldByABrokenLinkIsTaken() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM931Read05-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let name = folder.appendingPathComponent("Report.pdf")
+        XCTAssertEqual(AOMPathPolicy.uniqueURL(name).lastPathComponent, "Report.pdf")
+        try FileManager.default.createSymbolicLink(at: name, withDestinationURL: folder.appendingPathComponent("Gone.pdf"))
+        XCTAssertEqual(AOMPathPolicy.uniqueURL(name).lastPathComponent, "Report 2.pdf")
+    }
 }
