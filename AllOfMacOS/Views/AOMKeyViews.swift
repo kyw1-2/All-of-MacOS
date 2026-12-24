@@ -63,6 +63,15 @@ struct AOMKeyRecorder: View {
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
+        // 9.3.1: while it listens no key of AOM's works in any app, so it ends
+        // when its window loses the keys (another app, another window, a close).
+        // Left on, every shortcut was dead until someone came back to it.
+        .background {
+            if isRecording {
+                Color.clear.accessibilityHidden(true)
+                    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
+            }
+        }
         .onDisappear { stop() }
     }
 
