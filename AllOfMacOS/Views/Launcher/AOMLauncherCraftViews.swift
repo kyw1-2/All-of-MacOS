@@ -16,6 +16,7 @@ struct AOMCalculatorSplitCard: View {
                     .font(AOMFont.hero.weight(.medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
+                    .help(expression)
                 Text(expressionLabel)
                     .aomText(AOMFont.caption, AOMCraftColor.inkSecondary)
             }
@@ -31,6 +32,7 @@ struct AOMCalculatorSplitCard: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                    .help(answer)
                 Text(answerLabel)
                     .aomText(AOMFont.caption.weight(.medium), AOMCraftColor.inkSecondary)
             }

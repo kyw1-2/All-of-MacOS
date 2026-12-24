@@ -30,6 +30,7 @@ struct ConflictPaletteView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control))
+                        .help(name)
                     }
                 }
             }
