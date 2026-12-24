@@ -57,11 +57,11 @@ struct AppTrafficList: View {
             if let problem = traffic.problem {
                 AOMSettingRow("Couldn't read traffic by app", detail: problem) { Button("Try Again") { traffic.refresh() } }
             } else if traffic.rows.isEmpty {
-                AOMSettingRow("No app is using the network", detail: "Updated every 3 seconds") { EmptyView() }
+                AOMSettingRow(traffic.hasRead ? "No app is using the network" : "Reading…", detail: "Updated every 3 seconds") { EmptyView() }
             } else {
                 ForEach(traffic.rows) { row in
                     HStack(spacing: AOMSpace.x3) {
-                        Text(row.name).font(AOMFont.body).lineLimit(1)
+                        Text(row.name).font(AOMFont.body).lineLimit(1).help(row.name)
                         Text("\(row.pid)").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
                         Spacer()
                         Label(NetworkThroughput.format(row.received), systemImage: "arrow.down")

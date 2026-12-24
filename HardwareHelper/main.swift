@@ -22,12 +22,14 @@ final class HelperState {
     private var idle: DispatchWorkItem?
 
     /// Ends the helper five minutes after the last request, unless a policy
-    /// is held or its end is still being tried.
+    /// is held or its end is still being tried, which the timer stands for.
+    /// 9.3.1: a reason kept for the app held it too, so after one failed
+    /// reading the helper stayed until the Mac was restarted.
     func endWhenIdle() {
         idle?.cancel()
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            guard self.owner == nil, self.failure == nil, self.timer == nil, !self.sleeping else { return self.endWhenIdle() }
+            guard self.owner == nil, self.timer == nil, !self.sleeping else { return self.endWhenIdle() }
             exit(0)
         }
         idle = item

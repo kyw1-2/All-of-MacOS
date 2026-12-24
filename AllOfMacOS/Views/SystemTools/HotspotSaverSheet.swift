@@ -49,7 +49,7 @@ struct HotspotSaverSheet: View {
                             }
                             Text(row.name)
                             if model.paused.contains(row.id) {
-                                Text("Quit now").font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
+                                Text("Quit for now").font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
                             }
                             Spacer()
                             Button { model.apps.removeAll { $0 == row.id } } label: { Image(systemName: "minus.circle") }

@@ -147,6 +147,8 @@ struct BatteryCareSection: View {
                     .disabled(model.busy || !model.nativeAvailable)
                 if model.topUpRestore != nil {
                     Button { model.setLimit(model.topUpRestore) } label: { Label("End Top Up", systemImage: "xmark.circle") }
+                        .help("Put the \(model.topUpRestore ?? 80)% limit back now")
+                        .disabled(model.busy)
                 } else {
                     Button { model.topUp() } label: { Label("Top Up to 100%", systemImage: "arrow.up.circle") }
                         .help("Charge to 100% once; your limit comes back when full or unplugged")

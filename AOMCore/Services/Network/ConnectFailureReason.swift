@@ -20,7 +20,9 @@ public enum ConnectFailureReason: Equatable {
 
     public static func classify(_ error: URLError, host: String? = nil) -> ConnectFailureReason {
         switch error.code {
-        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff: return .offline
+        // 9.3.1: not a connection that was lost, which a server that hangs up
+        // is too: it said "You're offline" on a Mac that wasn't.
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: return .offline
         case .timedOut: return .timeout
         case .serverCertificateNotYetValid, .serverCertificateHasBadDate: return .clockSkew
         case .cannotFindHost, .dnsLookupFailed: return .cannotFindServer(host)

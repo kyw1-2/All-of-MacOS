@@ -43,6 +43,8 @@ enum AOMLocalProxy {
         return data.sha256Hex
     }
 
+    @MainActor private static var isAsking = false
+
     /// Asks once per version of the script (main thread).
     @MainActor
     static func userTrustsScript(folder: URL) -> Bool {
@@ -50,7 +52,10 @@ enum AOMLocalProxy {
         if UserDefaults.standard.string(forKey: trustedHashKey) == hash { return true }
         // Tests run a router script they wrote themselves in a temporary folder.
         if PresetManager.isRunningTests { return true }
-        guard !PresetManager.isUIPreview else { return false }
+        // 9.3.1: a second question that waits for the router had its own window over the first.
+        guard !PresetManager.isUIPreview, !isAsking else { return false }
+        isAsking = true
+        defer { isAsking = false }
         let alert = NSAlert()
         alert.messageText = "Start the local AI router?"
         alert.informativeText = "All of MacOS would run \(folder.appendingPathComponent(script).path) with Python. "

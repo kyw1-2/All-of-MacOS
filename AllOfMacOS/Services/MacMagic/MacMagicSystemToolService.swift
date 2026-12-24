@@ -19,6 +19,8 @@ enum SystemToolError: LocalizedError, Equatable {
     case trashNotReadable
     /// A Finder preference could not be written.
     case finderSettingNotSaved(String)
+    /// Finder didn't quit, so it goes on with the setting it had.
+    case finderNotRestarted
     /// A Dock, screenshot or global preference could not be written.
     case settingNotSaved(String)
     /// The tool needs input it didn't get (an empty clipboard, a bad port).
@@ -33,6 +35,8 @@ enum SystemToolError: LocalizedError, Equatable {
             return "macOS doesn't let All of MacOS read the Trash. Turn on All of MacOS in System Settings › Privacy & Security › Full Disk Access, or empty the Trash in Finder."
         case .finderSettingNotSaved(let key):
             return "Finder's \(key) setting could not be changed, so nothing was toggled."
+        case .finderNotRestarted:
+            return "The setting is saved, but Finder is busy and didn't restart. It shows the change once Finder starts again."
         case .settingNotSaved(let key):
             return "The \(key) setting could not be changed, so nothing was changed."
         case .invalidInput(let message):
@@ -117,7 +121,7 @@ final class MacMagicSystemToolService {
         let key = "AppleShowAllFiles"
         let next = !Self.finderFlag(key, in: UserDefaults(suiteName: "com.apple.finder"), default: false)
         try writeFinderFlag(key, next)
-        await restartFinder()
+        guard await restartFinder() else { throw SystemToolError.finderNotRestarted }
         return next
     }
 
@@ -127,7 +131,7 @@ final class MacMagicSystemToolService {
     func toggleDesktopIcons() async throws -> Bool {
         let next = Self.nextDesktopIconsState(in: UserDefaults(suiteName: "com.apple.finder"))
         try writeFinderFlag("CreateDesktop", next)
-        await restartFinder()
+        guard await restartFinder() else { throw SystemToolError.finderNotRestarted }
         return next
     }
 
@@ -153,21 +157,40 @@ final class MacMagicSystemToolService {
         return (result.timedOut ? -1 : result.status, result.timedOut ? "Stopped after 300 seconds. " + message : message)
     }
 
-    /// Restarts the Finder process cleanly.
-    func restartFinder() async {
+    /// Restarts the Finder process cleanly. False while Finder is still
+    /// running after eight seconds (it is copying, or asks something).
+    ///
+    /// 9.3.1: it was given 0.3 s. One that took longer still counted as
+    /// running, so it wasn't opened again, and macOS doesn't start a Finder
+    /// that was asked to quit: the desktop and its icons were gone.
+    @discardableResult
+    func restartFinder() async -> Bool {
         let apps = NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == "com.apple.finder" }
         for app in apps {
             app.terminate()
         }
-        try? await Task.sleep(nanoseconds: 300_000_000)
-        // If Finder does not auto-relaunch immediately, open it
+        if await Self.openFinder(after: apps, seconds: 8) { return true }
+        // It may still quit when it is done.
+        Task.detached { _ = await Self.openFinder(after: apps, seconds: 600) }
+        return false
+    }
+
+    /// Opens Finder once `apps` have quit, unless it is there again already.
+    private static func openFinder(after apps: [NSRunningApplication], seconds: Int) async -> Bool {
+        var waits = seconds * 5
+        while apps.contains(where: { !$0.isTerminated }), waits > 0 {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            waits -= 1
+        }
+        guard apps.allSatisfy(\.isTerminated) else { return false }
         // 7.27: the current API (launchApplication(withBundleIdentifier:) is deprecated).
-        if !NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == "com.apple.finder" }),
+        if !NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == "com.apple.finder" && !$0.isTerminated }),
            let finder = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.finder") {
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = false
             _ = try? await NSWorkspace.shared.openApplication(at: finder, configuration: configuration)
         }
+        return true
     }
 
     // MARK: - System Network & DNS
@@ -492,7 +515,9 @@ final class MacMagicSystemToolService {
         for item in items {
             do {
                 try FileManager.default.removeItem(at: item)
-                result.deleted += 1
+                // 9.3.1: Finder's own notes are no item of anybody's: an empty
+                // Trash was "emptied (1 item)".
+                if item.lastPathComponent != ".DS_Store" { result.deleted += 1 }
             } catch {
                 result.failures.append("\(item.lastPathComponent): \(Self.reason(error))")
             }

@@ -49,6 +49,8 @@ final class ConnectionMap: ObservableObject {
     @Published private(set) var processes: [ProcessRow] = []
     @Published private(set) var events: [Event] = []
     @Published private(set) var problem: String?
+    /// The last reading for the window held no connection at all.
+    @Published private(set) var foundNone = false
 
     private var viewTimer: Timer?
     private var watchTimer: Timer?
@@ -59,7 +61,7 @@ final class ConnectionMap: ObservableObject {
 
     // MARK: Lifecycle
 
-    /// The window's 3 s refresh.
+    /// The window's 3 s refresh, while the window can be seen.
     func startViewing() {
         guard viewTimer == nil else { return }
         refresh()
@@ -70,6 +72,13 @@ final class ConnectionMap: ObservableObject {
     }
 
     func stopViewing() { viewTimer?.invalidate(); viewTimer = nil }
+
+    /// The window is closed: it opens on a new reading, not on this one.
+    func endViewing() {
+        stopViewing()
+        if !processes.isEmpty { processes = [] }
+        if foundNone { foundNone = false }
+    }
 
     /// At launch and when the switch moves.
     func refreshWatching() {
@@ -128,6 +137,7 @@ final class ConnectionMap: ObservableObject {
         if problem != self.problem { self.problem = problem }
         guard let read else { return }
         if viewTimer != nil, read != processes { processes = read }
+        if viewTimer != nil, read.isEmpty != foundNone { foundNone = read.isEmpty }
         noticeNew(read)
     }
 
@@ -150,8 +160,10 @@ final class ConnectionMap: ObservableObject {
         events = Array((added + events).prefix(200))
         if let first = added.first {
             let more = added.count > 1 ? " and \(added.count - 1) more" : ""
+            // 9.3.1: an alert that was switched on is no completion, which the
+            // default feedback leaves out: it never showed.
             GestureHUD.shared.show(title: "New connection", detail: "\(first.process) → \(first.remote)\(more)",
-                                   icon: "point.3.connected.trianglepath.dotted")
+                                   icon: "point.3.connected.trianglepath.dotted", kind: .explicit)
         }
     }
 
@@ -163,7 +175,8 @@ final class ConnectionMap: ObservableObject {
     func quit(pid: Int, started: UInt64?, name: String) {
         // 7.29 (DeepSeek D1): never AOM itself (its own rows are listed too).
         guard Self.canQuit(pid: pid) else {
-            GestureHUD.shared.show(title: "Not Quit", detail: "That is All of MacOS itself.", icon: "xmark.octagon")
+            GestureHUD.shared.show(title: "Not Quit", detail: pid > 1 ? "That is All of MacOS itself." : "macOS itself needs that process.",
+                                   icon: "xmark.octagon")
             return
         }
         guard started == nil || PaletteProcesses.bsd(pid_t(pid))?.started == started else {
@@ -181,6 +194,13 @@ final class ConnectionMap: ObservableObject {
         // A process of another user or the system refuses (EPERM): say so.
         if !ok { GestureHUD.shared.show(title: "Not Quit", detail: "macOS didn't let AOM end that process.", icon: "xmark.octagon") }
         refresh()
+    }
+
+    /// Pure: what an empty list says. 9.3.1: it was a header with nothing
+    /// under it, whether nothing was read yet or no row held what was typed.
+    nonisolated static func emptyLine(filter: String, hasRows: Bool, foundNone: Bool) -> String? {
+        if hasRows { return filter.isEmpty ? nil : "No app, address or port matches “\(filter)”" }
+        return foundNone ? "No open connections" : "Reading…"
     }
 
     /// Pure (D1): any process but AOM's own, and not the kernel or launchd.

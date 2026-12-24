@@ -73,6 +73,9 @@ public enum AOMProcessRunner {
             return Result(status: -1, stdout: Data(), stderr: Data(), launchError: error.localizedDescription)
         }
         if let inputPipe, let input {
+            // 9.3.1: a child that ends without reading it all raised SIGPIPE,
+            // which ends AOM. Now the write fails instead.
+            AgentPipeReader.disableSIGPIPE(inputPipe.fileHandleForWriting)
             // Written on its own thread so a child that does not read cannot block this one.
             DispatchQueue.global(qos: .utility).async {
                 try? inputPipe.fileHandleForWriting.write(contentsOf: input)

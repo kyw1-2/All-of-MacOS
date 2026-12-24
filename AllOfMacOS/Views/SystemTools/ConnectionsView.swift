@@ -25,15 +25,18 @@ struct ConnectionsView: View {
         }
     }
 
+    private var needle: String { filter.trimmingCharacters(in: .whitespaces) }
+
     private var shown: [ConnectionMap.ProcessRow] {
-        let needle = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        let needle = self.needle.lowercased()
         guard !needle.isEmpty else { return Self.sorted(map.processes, by: sort) }
-        return Self.sorted(map.processes, by: sort).filter { process in
+        return Self.sorted(map.processes.filter { process in
             process.name.lowercased().contains(needle) || process.connections.contains { $0.remoteHost.contains(needle) || $0.remotePort == needle }
-        }
+        }, by: sort)
     }
 
     var body: some View {
+        let shown = self.shown
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 TextField("Filter by app, address or port", text: $filter).textFieldStyle(.roundedBorder)
@@ -52,6 +55,8 @@ struct ConnectionsView: View {
                                 Text(event.remote).font(AOMFont.mono)
                                 Spacer()
                                 Button("Quit") { map.quit(pid: event.pid, started: event.started, name: event.process) }.controlSize(.small)
+                                    .disabled(!ConnectionMap.canQuit(pid: event.pid))
+                                    .accessibilityLabel("Quit \(event.process)")
                             }
                         }
                     } header: {
@@ -59,6 +64,9 @@ struct ConnectionsView: View {
                     }
                 }
                 Section {
+                    if shown.isEmpty, let line = ConnectionMap.emptyLine(filter: needle, hasRows: !map.processes.isEmpty, foundNone: map.foundNone) {
+                        Text(line).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                    }
                     ForEach(shown) { process in
                         DisclosureGroup(isExpanded: Binding(get: { expanded.contains(process.pid) },
                                                             set: { if $0 { expanded.insert(process.pid) } else { expanded.remove(process.pid) } })) {
@@ -78,7 +86,9 @@ struct ConnectionsView: View {
                                 Text("\(process.connections.count)").font(AOMFont.timestamp).foregroundStyle(AOMColor.textGuide)
                                     .accessibilityLabel("\(process.connections.count) connections")
                                 Button("Quit") { map.quit(pid: process.pid, started: process.started, name: process.name) }.controlSize(.small)
-                                    .disabled(process.pid == Int(ProcessInfo.processInfo.processIdentifier))
+                                    .disabled(!ConnectionMap.canQuit(pid: process.pid))
+                                    .help(ConnectionMap.canQuit(pid: process.pid) ? "Asks \(process.name) to quit" : "AOM doesn't quit itself or the system from here")
+                                    .accessibilityLabel("Quit \(process.name)")
                             }
                         }
                     }
@@ -98,8 +108,9 @@ struct ConnectionsView: View {
         }
         .padding(14)
         .frame(minWidth: 520, minHeight: 420)
-        .onAppear { map.startViewing() }
-        .onDisappear { map.stopViewing() }
+        // 9.3.1: it ran nettop every 3 s in a minimized window too, and behind others.
+        .aomOnWindowVisibilityChange { if $0 { map.startViewing() } else { map.stopViewing() } }
+        .onDisappear { map.endViewing() }
     }
 }
 

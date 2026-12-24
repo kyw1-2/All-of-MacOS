@@ -59,6 +59,9 @@ final class HardwareCareModel: ObservableObject {
     private var asked: Part = []
     private var generation = 0
     private var timeout: DispatchWorkItem?
+    /// Who asked for the helper's change under way. 9.3.1: one the helper never
+    /// answered, or that lost its connection, told nobody.
+    private var waiting: ((Bool) -> Void)?
     private var terminating = false
     /// 7.1: while a Top Up or a Discharge is running, power-source changes
     /// sample the battery even with no battery view open (the 8 s sampler
@@ -137,7 +140,7 @@ final class HardwareCareModel: ObservableObject {
     /// On the worker queue.
     private func readLimit() -> LimitReading {
         if !nativeChecked { native = NativeChargeLimit(); nativeChecked = true }
-        guard let native else { return LimitReading(text: "Native charge limit unavailable; optional helper required", state: nil, isAvailable: false) }
+        guard let native else { return LimitReading(text: "This macOS has no charge limit of its own (macOS 26.4 or later has one)", state: nil, isAvailable: false) }
         do {
             let state = try native.state()
             return LimitReading(text: state.enabled ? "macOS charge limit: \(state.percent)%" : "macOS native charge limit available",
@@ -205,10 +208,6 @@ final class HardwareCareModel: ObservableObject {
         return nil
     }
 
-    private func refreshHelperNow() {
-        apply(helperStatus: SMAppService.daemon(plistName: HardwareHelperIdentity.plist).status)
-    }
-
     private func apply(helperStatus status: SMAppService.Status) {
         helperReady = status == .enabled
         helperBundled = status != .notFound
@@ -222,12 +221,20 @@ final class HardwareCareModel: ObservableObject {
 
     func installHelper() {
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
+        let service = SMAppService.daemon(plistName: HardwareHelperIdentity.plist)
+        var failure: String?
         do {
             _ = try HardwareHelperIdentity.requirement(identifier: HardwareHelperIdentity.name)
-            try SMAppService.daemon(plistName: HardwareHelperIdentity.plist).register()
-            refreshHelperNow()
-            if !helperReady { SMAppService.openSystemSettingsLoginItems() }
-        } catch { message = error.localizedDescription; refreshHelperNow() }
+            try service.register()
+        } catch { failure = error.localizedDescription }
+        let status = service.status
+        apply(helperStatus: status)
+        // 9.3.1: macOS may answer with an error ("Operation not permitted") when
+        // the helper only waits to be allowed. That was shown as a failure, and
+        // the place to allow it was not opened.
+        let isWaiting = status == .requiresApproval
+        message = isWaiting ? "" : failure ?? ""
+        if isWaiting || failure == nil && !helperReady { SMAppService.openSystemSettingsLoginItems() }
     }
 
     func saveFanCurve(_ curve: FanCurve) {
@@ -292,7 +299,10 @@ final class HardwareCareModel: ObservableObject {
             }
             connection.invalidationHandler = { [weak self, weak connection] in
                 DispatchQueue.main.async {
-                    guard let self, self.connection === connection else { return }
+                    // 9.3.1: one that was let go of is nil here, and so was
+                    // `self.connection`: every refusal ("The adapter is already
+                    // controlled…") was replaced by this line a moment later.
+                    guard let self, let connection, self.connection === connection else { return }
                     self.connection = nil
                     self.controlFailed("Hardware helper disconnected; defaults are being restored")
                 }
@@ -300,8 +310,14 @@ final class HardwareCareModel: ObservableObject {
             connection.resume()
             self.connection = connection
         }
-        guard let proxy = connection?.remoteObjectProxyWithErrorHandler({ [weak self] error in
-            DispatchQueue.main.async { self?.controlFailed(error.localizedDescription) }
+        let current = connection
+        guard let proxy = current?.remoteObjectProxyWithErrorHandler({ [weak self, weak current] error in
+            DispatchQueue.main.async {
+                // 9.3.1: closing one after a failure answers its open calls with
+                // an error too, which took the place of what had gone wrong.
+                guard let self, let current, self.connection === current else { return }
+                self.controlFailed(error.localizedDescription)
+            }
         }) as? HardwareHelperProtocol else { throw HardwareControlError.unavailable("Hardware helper could not be reached") }
         return proxy
     }
@@ -394,10 +410,18 @@ final class HardwareCareModel: ObservableObject {
         let limit = BatteryTelemetry.holdLimit(for: percent)
         setLimit(limit) { [weak self] result in
             guard let self, self.nativeLimit == limit else { done?(result); return }
-            self.message = percent < 80 ? "Charges to 80%, then holds there (macOS 27 can't hold lower; Discharge goes lower)"
-                : "Holding at \(limit)%: the Mac runs on the adapter, the battery rests"
+            self.message = Self.holdLine(limit: limit, percent: percent, onAdapter: self.power?.externalConnected ?? self.sample.onAC)
             done?(self.message)
         }
+    }
+
+    /// Pure: what a hold does from here. 9.3.1: on battery, or a few percent
+    /// under the limit, it said that the battery already rested.
+    static func holdLine(limit: Int, percent: Int, onAdapter: Bool) -> String {
+        guard onAdapter else { return "Charging stops at \(limit)% once the adapter is plugged in" }
+        if percent < 80 { return "Charges to 80%, then holds there (macOS 27 can't hold lower; Discharge goes lower)" }
+        if percent < limit { return "Charges to \(limit)%, then holds there and runs on the adapter" }
+        return "Holding at \(limit)%: the Mac runs on the adapter, the battery rests"
     }
 
     /// Charge to 100 % once, then put the limit back.
@@ -469,11 +493,23 @@ final class HardwareCareModel: ObservableObject {
         dischargeTarget = nil
         updateBackgroundWatch()
         busy = true
-        configureHelper(battery: .off, fan: fan) { _ in
-            self.message = reached.map { "Reached \($0)%; the adapter is back" } ?? "Discharge stopped; the adapter is back"
+        configureHelper(battery: .off, fan: fan) { success in
+            // 9.3.1: only when the helper has read it back. A refusal was replaced
+            // by "the adapter is back"; now what the helper said stays.
+            if success {
+                self.message = reached.map { "Reached \($0)%; the adapter is back" } ?? "Discharge stopped; the adapter is back"
+            } else if reached != nil || done == nil {
+                self.sayUnseen("Discharge Not Ended", self.message)
+            }
             done?(self.message)
             self.sampleNow([.battery, .limit])
         }
+    }
+
+    /// A failure nobody asked about just now, and no card shows.
+    private func sayUnseen(_ title: String, _ reason: String) {
+        guard demand == 0 else { return }
+        GestureHUD.shared.show(title: title, detail: reason, kind: .failure)
     }
 
     /// Replaces a helper an AOM update left running (unregister, register).
@@ -494,7 +530,8 @@ final class HardwareCareModel: ObservableObject {
                 self.apply(helperStatus: status)
                 self.helperOutdated = false
                 if status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
-                self.message = failure ?? (status == .enabled ? "Battery helper restarted with this version" : "Allow AOM in Login Items to finish")
+                self.message = status == .requiresApproval ? "Allow AOM in Login Items to finish"
+                    : failure ?? (status == .enabled ? "Battery helper restarted with this version" : "Allow AOM in Login Items to finish")
             }
         }
     }
@@ -534,6 +571,8 @@ final class HardwareCareModel: ObservableObject {
         }
         generation += 1
         let request = generation
+        answer(false) // The change before this one, if it still waits.
+        waiting = completion
         do {
             let proxy = try proxy()
             let timeout = DispatchWorkItem { [weak self] in
@@ -555,7 +594,6 @@ final class HardwareCareModel: ObservableObject {
                         if error.contains("Unknown hardware policy") { self.helperOutdated = true }
                         self.controlFailed(self.helperOutdated
                             ? "The battery helper is from an older AOM. Restart Helper, then try again." : error)
-                        completion(false)
                     } else {
                         self.helperBattery = battery
                         self.fan = fan
@@ -567,11 +605,17 @@ final class HardwareCareModel: ObservableObject {
                             RunLoop.main.add(timer, forMode: .common)
                         }
                         self.message = "Applied and read back from hardware"
-                        completion(true)
+                        self.answer(true)
                     }
                 }
             }
-        } catch { controlFailed(error.localizedDescription); completion(false) }
+        } catch { controlFailed(error.localizedDescription) }
+    }
+
+    private func answer(_ done: Bool) {
+        let told = waiting
+        waiting = nil
+        told?(done)
     }
 
     private func renew() {
@@ -604,11 +648,16 @@ final class HardwareCareModel: ObservableObject {
         old?.invalidate()
         if helperBattery != .off { battery = .off }
         helperBattery = .off
+        let wasDischarging = dischargeTarget != nil
         dischargeTarget = nil
         updateBackgroundWatch()
         fan = .auto
         busy = false
         message = reason
+        // 9.3.1: a discharge that ended by itself (the helper stopped, the Mac
+        // slept) was said on the card only, which is seldom open then.
+        if wasDischarging, waiting == nil { sayUnseen("Discharge Ended", reason) }
+        answer(false)
     }
 
     func stop() {
