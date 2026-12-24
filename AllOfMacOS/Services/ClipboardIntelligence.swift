@@ -543,6 +543,8 @@ private final class PasteLogRevision: @unchecked Sendable {
 enum ClipboardSuggestionRanker {
     static let maximumSuggestions = 3
     static let threshold = 0.75
+    /// The most that words shared with the window's title add.
+    private static let maximumOverlap = 0.5
 
     /// How well an item class fits a destination kind (0…1).
     static func fit(_ item: ClipboardItemClass, _ kind: ClipboardDestinationKind, hint: String) -> Double {
@@ -612,12 +614,15 @@ enum ClipboardSuggestionRanker {
             var score = 1.2 * fit(cls, context.kind, hint: context.fieldHint)
             score += 0.9 * history
             score += 0.5 * (classShare[cls] ?? 0) / classTotal
-            if !titleTokens.isEmpty, let text = entry.text {
-                let overlap = tokens(text).intersection(titleTokens).count
-                score += min(0.5, Double(overlap) * 0.2)
-            }
             score += 0.35 * exp(-age / 3_600)
             if entry.sourceBundleID != nil, entry.sourceBundleID == destination { score -= 0.25 }
+            // 9.3.1: last, and only for an item that the window's title can
+            // still lift over the line. Two thousand characters of each of
+            // four hundred items were cut into words at every ⇧⌘V.
+            if !titleTokens.isEmpty, score + maximumOverlap >= threshold, let text = entry.text {
+                let overlap = tokens(text).intersection(titleTokens).count
+                score += min(maximumOverlap, Double(overlap) * 0.2)
+            }
             if score >= threshold { scored.append((entry.id, score)) }
         }
         return scored.sorted { $0.1 > $1.1 }.prefix(maximumSuggestions).map(\.0)
@@ -1033,16 +1038,24 @@ final class ClipboardIntelligence {
                                 guard value != .unknown, self.readsDestinationScreen else { return }
                                 kind = value
                             }
-                            var refined = context
-                            refined.kind = kind
-                            refined.source = .model
+                            let refined: ClipboardDestinationContext = {
+                                var refined = context
+                                refined.kind = kind
+                                refined.source = .model
+                                return refined
+                            }()
+                            // 9.3.1: ranked away from the main thread, as the first
+                            // time, so what refuses it is asked once more after it.
+                            let better = await self.ranked(store, excluding: excluded) { refined }
+                            guard generation == self.suggestionGeneration else { return }
+                            if let refused = self.pendingRefusal(for: bundleID, store: store, rankedWith: excluded) {
+                                self.withdraw(refused, update: update)
+                                return
+                            }
+                            guard self.readsDestinationScreen else { return }
                             self.lastContext = refined
-                            let rankedExclusions = store.settings.excludedBundleIDs
-                            self.publish(ClipboardSuggestionRanker.rank(store.visibleEntries(), context: refined,
-                                                                        events: self.log(for: store).events, classes: self.itemClass,
-                                                                        excludedBundleIDs: rankedExclusions),
-                                         generation: generation, bundleID: bundleID, store: store,
-                                         excluded: rankedExclusions, update: update)
+                            self.publish(better.ids, generation: generation, bundleID: bundleID, store: store,
+                                         excluded: excluded, update: update)
                         }
                     }
                 }
@@ -1050,24 +1063,34 @@ final class ClipboardIntelligence {
         }
     }
 
-    /// Synchronous suggestions for the MCP tool (no model refinement). The
-    /// clipboard panel uses `suggestionsAsync` so it never blocks. The same
-    /// privacy gate runs before the Accessibility read.
-    func suggestions(for destination: NSRunningApplication?, store: ClipboardStore,
-                     update: @escaping @MainActor ([UUID]) -> Void = { _ in }) -> [UUID] {
-        suggestions(for: ClipboardSuggestionTarget(destination), store: store)
+    /// Reads the destination and ranks for it on the suggestion queue. The
+    /// verdicts made on the way are kept.
+    private func ranked(_ store: ClipboardStore, excluding excluded: Set<String>,
+                        for read: @escaping @Sendable () -> ClipboardDestinationContext) async -> (ids: [UUID], context: ClipboardDestinationContext) {
+        let entries = Array(store.visibleEntries().prefix(400)), events = log(for: store).events
+        let classOf = verdictLookup()
+        return await withCheckedContinuation { continuation in
+            Self.suggestionQueue.async {
+                let context = read()
+                let ids = ClipboardSuggestionRanker.rank(entries, context: context, events: events, classes: classOf,
+                                                         excludedBundleIDs: excluded)
+                continuation.resume(returning: (ids, context))
+            }
+        }
     }
 
-    func suggestions(for target: ClipboardSuggestionTarget?, store: ClipboardStore) -> [UUID] {
-        if let refused = refusal(for: target?.bundleID, store: store) {
-            lastContext = refused
-            return []
-        }
+    /// Suggestions for an AI tool (no model refinement), with the destination
+    /// they are for. The same privacy gate runs before the Accessibility read
+    /// and again before the answer. 9.3.1: not on the main thread, which waited
+    /// for an app that is slow to answer; and what the shelf knows of its own
+    /// destination stays, which such a request replaced.
+    func suggestions(for target: ClipboardSuggestionTarget?, store: ClipboardStore) async -> (ids: [UUID], context: ClipboardDestinationContext) {
+        if let refused = refusal(for: target?.bundleID, store: store) { return ([], refused) }
         let isolated = PresetManager.isUIPreview || PresetManager.isRunningTests
-        let context = destinationReader(target?.pid, target?.bundleID, target?.appName, isolated)
-        lastContext = context
-        return ClipboardSuggestionRanker.rank(store.visibleEntries(), context: context, events: log(for: store).events,
-                                              classes: itemClass, excludedBundleIDs: store.settings.excludedBundleIDs)
+        let excluded = store.settings.excludedBundleIDs, reader = destinationReader
+        let answer = await ranked(store, excluding: excluded) { reader(target?.pid, target?.bundleID, target?.appName, isolated) }
+        if let refused = pendingRefusal(for: target?.bundleID, store: store, rankedWith: excluded) { return ([], refused) }
+        return answer
     }
 
     func recordPaste(entryIDs: [UUID], destination: NSRunningApplication?, store: ClipboardStore) {

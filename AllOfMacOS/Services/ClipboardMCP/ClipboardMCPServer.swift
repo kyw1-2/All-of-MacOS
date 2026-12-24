@@ -160,8 +160,18 @@ final class ClipboardMCPServer {
             return
         }
         if let toolID = connection.toolID { ClipboardMCPSettings.shared.markUsed(toolID) }
-        let automation = ClipboardMCPSettings.shared.tools.first { $0.id == connection.toolID }?.automationAccess == true
-        if let response = ClipboardMCPHandler.handle(object, store: .shared, automationAccess: automation) { connection.send(response) }
+        // 9.3.1: a search doesn't hold the main thread any more. A tool's
+        // requests are still done one after the other, in the order they came.
+        let earlier = connection.lastRequest
+        connection.lastRequest = Task { @MainActor [weak connection] in
+            await earlier?.value
+            // Disconnected, or its access changed, while an earlier one ran.
+            guard let connection, connection.isOpen else { return }
+            let automation = ClipboardMCPSettings.shared.tools.first { $0.id == connection.toolID }?.automationAccess == true
+            if let response = await ClipboardMCPHandler.respond(to: object, store: .shared, automationAccess: automation) {
+                connection.send(response)
+            }
+        }
     }
 
     /// One bridge connection. Reading, writing and teardown run on the
@@ -196,6 +206,9 @@ final class ClipboardMCPServer {
         private var started = false
         // Main-actor state.
         private var closed = false
+        var isOpen: Bool { !closed }
+        /// The request that was taken last.
+        var lastRequest: Task<Void, Never>?
         var toolID: UUID?
         var onLine: (@MainActor (String) -> Void)?
         var onClose: (@MainActor () -> Void)?

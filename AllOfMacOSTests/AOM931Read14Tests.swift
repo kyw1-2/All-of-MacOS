@@ -89,6 +89,119 @@ final class AOM931Read14Tests: XCTestCase {
         XCTAssertEqual(ClipboardImageText.matchBoxes(in: [line], terms: ["\u{0301}", "abc"]).count, 2)
     }
 
+    // MARK: AI tools
+
+    private func call(_ name: String, _ arguments: [String: Any], _ store: ClipboardStore) async throws -> (value: [String: Any], isError: Bool, text: String) {
+        let message: [String: Any] = ["id": 7, "method": "tools/call", "params": ["name": name, "arguments": arguments] as [String: Any]]
+        let answered = await ClipboardMCPHandler.respond(to: message, store: store)
+        let response = try XCTUnwrap(answered)
+        XCTAssertEqual(response["id"] as? Int, 7)
+        let result = try XCTUnwrap(response["result"] as? [String: Any])
+        let content = try XCTUnwrap((result["content"] as? [[String: Any]])?.first?["text"] as? String)
+        return (result["structuredContent"] as? [String: Any] ?? [:], result["isError"] as? Bool == true, content)
+    }
+
+    func testASearchByAnAIToolRefusesWhatItCantRead() async throws {
+        let store = try await store(["meeting notes", "invoice"])
+        let all = try await call("search", [:], store)
+        XCTAssertEqual(all.value["total"] as? Int, 2)
+        let one = try await call("search", ["query": "invoice", "type": "text"], store)
+        XCTAssertEqual(one.value["total"] as? Int, 1)
+        // Each of these came back with the whole history.
+        for wrong in [["type": "picturez"], ["after": "last week-ish"], ["before": "31/12/2026"],
+                      ["pinboard_id": "Work"], ["pinboard_id": UUID().uuidString]] {
+            let answer = try await call("search", wrong, store)
+            XCTAssertTrue(answer.isError, "\(wrong)")
+            XCTAssertFalse(answer.text.isEmpty)
+        }
+        let later = try await call("search", ["after": "2100-01-01"], store)
+        XCTAssertEqual(later.value["total"] as? Int, 0)
+        // A quotation mark left open in the query doesn't take the app in.
+        let elsewhere = try await call("search", ["query": "\"notes", "app": "No Such App"], store)
+        XCTAssertEqual(elsewhere.value["total"] as? Int, 0)
+        await store.flush()
+    }
+
+    func testDatesFromAnAIToolAreReadInEachCommonForm() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))
+        let nine = Date(timeIntervalSince1970: 1_798_070_400) // 2026-12-24 00:00 UTC, 09:00 in Seoul
+        XCTAssertEqual(ClipboardMCPHandler.date("2026-12-24T00:00:00Z", calendar: calendar), nine)
+        XCTAssertEqual(ClipboardMCPHandler.date("2026-12-24T09:00:00+09:00", calendar: calendar), nine)
+        XCTAssertEqual(ClipboardMCPHandler.date("2026-12-24T00:00:00.000Z", calendar: calendar), nine)
+        XCTAssertEqual(ClipboardMCPHandler.date("2026-12-24T09:00:00", calendar: calendar), nine)
+        XCTAssertEqual(ClipboardMCPHandler.date("2026-12-24", calendar: calendar), nine.addingTimeInterval(-9 * 3_600))
+        XCTAssertNil(ClipboardMCPHandler.date("2026-02-30", calendar: calendar))
+        XCTAssertNil(ClipboardMCPHandler.date("soon", calendar: calendar))
+    }
+
+    func testASecretAnswersAnAIToolByItsMetadataOnly() async throws {
+        let store = try await store(["deploy token ghp_" + String(repeating: "a1", count: 18), "deploy notes"])
+        let secret = try XCTUnwrap(store.entries.last)
+        store.setNote(entryID: secret.id, note: "staging key")
+        let words = try await call("search", ["query": "deploy"], store)
+        XCTAssertEqual(words.value["total"] as? Int, 1)
+        let note = try await call("search", ["query": "note:staging"], store)
+        XCTAssertEqual(note.value["total"] as? Int, 0, "its note can't be guessed at either")
+        let everything = try await call("search", [:], store)
+        XCTAssertEqual(everything.value["total"] as? Int, 2)
+        XCTAssertFalse(everything.text.contains("ghp_"))
+        let read = try await call("read_item", ["id": secret.id.uuidString], store)
+        XCTAssertTrue(read.isError)
+        XCTAssertFalse(read.text.contains("ghp_"))
+        await store.flush()
+    }
+
+    func testAnAIToolCantEmptyAnItem() async throws {
+        let store = try await store(["keep me"])
+        let id = try XCTUnwrap(store.entries.first).id
+        let answer = try await call("update_item", ["id": id.uuidString, "content": " \n"], store)
+        XCTAssertTrue(answer.isError)
+        XCTAssertEqual(store.entries.first?.text, "keep me")
+        await store.flush()
+    }
+
+    // MARK: Suggestions
+
+    /// The words of the window's title are looked for only where they can still
+    /// matter; what is suggested stays the same.
+    func testTheTitlesWordsStillLiftAnItem() {
+        let now = Date(timeIntervalSince1970: 1_780_000_000)
+        var matching = clip("quarterly budget review for the design team"), other = clip("something else entirely")
+        matching.lastCopiedAt = now
+        other.lastCopiedAt = now
+        var context = ClipboardDestinationContext(bundleID: "test.editor", appName: "Editor", windowTitle: "Quarterly budget review", kind: .text)
+        func suggested(_ context: ClipboardDestinationContext, age: TimeInterval = 0) -> [UUID] {
+            ClipboardSuggestionRanker.rank([other, matching], context: context, events: [], classes: { _ in .unclassified },
+                                           now: now.addingTimeInterval(age))
+        }
+        XCTAssertEqual(suggested(context), [matching.id], "0.35 for now and 0.5 for its words")
+        XCTAssertEqual(suggested(context, age: 86_400), [], "a day later the words alone aren't enough")
+        context.windowTitle = nil
+        XCTAssertEqual(suggested(context), [])
+    }
+
+    func testSuggestionsForAnAIToolLeaveTheShelfsDestinationAlone() async throws {
+        let store = try await store(["https://example.com/a"])
+        let suite = "AOM931-14.\(UUID().uuidString)"
+        let intelligence = ClipboardIntelligence(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        intelligence.secureInputProbe = { false }
+        intelligence.classifier = { _ in .link }
+        intelligence.destinationReader = { _, bundleID, name, _ in .init(bundleID: bundleID, appName: name, kind: .search) }
+        let before = intelligence.lastContext
+        let target = ClipboardSuggestionTarget(pid: 1, bundleID: "test.browser", appName: "Browser")
+        let answer = await intelligence.suggestions(for: target, store: store)
+        XCTAssertEqual(answer.ids, store.entries.map(\.id))
+        XCTAssertEqual(answer.context.kind, .search)
+        XCTAssertEqual(intelligence.lastContext, before)
+        intelligence.secureInputProbe = { true }
+        let refused = await intelligence.suggestions(for: target, store: store)
+        XCTAssertTrue(refused.ids.isEmpty)
+        XCTAssertTrue(refused.context.blocksSuggestions)
+        await store.flush()
+    }
+
     // MARK: The shelf
 
     func testUndoSaysWhatCameBack() {
