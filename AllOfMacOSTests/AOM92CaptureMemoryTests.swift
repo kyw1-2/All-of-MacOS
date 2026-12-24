@@ -39,13 +39,13 @@ final class AOM92CaptureMemoryTests: XCTestCase {
         let entry = CaptureHistoryEntry(image: try picture(2_000, 1_000), kind: .area, capturedAt: Date(), windowTitle: nil, fileURL: nil)
         XCTAssertNil(CaptureThumbnails.cached(entry.thumbnailKey))
         let first = await entry.loadThumbnail()
-        XCTAssertEqual(first?.size, CGSize(width: 480, height: 240))
+        XCTAssertEqual(first?.size, CGSize(width: 640, height: 320))
         let again = await entry.loadThumbnail()
         XCTAssertTrue(first === again)
         XCTAssertTrue(entry.thumbnail === first, "the card that needs it at once finds it too")
         entry.replaceImage(try picture(300, 600), scale: 1)
         let edited = await entry.loadThumbnail()
-        XCTAssertEqual(edited?.size, CGSize(width: 240, height: 480))
+        XCTAssertEqual(edited?.size, CGSize(width: 300, height: 600))
     }
 
     func testAListNeedsNoFullBitmap() async throws {

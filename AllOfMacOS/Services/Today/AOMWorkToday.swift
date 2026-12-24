@@ -76,6 +76,6 @@ final class AOMWorkToday: ObservableObject {
         func times(_ title: String, _ count: Int, _ minutesAgo: Double) -> [AOMTodayWork.Entry] {
             (0..<count).map { .init(title: title, date: now.addingTimeInterval(-(minutesAgo + Double($0) * 9) * 60)) }
         }
-        return [.automation: times("Move window to the left half", 14, 4) + times("Notes on ⌃⌥N", 5, 31), .files: times("Screenshots by month", 4, 58)]
+        return [.automation: times("Move window to the left half", 14, 4) + times("Open Notes beside the browser", 5, 31), .files: times("Screenshots by month", 4, 58)]
     }
 }
