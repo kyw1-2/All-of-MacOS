@@ -1073,6 +1073,9 @@ public struct SFTPClient: RemoteClient {
     public let port: Int
     /// A server program on this Mac to talk to instead, for the tests.
     var program: String?
+
+    public init(destination: String, port: Int) { (self.destination, self.port) = (destination, port) }
+
     /// A file takes as long as it takes: a connection that died is noticed
     /// within half a minute, and the task it is in can be stopped. Five minutes
     /// were for everything, so a big file on a slow line never arrived.

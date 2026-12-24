@@ -18,6 +18,10 @@ import SwiftUI
 enum AOMFeatureSize {
     /// Filter and scope chips: one small button high.
     static let chip: CGFloat = 26
+    /// A share of a server's processor, memory or disk, and the popover its
+    /// services are named in.
+    static let serverGauge: CGFloat = 92
+    static let serverServices: CGFloat = 320
     /// Pinboard and filter dots inside chips.
     static let chipDot: CGFloat = 8
     /// App icons inside chips.
