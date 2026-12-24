@@ -232,6 +232,8 @@ final class AOM931Read23Tests: XCTestCase {
         try await wait { !model.isBusy }
         XCTAssertNotNil(model.problem)
         XCTAssertEqual(model.pickedItems.map(\.id), ["a"])
+        // One that failed stays in the list of tasks; other tests count them.
+        AOMJobs.shared.all.filter { $0.kind == .compare }.forEach { $0.dismiss() }
     }
 
     func testAnEmptyListOfDifferencesSaysWhatIsSo() {
