@@ -1118,6 +1118,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         engine.toolTip = enabled ? "Pause every gesture and shortcut" : "Resume automation"
         menu.addItem(engine)
         if let desktops = MainActor.assumeIsolated({ DesktopNumber.menuItem() }) { menu.addItem(desktops) }
+        if let limits = MainActor.assumeIsolated({ AgentLimitsMonitor.shared.menuItem() }) { menu.addItem(limits) }
         menu.addItem(.separator())
 
         // The window, then Settings (HIG The menu bar, menu bar extras: every

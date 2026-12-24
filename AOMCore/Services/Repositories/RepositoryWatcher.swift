@@ -12,8 +12,13 @@ public final class RepositoryWatcher {
     private let real = AOMLocked<[(real: String, asked: String)]>([])
     /// Called on the main queue.
     public var onChange: ((Set<String>) -> Void)?
+    /// Instead of that, for who follows files and not repositories: the files
+    /// that changed, on the queue they are told on.
+    private let onFiles: (([String]) -> Void)?
+    private let latency: TimeInterval
 
-    public init() {}
+    public init() { (onFiles, latency) = (nil, 1) }
+    public init(latency: TimeInterval, onFiles: @escaping ([String]) -> Void) { (self.onFiles, self.latency) = (onFiles, latency) }
     deinit { stop() }
 
     public func watch(_ repositories: [String]) {
@@ -30,8 +35,8 @@ public final class RepositoryWatcher {
             Unmanaged<RepositoryWatcher>.fromOpaque(info).takeUnretainedValue().received(changed)
         }
         guard let created = FSEventStreamCreate(kCFAllocatorDefault, callback, &context, sorted as CFArray,
-                                                FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 1.0,
-                                                FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes)) else { return }
+                                                FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latency,
+                                                FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | (onFiles == nil ? 0 : kFSEventStreamCreateFlagFileEvents))) else { return }
         FSEventStreamSetDispatchQueue(created, queue)
         guard FSEventStreamStart(created) else {
             FSEventStreamInvalidate(created)
@@ -70,6 +75,7 @@ public final class RepositoryWatcher {
     }
 
     private func received(_ changed: [String]) {
+        if let onFiles { onFiles(changed); return }
         let hits = Self.hits(changed, in: real.value)
         guard !hits.isEmpty else { return }
         DispatchQueue.main.async { [weak self] in self?.onChange?(hits) }

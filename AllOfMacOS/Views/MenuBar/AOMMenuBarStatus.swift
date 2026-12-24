@@ -186,6 +186,7 @@ enum AOMMenuBarStatus {
         }
         if MenuBarTokens.isOn(.focus) { dates.append(FocusSession.shared.run.map { now.addingTimeInterval($0.remaining(at: now)) }) }
         if MenuBarTokens.isOn(.nextEvent) { dates.append(MeetingAlerts.shared.upcoming?.start) }
+        if MenuBarTokens.isOn(.agentLimits) { dates.append(AgentLimits.tightest(AgentLimitsMonitor.shared.limits, at: now)?.resets) }
         return dates.compactMap { $0 }
     }
 }
@@ -198,19 +199,29 @@ enum MenuBarTokens {
     static var enabled: [MenuBarToken] {
         get {
             let stored = UserDefaults.standard.stringArray(forKey: key).map { $0.compactMap(MenuBarToken.init(rawValue:)) } ?? MenuBarToken.defaults
-            guard AOMExtras.isOn(.desktopNumber) else { return stored }
-            return MenuBarToken.allCases.filter { $0 == .desktop || stored.contains($0) }
+            let helpers = MenuBarToken.allCases.filter { helper(of: $0).map(AOMExtras.isOn) == true }
+            guard !helpers.isEmpty else { return stored }
+            return MenuBarToken.allCases.filter { helpers.contains($0) || stored.contains($0) }
         }
         set {
-            UserDefaults.standard.set(newValue.filter { $0 != .desktop }.map(\.rawValue), forKey: key)
+            UserDefaults.standard.set(newValue.filter { helper(of: $0) == nil }.map(\.rawValue), forKey: key)
             AOMMenuBarStatus.changed()
         }
     }
 
     static func isOn(_ token: MenuBarToken) -> Bool { enabled.contains(token) }
 
+    /// The helper a token is the switch of.
+    static func helper(of token: MenuBarToken) -> AOMExtra? {
+        switch token {
+        case .desktop: .desktopNumber
+        case .agentLimits: .agentLimits
+        case .focus, .nextEvent, .dday: nil
+        }
+    }
+
     static func set(_ token: MenuBarToken, on: Bool) {
-        if token == .desktop { AOMMain.now { AOMExtras.shared.set(.desktopNumber, on: on) }; return }
+        if let helper = helper(of: token) { AOMMain.now { AOMExtras.shared.set(helper, on: on) }; return }
         var list = enabled.filter { $0 != token }
         if on { list.append(token) }
         enabled = MenuBarToken.allCases.filter { list.contains($0) }
@@ -226,6 +237,8 @@ enum MenuBarTokens {
                 if session.awaitsNextRound { return (token, "Focus ready") }
                 let minutes = max(1, Int((run.remaining(at: now) / 60).rounded(.up)))
                 return (token, run.phase.isBreak ? "Break \(minutes)m" : "Focus \(minutes)m")
+            case .agentLimits:
+                return AgentLimitsMonitor.shared.text(now: now).map { (token, $0) }
             case .desktop:
                 return DesktopNumber.shared.text.map { (token, $0) }
             case .nextEvent:

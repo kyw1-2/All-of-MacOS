@@ -27,6 +27,8 @@ public struct AOMLiveActivity: Identifiable, Equatable {
         case transfer
         case agentWorking
         case agentDone
+        /// 9.4: a coding agent stands still until its limit begins anew.
+        case agentLimit
 
         public var priority: Int { Self.allCases.firstIndex(of: self) ?? Self.allCases.count }
     }

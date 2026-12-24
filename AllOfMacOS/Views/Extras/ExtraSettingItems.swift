@@ -4,7 +4,7 @@ import SwiftUI
 // 9.4: the rows of the helpers that live in Settings.
 
 extension SettingsCatalog {
-    static func extraItems() -> [SettingItem] { windowGrabItems() + dockItems() + lastWindowItems() + holdToQuitItems() }
+    static func extraItems() -> [SettingItem] { windowGrabItems() + dockItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() }
 
     private static func row(_ id: String, _ category: SettingsCategory, _ group: String, _ title: String, _ subtitle: String,
                             _ keywords: [String], @ViewBuilder _ content: () -> some View) -> SettingItem {
@@ -100,6 +100,22 @@ extension SettingsCatalog {
             row("lastWindowApps", .windows, group, "Apps", "Which apps quit with their last window", words) { AOMLastWindowAppsRows() },
             row("lastWindowMenuBar", .windows, group, "Leave menu bar apps running", "Apps without a Dock icon", words) {
                 toggle(.lastWindowQuit, "Leave menu bar apps running", "Apps without a Dock icon", key: LastWindowQuit.menuBarKey, usual: true)
+            },
+        ]
+    }
+
+    private static func agentLimitItems() -> [SettingItem] {
+        let group = "Agent Limits", words = AOMExtra.agentLimits.keywords
+        return [
+            switchRow(.agentLimits, group: group, help: "Read from what the two write on this Mac: Codex’s own record of a session, and the status line of Claude Code. No account is asked and no sign-in is used. The limit with the least left stands beside AOM’s icon."),
+            row("agentLimitsNow", .ai, group, "Used so far", "Each limit, when it begins anew, and when it runs out at this pace", words) {
+                AOMExtraOptions(.agentLimits) { AgentLimitsRows() }
+            },
+            row("agentLimitsStatusLine", .ai, group, "Claude Code’s status line", "Its percentages come from here", words + ["statusline", "상태 줄"]) {
+                AOMExtraOptions(.agentLimits) { AgentStatusLineRow() }
+            },
+            row("agentLimitsAlerts", .ai, group, "Say when little is left", "At 70% and 90%, at the limit, and when it begins anew", words) {
+                toggle(.agentLimits, "Say when little is left", "At 70% and 90%, at the limit, and when it begins anew", key: AgentLimitsMonitor.alertsKey, usual: true)
             },
         ]
     }

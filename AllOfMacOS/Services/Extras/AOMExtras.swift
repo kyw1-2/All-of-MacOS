@@ -47,7 +47,8 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     /// Those that are finished, for the lists that show them all.
     static let built: [AOMExtra] = [.windowGrab, .holdToQuit, .volumeLimit, .musicGuard, .finderCut,
                                     .dockHide, .lastWindowQuit, .dockPreviews, .finderMenu, .cableReport, .archivePreview,
-                                    .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber]
+                                    .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber,
+                                   .agentLimits]
 
     /// The names and words of the helpers at one place, for a search.
     static func findable(at place: Place) -> String {
@@ -130,7 +131,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
                   keywords: ["space", "spaces", "mission control", "whichspace", "데스크탑", "번호", "스페이스"])
         case .agentLimits:
             Words(title: "Agent limits", detail: "What is left of Claude Code's and Codex's usage limits",
-                  symbol: "gauge.with.dots.needle.67percent", place: .settings(.ai), path: "Settings › AI › Agents",
+                  symbol: "gauge.with.dots.needle.67percent", place: .settings(.ai), path: "Settings › AI",
                   keywords: ["claude code", "codex", "usage", "rate limit", "quota", "한도", "사용량", "에이전트", "남은"])
         case .hangulDocuments:
             Words(title: "HWP to Text", detail: "Copies a Hangul document as Markdown, tables included",
@@ -192,6 +193,7 @@ final class AOMExtras {
         case .duckMusic: DuckMusic()
         case .inUseAlerts: InUseAlerts()
         case .desktopNumber: DesktopNumber.shared
+        case .agentLimits: AgentLimitsMonitor.shared
         default: nil
         }
     }

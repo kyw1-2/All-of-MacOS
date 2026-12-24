@@ -852,6 +852,7 @@ struct MenuBarTokensSection: View {
         switch token {
         case .nextEvent: AOMModuleSwitches.shared.isOn(.meetingAlerts) ? token.detail : "\(token.detail); needs Meeting Alerts on"
         case .dday: pins.isEmpty ? "Pin one from the launcher: type “d-day 2027-01-01”, then ⌘K" : token.detail
+        case .agentLimits: tokens.contains(.agentLimits) ? "Set up in Settings › AI" : token.detail
         case .desktop: tokens.contains(.desktop) ? "Right-click AOM’s icon for the others" : token.detail
         case .focus: token.detail
         }

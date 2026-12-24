@@ -6,15 +6,16 @@ import Foundation
 /// pinned value. When the line grows past its budget, the token of lowest
 /// priority folds first; with every token off, AOM's icon stands as before.
 public enum MenuBarToken: String, CaseIterable, Codable, Identifiable {
-    /// 9.4: `desktop` is a helper of its own (`AOMExtra.desktopNumber`), whose
-    /// switch is this one; it isn't in the stored list.
-    case focus, desktop, nextEvent, dday
+    /// 9.4: `desktop` and `agentLimits` are helpers of their own (`AOMExtra`),
+    /// whose switch is this one; they aren't in the stored list.
+    case focus, agentLimits, desktop, nextEvent, dday
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
         case .focus: "Focus session"
+        case .agentLimits: "Agent limit"
         case .desktop: "Desktop"
         case .nextEvent: "Next event"
         case .dday: "D-day"
@@ -24,6 +25,7 @@ public enum MenuBarToken: String, CaseIterable, Codable, Identifiable {
     public var detail: String {
         switch self {
         case .focus: "Time left while a session runs"
+        case .agentLimits: "The Claude Code or Codex limit with the least left"
         case .desktop: "The number and name of the one you are on"
         case .nextEvent: "Today's next event and how soon"
         case .dday: "Dates pinned from the launcher"
@@ -33,6 +35,7 @@ public enum MenuBarToken: String, CaseIterable, Codable, Identifiable {
     public var symbol: String {
         switch self {
         case .focus: "moon.fill"
+        case .agentLimits: "gauge.with.dots.needle.67percent"
         case .desktop: "rectangle.split.3x1"
         case .nextEvent: "calendar"
         case .dday: "flag.checkered"
@@ -44,8 +47,9 @@ public enum MenuBarToken: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .focus: 0
         case .desktop: 1
-        case .nextEvent: 2
-        case .dday: 3
+        case .agentLimits: 2
+        case .nextEvent: 3
+        case .dday: 4
         }
     }
 

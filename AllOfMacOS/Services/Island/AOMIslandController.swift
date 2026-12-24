@@ -67,7 +67,7 @@ final class AOMIslandController: ObservableObject {
         let center = NotificationCenter.default
         observers.append(center.publisher(for: NSApplication.didChangeScreenParametersNotification).receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.placed = nil; self?.refresh() })
-        let names: [Notification.Name] = [FocusSession.didChange, AOMTimers.didChange, AgentAlerts.didChange, MeetingAlerts.didUpdate,
+        let names: [Notification.Name] = [FocusSession.didChange, AOMTimers.didChange, AgentAlerts.didChange, AgentLimitsMonitor.didChange, MeetingAlerts.didUpdate,
                                           AOMContextStore.didChange]
         for name in names {
             observers.append(center.publisher(for: name).receive(on: DispatchQueue.main)
@@ -158,6 +158,12 @@ final class AOMIslandController: ObservableObject {
                 tone: kind == .agentWaiting ? .attention : kind == .agentDone ? .done : .neutral,
                 actions: [.init(id: "open", title: "Go"), .init(id: "dismiss", title: "Dismiss")],
                 since: line.since))
+        }
+        for limit in AgentLimitsMonitor.shared.stopped(now: now) {
+            let back = limit.resets.map { AgentLimitsMonitor.clock($0, now: now) } ?? ""
+            list.append(AOMLiveActivity(id: "limit." + limit.id, kind: .agentLimit, symbol: AOMExtra.agentLimits.symbol, leading: limit.agent.name,
+                                        trailing: back, detail: "At its \(limit.name)" + (back.isEmpty ? "" : AOMMeta.separator + "Back at \(back)"),
+                                        actions: [.init(id: "dismiss", title: "Dismiss")], since: limit.seen))
         }
         let recorder = ScreenRecordingService.shared
         if recorder.isRecording {
@@ -260,6 +266,8 @@ final class AOMIslandController: ObservableObject {
         case .agentWaiting, .agentDone, .agentWorking:
             let id = String(activity.id.dropFirst("agent.".count))
             if action == "dismiss" { AgentAlerts.shared.dismiss(id) } else { AgentAlerts.shared.open(id) }
+        case .agentLimit:
+            AgentLimitsMonitor.shared.dismiss(String(activity.id.dropFirst("limit.".count)))
         case .recording:
             // The service says itself what went wrong, and what it kept.
             Task { @MainActor in _ = try? await ScreenRecordingService.shared.stopRecording() }

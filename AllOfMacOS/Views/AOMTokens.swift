@@ -254,6 +254,8 @@ enum AOMSize {
     static let directoryRow: CGFloat = 70
     /// The narrowest System Tools health card that also shows the four meters.
     static let healthMeters: CGFloat = 300
+    /// 9.4: the bar of a coding agent's limit, with its words over it.
+    static let agentLimitBar: CGFloat = 260
     /// A Recap column, however few days share the width.
     static let recapColumnMax: CGFloat = 64
     /// 9.0-g: the theme sliders and the two window thumbnails on the

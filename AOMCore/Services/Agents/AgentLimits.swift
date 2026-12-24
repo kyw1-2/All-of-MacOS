@@ -1,0 +1,213 @@
+import Foundation
+
+/// 9.4 (new feature 1): what is left of a coding agent's usage limits. Claude
+/// Code tells its status line, Codex writes it into its session's record, and
+/// both write down when a limit was reached. Read here and nowhere else: no
+/// token, no cookie, no question to a server.
+public enum CodingAgent: String, Codable, CaseIterable, Sendable {
+    case claude, codex
+
+    public var name: String { self == .claude ? "Claude Code" : "Codex" }
+}
+
+/// One limit as its agent last told it.
+public struct AgentLimit: Codable, Equatable, Sendable, Identifiable {
+    public var agent: CodingAgent
+    /// How long the limit runs: 300 for five hours, 10,080 for a week. The
+    /// agents have changed the places of the two; the length names a limit.
+    public var minutes: Int
+    /// In percent; more than 100 has been seen.
+    public var used: Double
+    public var resets: Date?
+    public var seen: Date
+
+    public init(agent: CodingAgent, minutes: Int, used: Double, resets: Date?, seen: Date) {
+        (self.agent, self.minutes, self.used, self.resets, self.seen) = (agent, minutes, used, resets, seen)
+    }
+
+    public var id: String { "\(agent.rawValue).\(minutes)" }
+
+    /// "5h", "7d".
+    public var short: String { minutes % 1440 == 0 ? "\(minutes / 1440)d" : minutes >= 60 ? "\(minutes / 60)h" : "\(minutes)m" }
+    /// "5-hour limit", "weekly limit".
+    public var name: String {
+        switch minutes {
+        case 10_080: "weekly limit"
+        case 1440: "daily limit"
+        case _ where minutes % 1440 == 0: "\(minutes / 1440)-day limit"
+        case _ where minutes >= 60: "\(minutes / 60)-hour limit"
+        default: "\(minutes)-minute limit"
+        }
+    }
+
+    public var percent: Int { Int(min(100, max(0, used)).rounded(.down)) }
+    public var isReached: Bool { used >= 100 }
+    /// It has begun anew since, and how much of it is used nobody has said.
+    public func isOver(at now: Date) -> Bool { (resets ?? seen.addingTimeInterval(Double(minutes) * 60)) <= now }
+    /// Ten minutes on, it is said how old a value is.
+    public func isOld(at now: Date) -> Bool { now.timeIntervalSince(seen) > 600 }
+
+    /// "1:40", "2d": until it begins anew.
+    public func timeLeft(at now: Date) -> String? {
+        guard let resets, resets > now else { return nil }
+        let left = Int((resets.timeIntervalSince(now) / 60).rounded(.up))
+        return left >= 1440 ? "\(Int((Double(left) / 1440).rounded()))d" : String(format: "%d:%02d", left / 60, left % 60)
+    }
+
+    /// "5h 62% · 1:40".
+    public func line(at now: Date) -> String {
+        ["\(short) \(percent)%", timeLeft(at: now)].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+public enum AgentLimits {
+    /// Of all that is known, the newest of each limit, in order.
+    public static func merged(_ known: [AgentLimit], _ new: [AgentLimit]) -> [AgentLimit] {
+        var byID = Dictionary(known.map { ($0.id, $0) }, uniquingKeysWith: { $0.seen >= $1.seen ? $0 : $1 })
+        for limit in new where byID[limit.id].map({ $0.seen <= limit.seen }) ?? true { byID[limit.id] = limit }
+        return byID.values.sorted { ($0.agent.rawValue, $0.minutes) < ($1.agent.rawValue, $1.minutes) }
+    }
+
+    /// The one that ends first: of those that run, the most used.
+    public static func tightest(_ all: [AgentLimit], at now: Date) -> AgentLimit? {
+        all.filter { !$0.isOver(at: now) }.max { ($0.used, -$0.minutes) < ($1.used, -$1.minutes) }
+    }
+
+    // MARK: What the agents write
+
+    private static func number(_ value: Any?) -> Double? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite else { return nil }
+        return number.doubleValue
+    }
+
+    private static func date(_ value: Any?) -> Date? {
+        number(value).flatMap { $0 > 1_000_000_000 && $0 < 10_000_000_000 ? Date(timeIntervalSince1970: $0) : nil }
+    }
+
+    /// The JSON Claude Code hands its status line. A limit it doesn't name (an
+    /// account without a plan, before the first answer) is unknown, not 0 %.
+    public static func claudeStatus(_ data: Data, at now: Date) -> [AgentLimit] {
+        guard let all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let limits = all["rate_limits"] as? [String: Any] else { return [] }
+        return [("five_hour", 300), ("seven_day", 10_080)].compactMap { key, minutes in
+            guard let limit = limits[key] as? [String: Any], let used = number(limit["used_percentage"]) else { return nil }
+            return AgentLimit(agent: .claude, minutes: minutes, used: used, resets: date(limit["resets_at"]), seen: now)
+        }
+    }
+
+    /// One line of a Claude Code session's record, where it was refused an
+    /// answer. The words "limit" and "resets" in a conversation are none.
+    public static func claudeRecord(_ line: Data) -> AgentLimit? {
+        guard let entry = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              entry["isApiErrorMessage"] as? Bool == true, let limit = entry["quotaLimits"] as? [String: Any],
+              limit["status"] as? String == "rejected", let kind = limit["rateLimitType"] as? String,
+              let seen = (entry["timestamp"] as? String).flatMap(time) else { return nil }
+        let minutes = kind.hasPrefix("five_hour") ? 300 : kind.hasPrefix("seven_day") ? 10_080 : 0
+        guard minutes > 0, let resets = date(limit["resetsAt"]) else { return nil }
+        return AgentLimit(agent: .claude, minutes: minutes, used: 100, resets: resets, seen: seen)
+    }
+
+    /// One line of a Codex session's record: `token_count` has the limits.
+    public static func codexRecord(_ line: Data) -> [AgentLimit] {
+        guard let entry = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              let payload = entry["payload"] as? [String: Any], payload["type"] as? String == "token_count",
+              let limits = payload["rate_limits"] as? [String: Any],
+              // Others are for single models.
+              (limits["limit_id"] as? String).map({ $0 == "codex" }) ?? true,
+              let seen = (entry["timestamp"] as? String).flatMap(time) else { return [] }
+        return ["primary", "secondary"].compactMap { key in
+            guard let limit = limits[key] as? [String: Any], let used = number(limit["used_percent"]),
+                  let minutes = number(limit["window_minutes"]).map(Int.init), (1...100_000).contains(minutes) else { return nil }
+            let resets = date(limit["resets_at"]) ?? number(limit["resets_in_seconds"]).map { seen.addingTimeInterval($0) }
+            return AgentLimit(agent: .codex, minutes: minutes, used: used, resets: resets, seen: seen)
+        }
+    }
+
+    private static func time(_ text: String) -> Date? {
+        (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date(text, strategy: .iso8601))
+    }
+
+    // MARK: When it will be used up
+
+    public struct Sample: Equatable, Sendable {
+        public var at: Date, used: Double
+        public init(at: Date, used: Double) { (self.at, self.used) = (at, used) }
+    }
+
+    /// At the pace of the last half hour, the moment a limit is used up; nil
+    /// from fewer than three values, at no pace, or when it begins anew before.
+    public static func runsOut(_ samples: [Sample], resets: Date?, now: Date) -> Date? {
+        let recent = samples.filter { now.timeIntervalSince($0.at) <= 1800 && $0.at <= now }
+        guard recent.count >= 3, let last = recent.last, last.used < 100 else { return nil }
+        let count = Double(recent.count)
+        let times = recent.map { $0.at.timeIntervalSince(now) }
+        let middle = times.reduce(0, +) / count, mean = recent.map(\.used).reduce(0, +) / count
+        let spread = times.reduce(0) { $0 + ($1 - middle) * ($1 - middle) }
+        guard spread > 0 else { return nil }
+        let pace = zip(times, recent).reduce(0) { $0 + ($1.0 - middle) * ($1.1.used - mean) } / spread
+        guard pace > 0 else { return nil }
+        let end = last.at.addingTimeInterval((100 - last.used) / pace)
+        guard end > now, resets.map({ end < $0 }) ?? true else { return nil }
+        return end
+    }
+
+    // MARK: What is said, and once
+
+    /// What has been told of a limit in its present round.
+    public struct Told: Codable, Equatable, Sendable {
+        public var resets: Date?
+        public var step: Int
+    }
+
+    public static let steps = [70, 90, 100]
+
+    /// The step to tell of, once for each round of a limit. An agent's
+    /// word for the moment of a reset varies by seconds, which is the same round.
+    public static func step(for limit: AgentLimit, told: inout [String: Told], now: Date) -> Int? {
+        guard !limit.isOver(at: now) else { return nil }
+        let before = told[limit.id].flatMap { told in
+            switch (told.resets, limit.resets) {
+            case (let old?, let new?): abs(old.timeIntervalSince(new)) < 900 ? told.step : nil
+            default: told.resets == limit.resets ? told.step : nil
+            }
+        } ?? 0
+        let step = steps.last { limit.used >= Double($0) } ?? 0
+        guard step > before else { return nil }
+        told[limit.id] = Told(resets: limit.resets, step: step)
+        return step
+    }
+}
+
+/// The new lines of the records agents write, which grow to hundreds of
+/// megabytes: each time only what has been added, and of a record seen for the
+/// first time only its end.
+public struct AgentRecordTail: Sendable {
+    public static let first = 256 << 10, most = 4 << 20
+    private var read: [String: UInt64] = [:]
+
+    public init() {}
+
+    /// The whole lines with `word` in them.
+    public mutating func lines(of path: String, with word: String) -> [Data] {
+        guard let file = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { read[path] = nil; return [] }
+        defer { try? file.close() }
+        guard let size = try? file.seekToEnd() else { return [] }
+        func back(_ bytes: Int) -> UInt64 { size > UInt64(bytes) ? size - UInt64(bytes) : 0 }
+        var start = read[path] ?? back(Self.first)
+        if start > size { start = 0 }
+        start = max(start, back(Self.most))
+        guard size > start, (try? file.seek(toOffset: start)) != nil, let data = try? file.read(upToCount: Int(size - start)),
+              let end = data.lastIndex(of: 0x0A) else { return [] }
+        read[path] = start + UInt64(end - data.startIndex) + 1
+        let needle = Data(word.utf8)
+        var found: [Data] = [], from = data.startIndex
+        while let hit = data.range(of: needle, in: from..<end) {
+            let begin = data[data.startIndex..<hit.lowerBound].lastIndex(of: 0x0A).map { $0 + 1 } ?? data.startIndex
+            let stop = data[hit.upperBound...].firstIndex(of: 0x0A) ?? end
+            found.append(data[begin..<stop])
+            guard stop < end else { break }
+            from = stop + 1
+        }
+        return found
+    }
+}
