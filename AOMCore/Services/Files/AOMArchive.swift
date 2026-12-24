@@ -174,6 +174,16 @@ public enum AOMArchive {
         archive.flatMap { archive_error_string($0) }.map { String(cString: $0) } ?? "unknown error"
     }
 
+    /// 9.3.1: a name or a link's target. One that isn't UTF-8 (a protected ZIP
+    /// or an old RAR from a Korean Windows) was read as nothing, and its file
+    /// left out as "outside the folder". Composed, as from the ZIP sheet:
+    /// libarchive takes the letters of a Korean name apart on a Mac, and Windows
+    /// then shows it in pieces.
+    private static func text(_ utf8: UnsafePointer<CChar>?, stored: @autoclosure () -> UnsafePointer<CChar>?) -> String {
+        guard let bytes = utf8 ?? stored() else { return "" }
+        return ZipArchive.decodeName([UInt8](UnsafeRawBufferPointer(start: bytes, count: Int(strlen(bytes)))), utf8Flag: false)
+    }
+
     /// The entries, in archive order. Blocking; call off the main thread.
     public static func list(_ url: URL, passphrase: String? = nil, limit: Int = 100_000) throws -> [Entry] {
         try listing(url, passphrase: passphrase, limit: limit).entries
@@ -183,6 +193,8 @@ public enum AOMArchive {
     /// window said nothing when it stopped at 100,000).
     public static func listing(_ url: URL, passphrase: String? = nil, limit: Int = 100_000,
                                isCancelled: () -> Bool = { false }) throws -> Listing {
+        let names = AOMArchiveNamesBegin()
+        defer { AOMArchiveNamesEnd(names) }
         let reader = try openReader(url, passphrase: passphrase)
         defer { archive_read_free(reader) }
         var entries: [Entry] = []
@@ -196,7 +208,7 @@ public enum AOMArchive {
                 let reason = errorString(reader)
                 throw isPasswordError(reason) ? Failure.needsPassword : Failure.read(reason)
             }
-            let path = archive_entry_pathname_utf8(header).map { String(cString: $0) } ?? ""
+            let path = text(archive_entry_pathname_utf8(header), stored: archive_entry_pathname(header))
             let type = Int32(archive_entry_filetype(header)) & 0o170000
             entries.append(Entry(path: path, size: archive_entry_size(header), isDirectory: type == AOM_AE_IFDIR,
                                  encrypted: archive_entry_is_encrypted(header) != 0, isLink: type == AOM_AE_IFLNK))
@@ -232,6 +244,8 @@ public enum AOMArchive {
     private static func extract(_ url: URL, to folder: URL, passphrase: String?, only: Set<String>?, expecting: Int?,
                                 freeSpace: ((URL) -> Int64?)?, isCancelled: () -> Bool, report: (AOMJobProgress) -> Void,
                                 into result: inout ExtractResult) throws {
+        let names = AOMArchiveNamesBegin()
+        defer { AOMArchiveNamesEnd(names) }
         let reader = try openReader(url, passphrase: passphrase)
         defer { archive_read_free(reader) }
         let whole = Double((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
@@ -265,7 +279,7 @@ public enum AOMArchive {
                 let reason = errorString(reader)
                 throw isPasswordError(reason) ? Failure.needsPassword : Failure.read(reason)
             }
-            let path = archive_entry_pathname_utf8(header).map { String(cString: $0) } ?? ""
+            let path = text(archive_entry_pathname_utf8(header), stored: archive_entry_pathname(header))
             if let only, !only.contains(path) { archive_read_data_skip(reader); continue }
             let type = Int32(archive_entry_filetype(header)) & 0o170000
             if type != AOM_AE_IFDIR { number += 1 }
@@ -286,7 +300,7 @@ public enum AOMArchive {
             // written as a plain file it came out empty. It becomes a copy of
             // the file it names when that one was unpacked here, else it's
             // left out. (One that carries the data is unpacked as usual.)
-            let hardlink = archive_entry_hardlink_utf8(header).map { String(cString: $0) } ?? ""
+            let hardlink = text(archive_entry_hardlink_utf8(header), stored: archive_entry_hardlink(header))
             let linkCarriesData = archive_entry_size_is_set(header) != 0 && archive_entry_size(header) > 0
             if !hardlink.isEmpty, !linkCarriesData {
                 guard let original = safeRelativePath(hardlink).flatMap({ extracted[$0] }) else {
@@ -314,7 +328,7 @@ public enum AOMArchive {
                 continue
             }
             if type == AOM_AE_IFLNK {
-                let leadsTo = archive_entry_symlink_utf8(header).map { String(cString: $0) } ?? ""
+                let leadsTo = text(archive_entry_symlink_utf8(header), stored: archive_entry_symlink(header))
                 if linkStaysInside(leadsTo, from: parts.dropLast()) { links.append((path, target, parts, leadsTo)) } else {
                     result.skipped.append(AOMJobFailure(path, "a link that leads outside the folder"))
                 }
@@ -354,6 +368,12 @@ public enum AOMArchive {
                     throw leaving(.write("\(unique.lastPathComponent): \(reason)"))
                 }
                 say(path)
+            }
+            // 9.3.1: the file's own date, as from the ZIP sheet and from Finder;
+            // everything unpacked was dated now.
+            if archive_entry_mtime_is_set(header) != 0 {
+                let modified = timespec(tv_sec: archive_entry_mtime(header), tv_nsec: archive_entry_mtime_nsec(header))
+                futimens(descriptor, [timespec(tv_sec: time(nil), tv_nsec: 0), modified])
             }
             AOMQuarantine.apply(mark, to: unique)
             // cpio (newc) puts a hard-linked file's data on its last name; the
@@ -418,6 +438,8 @@ public enum AOMArchive {
                               isCancelled: () -> Bool = { false }, report: (AOMJobProgress) -> Void = { _ in }) throws -> [AOMJobFailure] {
         let password = passphrase?.isEmpty == false ? passphrase : nil
         if password != nil, !format.supportsPassword { throw Failure.passwordNotSupported(format.title) }
+        let names = AOMArchiveNamesBegin()
+        defer { AOMArchiveNamesEnd(names) }
         guard let writer = archive_write_new() else { throw Failure.write("no memory") }
         defer { archive_write_free(writer) }
         switch format {
@@ -472,7 +494,7 @@ public enum AOMArchive {
             guard lstat(file.path, &status) == 0 else { throw Failure.write("\(relative): \(String(cString: strerror(errno)))") }
             guard let entry = archive_entry_new() else { throw Failure.write("no memory") }
             defer { archive_entry_free(entry) }
-            archive_entry_set_pathname_utf8(entry, relative)
+            archive_entry_set_pathname(entry, relative.precomposedStringWithCanonicalMapping)
             archive_entry_set_mtime(entry, status.st_mtimespec.tv_sec, 0)
             archive_entry_set_perm(entry, status.st_mode & 0o777)
             switch status.st_mode & S_IFMT {
@@ -482,7 +504,7 @@ public enum AOMArchive {
             case S_IFDIR, S_IFLNK:
                 let isLink = status.st_mode & S_IFMT == S_IFLNK
                 archive_entry_set_filetype(entry, UInt32(isLink ? AOM_AE_IFLNK : AOM_AE_IFDIR))
-                if isLink { archive_entry_set_symlink_utf8(entry, try FileManager.default.destinationOfSymbolicLink(atPath: file.path)) }
+                if isLink { archive_entry_set_symlink(entry, try FileManager.default.destinationOfSymbolicLink(atPath: file.path)) }
                 guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
                 continue
             default:
