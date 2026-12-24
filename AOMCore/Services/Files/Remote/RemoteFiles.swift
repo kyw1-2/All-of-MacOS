@@ -333,6 +333,13 @@ public enum RemotePath {
     public static func folder(_ path: String) -> String { path.utf8.last == 47 ? path : path + "/" }
     public static func join(_ folder: String, _ name: String) -> String { self.folder(folder) + name }
 
+    /// The folder a connection opens at, as it was typed. 9.3.1: without its
+    /// first slash nothing there could be listed, and nothing said why.
+    public static func start(_ typed: String) -> String {
+        let path = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        return path.utf8.first == 47 ? path : "/" + path
+    }
+
     /// Canonical sync coordinates are already decoded, never normalized.
     /// Split on slash bytes so Unicode grapheme boundaries cannot hide a separator.
     public static func syncRelativePath(_ path: String) -> String? {

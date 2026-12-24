@@ -55,7 +55,7 @@ enum ShareUpload {
     /// Where a file goes, under a name nobody can guess, and the link to it.
     static func target(_ name: String, connection: RemoteConnection, folder: String? = nil,
                        client: any RemoteClient) throws -> (path: String, link: URL) {
-        let root = connection.rootPath.isEmpty ? "/" : RemotePath.folder(connection.rootPath)
+        let root = RemotePath.folder(RemotePath.start(connection.rootPath))
         let destination = folder.map { RemotePath.folder($0) } ?? root
         guard destination.hasPrefix(root) else { throw Failure.invalidPublicURL }
         let path = RemotePath.join(destination, String(UUID().uuidString.prefix(12)) + "-" + name)

@@ -167,7 +167,7 @@ final class RemoteFilesModel: ObservableObject {
         // listing arrived, and a Delete… on one ran against the new server).
         items = []
         listedLocation = nil
-        path = connection.map { $0.rootPath.isEmpty ? "/" : $0.rootPath } ?? "/"
+        path = RemotePath.start(connection?.rootPath ?? "/")
         refresh()
     }
 
