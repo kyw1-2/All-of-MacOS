@@ -238,7 +238,11 @@ final class ClipboardPanelController {
                     let version = try store.writeVersion(entryIDs: [next.id],
                         plainText: plainText || store.settings.pastesPlainText(into: target.bundleIdentifier), playSound: false)
                     guard NSPasteboard.general.changeCount == version,
-                          ClipboardStackPasteMonitor.sendPaste(to: target) else { continue }
+                          ClipboardStackPasteMonitor.sendPaste(to: target) else {
+                        // 9.3.1: the ⌘V was taken and nothing said why nothing came.
+                        state.stackNotice = "Not pasted. Press ⌘V again."
+                        continue
+                    }
                     state.completeStackItem(next, expected: order)
                     // Advance rapid, explicitly pressed repeats only over our
                     // own delivery. An intervening user edit still cancels them.
@@ -581,7 +585,9 @@ final class ClipboardPanelController {
 
     func pasteNext(expected: ClipboardStackOrder? = nil, displayed: ClipboardEntry? = nil) {
         guard let entry = state.stackHead(in: store.entries, expected: expected, displayed: displayed) else {
-            state.status = state.stack.isEmpty ? "The paste stack is empty." : "The queue changed. Choose the item again."
+            let message = state.stack.isEmpty ? "The paste stack is empty." : "The queue changed. Choose the item again."
+            state.status = message
+            tellWithoutShelf("Not Pasted", message, fromStack: true)
             return
         }
         // A stack shortcut may run with the panel closed, so its target is the
@@ -597,6 +603,14 @@ final class ClipboardPanelController {
         state.queueSelection(state.selectedIDs(in: store))
         showStack(startCollecting: false)
         state.status = "\(state.stack.count) items queued. Choose Paste Next or enable ⌘V in Paste Stack."
+    }
+
+    /// 9.3.1: the shelf goes before its item is pasted, and Paste Next runs
+    /// without it, so what went wrong was written on a shelf nobody could see
+    /// and was gone when it opened again.
+    private func tellWithoutShelf(_ title: String, _ detail: String, fromStack: Bool) {
+        guard !isVisible, !(fromStack && stackPanel?.isVisible == true) else { return }
+        GestureHUD.shared.show(title: title, detail: detail)
     }
 
     func paste(ids: [UUID], plainText: Bool = false, recipe: ClipboardRewrite? = nil, dismissAfterCopy: Bool = false,
@@ -630,6 +644,10 @@ final class ClipboardPanelController {
                 self.state.status = message
                 if stackRequest != nil { self.state.stackNotice = message }
             }
+            let conclude: (String, String, String) -> Void = { [self] message, title, detail in
+                report(message)
+                self.tellWithoutShelf(title, detail, fromStack: stackRequest != nil)
+            }
             let complete = { [self] in
                 if let request = stackRequest { self.state.completeStackItem(request.entry, expected: request.order) }
             }
@@ -641,17 +659,21 @@ final class ClipboardPanelController {
                     recipe: recipe, playSound: false,
                     shouldCommit: { [self] in self.dismissalGeneration == versionAtRequest && stillCurrent() })
             } catch is CancellationError { return }
-            catch let error as ClipboardRecipeError { report("Not pasted because \(error.localizedDescription)."); return }
-            catch let error as PasteRecipeError {
-                report("Not pasted because \(error.localizedDescription)" + (autoApplied.map { " (recipe “\($0)”). Paste As › Original skips it." } ?? "."))
+            catch let error as ClipboardRecipeError {
+                conclude("Not pasted because \(error.localizedDescription).", "Not Pasted", "Because \(error.localizedDescription).")
                 return
             }
-            catch { report(error.localizedDescription); return }
+            catch let error as PasteRecipeError {
+                let reason = "because \(error.localizedDescription)" + (autoApplied.map { " (recipe “\($0)”). Paste As › Original skips it." } ?? ".")
+                conclude("Not pasted " + reason, "Not Pasted", "B" + reason.dropFirst())
+                return
+            }
+            catch { conclude(error.localizedDescription, "Not Pasted", error.localizedDescription); return }
             guard !Task.isCancelled, dismissalGeneration == versionAtRequest, stillCurrent() else { return }
             guard canPaste, let target, !target.isTerminated else {
                 ClipboardAudioFeedback.copy()
                 complete()
-                report("Copied to clipboard.")
+                conclude("Copied to clipboard.", "Copied", "Press ⌘V to paste it")
                 if dismissAfterCopy { slideDownAndHide() }
                 return
             }
@@ -670,9 +692,12 @@ final class ClipboardPanelController {
                 ClipboardAudioFeedback.paste()
                 complete()
                 if let autoApplied { report("Pasted with recipe “\(autoApplied)”. Paste As › Original skips it.") }
-            case .clipboardChanged: report("Clipboard changed before pasting. Choose the item again.")
-            case .permissionDenied: report("Item copied. Enable Accessibility access to paste directly.")
-            case .unavailable, .activationTimedOut: report("Destination unavailable. Item copied without pasting.")
+            case .clipboardChanged:
+                conclude("Clipboard changed before pasting. Choose the item again.", "Clipboard Changed", "Choose the item again.")
+            case .permissionDenied:
+                conclude("Item copied. Enable Accessibility access to paste directly.", "Copied", "Press ⌘V to paste it")
+            case .unavailable, .activationTimedOut:
+                conclude("Destination unavailable. Item copied without pasting.", "Copied", "Press ⌘V to paste it")
             case .cancelled: break
             }
         }
@@ -700,15 +725,22 @@ final class ClipboardPanelController {
         }
     }
 
-    func editEntry(_ item: ClipboardEntry) {
-        guard mayDisplayContent(item) else { return }
-        guard let editor = ClipEditing(item, in: store) else { return openPreview(item) }
+    /// `isShown`: what it holds is on screen already, in the detached preview.
+    func editEntry(_ item: ClipboardEntry, isShown: Bool = false) {
+        guard isShown || mayDisplayContent(item) else { return }
+        guard let editor = ClipEditing(item, in: store) else {
+            // Nothing opens over a shelf that isn't there.
+            if isVisible { openPreview(item) }
+            return
+        }
         switch editor {
         case .picture: hideImmediately()
         case .color: closePreview()
         case .words: break
         }
-        editor.open(item, in: store) { state.editor = $0 }
+        editor.open(item, in: store) { request in
+            if isVisible { state.editor = request } else { editorWithoutShelf.update(request: request, store: store) {} }
+        }
     }
 
     /// 9.3 (U2): what can be done to a card, or to all the chosen ones when it
@@ -843,6 +875,14 @@ final class ClipboardPanelController {
         state.status = ids.count == 1 ? "Item deleted. Press ⌘Z to undo." : "\(ids.count) items deleted. Press ⌘Z to undo."
     }
 
+    /// ⌘Z, and Undo Delete in the menu. 9.3.1: the menu's said nothing.
+    func undoDelete() {
+        let undone = store.undoLastDeletion()
+        state.selected = Set(undone.entryIDs)
+        state.focusedID = undone.entryIDs.first
+        state.status = ClipboardPanelState.restoredStatus(items: undone.entryIDs.count, boards: undone.boardCount)
+    }
+
     /// Targets of a card action: the whole selection when the card is part of
     /// it, otherwise just that card (Paste's context-menu behaviour).
     func actionTargets(for entry: ClipboardEntry) -> [UUID] {
@@ -932,20 +972,7 @@ final class ClipboardPanelController {
         let plain = ClipboardPreferences.shared.isPlain(event.modifierFlags)
         if event.keyCode == 53 { hide(); return true }
         if command && event.keyCode == 3 { state.searchFocusToken = UUID(); return true }
-        if command && !shift && event.keyCode == 6 {
-            let undone = store.undoLastDeletion()
-            state.selected = Set(undone.entryIDs)
-            state.focusedID = undone.entryIDs.first
-            if undone.isEmpty {
-                state.status = "Nothing to restore."
-            } else if undone.boardCount > 0 {
-                state.status = "Restored \(undone.boardCount) pinboard\(undone.boardCount == 1 ? "" : "s")"
-                    + (undone.entryIDs.isEmpty ? "." : " and \(undone.entryIDs.count) item(s).")
-            } else {
-                state.status = "Restored \(undone.entryIDs.count) item(s)."
-            }
-            return true
-        }
+        if command && !shift && event.keyCode == 6 { undoDelete(); return true }
         if command && event.keyCode == 45 {
             if shift {
                 state.editor = .init(operation: .newBoard, title: "New Pinboard", text: "")

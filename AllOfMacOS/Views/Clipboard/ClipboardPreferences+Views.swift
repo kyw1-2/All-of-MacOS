@@ -154,7 +154,13 @@ struct ClipboardDetachedPreview: View {
     /// A region dragged out on an image (P04) and the text read from it.
     @State private var regionSelection: CGRect?
     @State private var regionText: String?
+    /// 9.3.1: what became of a copy, said beside its button for a moment. It
+    /// said nothing, also when the item couldn't be copied.
+    @State private var said: String?
     private var current: ClipboardEntry { store.entries.first { $0.id == entry.id } ?? entry }
+    private func copy() {
+        do { if try store.write(entryIDs: [current.id]) { said = "Copied" } } catch { said = error.localizedDescription }
+    }
     var body: some View {
         VStack(spacing: 10) {
             HStack {
@@ -184,8 +190,17 @@ struct ClipboardDetachedPreview: View {
                         .accessibilityAddTraits(.isButton)
                 }
                 Spacer()
-                Button("Copy") { _ = try? store.write(entryIDs: [current.id]) }
-                Button("Edit") { ClipboardPanelController.shared.editEntry(current) }
+                if let said {
+                    Text(said).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).help(said)
+                        .task(id: said) {
+                            try? await Task.sleep(for: .seconds(ClipboardStatusTiming.seconds(for: said)))
+                            if !Task.isCancelled { self.said = nil }
+                        }
+                }
+                Button("Copy", action: copy)
+                Button("Edit") { ClipboardPanelController.shared.editEntry(current, isShown: true) }
+                    .disabled(current.kind == .file)
+                    .help(current.kind == .file ? "A file is edited in its own app" : "Edit this item")
             }
             if preferences.networkPreviews, current.kind == .link,
                let url = URL(string: (current.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)), ["https", "http"].contains(url.scheme?.lowercased() ?? "") {
@@ -194,12 +209,16 @@ struct ClipboardDetachedPreview: View {
                 ClipboardFilesPreview(urls: current.fileURLs)
             } else if let image = content?.image {
                 ClipboardImageInspector(entry: current, image: image, query: "", store: store,
-                                        selection: $regionSelection, regionText: $regionText)
+                                        selection: $regionSelection, regionText: $regionText, onStatus: { said = $0 })
             } else {
                 ClipboardReadOnlyTextPreview(entry: current, prepared: content?.attributedText)
             }
         }.padding(16).frame(minWidth: 320, minHeight: 240)
-            .task(id: current.contentVersion) { content = await ClipboardPreviewCache.shared.content(for: current) }
+            .task(id: current.contentVersion) {
+                let loaded = await ClipboardPreviewCache.shared.content(for: current)
+                // An older version read late isn't shown over a newer one.
+                if !Task.isCancelled { content = loaded }
+            }
             .onChange(of: titleFocused) { _, focused in
                 if !focused, isEditingTitle { commitTitle() }
             }

@@ -13,6 +13,12 @@ final class ClipboardPanelState: ObservableObject {
     @Published var query = "" {
         didSet { if query.isEmpty, thisBoardOnly { thisBoardOnly = false } }
     }
+    /// What Undo Delete brought back.
+    nonisolated static func restoredStatus(items: Int, boards: Int) -> String {
+        let parts = [boards == 0 ? nil : "\(boards.formatted()) pinboard\(boards == 1 ? "" : "s")", items == 0 ? nil : ClipWords.items(items)]
+        let restored = parts.compactMap { $0 }.joined(separator: " and ")
+        return restored.isEmpty ? "Nothing to restore." : "Restored \(restored)."
+    }
     /// 7.22: secret items the user revealed in this panel session. Cleared
     /// when the panel closes, so nothing stays revealed by accident.
     @Published var revealedSecrets = Set<UUID>()
