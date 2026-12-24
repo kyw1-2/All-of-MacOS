@@ -241,6 +241,14 @@ final class FitToSizeTests: XCTestCase {
             XCTAssertEqual(Set(tracks), [.video, .audio])
             print("PROBE FILM under \(target): \(size(copy))")
         }
+        // 9.4: the lowest sound rate is one the encoder takes. A film may not go
+        // into so little, but that is the only reason there is.
+        for target in [100_000, 80_000] {
+            do {
+                let copy = try await FitToSize.copy(of: film, under: target)
+                XCTAssertLessThanOrEqual(size(copy), target)
+            } catch FitToSize.Failure.least {}
+        }
         do {
             _ = try await FitToSize.copy(of: film, under: 30_000)
             XCTFail("four seconds don't go into 30 KB")
@@ -251,6 +259,8 @@ final class FitToSizeTests: XCTestCase {
         let small = try await FitToSize.copy(of: sound, under: 25_000)
         XCTAssertEqual(small.pathExtension, "m4a")
         XCTAssertLessThanOrEqual(size(small), 25_000)
+        let least = try await FitToSize.copy(of: sound, under: 14_000)
+        XCTAssertLessThanOrEqual(size(least), 14_000)
         let seconds = try await AVURLAsset(url: small).load(.duration).seconds
         XCTAssertEqual(seconds, 4, accuracy: 0.3)
     }
