@@ -12,7 +12,7 @@ final class SystemToolsReadings: ObservableObject {
     private(set) var running = false
 
     init(monitor: SystemStatusMonitor) { self.monitor = monitor }
-    convenience init() { self.init(monitor: SystemStatusMonitor(showsChart: true)) }
+    convenience init() { self.init(monitor: SystemStatusMonitor()) }
 
     func update(visible: Bool? = nil, showingStrip: Bool) {
         if let visible { self.visible = visible }
@@ -150,15 +150,18 @@ struct SystemToolsView: View {
         .aomPageToolbar {
             AOMToolbarSearchItem(text: $query, prompt: "Search Tools", focusRequest: $findRequest)
         }
-        .aomSheet(isPresented: $model.showFreeUpSpace) {
+        .aomSheet(isPresented: $model.showFreeUpSpace, onDismiss: { model.leftFreeUpSpace() }) {
             FreeUpSpaceSheet(model: model)
         }
-        .aomSheet(item: $model.cleanupReview) { review in
+        .aomSheet(item: Binding(get: { model.reviewIsInPlace ? nil : model.cleanupReview },
+                                set: { model.cleanupReview = $0 })) { review in
             CleanupReviewSheet(review: review, onTrash: { model.trashSelected($0) }, onCancel: { model.cleanupReview = nil })
         }
         .aomSheet(item: $model.processReview) { review in
             ProcessReviewSheet(review: review, onQuit: { model.quitProcess($0) },
                                onSort: { model.resortActivity($0) }, onClose: { model.processReview = nil })
+                // 9.3.1: whether a process quit was said behind the sheet only.
+                .aomToast(model.toasts)
         }
         .aomSheet(isPresented: $model.showStartupDisk) {
             StartupDiskSheet(model: model)
@@ -206,6 +209,10 @@ struct SystemToolsView: View {
             if visible { model.appear() } else { model.disappear() }
         }
         .onChange(of: showsStrip) { _, now in readings.update(showingStrip: now) }
+        // 9.3.1: with the chart folded, as it is at first, the health card and
+        // the strip were drawn again every two seconds for a line nobody saw.
+        // The readings are kept all the same: the chart opens with its minute.
+        .onChange(of: showsChart, initial: true) { _, shown in readings.monitor.showsChart = shown }
         .onDisappear { readings.update(visible: false, showingStrip: false) }
     }
 

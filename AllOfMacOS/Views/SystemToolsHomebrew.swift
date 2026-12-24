@@ -68,6 +68,8 @@ final class HomebrewModel: ObservableObject {
     @Published private(set) var services: [Homebrew.Service]?
     @Published private(set) var searchResults: [Homebrew.Package]?
     @Published var searchText = ""
+    /// What `searchResults` are for: the field may say something else by now.
+    private(set) var searchedText = ""
     @Published private(set) var job: Job?
     let log = HomebrewLog()
     @Published private(set) var logTitle: String?
@@ -121,12 +123,29 @@ final class HomebrewModel: ObservableObject {
     }
 
     func checkOutdated() {
+        // 9.3.1: only this check answers Upgrade All. After one that failed,
+        // the next Check Now asked whether to upgrade everything.
+        let thenUpgrade = upgradeAllAfterCheck
+        upgradeAllAfterCheck = false
         list(.outdated, { try Homebrew.parseOutdated($0) }) { [weak self] in
             guard let self else { return }
             self.outdated = $0
             self.checkedAt = Date()
-            if self.upgradeAllAfterCheck { self.upgradeAllAfterCheck = false; self.requestUpgradeAll() }
+            if thenUpgrade { self.requestUpgradeAll() }
         }
+    }
+
+    /// 9.3.1: an upgrade leaves other versions in the Installed list, which
+    /// still said Update beside them. Read again when it is shown next.
+    func installedChanged() {
+        guard installed != nil else { return }
+        if tab == .installed { whenIdle { [weak self] in self?.loadInstalled() } } else { installed = nil }
+    }
+
+    /// What was uninstalled has no update to install.
+    func forgetUpdate(of package: Homebrew.Package) {
+        guard let waiting = outdated, waiting.contains(where: { $0.package == package }) else { return }
+        outdated = waiting.filter { $0.package != package }
     }
 
     func loadInstalled() {
@@ -158,8 +177,9 @@ final class HomebrewModel: ObservableObject {
         guard Homebrew.isValidSearchText(text) else {
             toasts.show("Type a name of letters, digits and - . _ @ + to search", tone: .warning); return
         }
-        guard !isBusy else { return }
+        guard !isBusy else { toasts.show(busyMessage, tone: .warning); return }
         searchResults = nil
+        searchedText = text
         run(.search(text, .formula), logs: false) { [weak self] formulae in
             guard let self else { return }
             guard formulae.succeeded || formulae.status == 1 else { self.failed(.search(text, .formula), formulae); return }
@@ -191,6 +211,7 @@ final class HomebrewModel: ObservableObject {
             self?.run(.upgradeAll, logs: true) { [weak self] result in
                 self?.finished(.upgradeAll, result, success: "Upgraded \(upgradable.count) package\(upgradable.count == 1 ? "" : "s")")
                 self?.checkOutdated()
+                self?.installedChanged()
             }
         }
     }
@@ -199,6 +220,7 @@ final class HomebrewModel: ObservableObject {
         run(.upgrade(package.package), logs: true) { [weak self] result in
             self?.finished(.upgrade(package.package), result, success: "Upgraded \(package.name) to \(package.currentVersion)")
             self?.checkOutdated()
+            self?.installedChanged()
         }
     }
 
@@ -257,6 +279,7 @@ final class HomebrewModel: ObservableObject {
             button: "Uninstall", destructive: true) { [weak self] in
             self?.run(.uninstall(package), logs: true) { [weak self] result in
                 self?.finished(.uninstall(package), result, success: "Uninstalled \(package.name)")
+                if result.succeeded { self?.forgetUpdate(of: package) }
                 self?.loadInstalled()
             }
         }
@@ -269,7 +292,8 @@ final class HomebrewModel: ObservableObject {
             button: "Install", destructive: false) { [weak self] in
             self?.run(.install(package), logs: true) { [weak self] result in
                 self?.finished(.install(package), result, success: "Installed \(package.name)")
-                if self?.installed != nil { self?.loadInstalled() }
+                // 9.3.1: its row in Search goes on saying Install without the list.
+                if result.succeeded || self?.installed != nil { self?.loadInstalled() }
             }
         }
     }
@@ -291,7 +315,7 @@ final class HomebrewModel: ObservableObject {
                                       reading: @escaping @Sendable (StreamingCommand.Result) throws -> Value,
                                       then done: @escaping (StreamingCommand.Result, Result<Value, Error>) -> Void) {
         guard job == nil else {
-            toasts.show("Homebrew is busy: \(job?.command.title ?? "a job") is running", tone: .warning)
+            toasts.show(busyMessage, tone: .warning)
             return
         }
         guard let brew = Homebrew.locate() else {
@@ -331,6 +355,8 @@ final class HomebrewModel: ObservableObject {
             self.drainIdleQueue()
         }
     }
+
+    private var busyMessage: String { "Homebrew is busy: \(job?.command.title ?? "a job") is running" }
 
     /// Runs `action` now, or after the running job (and anything it chains)
     /// is done. The tiles use it: a click while Homebrew is busy waits
@@ -637,7 +663,7 @@ struct HomebrewSheet: View {
             }
             if let results = model.searchResults {
                 if results.isEmpty {
-                    AOMInlineEmpty(symbol: "magnifyingglass", message: "Nothing matches “\(model.searchText)”.")
+                    AOMInlineEmpty(symbol: "magnifyingglass", message: "Nothing matches “\(model.searchedText)”.")
                         .aomCard(padding: 0)
                     Spacer(minLength: 0)
                 } else {

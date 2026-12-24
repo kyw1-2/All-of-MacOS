@@ -148,3 +148,32 @@ public enum UninstallSentinel {
         }
     }
 }
+
+// MARK: - The uninstaller's move
+
+extension CleanupTools {
+    /// 9.3.1: the app goes first, and its files only when it went. macOS
+    /// refuses some apps (one from the App Store belongs to root), and their
+    /// data went to the Trash all the same, with the app still there to open
+    /// without it. When the app isn't among `items`, they are what was asked for.
+    public static func moveToTrash(app: URL, andItsFiles items: [CleanupCandidate],
+                                   move: ([CleanupCandidate]) -> TrashOutcome = { CleanupTools.moveToTrash($0) }) -> TrashOutcome {
+        let place = app.standardizedFileURL.path
+        guard let bundle = items.first(where: { $0.url.standardizedFileURL.path == place }) else { return move(items) }
+        let files = items.filter { $0.id != bundle.id }
+        var outcome = move([bundle])
+        guard outcome.moved.contains(bundle.url) else {
+            if !files.isEmpty {
+                outcome.failures.append("its \(files.count == 1 ? "file in the Library stays" : "\(files.count) files in the Library stay") with it; move the app to the Trash in Finder, which can ask for a password")
+            }
+            return outcome
+        }
+        guard !files.isEmpty else { return outcome }
+        let rest = move(files)
+        outcome.moved += rest.moved
+        outcome.trashed += rest.trashed
+        outcome.freed += rest.freed
+        outcome.failures += rest.failures
+        return outcome
+    }
+}

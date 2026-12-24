@@ -105,7 +105,12 @@ struct NetworkInfoSheet: View {
         Task {
             defer { fetchingPublicIP = false }
             do { publicIP = try await NetworkTools.publicIP() }
-            catch { publicIPError = error.localizedDescription }
+            catch {
+                // 9.3.1: an address from before (another network, no VPN yet)
+                // went on being shown and copied as this one's.
+                publicIP = nil
+                publicIPError = error.localizedDescription
+            }
         }
     }
 

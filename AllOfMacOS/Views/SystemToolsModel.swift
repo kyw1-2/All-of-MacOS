@@ -38,6 +38,21 @@ struct CleanupReview: Identifiable {
     var allowsIgnore = false
     var hiddenByIgnoreList = 0
 
+    /// What is left to review once `moved` went to the Trash. A set of
+    /// duplicates with one copy left is no set any more.
+    func without(_ moved: [URL]) -> CleanupReview {
+        let gone = Set(moved.map(\.path))
+        var copy = self
+        copy.candidates.removeAll { gone.contains($0.id) }
+        if let sets = duplicateSets {
+            let still = sets.map { $0.members.map(\.url.path).filter { !gone.contains($0) } }.filter { $0.count > 1 }
+            let listed = Set(still.flatMap { $0 })
+            copy.candidates.removeAll { !listed.contains($0.id) }
+        }
+        copy.selected.formIntersection(copy.candidates.map(\.id))
+        return copy
+    }
+
     /// The same review without one row (hidden by Don't Show Again).
     func removing(_ id: String) -> CleanupReview {
         var copy = self
@@ -78,7 +93,7 @@ struct CleanupNotice: Equatable {
 
 /// Processes in a sheet, each with Quit.
 struct ProcessReview: Identifiable {
-    let id = UUID()
+    var id = UUID()
     let title: String
     /// Activity's CPU or Memory sort; nil for every other list.
     var sort: ProcessTools.Order?
@@ -123,11 +138,25 @@ final class SystemToolsModel: ObservableObject {
     /// A cleanup scan waiting for the user's review, and the tool reporting it.
     @Published var cleanupReview: CleanupReview? {
         didSet {
+            if cleanupReview?.id != oldValue?.id {
+                reviewIsInPlace = cleanupReview != nil && showFreeUpSpace && cleanupTool == .freeUpSpace
+            }
             // 8.11 (UX-08): each Free Up Space scan's totals, for the tiles.
             guard showFreeUpSpace, cleanupTool == .freeUpSpace, let review = cleanupReview else { return }
             cleanupSummaries[cleanupScan] = CleanupSummary(review)
         }
     }
+    /// 9.3.1: the Free Up Space sheet shows this list itself. The page's own
+    /// review sheet waited behind it for the same list and came up by itself
+    /// when Free Up Space was closed with the list open.
+    private(set) var reviewIsInPlace = false
+
+    /// Free Up Space was closed: a list nobody answered goes with it. Opened
+    /// again, the sheet showed it under Folder Sizes.
+    func leftFreeUpSpace() {
+        if reviewIsInPlace { cleanupReview = nil }
+    }
+
     /// 8.11 (spec UX-08, R-111): what the last scan of each kind found in
     /// this session — shown as tiles; Review scans that kind again.
     @Published var cleanupSummaries: [CleanupScan: CleanupSummary] = [:]
@@ -853,6 +882,9 @@ final class SystemToolsModel: ObservableObject {
         let displays = DisplayControlService.displays()
         guard !displays.isEmpty else { fail(.resolution, "No Display Found", "CoreGraphics reported no active display."); return }
         let menu = NSMenu()
+        // 9.3.1: AppKit turned every size and rate on again as the menu opened,
+        // also those AOM could not come back from.
+        menu.autoenablesItems = false
         for display in displays {
             let id = display.displayID
             guard let current = DisplayControlService.currentMode(id) else { continue }
@@ -874,6 +906,7 @@ final class SystemToolsModel: ObservableObject {
             if rates.count > 1 {
                 let rateItem = NSMenuItem(title: "Refresh Rate", action: nil, keyEquivalent: "")
                 let sub = NSMenu()
+                sub.autoenablesItems = false
                 for rate in rates {
                     let item = SystemToolMenuItem(title: "\(Int(rate)) Hz") {
                         self.applyMode(display, width: current.pointWidth, height: current.pointHeight, refresh: rate, hiDPI: current.isHiDPI)
@@ -1029,10 +1062,14 @@ final class SystemToolsModel: ObservableObject {
             let top = ProcessTools.top(samples, by: order)
             guard !top.isEmpty else { self.fail(.activity, "No Processes", "ps returned no processes."); return }
             self.processTool = .activity
-            self.processReview = ProcessReview(title: order == .cpu ? "Activity · CPU" : "Activity · Memory", sort: order, rows: top.map {
+            var review = ProcessReview(title: order == .cpu ? "Activity · CPU" : "Activity · Memory", sort: order, rows: top.map {
                 .init(id: "\($0.pid)", pid: $0.pid, command: $0.name, detail: ProcessTools.detail($0),
                       started: PaletteProcesses.bsd($0.pid)?.started)
             })
+            // 9.3.1: sorted the other way in the sheet that is open; it was
+            // closed and opened again for each.
+            if let open = self.processReview, open.sort != nil { review.id = open.id }
+            self.processReview = review
         }
     }
 
@@ -1182,13 +1219,14 @@ final class SystemToolsModel: ObservableObject {
         storageMap = nil
     }
 
-    /// Ends a search for duplicates that nobody waits for any more (9.2: it
-    /// read every candidate to its end, with the sheet closed).
+    /// Ends a search for duplicates or large files that nobody waits for any
+    /// more (9.2: it read every candidate to its end, with the sheet closed).
     func stopCleanup() { cleanupStop.set() }
     private var cleanupStop = AOMCancelFlag()
 
     /// Starts one scan of the Free Up Space sheet.
     func startCleanup(_ scan: CleanupScan) {
+        guard scan == .folderSizes || canStartScan() else { return }
         if cleanupNotice?.scan == scan { cleanupNotice = nil }
         switch scan {
         case .folderSizes: scanFolderSizes()
@@ -1200,6 +1238,14 @@ final class SystemToolsModel: ObservableObject {
         case .cache: scanCaches()
         case .trash: confirmEmptyTrash()
         }
+    }
+
+    /// 9.3.1: one at a time, and said. A second one was asked for its folder
+    /// and then dropped without a word, and the first couldn't be stopped any more.
+    private func canStartScan() -> Bool {
+        guard running.contains(.freeUpSpace) else { return true }
+        toasts.show("Another scan or cleanup is still running. Start this one when it's done.", tone: .warning)
+        return false
     }
 
     /// A Free Up Space scan with nothing to review: the result stays beside
@@ -1263,6 +1309,7 @@ final class SystemToolsModel: ObservableObject {
         cleanupReview = nil
         guard !chosen.isEmpty else { return }
         let id: SystemToolID = review.uninstallTarget == nil ? cleanupTool : .uninstall
+        let counted = id == .freeUpSpace ? cleanupSummaries[cleanupScan].map { CountedScan(scan: cleanupScan, summary: $0) } : nil
         // 8.17 (U06): an app AOM itself removes is never offered again by the Trash watcher.
         if let target = review.uninstallTarget, chosen.contains(where: { $0.url.standardizedFileURL == target.url.standardizedFileURL }) {
             UninstallSentinelWatcher.shared.noteUninstalledByAOM(target.bundleID)
@@ -1274,6 +1321,7 @@ final class SystemToolsModel: ObservableObject {
                 FileTools.trashDuplicates(sets, selected: review.selected, hash: { try FileTools.sha256Hex(fileAt: $0) },
                                           trash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) })
             }) { result in
+                self.countLeft(of: review, after: result.moved, in: counted)
                 if result.succeeded { self.succeed(id, result.summary); return }
                 self.lastResult = ToolResult(tool: id, message: result.summary, succeeded: false, date: Date())
                 if let scan = review.duplicateScan {
@@ -1290,15 +1338,17 @@ final class SystemToolsModel: ObservableObject {
                 _ = try CleanupTools.checkUninstallTarget(target.url, expectedID: target.bundleID) {
                     !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty
                 }
+                return CleanupTools.moveToTrash(app: target.url, andItsFiles: chosen)
             }
             return CleanupTools.moveToTrash(chosen)
         }) { outcome in
+            self.countLeft(of: review, after: outcome.moved, in: counted)
             if !outcome.trashed.isEmpty {
                 let complete = outcome.failures.isEmpty
                 self.lastResult = ToolResult(tool: id, message: outcome.summary, succeeded: complete, date: Date())
                 let action = complete && outcome.trashed.count == outcome.moved.count ? "Undo" : "Undo \(outcome.trashed.count)"
                 self.toasts.show(outcome.summary, tone: complete ? .success : .warning, seconds: 10, actionTitle: action) {
-                    self.undoTrash(id, outcome.trashed)
+                    self.undoTrash(id, outcome.trashed, counted: counted)
                 }
                 self.refreshSoon()
             } else if outcome.failures.isEmpty { self.succeed(id, outcome.summary) }
@@ -1306,20 +1356,35 @@ final class SystemToolsModel: ObservableObject {
         }
     }
 
+    /// A scan's tile as it was before a move, for its Undo.
+    struct CountedScan {
+        let scan: CleanupScan
+        let summary: CleanupSummary
+    }
+
+    /// 9.3.1: a tile counts what is still there. It went on saying "1.2 GB in
+    /// 14 items" once they had gone to the Trash; with nothing left it goes.
+    private func countLeft(of review: CleanupReview, after moved: [URL], in counted: CountedScan?) {
+        guard let counted, !moved.isEmpty else { return }
+        let left = review.without(moved)
+        cleanupSummaries[counted.scan] = left.candidates.isEmpty ? nil : CleanupSummary(left)
+    }
+
     /// Retry only items still at the original verified Trash location.
-    func undoTrash(_ id: SystemToolID, _ items: [CleanupTools.TrashedItem]) {
+    func undoTrash(_ id: SystemToolID, _ items: [CleanupTools.TrashedItem], counted: CountedScan? = nil) {
         guard !running.contains(id) else {
             toasts.show("Wait for the current cleanup, then try Undo again.", tone: .warning, seconds: 10,
-                        actionTitle: "Retry Undo") { self.undoTrash(id, items) }
+                        actionTitle: "Retry Undo") { self.undoTrash(id, items, counted: counted) }
             return
         }
         runInBackground(id, { CleanupTools.restoreFromTrash(items) }) { outcome in
             if outcome.failures.isEmpty {
+                if let counted { self.cleanupSummaries[counted.scan] = counted.summary }
                 self.succeed(id, outcome.summary)
             } else if !outcome.retryable.isEmpty {
                 self.lastResult = ToolResult(tool: id, message: outcome.summary, succeeded: false, date: Date())
                 self.toasts.show(outcome.summary, tone: .warning, seconds: Self.failureSeconds(outcome.summary),
-                                 actionTitle: "Retry Undo") { self.undoTrash(id, outcome.retryable) }
+                                 actionTitle: "Retry Undo") { self.undoTrash(id, outcome.retryable, counted: counted) }
                 self.refreshSoon()
             } else {
                 self.fail(id, "Not All Put Back", outcome.summary)
@@ -1340,7 +1405,14 @@ final class SystemToolsModel: ObservableObject {
                                        message: "Choose a folder to scan. ~/Library and hidden items are skipped.", prompt: "Scan")
         guard AOMOverlayActivation.runModal(panel) == .OK, let folder = panel.url else { return }
         toast = "Scanning \(folder.lastPathComponent)…"
-        scanInBackground({ CleanupTools.largeFiles(in: folder, minimumBytes: minimum) }) { items in
+        // 9.3.1: closing the sheet or moving on ends this walk over the disk, too.
+        let stop = AOMCancelFlag()
+        cleanupStop = stop
+        scanInBackground({ () -> [CleanupCandidate] in
+            let found = CleanupTools.largeFiles(in: folder, minimumBytes: minimum, isCancelled: { stop.isSet })
+            if stop.isSet { throw CancellationError() }
+            return found
+        }) { items in
             self.review(.freeUpSpace, title: "Files over \(SystemStatus.size(minimum)) in \(folder.lastPathComponent)",
                         detail: "Largest first. Check the files you no longer need; they go to the Trash.",
                         items: items, preselect: false, empty: "No files over \(SystemStatus.size(minimum)) in \(folder.lastPathComponent)")
@@ -1373,11 +1445,12 @@ final class SystemToolsModel: ObservableObject {
     }
 
     private func duplicates(minimum: Int64) {
-        guard let folder = pickFolder(message: "Choose a folder to search for identical files. ~/Library, hidden items and package contents are skipped.") else { return }
+        guard let folder = pickFolder(message: "Choose a folder to search for identical files. ~/Library, hidden items, package contents and files that are only in iCloud are skipped.") else { return }
         duplicates(minimum: minimum, in: folder)
     }
 
     private func duplicates(minimum: Int64, in folder: URL) {
+        guard canStartScan() else { return }
         toast = "Looking for duplicates in \(folder.lastPathComponent)…"
         let stop = AOMCancelFlag()
         cleanupStop = stop
@@ -1484,10 +1557,16 @@ final class SystemToolsModel: ObservableObject {
 
     private func confirmEmptyTrash() {
         guard confirm("Empty Trash?", "Items in your Trash will be permanently deleted.", button: "Empty Trash") else { return }
+        // 9.3.1: a full Trash takes a while, and nothing showed that it was at work.
+        running.insert(.freeUpSpace)
         Task {
+            defer { running.remove(.freeUpSpace) }
             do {
                 let result = try await service.forceEmptyTrash()
-                if result.succeeded { succeed(.freeUpSpace, result.summary) } else { fail(.freeUpSpace, "Trash Not Fully Emptied", result.summary) }
+                if result.succeeded {
+                    cleanupNotice = CleanupNotice(scan: .trash, text: result.summary, symbol: "checkmark.circle")
+                    succeed(.freeUpSpace, result.summary)
+                } else { fail(.freeUpSpace, "Trash Not Fully Emptied", result.summary) }
             } catch { fail(.freeUpSpace, "Trash Not Emptied", error.localizedDescription) }
         }
     }

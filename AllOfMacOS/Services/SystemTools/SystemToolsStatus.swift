@@ -350,7 +350,8 @@ final class SystemStatusMonitor: ObservableObject {
     private var generation: UInt64 = 0
     private var samplingTask: Task<Void, Never>?
     private let read: @Sendable (Snapshot, Bool) -> Reading
-    private let showsChart: Bool
+    /// Whether the processor's line is on show; each reading is news to it.
+    var showsChart: Bool
     private var viewers: Set<String> = []
 
     struct Reading: Sendable {

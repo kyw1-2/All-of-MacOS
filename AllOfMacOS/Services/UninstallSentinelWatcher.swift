@@ -98,6 +98,8 @@ final class UninstallSentinelWatcher: ObservableObject {
     private func look() {
         let folder = Self.trashFolder
         guard let names = Self.listing(folder) else { status = .trashUnreadable; return }
+        // 9.3.1: readable again (Full Disk Access came back), and said so.
+        if status != .watching { status = .watching }
         let fresh = UninstallSentinel.newApps(known: known, current: names)
         known = Set(names)
         for name in fresh { examine(folder.appendingPathComponent(name, isDirectory: true)) }
@@ -148,6 +150,9 @@ final class UninstallSentinelWatcher: ObservableObject {
         guard shown == nil else { return }
         guard let next = queue.first else {
             if let panel { AOMHUDWindow.dismiss(panel) }
+            // 9.3.1: the next card makes its own; this one was kept, with its
+            // view, for an app somebody deletes in some weeks.
+            panel = nil
             return
         }
         queue.removeFirst()

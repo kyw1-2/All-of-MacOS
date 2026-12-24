@@ -28,13 +28,28 @@ final class StorageMapModel: ObservableObject, Identifiable {
     /// 8.17 (U11): the Collector — gathered for one review, nothing moves until Move to Trash.
     @Published private(set) var collected: [CleanupCandidate] = []
     @Published var collectorNote: String?
+    /// The collected items are on their way to the Trash.
+    @Published private(set) var moving = false
     @Published private(set) var hidden: StorageHiddenSpace.Report?
     @Published private(set) var hiddenRead = false
+    /// macOS had no figures for this disk.
+    @Published private(set) var hiddenMissing = false
 
     init(root: URL) { self.root = root }
 
+    /// Why a row can't be collected, or nil. 9.3.1: "14 smaller items" has the
+    /// address of the folder they are in, so collecting that row took the whole
+    /// folder, counted at the size of the few.
+    nonisolated static func refusal(_ node: StorageNode) -> String? {
+        switch node.kind {
+        case .smallerItems: return "this row stands for many small items; pick them in Finder"
+        case .otherVolume: return "another disk can't be collected"
+        case .folder, .file, .link: return StorageCollector.refusal(node.url)
+        }
+    }
+
     func collect(_ node: StorageNode) {
-        if let refusal = StorageCollector.refusal(node.url) { collectorNote = "Not collected: \(refusal)."; return }
+        if let refusal = Self.refusal(node) { collectorNote = "Not collected: \(refusal)."; return }
         let urls = StorageCollector.adding(node.url, to: collected.map(\.url))
         let sizes = Dictionary(collected.map { ($0.url, $0.size) }, uniquingKeysWith: { first, _ in first })
         collected = urls.map { CleanupCandidate(url: $0, size: $0 == node.url ? node.size : (sizes[$0] ?? 0), note: "Collector") }
@@ -47,10 +62,12 @@ final class StorageMapModel: ObservableObject, Identifiable {
     /// Moves the collected items to the Trash after the caller confirmed.
     func trashCollected() {
         let chosen = collected
-        guard !chosen.isEmpty else { return }
+        guard !chosen.isEmpty, !moving else { return }
+        moving = true
         Task.detached(priority: .userInitiated) {
             let outcome = CleanupTools.moveToTrash(chosen)
             await MainActor.run {
+                self.moving = false
                 self.collected.removeAll { item in outcome.moved.contains { $0 == item.url } }
                 self.collectorNote = outcome.summary + ". The space comes back once the Trash is emptied."
                 if !outcome.moved.isEmpty { self.start() }
@@ -64,7 +81,10 @@ final class StorageMapModel: ObservableObject, Identifiable {
         let volume = (try? root.resourceValues(forKeys: [.volumeURLKey]))?.volume ?? URL(fileURLWithPath: "/")
         Task.detached(priority: .utility) {
             let report = StorageHiddenSpace.read(volume: volume)
-            await MainActor.run { self.hidden = report }
+            await MainActor.run {
+                self.hidden = report
+                self.hiddenMissing = report == nil
+            }
         }
     }
 
@@ -72,6 +92,14 @@ final class StorageMapModel: ObservableObject, Identifiable {
         guard !scanning else { return }
         scanning = true
         stopped = false
+        progress = StorageMap.Progress()
+        // 9.3.1: measured again after a move, the map stays where it was; it
+        // went back to the top each time.
+        let shown = current?.path.dropFirst().map(\.name) ?? []
+        // What macOS holds back is read again too, once somebody opens it.
+        hidden = nil
+        hiddenRead = false
+        hiddenMissing = false
         scan = nil
         current = nil
         ringsShown = nil
@@ -87,10 +115,21 @@ final class StorageMapModel: ObservableObject, Identifiable {
                 self.stop = nil
                 guard let scan else { self.stopped = true; return }
                 self.scan = scan
-                self.current = scan.root
-                self.selection = scan.root.children.first?.id
+                let folder = Self.folder(shown, in: scan.root)
+                self.current = folder
+                self.selection = folder.children.first?.id
             }
         }
+    }
+
+    /// The folder these names lead to, or the nearest above it that is still there.
+    nonisolated static func folder(_ names: [String], in root: StorageNode) -> StorageNode {
+        var node = root
+        for name in names {
+            guard let next = node.children.first(where: { $0.name == name && $0.canOpen }) else { break }
+            node = next
+        }
+        return node
     }
 
     func cancel() { stop?.set() }
@@ -190,6 +229,7 @@ struct StorageMapView: View {
                     .buttonStyle(.borderless)
                     .font(node === current ? AOMFont.headline : AOMFont.body)
                     .lineLimit(1)
+                    .help(node.url.path)
             }
             Spacer()
             AOMPopUp("Color", selection: $model.coloring, StorageColoring.allCases) { Text($0.title).tag($0) }
@@ -228,7 +268,7 @@ struct StorageMapView: View {
                 }
                 // 8.17 (U11): gathered for one review; nothing moves yet.
                 Divider()
-                let refusal = StorageCollector.refusal(node.url)
+                let refusal = StorageMapModel.refusal(node)
                 Button(refusal == nil ? "Add to Collector" : "Can't Collect: \(refusal!)") { model.collect(node) }
                     .disabled(refusal != nil)
             }
@@ -270,6 +310,12 @@ private struct StorageRow: View {
     let node: StorageNode
     let total: Int64
 
+    /// A long name is cut in its middle; the pointer shows where the item is.
+    private var tip: String {
+        if case .smallerItems = node.kind { return node.name }
+        return node.url.path
+    }
+
     var body: some View {
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: StorageTreemap.symbol(node)).foregroundStyle(StorageTreemap.color(node, index: 0)).frame(width: 18)
@@ -293,6 +339,7 @@ private struct StorageRow: View {
             }
             if node.canOpen { Image(systemName: "chevron.right").font(AOMFont.badge).foregroundStyle(AOMColor.textTertiary) }
         }
+        .help(tip)
         .accessibilityElement(children: .combine)
         .accessibilityHint(node.canOpen ? "Press Return to open the folder" : "")
     }
@@ -636,8 +683,9 @@ private struct StorageCollectorBar: View {
                         .fixedSize()
                         Spacer()
                         Button("Clear") { model.clearCollector() }
-                        Button("Move to Trash…") { confirm() }
+                        Button(model.moving ? "Moving…" : "Move to Trash…") { confirm() }
                     }
+                    .disabled(model.moving)
                 }
                 if let note = model.collectorNote {
                     Text(note).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
@@ -676,6 +724,8 @@ private struct StorageHiddenSpaceView: View {
                             .textSelection(.enabled)
                     }
                 }
+            } else if model.hiddenMissing {
+                Text("macOS gave no figures for this disk.").font(AOMFont.callout)
             } else if model.hiddenRead {
                 ProgressView().controlSize(.small)
             }
