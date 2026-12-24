@@ -199,7 +199,7 @@ enum MenuBarTokens {
     static var enabled: [MenuBarToken] {
         get {
             let stored = UserDefaults.standard.stringArray(forKey: key).map { $0.compactMap(MenuBarToken.init(rawValue:)) } ?? MenuBarToken.defaults
-            let helpers = MenuBarToken.allCases.filter { helper(of: $0).map(AOMExtras.isOn) == true }
+            let helpers = MenuBarToken.allCases.filter { helper(of: $0).map { AOMExtras.isOn($0) } == true }
             guard !helpers.isEmpty else { return stored }
             return MenuBarToken.allCases.filter { helpers.contains($0) || stored.contains($0) }
         }
