@@ -175,6 +175,19 @@ struct AOMColorStudioView: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func addTyped() {
+        guard let color = AOMColorFormat.parse(typed) else {
+            // 9.3.1: Return did nothing, and nothing said what it waits for.
+            if !typed.trimmingCharacters(in: .whitespaces).isEmpty {
+                GestureHUD.shared.show(title: "Not a Hex Color", detail: "Type it like #1D70F0 or #19F.", icon: "eyedropper")
+            }
+            return
+        }
+        shelf.add(color)
+        chosen = color
+        typed = ""
+    }
+
     private var shelfRow: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack {
@@ -183,7 +196,7 @@ struct AOMColorStudioView: View {
                 TextField("#1D70F0", text: $typed)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: AOMSpace.x12 * 2)
-                    .onSubmit { if let color = AOMColorFormat.parse(typed) { shelf.add(color); chosen = color; typed = "" } }
+                    .onSubmit { addTyped() }
                     .accessibilityLabel("Add a hex color")
             }
             if colors.isEmpty {
