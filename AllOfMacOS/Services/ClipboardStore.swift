@@ -2469,6 +2469,23 @@ final class ClipboardStore: ObservableObject {
             }
             presenceObservers.append((center, token))
         }
+        let left = workspace.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  let bundleID = app.bundleIdentifier else { return }
+            let name = app.localizedName ?? bundleID
+            MainActor.assumeIsolated { self?.pollLeaving(bundleID: bundleID, name: name) }
+        }
+        presenceObservers.append((workspace, left))
+    }
+
+    /// 9.3.1: what was copied with a menu or a button is found up to half a
+    /// second later, and counted as a copy of the app in front by then. After
+    /// a quick switch that was the next one: a copy from an excluded app got
+    /// into the history, and one made just before opening it was left out.
+    /// The app being left is looked at once more, as itself.
+    private func pollLeaving(bundleID: String, name: String) {
+        guard timer != nil else { return }
+        poll(sourceName: name, sourceBundleID: bundleID)
     }
 
     private func onReadQueue<T>(_ work: @escaping () -> T) async -> T {
