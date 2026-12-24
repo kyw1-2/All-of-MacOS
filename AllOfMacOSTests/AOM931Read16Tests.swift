@@ -149,4 +149,48 @@ final class AOM931Read16Tests: XCTestCase {
         XCTAssertEqual(title("EUR", home: "KRW"), "₩150,000")
         XCTAssertNil(AOMCurrency.answer(.init(amount: 1, from: "EUR", to: nil), home: "KRW", rates: [:], date: nil))
     }
+
+    // MARK: Ask AI
+
+    /// Codex says a lost connection as an error, makes it again and answers.
+    func testAnAnswerAfterALostConnectionIsKept() throws {
+        let saved = AOMAIConfig.selectedModel
+        defer { AOMAIConfig.selectedModel = saved }
+        let chat = PaletteAIChat()
+        chat.load(.init(id: UUID(), title: "t", date: Date(), model: nil,
+                        messages: [.init(role: "user", text: "q"), .init(role: "assistant", text: "First.")]))
+        chat.applyAgent([.failure("Reconnecting… 1/5")], from: .codex)
+        XCTAssertEqual(chat.messages.count, 2, "not an answer that failed yet")
+        XCTAssertEqual(chat.messages.last?.notice, "Reconnecting… 1/5")
+        chat.applyAgent([.message("Second."), .done(nil)], from: .codex)
+        XCTAssertEqual(chat.lastAnswer, "First.\n\nSecond.")
+        XCTAssertNil(chat.messages.last?.notice, "it is connected again")
+        // Claude Code's own failure ends the turn at once.
+        chat.applyAgent([.failure("Not logged in")], from: .claude)
+        XCTAssertEqual(chat.messages.last?.role, .error)
+        XCTAssertNil(chat.lastAnswer)
+    }
+
+    /// A session belongs to the agent that opened it, whatever model was
+    /// chosen meanwhile.
+    func testASessionStaysWithItsAgent() {
+        let saved = AOMAIConfig.selectedModel
+        defer { AOMAIConfig.selectedModel = saved }
+        let chat = PaletteAIChat()
+        chat.model = AOMAIModelRef(provider: .claudeCode, model: "default")
+        chat.applyAgent([.session("thread-of-codex")], from: .codex)
+        XCTAssertNil(chat.session)
+        chat.applyAgent([.session("of-claude")], from: .claude)
+        XCTAssertEqual(chat.session, "of-claude")
+        chat.newChat()
+        XCTAssertNil(chat.session)
+    }
+
+    func testOnlyTheCommandsOwnPlaceholdersAreFilled() {
+        let script = "echo {clipboard} {selection}"
+        XCTAssertEqual(PaletteAICommand.fill("Explain:\n{selection}", selection: script, clipboard: "secret"), "Explain:\n" + script)
+        XCTAssertEqual(PaletteAICommand.fill("Explain:\n{selection}", selection: script, clipboard: nil), "Explain:\n" + script)
+        XCTAssertEqual(PaletteAICommand.fill("{selection} and {clipboard}", selection: "{clipboard}", clipboard: "b"), "{clipboard} and b")
+        XCTAssertNil(PaletteAICommand.fill("{selection} and {clipboard}", selection: "a", clipboard: " "))
+    }
 }

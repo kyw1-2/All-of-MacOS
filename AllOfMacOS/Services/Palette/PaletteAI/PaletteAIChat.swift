@@ -45,7 +45,12 @@ final class PaletteAIChat: ObservableObject {
         didSet {
             guard oldValue != model else { return }
             AOMAIConfig.selectedModel = model
-            if oldValue.provider != model.provider || oldValue.provider.isAgent { agentSession.stop() }
+            if oldValue.provider != model.provider || oldValue.provider.isAgent {
+                // 9.3.1: an answer under way ends with its session. It stayed
+                // "still answering", and no question could be asked until Stop.
+                if agentSession.isBusy { cancel() }
+                agentSession.stop()
+            }
             // 7.3 (Codex 7.2.3 report): a conversation doesn't follow the
             // person to another provider unasked. Turns before the switch
             // stay on this Mac until "Include Earlier Turns".
@@ -122,7 +127,7 @@ final class PaletteAIChat: ObservableObject {
     init() {
         model = AOMAIConfig.selectedModel
         agentSession.isInUse = { AOMLauncherController.shared.isVisible || AOMAIChatWindowController.shared.isOpen }
-        agentSession.onEvents = { [weak self] events in self?.applyAgent(events) }
+        agentSession.onEvents = { [weak self] events in self?.applyAgent(events, from: .claude) }
         agentSession.onExit = { [weak self] status, stderr in self?.finishAgent(status: status, stderr: stderr) }
     }
 
@@ -181,12 +186,16 @@ final class PaletteAIChat: ObservableObject {
     }
 
     func cancel() {
+        let answering = isRunning
         task?.cancel()
         task = nil
         if let process, process.isRunning { process.terminate() }
         process = nil
+        turn += 1
+        failure = nil
         if agentSession.isBusy { agentSession.stop() }
         flush()
+        clearPassing()
         if isRunning, let last = messages.last, last.role == .assistant, last.text.isEmpty {
             messages.removeLast()
             messages.append(Message(role: .error, text: "Stopped."))
@@ -196,6 +205,9 @@ final class PaletteAIChat: ObservableObject {
             messages.removeLast()
         }
         isRunning = false
+        // What was written until now is kept (the end of the answer, which
+        // saved it, no longer runs for one that was stopped).
+        if answering { lastActivity = Date(); AOMAIChatHistory.shared.save(self) }
     }
 
     func ask(_ prompt: String) {
@@ -331,7 +343,7 @@ final class PaletteAIChat: ObservableObject {
                 // dsh keeps its own session; a new one gets the earlier turns.
                 let session = sessions[.dsh]
                 let sent = session == nil ? Self.withHistory(question, sendableEarlier) : question
-                setNotice("Starting DeepSeek Harness…")
+                setPassing("Starting DeepSeek Harness…")
                 // 7.27: kept as `task`, so Cancel stops it, and tied to this
                 // chat: a cancelled start no longer runs its old question later.
                 let ticket = chatID
@@ -342,6 +354,7 @@ final class PaletteAIChat: ObservableObject {
                         self.run(executable, arguments: agent.arguments(prompt: sent, session: session, model: ref.model), agent: .dsh)
                     } catch {
                         guard let self, !Task.isCancelled, self.chatID == ticket else { return }
+                        self.clearPassing()
                         self.replaceLast(with: Message(role: .error, text: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
                         self.isRunning = false
                     }
@@ -374,8 +387,12 @@ final class PaletteAIChat: ObservableObject {
                     case .used(let items): self.addUsed(items)
                     }
                 }
+                // 9.3.1: a stopped answer ends here too, and ended the question
+                // asked in its place.
+                guard !Task.isCancelled else { return }
                 self?.finishNative(error: nil)
             } catch {
+                guard !Task.isCancelled else { return }
                 self?.finishNative(error: error)
             }
         }
@@ -461,6 +478,22 @@ final class PaletteAIChat: ObservableObject {
         messages[index].notice = notice
     }
 
+    /// A notice that is true only while an agent works: what it does now, or
+    /// a connection it makes again. 9.3.1: "Starting DeepSeek Harness…" stayed
+    /// under the finished answer.
+    private var passing: String?
+
+    private func setPassing(_ notice: String) {
+        setNotice(notice)
+        passing = notice
+    }
+
+    private func clearPassing() {
+        defer { passing = nil }
+        guard let passing, let index = messages.indices.last, messages[index].notice == passing else { return }
+        messages[index].notice = nil
+    }
+
     private func finishNative(error: Error?) {
         flush()
         task = nil
@@ -491,18 +524,34 @@ final class PaletteAIChat: ObservableObject {
 
     // MARK: Agents (Claude Code warm session, Codex per turn)
 
-    private func applyAgent(_ events: [PaletteAIEvent]) {
+    /// What a CLI that answers one question (Codex, DeepSeek Harness) said
+    /// went wrong. It may still get over it, so it counts once the CLI ends.
+    private var failure: String?
+
+    private func gotOver() {
+        guard failure != nil else { return }
+        failure = nil
+        clearPassing()
+    }
+
+    /// `provider`: the agent that says it, which the model chosen now may no
+    /// longer be.
+    func applyAgent(_ events: [PaletteAIEvent], from provider: PaletteAIProvider) {
         for event in events {
             switch event {
-            case .session(let id): sessions[agent ?? .claude] = id
-            case .delta(let text): buffer(text)
-            case .message(let text): flush(); appendToAnswer(messages.last?.text.isEmpty == false ? "\n\n" + text : text)
+            case .session(let id): sessions[provider] = id
+            case .delta(let text): gotOver(); buffer(text)
+            case .message(let text):
+                gotOver()
+                flush()
+                appendToAnswer(messages.last?.text.isEmpty == false ? "\n\n" + text : text)
             case .done(let text):
+                if provider == .codex || text?.isEmpty == false { gotOver() }
                 flush()
                 if let text, !text.isEmpty, messages.last?.role == .assistant, messages.last?.text.isEmpty == true {
                     appendToAnswer(text)
                 }
-                if agent == .claude, isRunning {
+                if provider == .claude, isRunning {
                     isRunning = false
                     lastActivity = Date()
                     if let last = messages.last, last.role == .assistant, last.text.isEmpty {
@@ -512,10 +561,18 @@ final class PaletteAIChat: ObservableObject {
                 }
             case .failure(let text):
                 flush()
+                // 9.3.1: Codex says "Reconnecting… 1/5" as an error and goes on.
+                // It took the answer's place, and the answer that came was lost;
+                // a real failure, which it says twice, stood there twice.
+                guard provider == .claude else {
+                    failure = text
+                    setPassing(text)
+                    continue
+                }
                 replaceLast(with: Message(role: .error, text: text))
-                if agent == .claude { isRunning = false }
+                isRunning = false
             case .activity(let text):
-                setNotice(text)
+                setPassing(text)
             }
         }
     }
@@ -530,7 +587,15 @@ final class PaletteAIChat: ObservableObject {
         }
     }
 
+    /// 9.3.1: only the CLI of the question asked now may write or end its
+    /// answer. One that was stopped takes a while to go, and what it still
+    /// said, and its end, went to the next question.
+    private var turn = 0
+
     private func run(_ executable: String, arguments: [String], agent provider: PaletteAIProvider) {
+        failure = nil
+        turn += 1
+        let asked = turn
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -551,7 +616,12 @@ final class PaletteAIChat: ObservableObject {
             if chunk.isEmpty { handle.readabilityHandler = nil; return }
             let events = reader.appendOutput(chunk).flatMap { PaletteAIEvent.parse($0, provider: provider) }
             guard !events.isEmpty else { return }
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.applyAgent(events) } }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.turn == asked else { return }
+                    self.applyAgent(events, from: provider)
+                }
+            }
         }
         errors.fileHandleForReading.readabilityHandler = { handle in
             let chunk = handle.availableData
@@ -565,14 +635,15 @@ final class PaletteAIChat: ObservableObject {
                 .flatMap { PaletteAIEvent.parse($0, provider: provider) }
             let stderr = reader.errorText(errors.fileHandleForReading.drainWithoutWaiting())
             AOMMain.async {
-                if !tail.isEmpty { self?.applyAgent(tail) }
-                self?.finish(status: status, stderr: stderr, title: provider.title)
+                guard let self, self.turn == asked else { return }
+                if !tail.isEmpty { self.applyAgent(tail, from: provider) }
+                self.finish(status: status, stderr: stderr, title: provider.title)
             }
         }
         do {
             try process.run()
             self.process = process
-            DispatchQueue.main.asyncAfter(deadline: .now() + 300) { [weak process] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.agentTurnLimit) { [weak process] in
                 if let process, process.isRunning { process.terminate() }
             }
         } catch {
@@ -583,15 +654,26 @@ final class PaletteAIChat: ObservableObject {
         }
     }
 
+    /// The longest one question may take a CLI.
+    static let agentTurnLimit: TimeInterval = 300
+
     private func finish(status: Int32, stderr: String, title: String) {
         flush()
+        clearPassing()
         process = nil
         isRunning = false
         lastActivity = Date()
-        if let last = messages.last, last.role == .assistant, last.text.isEmpty {
+        // Stopped by hand it doesn't get here: a terminated one ran out of time.
+        let ranOut = status == 15 ? "\(title) was stopped after \(Int(Self.agentTurnLimit / 60)) minutes" : nil
+        if let failure {
+            self.failure = nil
+            replaceLast(with: Message(role: .error, text: failure))
+        } else if let last = messages.last, last.role == .assistant, last.text.isEmpty {
             let reason = stderr.split(separator: "\n").last.map(String.init) ?? "exit \(status)"
             let reasonLine = stderr.split(separator: "\n").last { !$0.contains("node_main.cc") }.map(String.init) ?? reason
-            replaceLast(with: Message(role: .error, text: status == 15 ? "Stopped." : "\(title) didn't answer (\(reasonLine))."))
+            replaceLast(with: Message(role: .error, text: ranOut.map { "\($0) without an answer." } ?? "\(title) didn't answer (\(reasonLine))."))
+        } else if let ranOut {
+            setNotice("\(ranOut); there may be more to say")
         }
         AOMAIChatHistory.shared.save(self)
     }

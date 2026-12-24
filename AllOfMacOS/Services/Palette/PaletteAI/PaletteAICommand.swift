@@ -33,17 +33,18 @@ struct PaletteAICommand: Identifiable {
     var needsSelection: Bool { template.contains("{selection}") }
 
     /// Pure: the prompt with its placeholders filled, nil when one is empty.
+    /// 9.3.1: only the template's own. Selected text that holds the word
+    /// "{clipboard}" (a script, a template) had the clipboard put into it.
     static func fill(_ template: String, selection: String?, clipboard: String?) -> String? {
-        var prompt = template
-        if prompt.contains("{selection}") {
-            guard let selection, !selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            prompt = prompt.replacingOccurrences(of: "{selection}", with: selection)
+        func usable(_ text: String?) -> String? {
+            text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         }
-        if prompt.contains("{clipboard}") {
-            guard let clipboard, !clipboard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            prompt = prompt.replacingOccurrences(of: "{clipboard}", with: clipboard)
-        }
-        return prompt
+        let selected = usable(selection), copied = usable(clipboard)
+        if template.contains("{selection}"), selected == nil { return nil }
+        if template.contains("{clipboard}"), copied == nil { return nil }
+        return template.components(separatedBy: "{selection}")
+            .map { $0.replacingOccurrences(of: "{clipboard}", with: copied ?? "") }
+            .joined(separator: selected ?? "")
     }
 
     /// The front app's selected text through Accessibility, never from a
