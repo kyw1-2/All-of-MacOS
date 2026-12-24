@@ -16,6 +16,17 @@ extension NSScreen {
         let primaryHeight = NSScreen.screens.first?.frame.height ?? frame.height
         return CGRect(x: frame.minX, y: primaryHeight - frame.maxY, width: frame.width, height: frame.height)
     }
+
+    /// The screens a rect of global top-left points lies on.
+    static func touching(_ rect: CGRect) -> [NSScreen] { screens.filter { $0.sckFrame.intersects(rect) } }
+
+    /// What a selection may be moved and sized within: the display it is on, or
+    /// all it reaches over. 9.3.1: an arrow key, a drag or a typed size cut one
+    /// over two displays down to one of them.
+    static func span(under rect: CGRect) -> CGRect? {
+        let frames = touching(rect).map(\.sckFrame)
+        return frames.isEmpty ? nil : frames.reduce(CGRect.null) { $0.union($1) }
+    }
 }
 
 /// The dimmed full-screen overlay the user drags a capture rectangle on.
@@ -60,6 +71,9 @@ final class SelectionOverlayController {
     /// Stored as a pid + bundle id rather than an `NSRunningApplication` so a
     /// terminated app is never kept alive and is not reactivated.
     private var previousFrontmost: SelectionOverlayFocusPolicy.Snapshot?
+    private var screensObserver: NSObjectProtocol?
+    /// ⇧ is still held from the shortcut (⇧⌘4), not to ask for the magnifier.
+    private var shiftIsTheShortcuts = false
 
     init(integrated: Bool = false, startInWindowMode: Bool = false,
          scope: SelectionOverlayScope = .areaOrWindow,
@@ -133,7 +147,29 @@ final class SelectionOverlayController {
             windows.first?.makeKey()
         }
         if CaptureSettings.showsMagnifier { loadMagnifierBackdrops() }
+        // 9.3.1: with ⌘ let go before ⇧, the magnifier flashed up at half the
+        // captures, and each display was photographed for it.
+        shiftIsTheShortcuts = NSEvent.modifierFlags.contains(.shift)
+        let arranged = Self.arrangement()
+        screensObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.screensChanged(from: arranged) }
+            }
         CaptureCoordinator.textLog.info("selection overlay presented")
+    }
+
+    /// 9.3.1: the overlay is drawn for the displays there were. One that came,
+    /// went or changed its size left dimmed windows in the wrong places and a
+    /// selection measured on the old ones.
+    private func screensChanged(from arranged: [String]) {
+        // The Dock and the menu bar are told the same way; they move nothing.
+        guard !didFinish, Self.arrangement() != arranged else { return }
+        finish(nil)
+        GestureHUD.shared.show(title: "Capture Cancelled", detail: "The displays changed. Start the capture again.", kind: .failure)
+    }
+
+    private static func arrangement() -> [String] {
+        NSScreen.screens.map { "\($0.displayID) \($0.frame) \($0.backingScaleFactor)" }
     }
 
     /// Displays whose picture for the magnifier was asked for.
@@ -172,7 +208,9 @@ final class SelectionOverlayController {
     private func handleLocal(_ event: NSEvent) -> NSEvent? {
         if event.type == .flagsChanged {
             state.commandDown = event.modifierFlags.contains(.command)
-            state.shiftDown = event.modifierFlags.contains(.shift)
+            let shift = event.modifierFlags.contains(.shift)
+            if !shift { shiftIsTheShortcuts = false }
+            state.shiftDown = shift && !shiftIsTheShortcuts
             if state.shiftDown { loadMagnifierBackdrops() }
             state.optionDown = event.modifierFlags.contains(.option)
             return event
@@ -215,7 +253,7 @@ final class SelectionOverlayController {
             if let pending = state.pendingRect,
                let moved = AllInOneSelection.nudged(pending, keyCode: event.keyCode,
                                                     large: event.modifierFlags.contains(.shift),
-                                                    within: displayFrame(containing: pending)) {
+                                                    within: NSScreen.span(under: pending) ?? pending) {
                 state.pendingRect = moved
                 return nil
             }
@@ -251,12 +289,6 @@ final class SelectionOverlayController {
         finish(pending)
     }
 
-    private func displayFrame(containing rect: CGRect) -> CGRect {
-        let frames = NSScreen.screens.map(\.sckFrame)
-        return frames.max { $0.intersection(rect).width * $0.intersection(rect).height <
-                            $1.intersection(rect).width * $1.intersection(rect).height } ?? rect
-    }
-
     private func finish(_ rect: CGRect?) {
         guard !didFinish else { return }
         didFinish = true
@@ -265,6 +297,8 @@ final class SelectionOverlayController {
             NSEvent.removeMonitor(monitor)
             globalKeyMonitor = nil
         }
+        if let screensObserver { NotificationCenter.default.removeObserver(screensObserver) }
+        screensObserver = nil
         if Self.activeController === self {
             Self.activeController = nil
         }
@@ -675,11 +709,8 @@ private final class SelectionState: ObservableObject {
         ratioMenuOpen = false
         showsCustomRatio = false
         if let pending = pendingRect {
-            let bounds = NSScreen.screens.map(\.sckFrame)
-                .filter { $0.intersects(pending) }
-                .reduce(CGRect.null) { $0.union($1) }
             pendingRect = SelectionGeometry.applying(ratio: ratio.value, to: pending,
-                                                     within: bounds.isNull ? desktopBounds : bounds)
+                                                     within: NSScreen.span(under: pending) ?? desktopBounds)
         }
     }
 }
@@ -802,6 +833,9 @@ private struct SelectionView: View {
                 }
             }
             .onChange(of: state.mode) { _, mode in
+                // 9.3.1: a mode chosen with a handle in hand takes the drag
+                // away before it ends; the next one went on with it.
+                if mode == .window { moveOrigin = nil; resizeOrigin = nil; state.activeHandle = nil }
                 let mouse = NSEvent.mouseLocation
                 if mode == .window, screen.frame.contains(mouse) {
                     let point = CGPoint(x: mouse.x - screen.frame.minX, y: screen.frame.maxY - mouse.y)
@@ -1035,7 +1069,10 @@ private struct SelectionView: View {
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
                 .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                .position(x: pointer.x + 52, y: pointer.y + 16)
+                // 9.3.1: on the pointer's other side near the edges, where it
+                // was cut off.
+                .position(x: pointer.x + 92 > size.width ? pointer.x - 52 : pointer.x + 52,
+                          y: pointer.y + 28 > size.height ? pointer.y - 16 : pointer.y + 16)
         }
         .allowsHitTesting(false)
     }
@@ -1076,7 +1113,7 @@ private struct SelectionView: View {
                 }
                 if let origin = moveOrigin {
                     let moved = origin.offsetBy(dx: value.translation.width, dy: value.translation.height)
-                    state.pendingRect = AllInOneSelection.clamped(moved, within: screen.sckFrame)
+                    state.pendingRect = AllInOneSelection.clamped(moved, within: clampBounds(for: origin))
                     return
                 }
                 let mouse = NSEvent.mouseLocation
@@ -1115,11 +1152,9 @@ private struct SelectionView: View {
             }
     }
 
-    /// Resizing stays on the display(s) the selection already occupies.
+    /// Moving and resizing stay on the display(s) the selection already occupies.
     private func clampBounds(for rect: CGRect) -> CGRect {
-        let frames = NSScreen.screens.map(\.sckFrame).filter { $0.intersects(rect) }
-        let union = frames.reduce(CGRect.null) { $0.union($1) }
-        return union.isNull ? screen.sckFrame : union
+        NSScreen.span(under: rect) ?? screen.sckFrame
     }
 
     /// Resize / move / crosshair cursor for the pointer over the pending selection.
@@ -1185,9 +1220,7 @@ private struct SelectionView: View {
 
     /// Converts a local rect's size into device pixels.
     private func pixelSize(for rect: CGRect) -> CGSize {
-        let global = globalRect(for: rect)
-        let scale = NSScreen.screens.filter { $0.sckFrame.intersects(global) }
-            .map(\.backingScaleFactor).max() ?? screen.backingScaleFactor
+        let scale = NSScreen.touching(globalRect(for: rect)).map(\.backingScaleFactor).max() ?? screen.backingScaleFactor
         return CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
     }
 
@@ -1205,7 +1238,9 @@ private struct SelectionView: View {
             // Below the selection when there is room, else above, else inside.
             if rect.maxY + 72 < size.height { return CGPoint(x: clampX(rect.midX), y: rect.maxY + 40) }
             if rect.minY - 72 > 0 { return CGPoint(x: clampX(rect.midX), y: rect.minY - 40) }
-            return CGPoint(x: clampX(rect.midX), y: rect.maxY - 48)
+            // 9.3.1: of this display: a selection that goes on below it took
+            // the toolbar off the screen.
+            return CGPoint(x: clampX(rect.midX), y: min(rect.maxY, size.height) - 48)
         }
         return CGPoint(x: size.width / 2, y: size.height - 120)
     }
@@ -1291,7 +1326,10 @@ private struct AllInOneToolbar: View {
         }
     }
 
-    private var scale: CGFloat { screen.backingScaleFactor }
+    /// The capture's: that of the sharpest display the selection is on.
+    private var scale: CGFloat {
+        state.pendingRect.flatMap { NSScreen.touching($0).map(\.backingScaleFactor).max() } ?? screen.backingScaleFactor
+    }
 
     private var sizeFields: some View {
         HStack(spacing: 4) {
@@ -1310,7 +1348,9 @@ private struct AllInOneToolbar: View {
         .multilineTextAlignment(.center)
         .frame(width: 136)
         .disabled(state.pendingRect == nil)
-        .onSubmit(applyFields)
+        // 9.3.1: and the keys go back to the overlay, so the next Return
+        // captures, as the line below says; it set the size over again.
+        .onSubmit { applyFields(); focusedField = nil }
         .onChange(of: focusedField) { old, _ in if old != nil { applyFields() } }
     }
 
@@ -1352,10 +1392,12 @@ private struct AllInOneToolbar: View {
         let typedH = Int(heightText.trimmingCharacters(in: .whitespaces)).map { CGFloat($0) }
         let size = SelectionGeometry.lockedSize(width: typedW, height: typedH, current: currentPixels,
                                                 ratio: state.aspectRatio.value)
+        // Looked at and left as it was.
+        guard size != currentPixels else { syncFields(); return }
         state.pendingRect = AllInOneSelection.resized(
             rect, pixelWidth: size.width > 0 ? Int(size.width) : nil,
             pixelHeight: size.height > 0 ? Int(size.height) : nil,
-            scale: scale, within: screen.sckFrame)
+            scale: scale, within: NSScreen.span(under: rect) ?? screen.sckFrame)
         syncFields()
     }
 }
