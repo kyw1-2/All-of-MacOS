@@ -26,6 +26,10 @@ struct RemoteFilesView: View {
     /// 7.40: a server has no Trash, so a delete asks first. 7.40.1: the
     /// question holds the server and folder it was asked on.
     @State private var pendingDelete: RemoteFilesModel.PinnedItem?
+    /// The row the arrow keys are on.
+    @State private var chosen: RemoteItem.ID?
+
+    private func open(_ item: RemoteItem) { item.isFolder ? model.enter(item) : model.download(item) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -65,7 +69,10 @@ struct RemoteFilesView: View {
             Button("Delete", role: .destructive) { model.delete(pinned); pendingDelete = nil }
             Button("Cancel", role: .cancel) { pendingDelete = nil }
         } message: { pinned in
-            Text("\(pinned.item.path) is removed from the server, which has no Trash to restore it from.")
+            // WebDAV takes what is in a folder along; the others only an empty one.
+            Text(pinned.item.isFolder && pinned.location.connection.kind == .webdav
+                 ? "\(pinned.item.path) and everything in it are removed from the server, which has no Trash to restore them from."
+                 : "\(pinned.item.path) is removed from the server, which has no Trash to restore it from.")
         }
         // 7.40.1: a question about a row that is no longer listed here (another
         // server or folder, a refresh without it) is withdrawn, not answered.
@@ -125,8 +132,9 @@ struct RemoteFilesView: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack {
                 Button { model.up() } label: { Image(systemName: "chevron.up") }.disabled(model.path == "/")
+                    .help("Enclosing folder")
                     .accessibilityLabel("Enclosing folder")
-                Text(model.path).font(AOMFont.callout.monospaced()).lineLimit(1).truncationMode(.head)
+                Text(model.path).font(AOMFont.callout.monospaced()).lineLimit(1).truncationMode(.head).help(model.path)
                 Spacer()
                 if let busy = model.busy { ProgressView().controlSize(.small); Text(busy).font(AOMFont.caption) }
                 Button("Upload…") { model.upload() }
@@ -141,8 +149,11 @@ struct RemoteFilesView: View {
                     newFolderName = ""
                     newFolderLocation = model.location
                 } label: { Image(systemName: "folder.badge.plus") }
+                .help("New folder")
                 .accessibilityLabel("New folder")
-                Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Refresh")
+                Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                    .help("Refresh")
+                    .accessibilityLabel("Refresh")
             }
             Text("Drop images, PDFs or short videos to compress and copy links")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
@@ -163,10 +174,10 @@ struct RemoteFilesView: View {
                                             .init(column: .size, title: AOMFileColumn.size.title, width: Self.sizeWidth),
                                             .init(column: .modified, title: AOMFileColumn.modified.title, width: Self.dateWidth)])
                     .padding(.horizontal, AOMSpace.x4)
-                List(model.shownItems) { item in
+                List(model.shownItems, selection: $chosen) { item in
                     HStack(spacing: AOMSpace.x3) {
                         Image(systemName: item.isFolder ? "folder.fill" : "doc").foregroundStyle(item.isFolder ? AOMColor.accent : AOMColor.textSecondary)
-                        Text(item.name).lineLimit(1)
+                        Text(item.name).lineLimit(1).truncationMode(.middle).help(item.name)
                         Spacer(minLength: 0)
                         Text(item.isFolder ? "" : ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
                             .font(AOMFont.caption).monospacedDigit().lineLimit(1)
@@ -176,8 +187,8 @@ struct RemoteFilesView: View {
                             .frame(width: Self.dateWidth, alignment: .trailing)
                     }
                     .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { item.isFolder ? model.enter(item) : model.download(item) }
-                    .accessibilityAction(named: item.isFolder ? "Open" : "Download") { item.isFolder ? model.enter(item) : model.download(item) }
+                    .onTapGesture(count: 2) { open(item) }
+                    .accessibilityAction(named: item.isFolder ? "Open" : "Download") { open(item) }
                     .contextMenu {
                         if item.isFolder { Button("Open") { model.enter(item) } } else { Button("Download…") { model.download(item) } }
                         Button("Delete…", role: .destructive) { pendingDelete = model.pin(item) }
@@ -185,6 +196,18 @@ struct RemoteFilesView: View {
                     }
                 }
                 .frame(minHeight: 200)
+                // 9.3.1: as a double-click; there was no way in without a pointer.
+                .onKeyPress(.return, phases: .down) { press in
+                    guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
+                          let item = model.shownItems.first(where: { $0.id == chosen }) else { return .ignored }
+                    open(item)
+                    return .handled
+                }
+                .overlay {
+                    if model.listedLocation != nil, model.shownItems.isEmpty {
+                        Text("This folder is empty").aomText(AOMFont.callout, AOMColor.textGuide)
+                    }
+                }
             }
         }
     }
@@ -211,12 +234,14 @@ struct RemoteFilesView: View {
             }
             HStack {
                 Button("Preview") { model.preview() }.disabled(!model.canPreview)
+                    .help(model.localFolder == nil ? "Choose a local folder first"
+                          : model.canPreview ? "Compares the two folders; nothing is moved yet" : "The two folders are being read or synced")
                 if let plan = model.review?.plan {
                     Text(plan.summary).font(AOMFont.callout).monospacedDigit()
                     Spacer()
                     Button("Sync \(plan.operations.count)") { model.runSync() }
                         .aomPrimaryButton().disabled(plan.operations.isEmpty || model.syncing != nil)
-                        .help(model.syncing.map { "\($0.names) is synced first." } ?? "Does what the preview says")
+                        .help(model.syncing.map { "\($0.names) is synced first." } ?? (plan.operations.isEmpty ? "There is nothing to sync" : "Does what the preview says"))
                 }
             }
             if let skipped = model.review?.skipped, !skipped.isEmpty {

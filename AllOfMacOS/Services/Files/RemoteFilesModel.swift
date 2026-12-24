@@ -339,6 +339,10 @@ final class RemoteFilesModel: ObservableObject {
         guard AOMOverlayActivation.runModal(panel) == .OK else { return }
         guard self.location == location else { error = Self.movedMessage; return }
         upload(panel.urls.filter { !$0.hasDirectoryPath }, to: location)
+        // 9.3.1: an app or a document that is one was left out without a word.
+        if let package = panel.urls.first(where: \.hasDirectoryPath) {
+            error = "“\(package.lastPathComponent)” is a folder of files. Compress it first to upload it."
+        }
     }
 
     /// Names that are taken are asked about in the row first; nothing else waits
