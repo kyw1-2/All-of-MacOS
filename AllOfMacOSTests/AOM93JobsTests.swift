@@ -275,4 +275,32 @@ final class AOM93JobsTests: XCTestCase {
     func testTitlesCount() {
         XCTAssertEqual([AOMJobUnit.items.titled(1), AOMJobUnit.files.titled(12)], ["1 Item", "12 Files"])
     }
+
+    func testARetryIsWhereItWasAskedFor() {
+        let list = makeList()
+        let job = list.start(.compare, "Copy 2 Items")
+        time += 11; list.look()
+        job.onRetry = { _ = list.start(.compare, "Copy 1 Item") }
+        job.end(AOMJobEnd(.done, "1 of 2 items copied", failures: [AOMJobFailure("a", "gone")]))
+        job.retry()
+        XCTAssertEqual(list.all.map(\.title), ["Copy 1 Item"])
+        XCTAssertTrue(list.all[0].state.isOnItsOwn, "pressed in the list, with no window open")
+        // In its window the window shows it.
+        let seen = list.start(.compare, "Copy 3 Items")
+        seen.watch()
+        seen.onRetry = { _ = list.start(.compare, "Copy 2 Items") }
+        seen.end(AOMJobEnd(.failed, "The disk is full"))
+        seen.retry()
+        XCTAssertEqual(list.all.last?.state.isOnItsOwn, false)
+    }
+
+    func testHowAJobOfSeveralThingsEnds() {
+        func words(_ done: Int, _ total: Int, isStopped: Bool = false) -> String {
+            AOMJobEnd.counted(done, of: total, "extracted", isStopped: isStopped).summary
+        }
+        XCTAssertEqual([words(12, 12), words(1, 1), words(10, 12)], ["12 files extracted", "1 file extracted", "10 of 12 files extracted"])
+        XCTAssertEqual([words(0, 3, isStopped: true), words(1, 3, isStopped: true)], ["Stopped before anything was extracted", "Stopped after 1 file"])
+        XCTAssertEqual(AOMJobEnd.counted(0, of: 2, "copied"), AOMJobEnd(.failed, "Nothing was copied"))
+        XCTAssertEqual(AOMJobEnd.counted(0, of: 0, "copied").kind, .done)
+    }
 }

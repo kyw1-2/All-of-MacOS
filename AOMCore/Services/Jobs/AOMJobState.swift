@@ -212,6 +212,18 @@ public struct AOMJobEnd: Equatable, Sendable {
         self.failures = failures
     }
 
+    /// Of a job of several things: "12 files extracted", "10 of 12 files
+    /// extracted", "Stopped after 3 files". `verb` is what was done to each.
+    public static func counted(_ done: Int, of total: Int, _ verb: String, unit: AOMJobUnit = .files,
+                               isStopped: Bool = false, failures: [AOMJobFailure] = []) -> AOMJobEnd {
+        let (some, all) = (Int64(done), Int64(total))
+        if isStopped {
+            return AOMJobEnd(.stopped, done == 0 ? "Stopped before anything was \(verb)" : "Stopped after \(unit.count(some))", failures: failures)
+        }
+        if done == 0, total > 0 { return AOMJobEnd(.failed, "Nothing was \(verb)", failures: failures) }
+        return AOMJobEnd(.done, "\(done < total ? unit.share(some, of: all) : unit.count(some)) \(verb)", failures: failures)
+    }
+
     /// Something for the person to look at.
     public var hasTrouble: Bool { kind == .failed || !failures.isEmpty }
 }

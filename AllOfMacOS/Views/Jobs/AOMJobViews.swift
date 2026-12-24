@@ -30,6 +30,13 @@ extension AOMJob.Kind {
     }
 }
 
+extension AOMJob {
+    /// What it made, one click away. Finder selects a hundred of them, no more.
+    func showInFinder(_ made: [URL]) {
+        onShow = made.isEmpty ? nil : ("Show in Finder", { NSWorkspace.shared.activateFileViewerSelecting(Array(made.prefix(100))) })
+    }
+}
+
 /// A task in a list: the tool's tile, what it does, how far it is, its way out.
 /// A click on it brings up its tool's window.
 struct AOMJobRow: View {

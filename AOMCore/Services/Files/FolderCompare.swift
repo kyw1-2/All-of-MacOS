@@ -103,8 +103,10 @@ public enum FolderCompare {
         (try? url.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames ?? false
     }
 
+    /// 9.3 (U1): `report` hears what it reads, then how far the contents are,
+    /// also inside a big file.
     public static func compare(_ left: URL, _ right: URL, isCancelled: @escaping () -> Bool = { false },
-                               progress: @escaping (String) -> Void = { _ in }) throws -> Comparison? {
+                               report: @escaping (AOMJobProgress) -> Void = { _ in }) throws -> Comparison? {
         for root in [left, right] {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue,
@@ -117,13 +119,14 @@ public enum FolderCompare {
         let ignoresCase = !(caseSensitive(left) && caseSensitive(right))
         var items: [Item] = []
         var cancelled = false
+        var seen = 0
         let volumes = (volume(left), volume(right))
 
         // 7.6 (Codex FC04): `relative` is the matching key; `display` keeps
         // the folders' own spelling for the rows.
         func walk(_ l: URL?, _ r: URL?, relative: String, display: String) {
             if cancelled || isCancelled() { cancelled = true; return }
-            progress(display.isEmpty ? "/" : display)
+            report(AOMJobProgress("Reading", done: Int64(seen), unit: .items, detail: display))
             let leftList = l.map(list), rightList = r.map(list)
             if case .failure? = leftList, let l {
                 items.append(Item(id: relative, path: display, left: side(l), right: r.flatMap(side), status: .problem, note: "The left folder couldn't be read"))
@@ -138,6 +141,7 @@ public enum FolderCompare {
             for url in leftNames { leftByKey[key(url.lastPathComponent, ignoresCase: ignoresCase), default: []].append(url) }
             for url in rightNames { rightByKey[key(url.lastPathComponent, ignoresCase: ignoresCase), default: []].append(url) }
             let keys = Set(leftByKey.keys).union(rightByKey.keys).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            seen += keys.count
             for name in keys {
                 if cancelled || isCancelled() { cancelled = true; return }
                 let ls = leftByKey[name] ?? [], rs = rightByKey[name] ?? []
@@ -205,11 +209,20 @@ public enum FolderCompare {
 
         walk(left, right, relative: "", display: "")
         // Same-size files: the contents decide.
-        for index in items.indices where items[index].status == .same {
+        let pairs = items.indices.filter { index in
+            items[index].status == .same && items[index].left.map { !$0.isFolder && !$0.isLink } == true
+        }
+        var tally = AOMJobTally(bytes: pairs.reduce(0) { $0 + (items[$1].left?.size ?? 0) }, items: pairs.count)
+        for (number, index) in pairs.enumerated() {
             if cancelled || isCancelled() { cancelled = true; break }
-            guard let l = items[index].left, let r = items[index].right, !l.isFolder, !l.isLink else { continue }
-            progress(items[index].path)
-            switch sameContents(l.url, r.url, isCancelled: isCancelled) {
+            guard let l = items[index].left, let r = items[index].right else { continue }
+            let path = items[index].path
+            func say() {
+                report(AOMJobProgress("Comparing", done: Int64(number + 1), total: Int64(pairs.count), part: tally.part, detail: path))
+            }
+            tally.next(l.size)
+            say()
+            switch sameContents(l.url, r.url, isCancelled: isCancelled, read: { tally.add($0); say() }) {
             case .some(true): break
             case .some(false): items[index].status = .differs
             case nil:
@@ -327,8 +340,9 @@ public enum FolderCompare {
         return !disk.isEmpty && disk == volume(b)
     }
 
-    /// Byte by byte, stopping at the first difference; nil when unreadable or cancelled.
-    public static func sameContents(_ a: URL, _ b: URL, isCancelled: () -> Bool = { false }) -> Bool? {
+    /// Byte by byte, stopping at the first difference; nil when unreadable or
+    /// cancelled. `read` hears the bytes compared since it last did.
+    public static func sameContents(_ a: URL, _ b: URL, isCancelled: () -> Bool = { false }, read: (Int64) -> Void = { _ in }) -> Bool? {
         if areClones(a, b) { return true }
         guard let first = try? FileHandle(forReadingFrom: a), let second = try? FileHandle(forReadingFrom: b) else { return nil }
         defer { try? first.close(); try? second.close() }
@@ -341,6 +355,7 @@ public enum FolderCompare {
             guard let x = Result(catching: { try first.read(upToCount: 1 << 20) ?? Data() }).value,
                   let y = Result(catching: { try second.read(upToCount: 1 << 20) ?? Data() }).value else { return false }
             if x != y { same = false } else if x.isEmpty { same = true }
+            read(Int64(x.count))
             return same == nil
         }) {}
         return same
@@ -392,13 +407,19 @@ extension FolderCompare {
     /// and renamed with RENAME_EXCL, so an existing file is never replaced
     /// and a copy cut short leaves no partial file.
     public static func copyMissing(_ picked: [Item], direction: Direction, isCancelled: () -> Bool = { false },
-                                   progress: (Int) -> Void = { _ in }) -> CopyResult {
+                                   report: (AOMJobProgress) -> Void = { _ in }) -> CopyResult {
         var result = CopyResult()
+        func side(_ item: Item) -> Side? { direction == .leftToRight ? item.left : item.right }
+        var tally = AOMJobTally(bytes: picked.reduce(0) { $0 + (side($1)?.size ?? 0) }, items: picked.count)
         for (number, item) in picked.enumerated() {
             if isCancelled() { result.cancelled = true; break }
-            progress(number)
-            guard item.status == direction.copies, item.canCopy,
-                  let source = direction == .leftToRight ? item.left : item.right, let parent = item.otherParent else {
+            func say() {
+                report(AOMJobProgress("Copying", done: Int64(number + 1), total: Int64(picked.count), unit: .items, part: tally.part,
+                                      detail: item.path))
+            }
+            tally.next(side(item)?.size ?? 0)
+            say()
+            guard item.status == direction.copies, item.canCopy, let source = side(item), let parent = item.otherParent else {
                 result.skipped[item.id] = "Not missing on the other side"
                 continue
             }
@@ -428,9 +449,9 @@ extension FolderCompare {
             do {
                 if source.isFolder {
                     // File by file, so Stop works inside a big folder (Codex FC02).
-                    try copyTree(source.url, to: temporary, isCancelled: isCancelled)
+                    try copyTree(source.url, to: temporary, isCancelled: isCancelled) { tally.add($0); say() }
                 } else {
-                    try FileManager.default.copyItem(at: source.url, to: temporary)
+                    try AOMFileCopy.item(at: source.url, to: temporary, isCancelled: isCancelled) { tally.add($0); say() }
                 }
                 if isCancelled() { throw CancellationError() }
                 if renamex_np(temporary.path, destination.path, UInt32(RENAME_EXCL)) != 0 {
@@ -462,24 +483,27 @@ extension FolderCompare {
     /// made by name (no path arithmetic), files copied, links copied as links,
     /// another volume not entered. Stop is checked before each item, and a
     /// folder that can't be read fails the whole copy instead of leaving a
-    /// hole in it (Gemini 7.6 review). Folders keep their dates.
-    static func copyTree(_ source: URL, to destination: URL, isCancelled: () -> Bool) throws {
+    /// hole in it (Gemini 7.6 review). Folders keep their dates. `wrote` hears
+    /// each file: a clone writes nothing, so its size is said once it is there.
+    static func copyTree(_ source: URL, to destination: URL, isCancelled: () -> Bool, wrote: (Int64) -> Void = { _ in }) throws {
         let device = volume(source)
         func copy(_ folder: URL, into target: URL) throws {
             try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
-            let children = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            let children = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
                                                                        options: [])
             for child in children {
                 if isCancelled() { throw CancellationError() }
                 let to = target.appendingPathComponent(child.lastPathComponent)
-                let values = try child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                let values = try child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey])
                 if values.isSymbolicLink == true {
                     try FileManager.default.createSymbolicLink(atPath: to.path, withDestinationPath: try FileManager.default.destinationOfSymbolicLink(atPath: child.path))
                 } else if values.isDirectory == true {
                     guard volume(child) == device else { continue }
                     try copy(child, into: to)
                 } else {
-                    try FileManager.default.copyItem(at: child, to: to)
+                    var told: Int64 = 0
+                    try AOMFileCopy.item(at: child, to: to, isCancelled: isCancelled) { told += $0; wrote($0) }
+                    wrote(max(0, Int64(values.fileSize ?? 0) - told))
                 }
             }
             if let dates = try? FileManager.default.attributesOfItem(atPath: folder.path)[.modificationDate] as? Date {

@@ -5,6 +5,7 @@
 - **One list for everything that takes a while**: backups, transfers, conversions, comparisons and archives. It is a button in the toolbar while there is something in it, and it is in the menu bar panel.
 - Work that is over within a second shows nothing. After ten seconds it is in the list, so its window can be closed.
 - Backups are tasks: each says what it copies or checks, with one bar for its bytes and the time that is left. Several wait for each other, and one that waits can be stopped too. Stop is heard inside a big file. A backup that ends says what didn't work, file by file, and tries it again.
+- Compare Folders says how far it is, also inside a big file. A copy goes on when its window is closed and is found in the list, which brings the window back; what could not be copied is named with its reason, and Retry tries only that.
 
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 

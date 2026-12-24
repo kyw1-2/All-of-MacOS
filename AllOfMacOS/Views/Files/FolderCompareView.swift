@@ -20,7 +20,6 @@ final class FolderCompareModel: ObservableObject {
     @Published var left: URL?
     @Published var right: URL?
     @Published private(set) var comparison: FolderCompare.Comparison? { didSet { relist() } }
-    @Published private(set) var comparing = false
     @Published private(set) var problem: String?
     @Published var filter: Filter = .differences { didSet { relist() } }
     @Published var direction: FolderCompare.Direction = .leftToRight {
@@ -30,21 +29,19 @@ final class FolderCompareModel: ObservableObject {
         }
     }
     @Published var picked: Set<String> = []
-    @Published private(set) var copying = false
-    let progress = Progress()
     /// Item id → what happened when it was copied (or why it wasn't).
     @Published private(set) var notes: [String: String] = [:]
-    @Published private(set) var message: String?
-    private var stop: AOMCancelFlag?
 
-    /// How far it is, seen by the line that shows it. 9.2 (re-review 10-18):
-    /// each file that was copied drew the whole window.
-    @MainActor
-    final class Progress: ObservableObject {
-        @Published fileprivate(set) var path = ""
-        @Published fileprivate(set) var copied = 0
-        fileprivate(set) var total = 1
-    }
+    /// One at a time. 9.3 (U1): each is a task, with its row at the foot of the
+    /// window, and in the list once it takes long or the window closed.
+    private enum Work { case comparing, copying }
+    @Published private var work: Work?
+    @Published private(set) var job: AOMJob?
+    var comparing: Bool { work == .comparing }
+    var copying: Bool { work == .copying }
+    var isBusy: Bool { work != nil }
+    /// The window it is in, to come back to from the list.
+    weak var host: CompareModel?
 
     // 9.2 (re-review 10-37): worked out when the comparison, the filter or the
     // direction changes. The window went through every item some ten times each
@@ -73,91 +70,123 @@ final class FolderCompareModel: ObservableObject {
     func choose(_ isLeft: Bool) {
         guard let url = AOMFileToolsLauncher.pick("Choose the \(isLeft ? "left" : "right") folder.", types: [], directories: true)?.first else { return }
         if isLeft { left = url } else { right = url }
-        comparison = nil
-        if left != nil, right != nil { compare() }
+        startOver()
     }
 
     func swapSides() {
         (left, right) = (right, left)
+        startOver()
+    }
+
+    private func startOver() {
         comparison = nil
+        job?.dismiss()
+        job = nil
         if left != nil, right != nil { compare() }
     }
 
     func compare() {
-        guard let left, let right, !comparing else { return }
-        comparing = true
+        guard let left, let right, !isBusy else { return }
         problem = nil
-        message = nil
         notes = [:]
         picked = []
-        let flag = AOMCancelFlag()
-        stop = flag
+        let job = start(.comparing, "Compare \(Self.names(left, right))", AOMJobProgress("Reading", unit: .items))
+        let line = job.line
         Task.detached(priority: .userInitiated) {
-            var last = Date.distantPast
             let outcome = Result {
-                try FolderCompare.compare(left, right, isCancelled: { flag.isSet }) { path in
-                    let now = Date()
-                    guard now.timeIntervalSince(last) > 0.1 else { return }
-                    last = now
-                    Task { @MainActor in self.progress.path = path }
-                }
+                try FolderCompare.compare(left, right, isCancelled: { line.isStopped }, report: { line.report($0) })
             }
             await MainActor.run {
-                self.comparing = false
-                self.stop = nil
+                guard self.job === job, self.comparing else { return }
+                self.work = nil
                 switch outcome {
                 case .success(let comparison?):
                     self.comparison = comparison
                     // Missing items start picked: that is what the window is for.
                     self.picked = Set(self.copyable.map(\.id))
-                case .success(nil): self.message = "Stopped before the comparison finished"
-                case .failure(let error): self.problem = error.localizedDescription
+                    // The window shows what came of it.
+                    self.job = nil
+                    job.end(AOMJobEnd(.done, self.counts.isEmpty ? "Both folders are empty" : self.counts), saidInWindow: true)
+                case .success(nil):
+                    job.end(AOMJobEnd(.stopped, "Stopped before the comparison finished"))
+                case .failure(let error):
+                    self.problem = error.localizedDescription
+                    self.job = nil
+                    job.end(AOMJobEnd(.failed, error.localizedDescription), saidInWindow: true)
                 }
             }
         }
     }
 
-    func copy() {
-        let items = pickedItems
-        guard !items.isEmpty, !copying else { return }
-        copying = true
-        progress.total = items.count
-        progress.copied = 0
-        let flag = AOMCancelFlag()
-        stop = flag
+    func copy() { copy(pickedItems) }
+
+    private func copy(_ items: [FolderCompare.Item]) {
+        guard !items.isEmpty, !isBusy, let comparison else { return }
         let direction = direction
+        let target = direction == .leftToRight ? comparison.right : comparison.left
+        let job = start(.copying, "Copy \(AOMJobUnit.items.titled(items.count)) to \(target.lastPathComponent)",
+                        AOMJobProgress("Copying", total: Int64(items.count), unit: .items))
+        let line = job.line
         Task.detached(priority: .userInitiated) {
-            var last = Date.distantPast
-            let result = FolderCompare.copyMissing(items, direction: direction, isCancelled: { flag.isSet }) { number in
-                let now = Date()
-                guard now.timeIntervalSince(last) > 0.1 else { return }
-                last = now
-                Task { @MainActor in self.progress.copied = number }
-            }
+            let result = FolderCompare.copyMissing(items, direction: direction, isCancelled: { line.isStopped }, report: { line.report($0) })
             // 9.2: with thousands of items the comparison took seconds to go
             // through, and the main thread did it.
-            let before = await MainActor.run { self.comparison }
-            let after = before?.copying(result, direction)
-            let sources = Dictionary(items.map { ($0.id, ($0.left ?? $0.right)?.url) }, uniquingKeysWith: { first, _ in first })
+            let after = comparison.copying(result, direction)
+            let sources = Dictionary(items.map { ($0.id, ($0.path, ($0.left ?? $0.right)?.url)) }, uniquingKeysWith: { first, _ in first })
             await MainActor.run {
-                self.copying = false
-                self.stop = nil
-                self.notes.merge(result.copied.map { ($0, "Copied") } + result.skipped.map { ($0.key, $0.value) }) { $1 }
-                if let after { self.comparison = after }
-                self.picked.subtract(result.copied)
-                var text = "Copied \(result.copied.count) of \(items.count) \(direction.title)"
-                if result.cancelled { text = "Stopped: " + text }
-                if !result.skipped.isEmpty { text += " · \(result.skipped.count) left as they were (see the rows)" }
-                self.message = text
-                FilesActivityLog.shared.record(text, tool: "Compare Folders", files: result.written,
-                                               failures: result.skipped.compactMap { id, why in
-                                                   sources[id]?.map { FilesTransfer.Failure(url: $0, reason: why) }
+                // What was copied is on the disk, also when nobody waited for it.
+                FilesActivityLog.shared.record("Copied \(result.copied.count) of \(items.count) \(direction.title)", tool: "Compare Folders",
+                                               files: result.written, failures: result.skipped.compactMap { id, why in
+                                                   sources[id]?.1.map { FilesTransfer.Failure(url: $0, reason: why) }
                                                })
+                guard self.job === job, self.copying else { return }
+                self.work = nil
+                self.notes.merge(result.copied.map { ($0, "Copied") } + result.skipped.map { ($0.key, $0.value) }) { $1 }
+                self.comparison = after
+                self.picked.subtract(result.copied)
+                let failures = items.compactMap { item in result.skipped[item.id].map { AOMJobFailure(id: item.id, item.path, $0) } }
+                job.onRetry = {
+                    let failed = Set(failures.map(\.id))
+                    self.copy(self.copyable.filter { failed.contains($0.id) })
+                }
+                job.showInFinder(result.written)
+                job.end(.counted(result.copied.count, of: items.count, "copied", unit: .items, isStopped: result.cancelled, failures: failures))
             }
         }
     }
 
-    func cancel() { stop?.set() }
+    /// "Work and Archive"; the folders they are in too when both have one name.
+    nonisolated static func names(_ left: URL, _ right: URL) -> String {
+        let isSame = left.lastPathComponent == right.lastPathComponent
+        return [left, right].map { url in
+            isSame ? url.deletingLastPathComponent().lastPathComponent + "/" + url.lastPathComponent : url.lastPathComponent
+        }.joined(separator: " and ")
+    }
+
+    private func start(_ work: Work, _ title: String, _ progress: AOMJobProgress) -> AOMJob {
+        self.job?.dismiss()
+        let job = AOMJobs.shared.start(.compare, title, progress)
+        job.onLetGo = { [weak self, weak job] in
+            guard let self, self.job === job else { return }
+            self.work = nil
+        }
+        // The list brings the window back with everything that was in it.
+        if let host { job.onOpen = { AOMFileToolsLauncher.show(host) } }
+        self.work = work
+        self.job = job
+        return job
+    }
+
+    func cancel() { job?.stop() }
+
+    /// A comparison nobody waited long for goes with its window; what copies, or
+    /// took long already, goes on in the list.
+    func windowClosed() {
+        guard comparing, let job, !job.isLong else { return }
+        work = nil
+        self.job = nil
+        job.drop()
+    }
 }
 
 struct FolderCompareView: View {
@@ -165,7 +194,7 @@ struct FolderCompareView: View {
 
     var body: some View {
         AOMToolScaffold(help: "Files of the same size are compared byte by byte. Only what's missing is copied; nothing is replaced.",
-                        helpTopic: "Compare Folders", showsStatus: model.comparing) {
+                        helpTopic: "Compare Folders", showsStatus: false, job: model.job) {
             Group {
                 AOMSourceWell(role: "Left", url: model.left, symbol: "folder") { model.choose(true) }
                     .frame(maxWidth: 280)
@@ -176,12 +205,12 @@ struct FolderCompareView: View {
                 AOMSourceWell(role: "Right", url: model.right, symbol: "folder") { model.choose(false) }
                     .frame(maxWidth: 280)
             }
-            .disabled(model.comparing || model.copying)
+            .disabled(model.isBusy)
             Spacer(minLength: AOMSpace.x2)
             Button(model.comparison == nil ? "Compare" : "Compare Again") { model.compare() }
                 .aomPrimaryButton()
                 .keyboardShortcut(.defaultAction)
-                .disabled(model.left == nil || model.right == nil || model.comparing || model.copying)
+                .disabled(model.left == nil || model.right == nil || model.isBusy)
         } content: {
             if let problem = model.problem {
                 AOMNotice(.error, "Can't Compare These", detail: problem)
@@ -258,38 +287,22 @@ struct FolderCompareView: View {
                         .frame(maxWidth: .infinity, minHeight: 200)
                 }
             }
-        } status: {
-            ProgressView().controlSize(.small)
-            FolderCompareProgressLine(progress: model.progress)
-            Spacer(minLength: 0)
-            Button("Stop") { model.cancel() }
         }
-        .onDisappear { model.cancel() }
     }
 
     private func footer(_ comparison: FolderCompare.Comparison) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            if let message = model.message {
-                Text(message).font(AOMFont.callout).textSelection(.enabled)
-            }
-            HStack(spacing: AOMSpace.x3) {
-                AOMSegmented("Copy", selection: $model.direction, FolderCompare.Direction.allCases) { Text($0.title).tag($0) }
+        HStack(spacing: AOMSpace.x3) {
+            AOMSegmented("Copy", selection: $model.direction, FolderCompare.Direction.allCases) { Text($0.title).tag($0) }
                 .fixedSize()
-                .disabled(model.copying)
-                Text(comparison.ignoresCase ? "Names matched without case" : "Names matched with case")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                Spacer()
-                if model.copying {
-                    FolderCompareProgressBar(progress: model.progress).frame(width: 140)
-                    Button("Stop") { model.cancel() }
-                } else {
-                    Text("\(model.picked.count) of \(model.copyable.count) missing picked")
-                        .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                    Button("Copy Missing") { model.copy() }
-                        .aomPrimaryButton()
-                        .disabled(model.picked.isEmpty || model.comparing)
-                }
-            }
+                .disabled(model.isBusy)
+            Text(comparison.ignoresCase ? "Names matched without case" : "Names matched with case")
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            Spacer()
+            Text("\(model.picked.count) of \(model.copyable.count) missing picked")
+                .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+            Button("Copy Missing") { model.copy() }
+                .aomPrimaryButton()
+                .disabled(model.picked.isEmpty || model.isBusy)
         }
     }
 
@@ -319,21 +332,5 @@ struct FolderCompareView: View {
         case .same: return AOMColor.textSecondary
         case .problem: return AOMColor.dangerText
         }
-    }
-}
-
-private struct FolderCompareProgressLine: View {
-    @ObservedObject var progress: FolderCompareModel.Progress
-
-    var body: some View {
-        Text("Comparing \(progress.path)").lineLimit(1).truncationMode(.middle)
-    }
-}
-
-private struct FolderCompareProgressBar: View {
-    @ObservedObject var progress: FolderCompareModel.Progress
-
-    var body: some View {
-        ProgressView(value: Double(min(progress.copied, progress.total)), total: Double(max(1, progress.total)))
     }
 }

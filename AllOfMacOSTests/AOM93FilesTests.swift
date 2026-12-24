@@ -123,4 +123,97 @@ final class AOM93FilesTests: XCTestCase {
         XCTAssertEqual(result.end.kind, .stopped)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path).filter { $0.hasPrefix(".aom") }, [])
     }
+
+    // MARK: Compare Folders
+
+    /// Two sides: "same.mov" on both, "a.txt" and "Sub" on the left only.
+    private func sides() throws -> (left: URL, right: URL) {
+        let root = try folder(), left = root.appendingPathComponent("Work"), right = root.appendingPathComponent("Archive")
+        for folder in [left.appendingPathComponent("Sub"), right] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        for side in [left, right] { try Data(repeating: 7, count: 3 << 20).write(to: side.appendingPathComponent("same.mov")) }
+        try Data("a".utf8).write(to: left.appendingPathComponent("a.txt"))
+        for name in ["b.txt", "c.txt"] { try Data(count: 1 << 20).write(to: left.appendingPathComponent("Sub/" + name)) }
+        return (left, right)
+    }
+
+    func testAComparisonAndItsCopySayHowFarTheyAre() throws {
+        let (left, right) = try sides()
+        var said: [AOMJobProgress] = []
+        let comparison = try XCTUnwrap(FolderCompare.compare(left, right, report: { said.append($0) }))
+        XCTAssertEqual(said.first?.text, "Reading…")
+        XCTAssertEqual(said.last?.text, "Comparing 1 of 1 file")
+        XCTAssertEqual(said.last?.detail, "same.mov")
+        var parts = said.compactMap(\.part)
+        XCTAssertEqual(parts, parts.sorted())
+        XCTAssertGreaterThan(Set(parts).count, 2, "also inside a big file")
+
+        said = []
+        let missing = comparison.items.filter { $0.status == .leftOnly }
+        let result = FolderCompare.copyMissing(missing, direction: .leftToRight, report: { said.append($0) })
+        XCTAssertEqual(result.copied.count, 2)
+        XCTAssertEqual(said.first?.text, "Copying 1 of 2 items")
+        parts = said.compactMap(\.part)
+        XCTAssertEqual(parts, parts.sorted())
+        // A clone writes nothing, yet each file in a folder moves the bar.
+        XCTAssertGreaterThan(parts.last ?? 0, 0.95)
+        XCTAssertLessThanOrEqual(parts.last ?? 2, 1)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: right.appendingPathComponent("Sub").path).sorted(), ["b.txt", "c.txt"])
+    }
+
+    @MainActor
+    func testCopyingBetweenFoldersIsATask() async throws {
+        let (left, right) = try sides()
+        let model = FolderCompareModel()
+        func rest() async throws {
+            let deadline = Date().addingTimeInterval(20)
+            while model.isBusy, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        }
+        (model.left, model.right) = (left, right)
+        model.compare()
+        XCTAssertEqual(model.job?.title, "Compare Work and Archive")
+        try await rest()
+        XCTAssertNil(model.job, "the window shows what came of it")
+        // One of the two is another file by now.
+        try Data("changed".utf8).write(to: left.appendingPathComponent("a.txt"))
+        model.copy()
+        let job = try XCTUnwrap(model.job)
+        XCTAssertEqual(job.title, "Copy 2 Items to Archive")
+        try await rest()
+        XCTAssertEqual(job.state.end?.summary, "1 of 2 items copied")
+        XCTAssertEqual(job.state.end?.failures.map(\.item), ["a.txt"])
+        XCTAssertEqual(job.onShow?.title, "Show in Finder")
+        XCTAssertEqual(model.picked, ["a.txt"])
+        // Only what failed is tried again.
+        job.retry()
+        XCTAssertEqual(model.job?.title, "Copy 1 Item to Archive")
+        try await rest()
+        XCTAssertEqual(model.job?.state.end?.summary, "Nothing was copied")
+        // Other sides are another matter.
+        model.swapSides()
+        try await rest()
+        XCTAssertNil(model.job)
+        XCTAssertFalse(AOMJobs.shared.all.contains { $0.kind == .compare })
+    }
+
+    @MainActor
+    func testAComparisonGoesWithItsWindow() async throws {
+        let (left, right) = try sides()
+        let model = FolderCompareModel()
+        (model.left, model.right) = (left, right)
+        model.compare()
+        let job = try XCTUnwrap(model.job)
+        model.windowClosed()
+        XCTAssertTrue(job.line.isStopped)
+        XCTAssertFalse(model.isBusy)
+        XCTAssertNil(model.job)
+        XCTAssertFalse(AOMJobs.shared.all.contains { $0 === job })
+        for _ in 0..<50 { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertNil(model.comparison, "what it says later is ignored")
+    }
+
+    func testAComparisonNamesItsFolders() {
+        func url(_ path: String) -> URL { URL(fileURLWithPath: path) }
+        XCTAssertEqual(FolderCompareModel.names(url("/a/Work"), url("/b/Copy")), "Work and Copy")
+        XCTAssertEqual(FolderCompareModel.names(url("/a/Work"), url("/b/Work")), "a/Work and b/Work")
+    }
 }

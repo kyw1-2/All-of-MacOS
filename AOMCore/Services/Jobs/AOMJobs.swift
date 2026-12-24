@@ -172,6 +172,13 @@ public final class AOMJob: ObservableObject, Identifiable {
         list?.remove(self)
     }
 
+    /// `saidInWindow`: its tool shows what came of it in its own way, so where
+    /// its window is open it needs no row.
+    public func end(_ end: AOMJobEnd, saidInWindow: Bool) {
+        let isSeen = saidInWindow && isWatched
+        if self.end(end), isSeen { list?.remove(self) }
+    }
+
     /// The first end counts: what a job that was let go says later is ignored.
     @discardableResult
     public func end(_ end: AOMJobEnd) -> Bool {
@@ -189,11 +196,15 @@ public final class AOMJob: ObservableObject, Identifiable {
         return true
     }
 
-    /// Tries what failed again; this row makes room for the new one.
+    /// Tries what failed again; this row makes room for the new one, which is
+    /// where this one was.
     public func retry() {
         guard let onRetry, state.end?.hasTrouble == true || state.end?.kind == .stopped else { return }
+        let list = list
         list?.remove(self)
+        list?.isRetrying = !isWatched
         onRetry()
+        list?.isRetrying = false
     }
 
     /// Its tool's window shows it.
@@ -244,6 +255,9 @@ public final class AOMJobs: ObservableObject {
     /// A job ended, for the app to say so where nothing shows it.
     public var onEnd: ((AOMJob) -> Void)?
 
+    /// What starts now is asked for in the list, with no window to show it.
+    fileprivate var isRetrying = false
+
     let now: () -> TimeInterval
     private let wakes: Bool
     private var wake: (time: TimeInterval, timer: Timer)?
@@ -259,7 +273,7 @@ public final class AOMJobs: ObservableObject {
     public func start(_ kind: AOMJob.Kind, _ title: String, _ progress: AOMJobProgress = AOMJobProgress(),
                       waits: Bool = false, isOnItsOwn: Bool = false) -> AOMJob {
         var state = AOMJobState(startedAt: now(), progress: progress, waits: waits)
-        state.isOnItsOwn = isOnItsOwn
+        state.isOnItsOwn = isOnItsOwn || isRetrying
         let job = AOMJob(kind, title, state: state, list: self)
         all.append(job)
         look()

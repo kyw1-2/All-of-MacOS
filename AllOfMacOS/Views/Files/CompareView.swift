@@ -20,6 +20,8 @@ enum CompareKind: String, CaseIterable, Identifiable {
 
 @MainActor
 final class CompareModel: ObservableObject {
+    /// Its window's.
+    let key = "compare:" + UUID().uuidString
     @Published var kind: CompareKind
     let files = FileCompareModel()
     let folders = FolderCompareModel()
@@ -27,6 +29,7 @@ final class CompareModel: ObservableObject {
 
     init(kind: CompareKind) {
         self.kind = kind
+        folders.host = self
         files.openPDFs = { [weak self] left, right in
             guard let self else { return }
             self.kind = .pdfs
@@ -72,6 +75,8 @@ struct CompareView: View {
         }
         .background(AOMColor.canvas)
         .frame(minWidth: 760, minHeight: 480)
+        // Another kind chosen above keeps a comparison going; closing the window doesn't.
+        .onDisappear { model.folders.windowClosed() }
     }
 }
 
@@ -80,7 +85,12 @@ extension AOMFileToolsLauncher {
     static func compare(_ urls: [URL] = [], as kind: CompareKind) {
         let model = CompareModel(kind: kind)
         model.load(Array(urls.prefix(2)))
-        AOMToolWindows.shared.show("compare:" + UUID().uuidString, title: "Compare", size: NSSize(width: 1080, height: 700),
+        show(model)
+    }
+
+    /// A window for it, or the one it has.
+    static func show(_ model: CompareModel) {
+        AOMToolWindows.shared.show(model.key, title: "Compare", size: NSSize(width: 1080, height: 700),
                                    minSize: NSSize(width: 760, height: 520), autosave: "AOMCompareWindow") {
             CompareView(model: model)
         }

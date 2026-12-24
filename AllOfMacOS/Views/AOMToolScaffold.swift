@@ -1,3 +1,4 @@
+import AOMCore
 import SwiftUI
 
 /// 7.30 (design spec v2, "tool windows"): the layout every tool window shares,
@@ -24,12 +25,15 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
     /// The status line is drawn only while it has something to say (an
     /// empty line under a divider read as unfinished).
     var showsStatus = true
+    /// 9.3 (U1): what takes a while is in the status line's place, from its first
+    /// second until the next thing is done.
+    var job: AOMJob?
     @ViewBuilder var bar: Bar
     @ViewBuilder var content: Content
     @ViewBuilder var status: Status
 
     init(focus: String? = nil, detail: String? = nil, focusLabel: String? = nil, focusFont: Font = AOMFont.focus,
-         help: String? = nil, helpTopic: String? = nil, showsStatus: Bool = true,
+         help: String? = nil, helpTopic: String? = nil, showsStatus: Bool = true, job: AOMJob? = nil,
          @ViewBuilder bar: () -> Bar,
          @ViewBuilder content: () -> Content,
          @ViewBuilder status: () -> Status = { EmptyView() }) {
@@ -40,6 +44,7 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
         self.help = help
         self.helpTopic = helpTopic
         self.showsStatus = showsStatus
+        self.job = job
         self.bar = bar()
         self.content = content()
         self.status = status()
@@ -73,9 +78,13 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
             }
             .padding(AOMSpace.x4)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            if showsStatus { AOMToolStatusLine { status } }
+            if let job { AOMJobFoot(job: job) { statusLine } } else { statusLine }
         }
         .background(AOMColor.canvas)
+    }
+
+    @ViewBuilder private var statusLine: some View {
+        if showsStatus { AOMToolStatusLine { status } }
     }
 }
 
