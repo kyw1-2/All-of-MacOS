@@ -258,7 +258,11 @@ final class StereoPCMQueue {
     let history: Int
     /// Ring frames mirrored after the end so every kernel window is contiguous.
     private let mirror: Int
+    /// The left channel with its mirror and, `plane` samples on, the right.
+    /// 9.3.1: one after the other; interleaved, each channel of each frame was
+    /// summed over every second sample, which the processor can't take in runs.
     private let samples: UnsafeMutablePointer<Float>
+    private let plane: Int
     private let kernel: AudioSincKernel
     private let kernelValues: UnsafeMutablePointer<Float>
     private let kernelSlopes: UnsafeMutablePointer<Float>
@@ -320,6 +324,7 @@ final class StereoPCMQueue {
         mirror = 2 * kernel.halfWidth * Self.maximumStretch + 4
         precondition(capacity > 2 * (history + mirror))
         self.capacity = capacity
+        plane = capacity + mirror
         samples = .allocate(capacity: (capacity + mirror) * 2)
         samples.initialize(repeating: 0, count: (capacity + mirror) * 2)
         // Cursors start one wing in, so the first window reads silence.
@@ -392,11 +397,11 @@ final class StereoPCMQueue {
         for frame in 0..<accepted {
             let (l, r) = sample(frame)
             let left = l.isFinite ? l : 0, right = r.isFinite ? r : 0
-            samples[slot * 2] = left
-            samples[slot * 2 + 1] = right
+            samples[slot] = left
+            samples[plane + slot] = right
             if slot < mirror {
-                samples[(capacity + slot) * 2] = left
-                samples[(capacity + slot) * 2 + 1] = right
+                samples[capacity + slot] = left
+                samples[plane + capacity + slot] = right
             }
             slot += 1
             if slot == capacity { slot = 0 }
@@ -619,8 +624,8 @@ final class StereoPCMQueue {
                     fadeInIndex += 1
                     gain = Self.smooth(Float(fadeInIndex) / Float(fadeInLength))
                 }
-                destination[made * 2] = samples[slot * 2] * gain
-                destination[made * 2 + 1] = samples[slot * 2 + 1] * gain
+                destination[made * 2] = samples[slot] * gain
+                destination[made * 2 + 1] = samples[plane + slot] * gain
                 made += 1
                 slot += 1
                 if slot == capacity { slot = 0 }
@@ -638,7 +643,7 @@ final class StereoPCMQueue {
         var slot = Int(first % UInt64(capacity))
         var skipped = historyFloor > first ? Int(historyFloor - first) : 0
         while made < count && position + UInt64(span) < w {
-            let window = samples + slot * 2
+            let window = samples + slot
             let p = Float(phase)
             if unit {
                 // Polyphase rows: two contiguous rows, one weight between them.
@@ -662,9 +667,9 @@ final class StereoPCMQueue {
             // Zero-pad the old side of the boundary without writing into
             // producer-owned ring storage. Only the first wing is truncated.
             let active = vDSP_Length(taps - skipped)
-            let activeWindow = window + skipped * 2
-            vDSP_dotpr(coefficients + skipped, 1, activeWindow, 2, &left, active)
-            vDSP_dotpr(coefficients + skipped, 1, activeWindow + 1, 2, &right, active)
+            let activeWindow = window + skipped
+            vDSP_dotpr(coefficients + skipped, 1, activeWindow, 1, &left, active)
+            vDSP_dotpr(coefficients + skipped, 1, activeWindow + plane, 1, &right, active)
             var gain: Float = 1
             if fadeInIndex < fadeInLength {
                 fadeInIndex += 1

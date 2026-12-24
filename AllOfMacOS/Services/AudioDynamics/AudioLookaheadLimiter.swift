@@ -52,6 +52,10 @@ final class AudioLookaheadLimiter {
     private var firstIndex = 0, secondIndex = 0
     private var firstSum: Double, secondSum: Double
     private var envelope: Float = 1
+    /// 9.3.1: frames since the last one over the ceiling, up to `settledAfter`,
+    /// when it has left the window and both averages.
+    private var calmFrames = 0
+    private let settledAfter: Int
     private(set) var reduction: Float = 1
     /// The deepest gain since the last `takeDeepestReduction` (render thread).
     private var deepest: Float = 1
@@ -101,6 +105,7 @@ final class AudioLookaheadLimiter {
         delayLength = frames + (truePeak ? AudioTruePeakDetector.delay : 0)
         firstWidth = frames / 2 + 1
         secondWidth = frames / 2 + 1
+        settledAfter = frames + 1 + firstWidth + secondWidth
         // 1 - 10^(log10(0.1) / (rate * release)): reaches -20 dB of the
         // remaining distance after `releaseSeconds`.
         let release = releaseSeconds.isFinite ? min(2, max(0.005, releaseSeconds)) : 0.025
@@ -155,7 +160,7 @@ final class AudioLookaheadLimiter {
         for i in 0..<firstWidth { first[i] = 1 }
         for i in 0..<secondWidth { second[i] = 1 }
         firstSum = Double(firstWidth); secondSum = Double(secondWidth)
-        firstIndex = 0; secondIndex = 0; envelope = 1; reduction = 1
+        firstIndex = 0; secondIndex = 0; envelope = 1; reduction = 1; calmFrames = 0
     }
 
     /// In place; `left` and `right` may alias for mono. Output lags input by `latencyFrames`.
@@ -169,18 +174,43 @@ final class AudioLookaheadLimiter {
             let peak = detector?.peak(inputLeft, inputRight, threshold: detectionCeiling)
                 ?? max(abs(inputLeft), abs(inputRight))
             if peak > largestPeak { largestPeak = peak }
-            let required = peak > detectionCeiling ? detectionCeiling / peak : 1
+            let over = peak > detectionCeiling
+            // 9.3.1: nothing over the ceiling for as long as the limiter looks
+            // back, and the gain back at 1: only the delay is left to do. All
+            // the rest came to 1 again for each sample of every app at a
+            // normal level.
+            if over { calmFrames = 0 }
+            else if calmFrames < settledAfter { calmFrames += 1 }
+            else if envelope == 1 {
+                // The window holds nothing but ones: empty says the same.
+                dequeCount = 0
+                reduction = 1
+                let delaySlot = delayIndex * 2
+                let outputLeft = delay[delaySlot], outputRight = delay[delaySlot + 1]
+                delay[delaySlot] = inputLeft; delay[delaySlot + 1] = inputRight
+                delayIndex += 1
+                if delayIndex == delayLength { delayIndex = 0 }
+                left[index] = max(-ceiling, min(ceiling, outputLeft))
+                right[index] = max(-ceiling, min(ceiling, outputRight))
+                continue
+            }
+            let required = over ? detectionCeiling / peak : 1
             // Push into the monotonic minimum deque; evict entries that are
-            // no longer the minimum or have left the window.
+            // no longer the minimum or have left the window. (9.3.1: a place
+            // past the end is brought back by hand; `%` is a division.)
             while dequeCount > 0 {
-                let tail = (dequeHead + dequeCount - 1) % dequeCapacity
+                var tail = dequeHead + dequeCount - 1
+                if tail >= dequeCapacity { tail -= dequeCapacity }
                 if dequeValues[tail] >= required { dequeCount -= 1 } else { break }
             }
-            let slot = (dequeHead + dequeCount) % dequeCapacity
+            var slot = dequeHead + dequeCount
+            if slot >= dequeCapacity { slot -= dequeCapacity }
             dequeValues[slot] = required; dequeFrames[slot] = frame
             dequeCount += 1
             while dequeCount > 0 && dequeFrames[dequeHead] <= frame - window {
-                dequeHead = (dequeHead + 1) % dequeCapacity; dequeCount -= 1
+                dequeHead += 1
+                if dequeHead == dequeCapacity { dequeHead = 0 }
+                dequeCount -= 1
             }
             let minimum = dequeValues[dequeHead]
             firstSum += Double(minimum - first[firstIndex])
@@ -207,7 +237,12 @@ final class AudioLookaheadLimiter {
             // Attack follows the smoothed curve exactly; release rises
             // exponentially and never exceeds it.
             if smoothed < envelope { envelope = smoothed }
-            else { envelope = min(smoothed, envelope + (smoothed - envelope) * releaseCoefficient) }
+            else {
+                // 9.3.1: the last steps back to 1 are too small for a Float,
+                // and the gain stood still a hair under it for good.
+                let next = envelope + (smoothed - envelope) * releaseCoefficient
+                envelope = smoothed == 1 && next == envelope ? 1 : min(smoothed, next)
+            }
             reduction = envelope
             if envelope < deepest { deepest = envelope }
             let delaySlot = delayIndex * 2

@@ -11,8 +11,10 @@ import AudioToolbox
 final class AudioTruePeakDetector {
     static let taps = 64
     static let delay = taps / 2
-    /// 3 × taps, row-major: one row per interpolated point.
+    /// One row for each interpolated point, every tap twice: beside the left
+    /// and the right sample of its frame, as `history` has them (9.3.1).
     private let coefficients: UnsafeMutablePointer<Float>
+    private static let rowFloats = 2 * taps
     /// Interleaved stereo, `taps` frames written twice (contiguous windows).
     private let history: UnsafeMutablePointer<Float>
     private var slot = 0
@@ -23,7 +25,7 @@ final class AudioTruePeakDetector {
 
     init(beta: Double = 8) {
         let taps = Self.taps
-        coefficients = .allocate(capacity: 3 * taps)
+        coefficients = .allocate(capacity: 3 * Self.rowFloats)
         history = .allocate(capacity: 4 * taps)
         history.initialize(repeating: 0, count: 4 * taps)
         func bessel(_ x: Double) -> Double {
@@ -46,7 +48,8 @@ final class AudioTruePeakDetector {
                 row[m] = sinc * bessel(beta * sqrt(max(0, 1 - r * r))) / windowDenominator
             }
             let sum = row.reduce(0, +)
-            for m in 0..<taps { coefficients[(phase - 1) * taps + m] = Float(row[m] / sum) }
+            let points = coefficients + (phase - 1) * Self.rowFloats
+            for m in 0..<taps { points[m * 2] = Float(row[m] / sum); points[m * 2 + 1] = Float(row[m] / sum) }
             largest = max(largest, row.reduce(0) { $0 + abs($1) } / abs(sum))
         }
         norm = Float(largest) * 1.001
@@ -59,7 +62,7 @@ final class AudioTruePeakDetector {
     /// 7.28: wired with its limiter (control thread).
     private var wired: [Bool] = []
     private var regions: [(UnsafeMutableRawPointer, Int)] {
-        [(UnsafeMutableRawPointer(coefficients), 3 * Self.taps * MemoryLayout<Float>.stride),
+        [(UnsafeMutableRawPointer(coefficients), 3 * Self.rowFloats * MemoryLayout<Float>.stride),
          (UnsafeMutableRawPointer(history), 4 * Self.taps * MemoryLayout<Float>.stride)]
     }
 
@@ -93,16 +96,29 @@ final class AudioTruePeakDetector {
         guard loudFrames > 0 else { return peak }
         loudFrames -= 1
         // All three points of both channels in one pass (a plain loop: for a
-        // 3 × 64 × 2 product it is ten times faster than vDSP_mmul).
-        let c0 = coefficients, c1 = coefficients + taps, c2 = coefficients + 2 * taps
-        var l0: Float = 0, r0: Float = 0, l1: Float = 0, r1: Float = 0, l2: Float = 0, r2: Float = 0
-        for m in 0..<taps {
-            let l = window[m * 2], r = window[m * 2 + 1]
-            l0 += c0[m] * l; r0 += c0[m] * r
-            l1 += c1[m] * l; r1 += c1[m] * r
-            l2 += c2[m] * l; r2 += c2[m] * r
+        // 3 × 64 × 2 product it is ten times faster than vDSP_mmul). 9.3.1:
+        // four frames at a time. A sum waits for its own last addition, and
+        // one frame at a time that was 64 waits for each sample of a loud app.
+        let samples = UnsafeRawPointer(window), rows = UnsafeRawPointer(coefficients)
+        let rowBytes = Self.rowFloats * MemoryLayout<Float>.stride
+        var first = SIMD8<Float>(repeating: 0), second = SIMD8<Float>(repeating: 0), third = SIMD8<Float>(repeating: 0)
+        var at = 0
+        while at < rowBytes {
+            let frames = samples.loadUnaligned(fromByteOffset: at, as: SIMD8<Float>.self)
+            first += rows.loadUnaligned(fromByteOffset: at, as: SIMD8<Float>.self) * frames
+            second += rows.loadUnaligned(fromByteOffset: rowBytes + at, as: SIMD8<Float>.self) * frames
+            third += rows.loadUnaligned(fromByteOffset: 2 * rowBytes + at, as: SIMD8<Float>.self) * frames
+            at += MemoryLayout<SIMD8<Float>>.stride
         }
-        peak = max(peak, max(max(abs(l0), abs(r0)), max(max(abs(l1), abs(r1)), max(abs(l2), abs(r2)))))
+        peak = max(peak, max(Self.louder(first), max(Self.louder(second), Self.louder(third))))
         return peak
+    }
+
+    /// The louder channel of one point, from its four partial sums a channel.
+    @inline(__always)
+    private static func louder(_ sums: SIMD8<Float>) -> Float {
+        let halves = sums.lowHalf + sums.highHalf
+        let pair = halves.lowHalf + halves.highHalf
+        return max(abs(pair.x), abs(pair.y))
     }
 }
