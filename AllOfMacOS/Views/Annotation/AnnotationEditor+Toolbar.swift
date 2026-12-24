@@ -638,7 +638,9 @@ extension AnnotationEditorView {
                 let boxes = try await TextRecognitionService.boxes(matching: requested, in: source)
                     .map { AnnotationSmartTextMatcher.annotationRect(from: $0, pixelSize: pixelSize, scale: backing) }
                     .filter { $0.width > 0 && $0.height > 0 }
-                if boxes.isEmpty {
+                if document.croppedImage !== source {
+                    status = Self.changedMeanwhile
+                } else if boxes.isEmpty {
                     status = "No matching text found."
                 } else {
                     let additions = boxes.map { rect in
@@ -674,6 +676,13 @@ extension AnnotationEditorView {
             defer { smartHighlightBusy = false }
             do {
                 let lines = try await TextRecognitionService.recognizeWithLayout(source)
+                // 9.3.1: cropped, turned or resized while the text was read: the
+                // blurs came down beside what they should cover, and it said
+                // that everything was covered.
+                guard document.croppedImage === source else {
+                    status = Self.changedMeanwhile
+                    return
+                }
                 let found = SensitiveTextScanner.privateLines(lines.map(\.text))
                 let pixelSize = CGSize(width: source.width, height: source.height)
                 let covered = document.objects.filter { $0.kind.isRedaction }.map(\.rect)
@@ -709,12 +718,20 @@ extension AnnotationEditorView {
         }
     }
 
+    private static let changedMeanwhile = "Could not finish: the picture changed in the meantime. Try again."
+
     private func removeBackground() {
         let source = document.baseImage
         status = "Removing background…"
         Task { @MainActor in
             do {
                 let output = try await BackgroundRemoval.removingBackground(source)
+                // 9.3.1: flipped meanwhile, a picture has the same size, and the
+                // one from before was put back in its place.
+                guard document.baseImage === source else {
+                    status = Self.changedMeanwhile
+                    return
+                }
                 guard document.replaceBaseImage(output) else {
                     status = "Could not remove the background."
                     return
