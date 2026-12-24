@@ -1080,8 +1080,16 @@ final class AppAudioEngine {
         guard session.isResting, let device = controlSnapshot.device(uid: session.outputUID),
               controlSnapshot.knownTransport(of: device) != nil, !controlSnapshot.isAirPlay(device) else { return }
         session.lastPlayingAt = ProcessInfo.processInfo.systemUptime
-        wake(session)
-        _ = moveOutput(session, device: device, isAirPlay: false)
+        // 9.3.1: the output starts off the main thread; the capture has the
+        // sound from the start meanwhile.
+        MainActor.assumeIsolated {
+            SharedOutputRenderer.shared.prepareLocal(device: device) { [weak self, weak session] in
+                guard let self, let session, session.isResting, !session.muted, session.outputUID == device.uid,
+                      self.sessions[session.pid] === session else { return }
+                self.wake(session)
+                _ = self.moveOutput(session, device: device, isAirPlay: false)
+            }
+        }
     }
 
     /// Starts or stops the capture's IO, in order with its teardown.
@@ -1329,6 +1337,9 @@ final class AppAudioEngine {
                 settle(nil, pid: pid, bundleID: bundleID, ids: ids, snapshot: snapshot, direct: false)
                 return
             }
+        } else {
+            // 9.3.1: its output starts beside the capture, off the main thread too.
+            MainActor.assumeIsolated { SharedOutputRenderer.shared.prepareLocal(device: destination) }
         }
         let ticket = UUID()
         attaching[pid] = ticket
