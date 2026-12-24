@@ -12,7 +12,12 @@ class TrackpadMonitor {
     private var rawOwnedUntil: TimeInterval = 0
     private var lifecycleObservers: [Any] = []
     private var healthTimer: Timer?
-    private var suspended = false
+    /// Why the stream rests. 9.3.1: two reasons, each ended by its own notice.
+    /// A wake while another person's session was on the screen started this one's
+    /// stream again, and AOM acted on their fingers.
+    private var restingFor = Set<Rest>()
+    private enum Rest { case sleep, anotherSession }
+    private var suspended: Bool { !restingFor.isEmpty }
     private var deviceWatch: AOMDeviceWatch?
     private var hardwareFourFingerFrames = 0
     private var hardwareDetections: [String] = []
@@ -273,16 +278,21 @@ class TrackpadMonitor {
 
     private func setupLifecycle() {
         let center = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+        let starts: [(Notification.Name, Rest)] = [(NSWorkspace.willSleepNotification, .sleep),
+                                                   (NSWorkspace.sessionDidResignActiveNotification, .anotherSession)]
+        for (name, reason) in starts {
             lifecycleObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 guard let self else { return }
-                self.suspended = true; self.source.stop(); self.invalidateRecognition()
+                self.restingFor.insert(reason); self.source.stop(); self.invalidateRecognition()
             })
         }
-        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+        // A session only comes back on a Mac that is awake.
+        let ends: [(Notification.Name, [Rest])] = [(NSWorkspace.didWakeNotification, [.sleep]),
+                                                   (NSWorkspace.sessionDidBecomeActiveNotification, [.sleep, .anotherSession])]
+        for (name, ended) in ends {
             lifecycleObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 guard let self else { return }
-                self.suspended = false
+                self.restingFor.subtract(ended)
                 self.startHardware(reason: "wake/session active")
             })
         }
@@ -307,8 +317,12 @@ class TrackpadMonitor {
     func checkHardwareHealth() {
         let layersNeedHardware = MainActor.assumeIsolated { TrackpadUtilityGestures.shared.anyLayerEnabled }
         guard systemMonitoringEnabled, !suspended, !registeredTriggers.isEmpty || layersNeedHardware else { return }
-        if !source.running { startHardware(reason: "device recovery") }
-        else if source.availableDeviceIDs() != Set(source.deviceIDs) { startHardware(reason: "device change") }
+        let present = source.availableDeviceIDs()
+        // 9.3.1: a Mac without a trackpad has none to recover: every 45 seconds the
+        // log said "Trackpad connected: 0 device(s)" and a scroll's count began anew.
+        if !source.running {
+            if !present.isEmpty || !source.deviceIDs.isEmpty { startHardware(reason: "device recovery") }
+        } else if present != Set(source.deviceIDs) { startHardware(reason: "device change") }
         writeDiagnostics()
     }
 
@@ -1539,6 +1553,10 @@ class TrackpadMonitor {
         deviceWatch = nil
         lifecycleObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         lifecycleObservers.removeAll()
+        // 9.3.1: nothing is left to hear the wake. AOM turned off as the Mac went to
+        // sleep (an automation can do that) and on again had no gestures until
+        // the next sleep.
+        restingFor.removeAll()
     }
     func unregisterAll() {
         invalidateRecognition(); stopHardware(); registeredTriggers.removeAll()
