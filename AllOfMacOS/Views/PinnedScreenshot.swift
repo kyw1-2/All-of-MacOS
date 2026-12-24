@@ -507,6 +507,9 @@ final class PinnedWindow: NSPanel {
                 if asCard {
                     ReferenceCardController.shared.pin(.ocrExcerpt(String(text.prefix(PinnedContent.maximumCharacters))),
                                                        source: "Capture")
+                    if PinnedContent.isCut(text) {
+                        GestureHUD.shared.show(title: "Card Shortened", detail: "It holds the first \(PinnedContent.maximumCharacters.formatted()) characters")
+                    }
                     return
                 }
                 AOMPlainText.write(text)

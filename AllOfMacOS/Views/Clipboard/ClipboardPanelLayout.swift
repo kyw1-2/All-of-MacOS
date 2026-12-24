@@ -236,7 +236,7 @@ struct ClipboardFilesPreview: View {
                     Text(url.lastPathComponent).font(AOMFont.caption).foregroundStyle(AOMColor.text).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Group {
-                        Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                         Button("Open") { NSWorkspace.shared.open(url) }
                     }
                     .disabled(!FileManager.default.fileExists(atPath: url.path))

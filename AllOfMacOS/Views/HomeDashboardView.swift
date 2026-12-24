@@ -635,6 +635,12 @@ enum CaptureItemActions {
             return NSItemProvider(contentsOf: url) ?? NSItemProvider(object: url as NSURL)
         }
         guard entry.kind != .videoRecording else { return NSItemProvider() }
+        // 9.3.1: the file the gallery drags, when it is written already: Finder
+        // takes a file and no bare picture, and nothing is unpacked here.
+        if let file = CaptureDragFiles.shared.readyFile(for: entry) {
+            return NSItemProvider(contentsOf: file) ?? NSItemProvider(object: file as NSURL)
+        }
+        CaptureDragFiles.shared.prefetch(entry)
         return NSItemProvider(object: NSImage(cgImage: entry.image, size: .zero))
     }
 

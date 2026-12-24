@@ -31,14 +31,14 @@ enum CaptureActions {
         return entry
     }
 
-    private static func result(for entry: CaptureHistoryEntry) async -> CaptureResult {
-        let image = await entry.loadImage()
-        return CaptureResult(image: image, globalRect: .zero, scale: entry.scale, kind: entry.kind,
-                      windowTitle: entry.windowTitle, capturedAt: entry.capturedAt)
+    /// 9.3.1: a picture that can't be read is a failure; it was copied and
+    /// saved as a single empty point.
+    private static func result(for entry: CaptureHistoryEntry) async throws -> CaptureResult {
+        try await CapturePreviewActions.result(entry)
     }
 
     private static func saveResult(for entry: CaptureHistoryEntry) async throws -> URL {
-        let capture = await result(for: entry)
+        let capture = try await result(for: entry)
         let revision = entry.imageRevision
         let url = try await output.writeImage(capture)
         guard CaptureHistory.shared.attachFile(url, to: entry, ifRevision: revision) else {
@@ -132,7 +132,7 @@ enum CaptureActions {
         let keepsLineBreaks = override ?? CaptureSettings.ocrKeepsLineBreaks
         Task { @MainActor in
             do {
-                let read = try await output.recognize(await entry.loadImage(), keepsLineBreaks)
+                let read = try await output.recognize(entry.readImage(), keepsLineBreaks)
                 guard let text = TextCaptureController.worthCopying(read) else {
                     output.notify("No Text Found", TextCaptureController.nothingFound)
                     completion?(false)
