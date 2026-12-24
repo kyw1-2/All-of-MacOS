@@ -577,6 +577,8 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// A run that failed is tried again after this long, if nothing happens
     /// in the folder before.
     static let retryDelay: TimeInterval = 300
+    /// How soon to look again at a folder something is being copied into.
+    static let fillingDelay: TimeInterval = 10
     /// At most this many runs per pass, so one pass never holds the queue long.
     static let maxRunsPerPass = 200
     /// When each cloud-only file was first asked for, by path.
@@ -710,7 +712,13 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     note(.yes, asked[index], info)
                     memory.touch(key, now: now)
                     if memory.isSettled(key, signature: first[rule.id] ?? signatures[index]) { continue }
-                    if input.pending.contains(key) { break }
+                    if pending.contains(key) { break }
+                    // 9.3.1: a folder that is copied or unpacked here changes
+                    // inside, not itself, once its first items are there.
+                    if info.isDirectory, FolderRuleFileReader.isFilling(info.url, now: now) {
+                        output.recheck(folder.id, after: Self.fillingDelay)
+                        break
+                    }
                     if rule.needsApproval, !input.granted.contains(key) {
                         output.approvals.append(FolderRuleApprovalRequest(key: key, ruleID: rule.id, folderID: folder.id, info: info, rule: rule))
                         break
@@ -793,7 +801,9 @@ public final class FolderRulesRunner: @unchecked Sendable {
             }
             // 7.2.2: the item at that path must still be the one that was
             // shown (a file replaced under the same name is left alone).
-            guard Self.isSameItem(request.info, info) else { output.skippedApproved += 1; continue }
+            guard Self.isSameItem(request.info, info), !(info.isDirectory && FolderRuleFileReader.isFilling(info.url, now: now)) else {
+                output.skippedApproved += 1; continue
+            }
             let key = FolderRuleMemory.key(rule: rule.id, info)
             let encoded = signature(rule, key: rule.id, cache: &signatures)
             guard !memory.isSettled(key, signature: encoded) else { continue }

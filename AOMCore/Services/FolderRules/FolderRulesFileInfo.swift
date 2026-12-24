@@ -301,6 +301,23 @@ public enum FolderRuleFileReader {
         return info
     }
 
+    /// Whether a file in a folder was written just now, so that something is
+    /// still being copied or unpacked into it. Looks at 5,000 items at most.
+    static func isFilling(_ folder: URL, now: Date) -> Bool {
+        let keys: [URLResourceKey] = [.contentModificationDateKey]
+        guard let items = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys, options: [],
+                                                         errorHandler: { _, _ in true }) else { return false }
+        var count = 0
+        for case let item as URL in items {
+            count += 1
+            if count > 5_000 { break }
+            // A date ahead of the clock (a server's, a camera's) says nothing.
+            if let written = (try? item.resourceValues(forKeys: Set(keys)))?.contentModificationDate,
+               abs(now.timeIntervalSince(written)) < FolderRuleStability.quietPeriod { return true }
+        }
+        return false
+    }
+
     /// The total size of a folder's contents, stopping after 20,000 items.
     public static func directorySize(_ url: URL) -> Int64 {
         guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey],
