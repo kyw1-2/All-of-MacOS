@@ -16,3 +16,14 @@ enum AOMFileBytes {
         return nil
     }
 }
+
+/// What tells an item from another one put in its place. Beside the bytes, so
+/// that the archive preview, which compiles these files itself, has it too.
+public enum AOMFileIdentity {
+    /// Device and inode, type and modification time of any item (folders too).
+    public static func any(_ url: URL) -> String? {
+        var status = stat()
+        guard lstat(url.path, &status) == 0 else { return nil }
+        return "\(status.st_dev):\(status.st_ino):\(status.st_mode & S_IFMT):\(status.st_mtimespec.tv_sec).\(status.st_mtimespec.tv_nsec)"
+    }
+}

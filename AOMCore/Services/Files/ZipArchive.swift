@@ -243,7 +243,7 @@ public enum ZipArchive {
             let parts = keepFolders ? components : [components[components.count - 1]]
             do {
                 let parent = try makeFolders(parts.dropLast(), in: root, mark: mark)
-                let parentIdentity = FileTools.anyIdentity(parent).map { $0.split(separator: ":").prefix(3).joined(separator: ":") }
+                let parentIdentity = AOMFileIdentity.any(parent).map { $0.split(separator: ":").prefix(3).joined(separator: ":") }
                 let written = try write(entry, from: handle, toFolder: parent, name: parts[parts.count - 1], root: root,
                                         parentIdentity: parentIdentity, isCancelled: isCancelled) { tally.add($0); say() }
                 AOMQuarantine.apply(mark, to: written)
@@ -358,7 +358,7 @@ public enum ZipArchive {
             try? FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: temporary.path)
         }
         // 7.6 (Codex Z03): the folder is still the one made or checked before writing (not swapped for a link).
-        let identity = FileTools.anyIdentity(folder).map { $0.split(separator: ":").prefix(3).joined(separator: ":") }
+        let identity = AOMFileIdentity.any(folder).map { $0.split(separator: ":").prefix(3).joined(separator: ":") }
         guard resolvesInside(folder, root), let identity, let parentIdentity, identity == parentIdentity else { throw Failure.outside(name) }
         let final = try commitExclusive(temporary, in: folder, name: name)
         committed = true

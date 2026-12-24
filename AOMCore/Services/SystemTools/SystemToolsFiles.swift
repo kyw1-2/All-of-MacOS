@@ -156,11 +156,7 @@ public enum FileTools {
     }
 
     /// Device and inode, type and modification time of any item (folders too).
-    public static func anyIdentity(_ url: URL) -> String? {
-        var status = stat()
-        guard lstat(url.path, &status) == 0 else { return nil }
-        return "\(status.st_dev):\(status.st_ino):\(status.st_mode & S_IFMT):\(status.st_mtimespec.tv_sec).\(status.st_mtimespec.tv_nsec)"
-    }
+    public static func anyIdentity(_ url: URL) -> String? { AOMFileIdentity.any(url) }
 
     /// One set of identical files as the scan saw it: the SHA-256 they
     /// share and each copy's fingerprint, the copy to keep first.
