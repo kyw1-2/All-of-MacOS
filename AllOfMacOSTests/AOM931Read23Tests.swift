@@ -80,4 +80,55 @@ final class AOM931Read23Tests: XCTestCase {
         try await client.deleteFolder(photos.path)
         XCTAssertFalse(FileManager.default.fileExists(atPath: photos.path))
     }
+
+    // MARK: Sync
+
+    /// A server dates a file by its upload, so an edit in the minute after it
+    /// has the server's size and nearly its time.
+    func testAnEditRightAfterASyncIsSynced() {
+        func entry(_ time: TimeInterval, size: Int64 = 10) -> FileSyncPlanner.Entry {
+            .init(size: size, modified: Date(timeIntervalSince1970: 1_700_000_000 + time))
+        }
+        let base = ["a": FileSyncPlanner.Baseline(local: entry(0), remote: entry(20))]
+        func plan(_ local: FileSyncPlanner.Entry, _ remote: FileSyncPlanner.Entry, _ baseline: [String: FileSyncPlanner.Baseline],
+                  _ direction: FileSyncPlanner.Direction) -> FileSyncPlanner.Plan {
+            FileSyncPlanner.plan(local: ["a": local], remote: ["a": remote], baseline: baseline, direction: direction, policy: .newer)
+        }
+        for direction in FileSyncPlanner.Direction.allCases {
+            XCTAssertEqual(plan(entry(0), entry(20), base, direction).unchanged, 1)
+            XCTAssertEqual(plan(entry(45), entry(20), base, direction).operations,
+                           [direction == .download ? .download("a") : .upload("a")], "edited here")
+            XCTAssertEqual(plan(entry(0), entry(50), base, direction).operations,
+                           [direction == .upload ? .upload("a") : .download("a")], "edited there")
+            XCTAssertEqual(plan(entry(45), entry(45), base, direction).unchanged, 1, "made the same by hand")
+            XCTAssertEqual(plan(entry(45), entry(20), [:], direction).unchanged, 1, "nothing is known of them")
+        }
+        // A server without dates proves no edit, and nothing goes over each time.
+        let undated = FileSyncPlanner.Entry(size: 10)
+        XCTAssertEqual(plan(entry(0), undated, ["a": .init(local: entry(0), remote: undated)], .upload).unchanged, 1)
+    }
+
+    /// "photos" is typed for "/photos".
+    func testAConnectionOpensWhereItSays() throws {
+        XCTAssertEqual(["", " ", "/", "photos", "/photos/2026 ", "photos/"].map(RemotePath.start),
+                       ["/", "/", "/", "/photos", "/photos/2026", "/photos/"])
+        var connection = RemoteConnection(name: "NAS", kind: .webdav, address: "https://nas.example.invalid", rootPath: "photos")
+        connection.publicBaseURL = "https://cdn.example.com/p"
+        let client = try RemoteClients.make(connection)
+        for folder in [nil, "/photos", "/photos/2026"] {
+            let target = try ShareUpload.target("a.png", connection: connection, folder: folder, client: client)
+            XCTAssertTrue(target.path.hasPrefix((folder ?? "/photos") + "/"), target.path)
+            XCTAssertEqual(target.link.absoluteString, "https://cdn.example.com/p" + String(target.path.dropFirst("/photos".count)))
+        }
+        XCTAssertThrowsError(try ShareUpload.target("a.png", connection: connection, folder: "/other", client: client))
+    }
+
+    @MainActor func testTheWindowOpensThere() {
+        let connection = RemoteConnection(name: "NAS", kind: .webdav, address: "https://nas.example.invalid", rootPath: "photos")
+        let model = RemoteFilesModel([connection]) { _ in throw RemoteError.badAddress }
+        model.open(connection.id)
+        XCTAssertEqual(model.path, "/photos")
+        model.up()
+        XCTAssertEqual(model.path, "/")
+    }
 }

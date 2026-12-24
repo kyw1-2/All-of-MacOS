@@ -102,6 +102,17 @@ public enum FileSyncPlanner {
         return !changed(l, since: base.local) && !changed(r, since: base.remote)
     }
 
+    /// The same file on both sides, as far as size and date can tell. 9.3.1: not
+    /// when one of the two was edited since they were synced. A digit changed
+    /// within a minute of the upload left size and minute as they were: it was
+    /// never sent, and remembered as synced.
+    private static func matches(_ l: Entry, _ r: Entry, since base: Baseline?) -> Bool {
+        guard same(l, r) else { return stayed(l, r, since: base) }
+        guard let base, [l, r, base.local, base.remote].allSatisfy(\.hasVersion) else { return true }
+        // Both or none: made the same by hand, or as they were.
+        return (l == base.local) == (r == base.remote)
+    }
+
     /// 7.35 (P0-01): `localComplete` / `remoteComplete` say whether each side
     /// was read in full. A path missing from a side that wasn't is held — not
     /// deleted on the other side, not copied over what may be there.
@@ -149,11 +160,11 @@ public enum FileSyncPlanner {
             switch direction {
             case .upload:
                 if let l {
-                    if let r, same(l, r) || stayed(l, r, since: base) { plan.unchanged += 1 } else { plan.operations.append(.upload(path)) }
+                    if let r, matches(l, r, since: base) { plan.unchanged += 1 } else { plan.operations.append(.upload(path)) }
                 } else { plan.operations.append(.deleteRemote(path)) }
             case .download:
                 if let r {
-                    if let l, same(l, r) || stayed(l, r, since: base) { plan.unchanged += 1 } else { plan.operations.append(.download(path)) }
+                    if let l, matches(l, r, since: base) { plan.unchanged += 1 } else { plan.operations.append(.download(path)) }
                 } else { plan.operations.append(.deleteLocal(path)) }
             case .twoWay:
                 // A new file on an otherwise empty side only needs copying.
@@ -168,7 +179,7 @@ public enum FileSyncPlanner {
                 }
                 switch (l, r) {
                 case let (l?, r?):
-                    if same(l, r) || stayed(l, r, since: base) { plan.unchanged += 1; continue }
+                    if matches(l, r, since: base) { plan.unchanged += 1; continue }
                     let localChanged = changed(l, since: base?.local), remoteChanged = changed(r, since: base?.remote)
                     if localChanged && !remoteChanged { plan.operations.append(.upload(path)) }
                     else if remoteChanged && !localChanged { plan.operations.append(.download(path)) }
