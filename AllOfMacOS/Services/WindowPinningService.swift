@@ -56,6 +56,7 @@ final class WindowPinningService: NSObject, ObservableObject {
         if type == .unpinAllWindows { unpinAll(); completion(true); return }
         if type == .showPinnedWindowPicker { chooseWindow(isCancelled: isCancelled, completion: completion); return }
         if type == .selectWindowToPin { selectWindow(isCancelled: isCancelled, completion: completion); return }
+        lastError = nil
         let captured: WindowManager.Target?
         if type == .togglePinWindowUnderCursor {
             // The overlay belongs to AOM; resolve it before AX hit testing.
@@ -101,6 +102,9 @@ final class WindowPinningService: NSObject, ObservableObject {
     func chooseWindow(isCancelled: @escaping () -> Bool = { false }, completion: @escaping (Bool) -> Void = { _ in }) {
         guard !isChoosingWindow else { completion(false); return }
         isChoosingWindow = true
+        // 9.3.1: why the try before failed stayed under the buttons, also when
+        // this one was only cancelled.
+        lastError = nil
         let requestEpoch = epoch
         Task {
             defer { isChoosingWindow = false }
@@ -117,6 +121,7 @@ final class WindowPinningService: NSObject, ObservableObject {
 
     func selectWindow(isCancelled: @escaping () -> Bool = { false }, completion: @escaping (Bool) -> Void = { _ in }) {
         guard !SelectionOverlayController.isActive, !isChoosingWindow else { completion(false); return }
+        lastError = nil
         do { try requirePermissions() } catch { report(error); completion(false); return }
         isChoosingWindow = true
         let requestEpoch = epoch
@@ -329,7 +334,7 @@ final class WindowPinningService: NSObject, ObservableObject {
     }
 
     func matchingWindow(for target: WindowManager.Target, in windows: [SCWindow]) -> SCWindow? {
-        guard let frame = WindowManager.shared.frame(of: target) else { return nil }
+        guard let frame = WindowManager.shared.frame(of: target, within: WindowManager.patience) else { return nil }
         let matches = windows.filter { $0.owningApplication?.processID == target.pid && WindowGeometry.close($0.frame, frame) }
         if matches.count == 1 { return matches[0] }
         guard !matches.isEmpty else { return nil }
