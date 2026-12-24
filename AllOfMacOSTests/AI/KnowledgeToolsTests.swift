@@ -17,7 +17,8 @@ final class AOM721AIToolTests: XCTestCase {
         try "Host oracle\n  HostName 127.0.0.1\n  ProxyCommand websocat ...\n"
             .write(to: home.appendingPathComponent(".ssh/config"), atomically: true, encoding: .utf8)
         try "-----BEGIN OPENSSH PRIVATE KEY-----\n".write(to: home.appendingPathComponent(".ssh/id_ed25519"), atomically: true, encoding: .utf8)
-        try #"{"type":"message","text":"오라클 서버는 ssh oracle 로 접속"}"#
+        // "오라클 서버는 ssh oracle 로 접속" in the escapes Codex writes.
+        try #"{"type":"message","text":"\uc624\ub77c\ud074 \uc11c\ubc84\ub294 ssh oracle \ub85c \uc811\uc18d"}"#
             .write(to: home.appendingPathComponent(".codex/sessions/2026/11/21/rollout.jsonl"), atomically: true, encoding: .utf8)
         try "API_KEY=sk-abcdefghijklmnopqrstuvwxyz123456\nPORT=8082\n".write(to: home.appendingPathComponent("proxy.env"), atomically: true, encoding: .utf8)
     }
@@ -28,12 +29,17 @@ final class AOM721AIToolTests: XCTestCase {
 
     // MARK: search_records
 
-    func testSearchFindsTheWikiAndCodexLinesNewestFirst() {
+    func testSearchFindsTheWikiAndCodexLinesNewestFirst() throws {
+        // 9.3.1: a day apart, or the order below depends on which was written last.
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -86_400)],
+                                              ofItemAtPath: home.appendingPathComponent(".agents/llm-wiki/01-Architecture/MacBook-Standby.md").path)
         let result = AOMAILocalTools.search("ssh oracle", sources: [.wiki, .codex_sessions], home: home)
         XCTAssertFalse(result.isError)
         XCTAssertTrue(result.text.contains("~/.agents/llm-wiki/01-Architecture/MacBook-Standby.md:2"), result.text)
         XCTAssertTrue(result.text.contains("오라클 서버는 ssh oracle"), "Codex's \\u escapes come back as Korean: \(result.text)")
         XCTAssertTrue(result.summary.hasPrefix("Searched records for “ssh oracle”"))
+        let newer = try XCTUnwrap(result.text.range(of: "rollout.jsonl")), older = try XCTUnwrap(result.text.range(of: "MacBook-Standby.md"))
+        XCTAssertLessThan(newer.lowerBound, older.lowerBound, result.text)
     }
 
     func testSearchFallsBackToTheClosestLines() {
@@ -51,7 +57,9 @@ final class AOM721AIToolTests: XCTestCase {
         XCTAssertTrue(closest.full.isEmpty)
         XCTAssertEqual(closest.partial.map(\.line).sorted(), [2, 3], "with no full line, each word's lines are the closest")
         XCTAssertTrue(AOMAILocalTools.matches(in: "nothing here", terms: ["oracle"], limit: 3).full.isEmpty)
-        XCTAssertEqual(AOMAILocalTools.unescapeUnicode(#"오라클"#), "오라클")
+        // 9.3.1: with the escapes themselves; plain Korean comes back whatever the function does.
+        XCTAssertEqual(AOMAILocalTools.unescapeUnicode(#"\uc624\ub77c\ud074 ok"#), "오라클 ok")
+        XCTAssertEqual(AOMAILocalTools.unescapeUnicode(#"\ud83d\ude00"#), "😀", "both halves of an emoji go together")
         let long = String(repeating: "a", count: 500) + " oracle " + String(repeating: "b", count: 500)
         let cut = AOMAILocalTools.snippet(long, around: 501)
         XCTAssertTrue(cut.hasPrefix("…") && cut.hasSuffix("…") && cut.contains("oracle"))
