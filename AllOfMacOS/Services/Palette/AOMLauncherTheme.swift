@@ -175,11 +175,14 @@ final class AOMLauncherAppearance: ObservableObject {
     /// The theme the panel draws in now (a preview wins).
     var shown: AOMLauncherTheme { preview ?? theme }
 
+    /// Runs for every setting that changes in AOM. 9.3.1: only another theme
+    /// is put on the panel, whose shadow was drawn again for each of them.
     func reload() {
         let values = Self.read()
-        if values.theme != theme { theme = values.theme }
         if values.opacity != opacity { opacity = values.opacity }
         if values.material != material { material = values.material }
+        guard values.theme != theme else { return }
+        theme = values.theme
         AOMLauncherController.shared.applyAppearance()
     }
 
