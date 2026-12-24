@@ -91,6 +91,11 @@ public struct AOMJobTally: Sendable {
     /// Bytes done of it since this was last called.
     public mutating func add(_ bytes: Int64) { inside = min(size, inside + bytes) }
 
+    /// How much of it is done, where that is all its work says.
+    public mutating func reach(_ fraction: Double) {
+        inside = max(inside, Int64(Double(size) * min(1, max(0, fraction.isFinite ? fraction : 0))))
+    }
+
     /// What is left is less than was thought: the bar goes on from there.
     public mutating func leave(bytes: Int64, items: Int) {
         (behind, size, inside) = (max(behind + inside, whole - bytes - Int64(items) * Self.item), 0, 0)

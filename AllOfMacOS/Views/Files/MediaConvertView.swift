@@ -21,9 +21,14 @@ final class MediaConvertModel: ObservableObject {
         var failed = false
     }
 
+    /// Its window's.
+    let key = "convert:" + UUID().uuidString
     @Published var jobs: [Job] = []
     @Published var presetID = ""
-    @Published var running = false
+    @Published private(set) var running = false
+    /// 9.3 (U1): a run is a task, with its row over the buttons; it goes on when
+    /// the window closes. It used to end with the file it was at.
+    @Published private(set) var conversion: AOMJob?
     private var task: Task<Void, Never>?
     /// A stopped run cannot change a job or end a later run.
     private var runID = UUID()
@@ -55,8 +60,6 @@ final class MediaConvertModel: ObservableObject {
         jobs.filter { $0.output == nil && $0.failed == retryFailed }.map(\.id)
     }
 
-    var failedCount: Int { jobs.filter(\.failed).count }
-
     /// 9.0: takes one file off the list; never one a run is reading.
     func remove(_ id: UUID) {
         guard !running else { return }
@@ -78,6 +81,8 @@ final class MediaConvertModel: ObservableObject {
     func clear() {
         guard !running else { return }
         jobs = []
+        conversion?.dismiss()
+        conversion = nil
     }
 
     func start(retryFailed: Bool = false) {
@@ -94,15 +99,35 @@ final class MediaConvertModel: ObservableObject {
         running = true
         let run = UUID()
         runID = run
-        task = Task { [weak self] in
+        conversion?.dismiss()
+        let job = AOMJobs.shared.start(.convert, "Convert \(AOMJobUnit.files.titled(ids.count))", AOMJobProgress("Converting", total: Int64(ids.count)))
+        job.onStop = { [weak self] in self?.task?.cancel() }
+        job.onLetGo = { [weak self] in
+            guard let self, self.runID == run else { return }
+            self.runID = UUID()
+            self.rest()
+        }
+        job.onOpen = { AOMFileToolsLauncher.show(self) }
+        conversion = job
+        let line = job.line
+        task = Task {
+            var tally = AOMJobTally(bytes: self.jobs.reduce(0) { $0 + (ids.contains($1.id) ? $1.size : 0) }, items: ids.count)
             // 7.53.7 (A37): each result goes to its file by ID, never to an
             // index that may name another file by then.
-            for id in ids {
-                if Task.isCancelled { break }
-                guard let self, let source = self.jobs.first(where: { $0.id == id })?.source else { continue }
+            for (number, id) in ids.enumerated() where !line.isStopped {
+                guard let file = self.jobs.first(where: { $0.id == id }) else { continue }
+                tally.next(file.size)
+                let say: @Sendable (Double) -> Void = { [tally] value in
+                    var tally = tally
+                    tally.reach(value)
+                    line.report(AOMJobProgress("Converting", done: Int64(number + 1), total: Int64(ids.count), part: tally.part,
+                                               detail: file.source.lastPathComponent))
+                }
+                say(0)
                 do {
-                    let output = try await self.convert(source, preset, Self.byTheHundredth { value in
-                        Task { @MainActor [weak self] in self?.update(id, in: run) { $0.progress = value } }
+                    let output = try await self.convert(file.source, preset, Self.byTheHundredth { value in
+                        say(value)
+                        Task { @MainActor in self.update(id, in: run) { $0.progress = value } }
                     })
                     let size = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
                     self.update(id, in: run) {
@@ -115,15 +140,30 @@ final class MediaConvertModel: ObservableObject {
                     }
                 } catch {
                     self.update(id, in: run) {
+                        // Stopped in the middle of it: it waits, as before.
+                        $0.progress = 0
+                        guard !line.isStopped else { return }
                         $0.failed = true
                         $0.result = error.localizedDescription
                     }
                 }
             }
-            guard let self, self.runID == run else { return }
-            self.running = false
-            self.task = nil
+            guard self.runID == run else { return }
+            self.rest()
+            let files = self.jobs.filter { ids.contains($0.id) }, made = files.compactMap(\.output)
+            job.onRetry = { self.start(retryFailed: true) }
+            if let first = made.first { job.showInFinder(made, in: first.deletingLastPathComponent()) }
+            var end = AOMJobEnd.counted(made.count, of: files.count, "converted", isStopped: line.isStopped,
+                                        failures: files.filter(\.failed).map { AOMJobFailure(id: $0.id.uuidString, $0.source.lastPathComponent, $0.result ?? "") })
+            let saved = files.reduce(0) { $0 + ($1.converted > 0 ? max(0, $1.size - $1.converted) : 0) }
+            if saved > 0 { end.summary += ", \(AOMJobUnit.bytes.count(saved)) saved" }
+            job.end(end)
         }
+    }
+
+    private func rest() {
+        running = false
+        task = nil
     }
 
     /// Tells a file's progress when it has moved by a hundredth. 9.2 (re-review
@@ -147,8 +187,6 @@ final class MediaConvertModel: ObservableObject {
               jobs[index].output == nil, !jobs[index].failed else { return }
         change(&jobs[index])
     }
-
-    func stop() { task?.cancel(); task = nil; runID = UUID(); running = false }
 }
 
 /// 9.0: files as rows with their picture, their size and what the copy saved;
@@ -158,9 +196,7 @@ struct MediaConvertView: View {
     @ObservedObject var model: MediaConvertModel
     @State private var targeted = false
 
-    private var done: Int { model.jobs.filter { $0.output != nil }.count }
     private var pending: Int { model.jobs.filter { $0.output == nil && !$0.failed }.count }
-    private var saved: Int64 { model.jobs.filter { $0.converted > 0 }.reduce(0) { $0 + max(0, $1.size - $1.converted) } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -173,6 +209,7 @@ struct MediaConvertView: View {
                         .padding(AOMSpace.x4)
                 }
                 .scrollIndicators(.aomQuiet)
+                if let job = model.conversion { AOMJobFoot(job: job).background(AOMColor.surface) }
                 bar
             }
         }
@@ -242,22 +279,13 @@ struct MediaConvertView: View {
             Button("Add…") { addFiles() }
             Button("Clear") { model.clear() }.disabled(model.running)
             Spacer(minLength: AOMSpace.x2)
-            Text(statusText).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
-            if model.running {
-                Button("Stop") { model.stop() }
-            } else {
-                // 7.53.7 (A38): failures are tried again on purpose, not
-                // left behind a Convert button that can't be pressed.
-                if model.failedCount > 0 {
-                    Button("Retry \(model.failedCount) Failed") { model.start(retryFailed: true) }
-                        .disabled(model.presets.isEmpty)
-                        .help("Converts the files that failed again")
-                }
-                Button("Convert") { model.start() }
-                    .aomPrimaryButton()
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(model.presets.isEmpty || pending == 0)
-            }
+            Text(all).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
+            // 7.53.7 (A38): it takes the new files; those that failed are tried
+            // again from the task's row.
+            Button("Convert") { model.start() }
+                .aomPrimaryButton()
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.presets.isEmpty || pending == 0 || model.running)
         }
         .controlSize(.large)
         .padding(AOMSpace.x4)
@@ -265,10 +293,8 @@ struct MediaConvertView: View {
         .overlay(alignment: .top) { AOMDivider() }
     }
 
-    private var statusText: String {
-        var parts = ["\(done) of \(model.jobs.count) converted"]
-        if saved > 0 { parts.append("\(ByteCountFormatter.string(fromByteCount: saved, countStyle: .file)) saved") }
-        return parts.aomMetaLine()
+    private var all: String {
+        [AOMJobUnit.files.count(Int64(model.jobs.count)), AOMJobUnit.bytes.count(model.jobs.reduce(0) { $0 + $1.size })].aomMetaLine()
     }
 
     private func addFiles() {
@@ -326,7 +352,12 @@ extension AOMFileToolsLauncher {
     static func convertMedia(_ urls: [URL] = []) {
         let model = MediaConvertModel()
         model.add(urls)
-        AOMToolWindows.shared.show("convert:" + UUID().uuidString, title: "Convert Media", size: NSSize(width: 680, height: 560),
+        show(model)
+    }
+
+    /// A window for it, or the one it has.
+    static func show(_ model: MediaConvertModel) {
+        AOMToolWindows.shared.show(model.key, title: "Convert Media", size: NSSize(width: 680, height: 560),
                                    minSize: NSSize(width: 560, height: 440), autosave: "AOMConvertWindow") {
             MediaConvertView(model: model)
         }

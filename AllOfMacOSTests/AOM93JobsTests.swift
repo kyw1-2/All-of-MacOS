@@ -261,6 +261,16 @@ final class AOM93JobsTests: XCTestCase {
         XCTAssertGreaterThan(tally.part, first)
         tally.add(1 << 30)
         XCTAssertEqual(tally.part, 1, "never more than the item was said to be")
+        // Work that says only a share of the item it is at.
+        var share = AOMJobTally(bytes: 0, items: 2)
+        share.next(0)
+        share.reach(0.5)
+        XCTAssertEqual(share.part, 0.25, accuracy: 0.0001)
+        share.reach(0.2)
+        XCTAssertEqual(share.part, 0.25, accuracy: 0.0001)
+        share.reach(.nan)
+        share.next(0)
+        XCTAssertEqual(share.part, 0.5, accuracy: 0.0001)
         // Less is left than was thought: the bar never goes back.
         var short = AOMJobTally(bytes: 1_000_000, items: 4)
         short.next(500_000)

@@ -176,7 +176,7 @@ final class AOM7537Tests: XCTestCase {
         model.convert = { source, _, _ in source.deletingPathExtension().appendingPathExtension("out.png") }
         model.start(retryFailed: true)
         try await waitUntil { !model.running }
-        XCTAssertEqual(model.failedCount, 0)
+        XCTAssertFalse(model.jobs.contains(where: \.failed))
         XCTAssertTrue(model.jobs.allSatisfy { $0.output != nil })
     }
 

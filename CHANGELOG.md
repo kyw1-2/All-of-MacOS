@@ -8,6 +8,7 @@
 - Compare Folders says how far it is, also inside a big file. A copy goes on when its window is closed and is found in the list, which brings the window back; what could not be copied is named with its reason, and Retry tries only that.
 - Extract from ZIP goes on when its window is closed; the archive opened again, or the row in the list, brings that window back. What could not be extracted is named with its reason and tried again on its own. Show in Finder opens one window, whatever the number of folders. A file that cannot be previewed says why in its row.
 - Archives says how far it is while it unpacks or makes an archive, by the archive's own bytes, and both go on when the window is closed. Stop keeps what was unpacked and says how much that is. Finder no longer comes to the front by itself at the end; Show in Finder is in the row. After a wrong password, Try Again takes the one typed since.
+- Convert Media goes on when its window is closed; it used to end with the file it was at. Its row says how many files are done, by their sizes, and how much was saved. Stop puts the file it was at back in the queue, and Retry takes only those that failed.
 
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 

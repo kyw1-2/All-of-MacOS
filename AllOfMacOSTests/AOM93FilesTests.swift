@@ -360,4 +360,43 @@ final class AOM93FilesTests: XCTestCase {
         XCTAssertEqual(model.job?.state.end?.summary, "1 file extracted")
         model.job?.dismiss()
     }
+
+    // MARK: Convert Media
+
+    @MainActor
+    func testConvertingIsATask() async throws {
+        let root = try folder(), model = MediaConvertModel()
+        model.add(try ["a.png", "b.png", "c.png"].map { name in
+            let file = root.appendingPathComponent(name)
+            try Data(count: 2_000_000).write(to: file)
+            return file
+        })
+        model.convert = { source, _, progress in
+            progress(0.5)
+            if source.lastPathComponent == "b.png" { throw CocoaError(.fileReadCorruptFile) }
+            let output = source.deletingPathExtension().appendingPathExtension("webp")
+            try Data(count: 1_000).write(to: output)
+            return output
+        }
+        model.start()
+        let job = try XCTUnwrap(model.conversion)
+        XCTAssertEqual(job.title, "Convert 3 Files")
+        try await wait { !model.running }
+        XCTAssertEqual(job.state.end?.summary, "2 of 3 files converted, \(AOMJobUnit.bytes.count(3_998_000)) saved")
+        XCTAssertEqual(job.state.end?.failures.map(\.item), ["b.png"])
+        XCTAssertEqual(job.onShow?.title, "Show in Finder")
+        // Stop is heard inside a file, and that file waits again.
+        model.convert = { _, _, _ in
+            try await Task.sleep(nanoseconds: 60_000_000_000)
+            throw CocoaError(.fileNoSuchFile)
+        }
+        job.retry()
+        XCTAssertEqual(model.conversion?.title, "Convert 1 File")
+        model.conversion?.stop()
+        try await wait { !model.running }
+        XCTAssertEqual(model.conversion?.state.end, AOMJobEnd(.stopped, "Stopped before anything was converted"))
+        XCTAssertEqual(MediaConvertModel.runIDs(model.jobs, retryFailed: false).count, 1)
+        model.clear()
+        XCTAssertNil(model.conversion)
+    }
 }
