@@ -306,7 +306,9 @@ struct MenuBarHotkeysPane: View {
                     }
                     ForEach(entries) { entry in
                         Button(entry.item.displayName + " — " + entry.item.ownerName) {
-                            if !adding.contains(entry.imageKey) { adding.append(entry.imageKey) }
+                            guard !adding.contains(entry.imageKey) else { return }
+                            pendingActivation[entry.imageKey] = nil
+                            adding.append(entry.imageKey)
                         }
                     }
                 } label: { Label("Add menu bar item hot key", systemImage: "plus") }
