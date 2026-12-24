@@ -303,4 +303,12 @@ final class AOM93JobsTests: XCTestCase {
         XCTAssertEqual(AOMJobEnd.counted(0, of: 2, "copied"), AOMJobEnd(.failed, "Nothing was copied"))
         XCTAssertEqual(AOMJobEnd.counted(0, of: 0, "copied").kind, .done)
     }
+
+    func testFinderShowsWhatWasMadeInOneWindow() {
+        func url(_ path: String) -> URL { URL(fileURLWithPath: path) }
+        let made = ["/out/Papers/a.txt", "/out/Papers/Sub/b.txt", "/out/note.txt", "/other/c.txt"].map(url)
+        XCTAssertEqual(AOMJob.items(of: url("/out"), with: made).map(\.path), ["/out/Papers", "/out/note.txt", "/other/c.txt"])
+        XCTAssertEqual(AOMJob.items(of: url("/out"), with: (0..<500).map { url("/out/\($0)") }).count, 100)
+        XCTAssertEqual(AOMJob.items(of: url("/out"), with: []), [])
+    }
 }

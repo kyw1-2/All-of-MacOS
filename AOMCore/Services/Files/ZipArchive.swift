@@ -187,35 +187,39 @@ public enum ZipArchive {
 
     public struct Outcome: Equatable {
         public var written: [URL] = []
-        /// "name: reason" for entries that weren't written.
-        public var failures: [String] = []
+        /// Entries that weren't written, by their ids, and why.
+        public var failures: [AOMJobFailure] = []
+        /// Why nothing was: no room, or an archive that can't be opened.
+        public var refusal: String?
         public var cancelled = false
     }
 
     /// Extracts `picked` into `folder`: with `keepFolders` under their
     /// folders inside the archive, else all at the top (a taken name gets a
-    /// number). Unsupported entries are reported, never written.
+    /// number). Unsupported entries are reported, never written. 9.3 (U1):
+    /// `report` hears how far it is, also inside a big file.
     public static func extract(_ picked: [Entry], from archive: URL, into folder: URL, keepFolders: Bool = true,
                         budget: Int64? = nil, freeSpace: ((URL) -> Int64?)? = nil,
-                        isCancelled: () -> Bool = { false }, progress: (Int64) -> Void = { _ in }) -> Outcome {
+                        isCancelled: () -> Bool = { false }, report: (AOMJobProgress) -> Void = { _ in }) -> Outcome {
         var outcome = Outcome()
+        let files = picked.filter { !$0.isDirectory }
         let root = folder.standardizedFileURL
         // 7.6 (Codex Z01/Z02): the picked total, counted without overflow, has
         // to fit the job's budget and the free space before anything is written.
-        guard let total = totalSize(picked.filter { !$0.isDirectory && $0.unsupported == nil }) else {
-            outcome.failures = ["The picked files' sizes add up past what AOM can count; nothing was extracted"]
+        guard let total = totalSize(files.filter { $0.unsupported == nil }) else {
+            outcome.refusal = "The picked files' sizes add up past what AOM can count. Nothing was extracted."
             return outcome
         }
         if let budget, total > budget {
-            outcome.failures = ["The picked files unpack to \(AOMFormatters.fileSize(total)), over the \(AOMFormatters.fileSize(budget)) this can hold; nothing was extracted"]
+            outcome.refusal = "The picked files unpack to \(AOMFormatters.fileSize(total)), over the \(AOMFormatters.fileSize(budget)) this can hold. Nothing was extracted."
             return outcome
         }
         if let free = (freeSpace ?? availableSpace)(root), total > free - min(free / 20, 1_000_000_000) {
-            outcome.failures = ["The picked files need \(AOMFormatters.fileSize(total)); \(AOMFormatters.fileSize(max(0, free))) is free there. Nothing was extracted"]
+            outcome.refusal = "The picked files need \(AOMFormatters.fileSize(total)); \(AOMFormatters.fileSize(max(0, free))) is free there. Nothing was extracted."
             return outcome
         }
         guard let handle = try? FileHandle(forReadingFrom: archive) else {
-            outcome.failures = picked.map { "\($0.name): the archive can't be opened" }
+            outcome.refusal = "The archive can't be opened. It may have been moved, or its disk isn't connected."
             return outcome
         }
         defer { try? handle.close() }
@@ -223,11 +227,17 @@ public enum ZipArchive {
         // download mark, as Archive Utility's and ditto's do, so Gatekeeper
         // still checks a package or disk image that was inside.
         let mark = AOMQuarantine.mark(of: archive)
-        var done: Int64 = 0
-        for entry in picked where !entry.isDirectory {
+        var tally = AOMJobTally(bytes: total, items: files.count)
+        for (number, entry) in files.enumerated() {
             if isCancelled() { outcome.cancelled = true; break }
+            func say() {
+                report(AOMJobProgress("Extracting", done: Int64(number + 1), total: Int64(files.count), part: tally.part, detail: entry.path))
+            }
+            func failed(_ reason: String) { outcome.failures.append(AOMJobFailure(id: String(entry.id), entry.name, reason)) }
+            tally.next(entry.unsupported == nil ? entry.size : 0)
+            say()
             guard entry.unsupported == nil, let components = entry.components else {
-                outcome.failures.append("\(entry.name): \(entry.unsupported ?? "can't be extracted")")
+                failed(entry.unsupported ?? "It can't be extracted")
                 continue
             }
             let parts = keepFolders ? components : [components[components.count - 1]]
@@ -235,14 +245,14 @@ public enum ZipArchive {
                 let parent = try makeFolders(parts.dropLast(), in: root, mark: mark)
                 let parentIdentity = FileTools.anyIdentity(parent).map { $0.split(separator: ":").prefix(3).joined(separator: ":") }
                 let written = try write(entry, from: handle, toFolder: parent, name: parts[parts.count - 1], root: root,
-                                        parentIdentity: parentIdentity, isCancelled: isCancelled) { done += $0; progress(done) }
+                                        parentIdentity: parentIdentity, isCancelled: isCancelled) { tally.add($0); say() }
                 AOMQuarantine.apply(mark, to: written)
                 outcome.written.append(written)
             } catch is CancellationError {
                 outcome.cancelled = true
                 break
             } catch {
-                outcome.failures.append("\(entry.name): \(error.localizedDescription)")
+                failed(error.localizedDescription)
             }
         }
         return outcome

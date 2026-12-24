@@ -222,6 +222,19 @@ public final class AOMJob: ObservableObject, Identifiable {
         if list?.all.contains(where: { $0 === self }) != true { forget() }
     }
 
+    /// The items of `folder` that are or hold what was made, for Finder, which
+    /// opens a window for each folder it is given files of. A hundred at most.
+    public nonisolated static func items(of folder: URL, with made: [URL]) -> [URL] {
+        let top = folder.standardizedFileURL.pathComponents
+        var seen = Set<String>(), items: [URL] = []
+        for url in made.prefix(1_000) where items.count < 100 {
+            let parts = url.standardizedFileURL.pathComponents
+            let item = parts.count > top.count && parts.starts(with: top) ? folder.appendingPathComponent(parts[top.count]) : url
+            if seen.insert(item.path).inserted { items.append(item) }
+        }
+        return items
+    }
+
     /// Neither a window nor the list has it: what its buttons kept (a tool with
     /// its files, to open its window again) can go.
     fileprivate func forget() {

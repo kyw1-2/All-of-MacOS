@@ -149,7 +149,7 @@ final class FolderCompareModel: ObservableObject {
                     let failed = Set(failures.map(\.id))
                     self.copy(self.copyable.filter { failed.contains($0.id) })
                 }
-                job.showInFinder(result.written)
+                job.showInFinder(result.written, in: target)
                 job.end(.counted(result.copied.count, of: items.count, "copied", unit: .items, isStopped: result.cancelled, failures: failures))
             }
         }

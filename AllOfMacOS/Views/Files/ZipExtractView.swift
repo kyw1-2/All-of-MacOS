@@ -24,11 +24,7 @@ final class ZipExtractModel: ObservableObject {
         var hidden = 0
     }
 
-    /// How much was written: the bar watches this alone.
-    @MainActor final class Progress: ObservableObject { @Published fileprivate(set) var written: Int64 = 0 }
-
     let archive: URL
-    let progress = Progress()
     @Published private(set) var list = Listing()
     @Published private(set) var problem: String?
     @Published private(set) var loading = false
@@ -36,8 +32,11 @@ final class ZipExtractModel: ObservableObject {
     @Published var picked: Set<Int> = [] { didSet { if picked != oldValue { countPicks() } } }
     @Published var keepFolders = true
     @Published private(set) var extracting = false
-    @Published private(set) var result: (message: String, files: [URL], failed: Bool)?
-    private var stop: AOMCancelFlag?
+    /// 9.3 (U1): the extraction is a task, with its row at the foot of the
+    /// window. It goes on when the window closes.
+    @Published private(set) var extraction: AOMJob?
+    /// Entry id → why it couldn't be looked at, said in its row.
+    @Published private(set) var previewProblems: [Int: String] = [:]
 
     init(archive: URL) { self.archive = archive }
 
@@ -125,38 +124,55 @@ final class ZipExtractModel: ObservableObject {
         extract(into: folder)
     }
 
-    func extract(into folder: URL) {
-        let entries = list.picked
+    func extract(into folder: URL) { extract(list.picked, into: folder) }
+
+    /// Those whose window closed while they extract: the archive opened again
+    /// shows that window, not a second one that knows nothing of it.
+    private(set) static var working: [URL: ZipExtractModel] = [:]
+
+    private func extract(_ entries: [ZipArchive.Entry], into folder: URL) {
         guard !entries.isEmpty, !extracting else { return }
-        extracting = true
-        progress.written = 0
-        result = nil
-        let flag = AOMCancelFlag()
-        stop = flag
+        extraction?.dismiss()
         let archive = archive, keep = keepFolders
+        let job = AOMJobs.shared.start(.archive, "Extract \(AOMJobUnit.files.titled(entries.count)) from \(archive.lastPathComponent)",
+                                       AOMJobProgress("Extracting", total: Int64(entries.count)))
+        job.onLetGo = { [weak self, weak job] in
+            guard let self, self.extraction === job else { return }
+            self.rest()
+        }
+        job.onOpen = { AOMFileToolsLauncher.show(self) }
+        extraction = job
+        extracting = true
+        Self.working[archive] = self
+        let line = job.line
         Task.detached(priority: .userInitiated) {
-            var last = Date.distantPast
-            let outcome = ZipArchive.extract(entries, from: archive, into: folder, keepFolders: keep, isCancelled: { flag.isSet }) { bytes in
-                let now = Date()
-                guard now.timeIntervalSince(last) > 0.1 else { return }
-                last = now
-                Task { @MainActor in self.progress.written = bytes }
-            }
+            let outcome = ZipArchive.extract(entries, from: archive, into: folder, keepFolders: keep,
+                                             isCancelled: { line.isStopped }, report: { line.report($0) })
             await MainActor.run {
-                self.extracting = false
-                self.stop = nil
-                var message = "Extracted \(outcome.written.count) of \(entries.count) into \(folder.lastPathComponent)"
-                if outcome.cancelled { message = "Stopped: " + message }
-                if !outcome.failures.isEmpty { message += " · not extracted: " + outcome.failures.prefix(3).joined(separator: "; ") }
-                self.result = (message, outcome.written, !outcome.failures.isEmpty || outcome.cancelled)
+                // What was written is on the disk, also when nobody waited for it.
                 FilesActivityLog.shared.record("Extracted \(outcome.written.count) from \(archive.lastPathComponent)", tool: "Extract from ZIP",
                                                files: outcome.written,
-                                               failures: outcome.failures.map { FilesTransfer.Failure(url: archive, reason: $0) })
+                                               failures: outcome.failures.map { FilesTransfer.Failure(url: archive, reason: "\($0.item): \($0.reason)") })
+                guard self.extraction === job, self.extracting else { return }
+                self.rest()
+                job.onRetry = {
+                    let failed = Set(outcome.failures.map(\.id))
+                    self.extract(outcome.refusal == nil ? entries.filter { failed.contains(String($0.id)) } : entries, into: folder)
+                }
+                job.showInFinder(outcome.written, in: folder)
+                if let refusal = outcome.refusal {
+                    job.end(AOMJobEnd(.failed, refusal))
+                } else {
+                    job.end(.counted(outcome.written.count, of: entries.count, "extracted", isStopped: outcome.cancelled, failures: outcome.failures))
+                }
             }
         }
     }
 
-    func cancel() { stop?.set() }
+    private func rest() {
+        extracting = false
+        Self.working[archive] = nil
+    }
 
     // MARK: Quick Look before extracting (BetterZip)
 
@@ -173,6 +189,7 @@ final class ZipExtractModel: ObservableObject {
     func quickLook(_ entry: ZipArchive.Entry) {
         guard entry.unsupported == nil, !closed else { return }
         if previewURL != nil { previewURL = nil; return }
+        previewProblems[entry.id] = nil
         previewGeneration += 1
         let generation = previewGeneration
         previewStop?.set()
@@ -195,7 +212,9 @@ final class ZipExtractModel: ObservableObject {
                     return
                 }
                 guard let file = outcome.written.first else {
-                    self.result = ("Couldn't preview \(entry.name): \(outcome.failures.first ?? "")", [], true)
+                    // Another file was looked at instead.
+                    guard !outcome.cancelled else { return }
+                    self.previewProblems[entry.id] = outcome.refusal ?? outcome.failures.first?.reason ?? "It can't be shown"
                     return
                 }
                 self.previewURLs = [file]
@@ -204,10 +223,12 @@ final class ZipExtractModel: ObservableObject {
         }
     }
 
-    /// The window closed: stop work and remove preview copies.
+    /// The list brought its window back.
+    func opened() { closed = false }
+
+    /// The window closed: the preview copies go; an extraction goes on.
     func close() {
         closed = true
-        cancel()
         previewStop?.set()
         previewGeneration += 1
         previewURL = nil
@@ -237,7 +258,7 @@ struct ZipExtractView: View {
         AOMToolScaffold(focus: model.archive.lastPathComponent,
                         detail: model.loading || model.problem != nil ? nil : model.list.summary,
                         help: "Pick the files you need and extract only those. The eye, or Space on a row, looks inside a file first.",
-                        showsStatus: model.extracting || model.result != nil) {
+                        showsStatus: false, job: model.extraction) {
             // 7.65.1 (7.65 review): enabled while the archive is read, so
             // the cursor the window opens with isn't lost to a disabled field.
             AOMToolbarSearchField(text: $model.query, prompt: "Search names and folders", focusRequest: $focusSearch)
@@ -268,23 +289,9 @@ struct ZipExtractView: View {
                     }
                 }
             }
-        } status: {
-            if model.extracting {
-                ZipExtractBar(progress: model.progress, total: model.list.pickedSize ?? 1)
-                Text("Extracting…")
-                Spacer()
-                Button("Stop") { model.cancel() }
-            } else if let result = model.result {
-                Image(systemName: result.failed ? "exclamationmark.triangle" : "checkmark.circle")
-                    .foregroundStyle(result.failed ? AOMColor.warningText : AOMColor.successText)
-                Text(result.message).textSelection(.enabled)
-                Spacer()
-                if !result.files.isEmpty {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(result.files) }
-                }
-            }
         }
         .focusedSceneValue(\.pageFind, AOMPageFind { focusSearch = true })
+        .onAppear { model.opened() }
         .onDisappear { model.close() }
     }
 
@@ -301,8 +308,8 @@ struct ZipExtractView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(entry.name).lineLimit(1)
                         .foregroundStyle(entry.unsupported == nil ? AOMColor.text : AOMColor.textGuide)
-                    if let why = entry.unsupported {
-                        Text(why).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1)
+                    if let why = entry.unsupported ?? model.previewProblems[entry.id] {
+                        Text(why).font(AOMFont.caption).foregroundStyle(AOMColor.warningText).lineLimit(1).help(why)
                     }
                 }
                 .aomTapTarget(isSelected: model.picked.contains(entry.id)) { model.toggle(entry) }
@@ -335,14 +342,5 @@ struct ZipExtractView: View {
         let list = model.list
         return "\(list.picked.count) picked\(list.hidden > 0 ? ", \(list.hidden) hidden by the search" : "") · "
             + (list.pickedSize.map(SystemStatus.size) ?? "too large to add up")
-    }
-}
-
-private struct ZipExtractBar: View {
-    @ObservedObject var progress: ZipExtractModel.Progress
-    let total: Int64
-
-    var body: some View {
-        ProgressView(value: Double(progress.written), total: Double(max(1, total))).frame(width: 140)
     }
 }

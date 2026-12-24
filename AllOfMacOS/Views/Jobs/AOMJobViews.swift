@@ -31,9 +31,10 @@ extension AOMJob.Kind {
 }
 
 extension AOMJob {
-    /// What it made, one click away. Finder selects a hundred of them, no more.
-    func showInFinder(_ made: [URL]) {
-        onShow = made.isEmpty ? nil : ("Show in Finder", { NSWorkspace.shared.activateFileViewerSelecting(Array(made.prefix(100))) })
+    /// What it made in `folder`, one click away and in one Finder window.
+    func showInFinder(_ made: [URL], in folder: URL) {
+        let items = AOMJob.items(of: folder, with: made)
+        onShow = items.isEmpty ? nil : ("Show in Finder", { NSWorkspace.shared.activateFileViewerSelecting(items) })
     }
 }
 

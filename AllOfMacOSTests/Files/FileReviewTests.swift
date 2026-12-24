@@ -118,15 +118,15 @@ final class AOM76Tests: XCTestCase {
         XCTAssertNil(ZipArchive.totalSize([entry(1, size: .max), entry(2, size: 1)]))
         let outcome = ZipArchive.extract([entry(1, size: .max), entry(2, size: .max)], from: scratch.appendingPathComponent("none.zip"), into: scratch)
         XCTAssertTrue(outcome.written.isEmpty)
-        XCTAssertTrue(outcome.failures.first?.contains("add up") ?? false)
+        XCTAssertTrue(outcome.refusal?.contains("add up") ?? false)
     }
 
     func testZ02BudgetAndFreeSpaceStopBeforeWriting() {
         let picked = [entry(1, size: 600), entry(2, size: 600)]
         let overBudget = ZipArchive.extract(picked, from: scratch.appendingPathComponent("none.zip"), into: scratch, budget: 1_000)
-        XCTAssertTrue(overBudget.failures.first?.contains("over the") ?? false)
+        XCTAssertTrue(overBudget.refusal?.contains("over the") ?? false)
         let noSpace = ZipArchive.extract(picked, from: scratch.appendingPathComponent("none.zip"), into: scratch, freeSpace: { _ in 1_100 })
-        XCTAssertTrue(noSpace.failures.first?.contains("is free") ?? false)
+        XCTAssertTrue(noSpace.refusal?.contains("is free") ?? false)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: scratch.path), [])
     }
 

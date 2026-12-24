@@ -687,7 +687,7 @@ final class AOM75Tests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: out.appendingPathComponent("ok"), withDestinationURL: out.appendingPathComponent("other"))
         let outcome = ZipArchive.extract(try ZipArchive.entries(of: zip), from: zip, into: out)
         XCTAssertTrue(outcome.written.isEmpty)
-        XCTAssertTrue(outcome.failures.first?.contains("link") ?? false, "\(outcome.failures)")
+        XCTAssertTrue(outcome.failures.first?.reason.contains("link") ?? false, "\(outcome.failures)")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.appendingPathComponent("other").path), [])
     }
 

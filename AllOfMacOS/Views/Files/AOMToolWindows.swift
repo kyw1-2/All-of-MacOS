@@ -111,12 +111,17 @@ enum AOMFileToolsLauncher {
         guard let archive = url ?? pick("Choose a ZIP archive; pick the files you need from it.", types: ["zip"])?.first else { return }
         guard !AOMToolWindows.shared.focus("zip:" + archive.path) else { return }
         ZipExtractModel.sweepOldPreviews()
+        if let working = ZipExtractModel.working[archive] { return show(working) }
         let model = ZipExtractModel(archive: archive)
-        AOMToolWindows.shared.show("zip:" + archive.path, title: archive.lastPathComponent, size: NSSize(width: 760, height: 560),
+        show(model)
+        model.load()
+    }
+
+    static func show(_ model: ZipExtractModel) {
+        AOMToolWindows.shared.show("zip:" + model.archive.path, title: model.archive.lastPathComponent, size: NSSize(width: 760, height: 560),
                                    minSize: NSSize(width: 640, height: 420), autosave: "AOMZipWindow") {
             ZipExtractView(model: model)
         }
-        model.load()
     }
 
     /// UI preview only: opens one tool on the files named.

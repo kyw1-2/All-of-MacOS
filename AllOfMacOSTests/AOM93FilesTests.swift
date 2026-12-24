@@ -12,6 +12,13 @@ final class AOM93FilesTests: XCTestCase {
         return url
     }
 
+    @MainActor
+    private func wait(_ done: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(20)
+        while !done(), Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(done())
+    }
+
     // MARK: Copying
 
     func testACopyKeepsWhatAnItemHasWithoutAWordOnTheSameDisk() throws {
@@ -164,10 +171,7 @@ final class AOM93FilesTests: XCTestCase {
     func testCopyingBetweenFoldersIsATask() async throws {
         let (left, right) = try sides()
         let model = FolderCompareModel()
-        func rest() async throws {
-            let deadline = Date().addingTimeInterval(20)
-            while model.isBusy, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
-        }
+        func rest() async throws { try await wait { !model.isBusy } }
         (model.left, model.right) = (left, right)
         model.compare()
         XCTAssertEqual(model.job?.title, "Compare Work and Archive")
@@ -215,5 +219,66 @@ final class AOM93FilesTests: XCTestCase {
         func url(_ path: String) -> URL { URL(fileURLWithPath: path) }
         XCTAssertEqual(FolderCompareModel.names(url("/a/Work"), url("/b/Copy")), "Work and Copy")
         XCTAssertEqual(FolderCompareModel.names(url("/a/Work"), url("/b/Work")), "a/Work and b/Work")
+    }
+
+    // MARK: Extract from ZIP
+
+    /// "Papers" with a big file and "Sub/a.txt", zipped.
+    private func papers(in root: URL) throws -> URL {
+        let source = root.appendingPathComponent("Papers"), zip = root.appendingPathComponent("papers.zip")
+        try FileManager.default.createDirectory(at: source.appendingPathComponent("Sub"), withIntermediateDirectories: true)
+        try Data((0..<(3 << 20)).map { UInt8(truncatingIfNeeded: $0 &* 31) }).write(to: source.appendingPathComponent("big.bin"))
+        try Data("a".utf8).write(to: source.appendingPathComponent("Sub/a.txt"))
+        try AOMArchive.create([source], format: .zip, to: zip)
+        return zip
+    }
+
+    func testAnExtractionSaysHowFarItIsOrWhyItDoesNotBegin() throws {
+        let root = try folder(), zip = try papers(in: root)
+        let entries = try ZipArchive.entries(of: zip).filter { !$0.isDirectory }
+        var said: [AOMJobProgress] = []
+        XCTAssertEqual(ZipArchive.extract(entries, from: zip, into: try folder(), report: { said.append($0) }).written.count, 2)
+        XCTAssertEqual(said.first?.text, "Extracting 1 of 2 files")
+        XCTAssertEqual(said.last?.text, "Extracting 2 of 2 files")
+        let parts = said.compactMap(\.part)
+        XCTAssertEqual(parts, parts.sorted())
+        XCTAssertGreaterThan(Set(parts).count, 4, "also inside a big file")
+        XCTAssertLessThanOrEqual(parts.last ?? 2, 1)
+
+        let refused = ZipArchive.extract(entries, from: root.appendingPathComponent("gone.zip"), into: root)
+        XCTAssertNotNil(refused.refusal)
+        XCTAssertEqual(refused.failures, [], "one reason, not one for each file")
+    }
+
+    @MainActor
+    func testExtractingFromAZipIsATask() async throws {
+        let root = try folder(), zip = try papers(in: root), out = try folder()
+        // A file is where a folder would go.
+        let way = out.appendingPathComponent("Papers/Sub")
+        try FileManager.default.createDirectory(at: way.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: way)
+        let model = ZipExtractModel(archive: zip)
+        model.load()
+        try await wait { !model.loading }
+        model.pickShown()
+        model.extract(into: out)
+        let job = try XCTUnwrap(model.extraction)
+        XCTAssertEqual(job.title, "Extract 2 Files from papers.zip")
+        XCTAssertTrue(ZipExtractModel.working[zip] === model)
+        // The window closed: it goes on.
+        model.close()
+        XCTAssertFalse(job.line.isStopped)
+        try await wait { !model.extracting }
+        XCTAssertEqual(job.state.end?.summary, "1 of 2 files extracted")
+        XCTAssertEqual(job.state.end?.failures.map(\.item), ["a.txt"])
+        XCTAssertNil(ZipExtractModel.working[zip])
+        // Only what failed is tried again.
+        try FileManager.default.removeItem(at: way)
+        job.retry()
+        XCTAssertEqual(model.extraction?.title, "Extract 1 File from papers.zip")
+        try await wait { !model.extracting }
+        XCTAssertEqual(model.extraction?.state.end?.summary, "1 file extracted")
+        XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("Papers/Sub/a.txt"), encoding: .utf8), "a")
+        model.extraction?.dismiss()
     }
 }
