@@ -104,4 +104,12 @@ final class AOM931Read05Tests: XCTestCase {
         XCTAssertEqual(List.next(List.noApp, in: rows, by: -1), List.noApp)
         XCTAssertNil(List.next(nil, in: [], by: 1))
     }
+
+    /// The mirror never waits for a camera that isn't there any more.
+    func testTheMirrorFallsBackToACameraThatIsThere() {
+        XCTAssertEqual(AOMMirror.camera(chosen: "b", usual: "a", among: ["a", "b"]), "b")
+        XCTAssertEqual(AOMMirror.camera(chosen: "gone", usual: "a", among: ["c", "a"]), "a")
+        XCTAssertEqual(AOMMirror.camera(chosen: nil, usual: "virtual", among: ["c", "a"]), "c")
+        XCTAssertNil(AOMMirror.camera(chosen: "b", usual: "a", among: []))
+    }
 }

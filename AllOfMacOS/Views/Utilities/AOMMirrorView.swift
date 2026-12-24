@@ -24,9 +24,32 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
     private var audioOutput: AVCaptureAudioDataOutput?
     private var meter: Timer?
     private var panel: NSPanel?
+    /// The window's size until AOM quits; the window itself goes when it closes.
+    private var size = AOMSize.mirror
+    private var list: CameraList?
+
+    /// The cameras of this Mac, while the window is open, and word when one
+    /// comes or goes.
+    private final class CameraList: @unchecked Sendable {
+        private let found = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
+                                                             mediaType: .video, position: .unspecified)
+        private var watch: NSKeyValueObservation?
+        var devices: [AVCaptureDevice] { found.devices }
+
+        func follow(_ changed: @escaping @Sendable () -> Void) {
+            watch = found.observe(\.devices) { _, _ in changed() }
+        }
+    }
 
     /// Pure: a decibel reading as a bar, −50 dB empty and 0 dB full.
     nonisolated static func bar(_ decibels: Float) -> Double { min(1, max(0, (Double(decibels) + 50) / 50)) }
+
+    /// Pure: the camera to look into: the one that was chosen while it is there,
+    /// else the one macOS uses, else the first. 9.3.1: a chosen camera that had
+    /// been unplugged since left the window black.
+    nonisolated static func camera(chosen: String?, usual: String?, among ids: [String]) -> String? {
+        [chosen, usual].compactMap { $0 }.first { ids.contains($0) } ?? ids.first
+    }
 
     func toggle() { panel?.isVisible == true ? close() : show() }
 
@@ -42,10 +65,18 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
 
     func close() { panel?.close() }
 
-    func windowWillClose(_ notification: Notification) { end() }
+    /// 9.3.1: a mirror is looked into now and then, so its window and views go
+    /// with it; they stayed until AOM quit.
+    func windowWillClose(_ notification: Notification) {
+        end()
+        guard let window = panel else { return }
+        panel = nil
+        size = window.contentRect(forFrameRect: window.frame).size
+        DispatchQueue.main.async { window.contentView = nil }
+    }
 
     private func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: AOMSize.mirror.width, height: AOMSize.mirror.height),
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
                             styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.title = "Mirror"
         panel.titleVisibility = .hidden
@@ -62,16 +93,29 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
         return panel
     }
 
+    /// When the window opens, and again when a camera comes or goes: "Connect
+    /// one" was said, and connecting one did nothing (9.3.1).
     private func begin() async {
-        cameras = await Task.detached(priority: .userInitiated) {
-            AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
-                                             mediaType: .video, position: .unspecified).devices
+        let known = list
+        let found = await Task.detached(priority: .userInitiated) { () -> CameraList in
+            let made = known ?? CameraList()
+            _ = made.devices
+            return made
         }.value
-        guard !cameras.isEmpty else { phase = .noCamera; return }
+        guard panel?.isVisible == true else { return }
+        if list !== found {
+            list = found
+            found.follow { Task { @MainActor in await AOMMirror.shared.begin() } }
+        }
+        cameras = found.devices
+        guard let id = Self.camera(chosen: cameraID, usual: AVCaptureDevice.default(for: .video)?.uniqueID,
+                                   among: cameras.map(\.uniqueID)) else { phase = .noCamera; return }
+        // The picture goes on when another camera came or the window was asked for again.
+        if phase == .running, id == cameraID { return }
         phase = .asking
         guard await AVCaptureDevice.requestAccess(for: .video) else { phase = .denied; return }
         guard panel?.isVisible == true else { return }
-        choose(cameraID ?? AVCaptureDevice.default(for: .video)?.uniqueID ?? cameras[0].uniqueID)
+        choose(id)
         phase = .running
     }
 
@@ -96,9 +140,11 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
         guard !checksMicrophone else { stopMicrophone(); return }
         checksMicrophone = true
         Task {
-            guard await AVCaptureDevice.requestAccess(for: .audio), let device = AVCaptureDevice.default(for: .audio) else {
+            let isAllowed = await AVCaptureDevice.requestAccess(for: .audio)
+            guard isAllowed, let device = AVCaptureDevice.default(for: .audio) else {
                 checksMicrophone = false
-                GestureHUD.shared.show(title: "Mirror", detail: "Allow Microphone in System Settings", icon: "mic.slash.fill")
+                GestureHUD.shared.show(title: "Mirror", detail: isAllowed ? "No microphone found" : "Allow Microphone in System Settings",
+                                       icon: "mic.slash.fill")
                 return
             }
             // Pressed again or closed while macOS asked. A second press used
@@ -149,6 +195,7 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
     private func end() {
         stopMicrophone()
         phase = .asking
+        list = nil
         let session = session
         queue.async {
             if session.isRunning { session.stopRunning() }
@@ -187,6 +234,7 @@ private struct AOMMirrorMeter: View {
 struct AOMMirrorView: View {
     @ObservedObject var mirror: AOMMirror
     @State private var hovering = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -194,10 +242,12 @@ struct AOMMirrorView: View {
             switch mirror.phase {
             case .running: AOMCameraLayer(session: mirror.session)
             case .asking: message("video.fill", "Waiting for the camera", nil)
-            case .denied: message("video.slash.fill", "AOM can't use the camera", "Allow it in System Settings, Privacy & Security, Camera")
+            case .denied: message("video.slash.fill", "AOM can't use the camera", "Allow it in System Settings, Privacy & Security, Camera",
+                                  pane: RecordingStep.camera.privacyPane)
             case .noCamera: message("video.slash.fill", "No camera found", "Connect one, or use your iPhone as a camera")
             }
-            if mirror.phase == .running { controls.opacity(hovering || mirror.checksMicrophone ? 1 : 0) }
+            // VoiceOver has no pointer to bring them out with.
+            if mirror.phase == .running { controls.opacity(hovering || mirror.checksMicrophone || voiceOver ? 1 : 0) }
         }
         .ignoresSafeArea()
         .onHover { hovering = $0 }
@@ -229,11 +279,14 @@ struct AOMMirrorView: View {
         .padding(.bottom, AOMSpace.x3)
     }
 
-    private func message(_ symbol: String, _ title: String, _ detail: String?) -> some View {
+    private func message(_ symbol: String, _ title: String, _ detail: String?, pane: String? = nil) -> some View {
         VStack(spacing: AOMSpace.x2) {
             Image(systemName: symbol).font(AOMFont.hero)
             Text(title).font(AOMFont.section)
             if let detail { Text(detail).font(AOMFont.callout).foregroundStyle(.white.opacity(0.72)) }
+            if let pane = pane.flatMap(URL.init(string:)) {
+                Button("Open System Settings") { NSWorkspace.shared.open(pane) }.aomPrimaryButton().padding(.top, AOMSpace.x2)
+            }
         }
         .foregroundStyle(.white)
         .multilineTextAlignment(.center)
