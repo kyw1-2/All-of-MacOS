@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 import IOKit.hid
 
@@ -17,6 +18,8 @@ final class GenericHIDInputMonitor {
     private var devices: [IOHIDDevice: GenericHIDFilter?] = [:]
     private let filters: Set<GenericHIDFilter>
     private let emit: (SystemSignal) -> Void
+    /// `kIOReturnNotPermitted`: the person has not allowed Input Monitoring.
+    private static let notPermitted = IOReturn(bitPattern: 0xE000_02E2)
     init(filters: Set<GenericHIDFilter>, emit: @escaping (SystemSignal) -> Void) { self.filters = filters; self.emit = emit }
     func start() {
         guard manager == nil, !filters.isEmpty else { return }
@@ -35,8 +38,14 @@ final class GenericHIDInputMonitor {
             Unmanaged<GenericHIDInputMonitor>.fromOpaque(context).takeUnretainedValue().forget(device)
         }, Unmanaged.passUnretained(self).toOpaque())
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
-        guard IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else {
-            IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue); return
+        let opened = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        guard opened == kIOReturnSuccess else {
+            IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+            // 9.3.1: these automations stayed silent, and nothing said why.
+            GestureLog.shared.logFromAnyThread(opened == Self.notPermitted
+                ? "HID device automations need Input Monitoring in System Settings › Privacy & Security"
+                : "The device of an HID automation could not be opened (\(opened))", level: .error)
+            return
         }
         self.manager = manager
     }

@@ -1498,7 +1498,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         // (MenuBarWeather sets the same); a disabled-looking button washes
         // the temperature out.
         if button.appearsDisabled { button.appearsDisabled = false }
-        statusExpiryTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? "" : "s") expire within the hour" : nil
+        statusExpiryTip = expiring > 0 ? "\(expiring) clipboard item\(expiring == 1 ? " expires" : "s expire") within the hour" : nil
         MainActor.assumeIsolated {
             updateStatusTitle()
             updateContextDot(on: button)
