@@ -26,9 +26,10 @@ public enum AOMPathPolicy {
     }
 
     /// Finder-style free name: "Report.pdf" → "Report 2.pdf" → "Report 3.pdf".
-    /// `separator` is " " for the Finder style; recordings use "-".
+    /// `separator` is " " for the Finder style; recordings use "-". 9.3.1: a
+    /// link whose target is gone takes its name too; a file moved there failed.
     public static func uniqueURL(_ desired: URL, separator: String = " ", startingAt first: Int = 2,
-                          isTaken: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL {
+                          isTaken: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) || AOMPathPolicy.isSymlink($0) }) -> URL {
         guard isTaken(desired) else { return desired }
         let directory = desired.deletingLastPathComponent()
         let name = desired.lastPathComponent

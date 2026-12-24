@@ -49,6 +49,23 @@ enum AOMAppCatalog {
         }
     }
 
+    /// The row for no app: no app has an empty identifier.
+    static let noApp = ""
+
+    /// Pure: the row Return takes, and it is marked: the one the arrows went
+    /// to, else the best match of what was typed. 9.3.1: Return in an empty
+    /// search took the first open app, which nothing on the list said.
+    static func marked(_ cursor: String?, in rows: [String], query: String) -> String? {
+        if let cursor, rows.contains(cursor) { return cursor }
+        return query.aomIsBlank ? nil : rows.first
+    }
+
+    /// Pure: the row an arrow goes to from the marked one; it stays at the ends.
+    static func next(_ marked: String?, in rows: [String], by step: Int) -> String? {
+        guard let marked, let at = rows.firstIndex(of: marked) else { return step > 0 ? rows.first : rows.last }
+        return rows.indices.contains(at + step) ? rows[at + step] : marked
+    }
+
     /// What was dropped, or chosen in Finder.
     static func bundleIDs(_ urls: [URL]) -> [String] {
         urls.filter { $0.pathExtension == "app" }.compactMap { Bundle(url: $0)?.bundleIdentifier }
@@ -79,15 +96,15 @@ struct AOMAppPicker: View {
 
     var body: some View {
         let shown = AOMAppCatalog.matching(choices, query)
+        let rows: [String] = (none != nil && query.aomIsBlank ? [AOMAppCatalog.noApp] : []) + shown.map(\.id)
+        let marked = AOMAppCatalog.marked(cursor, in: rows, query: query)
         VStack(spacing: 0) {
             TextField("Search Apps", text: $query)
                 .textFieldStyle(.roundedBorder)
                 .focused($searches)
-                .onSubmit { if let app = shown.first(where: { $0.id == cursor }) ?? shown.first { pick([app.bundleID]) } }
+                .onSubmit { if let marked { take(marked) } }
                 .onKeyPress(keys: [.upArrow, .downArrow]) { press in
-                    let at = shown.firstIndex { $0.id == cursor } ?? (press.key == .downArrow ? -1 : shown.count)
-                    let next = at + (press.key == .downArrow ? 1 : -1)
-                    if shown.indices.contains(next) { cursor = shown[next].id }
+                    cursor = AOMAppCatalog.next(marked, in: rows, by: press.key == .downArrow ? 1 : -1)
                     return .handled
                 }
                 .padding(AOMSpace.x3)
@@ -99,10 +116,11 @@ struct AOMAppPicker: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             if let none, query.aomIsBlank {
-                                AOMAppPickerRow(name: none, path: nil, isCurrent: false) { choose(nil); dismiss() }
+                                AOMAppPickerRow(name: none, path: nil, isCurrent: marked == AOMAppCatalog.noApp) { take(AOMAppCatalog.noApp) }
+                                    .id(AOMAppCatalog.noApp)
                             }
-                            group("Open", shown.filter(\.isOpen))
-                            group("Installed", shown.filter { !$0.isOpen })
+                            group("Open", shown.filter(\.isOpen), marked)
+                            group("Installed", shown.filter { !$0.isOpen }, marked)
                         }
                         .padding(AOMSpace.x2)
                     }
@@ -138,7 +156,7 @@ struct AOMAppPicker: View {
         }
     }
 
-    @ViewBuilder private func group(_ title: String, _ apps: [AOMAppCatalog.Choice]) -> some View {
+    @ViewBuilder private func group(_ title: String, _ apps: [AOMAppCatalog.Choice], _ marked: String?) -> some View {
         if !apps.isEmpty {
             Text(title)
                 .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
@@ -146,10 +164,15 @@ struct AOMAppPicker: View {
                 .padding(.top, AOMSpace.x2)
                 .accessibilityAddTraits(.isHeader)
             ForEach(apps) { app in
-                AOMAppPickerRow(name: app.name, path: app.path, isCurrent: cursor == app.id) { pick([app.bundleID]) }
+                AOMAppPickerRow(name: app.name, path: app.path, isCurrent: marked == app.id) { take(app.id) }
                     .id(app.id)
             }
         }
+    }
+
+    private func take(_ row: String) {
+        guard row != AOMAppCatalog.noApp else { choose(nil); return dismiss() }
+        pick([row])
     }
 
     private func pick(_ ids: [String]) {

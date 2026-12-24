@@ -116,10 +116,22 @@ enum AOMKey: Hashable, Identifiable {
     }
 
     @MainActor private static func otherUses() -> [(name: String, shortcut: KeyboardShortcut)] {
-        let automations = (AppState.current?.currentPreset.triggers ?? []).compactMap { trigger -> (name: String, shortcut: KeyboardShortcut)? in
-            guard trigger.isEnabled, case .keyboardShortcut(let key) = trigger.input else { return nil }
-            return ("Automation: \(trigger.displayName)", key)
-        }
+        let automations: [(name: String, shortcut: KeyboardShortcut)] =
+            automationKeys(AppState.current?.currentPreset.triggers ?? []).map { ($0.name, $0.shortcut) }
         return automations + PaletteHotkeyStore.macOSKeys().map { ("macOS: \($0.name)", $0.shortcut) }
+    }
+
+    /// An automation's key, by the name it has where a key is used twice.
+    struct AutomationKey: Equatable {
+        let name: String
+        let shortcut: KeyboardShortcut
+    }
+
+    /// Pure: the keys of the automations that are on.
+    static func automationKeys(_ triggers: [Trigger]) -> [AutomationKey] {
+        triggers.compactMap { trigger in
+            guard trigger.isEnabled, case .keyboardShortcut(let key) = trigger.input else { return nil }
+            return AutomationKey(name: "Automation: \(trigger.displayName)", shortcut: key)
+        }
     }
 }

@@ -309,7 +309,7 @@ struct BackupSettingsView: View {
     }
 
     private var folderLabel: String {
-        if let customPath, !customPath.isEmpty { return customPath }
+        if let customPath, !customPath.isEmpty { return (customPath as NSString).abbreviatingWithTildeInPath }
         return "Default (~/.allofmacos_backups)"
     }
 
@@ -344,11 +344,11 @@ struct BackupSettingsView: View {
                         HStack(spacing: AOMSpace.x2) {
                             Button("Restore…") { confirmRestore(backup.url, date: backup.date, from: visit) }
                                 .accessibilityLabel("Restore the backup from \(date)")
-                            Button("Reveal") {
+                            Button("Show in Finder") {
                                 guard check(backup.url, from: visit) else { return }
                                 NSWorkspace.shared.selectFile(backup.url.path, inFileViewerRootedAtPath: "")
                             }
-                            .accessibilityLabel("Reveal the backup from \(date) in Finder")
+                            .accessibilityLabel("Show the backup from \(date) in Finder")
                         }
                     }
                 }

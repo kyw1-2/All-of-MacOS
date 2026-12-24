@@ -202,7 +202,8 @@ struct AOMFilterChip: View {
     }
 
     var body: some View {
-        let onAccentText = AOMColor.onAccent(Color.accentColor)
+        // Read off the accent's own components, for the chip that needs it (9.3.1).
+        let onAccentText = selected ? AOMColor.onAccent(Color.accentColor) : AOMColor.text
         Button(action: action) {
             HStack(spacing: AOMSpace.x1) {
                 if let dot {
