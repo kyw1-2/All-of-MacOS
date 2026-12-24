@@ -154,4 +154,42 @@ final class AOM931Read23Tests: XCTestCase {
         model.add([url("b.mov")])
         XCTAssertNil(MediaConvertModel.refusal(model.refused), "what was said of the files before is over")
     }
+
+    // MARK: Tools
+
+    /// A save panel's answer that is one of the files being read.
+    func testAToolKnowsItsOwnFiles() throws {
+        let folder = try folder(), report = folder.appendingPathComponent("Report.pdf"), other = folder.appendingPathComponent("Other.pdf")
+        for url in [report, other] { try Data(url.lastPathComponent.utf8).write(to: url) }
+        // The same file by another name, as another spelling is where capitals don't count.
+        let alias = folder.appendingPathComponent("Alias.pdf")
+        try FileManager.default.linkItem(at: report, to: alias)
+        XCTAssertTrue(FileToolsModel.isOne(of: [other, report], report))
+        XCTAssertTrue(FileToolsModel.isOne(of: [report], folder.appendingPathComponent("./Report.pdf")))
+        XCTAssertTrue(FileToolsModel.isOne(of: [report], alias))
+        XCTAssertFalse(FileToolsModel.isOne(of: [report], other))
+        XCTAssertFalse(FileToolsModel.isOne(of: [report], folder.appendingPathComponent("New.pdf")))
+        XCTAssertEqual([0, 1, 2].map { FileToolsModel.counted($0, "page") }, ["0 pages", "1 page", "2 pages"])
+    }
+
+    @MainActor private func wait(_ done: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(20)
+        while !done(), Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(done())
+    }
+
+    @MainActor func testBatchRenameAndItsUndoRunAside() async throws {
+        let folder = try folder(), old = folder.appendingPathComponent("a.txt"), new = folder.appendingPathComponent("b.txt")
+        try Data("a".utf8).write(to: old)
+        let model = FileToolsModel()
+        model.applyRename(BatchRename.plan([old], find: "a", template: "b"))
+        try await wait { model.toasts.actionTitle == "Undo" }
+        XCTAssertEqual(model.toasts.message, "Renamed 1 file")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: new.path))
+        model.toasts.performAction()
+        try await wait { model.toasts.message == "Names put back" }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: new.path))
+        model.toasts.dismiss()
+    }
 }
