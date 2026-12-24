@@ -129,6 +129,7 @@
 - Launch at login follows a change made in System Settings when you come back to AOM.
 - The highlight color is kept. It went back to the one from before each time AOM was opened anew.
 - What's New no longer describes the page colors, quick actions and window fix of 9.0 to people who come from 8.x: 9.1 and 9.2 changed them.
+- Increase Contrast: the outlines of the launcher's filters are whole on a display without Retina
 
 **Time report**
 

@@ -139,7 +139,8 @@ struct LauncherScopeChip: View {
             .background {
                 let shape = Capsule(style: .continuous)
                 if chosen { shape.fill(selection) } else if hovering { shape.fill(AOMColor.rowHover) }
-                if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: chosen ? 1.5 : 0.5) }
+                // Whole points: half of one goes missing on a display without Retina.
+                if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: chosen ? 2 : 1) }
             }
             .contentShape(Capsule(style: .continuous))
         }
