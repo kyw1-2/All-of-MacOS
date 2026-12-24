@@ -473,7 +473,7 @@ struct AnnotationEditorView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .onChange(of: selectedID) { _, new in
             if let new { extraSelection.remove(new) } else { extraSelection.removeAll() }
-            document.endJoining()
+            forgetDrags()
         }
         .aomSheet(item: $placementRequest) { request in
             AnnotationPlacementChooser(thumbnail: request.image, choose: { placement in

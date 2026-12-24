@@ -223,12 +223,14 @@ extension AnnotationEditorView {
                 .aomPopover(isPresented: $optionsPopover) {
                     toolOptions.padding(AOMSpace.x4).frame(width: AOMFeatureSize.toolPopoverWidth)
                 }
-                if inspectedKind == .draw || inspectedKind == .drawHighlight {
+                // 9.3.1: while it is on, with every tool: with the pen put away
+                // nothing on the canvas answered, and nothing said why.
+                if canvasLocked || inspectedKind == .draw || inspectedKind == .drawHighlight {
                     Toggle(isOn: $canvasLocked) {
                         Image(systemName: canvasLocked ? "lock.fill" : "lock.open")
                             .contentTransition(.symbolEffect(.replace))
                     }
-                    .toggleStyle(.button).help("Lock Canvas").accessibilityLabel("Lock Canvas")
+                    .toggleStyle(.button).help(canvasLocked ? "Unlock Canvas" : "Lock Canvas").accessibilityLabel("Lock Canvas")
                 }
             }
             .font(AOMFont.body)
@@ -317,7 +319,9 @@ extension AnnotationEditorView {
             imageToolProperties
         case .counter:
             counterToolProperties
-        case .pixelate, .blur, .redact:
+        // 9.3.1: Secure Blur too. Choosing it emptied the bar: no block size, and
+        // no way back to the other styles but another tool.
+        case .pixelate, .blur, .secureBlur, .redact:
             redactionToolProperties
         case .move:
             Text(selectedID == nil ? "Select an object to edit it · Arrow keys nudge (⇧ 10 px)"
@@ -472,18 +476,25 @@ extension AnnotationEditorView {
                 .accessibilityLabel("Irreversible redaction")
         }
         if kind == .secureBlur {
-            AOMPopUp("Block size", selection: $style.pixelBlockSize, fills: true, [16, 24, 32, 48], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
+            AOMPopUp("Block size", selection: $style.pixelBlockSize, fills: true, blockSizes([16, 24, 32, 48]), id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
             .labelsHidden().frame(width: AOMFeatureSize.barPickerNarrow).help("Secure blur block size (larger hides more)")
             .onChange(of: style.pixelBlockSize) { _, _ in applyStyleToSelection() }
         }
         if kind == .pixelate {
-            AOMPopUp("Pixel size", selection: $style.pixelBlockSize, fills: true, [8, 16, 32], id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
+            AOMPopUp("Pixel size", selection: $style.pixelBlockSize, fills: true, blockSizes([8, 16, 32]), id: \.self) { Text("\($0) px").tag(CGFloat($0)) }
             .labelsHidden().frame(width: AOMFeatureSize.barPickerNarrow).help("Pixel block size")
             .onChange(of: style.pixelBlockSize) { _, _ in applyStyleToSelection() }
         } else if kind == .blur {
             propertySlider("Intensity", value: $style.blurRadius, range: 1...64, width: AOMFeatureSize.barPickerNarrow,
                            label: "\(Int(style.blurRadius)) px")
         }
+    }
+
+    /// With the size it has now: Pixelate's smallest isn't one of Secure Blur's,
+    /// and the menu was empty then.
+    private func blockSizes(_ sizes: [Int]) -> [Int] {
+        let current = Int(style.pixelBlockSize.rounded())
+        return sizes.contains(current) ? sizes : (sizes + [current]).sorted()
     }
 
     /// The Text tool's Format popover, grouped the way a text inspector is:
@@ -731,6 +742,7 @@ extension AnnotationEditorView {
     }
 
     func selectTool(_ kind: AnnotationKind) {
+        forgetDrags()
         tool = kind
         cropMode = kind == .crop
         cropRect = kind == .crop ? CGRect(x: 0, y: 0,
@@ -738,6 +750,17 @@ extension AnnotationEditorView {
             height: CGFloat(document.croppedImage.height) / scale) : nil
         draft = nil
         if kind != .move { selectedID = nil }
+    }
+
+    /// 9.3.1: a handle or a slider that goes away in the middle of its drag
+    /// (Esc, a tool's key) never says that it ended. The next object's handle
+    /// then moved the one before, sliders went on as one step of Undo, and a
+    /// new crop couldn't be drawn.
+    func forgetDrags() {
+        resizeOriginal = nil
+        cropHandleOriginal = nil
+        sliding = false
+        document.endJoining()
     }
 
     private func toolButton(_ item: AnnotationToolbarItem) -> some View {
@@ -799,7 +822,9 @@ extension AnnotationEditorView {
         ScrollView(.horizontal) {
         HStack(spacing: AOMSpace.x3) {
             Color.clear.frame(width: AOMFeatureSize.trafficLightsInset, height: AOMFeatureSize.barControlHeight)
-            capsuleButton("crop", help: "Exit Crop", active: true) { cropMode = false }
+            // 9.3.1: with a tool in hand again, as Cancel. Crop stayed the tool
+            // without its frame, and a drag did nothing.
+            capsuleButton("crop", help: "Exit Crop", active: true) { selectTool(.move) }
             AOMPopUp("Aspect Ratio", selection: Binding<AnnotationCropPreset>(
                 get: {
                     // A fixed ratio wins over "Original" when both match.

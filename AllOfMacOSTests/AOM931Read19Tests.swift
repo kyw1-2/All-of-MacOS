@@ -83,4 +83,23 @@ final class AOM931Read19Tests: XCTestCase {
         document.add(AnnotationObject(kind: .arrow, rect: CGRect(x: 5, y: 5, width: 20, height: 20)))
         XCTAssertTrue(saves.loses(AnnotationSavedState(document)))
     }
+
+    // MARK: Drawing
+
+    func testAClickDrawsNothing() {
+        func object(_ kind: AnnotationKind, _ points: [CGPoint]) -> AnnotationObject {
+            AnnotationObject(kind: kind, rect: AnnotationEraser.boundingRect(of: points), points: points)
+        }
+        let here = CGPoint(x: 10, y: 10), down = CGPoint(x: 10, y: 30)
+        for kind in [AnnotationKind.arrow, .line] {
+            XCTAssertFalse(AnnotationEditorView.isDrawn(object(kind, [here, here])))
+            XCTAssertTrue(AnnotationEditorView.isDrawn(object(kind, [here, down])), "straight down has no width")
+        }
+        for kind in [AnnotationKind.draw, .drawHighlight] {
+            XCTAssertFalse(AnnotationEditorView.isDrawn(object(kind, [here])))
+            XCTAssertTrue(AnnotationEditorView.isDrawn(object(kind, [here, down])))
+        }
+        XCTAssertFalse(AnnotationEditorView.isDrawn(AnnotationObject(kind: .rectangle, rect: CGRect(origin: here, size: .zero))))
+        XCTAssertTrue(AnnotationEditorView.isDrawn(AnnotationObject(kind: .rectangle, rect: CGRect(x: 0, y: 0, width: 2, height: 9))))
+    }
 }

@@ -317,6 +317,18 @@ extension AnnotationEditorView {
 
     // MARK: - Gestures
 
+    /// Whether a drag drew something. 9.3.1: a click with the arrow, the tool
+    /// an editor opens with, left a small arrow's head behind, and one with the
+    /// pen a stroke of one point, which nobody sees but the layers.
+    static func isDrawn(_ draft: AnnotationObject) -> Bool {
+        if draft.kind.isFreehand { return draft.points.count > 1 }
+        if draft.kind == .line || draft.kind == .arrow {
+            let (start, end) = draft.lineEndpoints
+            return hypot(end.x - start.x, end.y - start.y) >= 2
+        }
+        return draft.rect.width >= 2
+    }
+
     /// 8.16 (N11): reads where text sits in the picture, once, for baseline
     /// guides. 9.2: of this picture; after a crop, a turn or a resize objects
     /// still caught on the lines of the one before.
@@ -445,7 +457,7 @@ extension AnnotationEditorView {
                     placeTextLike(at: point)
                     return
                 }
-                if let draft, draft.rect.width >= 2 || !draft.points.isEmpty {
+                if let draft, Self.isDrawn(draft) {
                     document.add(draft)
                     selectedID = draft.id
                 }
