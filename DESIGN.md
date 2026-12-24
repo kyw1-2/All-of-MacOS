@@ -76,18 +76,22 @@ words as well.
   copied colour or picture, the ring of a Focus round), and a row's end says one value (`AOMSidebarValue`: captures
   today, the last copy's time, what plays, free space). A warning takes the value's place. They follow events, never
   a clock faster than half a minute, and ask no tool to work. View › Show Content in Sidebar turns them off.
-- *Today* (9.4) opens on the day itself: a ruler from 06 to 24 on its own sky (`AOMDayRulerView`; the hour, the city's
-  real sunrise and sunset, its cloud), 300 pt or so, the one place in the main window that is a picture. On it, from top
-  to bottom: the next thing and how far off it is, the plan, the apps the day went to, what was made (a capture as its
-  picture, a copy as a mark), the hourly weather, and the scale with the line that is now. The line can be held: drag
-  it, or use ← and →, ⇧ for what was made, Esc for now. It moves only by a press, a drag or a key, never by the
-  pointer passing. Under it *Made Today*, the last things made by that moment as themselves (`AOMMadeRow`), and a press
-  takes one back. Then *Now and Next* — what is on, with its Stop, and the next three things, each one line
-  (`AOMBoardRow`) — beside *Waiting for You*: what stops AOM with its one filled button, a coding agent or a Focus break
-  that waits, then what to fix. With The Day turned off in Customize Today, `AOMSkyBand` says the same moment in 120 pt.
-  Quick actions, Focus, This Mac, Recent, suggestions and what is ready to turn on are cards in Customize Today, folded
-  at first. Reading order, Tab order and screen order are one. The weather is the menu bar weather's city; with none
-  chosen the sky offers one button and asks the network for nothing. A kind of thing has one colour wherever it is
+- *Today* (9.4) says what AOM is doing and what can be done next, in the order it is looked for, and has something real
+  in every part on a new Mac without a calendar. First one sentence (`AOMTodayHeadline`): what stops AOM, else who waits
+  for the person, else the task that runs, else the event within the hour, else what the day has come to, else "AOM is on
+  and ready"; the date under it and the weather as one small button at its end. Then *This Mac* (`AOMTodayMacStrip`):
+  processor, memory, storage, battery, network, each a figure over a row of ticks — a share fills them, a history is as
+  high as it was, the network goes up and down from a line — read only while the page shows. Then the quick actions in one
+  row. Then two lists: *What AOM Did* (`AOMTodayWorkCard`; the same work is one line with how often, the week's on a day
+  without any, three things to begin with when there is nothing) beside *Now and Next* (what stops AOM with its one filled
+  button, what waits, what is on with its Stop, the next three things, and under them what can be started). Then the day:
+  *Made Today*, the last things made as themselves (`AOMMadeRow`; a press takes one back), over a ruler from 06 to 24
+  (`AOMDayRulerView`) with the plan, the apps the day went to, and a capture as its picture, a copy as a mark. The ruler's
+  line can be held: drag it, or use ← and →, ⇧ for an hour, Return for the first thing made, Esc for now. It moves only by
+  a press, a drag or a key, never by the pointer passing. Every card but Now and Next can be turned off in Customize
+  Today; the hourly weather on its own sky, Focus, Recent, suggestions and what is ready to turn on can be turned on.
+  Reading order, Tab order and screen order are one. The weather is the menu bar weather's city; with none chosen one
+  small link offers it and nothing is asked of the network. A kind of thing has one colour wherever it is
   drawn (`AOMTint.Day`: class, event, Focus, recording, automation, D-day, agent), and its name is always beside it.
 - *Recap* opens on the rose poster: one sentence, three large figures each against your own last week in words,
   seven day columns, Save as Image with no app names or window titles; then the week as a grid of dots, hour by
@@ -187,8 +191,8 @@ a structure per page, cards with edges, and colour that means one thing.
 **Scene.** Mac power users at a desk, in daylight and in the evening, opening the main window to check or set up
 something and leaving again. The app follows the system appearance; both are first-class.
 
-**What changed in 9.4.** Each page starts with the one real thing its tool works on, not with the tool's name: the day
-on Today, the clips by what they are, the pictures at their size, this Mac's own screens, the wires sound takes. The
+**What changed in 9.4.** Each page starts with the one real thing its tool works on, not with the tool's name: this Mac
+and AOM's own work on Today, the clips by what they are, the pictures at their size, this Mac's own screens, the wires sound takes. The
 name is said once, in the toolbar.
 
 **What changed in 7.39.** 7.34's "Line colours" (a coloured band and rule on top of every page, a rail with

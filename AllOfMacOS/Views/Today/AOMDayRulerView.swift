@@ -2,16 +2,12 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-/// Today's hero (9.4): the day from 06 to 24 as a ruler on its own sky. The
-/// sky is the axis: night, sunrise, day and sunset lie where they are today.
-/// On it stand what is planned, the app each part of the day went to (only
-/// with Time Tracking on), what was captured and copied, and each hour's
-/// weather. A white line stands at now; drag it, or press ← and →, to look
-/// back, and the row under this shows what was made by then.
+/// The day from 06 to 24 as a ruler (9.4). On it stand what is planned, the
+/// app each part of the day went to (only with Time Tracking on), and what was
+/// captured and copied. A line stands at now; drag it, or press ← and →, to
+/// look back, and the row over this shows what was made by then.
 struct AOMDayRulerView: View {
     let now: Date
-    let greeting: String
-    let rows: [AOMBoardItem]
     let marks: [AOMMadeMark]
     /// The hour looked back at; nil at now.
     @Binding var look: Double?
@@ -19,73 +15,20 @@ struct AOMDayRulerView: View {
     let takeFirst: () -> Void
 
     private let source = AOMTodaySource.shared
-    @ObservedObject private var weather = MenuBarWeather.shared
     @State private var width: CGFloat = 940
     @FocusState private var focused: Bool
     @Environment(\.aomReduceMotion) private var reduceMotion
 
-    static let inset = AOMSpace.x5
-
     var body: some View {
-        let moment = AOMSkyNow(weather, at: now, hour: source.nowHour(now))
-        VStack(alignment: .leading, spacing: AOMSpace.x4) {
-            head(moment)
-            day(moment)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, Self.inset)
-        .padding(.top, AOMSpace.x5)
-        .padding(.bottom, AOMSpace.x3)
-        .frame(maxWidth: .infinity)
-        .background { AOMDayStrip(sun: moment.sun, cover: moment.sky.cover, plain: moment.sky.plain, inset: Self.inset) }
-        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
-        .aomCardShadow()
-        .accessibilityElement(children: .contain)
+        day(source.nowHour(now))
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("today.sky", ["phase": moment.sky.phase.rawValue, "weather": moment.reading != nil])
-        .aomPreviewSection("today.day", ["events": source.events.count, "weather": weather.forToday != nil])
+            .aomPreviewSection("today.day", ["events": source.events.count, "marks": marks.count])
 #endif
-    }
-
-    // MARK: The line on top
-
-    /// What comes next and how far off it is, else the greeting; the weather
-    /// at the end. A narrow window drops what the weather says in words.
-    private func head(_ moment: AOMSkyNow) -> some View {
-        ViewThatFits(in: .horizontal) {
-            head(moment, words: true)
-            head(moment, words: false)
-        }
-    }
-
-    private func head(_ moment: AOMSkyNow, words: Bool) -> some View {
-        let next = AOMDayRuler.headline(rows, now: now)
-        let date = now.formatted(.dateTime.weekday(.wide).month(.wide).day())
-        return HStack(alignment: .top, spacing: AOMSpace.x5) {
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                if let next {
-                    HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-                        Text(next.title).lineLimit(1).truncationMode(.tail)
-                        Text(next.when).monospacedDigit().fixedSize()
-                    }
-                    .font(AOMFont.greeting)
-                    Text("\(greeting). \(date)").font(AOMFont.section).lineLimit(1)
-                } else {
-                    Text(greeting).font(AOMFont.greeting).lineLimit(1).minimumScaleFactor(0.7)
-                    Text(date).font(AOMFont.section).lineLimit(1)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            AOMSkyConditions(moment: moment, words: words, showsSun: true)
-        }
     }
 
     // MARK: The day
 
-    private func day(_ moment: AOMSkyNow) -> some View {
-        let nowHour = moment.hour
+    private func day(_ nowHour: Double) -> some View {
         let blocks = source.ribbon(now: now)
         let runs = source.appRuns(now: now)
         let captures = marks.filter { $0.kind == .capture }, clips = marks.filter { $0.kind == .clip }
@@ -97,7 +40,6 @@ struct AOMDayRulerView: View {
                 AOMDayMadeLane(captures: captures.map { ($0.id, AOMDayRibbon.hour($0.date, day: now)) },
                                clips: clips.map { AOMDayRibbon.hour($0.date, day: now) }, width: width)
             }
-            if !moment.hours.isEmpty { AOMDayWeatherLane(hours: moment.hours, reading: moment.reading, nowHour: nowHour, width: width) }
             AOMDayScale(nowHour: nowHour, needle: onAxis ? look ?? nowHour : nil, width: width)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -134,20 +76,20 @@ struct AOMDayRulerView: View {
         return ZStack(alignment: .bottomLeading) {
             Color.clear
             if look != nil {
-                Capsule().fill(.white.opacity(0.45)).frame(width: 1).padding(.bottom, AOMSize.dayPill)
+                Capsule().fill(AOMColor.openTick).frame(width: 1).padding(.bottom, AOMSize.dayPill)
                     .offset(x: CGFloat(AOMDayRibbon.x(nowHour, width: Double(width))) - 0.5)
             }
             VStack(spacing: 0) {
-                Capsule().fill(.white).frame(width: AOMSize.boardRule).frame(maxHeight: .infinity)
+                Capsule().fill(AOMColor.text).frame(width: AOMSize.boardRule).frame(maxHeight: .infinity)
                 Text(AOMDayRibbon.clock(hour))
-                    .aomText(AOMFont.metric, .black)
+                    .aomText(AOMFont.metric, AOMColor.canvas)
                     .frame(width: AOMSize.dayPillWidth, height: AOMSize.dayPill)
-                    .background(.white, in: Capsule())
+                    .background(AOMColor.text, in: Capsule())
             }
             .frame(width: AOMSize.dayPillWidth)
             .overlay(alignment: .bottom) {
                 // Which part of the page the arrow keys move.
-                if focused { Capsule().strokeBorder(.black.opacity(0.35), lineWidth: 1).frame(width: AOMSize.dayPillWidth, height: AOMSize.dayPill) }
+                if focused { Capsule().inset(by: -AOMSpace.x0_5).strokeBorder(AOMColor.text, lineWidth: 1).frame(width: AOMSize.dayPillWidth, height: AOMSize.dayPill) }
             }
             .offset(x: CGFloat(AOMDayRibbon.x(hour, width: Double(width))) - AOMSize.dayPillWidth / 2)
         }
@@ -161,6 +103,48 @@ struct AOMDayRulerView: View {
             let by = direction == .increment ? AOMDayRuler.step : -AOMDayRuler.step
             look = AOMDayRuler.moved(hour, by: by, now: nowHour)
         }
+    }
+}
+
+// MARK: - The weather
+
+/// The day's weather hour by hour on its own sky: night, sunrise, day and
+/// sunset lie where they are today. It led the page for a while; a page about
+/// the Mac has it at the end now, once Customize Today turns it on, and one
+/// small button with the week in its headline.
+struct AOMTodayWeatherCard: View {
+    let now: Date
+    @ObservedObject private var weather = MenuBarWeather.shared
+    @State private var width: CGFloat = 940
+
+    private static let inset = AOMSpace.x5
+
+    var body: some View {
+        let moment = AOMSkyNow(weather, at: now, hour: AOMTodaySource.shared.nowHour(now))
+        VStack(alignment: .leading, spacing: AOMSpace.x4) {
+            HStack(alignment: .top, spacing: AOMSpace.x5) {
+                AOMSkyConditions(moment: moment, words: true)
+                Spacer(minLength: 0)
+                if let city = weather.city { Text(city.name).font(AOMFont.section).lineLimit(1) }
+            }
+            VStack(spacing: AOMSpace.x2) {
+                if !moment.hours.isEmpty { AOMDayWeatherLane(hours: moment.hours, reading: moment.reading, nowHour: moment.hour, width: width) }
+                AOMDayScale(nowHour: moment.hour, needle: nil, width: width, onSky: true)
+            }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { if abs($0 - width) > 0.5 { width = $0 } }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, Self.inset)
+        .padding(.top, AOMSpace.x5)
+        .padding(.bottom, AOMSpace.x3)
+        .frame(maxWidth: .infinity)
+        .background { AOMDayStrip(sun: moment.sun, cover: moment.sky.cover, plain: moment.sky.plain, inset: Self.inset) }
+        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Weather")
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("today.sky", ["phase": moment.sky.phase.rawValue, "weather": moment.reading != nil])
+#endif
     }
 }
 
@@ -230,7 +214,7 @@ private struct AOMDayStrip: View {
 // MARK: - The lanes
 
 /// What is planned: each thing begins where it does, with its name on it and a
-/// dot in its kind's colour, and the lighter part of it is as long as it lasts.
+/// dot in its kind's colour, and the darker part of it is as long as it lasts.
 private struct AOMDayPlanLane: View {
     let blocks: [AOMRibbonBlock]
     let nowHour: Double
@@ -258,20 +242,20 @@ private struct AOMDayPlanLane: View {
         let words = "\(item.block.title), \(AOMDayRibbon.clock(item.block.start)) to \(AOMDayRibbon.clock(item.block.end))\(past ? ", over" : "")"
         let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
         return ZStack(alignment: .leading) {
-            Color.black.opacity(past ? 0.2 : 0.4)
-            Color.white.opacity(past ? 0.08 : 0.16).frame(width: CGFloat(item.length)).offset(x: CGFloat(item.from))
+            AOMColor.sunken
+            AOMColor.track.frame(width: CGFloat(item.length)).offset(x: CGFloat(item.from))
             if item.isNamed {
                 HStack(spacing: AOMSpace.x1) {
                     Circle().fill(AOMTint.Day(item.block.kind).color).frame(width: Self.dot, height: Self.dot)
-                        .overlay { Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1) }
-                    Text(item.block.title).font(AOMFont.callout.weight(past ? .regular : .semibold)).fixedSize()
+                    Text(item.block.title)
+                        .aomText(AOMFont.callout.weight(past ? .regular : .semibold), past ? AOMColor.textGuide : AOMColor.text)
+                        .fixedSize()
                 }
                 .padding(.horizontal, AOMDayRibbon.labelPadding)
             }
         }
         .frame(width: CGFloat(item.width), height: AOMSize.dayLane, alignment: .leading)
         .clipShape(shape)
-        .overlay { shape.strokeBorder(.white.opacity(past ? 0.12 : 0.3), lineWidth: 1) }
         .offset(x: CGFloat(item.x), y: CGFloat(item.lane) * (AOMSize.dayLane + AOMSpace.x1))
         .help(words)
         .accessibilityElement()
@@ -291,7 +275,7 @@ private struct AOMDayAppLane: View {
                 let x = CGFloat(AOMDayRibbon.x(run.start, width: Double(width)))
                 let wide = max(AOMSpace.x1, CGFloat(AOMDayRibbon.x(run.end, width: Double(width))) - x - 1)
                 RoundedRectangle(cornerRadius: wide > AOMSpace.x4 ? AOMRadius.control : 2, style: .continuous)
-                    .fill(.white.opacity(0.22))
+                    .fill(AOMColor.sunken)
                     .overlay(alignment: .leading) {
                         if wide >= AOMSize.dayAppLane + 2, let icon = AppMetadataCache.shared.icon(for: run.bundleID) {
                             Image(nsImage: icon).resizable().interpolation(.high).frame(width: AOMSpace.x4, height: AOMSpace.x4).padding(.leading, 1)
@@ -336,7 +320,7 @@ private struct AOMDayMadeLane: View {
                 Canvas { context, area in
                     for hour in clips where AOMDayRibbon.hours.contains(hour) {
                         let x = CGFloat(AOMDayRibbon.x(hour, width: Double(width)))
-                        context.fill(Path(roundedRect: CGRect(x: x - 1, y: 0, width: 2, height: area.height), cornerRadius: 1), with: .color(.white.opacity(0.85)))
+                        context.fill(Path(roundedRect: CGRect(x: x - 1, y: 0, width: 2, height: area.height), cornerRadius: 1), with: .color(AOMColor.textSecondary))
                     }
                 }
                 .frame(height: AOMSpace.x2)
@@ -350,14 +334,14 @@ private struct AOMDayMadeLane: View {
     private func picture(_ entry: CaptureHistoryEntry?, count: Int) -> some View {
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
         return Group {
-            if let entry { CaptureThumbnailView(entry: entry, contentMode: .fill) } else { Color.white.opacity(0.3) }
+            if let entry { CaptureThumbnailView(entry: entry, contentMode: .fill) } else { AOMColor.sunken }
         }
         .frame(width: size.width, height: size.height)
         .clipShape(shape)
-        .overlay { shape.strokeBorder(.white.opacity(0.75), lineWidth: 1) }
+        .overlay { shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5) }
         .overlay(alignment: .bottomTrailing) {
             if count > 1 {
-                Text("\(count)").font(AOMFont.badge.monospacedDigit()).padding(.horizontal, 3)
+                Text("\(count)").font(AOMFont.badge.monospacedDigit()).foregroundStyle(.white).padding(.horizontal, 3)
                     .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
             }
         }
@@ -418,6 +402,13 @@ private struct AOMDayScale: View {
     /// Where the line stands: no figure is drawn under its time.
     let needle: Double?
     let width: CGFloat
+    /// White on the sky.
+    var onSky = false
+
+    /// What has been, and what is still to come.
+    private func ink(_ past: Bool) -> Color {
+        onSky ? .white.opacity(past ? 1 : 0.6) : past ? AOMColor.text : AOMColor.openTick
+    }
 
     var body: some View {
         let step = width / CGFloat(AOMDayRibbon.columns.count)
@@ -426,10 +417,11 @@ private struct AOMDayScale: View {
             for quarter in 0...(AOMDayRibbon.columns.count - 1) * 4 {
                 let hour = AOMDayRibbon.hours.lowerBound + Double(quarter) / 4, whole = quarter % 4 == 0
                 let x = CGFloat(AOMDayRibbon.x(hour, width: Double(width)))
-                let light = hour <= nowHour ? (whole ? 1 : 0.6) : (whole ? 0.6 : 0.32)
-                context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: whole ? AOMSpace.x2 : AOMSpace.x1)), with: .color(.white.opacity(light)))
+                let past = hour <= nowHour
+                context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: whole ? AOMSpace.x2 : AOMSpace.x1)), with: .color(ink(past)))
                 guard whole, abs(hour - (needle ?? -9)) > clear, step >= AOMSize.dayColumn || Int(hour) % 2 == 0 else { continue }
-                let figure = Text(String(format: "%02d", Int(hour) % 24)).font(hour <= nowHour ? AOMFont.metric : AOMFont.callout.monospacedDigit()).foregroundStyle(.white)
+                let figure = Text(String(format: "%02d", Int(hour) % 24)).font(past ? AOMFont.metric : AOMFont.callout.monospacedDigit())
+                    .foregroundStyle(onSky ? .white : past ? AOMColor.text : AOMColor.textGuide)
                 context.draw(figure, at: CGPoint(x: x, y: size.height - AOMSpace.x2), anchor: .center)
             }
         }

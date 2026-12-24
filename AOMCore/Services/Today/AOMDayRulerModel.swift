@@ -1,6 +1,6 @@
 import Foundation
 
-// 9.4: Today opens on the day itself, 06 to 24 as a ruler on its own sky, with
+// 9.4: Today shows the day itself, 06 to 24 as a ruler, with
 // what is planned and what AOM kept — captures and copies — where they
 // happened (Timing's stacked day, Dayflow's one line, Procreate Dreams' pictures
 // on a time line). Pure: where things sit, what stands for several, and which
@@ -127,13 +127,15 @@ public enum AOMDayRuler {
 
     // MARK: Words
 
-    /// What the page opens on: the event that is on, or the next one and how
-    /// far off it is; nil when the day has nothing more.
-    public static func headline(_ rows: [AOMBoardItem], now: Date, calendar: Calendar = .current) -> (title: String, when: String)? {
+    /// The event that is on, or the next one and how far off it is; nil when
+    /// the day has nothing more, or nothing `within` that many seconds.
+    public static func headline(_ rows: [AOMBoardItem], now: Date, within: TimeInterval = .infinity,
+                                calendar: Calendar = .current) -> (title: String, when: String)? {
         let events = rows.filter { $0.kind == .classwork || $0.kind == .event }
         if let on = events.first(where: { $0.status == .now }) { return (on.title, "now") }
         let next = events.filter { $0.status == .planned }.min { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }
-        guard let next, let when = AOMTodayBoard.countdown(to: next, now: now, calendar: calendar) else { return nil }
+        guard let next, next.date.map({ $0.timeIntervalSince(now) <= within }) ?? false,
+              let when = AOMTodayBoard.countdown(to: next, now: now, calendar: calendar) else { return nil }
         return (next.title, when)
     }
 }

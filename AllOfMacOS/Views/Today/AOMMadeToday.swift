@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// When AOM kept something today, and what kind: never what it was. The day's
-/// ruler and the row under it look the thing itself up when they draw it.
+/// ruler and the row over it look the thing itself up when they draw it.
 struct AOMMadeDay: Equatable {
     private(set) var marks: [AOMMadeMark] = []
 
@@ -67,9 +67,10 @@ struct AOMMadeRow: View {
             .frame(minHeight: AOMIcon.hitArea)
             .padding(.horizontal, AOMSpace.x1)
             if shown.isEmpty {
-                Text("Nothing by then. Captures and copies stand here from when you make them.")
+                Text(marks.isEmpty ? "What you capture and copy stands here from when you make it." : "Nothing by then.")
                     .aomText(AOMFont.callout, AOMColor.textGuide)
-                    .frame(maxWidth: .infinity, minHeight: AOMSize.madeTile.height, alignment: .leading)
+                    // As high as the tiles, so looking back moves nothing.
+                    .frame(maxWidth: .infinity, minHeight: marks.isEmpty ? nil : AOMSize.madeTile.height, alignment: .leading)
                     .padding(.horizontal, AOMSpace.x1)
             } else {
                 HStack(alignment: .top, spacing: AOMSpace.x3) {
@@ -154,7 +155,7 @@ private struct AOMMadeTile<Face: View>: View {
                 Color.clear
                     .frame(height: AOMSize.madeTile.height)
                     .overlay { face }
-                    .background(AOMColor.object)
+                    .background(AOMColor.sunken)
                     .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5) }
                 HStack(spacing: AOMSpace.x1) {

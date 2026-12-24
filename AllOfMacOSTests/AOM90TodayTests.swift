@@ -5,11 +5,10 @@ import XCTest
 /// 9.0-e: the Today home (redesign spec, "Today" acceptance criteria).
 @MainActor
 final class AOM90TodayTests: XCTestCase {
-    /// 9.0-p: a band of 120 pt over two lists, side by side in the wide window
-    /// and one under the other in the smallest.
+    /// Two lists side by side in the wide window and one under the other in the
+    /// smallest, where the Mac's instruments still stand in one row (9.4).
     func testTheTwoListsFoldWithTheWidth() {
         let margins = AOMSize.sidebarIdeal + 2 * AOMSpace.pageMargin
-        XCTAssertEqual(AOMSize.skyBand, 120)
         XCTAssertTrue(AOMTodayLayout(width: 1_320 - margins).listsSideBySide)
         XCTAssertFalse(AOMTodayLayout(width: AOMSize.windowMinWidth - margins).listsSideBySide)
         XCTAssertTrue(AOMTodayLayout(width: AOMSize.windowMinWidth - margins).cardsSideBySide)

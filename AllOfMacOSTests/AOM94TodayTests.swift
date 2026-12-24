@@ -2,7 +2,7 @@ import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
 
-/// 9.4: the day as a ruler — where things stand on it, and what it says.
+/// 9.4: Today — the day as a ruler, what AOM did, and the Mac in ticks.
 @MainActor
 final class AOM94TodayTests: XCTestCase {
     private let white = AOMRGB(1, 1, 1)
@@ -68,6 +68,83 @@ final class AOM94TodayTests: XCTestCase {
         XCTAssertEqual(next?.when, "in 3 h 30 min")
         XCTAssertEqual(AOMDayRuler.headline(AOMTodayBoard.rows(events: [event("Class", -0.5), event("Dinner", 3.5)], now: now), now: now)?.when, "now")
         XCTAssertNil(AOMDayRuler.headline(AOMTodayBoard.rows(events: [event("Class", -3)], now: now), now: now))
+        let soon = AOMTodayBoard.rows(events: [event("Dinner", 0.5)], now: now), late = AOMTodayBoard.rows(events: [event("Dinner", 2)], now: now)
+        XCTAssertEqual(AOMDayRuler.headline(soon, now: now, within: 3_600)?.title, "Dinner")
+        XCTAssertNil(AOMDayRuler.headline(late, now: now, within: 3_600), "two hours off is no headline")
+    }
+
+    // MARK: What AOM did
+
+    func testTheSameWorkIsOneLineWithHowOften() {
+        let morning = Date(timeIntervalSince1970: 1_800_000_000)
+        func at(_ title: String, _ minutes: Double, failed: Bool = false) -> AOMTodayWork.Entry { .init(title: title, date: morning.addingTimeInterval(minutes * 60), failed: failed) }
+        let entries: [AOMWorkLine.Kind: [AOMTodayWork.Entry]] = [
+            .automation: [at("Left half", 10), at("Left half", 95), at("Mute", 40), at("Left half", -30)],
+            .files: [at("Screenshots", 60), at("Screenshots", 61, failed: true)],
+            .clip: [at("Clipboard", 80)],
+        ]
+        let lines = AOMTodayWork.lines(entries, since: morning)
+        XCTAssertEqual(lines.map(\.title), ["Left half", "Clipboard", "Screenshots", "Mute"], "the latest first")
+        XCTAssertEqual(lines.map(\.count), [2, 1, 2, 1], "yesterday's isn't among them")
+        XCTAssertEqual(lines[2].failed, 1)
+        XCTAssertEqual(lines.map(AOMTodayWorkCard.detail), ["2 times", "1 copy", "2 files, 1 failed", "once"])
+        XCTAssertEqual(AOMTodayWork.tally(entries, since: morning), AOMWorkTally(runs: 3, files: 2, captures: 0, clips: 1))
+        XCTAssertEqual(AOMTodayWork.tally(entries, since: morning).sentence, "3 runs, 2 files sorted and 1 copy")
+        XCTAssertNil(AOMWorkTally().sentence)
+        XCTAssertEqual(AOMWorkTally(clips: 26).sentence, "26 copies")
+    }
+
+    /// On a day without any yet, the week's; the headline counts today's.
+    func testAnEmptyMorningShowsTheWeek() {
+        let now = Calendar.current.startOfDay(for: Date()).addingTimeInterval(7 * 3600)
+        let entries: [AOMWorkLine.Kind: [AOMTodayWork.Entry]] = [.automation: [
+            .init(title: "Yesterday", date: now.addingTimeInterval(-20 * 3600)), .init(title: "Long ago", date: now.addingTimeInterval(-12 * 86_400))]]
+        let work = AOMWorkToday.work(entries, now: now)
+        XCTAssertFalse(work.isToday)
+        XCTAssertEqual(work.lines.map(\.title), ["Yesterday"])
+        XCTAssertEqual(work.tally, AOMWorkTally())
+        XCTAssertTrue(AOMWorkToday.work([:], now: now).lines.isEmpty)
+    }
+
+    func testTheHeadlineSaysWhatMattersMost() {
+        var facts = AOMTodayHeadline.Facts()
+        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "AOM is on and ready")
+        facts.tally = AOMWorkTally(runs: 14, clips: 2)
+        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "14 runs and 2 copies today")
+        facts.next = ("Dinner", "in 20 min")
+        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "Dinner in 20 min")
+        XCTAssertEqual(AOMTodayHeadline.words(facts).detail, "14 runs and 2 copies today")
+        facts.doing = ("Copy 12 Items to Desktop", "42%")
+        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "Copy 12 Items to Desktop, 42%")
+        facts.waiting = ["Codex is waiting for you"]
+        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "Codex is waiting for you")
+        facts.waiting.append("The break is over")
+        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "2 things need you")
+        facts.blocker = ("AOM is paused", "Gestures are off")
+        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "AOM is paused")
+    }
+
+    // MARK: This Mac in ticks
+
+    func testTicksFillTheirWidthAndEndAtTheNewestReading() {
+        XCTAssertEqual(AOMTickRow.count(width: 42), 11)
+        XCTAssertEqual(AOMTickRow.count(width: 0), 1)
+        XCTAssertEqual(AOMTickRow.last([1, 2, 3], 2), [2, 3])
+        XCTAssertEqual(AOMTickRow.last([1], 3), [nil, nil, 1])
+    }
+
+    func testAnInstrumentSaysWhatIsUnusual() {
+        let hot = AOMMacInstrument.cpu(96, history: [150, -4], degrees: 91.4)
+        XCTAssertTrue(hot.isHigh)
+        XCTAssertEqual(hot.note, "91°")
+        XCTAssertEqual(hot.ticks, .history([1, 0]))
+        XCTAssertEqual(AOMMacInstrument.cpu(12, history: [], degrees: nil).note, "Light load")
+        XCTAssertEqual(AOMMacInstrument.cpu(12, history: [], degrees: 0).note, "Light load", "a sensor that says nothing")
+        XCTAssertEqual(AOMMacInstrument.battery(.init(percent: 76, charging: false, limit: 80)).ticks, .share(0.76, limit: 0.8))
+        XCTAssertEqual(AOMMacInstrument.storage(nil).figure, AOMPanelStatus.measuring)
+        XCTAssertTrue(AOMMacInstrument.network([], name: nil).isHigh)
+        XCTAssertEqual(AOMMacInstrument.network([.init(received: AOMMacInstrument.quiet / 4, sent: 0)], name: "Wi-Fi").ticks, .flow(down: [0.25], up: [0]),
+                       "a trickle isn't drawn as a flood")
     }
 
     /// White figures and names stand anywhere on the strip.

@@ -180,14 +180,20 @@ enum AOMSize {
     static let menuPanelWidth: CGFloat = 360
     static let tileUnit: CGFloat = 76
     static let tileRow: CGFloat = 88
-    /// Today's first line on its sky (9.0-p).
-    static let skyBand: CGFloat = 120
-    /// Today's two lists stand side by side from this width, the one of what
-    /// waits as wide as this at most.
+    /// Today's two lists stand side by side from this width.
     static let todayTwoColumns: CGFloat = 760
-    static let todayWaiting: CGFloat = 380
-    /// Its Focus clock and This Mac, once turned on, from this one.
+    /// Its Focus clock and Recent, once turned on, from this one, and so does
+    /// This Mac in one row.
     static let todayPair: CGFloat = 560
+    static let todayFocus: CGFloat = 380
+    /// 9.4: a reading as ticks of the day's ruler — one tick, from one to the
+    /// next, the row, and how high a share stands in it.
+    static let tick: CGFloat = 2
+    static let tickStep: CGFloat = 4
+    static let tickRow: CGFloat = 24
+    static let tickShare: CGFloat = 12
+    /// A quick action on Today: a name over its keys.
+    static let actionRow: CGFloat = 50
     /// The day: a lane of blocks, the least width of an hour's column, and
     /// the line at now.
     static let dayLane: CGFloat = 24
@@ -527,6 +533,8 @@ enum AOMColor {
     static let hairline = Color(nsColor: .separatorColor)
     /// Edges under Increase Contrast.
     static let strongLine = Color(nsColor: .secondaryLabelColor)
+    /// A tick on a ruler that isn't reached (9.4). A mark, never words.
+    static let openTick = Color(nsColor: .tertiaryLabelColor)
 
     // Status (always with a glyph and text)
     static let success = Color(nsColor: .systemGreen)
