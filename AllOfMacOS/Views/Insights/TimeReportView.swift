@@ -56,12 +56,23 @@ struct TimeReportView: View {
     @AppStorage(TimeTracker.Key.titles) private var titles = true
     @AppStorage(TimeTracker.Key.idleMinutes) private var idleMinutes = 5.0
     @State private var confirmingErase = false
+    @Environment(\.undoManager) private var undoManager
 
     private var days: Int {
         switch period {
         case .day: return 1
         case .week: return 7
         case .all: return 90
+        }
+    }
+
+    /// What the figures cover. 9.3.1: "Last 24 Hours" stood over today's alone,
+    /// one hour's worth at one in the morning, and "All Time" over 90 days.
+    private var span: String {
+        switch period {
+        case .day: return "Today"
+        case .week: return "Last 7 days"
+        case .all: return "Last 90 days"
         }
     }
 
@@ -73,10 +84,11 @@ struct TimeReportView: View {
         let sums = figures.sums
         let total = sums?.total ?? 0
         let projects = sums.map { TimeReport.byProject($0, projects: tracker.projects) } ?? []
+        let excluded = tracker.excluded
         AOMPage {
             AOMPageHeader(!enabled ? "Time tracking is off" : sums == nil ? "Reading your days…"
                                   : total > 0 ? "\(TimeReport.duration(total)) tracked" : "Nothing tracked yet",
-                          subtitle: enabled ? "\(period.rawValue) · idle after \(Int(idleMinutes)) min is left out"
+                          subtitle: enabled ? "\(span) · idle after \(Int(idleMinutes)) min is left out"
                                             : "Turn it on to see which apps your time goes to. It stays on this Mac.",
                           help: "AOM notes which app is in front (and its window title every 10 seconds, if you allow it). Idle time, the lock screen and apps you exclude are left out. Files live in Application Support › All of MacOS › TimeTracking; 90 days are kept.") {
                 if enabled {
@@ -98,7 +110,7 @@ struct TimeReportView: View {
                 let apps = TimeReport.byApp(sums)
                 categoryBar(TimeReport.byCategory(sums, categories: tracker.categories), total: total)
                 AOMSection("Apps", detail: "\(apps.count)") {
-                    ForEach(apps.prefix(15)) { row in appRow(row, total: total) }
+                    ForEach(apps.prefix(15)) { row in appRow(row, total: total, isExcluded: excluded.contains(row.id)) }
                 }
             }
             AOMSection("Tracking") {
@@ -106,6 +118,16 @@ struct TimeReportView: View {
                     .help("Lets projects match a document or web page title. Needs Accessibility.")
                 AOMSettingRow("Ignore idle time after") {
                     Stepper("\(Int(idleMinutes)) min", value: $idleMinutes, in: 1...30)
+                }
+                if !excluded.isEmpty {
+                    let left = excluded.map { (id: $0, name: AOMAppDisplayName.name($0)) }
+                        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                    AOMSettingRow("Apps not tracked", detail: ListFormatter.localizedString(byJoining: left.map(\.name))) {
+                        Menu("Track Again") {
+                            ForEach(left, id: \.id) { app in Button(app.name) { tracker.setExcluded(app.id, false) } }
+                        }
+                        .fixedSize()
+                    }
                 }
             }
             AOMSection("Projects", detail: projects.isEmpty ? nil : amountText(projects.reduce(0) { $0 + $1.amount })) {
@@ -120,8 +142,9 @@ struct TimeReportView: View {
                         Spacer()
                         Text(figure.map { TimeReport.duration($0.seconds) } ?? "—").monospacedDigit()
                         if let figure, figure.amount > 0 { Text(amountText(figure.amount)).monospacedDigit().foregroundStyle(AOMColor.textGuide) }
-                        Button { tracker.projects.removeAll { $0.id == project.id } } label: { Image(systemName: "minus.circle") }
+                        Button { remove(project) } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless).accessibilityLabel("Remove \(project.name)")
+                            .help("Remove \(project.name)")
                     }
                 }
                 TimeProjectAddRow { tracker.projects.append($0) }
@@ -129,7 +152,12 @@ struct TimeReportView: View {
             AOMSection("Data") {
                 HStack {
                     Button("Export CSV…", action: export).disabled(total <= 0)
-                    Button("Show Files") { NSWorkspace.shared.open(TimeTracker.directory) }
+                        .help(total > 0 ? "Saves what the figures above cover" : "Nothing is tracked in this period")
+                    Button("Show Files") {
+                        // Gone after Erase All, and before the first day (9.3.1: nothing happened).
+                        try? FileManager.default.createDirectory(at: TimeTracker.directory, withIntermediateDirectories: true)
+                        NSWorkspace.shared.open(TimeTracker.directory)
+                    }
                     Spacer()
                     Button("Erase All…", role: .destructive) { confirmingErase = true }
                 }
@@ -186,7 +214,19 @@ struct TimeReportView: View {
         }
     }
 
-    private func appRow(_ row: TimeReport.Row, total: TimeInterval) -> some View {
+    /// ⌘Z brings it back with its rate, where it was.
+    private func remove(_ project: TimeProject) {
+        let tracker = self.tracker
+        guard let index = tracker.projects.firstIndex(where: { $0.id == project.id }) else { return }
+        AOMUndo.perform("Remove Project", undoManager: undoManager, perform: {
+            tracker.projects.removeAll { $0.id == project.id }
+        }, revert: {
+            guard !tracker.projects.contains(where: { $0.id == project.id }) else { return }
+            tracker.projects.insert(project, at: min(index, tracker.projects.count))
+        })
+    }
+
+    private func appRow(_ row: TimeReport.Row, total: TimeInterval, isExcluded: Bool) -> some View {
         HStack(spacing: AOMSpace.x2) {
             if let icon = AOMIconCache.app(row.id) {
                 Image(nsImage: icon).resizable().frame(width: 18, height: 18)
@@ -199,15 +239,12 @@ struct TimeReportView: View {
                     Button(category.title) { tracker.categories[row.id] = category }
                 }
                 Divider()
-                Button("Don't Track This App") {
-                    var list = UserDefaults.standard.stringArray(forKey: TimeTracker.Key.excluded) ?? []
-                    if !list.contains(row.id) { list.append(row.id) }
-                    UserDefaults.standard.set(list, forKey: TimeTracker.Key.excluded)
-                }
+                Button(isExcluded ? "Track This App Again" : "Don't Track This App") { tracker.setExcluded(row.id, !isExcluded) }
             } label: {
-                Text((tracker.categories[row.id] ?? .neutral).title).font(AOMFont.caption)
+                Text(isExcluded ? "Not tracked" : (tracker.categories[row.id] ?? .neutral).title).font(AOMFont.caption)
             }
             .menuStyle(.borderlessButton).fixedSize()
+            .help(isExcluded ? "\(row.name) isn't tracked any more; its earlier time stays" : "Rate \(row.name), or leave it out")
             Text(TimeReport.duration(row.seconds)).monospacedDigit().frame(minWidth: 80, alignment: .trailing)
             Text((row.seconds / max(total, 1)).formatted(.percent.precision(.fractionLength(0))))
                 .monospacedDigit().foregroundStyle(AOMColor.textGuide).frame(width: 44, alignment: .trailing)
@@ -215,10 +252,24 @@ struct TimeReportView: View {
     }
 
     private func export() {
-        let segments = tracker.segments(on: TimeTracker.dayKeys(days, now: Date())).flatMap { $0 }
+        let days = self.days, tracker = self.tracker
         let panel = AOMFilePicker.save(name: "AOM Time \(TimeTracker.dayKey(Date())).csv", types: [.commaSeparatedText])
         guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
-        try? TimeReport.csv(segments, projects: tracker.projects).write(to: url, atomically: true, encoding: .utf8)
+        Task {
+            // 9.3.1: finished days are let go while nobody looks, and were
+            // missing from a file saved before they had been read again.
+            await tracker.readPastDays(days)
+            let segments = tracker.segments(on: TimeTracker.dayKeys(days, now: Date())), projects = tracker.projects
+            let failure = await Task.detached(priority: .userInitiated) { () -> String? in
+                do {
+                    try TimeReport.csv(segments.flatMap { $0 }, projects: projects).write(to: url, atomically: true, encoding: .utf8)
+                    return nil
+                } catch { return error.localizedDescription }
+            }.value
+            if let failure {
+                GestureHUD.shared.show(title: "Time Not Exported", detail: "\(url.lastPathComponent) could not be saved: \(failure)", kind: .failure)
+            }
+        }
     }
 }
 

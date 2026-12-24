@@ -202,4 +202,31 @@ final class AOM931Read28Tests: XCTestCase {
         XCTAssertEqual(quit.freedBytes, 1_000)
         XCTAssertNil(quit.idleSeconds, "nothing watched how long it was idle")
     }
+
+    // MARK: Time tracking
+
+    func testALineBreakInATitleStaysInItsField() {
+        let titles = ["One\r\nTwo", "One\rTwo", "One\nTwo", "One, two", "Say \"hi\""]
+        let segments = titles.enumerated().map { index, title in
+            TimeSegment(start: t0.addingTimeInterval(Double(index) * 60), end: t0.addingTimeInterval(Double(index) * 60 + 30),
+                        bundleID: "app", app: "App", title: title)
+        }
+        let csv = TimeReport.csv(segments, projects: [])
+        for title in titles {
+            XCTAssertTrue(csv.contains("\"" + title.replacingOccurrences(of: "\"", with: "\"\"") + "\""), title.debugDescription)
+        }
+    }
+
+    func testAnAppLeftOutCanBeTrackedAgain() {
+        let defaults = UserDefaults.standard, key = TimeTracker.Key.excluded, before = defaults.object(forKey: key)
+        defer { defaults.set(before, forKey: key) }
+        defaults.removeObject(forKey: key)
+        let tracker = TimeTracker.shared
+        tracker.setExcluded("com.example.player", true)
+        tracker.setExcluded("com.example.player", true)
+        tracker.setExcluded("com.example.mail", true)
+        XCTAssertEqual(defaults.stringArray(forKey: key), ["com.example.player", "com.example.mail"])
+        tracker.setExcluded("com.example.player", false)
+        XCTAssertEqual(tracker.excluded, ["com.example.mail"])
+    }
 }

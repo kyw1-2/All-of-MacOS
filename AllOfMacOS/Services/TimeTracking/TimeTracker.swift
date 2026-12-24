@@ -210,7 +210,7 @@ enum TimeReport {
     static func csv(_ segments: [TimeSegment], projects: [TimeProject]) -> String {
         let formatter = AOMFormatters.iso8601
         func field(_ value: String) -> String {
-            value.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" }) ? "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : value
+            value.contains(where: { $0 == "," || $0 == "\"" || $0.isNewline }) ? "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : value
         }
         var lines = ["start,end,app,title,project,minutes,amount"]
         for segment in segments.sorted(by: { $0.start < $1.start }) {
@@ -250,6 +250,16 @@ final class TimeTracker: ObservableObject {
     var recordsTitles: Bool { UserDefaults.standard.object(forKey: Key.titles) as? Bool ?? true }
     var idleThreshold: TimeInterval { max(1, UserDefaults.standard.object(forKey: Key.idleMinutes) as? Double ?? 5) * 60 }
     var excluded: Set<String> { Set(UserDefaults.standard.stringArray(forKey: Key.excluded) ?? []) }
+
+    /// Leaves an app's time out, or records it again. 9.3.1: it could be left
+    /// out, which nothing showed, and nothing took that back.
+    func setExcluded(_ bundleID: String, _ isExcluded: Bool) {
+        var list = UserDefaults.standard.stringArray(forKey: Key.excluded) ?? []
+        guard list.contains(bundleID) != isExcluded else { return }
+        if isExcluded { list.append(bundleID) } else { list.removeAll { $0 == bundleID } }
+        objectWillChange.send()
+        UserDefaults.standard.set(list, forKey: Key.excluded)
+    }
 
     private var ledger = TimeLedger()
     private var ledgerDay = ""
@@ -396,7 +406,9 @@ final class TimeTracker: ObservableObject {
     private func loadDay(_ day: String) {
         guard day != ledgerDay else { return }
         // The day that just ended, before its last save has reached the disk.
-        if !ledgerDay.isEmpty { pastDays[ledgerDay] = ledger.kept }
+        // 9.3.1: only while a report has its days here. AOM runs for weeks, and
+        // every day of them stayed; one read later waits for the save.
+        if !ledgerDay.isEmpty, !pastDays.isEmpty { pastDays[ledgerDay] = ledger.kept }
         ledgerDay = day
         ledger = TimeLedger(segments: Self.load(day: day, settingAsideUnreadable: true))
         today = ledger.kept
@@ -489,7 +501,9 @@ final class TimeTracker: ObservableObject {
     func reportShows(_ visible: Bool, keeping seconds: TimeInterval = 600) {
         pastDaysRelease?.cancel()
         pastDaysRelease = nil
-        guard !visible, !pastDays.isEmpty else { return }
+        // 9.3.1: also when there is none yet: days still being read as the page
+        // is left were never let go.
+        guard !visible else { return }
         let release = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.pastDays = [:] } }
         pastDaysRelease = release
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: release)
