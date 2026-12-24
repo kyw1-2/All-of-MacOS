@@ -39,7 +39,7 @@ enum ClipboardWritePayload {
             // their presence must not undo the text rule for the other rows.
             guard selected.reduce(0, { $0 + $1.byteCount }) <= 1_024 * 1_024 * 1_024 else { throw ClipboardStore.StoreError.tooLarge }
             return try zip(selected, parts).flatMap { entry, text -> [[String: Data]] in
-                guard let text else { return entry.resolvedItems }
+                guard let text else { return try resolved(entry) }
                 guard text.utf8.count <= limit else { throw ClipboardStore.StoreError.tooLarge }
                 return [[textType: Data(text.utf8)]]
             }
@@ -85,7 +85,16 @@ enum ClipboardWritePayload {
         }
         guard selected.reduce(0, { $0 + $1.byteCount }) <= 1_024 * 1_024 * 1_024 else { throw ClipboardStore.StoreError.tooLarge }
         // 7.29: payloads kept in their blobs are read back for the paste.
-        return selected.flatMap(\.resolvedItems)
+        return try selected.flatMap(resolved)
+    }
+
+    /// 9.3.1: a clip whose file is gone or damaged has nothing left to give.
+    /// An empty copy was written for it, over what the clipboard held, and
+    /// "Copied" was said.
+    private static func resolved(_ entry: ClipboardEntry) throws -> [[String: Data]] {
+        let items = entry.resolvedItems.filter { !$0.isEmpty }
+        guard !items.isEmpty else { throw ClipboardStore.StoreError.emptySelection }
+        return items
     }
 
     static let rtfdType = "com.apple.flat-rtfd"
