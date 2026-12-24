@@ -85,7 +85,7 @@ extension SettingsCatalog {
                             "show in the menu bar on my mac istat menus monitor activity bandwidth internet speed",
                             "메뉴바에 메뉴 막대에 상단바에 아이콘 표시 끄기 고정 실시간 시스템 통계 모니터링",
                             "프로세서 CPU와 CPU 사용률 메모리와 전송량 상시 표시"
-                        ], content: AnyView(MenuBarReadings()), group: "AOM Icon and System Stats"),
+                        ], content: AnyView(MenuBarReadings()), group: "AOM Icon and System Stats", stored: SettingKeys.special["showMenuBarIcon"] ?? []),
             link("menuBarLayout", .layout, "Arrange icons",
                  "See which icons overlap the notch or sit off screen", "Arrange Icons",
                  "reorder hidden always hide icons layout move icons notch overflow 아이콘 숨기기 가리기 순서 이동 노치 가림"),
@@ -102,15 +102,15 @@ extension SettingsCatalog {
                         subtitle: "A tint and a line behind the macOS menu bar",
                         keywords: bar + ["transparent see through invisible white wallpaper tint color dark strength",
                                          "투명 배경 흰색 하얀 구분 색 진하기 안 보임"],
-                        content: AnyView(MenuBarBackdropSettings()), group: "Menu Bar"),
+                        content: AnyView(MenuBarBackdropSettings()), group: "Menu Bar", stored: SettingKeys.special["menuBarBackground"] ?? []),
             SettingItem(id: "panelCalendar", category: .menuBar, title: "Month and world clocks",
                         subtitle: "A month and other cities’ time in the menu bar panel",
                         keywords: bar + ["dato calendar world clock time zone 달력 캘린더 세계 시계"],
-                        content: AnyView(PanelCalendarSettingsView()), group: "Menu Bar Panel"),
+                        content: AnyView(PanelCalendarSettingsView()), group: "Menu Bar Panel", stored: SettingKeys.special["panelCalendar"] ?? []),
             SettingItem(id: "sensors", category: .menuBar, title: "Hardware sensors",
                         subtitle: "Menu bar readings and hardware alerts",
                         keywords: bar + ["sensor fan speed cpu temperature adapter input alerts 온도 충전 센서 팬 속도 어댑터 전력"],
-                        content: AnyView(SensorSettingsView().padding()), group: "Hardware Sensors")
+                        content: AnyView(SensorSettingsView().padding()), group: "Hardware Sensors", stored: SettingKeys.special["sensors"] ?? [])
         ]
     }
 }

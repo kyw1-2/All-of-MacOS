@@ -48,7 +48,8 @@ final class AOM94RecapTests: XCTestCase {
         XCTAssertFalse(day.canChoose(.init(row: 1, hour: 16)), "Later today")
         let all = AOMRecap.heat(runs: runs, span: .all, now: now, calendar: calendar)
         XCTAssertEqual(all.rows.map(\.title).first, "Mon", "The week begins as it does here")
-        XCTAssertEqual(all.counts[2][14], 3, "Every Wednesday together")
+        XCTAssertEqual(all.counts[2][14], 2, "Every Wednesday together")
+        XCTAssertEqual(all.counts[1][14], 1, "Tuesday's on its own")
         XCTAssertTrue(all.holds(now - 7 * 24 * hour - hour, in: .init(row: 2, hour: 14), calendar: calendar))
         XCTAssertFalse(all.holds(now - 25 * hour, in: .init(row: 2, hour: 14), calendar: calendar))
         for (heat, span) in [(day, AOMRecap.Span.day), (all, .all), (AOMRecap.heat(runs: runs, now: now, calendar: calendar), .week)] {

@@ -32,7 +32,7 @@ enum FolderRuleSentence {
         for (index, item) in shown.enumerated() {
             let isLast = index == shown.count - 1 && shown.count == all.count
             if index > 0, isLast { parts.append(words(joiner)) }
-            parts.append(Part(kind: .step(item.id), text: item.text, mark: index < shown.count - 2 || (index < shown.count - 1 && shown.count < all.count) ? "," : ""))
+            parts.append(Part(kind: .step(item.id), text: item.text, mark: index < shown.count - 2 || shown.count < all.count ? "," : ""))
         }
         if shown.count < all.count { parts.append(words("\(joiner) \(all.count - shown.count) more")) }
         return parts

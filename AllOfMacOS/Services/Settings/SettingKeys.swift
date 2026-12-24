@@ -26,6 +26,12 @@ enum SettingKeys {
         "connectionAlerts": [.flag(ConnectionMap.watchKey), .flag(BluetoothBatteries.hudKey), .flag(BluetoothBatteries.lowKey)],
         "finderPictures": [.flag(EverydaySettings.finderPicturesKey)],
         "wholeFileNames": [.flag(EverydaySettings.wholeNamesKey)],
+        // Menu Bar
+        "showMenuBarIcon": [.flag("showMenuBarIcon", true), .text(AOMMenuBarStatus.pinnedKey, "none"), .flag(MenuBarWeather.combinedKey)],
+        "menuBarBackground": [.flag(MenuBarBackdrop.enabledKey, true), .text(MenuBarBackdrop.strengthKey, "medium")],
+        "panelCalendar": [.flag(PanelCalendar.enabledKey), .any(PanelCalendar.clocksKey)],
+        "sensors": [.text(SensorHistory.menuKey, SensorMenuMetric.off.rawValue), .flag(SensorHistory.alertsKey),
+                    .number(SensorHistory.thresholdKey, 95), .number(SensorHistory.durationKey, 300)],
         // Windows
         "stashWindows": [.flag(EverydaySettings.stashesKey)],
         "reopenClosed": [.flag(EverydaySettings.reopensKey)],
@@ -87,6 +93,8 @@ enum SettingKeys {
         "linkRules": "your own list, kept by a reset too",
         "keyRemaps": "your own list, kept by a reset too",
         "captureDetail": "opens Capture Options",
+        "menuBarLayout": "opens the layout in the main window", "menuBarPanel": "opens the panel's editor in the main window",
+        "menuBarWeather": "opens Weather in the main window", "menuBarHotkeys": "opens Hotkeys in the main window",
         "clipboardStorage": "opens Clipboard Storage",
         "gestures": "opens the automation inputs",
         "privacySettings": "opens System Settings",
