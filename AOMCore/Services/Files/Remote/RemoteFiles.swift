@@ -457,9 +457,7 @@ public struct WebDAVClient: RemoteClient {
     public func download(_ path: String, to local: URL) async throws {
         let (temporary, response) = try await session.download(for: request("GET", path))
         try check(response)
-        try? FileManager.default.removeItem(at: local)
-        try FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: temporary, to: local)
+        try RemoteHTTPPolicy.place(temporary, at: local, from: response)
     }
 
     public func upload(_ local: URL, to path: String) async throws {
@@ -779,9 +777,7 @@ public struct S3Client: RemoteClient {
     public func download(_ path: String, to local: URL) async throws {
         let (temporary, response) = try await session.download(for: signed("GET", key: Self.key(path)))
         try check(response)
-        try? FileManager.default.removeItem(at: local)
-        try FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: temporary, to: local)
+        try RemoteHTTPPolicy.place(temporary, at: local, from: response)
     }
 
     public func upload(_ local: URL, to path: String) async throws {

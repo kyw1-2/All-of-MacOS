@@ -92,6 +92,18 @@ enum RemoteHTTPPolicy {
         return next
     }
 
+    /// A finished download where it goes, with the server's date for it. 9.2: it
+    /// had the time it was downloaded, so the next sync took it for a change.
+    static func place(_ temporary: URL, at local: URL, from response: URLResponse) throws {
+        let files = FileManager.default
+        if let text = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Last-Modified"), let date = WebDAVParser.httpDate(text) {
+            try? files.setAttributes([.modificationDate: date], ofItemAtPath: temporary.path)
+        }
+        try? files.removeItem(at: local)
+        try files.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try files.moveItem(at: temporary, to: local)
+    }
+
     static func configuration(literalLoopback: Bool) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCredentialStorage = nil

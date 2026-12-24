@@ -207,6 +207,8 @@
 - A server's folder is listed in Finder's order (IMG_2 before IMG_10), sorted in the background, and a long list stays quick while files are transferred.
 - A Folder Rules pattern that no rule can run with, one that repeats a repeat, says so in the editor. It only never matched.
 - With automatic backups turned off, opening AOM no longer makes one.
+- **Sync no longer moves the same files back and forth.** WebDAV and S3 give a file the time it was uploaded, not the date it has here, so every sync took all files across again, and one both ways brought back what it had just uploaded. Files that changed on neither side since the last sync stay where they are, and a download keeps the server’s date.
+- A file you edit while a sync runs goes with the next one. It passed for synced, and a conflict could then have replaced it. A sync that ends early remembers what it had done.
 
 **Lighter**
 

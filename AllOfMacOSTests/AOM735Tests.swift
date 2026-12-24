@@ -120,11 +120,18 @@ final class AOM735Tests: XCTestCase {
         let old = FileSyncPlanner.Entry(size: 1, modified: Date(timeIntervalSince1970: 0))
         let new = FileSyncPlanner.Entry(size: 2, modified: Date(timeIntervalSince1970: 100))
         let previous = ["a": FileSyncPlanner.Baseline(local: old, remote: old), "b": FileSyncPlanner.Baseline(local: old, remote: old)]
-        let next = FileSyncPlanner.nextBaseline(old: previous, local: ["a": new, "b": new], remote: ["a": new, "b": old],
-                                                failed: ["b"], complete: true)
+        let local = ["a": new, "b": new], remote = ["a": old, "b": old]
+        let plan = FileSyncPlanner.plan(local: local, remote: remote, baseline: previous, direction: .twoWay, policy: .newer)
+        XCTAssertEqual(plan.operations, [.upload("a"), .upload("b")])
+        let next = FileSyncPlanner.nextBaseline(old: previous, plan: plan, local: local, remote: remote, complete: true,
+                                                done: ["a"], landed: [:], after: ["a": new, "b": old])
         XCTAssertEqual(next["a"], FileSyncPlanner.Baseline(local: new, remote: new))
         XCTAssertEqual(next["b"], previous["b"], "a failed path is offered again next time")
-        XCTAssertEqual(FileSyncPlanner.nextBaseline(old: previous, local: [:], remote: [:], failed: [], complete: false), previous)
+        func afterNothing(isWhole: Bool) -> [String: FileSyncPlanner.Baseline] {
+            FileSyncPlanner.nextBaseline(old: previous, plan: .init(), local: [:], remote: [:], complete: isWhole, done: [], landed: [:], after: [:])
+        }
+        XCTAssertEqual(afterNothing(isWhole: false), previous)
+        XCTAssertEqual(afterNothing(isWhole: true), [:], "gone on both sides")
     }
 
     @MainActor

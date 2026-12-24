@@ -177,8 +177,10 @@ public struct RemoteSyncLocalRoot: Sendable {
     /// Same-volume atomic replacement. Walk with directory descriptors so
     /// a directory replaced by a symlink after validation isn't followed by
     /// mkdir/rename. A failed download or commit leaves any old file in place.
+    /// Returns the version it put there: what a sync remembers.
+    @discardableResult
     public func commitDownload(_ stagedFile: URL, relativePath: String, expected: FileSyncPlanner.Entry?,
-                               reviewedVersion: FileVersion?) throws {
+                               reviewedVersion: FileVersion?) throws -> FileSyncPlanner.Entry {
         try checkDownloadDestination(relativePath, expected: expected, reviewedVersion: reviewedVersion)
         guard let relative = RemotePath.syncRelativePath(relativePath) else { throw Failure.unsafePath }
         let parts = relative.split(separator: "/").map(String.init)
@@ -209,6 +211,9 @@ public struct RemoteSyncLocalRoot: Sendable {
         var status = stat()
         guard lstat(stagedFile.path, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
               status.st_dev == device else { throw Failure.pathUnavailable }
+        // Read as a comparison reads it: to a Date the two ways differ by a hair.
+        let landed = FileSyncPlanner.Entry(size: status.st_size, modified: try stagedFile.resourceValues(
+            forKeys: [.contentModificationDateKey]).contentModificationDate)
         let destination = try matchingFile(relativePath, expected: expected)
         var currentParent = stat(), heldParent = stat()
         guard lstat(destination.deletingLastPathComponent().path, &currentParent) == 0,
@@ -233,6 +238,7 @@ public struct RemoteSyncLocalRoot: Sendable {
         guard statusCode == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
+        return landed
     }
 }
 

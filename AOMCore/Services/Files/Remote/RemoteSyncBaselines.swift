@@ -14,6 +14,9 @@ public struct RemoteSyncBaselines: Sendable {
     static let settingsKey = "AOMRemoteSyncBaselines"
 
     let folder: URL
+    /// The connections removed since AOM was opened. A sync that was still under
+    /// way for one would make its folder again.
+    private let removed = AOMLocked<Set<UUID>>([])
 
     /// `key`: `RemoteFilesModel.SyncContext.baselineKey`.
     public func load(_ key: String, connection: UUID) -> Baseline {
@@ -26,15 +29,19 @@ public struct RemoteSyncBaselines: Sendable {
     }
 
     public func save(_ baseline: Baseline, _ key: String, connection: UUID, now: Date = Date()) {
-        guard let data = try? JSONEncoder().encode(baseline),
-              (try? AOMAtomicFileStore.write(data, to: file(key, connection))) != nil else { return }
+        guard let data = try? JSONEncoder().encode(baseline), removed.withValue({ removed in
+            !removed.contains(connection) && (try? AOMAtomicFileStore.write(data, to: file(key, connection))) != nil
+        }) else { return }
         try? FileManager.default.removeItem(at: file(key, nil))
         dropOld(now: now)
     }
 
     /// The connection was removed.
     public func forget(connection: UUID) {
-        try? FileManager.default.removeItem(at: folder.appendingPathComponent(connection.uuidString, isDirectory: true))
+        removed.withValue {
+            $0.insert(connection)
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(connection.uuidString, isDirectory: true))
+        }
     }
 
     /// Once, after an update from before 9.2. A key doesn't tell whose it is,

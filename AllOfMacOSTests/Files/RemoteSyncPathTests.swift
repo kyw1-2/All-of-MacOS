@@ -269,8 +269,8 @@ final class RemoteSyncPathTests: XCTestCase {
             XCTAssertEqual(plan.unverifiedVersionCount, 5)
             XCTAssertEqual(plan.unchanged, 0)
             XCTAssertTrue(plan.operations.isEmpty)
-            XCTAssertEqual(FileSyncPlanner.nextBaseline(old: old, local: local, remote: remote,
-                                                         failed: Set(plan.held), complete: true), old)
+            XCTAssertEqual(FileSyncPlanner.nextBaseline(old: old, plan: plan, local: local, remote: remote, complete: true,
+                                                         done: [], landed: [:], after: remote), old)
         }
     }
 
@@ -304,13 +304,17 @@ final class RemoteSyncPathTests: XCTestCase {
     }
 
     func testBaselineDoesNotRememberLocallyAliasedNamesAsSynced() {
-        let entry = FileSyncPlanner.Entry(size: 1)
+        let entry = FileSyncPlanner.Entry(size: 1, modified: Date(timeIntervalSince1970: 1_000))
         let old = ["prior": FileSyncPlanner.Baseline(local: entry, remote: entry)]
         let both = ["Notes": entry, "notes": entry]
-        XCTAssertEqual(FileSyncPlanner.nextBaseline(old: old, local: both, remote: both, failed: [], complete: true), old)
-        let sensitive = FileSyncPlanner.nextBaseline(old: old, local: both, remote: both, failed: [], complete: true,
-                                                     caseSensitiveLocalNames: true)
-        XCTAssertEqual(Set(sensitive.keys), ["Notes", "notes"])
+        func remembered(caseSensitive: Bool) -> [String: FileSyncPlanner.Baseline] {
+            let plan = FileSyncPlanner.plan(local: both, remote: both, baseline: old, direction: .twoWay, policy: .newer,
+                                            caseSensitiveLocalNames: caseSensitive)
+            return FileSyncPlanner.nextBaseline(old: old, plan: plan, local: both, remote: both, complete: true,
+                                                done: [], landed: [:], after: both)
+        }
+        XCTAssertEqual(remembered(caseSensitive: false), old)
+        XCTAssertEqual(Set(remembered(caseSensitive: true).keys), ["Notes", "notes"])
     }
 
     func testSFTPQuotedBatchPathsRefusePatternMetacharacters() throws {

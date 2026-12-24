@@ -1041,13 +1041,113 @@ final class AOM92FilesTests: XCTestCase {
         store.save(one, key, connection: other)
         store.forget(connection: connection)
         XCTAssertEqual(files(), 1, "another connection's stays")
+        store.save(one, key, connection: connection)
+        XCTAssertEqual(files(), 1, "a sync that was still under way brings nothing back")
         let unused = Date().addingTimeInterval(-RemoteSyncBaselines.retention - 60)
         for path in try FileManager.default.subpathsOfDirectory(atPath: store.folder.path) where path.hasSuffix(".json") {
             try FileManager.default.setAttributes([.modificationDate: unused], ofItemAtPath: store.folder.appendingPathComponent(path).path)
         }
-        store.save(one, "sync-v2:cd", connection: connection)
+        store.save(one, "sync-v2:cd", connection: UUID())
         XCTAssertTrue(store.load(key, connection: other).isEmpty, "one not used for a year goes")
         XCTAssertEqual(files(), 1)
+    }
+
+    private func entry(_ size: Int64, _ time: TimeInterval) -> FileSyncPlanner.Entry {
+        .init(size: size, modified: Date(timeIntervalSince1970: 1_700_000_000 + time))
+    }
+
+    /// Synced files went back and forth: WebDAV and S3 give the time of the upload.
+    func testWhatWasSyncedStaysWhereTheServerKeepsItsOwnDates() {
+        for direction in FileSyncPlanner.Direction.allCases {
+            for policy in FileSyncPlanner.ConflictPolicy.allCases {
+                let local = ["report": entry(10, 0)]
+                let there = ["report": entry(10, 9_000)]
+                func plan(_ local: [String: FileSyncPlanner.Entry], _ remote: [String: FileSyncPlanner.Entry],
+                          _ baseline: [String: FileSyncPlanner.Baseline]) -> FileSyncPlanner.Plan {
+                    FileSyncPlanner.plan(local: local, remote: remote, baseline: baseline, direction: direction, policy: policy)
+                }
+                let up = plan(local, direction == .download ? there : [:], [:])
+                guard direction != .download else {
+                    XCTAssertEqual(up.operations, [.download("report")])
+                    let here = ["report": entry(10, 20_000)]
+                    let next = FileSyncPlanner.nextBaseline(old: [:], plan: up, local: local, remote: there, complete: true,
+                                                            done: ["report"], landed: here, after: there)
+                    XCTAssertEqual(plan(here, there, next).unchanged, 1)
+                    XCTAssertEqual(plan(["report": entry(10, 20_001)], there, next).operations, [.download("report")], "edited here: the server's comes back")
+                    continue
+                }
+                XCTAssertEqual(up.operations, [.upload("report")])
+                let next = FileSyncPlanner.nextBaseline(old: [:], plan: up, local: local, remote: [:], complete: true,
+                                                        done: ["report"], landed: [:], after: there)
+                XCTAssertEqual(next, ["report": .init(local: entry(10, 0), remote: entry(10, 9_000))])
+                XCTAssertEqual(plan(local, there, next).unchanged, 1)
+                XCTAssertTrue(plan(local, there, next).operations.isEmpty, "\(direction) \(policy)")
+                XCTAssertEqual(plan(["report": entry(10, 1)], there, next).operations, [.upload("report")], "edited here")
+                XCTAssertEqual(plan(local, ["report": entry(10, 9_100)], next).operations,
+                               [direction == .twoWay ? .download("report") : .upload("report")], "changed on the server")
+            }
+        }
+    }
+
+    /// A file edited while the others were synced passed for synced.
+    func testASyncRemembersTheVersionsItMovedNotTheLatest() {
+        let local = ["same": entry(5, 0), "edited": entry(7, 0), "sent": entry(8, 0), "gone": entry(1, 0), "late": entry(2, 0)]
+        let remote = ["same": entry(5, 10), "edited": entry(7, 0), "fetched": entry(9, 0), "late": entry(2, 0)]
+        let old = ["gone": FileSyncPlanner.Baseline(local: entry(1, 0), remote: entry(1, 0)),
+                   "both gone": .init(local: entry(3, 0), remote: entry(3, 0))]
+        let plan = FileSyncPlanner.plan(local: local, remote: remote, baseline: old, direction: .twoWay, policy: .remote)
+        XCTAssertEqual(plan.operations, [.download("fetched"), .deleteLocal("gone"), .upload("sent")])
+        XCTAssertEqual(plan.unchanged, 3)
+
+        // While it ran, "edited" and "sent" were edited here, and somebody wrote another "sent" to the server.
+        func remembered(_ done: Set<String>, sentThere: FileSyncPlanner.Entry?, isWhole: Bool = true) -> [String: FileSyncPlanner.Baseline] {
+            var after = remote
+            after["sent"] = sentThere
+            return FileSyncPlanner.nextBaseline(old: old, plan: plan, local: local, remote: remote, complete: isWhole,
+                                                done: done, landed: ["fetched": entry(9, 500)], after: after)
+        }
+        let all: Set = ["fetched", "gone", "sent"]
+        let next = remembered(all, sentThere: entry(8, 600))
+        XCTAssertEqual(Set(next.keys), ["same", "edited", "late", "fetched", "sent"])
+        XCTAssertEqual(next["edited"]?.local, entry(7, 0), "the version that was compared")
+        XCTAssertEqual(next["sent"], .init(local: entry(8, 0), remote: entry(8, 600)))
+        XCTAssertEqual(next["fetched"], .init(local: entry(9, 500), remote: entry(9, 0)))
+        var edited = local
+        edited["gone"] = nil
+        edited["fetched"] = entry(9, 500)
+        edited["edited"] = entry(7, 700)
+        edited["sent"] = entry(8, 701)
+        var there = remote
+        there["sent"] = entry(8, 600)
+        let again = FileSyncPlanner.plan(local: edited, remote: there, baseline: next, direction: .twoWay, policy: .remote)
+        XCTAssertEqual(again.operations, [.upload("edited"), .upload("sent")], "the edits go up, whoever wins a conflict")
+
+        XCTAssertNil(remembered(all, sentThere: entry(80, 600))["sent"], "somebody else's by now")
+        XCTAssertNil(remembered(all, sentThere: nil)["sent"], "the server's list couldn't be read")
+        let early = remembered(["fetched"], sentThere: nil)
+        XCTAssertEqual(early["gone"], old["gone"], "not done, so it is offered again")
+        XCTAssertNotNil(early["fetched"])
+        XCTAssertNil(early["sent"])
+        XCTAssertNil(early["both gone"])
+        XCTAssertEqual(remembered(["fetched"], sentThere: nil, isWhole: false)["both gone"], old["both gone"], "a side read in part proves nothing")
+    }
+
+    /// A download from WebDAV or S3 has the server's date, as one over SFTP does.
+    func testADownloadKeepsTheServersDate() throws {
+        let folder = try folder(), target = folder.appendingPathComponent("New/report.txt")
+        func finish(_ text: String, _ headers: [String: String]) throws -> Date? {
+            let temporary = folder.appendingPathComponent(UUID().uuidString)
+            try Data(text.utf8).write(to: temporary)
+            let response = try XCTUnwrap(HTTPURLResponse(url: XCTUnwrap(URL(string: "https://example.invalid/report.txt")), statusCode: 200,
+                                                         httpVersion: nil, headerFields: headers))
+            try RemoteHTTPPolicy.place(temporary, at: target, from: response)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.path))
+            return try FileManager.default.attributesOfItem(atPath: target.path)[.modificationDate] as? Date
+        }
+        XCTAssertEqual(try finish("one", ["Last-Modified": "Wed, 21 Oct 2015 07:28:00 GMT"]), Date(timeIntervalSince1970: 1_445_412_480))
+        XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "one")
+        XCTAssertLessThan(abs(try XCTUnwrap(finish("two", ["Last-Modified": "yesterday"])).timeIntervalSinceNow), 60, "a date that can't be read")
+        XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "two", "it takes the place of the old one")
     }
 
     /// 11-17: the two pages' text is read away from the main thread, when a page or a document changes.

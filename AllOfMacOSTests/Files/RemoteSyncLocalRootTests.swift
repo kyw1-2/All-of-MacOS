@@ -101,8 +101,14 @@ final class RemoteSyncLocalRootTests: XCTestCase {
             XCTAssertThrowsError(try root.commitDownload(staged, relativePath: "document", expected: nil,
                                                          reviewedVersion: nil))
             XCTAssertEqual(try Data(contentsOf: document), Data([1]))
-            XCTAssertNoThrow(try root.commitDownload(staged, relativePath: "document", expected: original,
-                                                     reviewedVersion: version))
+            let dated = Date(timeIntervalSince1970: 1_600_000_000.123_456)
+            try FileManager.default.setAttributes([.modificationDate: dated], ofItemAtPath: staged.path)
+            let landed = try root.commitDownload(staged, relativePath: "document", expected: original, reviewedVersion: version)
+            XCTAssertEqual(landed.size, 1)
+            // A URL of its own: `document` keeps the date it was asked for before.
+            let there = try URL(fileURLWithPath: document.path).resourceValues(forKeys: [.contentModificationDateKey])
+            XCTAssertEqual(landed.modified, there.contentModificationDate, "a sync remembers the very version it put there")
+            XCTAssertEqual(try XCTUnwrap(landed.modified).timeIntervalSince(dated), 0, accuracy: 0.001)
             XCTAssertEqual(try Data(contentsOf: document), Data([2]))
             XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
 

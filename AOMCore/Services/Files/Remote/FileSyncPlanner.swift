@@ -41,6 +41,8 @@ public enum FileSyncPlanner {
     public struct Baseline: Codable, Equatable, Sendable {
         public var local: Entry
         public var remote: Entry
+
+        public init(local: Entry, remote: Entry) { self.local = local; self.remote = remote }
     }
 
     public enum Operation: Hashable, Sendable {
@@ -91,6 +93,15 @@ public enum FileSyncPlanner {
         return now != then
     }
 
+    /// Neither side changed since they were the same file. 9.2: WebDAV and S3
+    /// give a file the time it was uploaded, never the date it has here, so
+    /// every sync took it across again, and a two-way one brought back what it
+    /// had just uploaded.
+    private static func stayed(_ l: Entry, _ r: Entry, since base: Baseline?) -> Bool {
+        guard let base, l.size == r.size else { return false }
+        return !changed(l, since: base.local) && !changed(r, since: base.remote)
+    }
+
     /// 7.35 (P0-01): `localComplete` / `remoteComplete` say whether each side
     /// was read in full. A path missing from a side that wasn't is held — not
     /// deleted on the other side, not copied over what may be there.
@@ -119,9 +130,7 @@ public enum FileSyncPlanner {
             let remoteIndex = remote.index(forKey: candidate)
             let l = localIndex.map { local[$0].value }, r = remoteIndex.map { remote[$0].value }
             let path = localIndex.map { local[$0].key } ?? remoteIndex.map { remote[$0].key } ?? candidate
-            let base = baseline.index(forKey: path).flatMap {
-                baseline[$0].key.utf8.elementsEqual(path.utf8) ? baseline[$0].value : nil
-            }
+            let base = exact(path, in: baseline)
             if plan.skippedUnsafeCount > 0 && (l == nil || r == nil) {
                 // Do not infer an absence or overwrite an ambiguous entry.
                 plan.held.append(path)
@@ -140,11 +149,11 @@ public enum FileSyncPlanner {
             switch direction {
             case .upload:
                 if let l {
-                    if let r, same(l, r) { plan.unchanged += 1 } else { plan.operations.append(.upload(path)) }
+                    if let r, same(l, r) || stayed(l, r, since: base) { plan.unchanged += 1 } else { plan.operations.append(.upload(path)) }
                 } else { plan.operations.append(.deleteRemote(path)) }
             case .download:
                 if let r {
-                    if let l, same(l, r) { plan.unchanged += 1 } else { plan.operations.append(.download(path)) }
+                    if let l, same(l, r) || stayed(l, r, since: base) { plan.unchanged += 1 } else { plan.operations.append(.download(path)) }
                 } else { plan.operations.append(.deleteLocal(path)) }
             case .twoWay:
                 // A new file on an otherwise empty side only needs copying.
@@ -159,7 +168,7 @@ public enum FileSyncPlanner {
                 }
                 switch (l, r) {
                 case let (l?, r?):
-                    if same(l, r) { plan.unchanged += 1; continue }
+                    if same(l, r) || stayed(l, r, since: base) { plan.unchanged += 1; continue }
                     let localChanged = changed(l, since: base?.local), remoteChanged = changed(r, since: base?.remote)
                     if localChanged && !remoteChanged { plan.operations.append(.upload(path)) }
                     else if remoteChanged && !localChanged { plan.operations.append(.download(path)) }
@@ -180,6 +189,12 @@ public enum FileSyncPlanner {
         return plan
     }
 
+    /// The value under exactly this spelling: a String's own equality takes two
+    /// spellings of a letter for one.
+    private static func exact<Value>(_ path: String, in map: [String: Value]) -> Value? {
+        map.index(forKey: path).flatMap { map[$0].key.utf8.elementsEqual(path.utf8) ? map[$0].value : nil }
+    }
+
     private static func wirePrecedes(_ left: String, _ right: String) -> Bool {
         left.utf8.lexicographicallyPrecedes(right.utf8)
     }
@@ -195,26 +210,42 @@ public enum FileSyncPlanner {
         }
     }
 
-    /// 7.35 (P0-01/02): the two-way baseline after a sync. A path whose
-    /// operation failed keeps its old entry (the next preview offers it
-    /// again); a side not read in full changes nothing.
-    public static func nextBaseline(old: [String: Baseline], local: [String: Entry], remote: [String: Entry],
-                             failed: Set<String>, complete: Bool, caseSensitiveLocalNames: Bool = false) -> [String: Baseline] {
-        guard complete else { return old }
-        let names = Array(local.keys) + Array(remote.keys)
-        guard names.allSatisfy({ RemotePath.syncRelativePath($0) != nil }),
-              RemoteSyncLocalRoot.ambiguousNames(names, caseSensitive: caseSensitiveLocalNames).isEmpty
-        else { return old }
+    /// What is remembered after a sync: of each path the two versions that are
+    /// the same file. 9.2: those that were compared or moved. It was what both
+    /// sides held at the end, so a file edited while the others were synced
+    /// passed for synced.
+    ///
+    /// `local`, `remote` and `complete` are what the plan was made from; `done`
+    /// the paths whose operation was carried out, `landed` the versions the
+    /// downloads left here, `after` the server's files once it was over. A path
+    /// that failed or was left alone keeps its old entry, so the next preview
+    /// offers it again (7.35, P0-01/02), and so does one a side read in part
+    /// doesn't show.
+    public static func nextBaseline(old: [String: Baseline], plan: Plan, local: [String: Entry], remote: [String: Entry], complete: Bool,
+                                    done: Set<String>, landed: [String: Entry], after: [String: Entry]) -> [String: Baseline] {
         var next: [String: Baseline] = [:]
-        for (path, entry) in local where !failed.contains(path) {
-            if let other = remote.index(forKey: path), remote[other].key.utf8.elementsEqual(path.utf8) {
-                next[path] = Baseline(local: entry, remote: remote[other].value)
+        for operation in plan.operations where done.contains(operation.path) {
+            let path = operation.path
+            switch operation {
+            case .upload:
+                // The server says when it got the file. At another size it is
+                // somebody else's by now.
+                if let sent = exact(path, in: local), let there = exact(path, in: after), there.size == sent.size {
+                    next[path] = Baseline(local: sent, remote: there)
+                }
+            case .download:
+                if let here = exact(path, in: landed), let sent = exact(path, in: remote) { next[path] = Baseline(local: here, remote: sent) }
+            case .deleteLocal, .deleteRemote:
+                break
             }
         }
-        for path in failed {
-            if let previous = old.index(forKey: path), old[previous].key.utf8.elementsEqual(path.utf8) {
-                next[path] = old[previous].value
-            }
+        let touched = Set(plan.operations.map(\.path)).union(plan.conflicts).union(plan.held)
+        for (path, entry) in local where !touched.contains(path) && RemotePath.syncRelativePath(path) != nil {
+            if let other = exact(path, in: remote) { next[path] = Baseline(local: entry, remote: other) }
+        }
+        let isWhole = complete && plan.skippedUnsafeCount == 0
+        for (path, before) in old where next[path] == nil && (touched.contains(path) ? !done.contains(path) : !isWhole) {
+            next[path] = before
         }
         return next
     }
