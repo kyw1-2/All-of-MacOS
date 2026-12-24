@@ -203,6 +203,25 @@ final class AOM931Read28Tests: XCTestCase {
         XCTAssertNil(quit.idleSeconds, "nothing watched how long it was idle")
     }
 
+    /// One rule that can't be read doesn't take the others along unsaid.
+    func testRulesThatCannotBeReadAreKept() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM931-rules-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { FocusStorage.flush(); try? FileManager.default.removeItem(at: folder) }
+        let written = Data(#"{"version":1,"idleRules":[{"bundleID":"com.example.editor","name":"Editor"}]}"#.utf8)
+        try written.write(to: folder.appendingPathComponent(FocusListsStore.fileName))
+        let lists = FocusListsStore(directory: folder)
+        XCTAssertEqual(lists.lists.idleRules, [])
+        let kept = try XCTUnwrap(lists.problem?.file)
+        lists.addIdleRule(for: FocusAppRef(bundleID: "com.example.mail", name: "Mail"))
+        FocusStorage.flush()
+        XCTAssertEqual(try Data(contentsOf: kept), written)
+        XCTAssertNil(FocusListsStore(directory: folder).problem)
+        // An older file without the list is no damage.
+        try Data(#"{"version":1}"#.utf8).write(to: folder.appendingPathComponent(FocusListsStore.fileName))
+        XCTAssertNil(FocusListsStore(directory: folder).problem)
+    }
+
     // MARK: Time tracking
 
     func testALineBreakInATitleStaysInItsField() {
