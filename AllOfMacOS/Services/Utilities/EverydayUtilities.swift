@@ -14,6 +14,7 @@ enum EverydayUtilities {
         WholeNameKeeper.shared.apply()
         ClosedThingsWatcher.shared.apply()
         FinderPictures.shared.apply()
+        AppKeysService.shared.apply()
     }
 
     static func stopForQuit() {

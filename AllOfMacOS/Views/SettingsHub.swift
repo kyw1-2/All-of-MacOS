@@ -635,6 +635,7 @@ enum SettingsCatalog {
         "hudValues": "Feedback", "hudGestures": "Feedback", "hudCompleted": "Feedback",
         "inputSourcesAtOnce": "Input Sources", "inputSourcesSwitch": "Input Sources", "inputSourcesRules": "Input Sources",
         "inputSourcesRemember": "Input Sources", "inputSourcesFallback": "Input Sources", "typingAutoFix": "Input Sources",
+        "appKeys": "Apps from the Keyboard",
         "linkRules": "Links", "wholeFileNames": "Files", "finderPictures": "Files",
         // 7.28
         "windowDim": "Focus and Presenting", "presenter": "Focus and Presenting", "scratchpad": "Focus and Presenting",
@@ -749,6 +750,7 @@ enum SettingsCatalog {
             item("soundOutputOrder", .general, SoundOutputOrderRow.title, SoundOutputOrderRow.detail, ["sound", "audio", "output", "speaker", "airpods", "headphones", "소리", "출력", "스피커", "에어팟", "이어폰", "우선순위", "순서", "모니터"], AnyView(SoundOutputOrderRow())),
             item("connectionAlerts", .general, "Connections and devices", "New-connection alerts, Bluetooth batteries, 2FA codes and linked items", ["little snitch", "firewall", "airbuddy", "battery", "2fa", "totp", "hookmark", "방화벽", "배터리", "인증"], AnyView(ConnectionAlertsSettingsView())),
             item("inputSourcesAtOnce", .input, QuickInputSwitchRow.title, QuickInputSwitchRow.detail, ["input source", "입력 소스", "한영", "한/영", "한영 전환", "씹힘", "캡스락", "caps lock", "korean", "english", "right command", "오른쪽 커맨드"], AnyView(QuickInputSwitchRow())),
+            item("appKeys", .input, AppKeysRow.title, AppKeysRow.detail, ["rcmd", "right command", "오른쪽 커맨드", "앱 열기", "앱 전환", "letter", "글자", "switch app", "카카오톡", "launch"], AnyView(AppKeysRow())),
             item("inputSourcesSwitch", .input, "Switch input sources by app", "Each app types in the input source you choose", ["input source", "입력 소스", "한영", "한/영", "한글", "영어", "korean", "english", "keyboard", "자판", "input source pro"], AnyView(InputSourcesSwitchRow())),
             item("inputSourcesBadge", .input, "Show the input source when it changes", "A 한 or A badge beside the cursor", ["input source", "입력 소스", "한영", "한/영", "badge", "배지", "indicator", "표시", "cursor", "커서", "input source pro", "showyedge"], AnyView(InputSourcesBadgeRow())),
             item("inputSourcesRules", .input, "Apps and their input sources", "Terminal in English, KakaoTalk in Korean", ["input source", "입력 소스", "한영", "terminal", "터미널", "kakaotalk", "카카오톡", "app", "앱"], AnyView(InputSourcesRulesRows())),

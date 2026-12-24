@@ -21,7 +21,7 @@ final class WholeFileNamesTests: XCTestCase {
         let path = "\(place ?? folder.path)/\(korean)"
         let descriptor = open(path, O_CREAT | O_WRONLY, 0o644)
         XCTAssertGreaterThanOrEqual(descriptor, 0)
-        _ = text.withCString { write(descriptor, $0, strlen($0)) }
+        _ = text.withCString { Darwin.write(descriptor, $0, strlen($0)) }
         close(descriptor)
         return path
     }
@@ -30,7 +30,7 @@ final class WholeFileNamesTests: XCTestCase {
 
     func testNamesForWindows() {
         XCTAssertTrue(WindowsNames.isInPieces(pieces))
-        XCTAssertFalse(WindowsNames.isInPieces(name))
+        XCTAssertFalse(WindowsNames.isInPieces(korean))
         XCTAssertFalse(WindowsNames.isInPieces("report.pdf"))
         XCTAssertTrue(WindowsNames.safe(pieces).unicodeScalars.elementsEqual(korean.unicodeScalars))
         XCTAssertEqual(WindowsNames.safe("2026:12:24 회의?.txt"), "2026-12-24 회의_.txt")
