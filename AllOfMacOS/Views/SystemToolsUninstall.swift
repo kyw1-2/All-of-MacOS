@@ -100,6 +100,9 @@ extension SystemToolsModel {
     /// apps it saw lately.
     func uninstallMenu() {
         let watcher = UninstallSentinelWatcher.shared
+        // 9.3.1: looks again when it couldn't read the Trash: with Full Disk
+        // Access given since, the menu went on asking for it.
+        watcher.refresh()
         let menu = NSMenu()
         menu.addItem(SystemToolMenuItem(title: "Choose an App…") { self.reviewUninstall(nil) })
         menu.addItem(.separator())
