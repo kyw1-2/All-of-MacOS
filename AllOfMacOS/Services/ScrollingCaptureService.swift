@@ -81,51 +81,89 @@ final class ScrollingCaptureService {
     /// is therefore the index in `current` where `next`'s first row is found.
     ///
     /// Only vertical shifts are searched, because a horizontal or diagonal scroll
-    /// has no unambiguous single offset and would produce a torn image. A coarse
-    /// search over candidate offsets is followed by a fine one, which is much
-    /// cheaper than a full correlation over every possible shift.
+    /// has no unambiguous single offset and would produce a torn image. Every
+    /// shift is tried on small frames, and the best of those on the whole ones,
+    /// which is much cheaper than a full correlation over every possible shift.
     ///
     /// Not actor-isolated: this is pure work over immutable images.
     nonisolated static func verticalShift(from current: CGImage, to next: CGImage) -> CGFloat? {
         guard current.width == next.width, current.height == next.height,
               let a = grayscaleRows(current), let b = grayscaleRows(next),
-              let shift = matchedShift(a, b) else { return nil }
-        let samplingScale = min(1, CGFloat(160) / CGFloat(current.width))
-        let coarse = Int((CGFloat(shift) / samplingScale).rounded())
-        // 7.27: the 160 px search is only accurate to 1/scale pixels (10 px on
-        // a 1600 px window), which left seams or repeated lines. A second pass
-        // at full resolution searches ±ceil(1/scale) around it.
-        guard samplingScale < 1 else { return CGFloat(coarse) }
-        let radius = Int((1 / samplingScale).rounded(.up)) + 1
-        return CGFloat(refinedShift(current, next, around: coarse, radius: radius) ?? coarse)
+              let small = smallMatch(a, b) else { return nil }
+        return fullShift(small, scale: min(1, CGFloat(160) / CGFloat(current.width))) { FullFrames(current, next) }
     }
 
-    /// Full-resolution search near a coarse shift, over a central probe strip
-    /// only, so its cost stays a few strips instead of whole frames.
-    nonisolated static func refinedShift(_ previous: CGImage, _ next: CGImage,
-                                         around coarse: Int, radius: Int) -> Int? {
-        let height = previous.height, width = previous.width
-        guard height == next.height, width == next.width, height > 32, width > 16 else { return nil }
-        let margin = max(2, height / 6)
-        let probe = min(240, max(12, height / 3))
-        let low = max(1, coarse - radius), high = min(height - margin - probe - 1, coarse + radius)
-        guard low <= high,
-              let a = grayscalePlane(previous), let b = grayscalePlane(next) else { return nil }
-        let side = max(1, width / 12), step = max(1, width / 400)
-        var best = coarse, bestScore = Double.greatestFiniteMagnitude
-        for shift in low...high {
-            var total = 0, count = 0
-            for row in stride(from: margin, to: margin + probe, by: 2) {
-                let nextRow = row * width, prevRow = (row + shift) * width
-                for column in stride(from: side, to: width - side, by: step) {
-                    total += abs(Int(b[nextRow + column]) - Int(a[prevRow + column]))
-                    count += 1
-                }
+    /// The small frames' best fits, tried on the whole frames.
+    ///
+    /// 7.27: the 160 px search is only accurate to 1/scale pixels (10 px on a
+    /// 1600 px window), which left seams or repeated lines, so ±ceil(1/scale)
+    /// around it is searched at full resolution. 9.3.1: around each of the
+    /// small frames' fits, not only the best: rows that look alike (a list, a
+    /// table) fit better one row off when the true shift falls between two
+    /// small pixels, and the picture then missed a row or had one twice.
+    nonisolated private static func fullShift(_ small: SmallMatch, scale: CGFloat, in whole: () -> FullFrames?) -> CGFloat? {
+        guard let first = small.fits.first else { return nil }
+        func isMatch(_ fit: Double) -> Bool { fit < 7 && fit < small.unmoved * 0.65 }
+        func place(_ shift: Int) -> Int { Int((CGFloat(shift) / scale).rounded()) }
+        guard scale < 1, let frames = whole() else { return isMatch(first.score) ? CGFloat(place(first.shift)) : nil }
+        let radius = Int((1 / scale).rounded(.up)) + 1
+        var best: (shift: Int, score: Double, fit: Double)?
+        for fit in small.fits {
+            let low = max(1, place(fit.shift) - radius), high = min(frames.longest, place(fit.shift) + radius)
+            guard low <= high else { continue }
+            for shift in low...high {
+                if let score = frames.score(shift, under: best?.score ?? .infinity) { best = (shift, score, fit.score) }
             }
-            let score = Double(total) / Double(max(1, count))
-            if score < bestScore { bestScore = score; best = shift }
+            // The same pixel for pixel: nothing fits better.
+            if best?.score == 0 { break }
         }
-        return best
+        guard let best else { return isMatch(first.score) ? CGFloat(place(first.shift)) : nil }
+        // Small text blurs into another grey when it lands between two small
+        // pixels; the whole frames still tell that it is the same.
+        guard isMatch(best.fit) || (best.score < 7 && best.score < frames.unmoved * 0.4) else { return nil }
+        return CGFloat(best.shift)
+    }
+
+    /// Two whole frames in grey, compared over a central probe strip only: a
+    /// shift costs a strip instead of a frame.
+    private struct FullFrames {
+        private let previous: [UInt8], next: [UInt8]
+        private let width: Int, margin: Int, probe: Int, side: Int, step: Int, count: Int
+        /// The furthest the strip can be looked for.
+        let longest: Int
+        /// How much the frames differ where they are.
+        private(set) var unmoved = 0.0
+
+        init?(_ before: CGImage, _ after: CGImage) {
+            let height = before.height, width = before.width
+            guard height == after.height, width == after.width, height > 32, width > 16,
+                  let previous = grayscalePlane(before), let next = grayscalePlane(after) else { return nil }
+            self.previous = previous
+            self.next = next
+            self.width = width
+            margin = max(2, height / 6)
+            probe = min(240, max(12, height / 3))
+            side = max(1, width / 12)
+            step = max(1, width / 400)
+            count = ((probe + 1) / 2) * ((width - 2 * side + step - 1) / step)
+            longest = height - margin - probe - 1
+            unmoved = score(0, under: .infinity) ?? 0
+        }
+
+        /// The mean difference between the strip in `next` and the one `shift`
+        /// rows further down in `previous`; nil once it isn't under `limit`.
+        func score(_ shift: Int, under limit: Double) -> Double? {
+            let most = limit * Double(count)
+            var total = 0
+            for row in stride(from: margin, to: margin + probe, by: 2) {
+                let nextRow = row * width, previousRow = (row + shift) * width
+                for column in stride(from: side, to: width - side, by: step) {
+                    total += abs(Int(next[nextRow + column]) - Int(previous[previousRow + column]))
+                }
+                if Double(total) >= most { return nil }
+            }
+            return Double(total) / Double(count)
+        }
     }
 
     /// One full-resolution luminance byte per pixel, top row first.
@@ -151,13 +189,12 @@ final class ScrollingCaptureService {
               let width = a.first?.count else { return nil }
         let columnsA = (0..<width).map { column in a.map { $0[column] } }
         let columnsB = (0..<width).map { column in b.map { $0[column] } }
-        guard let shift = matchedShift(columnsA, columnsB) else { return nil }
-        let samplingScale = min(1, CGFloat(160) / CGFloat(current.width))
-        let coarse = Int((CGFloat(shift) / samplingScale).rounded())
+        guard let small = smallMatch(columnsA, columnsB) else { return nil }
         // 7.27: the same full-resolution refinement, on the transposed frames.
-        guard samplingScale < 1, let a = rotated(current), let b = rotated(next) else { return CGFloat(coarse) }
-        let radius = Int((1 / samplingScale).rounded(.up)) + 1
-        return CGFloat(refinedShift(a, b, around: coarse, radius: radius) ?? coarse)
+        return fullShift(small, scale: min(1, CGFloat(160) / CGFloat(current.width))) {
+            guard let before = rotated(current), let after = rotated(next) else { return nil }
+            return FullFrames(before, after)
+        }
     }
 
     /// The image turned a quarter so its columns become rows.
@@ -173,10 +210,17 @@ final class ScrollingCaptureService {
         return context.makeImage()
     }
 
+    /// What the small frames say: how much they differ where they are, and the
+    /// shifts that fit better than those beside them, the best first.
+    private struct SmallMatch {
+        let unmoved: Double
+        let fits: [(shift: Int, score: Double)]
+    }
+
     /// Match an interior strip so a small fixed toolbar or scrollbar does not
     /// dominate the match. A real shift must improve on the zero-shift baseline;
     /// flat or unchanged frames cannot fabricate extra rows of content.
-    nonisolated private static func matchedShift(_ previous: [[UInt8]], _ next: [[UInt8]]) -> Int? {
+    nonisolated private static func smallMatch(_ previous: [[UInt8]], _ next: [[UInt8]]) -> SmallMatch? {
         guard previous.count == next.count, previous.count > 16,
               let width = previous.first?.count, width > 8 else { return nil }
         let height = previous.count
@@ -196,20 +240,17 @@ final class ScrollingCaptureService {
             }
             return Double(total) / Double(max(1, count))
         }
-        let unchangedScore = score(0)
-        guard unchangedScore > 1.25 else { return nil }
-        var best = 1
-        var bestScore = Double.greatestFiniteMagnitude
-        for shift in stride(from: 1, through: maximum, by: 2) {
-            let candidate = score(shift)
-            if candidate < bestScore { bestScore = candidate; best = shift }
+        let unmoved = score(0)
+        guard unmoved > 1.25 else { return nil }
+        // 9.3.1: every shift. Only the odd ones were tried, then two on each
+        // side of the best of them: an even one was found only when the rows
+        // beside it looked alike too, and small text and lists don't.
+        let scores = [unmoved] + (1...maximum).map(score)
+        let dips = (1...maximum).filter { shift in
+            (shift == 1 || scores[shift] <= scores[shift - 1]) && (shift == maximum || scores[shift] <= scores[shift + 1])
         }
-        for shift in max(1, best - 2)...min(maximum, best + 2) {
-            let candidate = score(shift)
-            if candidate < bestScore { bestScore = candidate; best = shift }
-        }
-        guard bestScore < 7, bestScore < unchangedScore * 0.65 else { return nil }
-        return best
+        let fits = dips.sorted { (scores[$0], $0) < (scores[$1], $1) }.prefix(20)
+        return SmallMatch(unmoved: unmoved, fits: fits.map { (shift: $0, score: scores[$0]) })
     }
 
 

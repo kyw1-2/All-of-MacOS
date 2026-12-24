@@ -206,24 +206,68 @@ final class AOM727Tests: XCTestCase {
         return context.makeImage()!
     }
 
-    func testBandStitcherGrowsByTheShift() {
+    /// 9.3.1: the shift has to be found. It was looked at only `if let`, and
+    /// none was: 30 is even, and only odd shifts were tried.
+    func testBandStitcherGrowsByTheShift() throws {
         let first = stripes(height: 200, offset: 0)
         var stitcher = ScrollingCaptureService.BandStitcher(first: first, direction: .vertical)
-        let next = stripes(height: 200, offset: 30)
-        if let shift = stitcher.add(next, after: first) {
-            XCTAssertEqual(shift, 30)
-            XCTAssertEqual(stitcher.pixelSize.height, 230)
-            XCTAssertEqual(stitcher.compose()?.height, 230)
+        XCTAssertEqual(stitcher.add(stripes(height: 200, offset: 30), after: first), 30)
+        XCTAssertEqual(stitcher.pixelSize.height, 230)
+        let whole = try XCTUnwrap(stitcher.compose())
+        XCTAssertEqual(whole.height, 230)
+        XCTAssertEqual(whole.width, 64)
+    }
+
+    /// A list as an app draws it: rows 56 pixels high, alike but for the
+    /// lengths of a name and a size.
+    private func list(offset: Int) -> CGImage {
+        let width = 800, height = 600
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!
+        func fill(_ grey: CGFloat, x: Int, y: Int, width: Int) {
+            context.setFillColor(CGColor(red: grey, green: grey, blue: grey, alpha: 1))
+            context.fill(CGRect(x: x, y: height - y - 1, width: width, height: 1))
         }
-        XCTAssertEqual(stitcher.compose()?.width, 64)
+        for y in 0..<height {
+            fill(1, x: 0, y: y, width: width)
+            let row = (y + offset) / 56, line = (y + offset) % 56
+            var x = UInt32(truncatingIfNeeded: row) &* 2_654_435_761
+            x ^= x >> 15; x = x &* 2_246_822_519; x ^= x >> 13
+            if line == 55 {
+                fill(0.8, x: 0, y: y, width: width)
+            } else if (16..<34).contains(line) {
+                fill(0.15, x: 60, y: y, width: 100 + Int(x % 300))
+                fill(0.45, x: 640, y: y, width: 40 + Int((x >> 12) % 80))
+            }
+        }
+        return context.makeImage()!
+    }
+
+    /// 9.3.1: rows that look alike are told apart, wherever the shift falls
+    /// between the small frames' pixels (5 of these to one of those).
+    func testAListsRowsAreToldApart() {
+        let first = list(offset: 0)
+        for shift in [60, 133, 200] {
+            XCTAssertEqual(ScrollingCaptureService.verticalShift(from: first, to: list(offset: shift)), CGFloat(shift))
+        }
+        XCTAssertNil(ScrollingCaptureService.verticalShift(from: first, to: first), "nothing moved")
     }
 
     // MARK: Click hints
 
-    func testDistanceBucketsAreTransitive() {
-        // 0, 0.4 and 0.8 points: buckets 0, 1 and 2, a strict weak ordering.
-        let buckets = [0.0, 0.4, 0.8].map { Int(($0 * 2).rounded()) }
-        XCTAssertEqual(buckets, [0, 1, 2])
+    /// 9.3.1: asked of the ranking itself; the sum was only done in the test.
+    func testDistancesAreRankedInHalfPoints() {
+        func target(_ id: Int, x: CGFloat, y: CGFloat) -> ClickHintsTarget {
+            let frame = CGRect(x: x, y: y, width: 10, height: 10)
+            return ClickHintsTarget(attributes: ClickHintsAttributes(role: "AXButton"), kind: .control, tier: .window,
+                                    frame: frame, visibleFrame: frame, id: id)
+        }
+        // 0, 0.4 and 0.8 points away: buckets 0, 1 and 2, a strict weak ordering.
+        let near = [target(0, x: 0.8, y: 0), target(1, x: 0.4, y: 5), target(2, x: 0, y: 9)]
+        XCTAssertEqual(ClickHintsCollector.rank(near, reference: CGPoint(x: 0, y: 9)), [2, 1, 0])
+        // Within one half point the higher one comes first.
+        let level = [target(0, x: 10, y: 2), target(1, x: 10.1, y: 0)]
+        XCTAssertEqual(ClickHintsCollector.rank(level, reference: CGPoint(x: 0, y: 5)), [1, 0])
     }
 
     // MARK: Clipboard history v3
