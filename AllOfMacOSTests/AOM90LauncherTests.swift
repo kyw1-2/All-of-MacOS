@@ -9,6 +9,13 @@ import XCTest
 final class AOM90LauncherTests: XCTestCase {
     typealias Scope = QuickCommandPalette.SearchScope
 
+    /// Settings of a test's own; the file they are kept in goes with it.
+    private func defaults() -> UserDefaults {
+        let suite = "AOM90LauncherTests.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return defaults
+    }
+
     func testChipsAreAllAndFiveSourcesOnCommandZeroToFive() {
         let chips = Scope.allCases.filter { $0.digit != nil }
         XCTAssertEqual(chips.map(\.rawValue), AOMLauncherScopeKey.chips)
@@ -68,7 +75,7 @@ final class AOM90LauncherTests: XCTestCase {
     }
 
     func testQuickKeyStoreKeepsKeysAndAllowsTwoRowsOnOne() throws {
-        let defaults = UserDefaults(suiteName: "AOM90LauncherTests.\(UUID().uuidString)")!
+        let defaults = defaults()
         let store = LauncherQuickKeyStore(defaults: defaults)
         try store.set("foc", for: "a")
         try store.set("foc", for: "b")
@@ -78,7 +85,7 @@ final class AOM90LauncherTests: XCTestCase {
     }
 
     func testCompactModeIsOnByDefaultAndShowsOnlySearchAndActionBar() {
-        let defaults = UserDefaults(suiteName: "AOM90LauncherCompact.\(UUID().uuidString)")!
+        let defaults = defaults()
         XCTAssertTrue(AOMLauncherCompact.isOn(defaults))
         defaults.set(false, forKey: AOMLauncherCompact.key)
         XCTAssertFalse(AOMLauncherCompact.isOn(defaults))
