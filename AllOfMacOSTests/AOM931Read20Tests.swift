@@ -111,4 +111,20 @@ final class AOM931Read20Tests: XCTestCase {
         XCTAssertEqual(history.unwrittenCount, 0)
         XCTAssertEqual(CaptureHistory(directory: place).entries.map(\.id), [entry.id], "there after the next start")
     }
+
+    // MARK: Pins
+
+    func testEveryPinOpensOnTheScreen() {
+        let visible = CGRect(x: -1_440, y: 200, width: 1_440, height: 860)
+        for size in [CGSize(width: 1_008, height: 602), CGSize(width: 60, height: 44), visible.size] {
+            for number in 0..<60 {
+                let origin = PinnedGeometry.origin(number: number, size: size, visible: visible)
+                XCTAssertTrue(visible.contains(CGRect(origin: origin, size: size)), "\(number) at \(origin)")
+            }
+        }
+        let first = PinnedGeometry.origin(number: 0, size: CGSize(width: 100, height: 60), visible: visible)
+        let second = PinnedGeometry.origin(number: 1, size: CGSize(width: 100, height: 60), visible: visible)
+        XCTAssertEqual(first, CGPoint(x: visible.midX - 50, y: visible.midY - 30))
+        XCTAssertEqual(second, CGPoint(x: first.x + 24, y: first.y - 24))
+    }
 }

@@ -19,6 +19,23 @@ final class PinnedScreenshotController {
     /// than replacing the previous one, which is what the feature is for —
     /// holding several references side by side.
     func pin(entry: CaptureHistoryEntry, url: URL?) {
+        guard entry.residentByteCost > 0 else {
+            // 9.3.1: an older capture is unpacked from its file first, and not on
+            // the main thread.
+            Task { @MainActor in
+                do {
+                    _ = try await entry.readImage()
+                    show(entry, url: url)
+                } catch {
+                    GestureHUD.shared.show(title: "Could Not Pin", detail: error.localizedDescription)
+                }
+            }
+            return
+        }
+        show(entry, url: url)
+    }
+
+    private func show(_ entry: CaptureHistoryEntry, url: URL?) {
         let id = UUID()
         let window = PinnedWindow(entry: entry, url: url)
         window.onClose = { [weak self] in self?.pins.removeValue(forKey: id) }
@@ -73,6 +90,16 @@ enum PinnedGeometry {
         guard pointSize.width > 0, pointSize.height > 0 else { return CGSize(width: 120, height: 80) }
         let fit = min(1, (visible.width * 0.7) / pointSize.width, (visible.height * 0.7) / pointSize.height)
         return CGSize(width: max(40, pointSize.width * fit), height: max(30, pointSize.height * fit))
+    }
+
+    /// Where the pin of that number opens: a step to the lower right of the one
+    /// before, and from the middle again where the next would leave the screen.
+    /// 9.3.1: they went on, and the sixth large one was below its edge.
+    static func origin(number: Int, size: CGSize, visible: CGRect) -> CGPoint {
+        let step: CGFloat = 24
+        let room = max(0, min(visible.width - size.width, visible.height - size.height) / 2)
+        let offset = CGFloat(max(0, number) % (Int(room / step) + 1)) * step
+        return CGPoint(x: visible.midX - size.width / 2 + offset, y: visible.midY - size.height / 2 - offset)
     }
 
     static func zoom(contentWidth: CGFloat, pointWidth: CGFloat) -> CGFloat {
@@ -174,7 +201,8 @@ final class PinnedWindow: NSPanel {
     init(entry: CaptureHistoryEntry, url: URL?) {
         self.entry = entry
         openedURL = url
-        let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
+        // 9.3.1: of the display it opens on (`present`), not the one with the keys.
+        let visible = NSScreen.underPointer?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
         let content = PinnedGeometry.initialSize(pointSize: entry.pointSize, visible: visible)
         let size = NSSize(width: content.width + Self.padding * 2, height: content.height + Self.padding * 2)
         super.init(contentRect: NSRect(origin: .zero, size: size),
@@ -214,14 +242,11 @@ final class PinnedWindow: NSPanel {
 
     func present() {
         // Cascade new pins so a second one does not land exactly on the first.
-        let offset = CGFloat(PinnedScreenshotController.shared.count) * 24
         // No screen at all while displays reconfigure (or the lid closes on
         // an external display): `screens[0]` trapped. The pin then keeps
         // its default frame instead.
         if let screen = NSScreen.underPointer {
-            let visible = screen.visibleFrame
-            setFrameOrigin(NSPoint(x: visible.midX - frame.width / 2 + offset,
-                                   y: visible.midY - frame.height / 2 - offset))
+            setFrameOrigin(PinnedGeometry.origin(number: PinnedScreenshotController.shared.count, size: frame.size, visible: screen.visibleFrame))
         }
         orderFrontRegardless()
         installInteractionMonitors()
@@ -443,22 +468,18 @@ final class PinnedWindow: NSPanel {
         orderOut(nil)
         onClose?()
         onClose = nil
+        // 9.3.1: its full picture goes now, whatever still holds the window, and
+        // after this event: the button that was clicked is in it.
+        DispatchQueue.main.async { self.contentView = nil }
     }
 
     // MARK: - Actions
 
-    private var result: CaptureResult {
-        CaptureResult(image: entry.image, globalRect: CGRect(origin: .zero, size: entry.pointSize),
-                      scale: entry.scale, kind: entry.kind,
-                      windowTitle: entry.windowTitle, capturedAt: entry.capturedAt)
-    }
-
     private func copyImage() {
         // F-04B: encode off the main thread, then report the outcome once.
-        let capture = result
         Task { @MainActor in
             do {
-                try await ScreenCaptureService.shared.copyToClipboardAsync(capture)
+                try await ScreenCaptureService.shared.copyToClipboardAsync(CapturePreviewActions.result(entry))
                 GestureHUD.shared.show(title: "Copied", about: .copy)
             } catch {
                 GestureHUD.shared.show(title: "Copy Failed", detail: error.localizedDescription)
@@ -466,35 +487,19 @@ final class PinnedWindow: NSPanel {
         }
     }
 
+    /// 9.3.1: as in the gallery, so that the capture then counts as saved and the
+    /// pin has Show in Finder. It is written also when the pin was closed while
+    /// the panel asked; that dropped it without a word.
     private func saveAs() {
-        let format = CaptureSettings.format
-        let panel = AOMFilePicker.save(types: [format.contentType], directory: CaptureSettings.saveDirectory)
-        panel.nameFieldStringValue = (url?.deletingPathExtension().lastPathComponent
-            ?? CaptureNaming.defaultName(for: result)) + "." + format.fileExtension
-        AOMOverlayActivation.begin(panel) { [weak self] response in
-            guard response == .OK, let destination = panel.url else { return }
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                // F-04D: snapshot the pixels before the await, then encode and
-                // atomically write to the panel's URL off the main actor.
-                let capture = self.result
-                do {
-                    try await ScreenCaptureService.shared.writeToURLAsync(capture, to: destination, format: format)
-                    GestureHUD.shared.show(title: "Saved As", detail: destination.lastPathComponent)
-                } catch {
-                    GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
-                }
-            }
-        }
+        CapturePreviewActions.saveAs(entry, asSheet: false, name: url?.deletingPathExtension().lastPathComponent)
     }
 
     /// 8.16 (N03): the recognised text, copied or pinned as a card beside the picture.
     private func extractText(asCard: Bool = false) {
-        let image = entry.image
         Task { @MainActor in
             do {
                 let read = try await TextRecognitionService.recognize(
-                    image, keepsLineBreaks: CaptureSettings.ocrKeepsLineBreaks)
+                    entry.readImage(), keepsLineBreaks: CaptureSettings.ocrKeepsLineBreaks)
                 guard let text = TextCaptureController.worthCopying(read) else {
                     GestureHUD.shared.show(title: "No Text Found", detail: TextCaptureController.nothingFound)
                     return
