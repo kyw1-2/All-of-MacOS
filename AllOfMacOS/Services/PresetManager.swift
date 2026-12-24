@@ -165,8 +165,8 @@ class PresetManager {
 
     /// The settings a backup holds and a restore applies: the user's choices
     /// for how AOM behaves. Every other AOM setting is listed, with its
-    /// reason, in `settingsNotBackedUp`; `BackupScopeTests` fails for a
-    /// setting in neither list.
+    /// reason, in `settingsNotBackedUp`; `AOM94SettingsKeptTests` fails for a
+    /// setting of the everyday helpers in neither list.
     private static let userDefaultsKeys: [String] = {
         var keys = [
             "AOMAccentColor",
@@ -282,6 +282,23 @@ class PresetManager {
             "AOMPaletteShortcutSheetEnabled", "AOMPaletteShortcutSheetHoldSeconds", "AOMPaletteSwitcherGroupByApp",
             AOMWorkspaceLayout.hiddenKey, AOMWorkspaceLayout.knownKey, AOMWorkspaceLayout.formerHiddenKey, AOMWorkspaceLayout.quickActionsKey
         ]
+        // 9.4: the everyday helpers, with what was chosen for each.
+        keys += AOMExtra.allCases.filter { $0 != .builtInDisplay }.map(\.key)
+        keys += [
+            "AOMSnapAssist", "AOMSoundOutputOrder", "AOMSoundOutputOrderList", "AOMWholeFileNames", "AOMReopenClosed", "AOMStashWindows",
+            "AOMFinderPastesPictures", "AOMAppKeys", "AOMAppKeysByName", "AOMAppKeysFixed", "AOMAppKeysModifier",
+            "AOMWindowGrab.modifiers", "AOMWindowGrab.raises", "AOMWindowGrab.resizes", "AOMWindowGrab.spared",
+            "AOMHoldToQuit.apps", "AOMHoldToQuit.closesToo", "AOMHoldToQuit.seconds", "AOMHoldToQuit.way",
+            "AOMVolumeLimit.everyOutput", "AOMVolumeLimit.unplugPercent", "AOMVolumeLimit.unplugs", "AOMVolumeLimit.wakePercent", "AOMVolumeLimit.wakes",
+            "AOMMusicGuard.always", "AOMMusicGuard.instead", "AOMFinderCut.returnOpens",
+            "AOMFinderMenu.folders", "AOMFinderMenu.items", "AOMFinderMenu.terminal", "AOMFinderMenu.types",
+            "AOMDockHide.spared", "AOMDockHide.way", "AOMDockPreviews.delay", "AOMDockPreviews.size", "AOMDockPreviews.skipsOne", "AOMDockPreviews.spared",
+            "AOMLastWindowQuit.apps", "AOMLastWindowQuit.everyApp", "AOMLastWindowQuit.spared", "AOMLastWindowQuit.sparesMenuBarApps",
+            "AOMLidAwake.batteryFloor", "AOMLidAwake.minutes",
+            "AOMDuckMusic.apps", "AOMDuckMusic.ignored", "AOMDuckMusic.level", "AOMDuckMusic.pauses",
+            "AOMInUseAlerts.camera", "AOMInUseAlerts.microphone", "AOMInUseAlerts.quiet", "AOMDesktopNumber.instant",
+            "AOMAgentLimits.alerts", "AOMServerWatch.alerts"
+        ]
         // Add per-gesture swipe velocity keys
         for gesture in TrackpadGesture.allCases {
             keys.append("AOMSwipeMinVelocity_\(gesture.rawValue)")
@@ -315,6 +332,12 @@ class PresetManager {
             "AOMMaxBackups": "the backup store's own option (a lower limit would prune backups)",
             backupFormatKey: "backup metadata", backupAppVersionKey: "backup metadata", backupCreatedKey: "backup metadata",
             backupUnsetKeysKey: "backup metadata", backupFamiliesKey: "backup metadata",
+            AOMExtra.builtInDisplay.key: "turns a display off: only on purpose, never by a restore",
+            "AOMBuiltInDisplay.disconnects": "turns a display off: only on purpose, never by a restore",
+            "AOMBuiltInDisplay.owed": "runtime state", "AOMDuckMusic.owed": "runtime state", "AOMStashedWindows": "runtime state",
+            "AOMAgentLimits.told": "runtime state", "AOMServerWatch.told": "runtime state", "AOMQuickTimers": "runtime state",
+            "AOMMatchBrightness.curves": "this Mac's displays",
+            "AOMServerWatch.services": "goes with the servers in Files, which a backup doesn't hold",
             "AOMMCPEnabled": "AI tool access is granted on purpose, never by a restore",
             "AOMMCPTools": "AI tool access is granted on purpose, never by a restore",
             "AOMIntelligentClipboardEnabled": "reads clipboard content: turned on on purpose, never by a restore",

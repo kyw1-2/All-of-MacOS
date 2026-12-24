@@ -61,7 +61,10 @@ enum HangulText {
             }
             let (all, failed) = (read, failures)
             await MainActor.run {
-                if line.isStopped { return job.end(AOMJobEnd(.stopped, "Stopped; nothing was \(isCopy ? "copied" : "saved")")) }
+                guard !line.isStopped else {
+                    job.end(AOMJobEnd(.stopped, "Stopped; nothing was \(isCopy ? "copied" : "saved")"))
+                    return
+                }
                 let more = all.isEmpty ? [] : finish(all, job)
                 job.end(end(all.map(\.document), of: files.count, isCopy: isCopy, failures: failed + more))
             }

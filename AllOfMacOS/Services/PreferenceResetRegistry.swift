@@ -87,6 +87,11 @@ enum PreferenceResetRegistry {
             (CleanupIgnoreList.defaultsKey, "what Free Up Space never lists"),
             (AOMAIRecordsMode.key, "\(consent) (what a question may read of this Mac)"),
             ("AOMQuickTimers", "timers that still have to ring"),
+            (ServerWatch.servicesKey, "\(made) (which services to look at on the servers in Files)"),
+            ("AOMMatchBrightness.curves", "\(made) (how the displays' brightness was matched)"),
+            ("AOMBuiltInDisplay.owed", "whether the built-in display has to be turned on again"),
+            ("AOMDuckMusic.owed", "the volume to give back to the music"),
+            ("AOMStashedWindows", "windows at the edge that have to come back"),
             // What AOM changed on this Mac and has to put back.
             ("AOMBatteryTopUpRestore", "the charge limit to put back after a full charge"),
             ("AOMCaptureDesktopIconsRestore", "whether the desktop's icons come back after a recording"),
