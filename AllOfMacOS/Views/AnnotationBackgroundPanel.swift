@@ -7,8 +7,9 @@ import SwiftUI
 /// Shadow / Corners · Auto-balance · Alignment · Ratio.
 struct AnnotationBackgroundPanel: View {
     @Binding var background: AnnotationBackground
-    /// Opens one undo step before a discrete change (or a slider drag).
-    let beginChange: () -> Void
+    /// Opens one undo step before a discrete change (or a slider drag). What
+    /// follows under the same name belongs to it, until `held` ends it.
+    let beginChange: (String?) -> Void
     /// A slider was taken or let go.
     let held: (Bool) -> Void
     /// A small copy of the screenshot for the "Blurred" swatch.
@@ -24,6 +25,8 @@ struct AnnotationBackgroundPanel: View {
     @State private var showsAllGradients = false
     @State private var namingPreset: NamingMode?
     @State private var presetName = ""
+    /// The colour well is still sending colours.
+    @State private var settling: Task<Void, Never>?
 
     private enum NamingMode: Identifiable {
         case add, rename(UUID)
@@ -70,6 +73,12 @@ struct AnnotationBackgroundPanel: View {
             if selectedPresetID == nil, let auto = store.autoApplyPreset, auto.background == background {
                 selectedPresetID = auto.id
             }
+        }
+        // 9.3.1: closed (B) with a slider in hand, it never said that it was
+        // let go, and the picture stayed the coarse one of a drag.
+        .onDisappear {
+            settling?.cancel()
+            held(false)
         }
     }
 
@@ -274,7 +283,16 @@ struct AnnotationBackgroundPanel: View {
                     set: { value in
                         guard let rgb = NSColor(value).usingColorSpace(.sRGB) else { return }
                         let hex = String(AnnotationColorLibrary.hex(of: rgb).prefix(6))
-                        change(revealing: true) { $0.kind = .solid; $0.solidHex = hex }
+                        // 9.3.1: one step and quick pictures until it rests, as with
+                        // a slider: each colour the pointer passed was a step of
+                        // Undo and the whole canvas drawn at full size.
+                        change(revealing: true, joining: "background color") { $0.kind = .solid; $0.solidHex = hex }
+                        held(true)
+                        settling?.cancel()
+                        settling = Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(300))
+                            if !Task.isCancelled { held(false) }
+                        }
                     }), supportsOpacity: false)
                     .font(AOMFont.caption)
                     .help("Choose any plain color")
@@ -344,12 +362,12 @@ struct AnnotationBackgroundPanel: View {
 
     /// One undoable change; picking a source on a bare canvas also adds padding
     /// so the choice is visible straight away.
-    private func change(revealing: Bool = false, _ mutate: (inout AnnotationBackground) -> Void) {
+    private func change(revealing: Bool = false, joining step: String? = nil, _ mutate: (inout AnnotationBackground) -> Void) {
         var updated = background
         mutate(&updated)
         if revealing, !updated.isExpanded { updated.padding = 32 }
         guard updated != background else { return }
-        beginChange()
+        beginChange(step)
         background = updated
     }
 
@@ -410,7 +428,8 @@ struct AnnotationBackgroundPanel: View {
             }
             Slider(value: Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = CGFloat($0) }),
                    in: Double(range.lowerBound)...Double(range.upperBound)) { editing in
-                if editing { beginChange() }
+                settling?.cancel()
+                if editing { beginChange(nil) }
                 held(editing)
             }
             .controlSize(.small)

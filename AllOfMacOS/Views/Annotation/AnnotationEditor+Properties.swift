@@ -174,11 +174,13 @@ extension AnnotationEditorView {
     }
 
     /// Pushes the current style onto the selected object, so changing a colour
-    /// after drawing updates what is already there.
-    func applyStyleToSelection() {
+    /// after drawing updates what is already there. `step`: the change it is a
+    /// part of. 9.3.1: the colour wheel and the opacity in the colour picker
+    /// were as many steps of Undo as they had values, which was all of them.
+    func applyStyleToSelection(joining step: String? = nil) {
         guard let id = selectedID, var object = document.objects.first(where: { $0.id == id }) else { return }
         guard object.style != style else { return }
-        document.beginChange(joining: sliding ? "slider" : nil)
+        document.beginChange(joining: sliding ? "slider" : step)
         object.style = style
         if object.kind == .counter, let val = Int(object.text) {
             object.text = (style.counterStyle ?? .numbers).format(val)

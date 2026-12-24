@@ -285,14 +285,17 @@ extension AnnotationEditorView {
                                           apply: { color, alpha in
                                               style.customColorHex = String(AnnotationColorLibrary.hex(of: color).prefix(6))
                                               style.opacity = max(0.05, alpha)
-                                              applyStyleToSelection()
+                                              applyStyleToSelection(joining: "color")
+                                              if selectedID != nil { changedByKey(selectedIDs) }
                                           },
                                           applyPalette: { named in
                                               style.color = named
                                               style.customColorHex = nil
                                               applyStyleToSelection()
-                                          })
+                                          },
+                                          held: slide)
             }
+            .onChange(of: colorPopover) { _, _ in document.endJoining() }
         }
     }
 

@@ -455,8 +455,11 @@ struct AnnotationEditorView: View {
             HStack(spacing: 0) {
                 if backgroundPanelOpen && !cropMode {
                     AnnotationBackgroundPanel(background: $document.background,
-                                              beginChange: { document.beginChange() },
-                                              held: { backgroundHeld = $0 },
+                                              beginChange: { document.beginChange(joining: $0) },
+                                              held: { held in
+                                                  backgroundHeld = held
+                                                  if !held { document.endJoining() }
+                                              },
                                               screenshotThumbnail: renderCache.thumbnail(of: document.croppedImage),
                                               onClose: { backgroundPanelOpen = false })
                         .transition(.aomSlide(.leading, fading: false))
