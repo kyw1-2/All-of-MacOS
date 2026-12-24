@@ -94,4 +94,34 @@ final class AOM931Read09Tests: XCTestCase {
             XCTAssertEqual(peak, 1, accuracy: 0.01, "channel \(channel)")
         }
     }
+
+    // MARK: Words on the Audio page
+
+    func testAHomePodsOwnStreamPassesTheOutputEffectBy() {
+        func effect(_ mode: AudioMixPresentation.EffectMode, name: String?, heard: Bool) -> AudioSignalStrip.State? {
+            var input = AudioSignalStrip.Input(appName: "Music", mode: mode, canInspect: true, volumePercent: 80, muted: false,
+                                               overdrivePercent: 100, magicBoost: false, balanceLabel: "Center", balanceCentered: true,
+                                               equalizer: nil, outputEffect: name, outputName: "HomePod")
+            input.outputEffectHeard = heard
+            return AudioSignalStrip.blocks(input).first { $0.kind == .outputEffect }?.state
+        }
+        XCTAssertEqual(effect(.applied, name: "AULowpass", heard: false), .bypassed)
+        XCTAssertEqual(effect(.applied, name: "AULowpass", heard: true), .applied)
+        XCTAssertEqual(effect(.applied, name: nil, heard: false), .off)
+        XCTAssertEqual(effect(.saved, name: "AULowpass", heard: false), .saved)
+    }
+
+    @MainActor
+    func testAnAppFollowsTheSystemOutputToAHomePodUnlessItHasItsOwn() {
+        let speakers = AudioOutputDevice(id: 1, uid: "speakers", name: "Speakers")
+        let homePod = AudioOutputDevice(id: 2, uid: "homepod", name: "HomePod")
+        let outputs = AudioWorkspaceOutputs()
+        outputs.update(AudioWorkspaceDirectory(devices: [speakers, homePod], currentID: 2, airPlay: ["homepod"]))
+        var app = AppAudioState(pid: 9, name: "Music", bundleID: "com.apple.Music", bundlePath: nil, gain: 1, muted: false, tapped: true)
+        XCTAssertTrue(outputs.playsToAirPlay(app))
+        app.outputDeviceUID = "speakers"
+        XCTAssertFalse(outputs.playsToAirPlay(app))
+        app.outputDeviceUID = "gone"
+        XCTAssertFalse(outputs.playsToAirPlay(app), "a missing output is no receiver")
+    }
 }

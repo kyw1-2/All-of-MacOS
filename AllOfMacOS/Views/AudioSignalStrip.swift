@@ -82,6 +82,9 @@ enum AudioSignalStrip {
         var equalizer: String?
         var outputEffect: String?
         var outputName: String
+        /// 9.3.1: false on a HomePod's own stream, which runs the app's chain
+        /// and no output effect; the strip said Applied.
+        var outputEffectHeard = true
     }
 
     /// The blocks in order. Settings that are neutral (balance centred, the
@@ -109,7 +112,8 @@ enum AudioSignalStrip {
             Block(kind: .boost, value: boost, state: setting(input.magicBoost || input.overdrivePercent != 100)),
             Block(kind: .balance, value: input.balanceLabel, state: setting(!input.balanceCentered)),
             Block(kind: .equalizer, value: input.equalizer ?? "", state: setting(input.equalizer != nil)),
-            Block(kind: .outputEffect, value: input.outputEffect ?? "None", state: setting(input.outputEffect != nil)),
+            Block(kind: .outputEffect, value: input.outputEffect ?? "None",
+                  state: input.outputEffect != nil && !input.outputEffectHeard && path == .applied ? .bypassed : setting(input.outputEffect != nil)),
             Block(kind: .output, value: input.outputName, state: .applied),
         ]
     }

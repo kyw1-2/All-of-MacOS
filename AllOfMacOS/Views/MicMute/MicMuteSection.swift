@@ -71,12 +71,18 @@ struct MicMuteSection: View {
     // MARK: Rows
 
     private var stateRow: some View {
-        AOMSettingRow(mic.deviceName ?? "No microphone",
-                      detail: mic.canMute ? (mic.isMuted ? "Muted in every app" : "On") : "This microphone can't be muted by apps",
+        // 9.3.1: with no microphone connected this said "On" and that the
+        // microphone can't be muted.
+        let connected = mic.deviceName != nil
+        return AOMSettingRow(mic.deviceName ?? "No microphone",
+                      detail: !connected ? "Connect one to mute it here"
+                          : mic.canMute ? (mic.isMuted ? "Muted in every app" : "On") : "This microphone can't be muted by apps",
                       symbol: mic.isMuted ? "mic.slash.fill" : "mic.fill") {
             HStack(spacing: AOMSpace.x2) {
-                AOMStatusPill(mic.isMuted ? "Muted" : "On", tone: mic.isMuted ? .warning : .success,
-                              symbol: mic.isMuted ? "mic.slash" : "mic")
+                if connected {
+                    AOMStatusPill(mic.isMuted ? "Muted" : "On", tone: mic.isMuted ? .warning : .success,
+                                  symbol: mic.isMuted ? "mic.slash" : "mic")
+                }
                 Button(mic.isMuted ? "Unmute" : "Mute") { mic.toggle() }
                     .disabled(!switches.isOn(.micMute))
                     .disabled(!mic.canMute || mic.deviceName == nil)
@@ -84,7 +90,7 @@ struct MicMuteSection: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityValue(mic.isMuted ? "Muted" : "On")
+        .accessibilityValue(!connected ? "Not connected" : mic.isMuted ? "Muted" : "On")
     }
 
     private var shortcutRow: some View {
