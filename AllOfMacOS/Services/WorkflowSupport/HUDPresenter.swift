@@ -269,7 +269,10 @@ final class HUDPresenter {
     private func resolveFrame(preferences: HUDPreferences, target: HUDTarget?,
                               statusItem: CGRect?) -> (frame: CGRect, screenID: CGDirectDisplayID)? {
         let screens = NSScreen.screens
-        let placement = target == .statusItem ? HUDPlacement.menuItem : preferences.placement
+        var placement = target == .statusItem ? HUDPlacement.menuItem : preferences.placement
+        // 9.3.1: the open menu bar panel hangs from the same icon, over this
+        // window: why a tile's press did nothing was said behind it.
+        if placement == .menuItem, AOMStatusPanelController.shared.isShown { placement = .topCenter }
         let statusScreen = statusItem.flatMap { item in
             screens.first { NSMouseInRect(CGPoint(x: item.midX, y: item.midY), $0.frame, false) }
         }
