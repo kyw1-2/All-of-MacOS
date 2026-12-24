@@ -108,8 +108,10 @@ final class SettingsChangeLog: ObservableObject {
         let author = next ?? Self.author(run: lastRun, now: Date(), isInFront: NSApp.isActive || NSApp.keyWindow != nil)
         let found = Self.differences(known, now)
         known = now
-        guard !found.isEmpty else { return }
+        // Also when nothing changed: whoever wrote what was there already
+        // isn't who changes something later.
         next = nil
+        guard !found.isEmpty else { return }
         note(found.map { SettingsChange(key: $0.key, at: Date(), author: author, old: SettingsChange.data($0.old), new: SettingsChange.data($0.new)) })
     }
 

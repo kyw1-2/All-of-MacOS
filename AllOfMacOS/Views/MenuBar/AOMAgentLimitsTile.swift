@@ -41,13 +41,9 @@ struct AOMAgentLimitsTileHost: View {
                             }, run: run)
     }
 
-    static let sample: [AgentLimit] = {
-        let now = Date(timeIntervalSinceReferenceDate: 820_000_000), later = Date.distantFuture
-        return [.init(agent: .claude, minutes: 300, used: 62, resets: nil, seen: now), .init(agent: .claude, minutes: 10_080, used: 91, resets: nil, seen: now),
-                .init(agent: .codex, minutes: 300, used: 18, resets: nil, seen: now)].map { limit in
-            var limit = limit
-            limit.seen = min(later, Date())
-            return limit
-        }
-    }()
+    static let sample: [AgentLimit] = [
+        .init(agent: .claude, minutes: 300, used: 62, resets: nil, seen: Date()),
+        .init(agent: .claude, minutes: 10_080, used: 91, resets: nil, seen: Date()),
+        .init(agent: .codex, minutes: 300, used: 18, resets: nil, seen: Date()),
+    ]
 }
