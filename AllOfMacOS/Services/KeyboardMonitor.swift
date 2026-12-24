@@ -583,6 +583,9 @@ class KeyboardMonitor: ObservableObject {
                 if ClipboardPanelController.shared.isVisible {
                     return ClipboardPanelController.shared.handleEscape()
                 }
+                if CaptureShelfController.shared.isVisible {
+                    return CaptureShelfController.shared.handleEscape()
+                }
                 // Swish: Esc cancels the title-bar gesture on show (3.3.3).
                 if TitleBarWindowSnap.cancelOnEscape() { return true }
                 return false

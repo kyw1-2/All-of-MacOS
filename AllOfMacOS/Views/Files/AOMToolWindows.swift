@@ -55,8 +55,6 @@ final class AOMToolWindows: NSObject, NSWindowDelegate {
 
     func close(_ key: String) { windows[key]?.close() }
 
-    func isKey(_ key: String) -> Bool { windows[key]?.isKeyWindow == true }
-
     /// Brings the window forward when it is open.
     func focus(_ key: String) -> Bool {
         guard let window = windows[key] else { return false }

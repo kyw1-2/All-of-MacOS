@@ -25,7 +25,6 @@
 - Captures: Space starts picking, a click or Space takes one in or out, ⇧ takes in a run, and Esc ends it. Space showed the capture large before; that is ⌘Y now.
 - Captures: several can be saved at once. The ones that have no file yet each get their own, and it is a task in the list.
 - Captures: a picture that can't be read any more says so. An empty one was copied, saved and shared.
-- The window of Capture History has the bar as well.
 - The Quick Access card, the large preview and a pin on the screen have the gallery's menu. The card's twenty lines are in five groups, with turning, flipping and resizing under Change Image and what is about all cards under All Open Captures.
 - A pin shows Copy, Annotate, Save and "…" at its foot while the pointer is on it, as many as it has room for. ⌘S saves it like any capture, and Save As is ⇧⌘S.
 - The large preview has all its buttons in the bar at its foot. ⌘Y closes it as Space does.
@@ -58,7 +57,13 @@
 - The launcher, the ⇧⌘V shelf and both galleries show the few keys that count there. While something is recorded, or a paste stack waits, its key comes first.
 - **F6 goes from the sidebar to the list, the inspector and the action bar,** and ⇧F6 back. In the bar the arrows go from button to button.
 
-## [9.2.0] - unreleased — What the reviews of 9.1 found
+## [9.2.1] - 2026-12-24 — Captures along the top, and a menu bar you can see
+
+- ⇧⌘6 shows recent captures in a strip along the top of the screen again, as ⇧⌘V shows clips along the bottom: the same cards, height and keys. Since 7.65 it had opened the gallery in a window. ← and → choose (with ⇧ several), Return or a double-click pastes into the app you were in, Space shows a capture large, ⌘C copies, ⌘E annotates, ⌘S saves, Delete removes from the history after asking, and typing searches. All, Screenshots, Recordings, Unsaved and Kept are its tabs, a card can be dragged out, and Open Gallery is at its end.
+- The macOS menu bar has a background: a tint and a line under it, behind its words and icons. Over a white picture or window the bar couldn't be told from the page. It is on; its strength (Light, Medium or Strong) and its switch are in Menu Bar, General. It takes no clicks, follows every display, and isn't there where the bar hides itself, in a full-screen app or with Reduce Transparency.
+- AOM's own menu bar panel has its glass again. Since 9.0 its words and tiles had stood on whatever was under the panel.
+
+## [9.2.0] - 2026-12-24 — What the reviews of 9.1 found
 
 **Today**
 

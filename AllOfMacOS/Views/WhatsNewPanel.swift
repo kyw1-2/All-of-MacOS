@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.2.1
+        Item(version: "9.2.1", symbol: "photo.on.rectangle.angled", title: "Captures Along the Top",
+             detail: "⇧⌘6 shows recent captures in a strip at the top of the screen, as ⇧⌘V shows clips at the bottom. Return pastes one, Space shows it large.",
+             note: "Changed"),
+        Item(version: "9.2.1", symbol: "menubar.rectangle", title: "A Menu Bar You Can See",
+             detail: "The menu bar stands apart from a white picture or window under it. Choose how much, or turn it off, in Menu Bar, General.",
+             note: "New"),
         // 9.2.0
         Item(version: "9.2.0", symbol: "macwindow.on.rectangle", title: "AOM Stays Behind",
              detail: "Its window no longer comes up with the launcher, after a capture, with a question or at login. Opening AOM from Finder or Spotlight always shows it.",

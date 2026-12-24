@@ -162,6 +162,9 @@ struct AOMMenuBarPanel: View {
         AOMPanelPagesView(
             model: model, actions: actions, page: startPage, quickActions: quickActions, sessions: liveSessions)
         .aomButtonDefaults()
+        // 9.2.1: its window is clear, and 9.0's three pages had left the
+        // panel's own glass behind: words and tiles stood on what was under it.
+        .aomFloatingSurface(.panel, radius: AOMRadius.panel, systemGlass: true)
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         .allowsHitTesting(!AOMMenuBarPanelModel.livePreview)
         .onAppear {

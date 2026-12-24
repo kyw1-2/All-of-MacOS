@@ -203,7 +203,7 @@ public final class KeyTap: @unchecked Sendable {
         /// These answer to every key.
         case missionControl, windowSwitcher
         /// These close with Esc.
-        case selection, clipboardPanel
+        case selection, clipboardPanel, captureShelf
     }
     private static let takers = OSAllocatedUnfairLock<Set<Taker>>(initialState: [])
 
@@ -212,7 +212,7 @@ public final class KeyTap: @unchecked Sendable {
     }
 
     /// Something shows that Esc closes. Any thread.
-    public static var escapeCloses: Bool { takers.withLock { $0.contains(.selection) || $0.contains(.clipboardPanel) } }
+    public static var escapeCloses: Bool { takers.withLock { !$0.isDisjoint(with: [.selection, .clipboardPanel, .captureShelf]) } }
     private static var everyKeyIsTaken: Bool {
         takers.withLock { $0.contains(.missionControl) || $0.contains(.windowSwitcher) }
     }

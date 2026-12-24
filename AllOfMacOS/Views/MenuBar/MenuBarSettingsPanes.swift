@@ -39,6 +39,27 @@ private let defaultsChanged = NotificationCenter.default.publisher(for: UserDefa
 
 // MARK: - General
 
+/// 9.2.1: the macOS menu bar has no background of its own. On the page and in Settings alike.
+struct MenuBarBackdropSettings: View {
+    private let on = Pref(read: { MenuBarBackdrop.isOn }, write: { MenuBarBackdrop.isOn = $0 })
+    private let strength = Pref(read: { MenuBarBackdrop.strength }, write: { MenuBarBackdrop.strength = $0 })
+
+    var body: some View {
+        VStack(spacing: 0) {
+            AOMToggleRow("Tint behind the menu bar", detail: "Sets the bar apart from a white picture or window under it",
+                         symbol: "menubar.rectangle", isOn: on.binding)
+            AOMSettingRow("Strength", symbol: "circle.lefthalf.filled", indent: true, showsDivider: false) {
+                AOMSegmented("Strength", selection: strength.binding) {
+                    ForEach(MenuBarBackdropPlan.Strength.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
+            .disabled(!on.binding.wrappedValue)
+        }
+        .onReceive(defaultsChanged) { _ in on.sync(); strength.sync() }
+    }
+}
+
 struct MenuBarGeneralPane: View {
     @ObservedObject private var modules = AOMModuleSwitches.shared
     private let click = Pref(read: { MenuBarPrefs.showOnEmptyClick }, write: { MenuBarPrefs.showOnEmptyClick = $0; MenuBarTriggers.shared.reconfigure() })
@@ -57,6 +78,7 @@ struct MenuBarGeneralPane: View {
     private var on: Bool { modules.isOn(.menuBarHider) }
 
     var body: some View {
+        AOMSection("Menu Bar Background") { MenuBarBackdropSettings() }
         AOMSection("Hiding") {
             AOMToggleRow("Hide menu bar icons", detail: on ? "The hide arrow in the menu bar shows and hides them" : "Off — every icon stays in the menu bar",
                          symbol: "eye.slash",

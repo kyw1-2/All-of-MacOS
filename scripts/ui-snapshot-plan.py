@@ -149,8 +149,8 @@ class Fixture(NamedTuple):
     def windows(self):
         if self.section == "launcher.favoriteUnavailable":
             return 3  # Workspace, actual Settings and its sheet.
-        if self.section in ("launcher.quick", "launcher.favorites.row", "launcher.chips", "launcher.quickKey"):
-            return 2  # Workspace and the focused launcher panel
+        if self.section in ("launcher.quick", "launcher.favorites.row", "launcher.chips", "launcher.quickKey", "capture.shelf"):
+            return 2  # Workspace and the focused launcher panel, or the strip of captures
         return 2 if self.section.startswith(("settings.", "menu.editor.", "workspace.customize", "selection.panel")) else 1
 
 
@@ -226,6 +226,9 @@ FIXTURES = {
                                           "--aom-preview-launcher-favorites", "--aom-preview-palette-query", "window"),
         "All of MacOS Launcher", (760,), "launcher.favorites.row",
         dict(id="window.screen.layouts", favorited=False, searching=True)),
+    # 9.2.1: ⇧⌘6 over whatever is open, two captures chosen.
+    "capture-shelf": Fixture(("--aom-preview-capture-shelf", "--aom-preview-sample-data"),
+        "Capture History", (), "capture.shelf", dict(count=12, chosen=2, filter="All")),
     # 9.0-f: the scope chips (Tools chosen by ⌘1) and a Quick Key two rows share.
     "launcher-chips": Fixture(("--aom-preview-launcher", "--aom-preview-launcher-global",
                                "--aom-preview-launcher-scope", "Tools", "--aom-preview-palette-query", "window"),

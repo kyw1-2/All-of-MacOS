@@ -722,7 +722,7 @@ class ActionExecutor {
         case .annotateLastCapture:
             onMain { AnnotationEditorController.shared.openMostRecent() }
         case .openCaptureHistory:
-            onMain { CaptureHistoryWindowController.shared.present() }
+            onMain { CaptureShelfController.shared.toggle() }
         case .unpinAllCaptures:
             onMain { PinnedScreenshotController.shared.unpinAll() }
         case .showClipboardHistory:

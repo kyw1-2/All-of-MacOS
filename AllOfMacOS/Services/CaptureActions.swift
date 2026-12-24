@@ -152,36 +152,3 @@ enum CaptureActions {
         }
     }
 }
-
-/// Capture History (⇧⌘6, the Capture menu, the action): the capture gallery,
-/// where a closed overlay's capture is still reached. 7.65: it replaced the
-/// floating shelf along the top of the screen. 7.65.1 (7.65 review): in a
-/// window of its own, so the shortcut no longer brings the main window up
-/// over the app at work or changes its page; pressed again while that window
-/// is in front, it closes it and gives the keys back.
-@MainActor
-final class CaptureHistoryWindowController {
-    static let shared = CaptureHistoryWindowController()
-    private static let key = "capture-history"
-    /// The app that was in front when the shortcut opened the window.
-    private var returnTo: NSRunningApplication?
-    private init() {}
-
-    func present() {
-        CaptureHistory.shared.applyRetention()
-        let windows = AOMToolWindows.shared
-        if NSApp.isActive, windows.isKey(Self.key) {
-            windows.close(Self.key)
-            _ = returnTo?.activate(options: [])
-            returnTo = nil
-            return
-        }
-        let front = NSWorkspace.shared.frontmostApplication
-        returnTo = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
-        windows.show(Self.key, title: "Capture History", size: NSSize(width: 960, height: 640),
-                     minSize: NSSize(width: 640, height: 420), autosave: "AOMCaptureHistoryWindow",
-                     bridgesToolbar: true) {
-            CaptureStudioView()
-        }
-    }
-}
