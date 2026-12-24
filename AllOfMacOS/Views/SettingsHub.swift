@@ -1348,6 +1348,10 @@ struct SettingsHubView: View {
             // shell's content default itself: Body text, regular controls.
             .font(AOMFont.body)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // 9.2: a pane never asks for a taller window. Privacy's header, whose
+            // lines may wrap, asked for 550 points: a low window then had an
+            // empty strip at its foot, or lost ten points of the page.
+            .frame(minHeight: 0, alignment: .top)
             .aomPageGround()
             // Translucent window is the main window's; Settings stays solid.
             .background { AOMColor.canvas.ignoresSafeArea() }
