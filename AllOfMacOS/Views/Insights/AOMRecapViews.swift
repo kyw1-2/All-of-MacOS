@@ -109,6 +109,15 @@ struct AOMRecapPoster: View {
             .joined(separator: ", "))
     }
 
+    /// Pure: "Recap 2026-12-24.png", by the date here. 9.3.1: it was Greenwich's,
+    /// yesterday's in Korea until nine in the morning.
+    static func fileName(for date: Date, calendar: Calendar = .current) -> String {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let day = gregorian.dateComponents([.year, .month, .day], from: date)
+        return String(format: "Recap %04d-%02d-%02d.png", day.year ?? 0, day.month ?? 0, day.day ?? 0)
+    }
+
     /// Renders the poster alone (no button) and asks where to save it.
     @MainActor static func saveImage(_ recap: AOMRecap, scheme: ColorScheme, done: @escaping (Bool) -> Void) {
         let poster = AOMRecapPoster(recap: recap, exporting: true)
@@ -125,7 +134,7 @@ struct AOMRecapPoster: View {
         }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
-        panel.nameFieldStringValue = "Recap \(Date().formatted(.iso8601.year().month().day())).png"
+        panel.nameFieldStringValue = fileName(for: Date())
         AOMOverlayActivation.begin(panel) { response in
             guard response == .OK, let url = panel.url else { return }
             done((try? png.write(to: url, options: .atomic)) != nil)
@@ -161,6 +170,7 @@ struct AOMRecapHeatmap: View {
                 }
             }
             .accessibilityHidden(true)
+            if heat.busiest > 0 { legend }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("recap.heat", [
@@ -168,6 +178,26 @@ struct AOMRecapHeatmap: View {
             "busiest": heat.busiest, "chosen": chosen != nil
         ])
 #endif
+    }
+
+    /// What a dot's size means and that it can be chosen (9.3.1, lead 11-37).
+    private var legend: some View {
+        HStack(spacing: AOMSpace.x1) {
+            Text("Click a dot to show its hour in the log")
+            Spacer(minLength: AOMSpace.x2)
+            HStack(spacing: AOMSpace.x1) {
+                Text("Fewer runs")
+                ForEach([1, 4, 9], id: \.self) { count in
+                    Circle().fill(AOMTint.rose.tile)
+                        .frame(width: Self.dot(count: count, busiest: 9), height: Self.dot(count: count, busiest: 9))
+                }
+                Text("More")
+            }
+            .accessibilityHidden(true)
+        }
+        .aomText(AOMFont.caption, AOMColor.textGuide)
+        .lineLimit(1)
+        .padding(.top, AOMSpace.x2)
     }
 
     private func cell(day: Int, hour: Int) -> some View {

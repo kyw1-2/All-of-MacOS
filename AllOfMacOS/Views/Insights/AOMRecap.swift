@@ -10,7 +10,8 @@ struct AOMRecap: Equatable {
         var id: String { title }
         let title: String
         let value: Int
-        /// Last week's value; nil in the first week, when there is none.
+        /// Last week's value; nil in the first week, when there is none, and
+        /// where AOM no longer has all of it.
         let previous: Int?
 
         /// "+12 % vs last week", in words, never only a colour. Only against
@@ -41,27 +42,37 @@ struct AOMRecap: Equatable {
 
     /// `runs`: automation runs. `focus`: each Focus round's end and minutes.
     /// `made`: captures and clipboard copies. `firstSeen`: the oldest record
-    /// AOM still has; under seven days old it is the first week.
+    /// AOM still has; under seven days old it is the first week. `runsSince`:
+    /// how far back `runs` go when older ones were let go; nil: all are there.
+    ///
+    /// 9.3.1: the week is the seven days drawn as columns, whose figures add up
+    /// to the sentence above them (it began at this hour a week ago, on an
+    /// eighth day), and last week is the seven days before, up to the same hour.
     static func make(runs: [Date], focus: [(ended: Date, minutes: Int)], made: [Date], firstSeen: Date?,
-                     now: Date, calendar: Calendar = .current) -> AOMRecap {
-        let thisWeek = DateInterval(start: now.addingTimeInterval(-week), end: now)
-        let lastWeek = DateInterval(start: now.addingTimeInterval(-2 * week), end: thisWeek.start)
+                     runsSince: Date? = nil, now: Date, calendar: Calendar = .current) -> AOMRecap {
+        let today = calendar.startOfDay(for: now)
+        func daysBack(_ days: Int, from date: Date) -> Date {
+            calendar.date(byAdding: .day, value: -days, to: date) ?? date.addingTimeInterval(-Double(days) * 86_400)
+        }
+        let thisWeek = DateInterval(start: daysBack(6, from: today), end: now)
+        let lastWeek = DateInterval(start: daysBack(13, from: today), end: daysBack(7, from: now))
         func count(_ dates: [Date], in span: DateInterval) -> Int {
-            dates.reduce(0) { $0 + (span.start < $1 && $1 <= span.end ? 1 : 0) }
+            dates.reduce(0) { $0 + (span.contains($1) ? 1 : 0) }
         }
         func minutes(in span: DateInterval) -> Int {
-            focus.reduce(0) { $0 + (span.start < $1.ended && $1.ended <= span.end ? $1.minutes : 0) }
+            focus.reduce(0) { $0 + (span.contains($1.ended) ? $1.minutes : 0) }
         }
         let firstWeek = firstSeen.map { now.timeIntervalSince($0) < week } ?? true
+        // A full log has lost last week's first runs: this week's are no "+300 %" of the rest.
+        let comparesRuns = !firstWeek && (runsSince.map { $0 <= lastWeek.start } ?? true)
         let runsNow = count(runs, in: thisWeek)
         let madeNow = count(made, in: thisWeek)
         let figures = [
-            Figure(title: "Automation runs", value: runsNow, previous: firstWeek ? nil : count(runs, in: lastWeek)),
+            Figure(title: "Automation runs", value: runsNow, previous: comparesRuns ? count(runs, in: lastWeek) : nil),
             Figure(title: "Focus minutes", value: minutes(in: thisWeek), previous: firstWeek ? nil : minutes(in: lastWeek)),
             Figure(title: "Captures and copies", value: madeNow, previous: firstWeek ? nil : count(made, in: lastWeek))
         ]
         let total = runsNow + madeNow
-        let today = calendar.startOfDay(for: now)
         let days: [Day] = (0..<7).reversed().compactMap { back in
             guard let start = calendar.date(byAdding: .day, value: -back, to: today),
                   let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
@@ -161,7 +172,8 @@ final class AOMRecapSource {
         // older history, so it is not the first week.
         let older = stats.totalFired > runs.count
         let firstSeen = older ? Date.distantPast : (runs + focus.map(\.ended) + made).min()
-        let week = Week(recap: AOMRecap.make(runs: runs, focus: focus, made: made, firstSeen: firstSeen, now: now),
+        let since = stats.events.count >= GestureStatistics.recentEventLimit ? stats.events.first?.timestamp : nil
+        let week = Week(recap: AOMRecap.make(runs: runs, focus: focus, made: made, firstSeen: firstSeen, runsSince: since, now: now),
                         heat: AOMRecap.heat(runs: runs, now: now))
         last = (sources, week)
         return week

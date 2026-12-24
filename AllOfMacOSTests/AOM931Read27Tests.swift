@@ -87,4 +87,34 @@ final class AOM931Read27Tests: XCTestCase {
         plan.protection = .untilEnd
         XCTAssertEqual(line(FocusRun(plan: plan, start: now, minutes: 50)), ["Focus", "50 min · until it ends"])
     }
+
+    // MARK: Recap
+
+    /// The columns add up to the sentence above them, and last week is the
+    /// seven days before, up to the same hour.
+    func testTheWeekIsTheSevenDaysOnThePoster() throws {
+        let seoul = try calendar("Asia/Seoul")
+        let now = try date(seoul, 24, 10)
+        let runs = [try date(seoul, 24, 9), try date(seoul, 18, 0, 5), // the first of the seven days
+                    try date(seoul, 17, 9), try date(seoul, 11, 8), // last week, up to ten o'clock
+                    try date(seoul, 17, 20), try date(seoul, 10, 23)] // neither
+        func recap(since: Date? = nil) -> AOMRecap {
+            AOMRecap.make(runs: runs, focus: [], made: [], firstSeen: .distantPast, runsSince: since, now: now, calendar: seoul)
+        }
+        XCTAssertEqual(recap().total, 2)
+        XCTAssertEqual(recap().days.map(\.count).reduce(0, +), recap().total)
+        XCTAssertEqual(recap().figures.first?.previous, 2)
+        let full = recap(since: try date(seoul, 14, 0))
+        XCTAssertNil(full.figures.first?.change, "the log no longer has all of last week")
+        XCTAssertEqual(full.figures.last?.previous, 0, "copies and captures are another list")
+        XCTAssertEqual(recap(since: try date(seoul, 1, 0)).figures.first?.previous, 2)
+    }
+
+    func testThePostersFileHasTheDateHere() throws {
+        let seoul = try calendar("Asia/Seoul")
+        XCTAssertEqual(AOMRecapPoster.fileName(for: try date(seoul, 24, 1), calendar: seoul), "Recap 2026-12-24.png")
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = seoul.timeZone
+        XCTAssertEqual(AOMRecapPoster.fileName(for: try date(seoul, 24, 1), calendar: buddhist), "Recap 2026-12-24.png")
+    }
 }
