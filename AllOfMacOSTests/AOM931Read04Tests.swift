@@ -142,4 +142,14 @@ final class AOM931Read04Tests: XCTestCase {
         let left = review.without(try [XCTUnwrap(url("x2")), XCTUnwrap(url("y3"))])
         XCTAssertEqual(Set(left.candidates.map(\.url.lastPathComponent)), ["y1", "y2"])
     }
+
+    // MARK: Sleep timer
+
+    /// The Mac was woken after the time had passed: it stays awake.
+    func testASleepTimerThatWasSleptThroughDoesNothing() {
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertTrue(SleepTimerService.isDue(date, now: date))
+        XCTAssertTrue(SleepTimerService.isDue(date, now: date.addingTimeInterval(20)), "a busy moment")
+        XCTAssertFalse(SleepTimerService.isDue(date, now: date.addingTimeInterval(3_600)))
+    }
 }

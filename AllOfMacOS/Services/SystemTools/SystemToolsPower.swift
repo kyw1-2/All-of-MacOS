@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import IOKit
 import IOKit.pwr_mgt
@@ -179,29 +180,48 @@ enum PowerTools {
 final class SleepTimerService: ObservableObject {
     static let shared = SleepTimerService()
     @Published private(set) var firesAt: Date?
-    private var timer: Timer?
+    private var timer: DispatchSourceTimer?
     private var generation: UInt64 = 0
 
     var isActive: Bool { firesAt.map { $0 > Date() } ?? false }
 
+    /// 9.3.1: at the time the tile names. A run loop's timer stands still while
+    /// the Mac sleeps: with the lid closed in between, the Mac went to sleep
+    /// under somebody's hands that much later, and by then there was nothing
+    /// left in the menu to cancel.
     func start(minutes: Int) {
         cancel()
         let scheduledGeneration = generation
-        let date = Date().addingTimeInterval(TimeInterval(minutes) * 60)
+        let seconds = TimeInterval(minutes) * 60
+        let date = Date().addingTimeInterval(seconds)
         firesAt = date
-        timer = Timer.scheduledTimer(withTimeInterval: date.timeIntervalSinceNow, repeats: false) { [weak self] _ in
-            Task { @MainActor in
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(wallDeadline: .now() + seconds, leeway: .seconds(1))
+        timer.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
                 guard let self, scheduledGeneration == self.generation else { return }
-                self.firesAt = nil
-                self.timer = nil
-                _ = try? SystemToolsCommand.run("/usr/bin/pmset", ["sleepnow"])
+                self.cancel()
+                if Self.isDue(date, now: Date()) { Self.sleepNow() }
             }
+        }
+        self.timer = timer
+        timer.resume()
+    }
+
+    /// Whether the Mac still goes to sleep now. The time passed while it slept
+    /// anyway, and whoever woke it since wants it awake.
+    nonisolated static func isDue(_ date: Date, now: Date) -> Bool { now.timeIntervalSince(date) < 60 }
+
+    private nonisolated static func sleepNow() {
+        Task.detached(priority: .userInitiated) {
+            do { try SystemToolsCommand.runChecked("/usr/bin/pmset", ["sleepnow"]) }
+            catch { GestureLog.shared.logFromAnyThread("The sleep timer couldn't put the Mac to sleep: \(error.localizedDescription)", level: .error) }
         }
     }
 
     func cancel() {
         generation &+= 1
-        timer?.invalidate()
+        timer?.cancel()
         timer = nil
         firesAt = nil
     }
