@@ -160,6 +160,8 @@ enum AudioSystemLoad {
 /// still until the next launch. Listened to once for all of AOM.
 @MainActor
 enum AudioServiceRestart {
+    /// Posted after the handlers, for what comes and goes.
+    nonisolated static let didRestart = Notification.Name("AOMAudioServiceDidRestart")
     /// The service is back before its devices are.
     static let settleSeconds: TimeInterval = 1.5
     private static var handlers: [@MainActor () -> Void] = []
@@ -189,7 +191,10 @@ enum AudioServiceRestart {
     private static func restarted() {
         listen()
         DispatchQueue.main.asyncAfter(deadline: .now() + settleSeconds) {
-            MainActor.assumeIsolated { for handler in handlers { handler() } }
+            MainActor.assumeIsolated {
+                for handler in handlers { handler() }
+                NotificationCenter.default.post(name: didRestart, object: nil)
+            }
         }
     }
 }
