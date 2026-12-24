@@ -156,4 +156,17 @@ final class AOM931Read19Tests: XCTestCase {
         XCTAssertTrue(try red(10, at: 24, 4), "the side is there")
         XCTAssertFalse(try red(500, at: 4, 4), "more than there is room for is half the shorter side")
     }
+
+    func testACounterGoesFromAnyStyleToAnyOther() {
+        for style in CounterStyle.allCases {
+            for number in [1, 4, 9, 26, 27, 100, 702] {
+                XCTAssertEqual(style.value(of: style.format(number)), number, "\(style) \(number)")
+            }
+            XCTAssertNil(style.value(of: "Step?"))
+        }
+        // "I" is the ninth letter and the first Roman numeral.
+        XCTAssertEqual(CounterStyle.upperAlpha.value(of: "I"), 9)
+        XCTAssertEqual(CounterStyle.roman.value(of: "I"), 1)
+        XCTAssertEqual(CounterStyle.numbers.value(of: "5000"), 5000)
+    }
 }
