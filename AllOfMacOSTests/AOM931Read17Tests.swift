@@ -25,4 +25,23 @@ final class AOM931Read17Tests: XCTestCase {
         XCTAssertFalse(PaletteMenuBarItems.opened(.actionUnsupported))
         XCTAssertFalse(PaletteMenuBarItems.opened(.invalidUIElement))
     }
+
+
+    // MARK: Search
+
+    /// A file's name comes with its Korean syllables taken apart.
+    func testAKoreanFileNameIsFoundHoweverItsLettersAreWritten() throws {
+        let name = "보고서 최종.hwp"
+        let apart = name.decomposedStringWithCanonicalMapping
+        XCTAssertNotEqual(Array(apart.unicodeScalars), Array(name.unicodeScalars))
+        for query in ["보고", "최종", "ㅂㄱㅅ", "ㅊㅈ", "보고서 최종.hwp", "hwp"] {
+            let score = try XCTUnwrap(PaletteFuzzy.score(query, name), query)
+            XCTAssertEqual(PaletteFuzzy.score(query, apart), score, query)
+            let typedApart = query.decomposedStringWithCanonicalMapping
+            XCTAssertEqual(PaletteFuzzy.score(typedApart, name), score, query)
+        }
+        XCTAssertNil(PaletteFuzzy.score("회의", apart))
+        let prepared = try XCTUnwrap(PaletteFuzzy.Query("ㅂㄱ"))
+        XCTAssertEqual(PaletteFuzzy.score(prepared, text: apart), PaletteFuzzy.score(prepared, PaletteFuzzy.Candidate(apart)))
+    }
 }
