@@ -2387,8 +2387,14 @@ final class ClipboardSnippet {
         cache.totalCostLimit = 4 * 1024 * 1024
         return cache
     }()
+    /// 9.3.1: they go three minutes after the last one shown. Colored code is
+    /// many small pieces of memory, which the limit above doesn't count.
+    private static let idle = ClipboardIdleClear(after: 180) {
+        Task { @MainActor in ClipboardSnippet.known.removeAllObjects() }
+    }
 
     static func of(_ entry: ClipboardEntry, limit: Int) -> ClipboardSnippet {
+        idle.touch()
         let key = "\(entry.contentVersion.uuidString):\(limit)" as NSString
         if let snippet = known.object(forKey: key) { return snippet }
         let snippet = ClipboardSnippet(entry.text ?? entry.previewText, limit: limit)
