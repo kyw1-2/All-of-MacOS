@@ -659,6 +659,7 @@ struct AOMBarActions: View {
     let limit: Int
     var showsWords = true
     var run: @MainActor (AOMBarAction) -> Void = { $0.run() }
+    @Environment(\.aomBarCursor) private var cursor
 
     var body: some View {
         let direct = AOMActionBarModel.direct(actions, limit: limit)
@@ -668,7 +669,7 @@ struct AOMBarActions: View {
                 if showsWords {
                     AOMBarButton(title: action.title, symbol: action.identity.symbol, keys: action.keysText,
                                  primary: action.id == direct.first?.id, key: action.isBound ? action.key : nil,
-                                 role: action.buttonRole) { run(action) }
+                                 role: action.buttonRole, hasKeys: cursor == action.id) { run(action) }
                         .disabled(!action.isEnabled)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                         .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 && $0.size.height > 0 }) { noteForPreview(action, isLaidOut: $0) }

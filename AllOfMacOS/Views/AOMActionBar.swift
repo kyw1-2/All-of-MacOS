@@ -273,14 +273,30 @@ struct AOMActionBar: View {
 }
 
 /// The bar as a strip across the foot of a window.
-private struct AOMBarStrip: View {
+struct AOMBarStrip: View {
     let context: AOMBarContext
     let nativeEdge: Bool
     let run: @MainActor (AOMBarAction) -> Void
     @State private var directLimit = 3
+    /// 9.3 (U8): F6 puts the keys here: ← and → go from button to button, Return
+    /// presses it and Esc goes back to the list. Clicks take no keys away.
+    @State private var takesKeys = false
+    @State private var cursor: String?
+    @FocusState private var focused: Bool
 
     var body: some View {
         AOMSelectionBar(context: context, limit: directLimit, run: run)
+            .environment(\.aomBarCursor, focused ? cursor : nil)
+            .focusable(takesKeys)
+            .focusEffectDisabled()
+            .focused($focused)
+            .onKeyPress(phases: .down) { answer($0) }
+            .onChange(of: focused) { _, now in if !now { takesKeys = false } }
+            .aomWindowPart(.bar) {
+                cursor = buttons.first?.id
+                takesKeys = true
+                DispatchQueue.main.async { focused = true }
+            }
             .padding(.horizontal, AOMSpace.x3)
             .frame(height: AOMSize.actionBarHeight)
             .background { if !nativeEdge { AOMColor.surface } }
@@ -288,6 +304,40 @@ private struct AOMBarStrip: View {
             .onGeometryChange(for: Int.self, of: { AOMActionBarModel.directLimit(width: $0.size.width) }) {
                 directLimit = $0
             }
+    }
+
+    private var buttons: [AOMBarAction] { AOMActionBarModel.direct(context.actions, limit: directLimit).filter(\.isEnabled) }
+
+    private func answer(_ press: KeyPress) -> KeyPress.Result {
+        let ids = buttons.map(\.id)
+        guard focused, press.modifiers.intersection([.command, .option, .control]).isEmpty, !ids.isEmpty else { return .ignored }
+        switch press.key {
+        case .leftArrow, .rightArrow:
+            cursor = Self.next(cursor, in: ids, by: press.key == .rightArrow ? 1 : -1)
+        case .return, .space:
+            guard let action = buttons.first(where: { $0.id == cursor }) else { return .ignored }
+            run(action)
+        case .escape:
+            if let window = NSApp.keyWindow { AOMWindowParts.take(.list, in: window) }
+        default: return .ignored
+        }
+        return .handled
+    }
+
+    /// Pure: the button beside, or the last one there is.
+    static func next(_ id: String?, in ids: [String], by step: Int) -> String? {
+        guard let id, let at = ids.firstIndex(of: id) else { return ids.first }
+        return ids[min(max(at + step, 0), ids.count - 1)]
+    }
+}
+
+private struct AOMBarCursorKey: EnvironmentKey { static let defaultValue: String? = nil }
+
+extension EnvironmentValues {
+    /// The action whose button has the keys.
+    var aomBarCursor: String? {
+        get { self[AOMBarCursorKey.self] }
+        set { self[AOMBarCursorKey.self] = newValue }
     }
 }
 
@@ -399,6 +449,8 @@ struct AOMBarButton: View {
     let primary: Bool
     var key: SwiftUI.KeyboardShortcut? = nil
     var role: ButtonRole? = nil
+    /// The keys are on it (F6, then the arrows).
+    var hasKeys = false
     let run: () -> Void
     @State private var hovering = false
 
@@ -438,6 +490,9 @@ struct AOMBarButton: View {
             .frame(height: AOMIcon.hitArea)
             .background(hovering ? AOMColor.rowHover : (primary ? AOMColor.accent.opacity(0.12) : Color.clear),
                         in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .overlay {
+                if hasKeys { RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.focusRing, lineWidth: 2) }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

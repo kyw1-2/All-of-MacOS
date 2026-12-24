@@ -136,6 +136,8 @@ struct AOMLauncherFooterBar: View {
     var feedback: LauncherFeedback? = nil
     let onPrimary: () -> Void
     let onActionsPanel: () -> Void
+    /// 9.3 (U8): while something is recorded or pasted in turn, its key.
+    @ObservedObject private var running = AOMRunningKeys.shared
 
     /// An existing alternate action now takes a single click. ⌘K still
     /// lists the complete set and remains the fallback on compact panels.
@@ -191,7 +193,17 @@ struct AOMLauncherFooterBar: View {
                     .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                     .lineLimit(1).layoutPriority(1)
             } else if let primaryTitle {
-                if let quick { quick }
+                if let hint = running.hints.first {
+                    HStack(spacing: AOMSpace.x1) {
+                        Text(hint.title).aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
+                        AOMCraftKeycap(text: hint.keys)
+                    }
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityElement(children: .combine)
+                } else if let quick {
+                    quick
+                }
                 Button(role: primaryDestructive ? .destructive : nil, action: onPrimary) {
                     HStack(spacing: AOMSpace.x2) {
                         Text(primaryTitle)

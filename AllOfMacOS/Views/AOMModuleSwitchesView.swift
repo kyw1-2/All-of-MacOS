@@ -13,7 +13,7 @@ struct AOMModuleSwitchesRows: View {
                 AOMIconTile("magnifyingglass", tint: .graphite)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Launcher").font(AOMFont.body)
-                    AOMFootnote("⌥Space, Ask AI, snippets and Kill Apps", detail: "⌥Space, Ask AI, snippets, Kill Apps — the rest of AOM is reached through it")
+                    AOMFootnote("Ask AI, snippets and Kill Apps", detail: "Opens with \(AOMKey.launcher.keys ?? "the menu bar"); the rest of AOM is reached through it")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 Spacer(minLength: AOMSpace.x3)

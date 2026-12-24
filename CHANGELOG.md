@@ -53,6 +53,10 @@
 - **Apps are picked from one list:** the open ones, then the installed ones, with a search, Choose in Finder… and a place to drop an app. Eighteen fields asked for a bundle identifier or knew only Finder.
 - What is chosen shows the app's icon and name, says Applies to 4 apps, and Not installed where the app is gone.
 - **A step's text fields offer what the steps before it found:** type / or press the button, and the list says which step each value comes from. A value nothing sets any more is named under the field.
+- **Shortcuts that do two things are found:** Settings opens with how many are set and how many are used more than once, and Shortcuts lists those first, with new keys set right there. The clipboard's and text capture's keys are on that page too.
+- One recorder for all of them says who has a key already. Two pages took a key that another page had.
+- The launcher, the ⇧⌘V shelf and both galleries show the few keys that count there. While something is recorded, or a paste stack waits, its key comes first.
+- **F6 goes from the sidebar to the list, the inspector and the action bar,** and ⇧F6 back. In the bar the arrows go from button to button.
 
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 

@@ -132,7 +132,7 @@ struct AOMMainShell<Content: View>: View {
             .environment(\.aomOpaqueContent, true)
     }
 
-    private var actionPage: some View { page.aomBarPlace { AOMActionBar(nativeEdge: $0) } }
+    private var actionPage: some View { page.aomWindowPart(.list).aomBarPlace { AOMActionBar(nativeEdge: $0) } }
 
     @ToolbarContentBuilder
     private func shellToolbar(launcherKeys: String) -> some ToolbarContent {
@@ -416,6 +416,7 @@ struct AOMSidebar: View, Equatable {
         // effect views"): no background of AOM's own. The flat wash of the
         // first pass hid the glass macOS draws here.
         .listStyle(.sidebar)
+        .aomWindowPart(.sidebar)
         .aomSoftSelection()
         .onChange(of: selected, initial: true) { _, tab in openGroup(of: tab) }
         .modifier(AOMSidebarRailLabels(rail: rail))
@@ -1221,6 +1222,13 @@ struct AOMShellCommandMenus: Commands {
                 withAnimation(AOMMotion.panelCurve) { railSidebar = on }
             }))
             .keyboardShortcut(shell == nil ? nil : SwiftUI.KeyboardShortcut("s", modifiers: [.command, .option]))
+            // 9.3 (U8): from the sidebar to the list, the inspector and the bar.
+            Button("Next Part of the Window") { AOMWindowParts.move(in: NSApp.keyWindow) }
+                .keyboardShortcut(KeyEquivalent("\u{F709}"), modifiers: [])
+                .disabled(shell == nil)
+            Button("Previous Part of the Window") { AOMWindowParts.move(in: NSApp.keyWindow, backwards: true) }
+                .keyboardShortcut(KeyEquivalent("\u{F709}"), modifiers: .shift)
+                .disabled(shell == nil)
         }
         CommandMenu("Controls") {
             Button(shell?.engineOn == false ? "Resume AOM" : "Pause AOM") { shell?.toggleEngine() }

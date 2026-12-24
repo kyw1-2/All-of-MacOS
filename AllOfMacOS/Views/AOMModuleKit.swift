@@ -448,6 +448,7 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
                 AOMResizeDivider(width: inspectorWidth, range: Self.inspectorRange, paneEdge: .trailing,
                                  displayed: inspectorShown, maximum: inspectorRoom, line: false)
                 inspector
+                    .aomWindowPart(.inspector)
                     .frame(width: inspectorShown)
                     .frame(maxHeight: .infinity)
                     .accessibilityElement(children: .contain)

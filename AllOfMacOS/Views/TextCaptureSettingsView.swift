@@ -10,10 +10,6 @@ import AppKit
 /// lines, dependent options indented and disabled under their parent.
 struct TextCaptureSettingsSection: View {
     @ObservedObject private var settings = TextCaptureSettings.shared
-    @ObservedObject private var textShortcuts = TextCaptureShortcuts.shared
-    @ObservedObject private var captureShortcuts = CaptureShortcuts.shared
-    @State private var recording: String?
-    @State private var monitor: Any?
     @State private var customWords = TextCaptureSettings.shared.customWordsText
 
     private var addableLanguages: [String] {
@@ -27,7 +23,6 @@ struct TextCaptureSettingsSection: View {
             feedbackGroup
             shortcutsGroup
         }
-        .onDisappear { stopRecording() }
     }
 
     // MARK: Languages
@@ -174,15 +169,11 @@ struct TextCaptureSettingsSection: View {
     private var shortcutsGroup: some View {
         AOMSection("Text Capture Shortcuts") {
             AOMSettingRow("Capture Text", help: "Select an area and copy its text.") {
-                recorder(id: "ocr", current: captureShortcuts.shortcut(for: .ocr)) {
-                    captureShortcuts.setShortcut($0, for: .ocr)
-                }
+                AOMKeyRecorder(key: .capture(.ocr))
             }
             ForEach(TextCaptureShortcutAction.allCases, id: \.self) { action in
                 AOMSettingRow(action.displayName, help: subtitle(for: action)) {
-                    recorder(id: action.rawValue, current: textShortcuts.shortcut(for: action)) {
-                        textShortcuts.setShortcut($0, for: action)
-                    }
+                    AOMKeyRecorder(key: .text(action))
                 }
             }
         }
@@ -195,56 +186,6 @@ struct TextCaptureSettingsSection: View {
         case .captureTextFromClipboard: return "Recognize the image currently on the clipboard"
         case .readQRCode: return "Select an area and copy QR / barcode contents"
         }
-    }
-
-    private func recorder(id: String, current: KeyboardShortcut?,
-                          set: @escaping (KeyboardShortcut?) -> Void) -> some View {
-        HStack(spacing: AOMSpace.x1) {
-            Button {
-                if recording == id { stopRecording() } else { startRecording(id: id, set: set) }
-            } label: {
-                Text(recording == id ? "Type shortcut…" : (current?.displayString ?? "Record Shortcut"))
-                    .font(recording == id ? AOMFont.caption.weight(.medium) : AOMFont.caption)
-                    .foregroundStyle(recording == id ? AOMColor.accent : (current == nil ? AOMColor.textGuide : AOMColor.text))
-                    .padding(.horizontal, AOMSpace.x2)
-                    .padding(.vertical, AOMSpace.x1)
-                    .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Shortcut")
-            if current != nil, recording != id {
-                Button { set(nil) } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textSecondary)
-                }
-                .buttonStyle(.plain).help("Clear Shortcut").accessibilityLabel("Clear shortcut")
-            }
-        }
-    }
-
-    private func startRecording(id: String, set: @escaping (KeyboardShortcut?) -> Void) {
-        stopRecording()
-        recording = id
-        KeyboardMonitor.beginShortcutRecording()
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
-            if event.keyCode == 53 { stopRecording(); return nil }
-            if event.keyCode == 51 || event.keyCode == 117 { set(nil); stopRecording(); return nil }
-            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift, .function])
-            if !mods.isEmpty {
-                let shortcut = KeyboardShortcut(keyCode: event.keyCode, modifiers: mods)
-                // 8.3: a key that types (⇧A, ⌥E) is refused with a beep.
-                guard shortcut.typingRefusal == nil else { NSSound.beep(); return nil }
-                set(shortcut)
-                stopRecording()
-            }
-            return nil
-        }
-    }
-
-    private func stopRecording() {
-        if recording != nil { KeyboardMonitor.endShortcutRecording() }
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-        recording = nil
     }
 
     /// A row switch (the row draws it as the standard mini switch).

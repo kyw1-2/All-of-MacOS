@@ -13,9 +13,6 @@ struct ShortcutsSettingsView: View {
     var visit: ShortcutSettingsDestination.Visit?
     @State private var confirmingCaptureReset = false
     @ObservedObject private var shortcuts = CaptureShortcuts.shared
-    @State private var recordingAction: CaptureShortcutAction? = nil
-    @State private var eventMonitor: Any? = nil
-    @State private var recordingConflict: String?
 
     /// Derived from the enum's own category metadata, so a new action can
     /// never ship registered-but-invisible again (the audit's completeness gap:
@@ -39,13 +36,13 @@ struct ShortcutsSettingsView: View {
                     }
                 }
         }
-        .onDisappear { stopRecording() }
     }
 
     private var shortcutsList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                 if showsBanner { headerBanner }
+                AOMKeyOverlapsSection()
                 LauncherShortcutSettings(visit: visit)
 
                 // Restore sits on the first section's title row, the recorder
@@ -64,6 +61,17 @@ struct ShortcutsSettingsView: View {
                                 shortcutRow(for: action)
                             }
                         }
+                    }
+                }
+                // 9.3 (U8): these were on the pages of their tools only.
+                AOMSection("Clipboard") {
+                    ForEach(ClipboardShortcuts.Command.allCases) { command in
+                        AOMSettingRow(command.title) { AOMKeyRecorder(key: .clip(command)) }
+                    }
+                }
+                AOMSection("Text Capture") {
+                    ForEach(TextCaptureShortcutAction.allCases, id: \.self) { action in
+                        AOMSettingRow(action.displayName) { AOMKeyRecorder(key: .text(action)) }
                     }
                 }
                 // Hold ⌘ for the front app's shortcuts (KeyClu).
@@ -86,7 +94,6 @@ struct ShortcutsSettingsView: View {
                 && shortcuts.shortcut(for: $0) != $0.defaultShortcut
         }.count
         return AOMCardLink("Restore Capture Defaults…", symbol: nil) {
-            stopRecording()
             confirmingCaptureReset = true
         }
         .disabled(changed == 0)
@@ -108,148 +115,10 @@ struct ShortcutsSettingsView: View {
 
     // MARK: - Shortcut Row
 
-    @ViewBuilder
     private func shortcutRow(for action: CaptureShortcutAction) -> some View {
         AOMInlineSettingRow(action.displayName, detail: subtitle(for: action), symbol: action.iconName) {
-            shortcutRecorder(for: action)
+            AOMKeyRecorder(key: .capture(action))
         }
-        if recordingAction == action, let recordingConflict {
-            Label(recordingConflict, systemImage: "exclamationmark.circle")
-                .aomText(AOMFont.callout, AOMColor.warningText)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, AOMSpace.rowInset)
-                .accessibilityAddTraits(.updatesFrequently)
-        }
-    }
-
-    private func shortcutRecorder(for action: CaptureShortcutAction) -> some View {
-        let isRecording = (recordingAction == action)
-        let currentShortcut = shortcuts.shortcut(for: action)
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-
-        return HStack(spacing: AOMSpace.x2) {
-            Button {
-                if isRecording {
-                    stopRecording()
-                } else {
-                    startRecording(for: action)
-                }
-            } label: {
-                if isRecording {
-                    HStack(spacing: AOMSpace.x1) {
-                        Circle()
-                            .fill(AOMColor.accent)
-                            .frame(width: AOMIcon.dot, height: AOMIcon.dot)
-                        Text("Type shortcut…")
-                            .aomText(AOMFont.caption.weight(.medium), AOMColor.accent)
-                    }
-                    .padding(.horizontal, AOMSpace.x2)
-                    .padding(.vertical, AOMSpace.x1)
-                    .background(shape.fill(AOMColor.accent.opacity(0.12)))
-                    .overlay(shape.strokeBorder(AOMColor.accent, lineWidth: 1.5))
-                } else if let shortcut = currentShortcut {
-                    // One keycap per key, the shared keycap style.
-                    HStack(spacing: AOMSpace.x0_5 + 1) {
-                        ForEach(modifierSymbols(for: shortcut.modifiers), id: \.self) { sym in
-                            AOMKeycap(text: sym)
-                        }
-                        AOMKeycap(text: keyCodeToString(shortcut.keyCode))
-                    }
-                } else {
-                    Text("Record Shortcut")
-                        .aomText(AOMFont.caption, AOMColor.textGuide)
-                        .padding(.horizontal, AOMSpace.x2)
-                        .padding(.vertical, AOMSpace.x1)
-                        .background(shape.fill(AOMColor.track))
-                }
-            }
-            .buttonStyle(.plain)
-            .help(isRecording ? "Press the new shortcut, or Escape to cancel" : "Click to record a new shortcut")
-
-            // Clear button
-            if !isRecording && currentShortcut != nil {
-                Button {
-                    shortcuts.setShortcut(nil, for: action)
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .aomText(AOMFont.callout, AOMColor.textSecondary)
-                }
-                .buttonStyle(.plain)
-                .help("Clear Shortcut")
-                .accessibilityLabel("Clear the \(action.displayName) shortcut")
-            }
-        }
-    }
-
-    // MARK: - Recording Logic
-
-    private func startRecording(for action: CaptureShortcutAction) {
-        stopRecording()
-        recordingAction = action
-        KeyboardMonitor.beginShortcutRecording()
-
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
-            guard !event.isARepeat else { return nil }
-            // ESC always cancels; only bare Delete clears the previous value.
-            if event.keyCode == UInt16(kVK_Escape) {
-                stopRecording()
-                return nil
-            }
-
-            let shortcut = KeyboardShortcut(keyCode: event.keyCode, modifiers: event.modifierFlags)
-            if shortcut.modifiers.isEmpty, event.keyCode == UInt16(kVK_Delete) || event.keyCode == UInt16(kVK_ForwardDelete) {
-                shortcuts.setShortcut(nil, for: action)
-                stopRecording()
-                return nil
-            }
-            guard !shortcut.modifiers.subtracting(.function).isEmpty else { return nil }
-            if let reason = shortcut.typingRefusal {
-                recordingConflict = reason
-                return nil
-            }
-            let currentOwners = CaptureShortcutAction.allCases.compactMap { other -> String? in
-                guard other != action, shortcuts.shortcut(for: other) == shortcut else { return nil }
-                return other.displayName
-            }
-            let preset = AppState.current?.currentPreset
-            let uses = PaletteHotkeyStore.shared.usages(of: shortcut, triggers: preset?.triggers ?? [],
-                                                        groups: preset?.activationGroups ?? [])
-            let otherOwners = uses.compactMap { usage -> String? in
-                guard usage.kind != .aomShortcut, usage.isEnabled else { return nil }
-                return usage.title
-            }
-            let textOwner = TextCaptureShortcuts.shared.matchingAction(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers)
-            let owners = currentOwners + otherOwners + [textOwner?.displayName].compactMap { $0 }
-            guard owners.isEmpty else {
-                recordingConflict = "\(shortcut.displayString) is in use: \(owners.formatted(.list(type: .and)))."
-                return nil
-            }
-            shortcuts.setShortcut(shortcut, for: action)
-            stopRecording()
-            return nil
-        }
-    }
-
-    private func stopRecording() {
-        if recordingAction != nil { KeyboardMonitor.endShortcutRecording() }
-        if let monitor = eventMonitor {
-            NSEvent.removeMonitor(monitor)
-            eventMonitor = nil
-        }
-        recordingAction = nil
-        recordingConflict = nil
-    }
-
-    // MARK: - Helpers
-
-    private func modifierSymbols(for flags: NSEvent.ModifierFlags) -> [String] {
-        var result: [String] = []
-        if flags.contains(.control) { result.append("⌃") }
-        if flags.contains(.option) { result.append("⌥") }
-        if flags.contains(.shift) { result.append("⇧") }
-        if flags.contains(.command) { result.append("⌘") }
-        if flags.contains(.function) { result.append("fn") }
-        return result
     }
 
     private func subtitle(for action: CaptureShortcutAction) -> String {
@@ -422,6 +291,7 @@ struct LauncherShortcutSection: View {
 
     private func select(_ shortcut: AOMLauncherShortcut) {
         let result = GlobalHotKeyManager.shared.apply(shortcut)
+        AOMKeyChanges.shared.changed()
         review = LauncherShortcutReview(saved: .current, registration: GlobalHotKeyManager.shared.status,
                                         attempt: (shortcut, result))
         refresh()
@@ -501,6 +371,7 @@ struct QuickEntryShortcutSettings: View {
 
     private func select(_ key: QuickEntryShortcut) {
         let result = manager.applyQuickEntry(key)
+        AOMKeyChanges.shared.changed()
         if case .failed = result { rejected = (key, result) } else { rejected = nil }
     }
 

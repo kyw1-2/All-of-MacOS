@@ -156,8 +156,9 @@ final class PaletteHotkeyStore: ObservableObject {
             // The binding's own title travels with it: "Launcher: " is only how it's shown.
             found.append(Usage(kind: .launcherRow(itemID: binding.itemID, title: binding.title), title: "Launcher: \(binding.title)", scope: "Every app"))
         }
-        if let action = CaptureShortcuts.shared.matchingAction(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers) {
-            found.append(Usage(kind: .aomShortcut, title: action.displayName, scope: "Every app · Settings › Shortcuts"))
+        // 9.3 (U8): Quick Entry's, the clipboard's and text capture's too.
+        for key in Self.settingsKeys(using: shortcut) {
+            found.append(Usage(kind: .aomShortcut, title: key.title, scope: "Every app · Settings › Shortcuts"))
         }
         for trigger in triggers {
             guard case .keyboardShortcut(let key) = trigger.input, PaletteHotkeyRules.same(key, shortcut) else { continue }
@@ -171,22 +172,34 @@ final class PaletteHotkeyStore: ObservableObject {
             }
             found.append(Usage(kind: .automation(trigger.id), title: "Automation: \(trigger.displayName)", scope: scope, isEnabled: trigger.isEnabled))
         }
+        for key in Self.macOSKeys() where PaletteHotkeyRules.same(key.shortcut, shortcut) {
+            found.append(Usage(kind: .macOS, title: "macOS: \(key.name)", scope: "Every app · System Settings › Keyboard › Shortcuts"))
+        }
+        return found
+    }
+
+    private static func settingsKeys(using shortcut: KeyboardShortcut) -> [AOMKey] {
+        AOMKey.all.filter { key in
+            if case .row = key { return false }
+            return key != .launcher && key.shortcut.map { PaletteHotkeyRules.same($0, shortcut) } == true
+        }
+    }
+
+    /// The Mission Control and Spaces keys that are on in macOS.
+    static func macOSKeys() -> [(name: String, shortcut: KeyboardShortcut)] {
         let table = SymbolicHotKeys.load()
         let names: [(Int, String)] = [(SymbolicHotKeys.missionControl, "Mission Control"), (SymbolicHotKeys.appWindows, "Application windows"),
                                       (SymbolicHotKeys.showDesktop, "Show Desktop"), (SymbolicHotKeys.spaceLeft, "Move left a space"),
                                       (SymbolicHotKeys.spaceRight, "Move right a space")] + (1...9).map { (SymbolicHotKeys.desktop($0), "Switch to Desktop \($0)") }
-        for (id, name) in names {
-            guard let key = SymbolicHotKeys.hotKey(id: id, in: table), key.isEnabled, key.keyCode == shortcut.keyCode else { continue }
+        return names.compactMap { id, name in
+            guard let key = SymbolicHotKeys.hotKey(id: id, in: table), key.isEnabled else { return nil }
             var flags: NSEvent.ModifierFlags = []
             if key.flags.contains(.maskCommand) { flags.insert(.command) }
             if key.flags.contains(.maskAlternate) { flags.insert(.option) }
             if key.flags.contains(.maskControl) { flags.insert(.control) }
             if key.flags.contains(.maskShift) { flags.insert(.shift) }
-            if flags == shortcut.modifiers.intersection(PaletteHotkeyRules.mask) {
-                found.append(Usage(kind: .macOS, title: "macOS: \(name)", scope: "Every app · System Settings › Keyboard › Shortcuts"))
-            }
+            return (name, KeyboardShortcut(keyCode: key.keyCode, modifiers: flags))
         }
-        return found
     }
 
     /// Who holds `shortcut` inside AOM already, by name.
@@ -197,9 +210,7 @@ final class PaletteHotkeyStore: ObservableObject {
         if let other = bindings.first(where: { $0.itemID != itemID && PaletteHotkeyRules.same($0.shortcut, shortcut) }) {
             return "“\(other.title)”"
         }
-        if let action = CaptureShortcuts.shared.matchingAction(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers) {
-            return "\(action.displayName) (Settings › Shortcuts)"
-        }
+        if let key = Self.settingsKeys(using: shortcut).first { return "\(key.title) (Settings › Shortcuts)" }
         for trigger in triggers where trigger.isEnabled {
             if case .keyboardShortcut(let key) = trigger.input, PaletteHotkeyRules.same(key, shortcut) {
                 return "the automation “\(trigger.displayName)”"

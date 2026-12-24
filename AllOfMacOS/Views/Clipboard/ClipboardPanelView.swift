@@ -914,7 +914,19 @@ struct ClipboardPanelView: View {
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
+            // 9.3 (U8): in the space under the cards, which is there anyway.
+            .overlay(alignment: .bottom) {
+                if !compact, !entries.isEmpty, !state.isSearchPending {
+                    AOMKeyHints(keyHints).padding(.bottom, AOMSpace.x0_5).allowsHitTesting(false)
+                }
+            }
         }
+    }
+
+    private var keyHints: [AOMKeyHint] {
+        let plain = KeyboardShortcut(keyCode: 36, modifiers: preferences.plainModifier.flags).displayString
+        return [.init(keys: "↩", title: "Paste"), .init(keys: plain, title: "Paste as Plain Text"),
+                .init(keys: "Space", title: AOMVerb.quickLook.title), .init(keys: "⌘C", title: "Copy"), .init(keys: "⌘F", title: "Search")]
     }
 
     static let shelfInset: CGFloat = 18

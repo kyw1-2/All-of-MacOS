@@ -7,8 +7,6 @@ struct ClipboardSettingsView: View {
     @ObservedObject var store: ClipboardStore
     @ObservedObject private var shortcuts = ClipboardShortcuts.shared
     @ObservedObject private var preferences = ClipboardPreferences.shared
-    @State private var recording: ClipboardShortcuts.Command?
-    @State private var keyMonitor: Any?
     @State private var pendingHistoryErase: ClipboardStore.HistoryEraseReview?
     @StateObject private var toast = AOMToastModel()
     /// A smaller item limit that would delete items, waiting for confirmation.
@@ -18,7 +16,6 @@ struct ClipboardSettingsView: View {
     @State private var pendingRetention: Int?
     @State private var pendingBytes: Int?
     @State private var recoverConfirmation = false
-    @State private var recordingNote = ""
     #if DEBUG || AOM_INTERNAL_PREVIEWS
     @State private var fixturePlainApps = ["com.apple.terminal", "com.microsoft.vscode"]
     private var previewPlainApps: Bool {
@@ -30,7 +27,6 @@ struct ClipboardSettingsView: View {
 
     var body: some View {
         content
-        .onDisappear { stopRecording() }
         .aomToast(toast)
         .clipboardEraseConfirmation($pendingHistoryErase, store: store, toast: toast)
         .confirmationDialog("Delete the oldest items?", isPresented: Binding(get: { pendingLimit != nil },
@@ -258,26 +254,12 @@ struct ClipboardSettingsView: View {
             }
         }
         AOMSection("Keyboard Shortcuts",
-                   footer: recordingNote.isEmpty ? "Escape cancels recording; Delete clears a shortcut." : recordingNote) {
+                   footer: "Escape cancels recording; Delete clears a shortcut.") {
             ForEach(ClipboardShortcuts.Command.allCases) { command in
-                AOMSettingRow(command.title) {
-                    HStack(spacing: AOMSpace.x2) {
-                        Button(recording == command ? "Type shortcut…" : (shortcuts.shortcut(for: command)?.displayString ?? "Record Shortcut")) {
-                            if recording == command { stopRecording() } else { startRecording(command) }
-                        }
-                        .frame(minWidth: AOMFeatureSize.recorderMinWidth)
-                        Button { shortcuts.setShortcut(nil, for: command) } label: { Image(systemName: "xmark.circle") }
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(AOMColor.textSecondary)
-                            .disabled(shortcuts.shortcut(for: command) == nil || recording != nil)
-                            .help("Disable Shortcut")
-                            .accessibilityLabel("Disable \(command.title) shortcut")
-                    }
-                }
+                AOMSettingRow(command.title) { AOMKeyRecorder(key: .clip(command)) }
             }
             AOMSettingRow("Default shortcuts", help: "Puts every clipboard shortcut back to its original keys.") {
                 Button("Restore Defaults") {
-                    stopRecording()
                     for command in ClipboardShortcuts.Command.allCases { shortcuts.setShortcut(command.initial, for: command) }
                 }
             }
@@ -370,41 +352,6 @@ struct ClipboardSettingsView: View {
         case 365: return "1 year"
         default: return "\(days) days"
         }
-    }
-
-    private func startRecording(_ command: ClipboardShortcuts.Command) {
-        stopRecording()
-        recording = command
-        recordingNote = ""
-        KeyboardMonitor.beginShortcutRecording()
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == 53 { stopRecording(); return nil }
-            if event.keyCode == 51 || event.keyCode == 117 { shortcuts.setShortcut(nil, for: command); stopRecording(); return nil }
-            let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control, .function])
-            guard !modifiers.intersection([.command, .option, .control]).isEmpty else {
-                recordingNote = "Include Command, Option or Control."
-                return nil
-            }
-            if let refusal = KeyboardShortcut(keyCode: event.keyCode, modifiers: modifiers).typingRefusal {
-                recordingNote = refusal
-                return nil
-            }
-            if let duplicate = ClipboardShortcuts.Command.allCases.first(where: {
-                $0 != command && shortcuts.shortcut(for: $0)?.keyCode == event.keyCode && shortcuts.shortcut(for: $0)?.modifiers == modifiers
-            }) {
-                recordingNote = "Already assigned to \(duplicate.title)."
-                return nil
-            }
-            shortcuts.setShortcut(KeyboardShortcut(keyCode: event.keyCode, modifiers: modifiers), for: command)
-            stopRecording()
-            return nil
-        }
-    }
-
-    private func stopRecording() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
-        if recording != nil { KeyboardMonitor.endShortcutRecording() }
-        recording = nil
     }
 }
 

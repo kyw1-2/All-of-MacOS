@@ -957,7 +957,8 @@ struct ClipboardStudioView: View {
                 .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                 .lineLimit(1)
             Spacer(minLength: AOMSpace.x2)
-            ClipboardKeyHints()
+            AOMKeyHints([.init(keys: "Space", title: "Select"), .init(keys: "↩", title: "Copy"),
+                         .init(keys: "⌘Y", title: AOMVerb.quickLook.title), .init(keys: "⌫", title: "Delete")])
         }
         .accessibilityIdentifier("ClipboardGalleryFooter")
     }
@@ -989,6 +990,7 @@ struct ClipboardStudioView: View {
                 .focusable()
                 .focusEffectDisabled()
                 .focused($galleryFocused)
+                .aomWindowPart(.list) { galleryFocused = true }
                 .onKeyPress(phases: [.down, .repeat]) { press in
                     handleKey(press, columns: columns, focused: galleryFocused) { proxy.scrollTo($0) }
                 }
@@ -1964,35 +1966,6 @@ enum ClipboardBoardCursor {
             let nextRow = (index / columns + 1) * columns
             return nextRow < count ? min(index + columns, count - 1) : index
         default: return nil
-        }
-    }
-}
-
-/// The keys the gallery answers, as key caps in a quiet bar under it.
-struct ClipboardKeyHints: View {
-    var body: some View {
-        HStack(spacing: AOMSpace.x4) {
-            hint("arrow.up.and.down.and.arrow.left.and.right", "Move")
-            hint("space", "Select")
-            hint("return", "Copy")
-            hint(text: "⌘Y", AOMVerb.quickLook.title)
-            hint("delete.backward", "Delete")
-        }
-        .aomText(AOMFont.caption, AOMColor.textGuide)
-        .fixedSize()
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Arrow keys move. Space selects several. Return copies. Command Y is Quick Look. Delete removes.")
-    }
-
-    private func hint(_ symbol: String = "", text: String = "", _ title: String) -> some View {
-        HStack(spacing: AOMSpace.x1) {
-            Group {
-                if symbol.isEmpty { Text(text) } else { Image(systemName: symbol).imageScale(.small) }
-            }
-                .padding(.horizontal, AOMSpace.x1)
-                .frame(minWidth: AOMFeatureSize.chip, minHeight: AOMFeatureSize.chip)
-                .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            Text(title)
         }
     }
 }

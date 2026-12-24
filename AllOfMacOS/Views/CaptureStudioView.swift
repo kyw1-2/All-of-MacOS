@@ -311,6 +311,7 @@ struct CaptureStudioView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($galleryFocused)
+        .aomWindowPart(.list) { galleryFocused = true }
         .onKeyPress(phases: .down) { handleKey($0, entries: entries) }
     }
 
@@ -506,6 +507,15 @@ struct CaptureStudioView: View {
             }
             .scrollIndicators(.automatic)
             .aomScrollEdge()
+            // 9.3 (U8): the keys that count here; once something is chosen the
+            // bar in this place has them.
+            if !frame.entries.isEmpty, selection.chosen.isEmpty, !selection.isPicking {
+                AOMKeyHints([.init(keys: "Space", title: "Select"), .init(keys: "↩", title: AOMVerb.annotate.title),
+                             .init(keys: "⌘Y", title: AOMVerb.quickLook.title), .init(keys: "⌘A", title: "Select All")])
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, AOMSpace.pageMargin)
+                    .frame(minHeight: AOMSize.actionBarHeight)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -1026,6 +1036,7 @@ struct CaptureStudioView: View {
             .focusable()
             .focusEffectDisabled()
             .focused($galleryFocused)
+            .aomWindowPart(.list) { galleryFocused = true }
             .onKeyPress(phases: .down) { handleKey($0, entries: entries, timeline: timeline) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Captures")
