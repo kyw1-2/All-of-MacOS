@@ -72,16 +72,23 @@ words as well.
 - *Sidebar*: the system's own list and glass (`List(.sidebar)`) with an icon tile per page and a soft plate in the
   page's colour behind the selected one (`aomSoftSelection`, `aomRowPlate`), its title semibold, five groups — Now, Make, Arrange, Run, Machine — and a full-width Search field on top.
   One footer row holds the "AOM is on" switch, the context, More and Settings; nothing critical sits there alone.
-- *Today* is one band and two lists. The band (`AOMSkyBand`, 120 pt) is the sky outside (`AOMDaySky`: the hour, the
-  city's real sunrise and sunset, its cloud) with the greeting and date, the weather, and the time with the next
-  sunrise or sunset. Under it *Now and Next*: what is on (a recording and Keep Awake with their Stop, an event, a Focus
-  round) and the next three things, each one line — time, name and place, how far off (`AOMBoardRow`) — beside
-  *Waiting for You*: what stops AOM with its one filled button, a coding agent or a Focus break that waits, then what
-  to fix; a new Mac's setup is these lines too. *The Day* follows, every hour's weather under what is planned, so the
-  page is neither empty nor a dashboard. Quick actions, Focus, This Mac, Recent, suggestions and what is ready to turn
-  on are cards in Customize Today, folded at first. Reading order, Tab order and screen order are one. The weather is the menu bar weather's city; with none chosen the band offers one
-  button and asks the network for nothing. A kind of thing has one colour wherever it is drawn (`AOMTint.Day`: class,
-  event, Focus, recording, automation, D-day, agent), and its name is always beside it.
+  9.4: a tile shows what its tool holds where that is one thing (`AOMSidebarTile`: the date, the last capture, a
+  copied colour or picture, the ring of a Focus round), and a row's end says one value (`AOMSidebarValue`: captures
+  today, the last copy's time, what plays, free space). A warning takes the value's place. They follow events, never
+  a clock faster than half a minute, and ask no tool to work. View › Show Content in Sidebar turns them off.
+- *Today* (9.4) opens on the day itself: a ruler from 06 to 24 on its own sky (`AOMDayRulerView`; the hour, the city's
+  real sunrise and sunset, its cloud), 300 pt or so, the one place in the main window that is a picture. On it, from top
+  to bottom: the next thing and how far off it is, the plan, the apps the day went to, what was made (a capture as its
+  picture, a copy as a mark), the hourly weather, and the scale with the line that is now. The line can be held: drag
+  it, or use ← and →, ⇧ for what was made, Esc for now. It moves only by a press, a drag or a key, never by the
+  pointer passing. Under it *Made Today*, the last things made by that moment as themselves (`AOMMadeRow`), and a press
+  takes one back. Then *Now and Next* — what is on, with its Stop, and the next three things, each one line
+  (`AOMBoardRow`) — beside *Waiting for You*: what stops AOM with its one filled button, a coding agent or a Focus break
+  that waits, then what to fix. With The Day turned off in Customize Today, `AOMSkyBand` says the same moment in 120 pt.
+  Quick actions, Focus, This Mac, Recent, suggestions and what is ready to turn on are cards in Customize Today, folded
+  at first. Reading order, Tab order and screen order are one. The weather is the menu bar weather's city; with none
+  chosen the sky offers one button and asks the network for nothing. A kind of thing has one colour wherever it is
+  drawn (`AOMTint.Day`: class, event, Focus, recording, automation, D-day, agent), and its name is always beside it.
 - *Recap* opens on the rose poster: one sentence, three large figures each against your own last week in words,
   seven day columns, Save as Image with no app names or window titles; then the week as a grid of dots, hour by
   day, whose dot narrows the log. Under seven days it says "first week" and compares nothing. Never against other
@@ -121,9 +128,10 @@ words as well.
   cards in a row start level; cards in a row share its height.
 - *Tool windows* (2FA Codes, Convert Media, Color Studio, QR, Mirror, Shortcuts): rows you can click anywhere,
   a picture or a tile at the left, the result at the right, and the outcome said where you clicked ("Copied").
-- *Tool pages*: a header (`AOMPageHeader`) with the name in Large Title and its symbol beside it in grey, a status pill
-  and one sentence, at most three actions at its end (`scripts/test_tool_headers.py` holds it in CI), 28 pt margins, the
-  main region at least 60 % of the first screen. Rarer options fold into one card that names what is inside
+- *Tool pages*: a header (`AOMPageHeader`) of one line (9.4): the state in one sentence, a pill when it needs one, ⓘ and
+  at most three actions at its end. The name is the toolbar's and the sidebar's; a header writes a name only where it
+  says something else (Selection Bar, 3 h 24 m tracked). `scripts/test_tool_headers.py` holds the three actions in CI.
+  The page's own thing starts within 132 pt of the window's top. 28 pt margins, the main region at least 60 % of the first screen. Rarer options fold into one card that names what is inside
   (`AOMDisclosureCardStyle`).
 
 ## Current rules — Apple system chrome, AOM work surfaces
@@ -179,6 +187,10 @@ a structure per page, cards with edges, and colour that means one thing.
 **Scene.** Mac power users at a desk, in daylight and in the evening, opening the main window to check or set up
 something and leaving again. The app follows the system appearance; both are first-class.
 
+**What changed in 9.4.** Each page starts with the one real thing its tool works on, not with the tool's name: the day
+on Today, the clips by what they are, the pictures at their size, this Mac's own screens, the wires sound takes. The
+name is said once, in the toolbar.
+
 **What changed in 7.39.** 7.34's "Line colours" (a coloured band and rule on top of every page, a rail with
 stations beside the sections, a mark and Large Title on every page, a black plate on Audio) is retired: the user
 found it "too unpretty again", and the reports name exactly that — identity colour used as decoration, every page
@@ -195,8 +207,8 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
 
 **Rules.**
 1. *Content first.* A tool page opens on its content — the clips, the captures, the rules, the mixer — not on a
-   paragraph about the tool. The header is the icon, the name, its state as a pill, one short sentence and at most
-   three controls. A longer explanation lives behind ⓘ.
+   paragraph about the tool, and not on its name, which the toolbar has. The header is one line: one short sentence, a
+   state as a pill and at most three controls. A longer explanation lives behind ⓘ.
 2. *Two surfaces, no more.* **Groups** (settings rows, lists, a form) are white cards (`aomCardBackground`,
    `AOMColor.group`), radius `AOMRadius.card` (18), a short shadow in Light and none in Dark. **Objects** (a clip, a
    capture, a tile, a device) are the same card one step up (`AOMColor.object`); its fill changes under the pointer.
@@ -222,7 +234,8 @@ screens that fill a template (템플릿을 채운 화면), wireframe look (와�
    verbs. No "is on" sentences as titles, no helper line under every row.
 8. *Sidebar like the system's.* Use `List(.sidebar)` with its glass, arrow keys and type-to-select; only the
    highlight is AOM's (rule 5). Icons are 22 pt tiles in fixed colours, which HIG Sidebars allows when a colour
-   helps recognise the item, as System Settings does.
+   helps recognise the item, as System Settings does. 9.4: or they show the one thing the tool
+   holds.
 
 ## Palette
 
