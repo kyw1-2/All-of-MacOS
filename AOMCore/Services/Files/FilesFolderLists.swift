@@ -144,11 +144,17 @@ public final class FilesRecentFolderStore: ObservableObject {
 public enum FilesAtomicWriter {
     private static let queue = DispatchQueue(label: "com.kyw.allofmacos.files.writer", qos: .utility)
 
+    /// 9.3.1: a save that still waits when AOM quits is made first. What was put
+    /// on the shelf a moment before could be gone at the next start.
+    private static let savesAtQuit = NotificationCenter.default.addObserver(
+        forName: Notification.Name("NSApplicationWillTerminateNotification"), object: nil, queue: nil) { _ in flush() }
+
     /// The most recent failed attempt per file, never read off the writer queue.
     private struct Pending { let id: UUID; let data: Data }
     private static var failed: [URL: Pending] = [:]
 
     public static func write(_ data: Data, to url: URL, retry: Bool = true) {
+        _ = savesAtQuit
         queue.async { attempt(data, to: url, retry: retry) }
     }
 
@@ -157,6 +163,7 @@ public enum FilesAtomicWriter {
     /// 9.2 (re-review 10-34): `encode` runs on the writer's queue too, and only
     /// the newest of several saves that wait for one file is made.
     public static func write(to url: URL, _ encode: @escaping () throws -> Data) {
+        _ = savesAtQuit
         let mine = newest.withValue { counts -> Int in
             counts[url, default: 0] += 1
             return counts[url] ?? 0
@@ -168,7 +175,7 @@ public enum FilesAtomicWriter {
         }
     }
 
-    /// For the tests: every save asked for so far was made.
+    /// Every save asked for so far was made.
     static func flush() { queue.sync {} }
 
     private static func attempt(_ data: Data, to url: URL, retry: Bool) {

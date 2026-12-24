@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -139,5 +140,27 @@ final class AOM931Read22Tests: XCTestCase {
         let plain = FilesShelfPanelController.height(count: 3, showsProgress: false, showsMessage: false)
         XCTAssertEqual(FilesShelfPanelController.height(count: 3, showsProgress: true, showsMessage: false), plain + 40)
         XCTAssertEqual(FilesShelfPanelController.height(count: 3, showsProgress: true, showsMessage: true), plain + 80)
+    }
+
+    // MARK: Compressing, saving
+
+    func testAnAnimationSaysWhyItIsNotCompressed() async throws {
+        let file = try folder().appendingPathComponent("moving.gif")
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let picture = try XCTUnwrap(context.makeImage())
+        let gif = try XCTUnwrap(CGImageDestinationCreateWithURL(file as CFURL, "com.compuserve.gif" as CFString, 2, nil))
+        for _ in 0..<2 { CGImageDestinationAddImage(gif, picture, nil) }
+        XCTAssertTrue(CGImageDestinationFinalize(gif))
+        do {
+            _ = try await CompressionEngine.compressedCopy(of: file, format: .jpeg)
+            XCTFail("two pictures in one")
+        } catch { XCTAssertEqual(error as? CompressionEngine.Failure, .severalPictures) }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path), ["moving.gif"], "nothing left beside it")
+    }
+
+    /// The file writer listens for it by its name, from a part that knows no AppKit.
+    func testTheNameOfQuitting() {
+        XCTAssertEqual(NSApplication.willTerminateNotification.rawValue, "NSApplicationWillTerminateNotification")
     }
 }

@@ -17,11 +17,12 @@ enum CompressionEngine {
     }
 
     enum Failure: LocalizedError {
-        case unsupported, tooLong, cannotEncode, notSmaller
+        case unsupported, severalPictures, tooLong, cannotEncode, notSmaller
 
         var errorDescription: String? {
             switch self {
             case .unsupported: "Choose an image, PDF, or movie."
+            case .severalPictures: "An animation or a picture with several pages can't be compressed."
             case .tooLong: "Movie compression is available for clips up to 60 seconds."
             case .cannotEncode: "This file could not be encoded."
             case .notSmaller: "The original is already smaller than the compressed copy."
@@ -131,6 +132,8 @@ enum CompressionEngine {
     }
 
     private static func thumbnail(_ source: CGImageSource, pixels: Int) throws -> CGImage {
+        // 9.3.1: an animated GIF was answered with "Choose an image…".
+        guard CGImageSourceGetCount(source) <= 1 else { throw Failure.severalPictures }
         guard CGImageSourceGetCount(source) == 1,
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
