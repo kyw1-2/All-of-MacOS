@@ -364,12 +364,22 @@ struct TextActionDetail: View {
 private struct TextActionPinboardPicker: View {
     @Binding var selection: UUID?
     @State private var boards = ClipboardStore.shared.boards
+    /// The pinboards have been read from disk.
+    @State private var isReady = false
 
     var body: some View {
         AOMPopUp("Pinboard", selection: $selection) {
             Text("Text Actions (made when needed)").tag(UUID?.none)
             if !boards.isEmpty { Divider() }
             ForEach(boards) { board in Text(board.name).tag(Optional(board.id)) }
+            // 9.3.1: the pop-up was blank; pins go to Text Actions then.
+            if isReady, let selection, !boards.contains(where: { $0.id == selection }) {
+                Text("Text Actions (the pinboard chosen here was deleted)").tag(Optional(selection))
+            }
+        }
+        .task {
+            await ClipboardStore.shared.ready()
+            isReady = true
         }
         .onReceive(ClipboardStore.shared.$boards.removeDuplicates()) { boards = $0 }
     }

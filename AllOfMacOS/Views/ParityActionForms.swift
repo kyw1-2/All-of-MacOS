@@ -9,7 +9,8 @@ struct ParityActionForm: View {
     let save: ((inout TriggerAction) -> Void) -> Void
     @State private var inputSources: [InputSources.Source] = []
     @State private var bluetoothNames: [String] = []
-    @State private var pinboards: [String] = []
+    /// nil until they are read.
+    @State private var pinboards: [String]?
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) { content }
@@ -59,6 +60,7 @@ struct ParityActionForm: View {
             AOMPopUp("Input source", selection: string(\.inputSourceID, default: "")) {
                 Text("Next input source").tag("")
                 ForEach(inputSources) { Text($0.name).tag($0.id) }
+                if let missing = missingInputSource { Text(missing).tag(p.inputSourceID ?? "") }
             }
             note("Lists the input sources enabled in Keyboard settings.")
         case .setSoundInput:
@@ -66,7 +68,7 @@ struct ParityActionForm: View {
         case .toggleDisplayMirroring:
             note("Mirrors every display to the main display, or turns mirroring off. Needs two or more displays.")
         case .setDisplayInputSource:
-            AOMPopUp("Monitor input (DDC/CI)", selection: int(\.displayInputCode, default: 0x11)) {
+            AOMPopUp("Monitor input (DDC/CI)", selection: int(\.displayInputCode, default: ParityActions.defaultDisplayInput)) {
                 ForEach(MonitorVCP.inputSources, id: \.code) { source in
                     Text(source.title).tag(Int(source.code))
                 }
@@ -163,7 +165,8 @@ struct ParityActionForm: View {
         }.accessibilityLabel("Clipboard item number")
         AOMPopUp("From", selection: string(\.pinboardName, default: "")) {
             Text("Clipboard History").tag("")
-            ForEach(pinboards, id: \.self) { Text($0).tag($0) }
+            ForEach(pinboards ?? [], id: \.self) { Text($0).tag($0) }
+            if let missing = missingPinboard { Text(missing).tag(p.pinboardName ?? "") }
         }
         Toggle("Paste as plain text", isOn: Binding(get: { p.pastePlainText ?? false },
                                                     set: { value in save { $0.parameters.pastePlainText = value ? true : nil } }))
@@ -230,6 +233,9 @@ struct ParityActionForm: View {
             })) {
             Text("Choose a Scene").tag("")
             ForEach(scenes) { Text($0.name).tag($0.id.uuidString) }
+            if let missing = Self.missingScene(action.parameters, in: scenes.map { ($0.id.uuidString, $0.name) }) {
+                Text(missing).tag(action.parameters.sceneID ?? "")
+            }
         }
         note(scenes.isEmpty ? "Make a scene on the Focus page first."
              : "Pair it with Microphone turns on, App becomes active or Wi-Fi connects to set up by itself. One scene runs at a time.")
@@ -281,9 +287,36 @@ struct ParityActionForm: View {
         case .bluetoothDevice where bluetoothNames.isEmpty: bluetoothNames = ParityActions.pairedBluetoothNames()
         default: break
         }
-        if action.actionType == .pasteClipboardItem, pinboards.isEmpty {
+        if action.actionType == .pasteClipboardItem, pinboards?.isEmpty ?? true {
             pinboards = ClipboardStore.shared.boards.map(\.name)
         }
+    }
+
+    // 9.3.1: a saved choice that is gone. The pop-up was blank, which didn't
+    // say why the step fails.
+
+    private var missingInputSource: String? {
+        guard let wanted = action.parameters.inputSourceID, !wanted.isEmpty, !inputSources.isEmpty,
+              !inputSources.contains(where: { $0.id == wanted }) else { return nil }
+        // A step can name one, too.
+        return InputSources.target(for: wanted, in: inputSources, current: nil)?.name
+            ?? InputSourcesSettingsModel.missingSourceLabel(for: wanted, in: inputSources)
+    }
+
+    private var missingPinboard: String? {
+        guard let name = action.parameters.pinboardName, !name.isEmpty, let pinboards, !pinboards.contains(name) else { return nil }
+        return Self.named(name, among: pinboards)
+    }
+
+    /// Pure: how a scene that isn't in the list is shown; nil for one that is.
+    /// The step runs one of the same name in its place.
+    static func missingScene(_ parameters: ActionParameters, in scenes: [(id: String, name: String)]) -> String? {
+        guard let id = parameters.sceneID, !id.isEmpty, !scenes.contains(where: { $0.id == id }) else { return nil }
+        return named(parameters.sceneName ?? "Scene", among: scenes.map(\.name))
+    }
+
+    static func named(_ name: String, among names: [String]) -> String {
+        names.first { $0.caseInsensitiveCompare(name) == .orderedSame } ?? "\(name) (deleted)"
     }
 
     private func string(_ key: WritableKeyPath<ActionParameters, String?>, default value: String) -> Binding<String> {

@@ -31,4 +31,20 @@ final class AOM931Read12Tests: XCTestCase {
         XCTAssertEqual(MonitorVCP.inputSources.first?.code, UInt16(ParityActions.defaultDisplayInput))
         XCTAssertTrue(MonitorVCP.validInputSource(UInt16(ParityActions.defaultDisplayInput)))
     }
+
+    /// A choice that is gone is named, and one the step still finds by its
+    /// name isn't called deleted.
+    func testAChoiceThatIsGoneIsNamed() {
+        let scenes = [(id: "a", name: "Work"), (id: "b", name: "Evening")]
+        var step = ActionParameters()
+        XCTAssertNil(ParityActionForm.missingScene(step, in: scenes), "none chosen")
+        step.sceneID = "b"
+        XCTAssertNil(ParityActionForm.missingScene(step, in: scenes))
+        step.sceneID = "c"
+        step.sceneName = "Class"
+        XCTAssertEqual(ParityActionForm.missingScene(step, in: scenes), "Class (deleted)")
+        step.sceneName = "work"
+        XCTAssertEqual(ParityActionForm.missingScene(step, in: scenes), "Work")
+        XCTAssertEqual(ParityActionForm.named("Ideas", among: []), "Ideas (deleted)")
+    }
 }
