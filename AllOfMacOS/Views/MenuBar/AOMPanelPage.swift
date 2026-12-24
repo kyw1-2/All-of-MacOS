@@ -183,6 +183,9 @@ struct AOMNowPage: View {
             if PresetManager.isUIPreview { weather.loadSample() } else { weather.refreshForToday() }
         }
         .onChange(of: weather.forToday == nil) { _, _ in DispatchQueue.main.async { actions.resized() } }
+        // 9.3.1: today's events are read after the panel opened, and their rows
+        // pushed the clips below its foot.
+        .onChange(of: board.rows.count) { _, _ in DispatchQueue.main.async { actions.resized() } }
     }
 
     /// A way to start something: its symbol over its whole name.
@@ -229,7 +232,7 @@ struct AOMSystemPage: View {
         AOMPanelStatusCard(onOpenSystemTools: {
             actions.close()
             DispatchQueue.main.async { AppDelegate.current?.showMainWindow(on: .tools) }
-        })
+        }, resized: actions.resized)
     }
 }
 
@@ -257,6 +260,8 @@ struct AOMTileState {
     var value: String?
     /// A permission or setting is missing: a mark in the corner and the step in words.
     var needsStep = false
+    /// Off while a press could change nothing; its words say why.
+    var isEnabled = true
     var run: () -> Void
 
     /// What a round key says under its name: its figure, or On and Off. A
@@ -379,7 +384,10 @@ struct AOMToolsPage: View {
                                 subtitle: AOMPanelTileState.snap(engineOn: model.engineOn, trusted: trusted, on: model.snapping,
                                                                  areas: model.snapAreas, listening: model.snapListening),
                                 symbol: "rectangle.split.2x2.fill", isOn: model.engineOn && trusted && model.snapping,
-                                needsStep: !trusted,
+                                value: model.engineOn ? nil : "Paused", needsStep: !trusted,
+                                // 9.3.1: with AOM paused a press changed the
+                                // setting unseen, and it came back switched.
+                                isEnabled: model.engineOn || !trusted,
                                 run: { trusted ? model.toggleSnapping() : { _ = AOMPermission.accessibility.openSettings() }() })
         case "saveCopies":
             // 9.0: the store's own state. "On" or "Off" hid a locked or
@@ -406,15 +414,16 @@ struct AOMToolsPage: View {
                                 symbol: "sun.horizon.fill", isOn: warmth.isActive,
                                 run: { warmth.choose(warmth.isActive ? DisplayWarmth.neutralKelvin : DisplayWarmth.warmKelvin) })
         case "shelf":
-            return AOMTileState(title: "Shelf", subtitle: "\(model.shelfCount) items", symbol: "tray.fill", isOn: nil,
+            return AOMTileState(title: "Shelf", subtitle: "\(model.shelfCount) item\(model.shelfCount == 1 ? "" : "s")", symbol: "tray.fill", isOn: nil,
                                 value: model.shelfCount == 0 ? "Empty" : model.shelfCount.formatted(),
                                 run: { close(after: AOMMenuBarPanelStyle.panelDelay) { FilesShelfPanelController.shared.show() } })
         case "volume":
             // Its name in Edit Controls; the tile follows the output itself.
             return AOMVolumeTileHost.state(AudioOutputReadback())
         case "keepAwake":
-            return AOMTileState(title: "Awake", subtitle: model.keepAwakeRemaining ?? "Off", symbol: "cup.and.saucer.fill",
-                                isOn: model.keepAwake, value: model.keepAwakeRemaining, run: { model.keepAwake ? model.stopAwake() : model.keepAwakeHour() })
+            // Under the round key there is room for a figure, not for "until 3:45 PM".
+            return AOMTileState(title: "Awake", subtitle: model.keepAwakeWords ?? "Off", symbol: "cup.and.saucer.fill",
+                                isOn: model.keepAwake, value: model.keepAwakeMinutesLeft.map { "\($0) min" }, run: { model.keepAwake ? model.stopAwake() : model.keepAwakeHour() })
         case "appAudio":
             let supported: Bool
             if #available(macOS 14.2, *) { supported = true } else { supported = false }
@@ -509,11 +518,18 @@ struct AOMTileView: View {
             } else {
                 Button(action: { if !editing { state.run() } }) { face }
                     .buttonStyle(AOMPanelPressStyle(scale: 0.96))
-                    .help(state.help)
+                    .disabled(!editing && !state.isEnabled)
+                    .help(editing ? "Right-click to move it" : state.help)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(state.title)
                     .accessibilityValue(state.needsStep ? "\(state.subtitle), needs a step" : state.subtitle)
                     .accessibilityAddTraits(.isButton)
+                    .accessibilityActions {
+                        if editing {
+                            Button("Move Earlier") { move(-1) }
+                            Button("Move Later") { move(1) }
+                        }
+                    }
             }
         }
         .overlay(alignment: .topTrailing) {

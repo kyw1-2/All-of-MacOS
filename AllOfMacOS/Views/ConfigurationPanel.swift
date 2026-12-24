@@ -41,6 +41,27 @@ struct ConfigSection<Content: View>: View {
     }
 }
 
+/// A button that takes the next key. 9.3.1: while it listened nothing on the
+/// page said so, and it went on listening after the page was left: the next
+/// key pressed in any app was kept from it and went into this automation.
+private struct RecordKeyButton: View {
+    let title: String
+    @ObservedObject var monitor: KeyboardMonitor
+    let record: (KeyboardShortcut) -> Void
+    /// Started here, not by another field on the page.
+    @State private var isRecording = false
+
+    var body: some View {
+        Button(isRecording ? "Press the keys… (Esc stops)" : title) {
+            if isRecording { monitor.stopRecording(); return }
+            monitor.startRecording { record($0) }
+            isRecording = true
+        }
+        .onChange(of: monitor.isMonitoring) { _, recording in if !recording { isRecording = false } }
+        .onDisappear { if isRecording { monitor.stopRecording() } }
+    }
+}
+
 struct TriggerConfigView: View {
     /// Which settings to show. The Automation editor puts the input's own
     /// settings under When and the tuning under Options; name, enabled and
@@ -91,8 +112,8 @@ struct TriggerConfigView: View {
         if part != .options, case .keyboardShortcut = trigger.input {
             ConfigSection("Keyboard shortcut", systemImage: "command.square",
                           help: "Press the new shortcut after clicking Record. Escape cancels recording.", expanded: true) {
-                Button("Record Replacement Shortcut") {
-                    appState.keyboardMonitor.startRecording { shortcut in update { $0.input = .keyboardShortcut(shortcut) } }
+                RecordKeyButton(title: "Record Replacement Shortcut", monitor: appState.keyboardMonitor) { shortcut in
+                    update { $0.input = .keyboardShortcut(shortcut) }
                 }
             }
         }
@@ -108,13 +129,13 @@ struct TriggerConfigView: View {
                     Text(strokes.map(\.displayName).joined(separator: " → "))
                         .aomText(AOMFont.mono, AOMColor.text)
                     HStack(spacing: AOMSpace.x2) {
-                        Button("Record Next Key") {
-                            appState.keyboardMonitor.startRecording { shortcut in
-                                if strokes.count < 6 {
-                                    update { $0.input = .keySequence(strokes + [KeySequenceStroke(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers.rawValue)]) }
-                                }
+                        RecordKeyButton(title: "Record Next Key", monitor: appState.keyboardMonitor) { shortcut in
+                            if strokes.count < 6 {
+                                update { $0.input = .keySequence(strokes + [KeySequenceStroke(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers.rawValue)]) }
                             }
-                        }.disabled(strokes.count >= 6)
+                        }
+                        .disabled(strokes.count >= 6)
+                        .help(strokes.count >= 6 ? "A sequence has at most six keys" : "Adds the next key you press to the end")
                         Button("Remove Last") {
                             if strokes.count > 1 { update { $0.input = .keySequence(Array(strokes.dropLast())) } }
                         }.disabled(strokes.count <= 1)
@@ -453,6 +474,8 @@ struct ActionConfigView: View {
     @State private var url: String
     @State private var applicationName: String
     @State private var recordedShortcut: KeyboardShortcut?
+    /// This step's field started the recording that runs.
+    @State private var isRecordingKeys = false
     @State private var showsLabel: Bool
     @State private var typing = AOMTypingSave()
 
@@ -489,7 +512,13 @@ struct ActionConfigView: View {
             Spacer(minLength: 0)
         }
         .environment(\.workflowValues, WorkflowValues.before(action.id, in: trigger.actions, saved: Array(WorkflowVariables.snapshot().keys)))
-        .onDisappear { typing.now() }
+        .onChange(of: keyboardMonitor.isMonitoring) { _, recording in if !recording { isRecordingKeys = false } }
+        .onDisappear {
+            typing.now()
+            // 9.3.1: another step chosen meanwhile, and the next key pressed
+            // anywhere still went into this one.
+            if isRecordingKeys { keyboardMonitor.stopRecording() }
+        }
     }
 
     @ViewBuilder
@@ -501,8 +530,10 @@ struct ActionConfigView: View {
                            help: "Create reusable macros in Other Triggers. This step waits until the called macro finishes; recursive calls fail safely.") {
                 TextField("Exact callable name", text: stringParameter(\.namedTriggerName))
                     .textFieldStyle(.roundedBorder)
+                let choices = appState.currentPreset.triggers.filter { if case .namedTrigger = $0.input { return true }; return false }
                 Menu("Choose Named Trigger") {
-                    ForEach(appState.currentPreset.triggers.filter { if case .namedTrigger = $0.input { return true }; return false }) { named in
+                    if choices.isEmpty { Text("No named triggers yet") }
+                    ForEach(choices) { named in
                         if case .namedTrigger(let name) = named.input {
                             Button(name + " · " + (named.appBundleID ?? "All Apps")) { saveAction { $0.parameters.namedTriggerName = name } }
                         }
@@ -792,8 +823,9 @@ struct ActionConfigView: View {
             // × clears.
             AOMShortcutRecorderField(
                 shortcut: recordedShortcut,
-                recording: keyboardMonitor.isMonitoring,
+                recording: isRecordingKeys && keyboardMonitor.isMonitoring,
                 start: {
+                    isRecordingKeys = true
                     keyboardMonitor.startRecording { shortcut in
                         recordedShortcut = shortcut
                         saveAction {
@@ -857,7 +889,7 @@ struct ActionConfigView: View {
             AOMSettingRow("Repeat") {
                 AOMRowStepper("Repeat", value: Binding(get: { action.parameters.repeatCount ?? 1 }, set: { count in
                     saveAction { $0.parameters.repeatCount = count }
-                }), in: 1...100, display: "\(action.parameters.repeatCount ?? 1) time(s)")
+                }), in: 1...100, display: "\(action.parameters.repeatCount ?? 1) time\((action.parameters.repeatCount ?? 1) == 1 ? "" : "s")")
             }
             timingField("Between repeats (ms)", key: \.repeatIntervalMs)
             AOMToggleRow("Continue to next step on failure", isOn: boolParameter(\.continueOnFailure))

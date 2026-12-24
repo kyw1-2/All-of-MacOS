@@ -48,6 +48,10 @@ enum AOMPanelStatus {
                      fraction: clamped / 100, level: clamped >= 90 ? .high : .normal, note: note)
     }
 
+    /// A note inside a sentence: its first letter small and its units as they
+    /// are ("free of 494 GB"; it read "494 gb").
+    static func clause(_ note: String) -> String { note.prefix(1).lowercased() + note.dropFirst() }
+
     /// Memory used as Activity Monitor adds it up; the level is macOS's own
     /// memory pressure, not the share used (a full memory can be healthy).
     static func memory(_ memory: SystemStatus.Memory?) -> Meter {
@@ -62,7 +66,7 @@ enum AOMPanelStatus {
             ? SystemStatus.memorySize(memory.used) + " used"
             : memory.pressure + " pressure"
         return Meter(id: "memory", title: "Memory", symbol: "memorychip", value: "\(rounded)%",
-                     spoken: "Memory, \(rounded) percent used, " + note.lowercased(),
+                     spoken: "Memory, \(rounded) percent used, " + clause(note),
                      fraction: share, level: level, note: note)
     }
 
@@ -176,6 +180,9 @@ struct AOMPanelStatusCard: View {
     @ObservedObject private var monitor = SystemStatusMonitor.shared
     @ObservedObject private var battery = HardwareCareModel.shared
     let onOpenSystemTools: () -> Void
+    var resized: () -> Void = {}
+    /// Why the last charging choice wasn't taken (9.3.1).
+    @State private var refusal = ""
 
     var body: some View {
         let meters = AOMPanelStatus.meters(monitor, battery)
@@ -218,7 +225,14 @@ struct AOMPanelStatusCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, AOMSpace.x2)
             }
+            if !refusal.isEmpty {
+                Label(refusal, systemImage: "exclamationmark.triangle")
+                    .aomText(AOMFont.caption, AOMColor.warningText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, AOMSpace.x2)
+            }
         }
+        .onChange(of: refusal) { _, _ in DispatchQueue.main.async(execute: resized) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Status")
         .onAppear {
@@ -231,7 +245,7 @@ struct AOMPanelStatusCard: View {
     }
 
     private func help(_ meter: AOMPanelStatus.Meter) -> String {
-        let reading = meter.title + ": " + meter.value + ", " + meter.note.lowercased()
+        let reading = meter.title + ": " + meter.value + ", " + AOMPanelStatus.clause(meter.note)
         return reading + (meter.id == "battery" ? ". Click for charging choices" : ". Click to open System Tools")
     }
 
@@ -250,19 +264,30 @@ struct AOMPanelStatusCard: View {
             entry.state = checked ? .on : .off
             menu.addItem(entry)
         }
+        // 9.3.1: a refusal is said, under the meters while they show: a limit
+        // macOS didn't take, or a discharge without the helper, looked like a
+        // click that missed.
+        func said(_ took: Bool, _ text: String) {
+            refusal = took ? "" : text
+            guard took || !AOMStatusPanelController.shared.isShown else { return }
+            GestureHUD.shared.show(title: "Battery", detail: text, kind: took ? .completed : .failure)
+        }
+        let limited: (String) -> Void = { said(!model.busy && model.refusedNativeLimit == nil, $0) }
         menu.autoenablesItems = false
-        item("Hold Here") { model.holdHere { GestureHUD.shared.show(title: "Battery", detail: $0) } }
-        item("Top Up to 100%", enabled: model.canTopUp) { model.topUp() }
+        item("Hold Here") { model.holdHere(done: limited) }
+        item("Top Up to 100%", enabled: model.canTopUp) { model.topUp(done: limited) }
         menu.addItem(.separator())
         for limit in HardwareCareModel.limits {
-            item("Limit \(limit)%", checked: model.nativeLimit == limit) { model.setLimit(limit) }
+            item("Limit \(limit)%", checked: model.nativeLimit == limit) { model.setLimit(limit, done: limited) }
         }
-        item("No Limit", checked: model.nativeLimit == nil) { model.setLimit(nil) }
+        item("No Limit", checked: model.nativeLimit == nil) { model.setLimit(nil, done: limited) }
         menu.addItem(.separator())
         if model.dischargeTarget != nil {
             item("Stop Discharge") { model.stopDischarge() }
         } else {
-            for target in [80, 60] { item("Discharge to \(target)%") { model.discharge(to: target) } }
+            for target in [80, 60] {
+                item("Discharge to \(target)%") { model.discharge(to: target) { said(model.dischargeTarget != nil, $0) } }
+            }
         }
         menu.addItem(.separator())
         item("Open System Tools") { onOpenSystemTools() }
