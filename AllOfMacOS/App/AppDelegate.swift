@@ -515,6 +515,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                     self.previewIslandWindow = window
                 }
             }
+            // 9.3 (U3 to U8): the shared parts (`--aom-preview-parts`).
+            if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-parts") {
+                MainActor.assumeIsolated {
+                    let window = NSWindow(contentViewController: NSHostingController(rootView: AOMPartsGallery()))
+                    window.title = "AOM Parts"
+                    window.styleMask = [.titled]
+                    window.setFrameOrigin(NSPoint(x: 40, y: 80))
+                    window.makeKeyAndOrderFront(nil)
+                    self.previewIslandWindow = window
+                }
+            }
             // 9.3 (U2): the Quick Access card, two pins and the large preview.
             if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-capture-surfaces") {
                 MainActor.assumeIsolated { CapturePreviewSamples.openSurfaces() }

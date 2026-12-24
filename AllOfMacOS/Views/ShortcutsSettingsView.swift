@@ -83,8 +83,8 @@ struct ShortcutsSettingsView: View {
         .defaultScrollAnchor(PreviewScrollAnchor.current)
     }
 
-    private static let recorderTips = "Escape cancels recording; Delete clears a shortcut. To use ⇧⌘3 or ⇧⌘4, "
-        + "turn them off in System Settings › Keyboard › Keyboard Shortcuts."
+    private static let recorderTips = "Escape cancels recording; Delete clears a shortcut. "
+        + "To use ⇧⌘3 or ⇧⌘4, turn them off in System Settings › Keyboard › Keyboard Shortcuts."
 
     /// Scoped: Screen Capture and Tools & Utilities only; pinning, switching
     /// and Keep Awake assignments survive (`resetCaptureDefaults`).
