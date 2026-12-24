@@ -73,13 +73,16 @@ final class FocusIdleAppsController: ObservableObject {
     private struct PendingQuit {
         var bundleID: String
         var name: String
-        var idleSeconds: TimeInterval
+        var idleSeconds: TimeInterval?
         var memoryBytes: UInt64?
         var underPressure: Bool
         var askedAt: Date
         var reportedStillOpen = false
     }
     private var pendingQuits: [pid_t: PendingQuit] = [:]
+    /// Apps asked to hide and still showing. 9.3.1: one that doesn't hide was
+    /// asked again, and written into the activity, at every change of app.
+    private var askedToHide: Set<pid_t> = []
 
     // Memory-pressure episodes: at most 5 quits, 15 s apart, then a pause.
     static let reliefInterval: TimeInterval = 15
@@ -170,6 +173,7 @@ final class FocusIdleAppsController: ObservableObject {
         evaluationTimer?.invalidate()
         evaluationTimer = nil
         pendingQuits.removeAll()
+        askedToHide.removeAll()
         relieving = false
     }
 
@@ -180,6 +184,7 @@ final class FocusIdleAppsController: ObservableObject {
         tracker.activated(bundleID, at: now)
         // Someone answered (or cancelled) a quit: start over for that app.
         if let pid, pendingQuits[pid]?.reportedStillOpen == true { pendingQuits[pid] = nil }
+        if let pid { askedToHide.remove(pid) }
         scheduleEvaluation(after: 1)
     }
 
@@ -230,6 +235,7 @@ final class FocusIdleAppsController: ObservableObject {
         checkPendingQuits(now: now)
         let rulesByID = Dictionary(rules.map { ($0.bundleID, $0) }, uniquingKeysWith: { first, _ in first })
         let apps = system.runningApps().filter { rulesByID[$0.bundleID] != nil }
+        askedToHide.formIntersection(apps.lazy.filter { !$0.isHidden }.map(\.pid))
         guard !apps.isEmpty else { evaluationTimer?.invalidate(); evaluationTimer = nil; return }
         let context = context(now: now)
         let decisions = apps.compactMap { app -> FocusIdleDecision? in
@@ -241,6 +247,7 @@ final class FocusIdleAppsController: ObservableObject {
             for decision in decisions {
                 switch decision.action {
                 case .hide?:
+                    guard askedToHide.insert(decision.app.pid).inserted else { break }
                     if system.hide(pid: decision.app.pid) {
                         activity.add(FocusActivity(date: now, kind: .hid, appName: decision.app.name,
                                                    bundleID: decision.app.bundleID, idleSeconds: decision.idleSeconds))
@@ -255,8 +262,16 @@ final class FocusIdleAppsController: ObservableObject {
                 }
             }
         }
-        let next = Self.nextLook(decisions, now: now, mayActFrom: mayAct ? nil : actionsAllowedAfter,
+        var next = Self.nextLook(decisions, now: now, mayActFrom: mayAct ? nil : actionsAllowedAfter,
                                  isAsking: pendingQuits.values.contains { !$0.reportedStillOpen })
+        // 9.3.1: macOS tells once that memory runs low. An app that had been
+        // idle for too short a time then was never quit while it went on.
+        if settings.settings.memoryPressureEnabled, pressure.isHigh {
+            if mayAct { relievePressure() }
+            let relief = Self.nextRelief(decisions, now: now, minimumIdle: minimumIdle,
+                                         allowedAfter: max(reliefAllowedAfter, actionsAllowedAfter))
+            next = [next, relief].compactMap { $0 }.min()
+        }
         if let next { scheduleEvaluation(at: next) } else { evaluationTimer?.invalidate(); evaluationTimer = nil }
         onChange?()
     }
@@ -273,6 +288,16 @@ final class FocusIdleAppsController: ObservableObject {
         if isAsking { looks.append(now.addingTimeInterval(30)) }
         return looks.min()
     }
+
+    /// Pure: while memory is low, when the next app that may quit for it has
+    /// been idle for long enough, or the pause after five quits is over.
+    static func nextRelief(_ decisions: [FocusIdleDecision], now: Date, minimumIdle: TimeInterval, allowedAfter: Date) -> Date? {
+        decisions.filter { $0.rule.quitsUnderMemoryPressure && $0.exclusion == nil }
+            .map { max(now.addingTimeInterval(minimumIdle - $0.idleSeconds), allowedAfter).addingTimeInterval(1) }
+            .filter { $0 > now.addingTimeInterval(1) }.min()
+    }
+
+    private var minimumIdle: TimeInterval { TimeInterval(settings.settings.memoryPressureMinimumIdleMinutes) * 60 }
 
     private func scheduleEvaluation(after seconds: TimeInterval) {
         scheduleEvaluation(at: clock().addingTimeInterval(seconds))
@@ -304,7 +329,9 @@ final class FocusIdleAppsController: ObservableObject {
         guard pendingQuits[pid] == nil else { completion?(); return }
         // Reserve it so a second evaluation does not ask twice while measuring.
         pendingQuits[pid] = PendingQuit(bundleID: decision.app.bundleID, name: decision.app.name,
-                                        idleSeconds: decision.idleSeconds, memoryBytes: nil,
+                                        // 9.3.1: with the rules off nothing follows who is in front,
+                                        // and an app used a minute ago was idle since AOM started.
+                                        idleSeconds: isActive ? decision.idleSeconds : nil, memoryBytes: nil,
                                         underPressure: underPressure, askedAt: clock())
         system.appFootprints(for: [pid]) { [weak self] totals in
             guard let self else { return }
@@ -359,7 +386,27 @@ final class FocusIdleAppsController: ObservableObject {
 
     func quit(_ decisions: [FocusIdleDecision]) {
         for decision in decisions { quit(decision, underPressure: false, manual: true) }
-        if isActive { scheduleEvaluation(after: 30) }
+        if isActive { scheduleEvaluation(after: 30) } else { followQuits() }
+    }
+
+    /// 9.3.1: with the rules off nothing told that an app asked by hand had
+    /// quit, or hadn't: its memory was missing from Freed Today, and one that
+    /// had stayed open to save could not be asked again until AOM started anew.
+    private func followQuits() {
+        guard schedules, !pendingQuits.isEmpty else { return }
+        for delay in [5.0, 65.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                MainActor.assumeIsolated { self?.settleQuits() }
+            }
+        }
+    }
+
+    /// What became of the apps asked to quit while the rules are off. One that
+    /// still runs after a minute is free to be asked again.
+    func settleQuits() {
+        guard !isActive else { return }
+        checkPendingQuits(now: clock())
+        pendingQuits = pendingQuits.filter { !$0.value.reportedStillOpen }
     }
 
     // MARK: Memory pressure
@@ -408,9 +455,11 @@ final class FocusIdleAppsController: ObservableObject {
 
     private func reliefStep() {
         let now = clock()
-        guard relieving, isActive, pressure.isHigh, reliefQuits < Self.reliefLimit else { finishRelief(); return }
+        // 9.3.1: the Mac may have slept since the last one; the first minutes
+        // back belong to the person here too.
+        guard relieving, isActive, pressure.isHigh, reliefQuits < Self.reliefLimit,
+              !away, now >= actionsAllowedAfter else { finishRelief(); return }
         let apps = system.runningApps()
-        let minimumIdle = TimeInterval(settings.settings.memoryPressureMinimumIdleMinutes) * 60
         var context = context(now: now)
         context.waitingToQuit = Set(pendingQuits.keys)
         let candidates = FocusIdlePolicy.pressureCandidates(apps: apps, rules: rules, idle: { self.idleSeconds(for: $0, now: now) },
@@ -436,7 +485,9 @@ final class FocusIdleAppsController: ObservableObject {
     private func finishRelief() {
         guard relieving else { return }
         relieving = false
-        if reliefQuits > 0 { reliefAllowedAfter = clock().addingTimeInterval(Self.reliefCooldown) }
+        guard reliefQuits > 0 else { return }
+        reliefAllowedAfter = clock().addingTimeInterval(Self.reliefCooldown)
+        if pressure.isHigh { scheduleEvaluation(at: reliefAllowedAfter.addingTimeInterval(1)) }
     }
 
     // MARK: Page
