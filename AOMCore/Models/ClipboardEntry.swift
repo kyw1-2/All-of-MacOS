@@ -35,7 +35,11 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
     /// Lines of `recognizedText` with their place in the image (unit boxes,
     /// top-left origin), for highlighting matches and reading a region.
     /// Absent for images indexed before 3.3.3 until their preview opens.
-    public var recognizedLines: [ClipboardOCRLine]? = nil
+    public var recognizedLines: [ClipboardOCRLine]? {
+        get { ocr?.lines }
+        set { ocr = newValue.map(ClipboardOCRText.init) }
+    }
+    private var ocr: ClipboardOCRText? = nil
     /// Set on entries created by `ClipboardStore.duplicate(entryID:)`. It marks
     /// a user-made "Copy" so a later copy of the *original* content is credited
     /// to the original during de-duplication instead of to the copy.
@@ -61,6 +65,14 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
     public var tagList: [String] { tags ?? [] }
     public var hasNote: Bool { !(note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    /// The names in the archive, one for each stored property: one that is
+    /// missing here is not saved. (`ocr` has a name of its own since 9.3.1.)
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, title, text, kind, sourceName, sourceBundleID, createdAt, lastCopiedAt, pinboardIDs, items
+        case recognizedText, recognizedImageDigest, ocr = "recognizedLines", duplicatedFrom, contentRevision
+        case expiresAt, burnAfterPaste, note, tags
+    }
+
     /// Whether two states of an item look the same on a card, without comparing
     /// the payload: `contentVersion` says when that changed.
     public func looksLike(_ other: ClipboardEntry) -> Bool {
@@ -68,7 +80,7 @@ public struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
             && sourceName == other.sourceName && sourceBundleID == other.sourceBundleID && lastCopiedAt == other.lastCopiedAt
             && pinboardIDs == other.pinboardIDs && expiresAt == other.expiresAt && burnAfterPaste == other.burnAfterPaste
             && note == other.note && tags == other.tags && recognizedImageDigest == other.recognizedImageDigest
-            && recognizedText == other.recognizedText && recognizedLines?.count == other.recognizedLines?.count
+            && recognizedText == other.recognizedText && ocr?.count == other.ocr?.count
     }
 
     /// True once `expiresAt` has passed.
@@ -247,4 +259,41 @@ public struct ClipboardOCRLine: Codable, Equatable, Sendable {
     public var box: CGRect
 
     public init(text: String, box: CGRect) { self.text = text; self.box = box }
+}
+
+/// 9.3.1: the recognised lines as they are kept, their letters in one buffer.
+/// A history of screenshots has tens of thousands of lines, and each was a
+/// piece of memory of its own all day, for a search that shows where it found
+/// something in a picture. Saved as the list of lines it always was.
+struct ClipboardOCRText: Codable, Equatable, Sendable {
+    private let letters: [UInt8]
+    /// Where each line ends in `letters`.
+    private let ends: [UInt32]
+    private let boxes: [CGRect]
+
+    var count: Int { boxes.count }
+
+    init(_ lines: [ClipboardOCRLine]) {
+        var letters: [UInt8] = [], ends: [UInt32] = []
+        letters.reserveCapacity(lines.reduce(0) { $0 + $1.text.utf8.count })
+        ends.reserveCapacity(lines.count)
+        for line in lines {
+            letters.append(contentsOf: line.text.utf8)
+            ends.append(UInt32(letters.count))
+        }
+        self.letters = letters
+        self.ends = ends
+        boxes = lines.map(\.box)
+    }
+
+    var lines: [ClipboardOCRLine] {
+        var start = 0
+        return zip(ends, boxes).map { end, box in
+            defer { start = Int(end) }
+            return ClipboardOCRLine(text: String(decoding: letters[start..<Int(end)], as: UTF8.self), box: box)
+        }
+    }
+
+    init(from decoder: Decoder) throws { self.init(try [ClipboardOCRLine](from: decoder)) }
+    func encode(to encoder: Encoder) throws { try lines.encode(to: encoder) }
 }

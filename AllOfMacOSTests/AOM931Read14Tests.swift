@@ -89,6 +89,41 @@ final class AOM931Read14Tests: XCTestCase {
         }
     }
 
+    /// Every stored property of an item is in its archive, under the name it
+    /// always had: one left out would be lost with the next save.
+    func testAnItemIsSavedWhole() throws {
+        var entry = clip("https://example.com", title: "Example", source: "Browser")
+        entry.pinboardIDs = [UUID()]
+        entry.recognizedText = "Total\n12 000원"
+        entry.recognizedImageDigest = "digest"
+        entry.recognizedLines = [ClipboardOCRLine(text: "Total", box: CGRect(x: 0.1, y: 0.2, width: 0.4, height: 0.1)),
+                                 ClipboardOCRLine(text: "", box: .zero),
+                                 ClipboardOCRLine(text: "\u{0301}12 000원", box: CGRect(x: 0.5, y: 0.2, width: 0.25, height: 0.1))]
+        entry.duplicatedFrom = UUID()
+        entry.contentRevision = UUID()
+        entry.expiresAt = Date(timeIntervalSince1970: 1_790_000_000)
+        entry.burnAfterPaste = true
+        entry.note = "why"
+        entry.tags = ["receipt"]
+        XCTAssertEqual(entry.recognizedLines?.map(\.text), ["Total", "", "\u{0301}12 000원"])
+
+        let data = try JSONEncoder().encode(entry)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(Set(object.keys), ["id", "title", "text", "kind", "sourceName", "sourceBundleID", "createdAt", "lastCopiedAt", "pinboardIDs",
+                                          "items", "recognizedText", "recognizedImageDigest", "recognizedLines", "duplicatedFrom",
+                                          "contentRevision", "expiresAt", "burnAfterPaste", "note", "tags"])
+        XCTAssertEqual(Mirror(reflecting: entry).children.count, object.count, "a new stored property needs a name in CodingKeys")
+        XCTAssertEqual((object["recognizedLines"] as? [[String: Any]])?.first?["text"] as? String, "Total", "the list of lines, as before")
+        XCTAssertEqual(try JSONDecoder().decode(ClipboardEntry.self, from: data), entry)
+
+        // An archive from before a property existed.
+        let old = object.filter { ["id", "title", "kind", "createdAt", "lastCopiedAt", "pinboardIDs", "items"].contains($0.key) }
+        let restored = try JSONDecoder().decode(ClipboardEntry.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertEqual(restored.id, entry.id)
+        XCTAssertNil(restored.recognizedLines)
+        XCTAssertNil(restored.tags)
+    }
+
     // MARK: Search
 
     func testASearchByMeaningWithoutAModelStillFindsTheWords() {
