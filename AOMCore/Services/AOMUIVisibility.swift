@@ -63,8 +63,10 @@ public final class AOMUIVisibility: ObservableObject {
         let visible = NSApp.windows.contains { window in
             // The status item owns a window that stays "visible" for the life
             // of the app; it draws nothing that animates.
-            // The stand-in draws nothing at all.
-            guard !Self.isStatusBarWindow(window), !AOMStandIn.shared.owns(window) else { return false }
+            // The stand-in draws nothing at all, and what clicks go through
+            // (9.3.1: the menu bar's background, there all day) holds no page:
+            // with it counted, a closed window was never told from an open one.
+            guard !Self.isStatusBarWindow(window), !AOMStandIn.shared.owns(window), !window.ignoresMouseEvents else { return false }
             return Self.isVisible(windowIsVisible: window.isVisible,
                                   isMiniaturized: window.isMiniaturized,
                                   occlusionVisible: window.occlusionState.contains(.visible))

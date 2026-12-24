@@ -33,7 +33,9 @@ public enum BackgroundRemoval {
                                                          croppedToInstancesExtent: false)
         let ciImage = CIImage(cvPixelBuffer: buffer)
         // 7.27: one shared context (thread-safe); a new one per image built
-        // its Metal pipeline again each time.
+        // its Metal pipeline again each time. 9.3.1: the picture's textures
+        // don't stay with it until the next one.
+        defer { Self.context.clearCaches() }
         guard let output = Self.context.createCGImage(ciImage, from: ciImage.extent,
                                                  format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) else {
             throw Failure.noSubject
