@@ -145,7 +145,8 @@ class PresetManager {
         presetsDirectory.appendingPathComponent("master_preset.json")
     }
 
-    init(directory: URL? = nil) {
+    init(directory: URL? = nil, unsavedGrace: TimeInterval = 8) {
+        self.unsavedGrace = unsavedGrace
         if let dir = directory {
             self.presetsDirectory = dir
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -786,7 +787,11 @@ class PresetManager {
 
     func save(_ preset: Preset, createBackup: Bool = true) {
         flushPendingWrites()
-        persistenceQueue.sync { persist(preset, createBackup: createBackup) }
+        persistenceQueue.sync {
+            persist(preset, createBackup: createBackup)
+            // Its caller reads `lastPersistError` and says so.
+            unsavedTold = unsaved != nil
+        }
     }
 
     /// The same write as `save`, queued on the serial persistence worker so
@@ -827,10 +832,52 @@ class PresetManager {
                 Self.saveBackup(data: data, automatic: true)
             }
             persistErrorLock.lock(); persistError = nil; persistErrorLock.unlock()
+            unsaved = nil
+            unsavedTold = false
         } catch {
             presetLog.error("Failed to save preset: \(error.localizedDescription, privacy: .public)")
             persistErrorLock.lock(); persistError = error.localizedDescription; persistErrorLock.unlock()
+            unsaved = Self.unsavedDetail(error)
+            tellIfStillUnsaved()
         }
+    }
+
+    // 9.3.1: an edit is saved in the background, and one that couldn't be was
+    // only noted in the log: a full disk, or a value the file refuses, and
+    // every change since was gone at the next launch. The four below are used
+    // on the persistence queue only.
+
+    /// Why the preset in use isn't on the disk; nil once it is.
+    private var unsaved: String?
+    private var unsavedTold = false
+    private var unsavedCheckWaits = false
+    /// A name that is being typed anew is empty for a moment, which the file
+    /// refuses too: only a save that still fails after this is told of.
+    private let unsavedGrace: TimeInterval
+
+    /// Says it once, until a save succeeds. The tests listen here.
+    var unsavedReporter: (_ detail: String) -> Void = { detail in
+        guard !PresetManager.isRunningTests else { return }
+        GestureHUD.shared.show(title: "Automations Not Saved", detail: detail, kind: .failure)
+    }
+
+    private func tellIfStillUnsaved() {
+        guard !unsavedTold, !unsavedCheckWaits else { return }
+        unsavedCheckWaits = true
+        persistenceQueue.asyncAfter(deadline: .now() + unsavedGrace) { [weak self] in
+            guard let self else { return }
+            self.unsavedCheckWaits = false
+            guard let detail = self.unsaved, !self.unsavedTold else { return }
+            self.unsavedTold = true
+            self.unsavedReporter(detail)
+        }
+    }
+
+    /// Pure: what a failed save means and what helps.
+    static func unsavedDetail(_ error: Error) -> String {
+        error is PresetCodec.Failure
+            ? "Something in the last change can't be saved. Undo it, or the changes since are lost when AOM quits."
+            : error.localizedDescription + " Changes made now are lost when AOM quits."
     }
 
     /// The master preset could not be read at launch and no copy of it could
