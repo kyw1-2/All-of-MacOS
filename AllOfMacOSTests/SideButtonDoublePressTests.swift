@@ -62,7 +62,9 @@ final class SideButtonDoublePressTests: XCTestCase {
     func testRelaxedDoubleWithinSystemIntervalFiresDouble() {
         // A comfortable double press on a side button is 300–450 ms apart;
         // 3.6.0's fixed 300 ms window split it into two singles.
-        let d = UserDefaults(suiteName: "t-\(UUID())")!
+        let suite = "t-\(UUID())"
+        let d = UserDefaults(suiteName: suite)!
+        defer { d.removePersistentDomain(forName: suite) }
         d.set(500, forKey: TriggerTimingSettings.keyboardDoublePressKey)
         XCTAssertEqual(run(gap: 0.4, defaults: d), ["double"])
     }
