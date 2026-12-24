@@ -272,7 +272,8 @@ final class AOM725Tests: XCTestCase {
         S3Signer.sign(&request, accessKey: "AKID", secretKey: "secret", region: "us-east-1", date: date)
         let auth = request.value(forHTTPHeaderField: "Authorization") ?? ""
         XCTAssertTrue(auth.hasPrefix("AWS4-HMAC-SHA256 Credential=AKID/20270115/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature="))
-        XCTAssertEqual(auth.split(separator: "=").last?.count, 64)
+        // 9.3.1: worked out apart from AOM (Python's hmac, by AWS's description of Signature Version 4).
+        XCTAssertEqual(auth.split(separator: "=").last, "5f8c460bf12a6cca01223bdeefc95a9cd3707f078cb0cc653523d41e0120e0a9")
         var again = URLRequest(url: client.url(key: "photos/a b.jpg"))
         again.httpMethod = "GET"
         S3Signer.sign(&again, accessKey: "AKID", secretKey: "secret", region: "us-east-1", date: date)
