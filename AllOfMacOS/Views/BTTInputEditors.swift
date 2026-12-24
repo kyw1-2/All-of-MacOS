@@ -100,10 +100,8 @@ struct ContinuousValueBindingEditor: View {
                 }
                 if current.target == .appVolume {
                     AOMSettingRow("App", indent: true,
-                                  help: "The app's bundle ID, such as com.apple.Music. Leave it empty to follow the frontmost app.") {
-                        TextField("App bundle ID (empty = frontmost app)", text: field(\.appBundleID))
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: AOMRowControlMetrics.fieldWidth)
+                                  help: "One app, whichever is in front, or the app in front.") {
+                        AOMAppField("", none: "App in Front", bundleID: field(\.appBundleID))
                     }
                 }
                 if isScroll {

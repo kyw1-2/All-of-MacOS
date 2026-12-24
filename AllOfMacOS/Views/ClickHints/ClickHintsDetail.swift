@@ -337,10 +337,13 @@ struct ClickHintsAppList: View {
             ClickHintsAppRow(bundleID: id) { remove(id) }
         }
         HStack(spacing: AOMSpace.x2) {
-            Button("Add Running App…") { showRunningApps() }
-                .help("Choose one of the apps that are open now")
-            Button("Add App…") { chooseApps() }
-                .help("Choose an app in Applications")
+            // Only these are worth asking; the picker can't tell them apart.
+            if prefersWebApps {
+                Button("Add Running App…") { showRunningApps() }
+                    .help("The open apps, those made with Chromium or Electron first")
+            }
+            AOMAddAppButton(excluded: Set(bundleIDs)) { add($0) }
+                .help("Choose an open or installed app")
             Spacer(minLength: 0)
         }
         .padding(.horizontal, AOMSpace.rowInset)
@@ -399,16 +402,6 @@ struct ClickHintsAppList: View {
             candidates.forEach { menu.addItem(entry($0)) }
         }
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-    }
-
-    private func chooseApps() {
-        let panel = AOMFilePicker.open(folders: false, multiple: true, types: [.application],
-                                       directory: URL(fileURLWithPath: "/Applications", isDirectory: true),
-                                       message: noun == "Excluded" ? "Choose the apps where hints never appear." : "Choose the apps to ask for their accessibility tree.",
-                                       prompt: "Add")
-        guard AOMOverlayActivation.runModal(panel) == .OK else { return }
-        let ids = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
-        if !ids.isEmpty { add(ids) }
     }
 }
 

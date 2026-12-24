@@ -488,6 +488,7 @@ struct ActionConfigView: View {
             runButton
             Spacer(minLength: 0)
         }
+        .environment(\.workflowValues, WorkflowValues.before(action.id, in: trigger.actions, saved: Array(WorkflowVariables.snapshot().keys)))
         .onDisappear { typing.now() }
     }
 
@@ -517,8 +518,7 @@ struct ActionConfigView: View {
             }
         case .showHUD:
             AOMEditorGroup("HUD message") {
-                TextField("Message", text: stringParameter(\.hudText))
-                    .textFieldStyle(.roundedBorder)
+                AOMValueField("Message", text: stringParameter(\.hudText))
             }
         case .showCheatSheet:
             AOMEditorGroup("Cheat sheet") {
@@ -533,8 +533,7 @@ struct ActionConfigView: View {
                            help: "Variable values are shared across triggers and persist across restarts. 128 variables maximum; values up to 512 characters.") {
                 TextField("Name (letters, numbers, underscore)", text: stringParameter(\.variableName))
                     .textFieldStyle(.roundedBorder)
-                TextField("String value", text: stringParameter(\.variableValue))
-                    .textFieldStyle(.roundedBorder)
+                AOMValueField("String value", text: stringParameter(\.variableValue))
                 AOMEditorNote("Do not store passwords.", tone: .warning)
             }
         case .ifElse:
@@ -583,8 +582,7 @@ struct ActionConfigView: View {
 
         case .openURL:
             AOMEditorGroup("URL", help: "{{var:name}} inserts a workflow variable, for example a script's output.") {
-                TextField("https://…", text: $url)
-                    .textFieldStyle(.roundedBorder)
+                AOMValueField("https://…", text: $url)
                     .onChange(of: url) { _, newValue in
                         saveAction { $0.parameters.url = newValue }
                     }
@@ -615,8 +613,8 @@ struct ActionConfigView: View {
                 saveAction { $0.parameters.conditionKind = kind }
             })) {
                 Text("Variable").tag("variable")
-                Text("Frontmost App Bundle ID").tag("app")
-                Text("Frontmost App Name").tag("appName")
+                Text("App in Front").tag("app")
+                Text("Name of the App in Front").tag("appName")
                 Text("Clipboard Text").tag("clipboard")
                 Text("Focused Window Title").tag("window")
                 Text("Pointer X (0–1)").tag("mouseX")
@@ -633,8 +631,13 @@ struct ActionConfigView: View {
                     Text(entry.title).tag(entry.id)
                 }
             }
-            TextField("Compare to", text: stringParameter(\.conditionValue))
-                .textFieldStyle(.roundedBorder)
+            // The app itself; part of an identifier is compared as text.
+            if action.parameters.conditionKind == "app", ["equals", "notEquals", "is", "isNot"].contains(action.parameters.conditionOperator ?? "equals") {
+                AOMAppField("Compare to", none: "Choose an App", bundleID: stringParameter(\.conditionValue))
+            } else {
+                TextField("Compare to", text: stringParameter(\.conditionValue))
+                    .textFieldStyle(.roundedBorder)
+            }
             let thenCount = action.parameters.children?.count ?? 0
             let elseCount = action.parameters.elseChildren?.count ?? 0
             AOMEditorNote("Then: \(thenCount) step\(thenCount == 1 ? "" : "s") · Else: \(elseCount) step\(elseCount == 1 ? "" : "s")")
@@ -766,24 +769,15 @@ struct ActionConfigView: View {
     @ViewBuilder
     private var applicationGroup: some View {
         AOMEditorGroup("Application") {
-            HStack(spacing: AOMSpace.x2) {
-                TextField("Application name or bundle ID", text: $applicationName)
-                    .textFieldStyle(.roundedBorder)
-                    .onChange(of: applicationName) { _, newValue in
-                        saveAction {
-                            if $0.parameters.applicationName != newValue { $0.parameters.applicationPath = nil }
-                            $0.parameters.applicationName = newValue
+            AOMAppField(none: action.actionType == .forceQuitApplication ? "App in Front" : "Choose an App", bundleID: $applicationName)
+                .onChange(of: applicationName) { _, chosen in
+                    saveAction {
+                        if $0.parameters.applicationName != chosen {
+                            $0.parameters.applicationPath = NSWorkspace.shared.urlForApplication(withBundleIdentifier: chosen)?.path
                         }
-                    }
-                Button("Choose Application…") {
-                    let panel = NSOpenPanel(); panel.allowedContentTypes = [.applicationBundle]
-                    panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
-                    if AOMOverlayActivation.runModal(panel) == .OK, let selected = panel.url {
-                        applicationName = Bundle(url: selected)?.bundleIdentifier ?? selected.deletingPathExtension().lastPathComponent
-                        saveAction { $0.parameters.applicationPath = selected.path; $0.parameters.applicationName = applicationName }
+                        $0.parameters.applicationName = chosen
                     }
                 }
-            }
             if action.actionType == .forceQuitApplication {
                 AOMEditorNote("Leave empty to force quit the frontmost app.")
             }
@@ -818,8 +812,7 @@ struct ActionConfigView: View {
                 })
         }
         AOMEditorGroup("Target app", help: "A named app must already be running. Delivery uses its process ID; app support for background shortcuts varies.") {
-            TextField("Target app bundle ID (empty = focused app)", text: stringParameter(\.targetApplicationBundleID))
-                .textFieldStyle(.roundedBorder)
+            AOMAppField(none: "App in Front", bundleID: stringParameter(\.targetApplicationBundleID))
         }
     }
 
@@ -883,7 +876,9 @@ struct ActionConfigView: View {
                        rows: true,
                        isExpanded: Binding(get: { showsConditions || Self.conditionSummary(action.parameters) != "Always" },
                                            set: { showsConditions = $0 })) {
-            conditionField("App bundle ID", prompt: "Blank = any app", key: \.onlyAppBundleID)
+            AOMSettingRow("App in front") {
+                AOMAppField("", none: "Any App", bundleID: stringParameter(\.onlyAppBundleID))
+            }
             conditionField("Window title contains", prompt: "Blank = any title", key: \.windowTitleContains)
             conditionField("Window title regex", prompt: "Optional", key: \.windowTitleRegex)
             optionalCondition("Battery at least (%)", key: \.minimumBatteryPercent, range: 0...100)

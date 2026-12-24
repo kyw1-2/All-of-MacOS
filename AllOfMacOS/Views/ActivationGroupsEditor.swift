@@ -2,7 +2,6 @@ import AOMCore
 import AppKit
 import Combine
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Edits Conditional Activation Groups: which apps a group covers and, after
 /// BetterTouchTool, when it is active (time, power, displays, an app's
@@ -294,15 +293,9 @@ private struct AppListEditor: View {
                             .buttonStyle(.borderless).help("Remove \(name)")
                     }
                 }
-                Button("Add App…") { addApps() }
+                AOMAddAppButton(excluded: Set(bundleIDs)) { bundleIDs = AOMAppsField.adding($0, to: bundleIDs) }
             }
         }
     }
 
-    private func addApps() {
-        let panel = AOMFilePicker.open(multiple: true, types: [.application], directory: URL(fileURLWithPath: "/Applications"))
-        guard AOMOverlayActivation.runModal(panel) == .OK else { return }
-        let added = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
-        bundleIDs = Array(NSOrderedSet(array: bundleIDs + added)) as? [String] ?? bundleIDs
-    }
 }

@@ -247,8 +247,10 @@ final class HardwareCareModel: ObservableObject {
                         target: helperBattery == .discharge ? dischargeTarget : nil) { [weak self, previous = fan] done in
             // 9.3 (U5): fans that macOS no longer looks after wait to be kept.
             guard done, preset != .auto, preset != previous else { return }
-            AOMKeepOrRevert.shared.ask("Keep This Fan Setting?", symbol: "fanblades", line: { "The fans return to \(previous.title) in \($0) s" }) {
-                self?.setFan(previous)
+            Task { @MainActor in
+                AOMKeepOrRevert.shared.ask("Keep This Fan Setting?", symbol: "fanblades", line: { "The fans return to \(previous.title) in \($0) s" }) {
+                    self?.setFan(previous)
+                }
             }
         }
     }

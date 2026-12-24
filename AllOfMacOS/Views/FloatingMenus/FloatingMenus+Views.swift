@@ -433,7 +433,7 @@ struct FloatingSliderBindingFields: View {
         AOMPopUp("Drives", selection: field(\.target), ContinuousValueBinding.Target.allCases) { Text($0.title).tag($0) }
         Text((binding ?? ContinuousValueBinding()).target.help).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         if binding?.target == .appVolume {
-            TextField("App bundle ID (empty = frontmost app)", text: field(\.appBundleID))
+            AOMAppField(none: "App in Front", bundleID: field(\.appBundleID))
         }
         HStack {
             Text("Range")

@@ -52,16 +52,6 @@ final class InputSourcesSettingsModel: ObservableObject {
         guard let index = rules.firstIndex(where: { $0.bundleID == rule.bundleID }) else { return }
         rules[index].inputSourceID = sourceID
     }
-
-    /// Running apps people type in, for Add App (not AOM, not those with a rule).
-    var runningCandidates: [NSRunningApplication] {
-        let listed = Set(rules.map(\.bundleID))
-        return NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil
-                && $0.bundleIdentifier != Bundle.main.bundleIdentifier
-                && !listed.contains($0.bundleIdentifier ?? "") }
-            .sorted { ($0.localizedName ?? "").localizedStandardCompare($1.localizedName ?? "") == .orderedAscending }
-    }
 }
 
 /// The switch row.
@@ -101,9 +91,10 @@ struct InputSourcesRulesRows: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: AOMSpace.x3)
-                Menu("Add App") { InputSourcesAddMenu(model: model, choose: chooseApp) }
-                    .fixedSize()
-                .help("Add an open app, or choose one from Applications")
+                AOMAddAppButton(excluded: Set(model.rules.map(\.bundleID))) { ids in
+                    ids.forEach { model.add(bundleID: $0, name: AOMAppDisplayName.name($0)) }
+                }
+                .help("Add an open or installed app")
             }
             .padding(.horizontal, AOMSpace.rowInset)
             .padding(.vertical, AOMSpace.x2)
@@ -143,32 +134,6 @@ struct InputSourcesRulesRows: View {
         .contextMenu {
             Button("Remove") { model.remove(rule) }
         }
-    }
-
-    private func chooseApp() {
-        let panel = AOMFilePicker.open(multiple: false, types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"))
-        guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url, let bundle = Bundle(url: url),
-              let bundleID = bundle.bundleIdentifier else { return }
-        let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-        model.add(bundleID: bundleID, name: name)
-    }
-}
-
-/// What Add App lists, looked up when it opens. 9.2 (re-review 07-28): the
-/// running apps were filtered and sorted twice at each draw of the rows.
-private struct InputSourcesAddMenu: View {
-    let model: InputSourcesSettingsModel
-    let choose: () -> Void
-
-    var body: some View {
-        let running = model.runningCandidates
-        ForEach(running, id: \.processIdentifier) { app in
-            Button(app.localizedName ?? app.bundleIdentifier ?? "App") {
-                model.add(bundleID: app.bundleIdentifier ?? "", name: app.localizedName ?? app.bundleIdentifier ?? "")
-            }
-        }
-        if !running.isEmpty { Divider() }
-        Button("Choose App…", action: choose)
     }
 }
 

@@ -644,19 +644,9 @@ struct AddTriggerSheet: View {
                 }
             }
             if ["appLaunch", "appQuit", "appActive", "appInactive"].contains(systemEventKind) {
-                AOMSettingRow("Application") {
-                    TextField("Application bundle ID", text: $systemEventAppID)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: AOMRowControlMetrics.fieldWidth)
+                AOMSettingRow("App") {
+                    AOMAppField("", none: "Any App", bundleID: $systemEventAppID)
                 }
-                HStack {
-                    Spacer()
-                    Button("Choose Application…") {
-                        let panel = NSOpenPanel(); panel.allowedContentTypes = [.applicationBundle]
-                        if AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url { systemEventAppID = Bundle(url: url)?.bundleIdentifier ?? "" }
-                    }
-                }
-                .aomRowInset()
             }
         }
     }

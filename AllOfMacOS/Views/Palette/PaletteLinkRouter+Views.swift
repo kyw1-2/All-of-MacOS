@@ -164,15 +164,9 @@ struct PaletteLinkRouterSettingsView: View {
             }
             .fixedSize()
             if let app = rule.wrappedValue.appBundleID {
-                TextField("App bundle ID", text: Binding(get: { app }, set: { rule.wrappedValue.appBundleID = $0 }))
+                AOMAppField("Open in", none: "Choose an App", bundleID: Binding(get: { app }, set: { rule.wrappedValue.appBundleID = $0 }))
                 TextField("URL template ({url} optional)", text: Binding(get: { rule.wrappedValue.urlTemplate ?? "" },
                                                                          set: { rule.wrappedValue.urlTemplate = $0 }))
-                Button("Choose App…") {
-                    let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"))
-                    guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url,
-                          let id = Bundle(url: url)?.bundleIdentifier else { return }
-                    rule.wrappedValue.appBundleID = id
-                }
             } else if !options.isEmpty || rule.wrappedValue.profileID != nil {
                 AOMPopUp("Profile", selection: rule.profileID) {
                     Text("Default").tag(nil as String?)

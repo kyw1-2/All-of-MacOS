@@ -82,7 +82,6 @@ private struct PinnedWindowRow: View {
 private struct WindowPinningOptionsView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var service = WindowPinningService.shared
-    @State private var newBundleID = ""
     /// A form sheet (`AOMFeatureSize.sheetStandard` wide) that shows its four
     /// short sections without scrolling on a laptop display.
     private static let sheetHeight: CGFloat = 520
@@ -120,25 +119,7 @@ private struct WindowPinningOptionsView: View {
                 }
                 Section("App filter") {
                     Toggle("Show windows without a title", isOn: $service.options.showUntitledWindows)
-                    ForEach(service.options.excludedBundleIDs, id: \.self) { bundle in
-                        HStack {
-                            Text(AOMAppDisplayName.name(bundle)).lineLimit(1).help(bundle)
-                            Spacer()
-                            Button("Remove") { service.options.excludedBundleIDs.removeAll { $0 == bundle } }
-                        }
-                    }
-                    HStack {
-                        TextField("App bundle ID (com.example.app)", text: $newBundleID)
-                        Button("Exclude") { exclude(newBundleID); newBundleID = "" }
-                            .disabled(newBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                    Menu("Exclude a Running App") {
-                        ForEach(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.bundleIdentifier != Bundle.main.bundleIdentifier }, id: \.processIdentifier) { app in
-                            if let id = app.bundleIdentifier {
-                                Button(app.localizedName ?? id) { exclude(id) }
-                            }
-                        }
-                    }
+                    AOMAppsField("Never pin windows of", empty: "No apps excluded.", bundleIDs: $service.options.excludedBundleIDs)
                 }
                 Section("Permissions") {
                     AOMFootnote("Uses Screen Recording; frames stay in memory", detail: "Live window pinning uses Screen Recording and Accessibility. Captured frames stay in memory and are not saved.")
@@ -152,11 +133,6 @@ private struct WindowPinningOptionsView: View {
             .formStyle(.grouped)
         }
         .frame(width: AOMFeatureSize.sheetStandard, height: Self.sheetHeight)
-    }
-    private func exclude(_ raw: String) {
-        let bundle = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !bundle.isEmpty, !service.options.excludedBundleIDs.contains(bundle) else { return }
-        service.options.excludedBundleIDs.append(bundle)
     }
     private func openPrivacy(_ pane: String) {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(pane)") { NSWorkspace.shared.open(url) }

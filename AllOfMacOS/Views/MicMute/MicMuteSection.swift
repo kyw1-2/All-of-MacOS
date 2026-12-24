@@ -51,7 +51,11 @@ struct MicMuteSection: View {
                     autoMuteRow(app)
                 }
                 AOMSettingRow(mic.autoMuteApps.isEmpty ? "No apps yet" : "Add another app", indent: true) {
-                    Button("Add App…") { chooseApp() }
+                    AOMAddAppButton(excluded: Set(mic.autoMuteApps.map(\.bundleID))) { ids in
+                        for id in ids {
+                            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) { _ = mic.addAutoMuteApp(url: url) }
+                        }
+                    }
                 }
                 .disabled(!mic.autoMuteEnabled)
             }
@@ -116,13 +120,6 @@ struct MicMuteSection: View {
     }
 
     // MARK: Actions
-
-    private func chooseApp() {
-        let panel = AOMFilePicker.open(multiple: true, types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"),
-                                       message: "Choose the apps you join calls with, such as Zoom or Microsoft Teams.", prompt: "Add")
-        guard AOMOverlayActivation.runModal(panel) == .OK else { return }
-        for url in panel.urls { _ = mic.addAutoMuteApp(url: url) }
-    }
 
     private func openShortcutSettings() {
         guard !PresetManager.isUIPreview else { return }

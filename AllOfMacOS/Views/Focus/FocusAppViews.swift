@@ -3,48 +3,20 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// "Add App" pull-down: running apps first (most people add an app they
-/// have open), then Choose… for anything in Applications. Finder and AOM
-/// are never offered; apps already listed are left out.
+/// "Add App…" for Focus. Finder and AOM are never taken.
 struct FocusAddAppMenu: View {
-    var title = "Add App"
     let excluded: Set<String>
     let add: (FocusAppRef) -> Void
 
     var body: some View {
-        Menu {
-            let choices = FocusAppCatalog.runningChoices().filter { !excluded.contains($0.bundleID) }
-            if choices.isEmpty {
-                Text("No other open apps")
-            } else {
-                Section("Open Apps") {
-                    ForEach(choices) { app in
-                        Button {
-                            add(app)
-                        } label: {
-                            Label { Text(app.name) } icon: { Image(nsImage: FocusAppIcon.menuImage(for: app.bundleID)) }
-                        }
-                    }
-                }
+        AOMAddAppButton(excluded: excluded.union(["com.apple.finder"])) { ids in
+            for id in ids where !FocusIdlePolicy.isProtected(id) {
+                guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id), let ref = FocusAppCatalog.ref(forAppAt: url) else { continue }
+                add(ref)
             }
-            Divider()
-            Button("Choose…") { choose() }
-        } label: {
-            Label(title, systemImage: "plus")
         }
         .fixedSize()
-        .help("Adds an open app, or one you choose in Applications")
-    }
-
-    private func choose() {
-        let panel = AOMFilePicker.open(folders: false, multiple: true, types: [.applicationBundle],
-                                       directory: URL(fileURLWithPath: "/Applications", isDirectory: true), title: "Choose an App", prompt: "Add")
-        guard AOMOverlayActivation.runModal(panel) == .OK else { return }
-        for url in panel.urls {
-            guard let ref = FocusAppCatalog.ref(forAppAt: url), !FocusIdlePolicy.isProtected(ref.bundleID),
-                  !excluded.contains(ref.bundleID) else { continue }
-            add(ref)
-        }
+        .help("Adds an open or installed app")
     }
 }
 

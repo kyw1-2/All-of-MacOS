@@ -216,7 +216,7 @@ struct SmartPinboardRulesSheet: View {
 
     static func placeholder(_ field: SmartPinboardCondition.Field) -> String {
         switch field {
-        case .app: return "App name or bundle ID, e.g. Figma"
+        case .app: return "App name, e.g. Figma"
         case .textContains: return "Text, e.g. invoice"
         case .pattern: return "Regular expression"
         case .linkHost: return "Sites, e.g. github.com, apple.com"

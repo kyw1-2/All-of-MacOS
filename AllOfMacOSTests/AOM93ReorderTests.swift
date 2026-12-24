@@ -47,8 +47,10 @@ final class AOM93ReorderTests: XCTestCase {
         XCTAssertEqual(AOMReorderPlan.moved(["a", "b"], from: 1, to: 2), ["a", "b"])
     }
 
-    func testALayerGoesSeveralPlacesInOneStep() {
-        var document = AnnotationDocument()
+    func testALayerGoesSeveralPlacesInOneStep() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 40, height: 40, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        var document = AnnotationDocument(baseImage: try XCTUnwrap(context.makeImage()))
         for x in 0..<4 {
             document.add(AnnotationObject(kind: .rectangle, rect: CGRect(x: CGFloat(x) * 10, y: 0, width: 8, height: 8)))
         }

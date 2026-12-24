@@ -1,11 +1,9 @@
 import AOMCore
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The apps where the bar never appears: icon, name and identifier per row,
-/// Remove on each (undoable), Add App… (an open panel on Applications) and
-/// Add Running App (a menu of the apps open now).
+/// Remove on each (undoable) and Add App….
 struct TextActionsAppList: View {
     @Binding var bundleIDs: [String]
     @Environment(\.undoManager) private var undoManager
@@ -13,7 +11,7 @@ struct TextActionsAppList: View {
 
     var body: some View {
         let needle = filter.trimmingCharacters(in: .whitespacesAndNewlines)
-        let apps = bundleIDs.map { (id: $0, name: Self.name($0)) }
+        let apps = bundleIDs.map { (id: $0, name: AOMAppDisplayName.name($0)) }
             .filter { needle.isEmpty || $0.id.localizedCaseInsensitiveContains(needle) || $0.name.localizedCaseInsensitiveContains(needle) }
         if !bundleIDs.isEmpty || !needle.isEmpty {
             TextField("Filter excluded apps", text: $filter)
@@ -28,17 +26,7 @@ struct TextActionsAppList: View {
             TextActionsAppRow(bundleID: app.id, name: app.name) { remove(app.id) }
         }
         AOMSettingRow("Exclude apps") {
-            HStack(spacing: AOMSpace.x2) {
-                Menu("Add Running App") {
-                    let running = Self.runningApps(excluding: bundleIDs)
-                    if running.isEmpty { Text("No other apps are open") }
-                    ForEach(running, id: \.bundleID) { app in
-                        Button(app.name) { add([app.bundleID]) }
-                    }
-                }
-                .fixedSize()
-                Button("Add App…") { chooseApps() }
-            }
+            AOMAddAppButton(excluded: Set(bundleIDs)) { add($0) }
         }
     }
 
@@ -56,37 +44,6 @@ struct TextActionsAppList: View {
         let before = bundleIDs
         AOMUndo.perform("Remove App", undoManager: undoManager,
                         perform: { bundleIDs = before.filter { $0 != bundleID } }, revert: { bundleIDs = before })
-    }
-
-    private func chooseApps() {
-        guard !PresetManager.isUIPreview else { return }
-        let panel = AOMFilePicker.open(multiple: true, types: [.application], directory: URL(fileURLWithPath: "/Applications"), prompt: "Add")
-        guard AOMOverlayActivation.runModal(panel) == .OK else { return }
-        add(panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier })
-    }
-
-    /// Kept once found (9.2): the filter looked every app up again at each letter.
-    static func name(_ bundleID: String) -> String {
-        let name = AOMAppDisplayName.name(bundleID)
-        return name == bundleID ? knownNames[bundleID.lowercased()] ?? bundleID : name
-    }
-
-    /// Names for the default list when the app is not installed here.
-    private static let knownNames: [String: String] = [
-        "com.1password.1password": "1Password", "com.agilebits.onepassword7": "1Password 7",
-        "com.bitwarden.desktop": "Bitwarden", "com.apple.keychainaccess": "Keychain Access", "com.apple.passwords": "Passwords"
-    ]
-
-    static func runningApps(excluding ids: [String]) -> [(name: String, bundleID: String)] {
-        let excluded = Set(ids.map { $0.lowercased() } + TextActionsGate.ownBundleIDs)
-        var seen = Set<String>()
-        return NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular }
-            .compactMap { app -> (name: String, bundleID: String)? in
-                guard let id = app.bundleIdentifier, !excluded.contains(id.lowercased()), seen.insert(id).inserted else { return nil }
-                return (app.localizedName ?? id, id)
-            }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 }
 

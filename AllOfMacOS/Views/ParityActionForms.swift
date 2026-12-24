@@ -36,8 +36,8 @@ struct ParityActionForm: View {
         case .clearClipboard:
             note("Nothing to configure.")
         case .chooseMenuItem:
-            TextField("Menu path, e.g. File > Export > PDF…", text: string(\.menuPath, default: "")).textFieldStyle(.roundedBorder)
-            TextField("App bundle ID (empty = frontmost app)", text: string(\.targetApplicationBundleID, default: "")).textFieldStyle(.roundedBorder)
+            AOMValueField("Menu path, e.g. File > Export > PDF…", text: string(\.menuPath, default: ""))
+            AOMAppField(none: "App in Front", bundleID: string(\.targetApplicationBundleID, default: ""))
             note("Separate levels with >. Titles ignore case and a trailing …; * and ? match any title. Needs Accessibility permission.")
         case .showContextMenu:
             note("Uses the element's own Show Menu action, or a secondary click when it has none.")
@@ -46,8 +46,8 @@ struct ParityActionForm: View {
         case .quitAppUnderCursor, .hideAppUnderCursor:
             note("Acts on the app that owns the window under the pointer; the Dock, menu bar and panels are skipped.")
         case .activateWindowByTitle:
-            TextField("Window title contains", text: string(\.windowTitleQuery, default: "")).textFieldStyle(.roundedBorder)
-            TextField("App bundle ID (optional)", text: string(\.targetApplicationBundleID, default: "")).textFieldStyle(.roundedBorder)
+            AOMValueField("Window title contains", text: string(\.windowTitleQuery, default: ""))
+            AOMAppField(none: "Any App", bundleID: string(\.targetApplicationBundleID, default: ""))
             note("Case-insensitive. Use * and ? to match the whole title instead. Windows on other Spaces are not listed by macOS.")
         case .minimizeAppWindows:
             note("Minimizes every standard window of the frontmost app.")
@@ -111,7 +111,7 @@ struct ParityActionForm: View {
             note("Felt only on a Force Touch trackpad while a finger rests on it.")
         case .postDistributedNotification:
             TextField("Notification name", text: string(\.notificationName, default: "")).textFieldStyle(.roundedBorder)
-            TextField("Object text (optional)", text: string(\.text, default: "")).textFieldStyle(.roundedBorder)
+            AOMValueField("Object text (optional)", text: string(\.text, default: ""))
             note("Other apps observe it with DistributedNotificationCenter; nothing else is sent.")
         case .restartRecording:
             note("Discards the take and records the same area with the same options. The recording bar has the same button.")
@@ -173,7 +173,7 @@ struct ParityActionForm: View {
     @ViewBuilder
     private var screenTextForm: some View {
         let p = action.parameters
-        TextField("Text to find (empty = read all text)", text: string(\.text, default: "")).textFieldStyle(.roundedBorder)
+        AOMValueField("Text to find (empty = read all text)", text: string(\.text, default: ""))
         variableField(default: "screenText")
         if !(p.text ?? "").isEmpty {
             Toggle("Click the first match", isOn: Binding(get: { p.imageMatchClick ?? false },
@@ -213,7 +213,7 @@ struct ParityActionForm: View {
                 .textFieldStyle(.roundedBorder).frame(width: AOMEditorSize.numberField)
         }
         TextField("Address, e.g. /scene/1/go", text: string(\.oscAddress, default: "/aom")).textFieldStyle(.roundedBorder)
-        TextField("Arguments, e.g. 1 0.5 \"two words\" true", text: string(\.text, default: "")).textFieldStyle(.roundedBorder)
+        AOMValueField("Arguments, e.g. 1 0.5 \"two words\" true", text: string(\.text, default: ""))
         note("Integers, decimals, true/false and \"quoted text\" become i, f, T/F and s arguments. Sent once over UDP.")
     }
 

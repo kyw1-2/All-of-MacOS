@@ -50,6 +50,9 @@
 - A fan setting waits 15 seconds to be kept, as a display mode does, and goes back by itself without an answer.
 - **Save is never dim:** pressed too early, it says what is missing and goes there. Remote connections, backups, scenes, runbooks, pinboards, menu bar presets and drawings follow it.
 - Buttons name what they open, where seven said only “Open…”, and going back to how it came is Restore Defaults everywhere.
+- **Apps are picked from one list:** the open ones, then the installed ones, with a search, Choose in Finder… and a place to drop an app. Eighteen fields asked for a bundle identifier or knew only Finder.
+- What is chosen shows the app's icon and name, says Applies to 4 apps, and Not installed where the app is gone.
+- **A step's text fields offer what the steps before it found:** type / or press the button, and the list says which step each value comes from. A value nothing sets any more is named under the field.
 
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 

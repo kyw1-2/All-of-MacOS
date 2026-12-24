@@ -125,8 +125,8 @@ struct ActionParameterForm: View {
         case .filePath: filePath
         case .speak: speak
         case .notification:
-            TextField("Title", text: stringBinding(\.notificationTitle, default: "")).textFieldStyle(.roundedBorder)
-            TextField("Message", text: stringBinding(\.text, default: "")).textFieldStyle(.roundedBorder)
+            AOMValueField("Title", text: stringBinding(\.notificationTitle, default: ""))
+            AOMValueField("Message", text: stringBinding(\.text, default: ""))
             footnote("Falls back to an on-screen message if notifications are not allowed for AOM.")
         case .shortcut:
             TextField("Shortcut name (exactly as in Shortcuts)", text: stringBinding(\.shortcutName, default: "")).textFieldStyle(.roundedBorder)
@@ -156,7 +156,7 @@ struct ActionParameterForm: View {
         case .askInput:
             TextField("Prompt", text: stringBinding(\.inputPrompt, default: "")).textFieldStyle(.roundedBorder)
             TextField("Save to variable", text: stringBinding(\.variableName, default: "")).textFieldStyle(.roundedBorder)
-            TextField("Default text", text: stringBinding(\.variableValue, default: "")).textFieldStyle(.roundedBorder)
+            AOMValueField("Default text", text: stringBinding(\.variableValue, default: ""))
             footnote("Cancel stops the whole sequence and leaves the variable unchanged.")
         case .debounce:
             Stepper(value: intBinding(\.waitMs, default: 500), in: 0...60_000, step: 50) { Text("Wait \(p.waitMs ?? 500) ms") }
@@ -173,7 +173,7 @@ struct ActionParameterForm: View {
     @ViewBuilder
     private var textPayloadForm: some View {
         let p = action.parameters
-        ActionTextEditor(initial: p.text ?? "", label: "Text") { value in save { $0.parameters.text = value.isEmpty ? nil : value } }
+        ActionTextEditor(initial: p.text ?? "", label: "Text", takesValues: true) { value in save { $0.parameters.text = value.isEmpty ? nil : value } }
             .id(action.id)
         footnote(action.actionType == .pasteString
             ? "Pastes with ⌘V through the clipboard, then restores what was there. Up to 1 MB."
@@ -220,8 +220,7 @@ struct ActionParameterForm: View {
 
     @ViewBuilder
     private var appAudioForm: some View {
-        TextField("App bundle ID (empty = frontmost app)", text: stringBinding(\.targetApplicationBundleID, default: ""))
-            .textFieldStyle(.roundedBorder)
+        AOMAppField(none: "App in Front", bundleID: stringBinding(\.targetApplicationBundleID, default: ""))
         if action.actionType == .setAppVolume {
             numberRow("Volume (%)", \.levelPercent, default: 100, range: 0...200)
         }
@@ -264,7 +263,7 @@ struct ActionParameterForm: View {
 
     @ViewBuilder
     private var accessibilityForm: some View {
-        TextField("Application bundle ID (empty = frontmost)", text: stringBinding(\.targetApplicationBundleID, default: ""))
+        AOMAppField(none: "App in Front", bundleID: stringBinding(\.targetApplicationBundleID, default: ""))
         TextField("Exact element title", text: stringBinding(\.uiElementTitle, default: ""))
         TextField("Accessibility identifier", text: stringBinding(\.uiElementIdentifier, default: ""))
         TextField("Role (e.g. AXButton; empty = any)", text: stringBinding(\.uiElementRole, default: ""))
@@ -410,7 +409,7 @@ struct ActionParameterForm: View {
 
     private var speak: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            ActionTextEditor(initial: action.parameters.text ?? "", label: "Text to speak") { value in
+            ActionTextEditor(initial: action.parameters.text ?? "", label: "Text to speak", takesValues: true) { value in
                 save { $0.parameters.text = value.isEmpty ? nil : value }
             }.id(action.id)
             ActionSlider(title: "Rate", saved: action.parameters.speechRate ?? Double(AVSpeechUtteranceDefaultSpeechRate), range: 0.1...1,
@@ -451,9 +450,12 @@ struct ActionParameterForm: View {
                 Text("The focused window's title contains").tag("windowTitleContains")
             }
             if !WaitFor.targetless.contains(condition) {
-                TextField(["fileExists", "fileGone"].contains(condition) ? "Path"
-                          : condition == "windowTitleContains" ? "Title text" : "App bundle ID",
-                          text: stringBinding(\.waitTarget, default: "")).textFieldStyle(.roundedBorder)
+                if condition.hasPrefix("app") {
+                    AOMAppField(none: "Choose an App", bundleID: stringBinding(\.waitTarget, default: ""))
+                } else {
+                    TextField(condition == "windowTitleContains" ? "Title text" : "Path", text: stringBinding(\.waitTarget, default: ""))
+                        .textFieldStyle(.roundedBorder)
+                }
             }
             Stepper(value: intBinding(\.waitTimeoutMs, default: 30_000), in: 0...600_000, step: 1000) {
                 Text("Time out after \((p.waitTimeoutMs ?? 30_000) / 1000) s")
@@ -552,16 +554,35 @@ struct ActionTextEditor: View {
     @State private var typing = AOMTypingSave()
     let label: String
     var monospaced = false
+    /// 9.3 (U7): takes the values of the steps before it. A script reads its own.
+    var takesValues = false
     let onChange: (String) -> Void
-    init(initial: String, label: String, monospaced: Bool = false, onChange: @escaping (String) -> Void) {
-        _text = State(initialValue: initial); self.label = label; self.monospaced = monospaced; self.onChange = onChange
+    @State private var showsValues = false
+    @Environment(\.workflowValues) private var values
+    init(initial: String, label: String, monospaced: Bool = false, takesValues: Bool = false, onChange: @escaping (String) -> Void) {
+        _text = State(initialValue: initial); self.label = label; self.monospaced = monospaced; self.takesValues = takesValues; self.onChange = onChange
     }
     var body: some View {
-        TextEditor(text: $text)
-            .font(monospaced ? AOMFont.mono : AOMFont.body)
-            .aomTextWell()
-            .accessibilityLabel(label)
-            .onChange(of: text) { _, value in typing.soon { onChange(value) } }
-            .onDisappear { typing.now() }
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            TextEditor(text: $text)
+                .font(monospaced ? AOMFont.mono : AOMFont.body)
+                .aomTextWell()
+                .accessibilityLabel(label)
+                .onChange(of: text) { old, value in
+                    if takesValues, !values.isEmpty, WorkflowValues.asksForList(old, value) { showsValues = true }
+                    typing.soon { onChange(value) }
+                }
+                .onDisappear { typing.now() }
+            if takesValues {
+                HStack(alignment: .top) {
+                    AOMMissingValues(text: text)
+                    Spacer(minLength: 0)
+                    AOMValueButton(isShown: $showsValues) { value in
+                        if WorkflowValues.asksForList(String(text.dropLast()), text) { text.removeLast() }
+                        text += value.token
+                    }
+                }
+            }
+        }
     }
 }

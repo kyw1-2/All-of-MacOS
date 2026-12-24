@@ -114,16 +114,7 @@ struct ReverseWheelRow: View {
             ])
 #endif
             Toggle("Reverse trackpad scrolling", isOn: $touch)
-            AOMTokenField(tokens: $exceptions, placeholder: "Add an app bundle ID", suggestions: [],
-                          normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
-                .accessibilityLabel("Scroll exceptions")
-            Button("Add App Exception…") {
-                guard !ScrollControlsPreview.enabled else { return }
-                let panel = AOMFilePicker.open(types: [.applicationBundle], directory: URL(fileURLWithPath: "/Applications"))
-                guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier,
-                      !exceptions.contains(id) else { return }
-                exceptions.append(id)
-            }
+            AOMAppsField("Keep macOS’s direction in", empty: "No exceptions.", bundleIDs: $exceptions)
         }
         .padding()
         .onChange(of: wheel) { _, value in ScrollControlsPreview.apply { InputRemapSettings.reverseMouseWheel = value } }
@@ -149,9 +140,7 @@ struct PointerOptionsRow: View {
             if engine.status != "Off" { Text(engine.status).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide) }
             Toggle("Smooth mouse wheel", isOn: $smooth)
             if smooth {
-                AOMTokenField(tokens: $smoothExceptions, placeholder: "Apps that keep the raw wheel (bundle ID)",
-                              suggestions: [], normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
-                    .accessibilityLabel("Smoothing exceptions")
+                AOMAppsField("Keep the raw wheel in", empty: "No exceptions.", bundleIDs: $smoothExceptions)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                     .aomPreviewSection("settings.scroll.smoothing", ["enabled": smooth, "exceptions": smoothExceptions])
 #endif
