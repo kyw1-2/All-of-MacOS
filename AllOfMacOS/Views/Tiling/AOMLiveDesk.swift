@@ -50,7 +50,8 @@ struct AOMLiveDesk: View {
     private var canvas: some View {
         GeometryReader { proxy in
             let placed = AOMMonitorCanvasGeometry.layout(desk.displays.map(\.info), in: proxy.size, padding: AOMSpace.x3)
-            if placed.count == desk.displays.count, let scale = zip(desk.displays, placed).first.map({ $1.frame.width / max(1, $0.frame.width) }) {
+            if placed.count == desk.displays.count, let first = desk.displays.first, let place = placed.first {
+                let scale = place.frame.width / max(1, first.frame.width)
                 let stage = Stage(displays: desk.displays, placed: placed, scale: scale)
                 ZStack(alignment: .topLeading) {
                     ForEach(Array(zip(desk.displays, placed)), id: \.0.id) { display, place in

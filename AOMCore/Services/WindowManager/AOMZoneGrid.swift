@@ -49,8 +49,8 @@ public enum AOMZoneGrid {
         }
         return groups.map { group in
             let ends = group.before.map { all[$0] } + group.after.map { all[$0] }
-            return Border(isUpright: isUpright, position: group.before.map { all[$0].maxX }.max() ?? 0,
-                          from: ends.map(\.minY).min() ?? 0, to: ends.map(\.maxY).max() ?? 1,
+            return Border(isUpright: isUpright, position: Double(group.before.map { all[$0].maxX }.max() ?? 0),
+                          from: Double(ends.map(\.minY).min() ?? 0), to: Double(ends.map(\.maxY).max() ?? 1),
                           before: group.before.sorted(), after: group.after.sorted())
         }
         .sorted { ($0.position, $0.from) < ($1.position, $1.from) }
