@@ -654,6 +654,9 @@ struct ClipboardStudioView: View {
         .onChange(of: search.kind) { _, kind in savedKind = kind?.rawValue ?? "" }
         .aomSheet(isPresented: $showingNewTextSheet) { newTextSheet }
         .onAppear(perform: restoreClipboardFilters)
+        // 9.3.1: at launch the page is here before the saved pinboards are, so
+        // the one last shown was never found.
+        .onChange(of: store.isLoading) { _, isLoading in if !isLoading { restoreClipboardFilters() } }
     }
 
     private func restoreClipboardFilters() {
