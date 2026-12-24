@@ -298,11 +298,13 @@ public struct AOMIslandGeometry: Equatable {
 
     /// The part that opens the island under the pointer: the island itself
     /// below the menu bar, and exactly the notch inside it, so the menu bar
-    /// items beside the notch keep their clicks.
-    public func hoverZone(_ mode: AOMIslandMode, rows: Int) -> CGRect {
+    /// items beside the notch keep their clicks. 9.3.1: with no notch, the
+    /// circle of a `second` activity opens it too; a click on it fell through
+    /// to the window underneath.
+    public func hoverZone(_ mode: AOMIslandMode, rows: Int, second: Bool = false) -> CGRect {
+        if notched, mode != .expanded { return notch }
         let rect = island(mode, rows: rows)
-        guard notched, mode != .expanded else { return rect }
-        return notch
+        return second ? rect.union(detached(beside: rect)) : rect
     }
 
     /// A panel point (top-left origin) for a screen point.

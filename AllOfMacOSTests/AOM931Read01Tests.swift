@@ -29,4 +29,21 @@ final class AOM931Read01Tests: XCTestCase {
             XCTAssertEqual(HUDPolicy.classifyLegacy(title: title, detail: detail), .completed, title)
         }
     }
+
+    // MARK: The island
+
+    /// Without a notch the second activity's circle opens the island, as the
+    /// pill beside it does; beside a notch the menu bar's icons keep their clicks.
+    func testTheSecondActivitysCircleOpensTheIsland() {
+        let plain = AOMIslandGeometry.place(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), visibleTop: 876,
+                                            safeTop: 0, leftArea: 0, rightArea: 0)
+        let circle = plain.detached(beside: plain.island(.compact))
+        XCTAssertFalse(plain.hoverZone(.compact, rows: 1).contains(CGPoint(x: circle.midX, y: circle.midY)))
+        let zone = plain.hoverZone(.compact, rows: 2, second: true)
+        XCTAssertTrue(zone.contains(circle))
+        XCTAssertTrue(plain.hoverZone(.expanded, rows: 2).contains(circle), "and it is under the pointer once open")
+        let notched = AOMIslandGeometry.place(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), visibleTop: 945,
+                                              safeTop: 37, leftArea: 664, rightArea: 664)
+        XCTAssertEqual(notched.hoverZone(.compact, rows: 2, second: true), notched.notch)
+    }
 }

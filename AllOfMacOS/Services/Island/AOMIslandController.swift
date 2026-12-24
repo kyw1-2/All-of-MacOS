@@ -57,6 +57,7 @@ final class AOMIslandController: ObservableObject {
     private var secondTimer: Timer?
     private var transientWork: DispatchWorkItem?
     private var hideWork: DispatchWorkItem?
+    private var dropWork: DispatchWorkItem?
     private var announced = Set<String>()
     private var started = false
 
@@ -111,13 +112,16 @@ final class AOMIslandController: ObservableObject {
         guard started, Self.isEnabled, !Self.separateHUD else { return false }
         let sameBurst = transient?.key == change.key
         transient = change
-        if !sameBurst { announce(change.spoken, priority: .low) }
+        // 9.3.1: VoiceOver hears where a held volume key ended, as from the
+        // HUD's own window; it heard the first step and none after it.
+        if change.value == nil, !sameBurst { announce(change.spoken, priority: .low) }
         transientWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.transient = nil
                 self.layout()
+                if change.value != nil { self.announce(change.spoken, priority: .low) }
             }
         }
         transientWork = work
@@ -218,13 +222,14 @@ final class AOMIslandController: ObservableObject {
 
     /// Whether a clock on the island runs. 9.2: a paused one, or a Focus round
     /// that waits to be started, had everything read again each second.
+    /// 9.3.1: a paused Focus round goes on counting (its apps may open), so
+    /// its clock does; it stood still for the five minutes and then jumped.
     private var clockRuns: Bool {
-        let now = Date()
         let recorder = ScreenRecordingService.shared, focus = FocusSession.shared
         return activities.contains { activity in
             switch activity.kind {
             case .recording: !recorder.isPaused
-            case .focus: !focus.awaitsNextRound && focus.run?.isPaused(at: now) == false
+            case .focus: !focus.awaitsNextRound
             case .timer: AOMTimers.shared.timers.contains { !$0.isPaused }
             default: false
             }
@@ -256,10 +261,8 @@ final class AOMIslandController: ObservableObject {
             let id = String(activity.id.dropFirst("agent.".count))
             if action == "dismiss" { AgentAlerts.shared.dismiss(id) } else { AgentAlerts.shared.open(id) }
         case .recording:
-            Task { @MainActor in
-                do { _ = try await ScreenRecordingService.shared.stopRecording() }
-                catch { GestureHUD.shared.show(title: "Recording", detail: error.localizedDescription) }
-            }
+            // The service says itself what went wrong, and what it kept.
+            Task { @MainActor in _ = try? await ScreenRecordingService.shared.stopRecording() }
         case .classSoon:
             if let event = MeetingAlerts.shared.upcoming { MeetingAlerts.open(event) }
         case .focus:
@@ -293,6 +296,10 @@ final class AOMIslandController: ObservableObject {
         setHovering(true)
         // A pointer that only passed is gone by now, and macOS tells no exit
         // from an area it never saw the pointer in.
+        closeSoonIfPointerLeft()
+    }
+
+    private func closeSoonIfPointerLeft() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             MainActor.assumeIsolated { self?.closeIfPointerLeft() }
         }
@@ -337,7 +344,9 @@ final class AOMIslandController: ObservableObject {
                     MainActor.assumeIsolated {
                         guard let self else { return }
                         self.hideWork = nil
-                        if self.mode == .hidden, let panel = self.panel { panel.orderOut(nil) }
+                        guard self.mode == .hidden, let panel = self.panel else { return }
+                        panel.orderOut(nil)
+                        self.dropSoon()
                     }
                 }
                 hideWork = work
@@ -347,6 +356,8 @@ final class AOMIslandController: ObservableObject {
         }
         hideWork?.cancel()
         hideWork = nil
+        dropWork?.cancel()
+        dropWork = nil
         let next = AOMIslandGeometry.place(screen: screen.frame, visibleTop: screen.visibleFrame.maxY,
                                            safeTop: screen.safeAreaInsets.top,
                                            leftArea: screen.auxiliaryTopLeftArea?.width ?? 0,
@@ -362,15 +373,41 @@ final class AOMIslandController: ObservableObject {
         listen(current)
     }
 
+    /// 9.3.1: a minute after the island went, its windows and views go too.
+    /// They stayed for the rest of the day after one volume key; the next
+    /// activity or value makes them again.
+    private func dropSoon() {
+        dropWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.mode == .hidden else { return }
+                self.dropWork = nil
+                self.panel?.contentView = nil
+                self.panel = nil
+                self.content = nil
+                self.sensor = nil
+            }
+        }
+        dropWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: work)
+    }
+
     /// Follows the pointer only over the part that matters now, and only as
     /// long as it matters: one tracking area, no timer and no event monitor.
     private func listen(_ current: AOMIslandMode) {
         let pointer = AOMIslandModel.pointer(current, activities: activities)
-        content?.followed = pointer == .open ? openZone : nil
+        let zone = pointer == .open ? openZone : nil
+        // 9.3.1: a row that ends by itself can take the island away from under
+        // the pointer, and macOS tells no exit from an area that was replaced:
+        // the island stayed open over the app until the pointer came back.
+        let resized = content?.followed != nil && zone != nil && content?.followed != zone
+        content?.followed = zone
+        if resized { closeSoonIfPointerLeft() }
         guard pointer == .click || pointer == .hover else { sensor?.orderOut(nil); return }
         let sensor = self.sensor ?? AOMIslandSensor { [weak self] in self?.open() }
         self.sensor = sensor
-        sensor.listen(geometry.onScreen(geometry.hoverZone(current, rows: rowCount)), followsPointer: pointer == .hover)
+        let second = AOMIslandModel.detached(activities, mode: current) != nil
+        sensor.listen(geometry.onScreen(geometry.hoverZone(current, rows: rowCount, second: second)), followsPointer: pointer == .hover)
     }
 
     private func makePanel() -> AOMIslandPanel {
