@@ -104,4 +104,17 @@ final class AOM931Read29Tests: XCTestCase {
         XCTAssertFalse(rest.isResting)
         watching.cancel()
     }
+
+    // MARK: A shortcut in the welcome
+
+    /// The welcome records by the rule of Settings: an arrow's own fn is no modifier.
+    func testAnArrowAloneIsNoShortcut() {
+        func answer(_ code: UInt16, _ modifiers: NSEvent.ModifierFlags) -> AOMKeyRecorder.Answer {
+            AOMKeyRecorder.answer(to: KeyboardShortcut(keyCode: code, modifiers: modifiers), owners: { _ in [] })
+        }
+        XCTAssertEqual(answer(123, .function), .wait)
+        XCTAssertEqual(answer(96, .function), .wait, "F5 alone")
+        XCTAssertEqual(answer(123, [.control, .option, .function]), .take)
+        XCTAssertEqual(answer(53, []), .cancel)
+    }
 }

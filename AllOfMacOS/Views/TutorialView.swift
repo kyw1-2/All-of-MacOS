@@ -133,6 +133,11 @@ struct TutorialOverlayView: View {
         // one step, so the access step can't be closed by accident.
         .onExitCommand { if page == 0 { finish() } else { page -= 1 } }
         .onDisappear(perform: stopRecording)
+        // 9.3.1: while it listens no key of AOM's works in any app, so it ends
+        // when the window loses the keys, as the recorder in Settings does.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            if recordingRow != nil { stopRecording() }
+        }
     }
 
     // MARK: Pages
@@ -319,21 +324,25 @@ struct TutorialOverlayView: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// The same recording as Settings › Shortcuts: one modifier at least,
-    /// Esc stops without a change.
+    /// The same recording as Settings › Shortcuts, by its rule: one modifier at
+    /// least, Esc stops without a change. 9.3.1: an arrow carries an fn of its
+    /// own, which counted as the modifier, so ← alone was taken from every app.
     private func startRecording(_ row: String, _ record: @escaping (KeyboardShortcut) -> Void) {
         stopRecording()
         recordingRow = row
         KeyboardMonitor.beginShortcutRecording()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
-            if event.keyCode == 53 { stopRecording(); return nil }
-            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift, .function])
-            guard !mods.isEmpty else { return nil }
-            let shortcut = KeyboardShortcut(keyCode: event.keyCode, modifiers: mods)
+            let shortcut = KeyboardShortcut(keyCode: event.keyCode, modifiers: event.modifierFlags)
+            // Who else has the key is asked after, with a way to move it.
+            switch AOMKeyRecorder.answer(to: shortcut, owners: { _ in [] }) {
+            case .cancel: stopRecording()
             // 8.3: a key that types (⇧A, ⌥E) is refused with a beep, as in Settings.
-            guard shortcut.typingRefusal == nil else { NSSound.beep(); return nil }
-            record(shortcut)
-            stopRecording()
+            case .refuse: NSSound.beep()
+            case .take:
+                record(shortcut)
+                stopRecording()
+            case .wait, .clear: break
+            }
             return nil
         }
     }
