@@ -116,7 +116,7 @@ struct FocusIdleRuleRow: View {
         let status = row.statusLine(now: now)
         HStack(spacing: AOMSpace.x2) {
             FocusAppIconView(bundleID: rule.bundleID)
-                .opacity(row.app == nil ? 0.5 : 1)
+                .opacity(row.app == nil ? AOMDim.off : 1)
             VStack(alignment: .leading, spacing: 1) {
                 Text(rule.name)
                     .aomText(AOMFont.body, rule.isEnabled ? AOMColor.text : AOMColor.textGuide)

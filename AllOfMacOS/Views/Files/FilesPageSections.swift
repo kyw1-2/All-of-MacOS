@@ -876,7 +876,7 @@ struct FilesRecentRow: View {
         .padding(.leading, AOMSpace.rowInset)
         .padding(.trailing, AOMSpace.x2)
         .padding(.vertical, AOMSpace.x1)
-        .frame(minHeight: AOMSize.listRowDouble)
+        .aomListRow(hasDetail: true)
     }
 }
 

@@ -195,7 +195,7 @@ struct ScratchpadView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(note.id == store.selection ? Color.accentColor.opacity(0.18) : Color.clear,
+                    .background(note.id == store.selection ? AOMFill.accent(.chosen) : Color.clear,
                                 in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                     .aomTapTarget(isSelected: note.id == store.selection) { store.selection = note.id }
                     .accessibilityElement(children: .combine)

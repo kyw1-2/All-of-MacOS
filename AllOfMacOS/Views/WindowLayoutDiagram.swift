@@ -110,11 +110,11 @@ struct AOMLayoutDiagram: View {
                     .fill(AOMColor.textTertiary.opacity(0.25))
                     .frame(height: max(1, size.height * 0.05))
                     .clipShape(screen)
-                screen.strokeBorder(highlighted ? hue.opacity(0.8)
+                screen.strokeBorder(highlighted ? hue.opacity(AOMDim.pressed)
                                                 : (contrast == .increased ? AOMColor.strongLine : AOMColor.hairline),
                                     lineWidth: highlighted || contrast == .increased ? 1 : 0.5)
                 RoundedRectangle(cornerRadius: max(2, size.height * 0.08), style: .continuous)
-                    .fill(hue.opacity(highlighted || contrast == .increased ? 0.9 : 0.45))
+                    .fill(hue.opacity(highlighted || contrast == .increased ? AOMDim.hover : AOMDim.off))
                     .overlay(alignment: .top) {
                         Rectangle().fill(Color.white.opacity(0.35)).frame(height: max(1, size.height * 0.04))
                     }

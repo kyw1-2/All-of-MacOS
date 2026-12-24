@@ -22,6 +22,7 @@ struct AOMMainShell<Content: View>: View {
     @State private var sidebarPresentation = AOMSidebarPresentation()
     @State private var roomForInspector = false
     @State private var hasJobs = false
+    @AppStorage(AOMListRows.key) private var compactRows = false
     /// D08: View › Compact Sidebar.
     @AppStorage(AOMSidebarDensity.key) private var compactSidebar = false
     @AppStorage(AOMSidebarDensity.railKey) private var railSidebar = false
@@ -130,6 +131,7 @@ struct AOMMainShell<Content: View>: View {
             .font(AOMFont.body)
             .aomButtonDefaults()
             .environment(\.aomOpaqueContent, true)
+            .environment(\.aomCompactRows, compactRows)
     }
 
     private var actionPage: some View { page.aomWindowPart(.list).aomBarPlace { AOMActionBar(nativeEdge: $0) } }
@@ -1129,7 +1131,7 @@ private struct AOMSidebarLauncher: View {
             }
             .padding(.horizontal, AOMSpace.x3)
             .frame(height: AOMSpace.x8)
-            .background(Color.primary.opacity(hovering ? 0.10 : 0.06), in: Capsule())
+            .background(AOMFill.page(hovering ? .raised : .rest), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(LauncherChipPressStyle())
@@ -1213,6 +1215,7 @@ extension FocusedValues {
 /// Touch Visualizer (these moved out of the sidebar footer).
 struct AOMShellCommandMenus: Commands {
     @FocusedValue(\.aomShellCommands) private var shell
+    @AppStorage(AOMListRows.key) private var compactRows = false
     @AppStorage(AOMSidebarDensity.key) private var compactSidebar = false
     @AppStorage(AOMSidebarDensity.railKey) private var railSidebar = false
     @AppStorage(AOMSidebarContent.key) private var sidebarContent = true
@@ -1220,6 +1223,10 @@ struct AOMShellCommandMenus: Commands {
     var body: some Commands {
         CommandGroup(after: .sidebar) {
             Toggle("Compact Sidebar", isOn: $compactSidebar)
+            Picker("List Rows", selection: $compactRows) {
+                Text("Comfortable").tag(false)
+                Text("Compact").tag(true)
+            }
             Toggle("Show Content in Sidebar", isOn: $sidebarContent)
             // 9.2 (re-review 15-32): a key of the menu, as macOS shows keys,
             // where the title spelled it out. Only while the main window is in

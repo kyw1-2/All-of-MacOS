@@ -490,7 +490,7 @@ struct AOMBarButton: View {
             }
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: AOMIcon.hitArea)
-            .background(hovering ? AOMColor.rowHover : (primary ? AOMColor.accent.opacity(0.12) : Color.clear),
+            .background(hovering ? AOMColor.rowHover : (primary ? AOMFill.accent(.rest) : Color.clear),
                         in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .overlay {
                 if hasKeys { RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.focusRing, lineWidth: 2) }
@@ -652,7 +652,7 @@ struct AOMActionPanel: View {
         }
         .buttonStyle(.plain)
         .disabled(!action.isEnabled)
-        .opacity(action.isEnabled ? 1 : 0.4)
+        .opacity(action.isEnabled ? 1 : AOMDim.off)
         .help(action.help ?? action.title)
         .accessibilityAddTraits(.aomSelected(isSelected))
         .onHover { inside in

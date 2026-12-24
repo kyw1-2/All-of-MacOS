@@ -361,7 +361,7 @@ struct PaletteRowButton<Label: View>: View {
                     if plain {
                         EmptyView()
                     } else if selected {
-                        shape.fill(tint.map { $0.opacity(0.14) } ?? launcherSelection)
+                        shape.fill(tint.map { $0.opacity(AOMDim.wash) } ?? launcherSelection)
                         if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
                     }
                     // 8.9 (R-13): result rows show no hover fill; the

@@ -67,7 +67,7 @@ private struct SnapAssistCard: View {
                 .frame(width: AOMFeatureSize.switcherThumbnail.width, alignment: .leading)
             }
             .padding(AOMSpace.x1 + AOMSpace.x0_5)
-            .background(isHovered ? AOMColor.selection.opacity(0.2) : .clear,
+            .background(isHovered ? AOMFill.accent(.chosen) : .clear,
                         in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
             .contentShape(Rectangle())
         }

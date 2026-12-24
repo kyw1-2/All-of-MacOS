@@ -212,7 +212,7 @@ private struct WindowCell: View {
             }
             .padding(AOMSpace.x2)
             .frame(maxWidth: .infinity)
-            .background(isHovering ? AOMColor.accent.opacity(0.12) : Color.clear,
+            .background(isHovering ? AOMFill.accent(.raised) : Color.clear,
                         in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
             .contentShape(Rectangle())
         }

@@ -84,7 +84,7 @@ struct MenuBarStripView: View {
         }
         .frame(minWidth: 28, minHeight: 26)
         .padding(.horizontal, 2)
-        .background(selected || hovered ? Color.primary.opacity(selected ? 0.16 : 0.09) : .clear, in: shape)
+        .background(selected || hovered ? AOMFill.page(selected ? .chosen : .raised) : .clear, in: shape)
         .contentShape(shape)
         .accessibilityElement()
         .accessibilityLabel(entry.item.displayName)

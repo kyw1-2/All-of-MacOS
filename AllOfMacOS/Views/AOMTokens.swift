@@ -93,12 +93,18 @@ enum AOMSize {
     static let rowStandard: CGFloat = 36
     static let rowDetail: CGFloat = 44
     /// One- and two-line list rows (AOMListRow).
-    static let rowSingle: CGFloat = 30
-    static let rowDouble: CGFloat = 42
+    /// 9.4 (U18; Carbon): rows are 28, 36 or 44 high and nothing between.
+    static let rowSingle: CGFloat = 28
+    static let rowDouble: CGFloat = 44
     /// A two-line row inside a `List`, including the list's own insets
-    /// (`rowDouble` + 4). Used as the list's minimum row height so rows
+    /// Used as the list's minimum row height so rows
     /// inserted at the top (a new copy, a new automation) are never measured short.
-    static let listRowDouble: CGFloat = 42
+    static let listRowDouble: CGFloat = 44
+    /// A row of a list as View › List Rows has it. What is pressed in one stays
+    /// at least 24 high (`AOMIcon.hitArea`).
+    static func listRow(hasDetail: Bool, compact: Bool) -> CGFloat {
+        compact ? (hasDetail ? rowStandard : rowSingle) : (hasDetail ? rowDouble : rowStandard)
+    }
     /// The Automation list column; the editor takes the rest.
     static let listColumnRange: ClosedRange<Double> = 300...480
     static let listColumnIdeal: Double = 380
@@ -317,6 +323,11 @@ enum AOMFont {
     /// theirs so). A board row's time.
     static let boardValue = Font.system(.title2, design: .rounded).weight(.semibold).monospacedDigit()
     /// The island's compact figures (42:10, 37).
+    /// 9.4 (U18): words read at a glance, on the island and in a HUD, are one
+    /// step larger in Korean: a syllable needs 0.17° where a letter needs 0.13°.
+    static func glance(_ text: String, _ usual: Font, korean: Font) -> Font {
+        text.unicodeScalars.contains(where: ClickHintsSearch.isHangul) ? korean : usual
+    }
     static let islandCompact = Font.system(.title3, design: .rounded).weight(.semibold).monospacedDigit()
     /// The open island's one figure, or its one word (9.4).
     static let islandFigure = Font.system(size: AOMDisplaySize.island, weight: .semibold, design: .rounded).monospacedDigit()
@@ -432,6 +443,31 @@ enum AOMDisplaySize {
 /// apart. `scripts/test_quiet_native.py` keeps it at four and keeps numbers
 /// out of the views. A chip, a search field and the one filled button are
 /// capsules; everything else takes one of these.
+/// 9.4 (U18; Radix): the four fills of what can be pressed. A state has a name
+/// on every surface, so no screen picks an opacity for it.
+enum AOMFill {
+    enum Step: Int, CaseIterable { case rest, raised, pressed, chosen }
+
+    /// On a page or on glass: the text's own colour.
+    static func page(_ step: Step) -> Color { Color.primary.opacity([0.06, 0.10, 0.14, 0.16][step.rawValue]) }
+    /// On a dark bar, the island and pictures.
+    static func dark(_ step: Step) -> Color { Color.white.opacity([0.08, 0.12, 0.16, 0.22][step.rawValue]) }
+    /// Where the thing itself is what is chosen or can be done next.
+    static func accent(_ step: Step) -> Color { AOMColor.accent.opacity([0.10, 0.14, 0.24, 0.18][step.rawValue]) }
+}
+
+/// The same for what is dimmed as a whole.
+enum AOMDim {
+    /// Can't be used now.
+    static let off = 0.42
+    /// Behind the one that is chosen.
+    static let behind = 0.55
+    static let pressed = 0.8
+    static let hover = 0.92
+    /// A colour of its own as the soft ground of a row.
+    static let wash = 0.14
+}
+
 enum AOMRadius {
     /// Buttons, keycaps, thumbnails, a small well's own content.
     static let control: CGFloat = 8

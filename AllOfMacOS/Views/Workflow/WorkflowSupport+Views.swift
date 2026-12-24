@@ -62,7 +62,7 @@ struct HUDFeedbackView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: AOMSpace.x2) {
-                    Text(content.title).font(AOMFont.body.weight(.semibold)).lineLimit(1)
+                    Text(content.title).font(AOMFont.glance(content.title, AOMFont.body, korean: AOMFont.title).weight(.semibold)).lineLimit(1)
                     Spacer(minLength: 0)
                     if let percentage = content.percentage {
                         Text(percentage).font(AOMFont.caption.monospacedDigit()).lineLimit(1)
@@ -70,7 +70,7 @@ struct HUDFeedbackView: View {
                 }
                 if let detail = content.detail, !detail.isEmpty {
                     Text(detail)
-                        .font(AOMFont.caption)
+                        .font(AOMFont.glance(detail, AOMFont.caption, korean: AOMFont.callout))
                         .foregroundStyle(AOMColor.textGuide)
                         .lineLimit(content.value == nil ? 2 : 1)
                 }

@@ -719,7 +719,7 @@ struct AccentColorRow: View {
                             .fill(choice.color)
                             .frame(width: AOMFeatureSize.swatchSmall, height: AOMFeatureSize.swatchSmall)
                             .overlay {
-                                Circle().strokeBorder(Color.primary.opacity(selected ? 0.55 : 0.12),
+                                Circle().strokeBorder(selected ? Color.primary.opacity(AOMDim.behind) : AOMFill.page(.pressed),
                                                       lineWidth: selected ? AOMFeatureSize.swatchRing : 1)
                             }
                     }
@@ -2015,7 +2015,7 @@ struct SettingsHubView: View {
     /// the keyboard destination even with a grey accent or without colour.
     private var searchHighlight: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-        return shape.fill(AOMColor.selectionFill(active: controlActiveState != .inactive).opacity(0.14))
+        return shape.fill(AOMColor.selectionFill(active: controlActiveState != .inactive).opacity(AOMDim.wash))
             .overlay { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
             .allowsHitTesting(false)
     }

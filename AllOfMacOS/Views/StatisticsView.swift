@@ -496,7 +496,7 @@ struct StatisticsView: View {
     static func barColor(isSelected: Bool, anySelected: Bool) -> Color {
         let line = AOMMainTab.insights.identity.color
         if isSelected { return AOMColor.accent }
-        return anySelected ? line.opacity(0.35) : line
+        return anySelected ? line.opacity(AOMDim.off) : line
     }
 
     enum EmptyRoute {

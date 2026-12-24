@@ -1547,7 +1547,7 @@ private struct AllInOneToolbar: View {
             }
             .foregroundStyle(locked ? Color.white : Color.primary)
             .padding(.horizontal, 7).frame(height: 26)
-            .background(locked ? Color.accentColor : Color.white.opacity(state.ratioMenuOpen ? 0.16 : 0.08),
+            .background(locked ? Color.accentColor : AOMFill.dark(state.ratioMenuOpen ? .pressed : .rest),
                         in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
         }
@@ -1677,7 +1677,7 @@ private struct ToolbarIconButton: View {
             }
                 .frame(width: mark == nil ? 34 : 50, height: 30)
                 .foregroundStyle(selected ? Color.white : Color.primary)
-                .background(selected ? Color.accentColor : hovering ? Color.white.opacity(0.12) : .clear,
+                .background(selected ? Color.accentColor : hovering ? AOMFill.dark(.raised) : .clear,
                             in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
         }

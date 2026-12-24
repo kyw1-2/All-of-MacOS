@@ -67,7 +67,7 @@ struct TextActionBarView: View {
                                    accessibilityLabel: help, monospaced: item.kind == .result) { _ in
             inspect(item)
         }
-        .background(selected ? AOMColor.selection.opacity(0.22) : Color.clear,
+        .background(selected ? AOMFill.accent(.chosen) : Color.clear,
                     in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
         .accessibilityAddTraits(.aomSelected(selected))
     }

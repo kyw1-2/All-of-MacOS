@@ -153,7 +153,7 @@ private struct AOMCardButtonBody: View {
         configuration.label
             .aomCardBackground(radius: radius, hovering: hovering && isEnabled, fill: fill)
             .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .opacity(isEnabled ? 1 : 0.5)
+            .opacity(isEnabled ? 1 : AOMDim.off)
             .aomPressDip(configuration.isPressed)
             .onHover { hovering = $0 }
             .aomAnimation(.hover, value: hovering)

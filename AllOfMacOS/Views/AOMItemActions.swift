@@ -366,10 +366,10 @@ struct AOMActionsButton: View {
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(lit ? AOMColor.text : AOMColor.textSecondary)
             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-            .background(isOpen ? Color.primary.opacity(0.14) : (lit ? AOMColor.rowHover : .clear), in: Circle())
+            .background(isOpen ? AOMFill.page(.pressed) : (lit ? AOMColor.rowHover : .clear), in: Circle())
             .accessibilityHidden(true)
             .overlay { AOMPullDown(label: label, isEnabled: isEnabled, isOpen: $isOpen, actions: actions) }
-            .opacity(isEnabled ? 1 : 0.4)
+            .opacity(isEnabled ? 1 : AOMDim.off)
             .onHover { hovering = $0 }
             .onChange(of: isOpen) { _, open in told?.wrappedValue = open }
             .aomAnimation(.quick, value: hovering)

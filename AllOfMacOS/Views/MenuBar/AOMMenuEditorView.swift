@@ -519,7 +519,7 @@ struct AOMMenuEditorView: View {
 
     private func selectionFill(_ selected: Bool) -> Color {
         let active = windowState != .inactive
-        return selected ? AOMColor.selectionFill(active: active).opacity(active ? 0.14 : 0.7) : .clear
+        return selected ? AOMColor.selectionFill(active: active).opacity(active ? AOMDim.wash : AOMDim.behind) : .clear
     }
 
     private var previewPlan: AOMPanelPreviewPlan {

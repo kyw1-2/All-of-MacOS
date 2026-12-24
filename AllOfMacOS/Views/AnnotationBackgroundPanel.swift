@@ -398,7 +398,7 @@ struct AnnotationBackgroundPanel: View {
                 .overlay(content())
                 .clipShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.12),
+                    .strokeBorder(selected ? Color.accentColor : AOMFill.page(.pressed),
                                   lineWidth: selected ? 2.5 : 0.5))
                 .contentShape(Rectangle())
         }
@@ -416,7 +416,7 @@ struct AnnotationBackgroundPanel: View {
                         .fill(Color(nsColor: choice.nsColor))
                         .frame(height: 18)
                         .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                            .strokeBorder(selection == choice ? Color.accentColor : Color.primary.opacity(0.15),
+                            .strokeBorder(selection == choice ? Color.accentColor : AOMFill.page(.pressed),
                                           lineWidth: selection == choice ? 2 : 0.5))
                 }
                 .buttonStyle(.plain)

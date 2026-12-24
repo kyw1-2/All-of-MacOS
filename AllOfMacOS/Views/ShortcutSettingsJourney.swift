@@ -26,7 +26,7 @@ extension View {
     func shortcutDestination(_ destination: ShortcutSettingsDestination,
                              visit: ShortcutSettingsDestination.Visit?) -> some View {
         let selected = visit?.destination == destination
-        return background(selected ? AOMColor.accent.opacity(0.12) : Color.clear)
+        return background(selected ? AOMFill.accent(.chosen) : Color.clear)
             .background {
                 // A command list may begin with Remove. Reveal without
                 // placing keyboard focus on a destructive action.

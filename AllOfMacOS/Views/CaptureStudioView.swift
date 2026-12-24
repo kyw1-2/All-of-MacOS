@@ -2098,7 +2098,7 @@ private struct CaptureHoverActionStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .background(AOMColor.text.opacity(configuration.isPressed ? 0.12 : (hovering ? 0.07 : 0)),
+                .background(configuration.isPressed ? AOMFill.page(.pressed) : hovering ? AOMFill.page(.raised) : .clear,
                             in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 .aomPressDip(configuration.isPressed)
                 .onHover { hovering = $0 }

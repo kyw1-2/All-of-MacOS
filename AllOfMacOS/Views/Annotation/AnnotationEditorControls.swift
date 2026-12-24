@@ -58,7 +58,7 @@ struct ColorSwatchRow: View {
                         .fill(Color(nsColor: choice.nsColor))
                         .frame(height: 18)
                         .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                            .stroke(selection == choice ? Color.accentColor : Color.primary.opacity(0.15),
+                            .stroke(selection == choice ? Color.accentColor : AOMFill.page(.pressed),
                                     lineWidth: selection == choice ? 2 : 1))
                 }
                 .buttonStyle(.plain)

@@ -161,7 +161,7 @@ struct AOMIslandBody: View {
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
                 glyph
-                Text(text).font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMColor.islandInk).lineLimit(1).fixedSize()
+                Text(text).font(AOMFont.glance(text, AOMFont.callout, korean: AOMFont.body).weight(.semibold)).foregroundStyle(AOMColor.islandInk).lineLimit(1).fixedSize()
             }
             glyph
         }
@@ -198,7 +198,7 @@ struct AOMIslandBody: View {
         wings(left: AnyView(HStack(spacing: AOMSpace.x1) {
                   Image(systemName: change.symbol).font(AOMFont.callout.weight(.semibold))
                       .foregroundStyle(AOMColor.islandInk)
-                  Text(change.title).font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMColor.islandInk).lineLimit(1)
+                  Text(change.title).font(AOMFont.glance(change.title, AOMFont.callout, korean: AOMFont.body).weight(.semibold)).foregroundStyle(AOMColor.islandInk).lineLimit(1)
               }),
               right: AnyView(HStack(spacing: AOMSpace.x2) {
                   if let value = change.value {
@@ -382,7 +382,7 @@ struct AOMIslandRow: View {
                     Image(systemName: activity.symbol).font(AOMFont.callout.weight(.semibold))
                         .foregroundStyle(AOMIslandBody.color(activity.tone))
                         .frame(width: AOMIcon.row)
-                    Text(activity.leading).font(AOMFont.body.weight(.medium)).foregroundStyle(AOMColor.islandInk).truncationMode(.middle)
+                    Text(activity.leading).font(AOMFont.glance(activity.leading, AOMFont.body, korean: AOMFont.title).weight(.medium)).foregroundStyle(AOMColor.islandInk).truncationMode(.middle)
                     Spacer(minLength: AOMSpace.x1)
                     Text(hovering ? activity.actions.first?.title ?? activity.trailing : activity.trailing)
                         .font(hovering ? AOMFont.body.weight(.semibold) : AOMFont.metric)
@@ -429,7 +429,7 @@ private struct AOMIslandButtonBody: View {
         configuration.label
             .padding(.horizontal, inset)
             .background(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                .fill(Color.white.opacity(configuration.isPressed ? 0.16 : hovering ? 0.08 : 0))
+                .fill(configuration.isPressed ? AOMFill.dark(.pressed) : hovering ? AOMFill.dark(.rest) : .clear)
                 // One without room of its own shows its fill around it.
                 .padding(.horizontal, inset == 0 ? -AOMSpace.x2 : 0))
             .scaleEffect(configuration.isPressed && !reduceMotion ? AOMMotion.pressScale : 1)
@@ -449,7 +449,7 @@ struct AOMIslandCapsuleStyle: ButtonStyle {
             .foregroundStyle(isFilled ? Color.black : AOMColor.islandInk)
             .padding(.horizontal, AOMSpace.x4)
             .frame(height: AOMSize.islandCapsule)
-            .background(Capsule().fill(Color.white.opacity(isFilled ? (configuration.isPressed ? 0.8 : 1) : configuration.isPressed ? 0.3 : 0.18)))
+            .background(Capsule().fill(isFilled ? Color.white.opacity(configuration.isPressed ? AOMDim.pressed : 1) : AOMFill.dark(configuration.isPressed ? .chosen : .pressed)))
             .scaleEffect(configuration.isPressed ? AOMMotion.pressScale : 1)
     }
 }

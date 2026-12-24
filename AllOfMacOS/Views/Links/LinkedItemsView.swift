@@ -75,7 +75,7 @@ struct LinkedItemsView: View {
             Spacer(minLength: AOMSpace.x2)
             Button("Open") { links.open(item) }.controlSize(.small)
         }
-        .frame(minHeight: AOMSize.listRowDouble)
+        .aomListRow(hasDetail: true)
         .contextMenu {
             Button("Open") { links.open(item) }
             Button("Copy Link") {

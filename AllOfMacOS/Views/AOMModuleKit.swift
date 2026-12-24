@@ -153,10 +153,10 @@ private struct AOMIconButtonBody: View {
         configuration.label
             .foregroundStyle(destructive ? AOMColor.dangerText : (lit ? AOMColor.text : AOMColor.textSecondary))
             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-            .background(configuration.isPressed ? Color.primary.opacity(0.14) : (lit ? AOMColor.rowHover : .clear),
+            .background(configuration.isPressed ? AOMFill.page(.pressed) : (lit ? AOMColor.rowHover : .clear),
                         in: Circle())
             .contentShape(Rectangle())
-            .opacity(isEnabled ? 1 : 0.4)
+            .opacity(isEnabled ? 1 : AOMDim.off)
             .aomPressDip(configuration.isPressed)
             .onHover { hovering = $0 }
             .aomAnimation(.quick, value: hovering)
@@ -727,7 +727,7 @@ struct AOMTokenPill: View {
                     Image(systemName: "xmark")
                         .imageScale(.small)
                         .font(AOMFont.callout.weight(.semibold))
-                        .opacity(hoveringRemove ? 1 : 0.65)
+                        .opacity(hoveringRemove ? 1 : AOMDim.behind)
                         .frame(width: AOMIcon.dot * 2 + AOMSpace.x0_5, height: AOMIcon.dot * 2 + AOMSpace.x0_5)
                         .contentShape(Rectangle())
                 }

@@ -939,8 +939,8 @@ struct AOMListRow<Leading: View, Trailing: View>: View {
             trailing
                 .controlSize(.small)
         }
-        // With the padding the row is `rowSingle` / `rowDouble` tall.
-        .frame(minHeight: (hasDetail ? AOMSize.rowDouble : AOMSize.rowSingle) - AOMSpace.rowPadding * 2)
+        // With the padding the row is `AOMSize.listRow` tall.
+        .aomListRow(hasDetail: hasDetail, inset: AOMSpace.rowPadding * 2)
         .padding(.vertical, AOMSpace.rowPadding)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

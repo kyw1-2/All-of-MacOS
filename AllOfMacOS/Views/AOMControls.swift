@@ -108,7 +108,7 @@ private struct AOMButtonBody: View {
     private var fill: Color {
         if prominent {
             let base = destructive ? AOMColor.danger : AOMColor.accent
-            return configuration.isPressed ? base.opacity(0.8) : (hovering ? base.opacity(0.92) : base)
+            return configuration.isPressed ? base.opacity(AOMDim.pressed) : (hovering ? base.opacity(AOMDim.hover) : base)
         }
         let dark = scheme == .dark
         let rest = dark ? 0.12 : 0.065
@@ -141,7 +141,7 @@ private struct AOMButtonBody: View {
                 }
             }
             .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.42)
+            .opacity(isEnabled ? 1 : AOMDim.off)
             // 8.4: a press dips the button and springs back (DESIGN.md §6).
             .scaleEffect(configuration.isPressed && !reduceMotion ? AOMMotion.pressScale : 1)
             .onHover { inside in if isEnabled { hovering = inside } else { hovering = false } }

@@ -812,7 +812,7 @@ private struct WindowSwitcherCard: View {
         }
         .padding(AOMSpace.x1 + AOMSpace.x0_5)
         // 7.46: the selection is the card's highlight, not a ring around it.
-        .background(isSelected ? AOMColor.selection.opacity(contrast == .increased ? 0.32 : 0.2)
+        .background(isSelected ? AOMFill.accent(contrast == .increased ? .pressed : .chosen)
                                : (isHovered ? AOMColor.rowHover : .clear), in: shape)
         .onHover { isHovered = $0 }
     }

@@ -329,7 +329,7 @@ private struct AOMRowButtonBody: View {
             // 7.46: hover 5 %, press 10 % of the label colour, 0.12 s, no scale.
             .background(shape.fill(Color.primary.opacity(AOMRowButtonStyle.fillOpacity(pressed: configuration.isPressed, hovering: hovering, enabled: isEnabled, dips: dips))))
             .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.45)
+            .opacity(isEnabled ? 1 : AOMDim.off)
             .aomPressDip(dips && configuration.isPressed)
             .aomAnimation(.hover, value: configuration.isPressed)
             .aomAnimation(.hover, value: hovering)

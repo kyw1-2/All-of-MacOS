@@ -159,7 +159,7 @@ private struct AOMPanelPressBody: View {
     var body: some View {
         configuration.label
             .brightness(configuration.isPressed ? -0.08 : (hovering && isEnabled ? 0.03 : 0))
-            .opacity(isEnabled ? 1 : 0.45)
+            .opacity(isEnabled ? 1 : AOMDim.off)
             .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
             .animation(reduceMotion ? nil : AOMMotion.pressSpring, value: configuration.isPressed)
             .animation(reduceMotion ? nil : AOMMotion.hoverCurve, value: hovering)

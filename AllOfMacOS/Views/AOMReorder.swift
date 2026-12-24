@@ -101,7 +101,7 @@ struct AOMReorderHandle: View {
                     }
                 }
             }
-            .opacity(isAlone || !isEnabled ? 0.35 : 1)
+            .opacity(isAlone || !isEnabled ? AOMDim.off : 1)
             .onHover { isHovering = $0 }
             .help(isAlone ? "" : "Drag to change the order")
     }

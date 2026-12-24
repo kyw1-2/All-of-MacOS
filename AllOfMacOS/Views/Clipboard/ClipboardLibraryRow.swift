@@ -37,6 +37,8 @@ struct ClipboardLibraryRow: View {
     /// One of the lists at the end of the row is.
     @State private var isListOpen = false
 
+    @Environment(\.aomCompactRows) private var compactRows
+
     var body: some View {
         let showsActions = !isPicking && (isHovered || isListOpen)
         HStack(alignment: .top, spacing: AOMSpace.x3) {
@@ -51,8 +53,8 @@ struct ClipboardLibraryRow: View {
                     .overlay { Capsule().strokeBorder(AOMColor.hairline, lineWidth: 0.5) }
             }
         }
-        .padding(.vertical, AOMSpace.x2)
-        .frame(minHeight: AOMSize.clipRowMin)
+        .padding(.vertical, compactRows ? AOMSpace.x0_5 : AOMSpace.x2)
+        .frame(minHeight: compactRows ? AOMSize.rowStandard : AOMSize.clipRowMin)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .help(ClipboardSecretDisplay.title(entry))
