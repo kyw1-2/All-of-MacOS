@@ -193,4 +193,17 @@ final class AOM931Read16Tests: XCTestCase {
         XCTAssertEqual(PaletteAICommand.fill("{selection} and {clipboard}", selection: "{clipboard}", clipboard: "b"), "{clipboard} and b")
         XCTAssertNil(PaletteAICommand.fill("{selection} and {clipboard}", selection: "a", clipboard: " "))
     }
+
+    /// Points under a step, or an empty line between two, don't start the
+    /// steps at 1 again.
+    func testStepsKeepTheirNumbers() {
+        XCTAssertEqual(AOMMarkdown.parse("1. Open\n   - the lid\n2. Press\n3. Wait"),
+                       [.list(ordered: true, items: ["Open"]), .list(ordered: false, items: ["the lid"]),
+                        .list(ordered: true, start: 2, items: ["Press", "Wait"])])
+        XCTAssertEqual(AOMMarkdown.parse("1. Open\n\n2. Press"),
+                       [.list(ordered: true, items: ["Open"]), .list(ordered: true, start: 2, items: ["Press"])])
+        XCTAssertEqual(AOMMarkdown.parse("12) twelve"), [.list(ordered: true, start: 12, items: ["twelve"])])
+        XCTAssertEqual(AOMMarkdown.parse("3. three\n- point"),
+                       [.list(ordered: true, start: 3, items: ["three"]), .list(ordered: false, items: ["point"])])
+    }
 }

@@ -13,7 +13,8 @@ enum AOMMarkdown {
     enum Block: Equatable {
         case heading(level: Int, text: String)
         case paragraph(String)
-        case list(ordered: Bool, items: [String])
+        /// `start`: the first item's own number.
+        case list(ordered: Bool, start: Int = 1, items: [String])
         case quote(String)
         case code(language: String, text: String)
         case table(rows: [[String]])
@@ -34,6 +35,7 @@ enum AOMMarkdown {
         var paragraph: [String] = []
         var listItems: [String] = []
         var listOrdered = false
+        var listStart = 1
         var quote: [String] = []
         var table: [[String]] = []
         var code: (language: String, lines: [String])?
@@ -42,7 +44,10 @@ enum AOMMarkdown {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
         }
         func flushList() {
-            if !listItems.isEmpty { blocks.append(.list(ordered: listOrdered, items: listItems)); listItems = [] }
+            if !listItems.isEmpty {
+                blocks.append(.list(ordered: listOrdered, start: listOrdered ? listStart : 1, items: listItems))
+                listItems = []
+            }
         }
         func flushQuote() {
             if !quote.isEmpty { blocks.append(.quote(quote.joined(separator: "\n"))); quote = [] }
@@ -103,9 +108,12 @@ enum AOMMarkdown {
                 listItems.append(item)
                 continue
             }
-            if let item = numbered(line) {
+            if let (number, item) = numbered(line) {
                 flushParagraph(); flushQuote()
                 if !listItems.isEmpty, !listOrdered { flushList() }
+                // 9.3.1: points of its own under a step, or an empty line, end
+                // the list, and the next step was "1." again.
+                if listItems.isEmpty { listStart = number }
                 listOrdered = true
                 listItems.append(item)
                 continue
@@ -136,12 +144,12 @@ enum AOMMarkdown {
         return nil
     }
 
-    private static func numbered(_ line: String) -> String? {
+    private static func numbered(_ line: String) -> (number: Int, item: String)? {
         let digits = line.prefix { $0.isNumber }
         guard !digits.isEmpty, digits.count <= 3 else { return nil }
         let rest = line.dropFirst(digits.count)
         guard rest.hasPrefix(". ") || rest.hasPrefix(") ") else { return nil }
-        return String(rest.dropFirst(2))
+        return (Int(digits) ?? 1, String(rest.dropFirst(2)))
     }
 
     /// Inline Markdown (bold, italics, `code`, links), whitespace kept.
@@ -209,13 +217,13 @@ private struct AOMMarkdownBlockView: View, Equatable {
                 .padding(.top, 2)
         case .paragraph(let body):
             paragraph(body)
-        case .list(let ordered, let items):
+        case .list(let ordered, let start, let items):
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Group {
                             if ordered {
-                                Text("\(index + 1).").font(.system(size: fontSize, weight: .medium).monospacedDigit())
+                                Text("\(start + index).").font(.system(size: fontSize, weight: .medium).monospacedDigit())
                             } else {
                                 // Half an x-height above the line, as a bullet stands.
                                 Image(systemName: "circle.fill").font(.system(size: fontSize * 0.32))
@@ -262,6 +270,13 @@ private struct AOMMarkdownBlockView: View, Equatable {
     }
 }
 
+/// VoiceOver hears what the checkmark shows.
+@MainActor
+private func announceCopied() {
+    NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                         userInfo: [.announcement: "Copied", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+}
+
 private struct AOMCodeBlock: View {
     let language: String
     let code: String
@@ -274,10 +289,8 @@ private struct AOMCodeBlock: View {
                     .aomText(.system(.callout, design: .monospaced).weight(.medium), AOMCraftColor.inkSecondary)
                 Spacer()
                 Button {
-                    let board = NSPasteboard.general
-                    board.clearContents()
-                    board.setString(code, forType: .string)
-                    copied = true
+                    copied = AOMPlainText.write(code)
+                    if copied { announceCopied() }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
                 } label: {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
@@ -446,6 +459,8 @@ struct AOMAITranscriptView: View {
     var fontSize: CGFloat = 13.5
     var horizontalPadding: CGFloat = 18
     var onCopy: ((String) -> Void)? = nil
+    /// The newest line is kept in view.
+    @State private var follows = true
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -461,10 +476,44 @@ struct AOMAITranscriptView: View {
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }}
-            .onChange(of: chat.messages.last?.text.utf8.count) { _, _ in proxy.scrollTo("ai.bottom", anchor: .bottom) }
-            .onChange(of: chat.messages.count) { _, _ in proxy.scrollTo("ai.bottom", anchor: .bottom) }
+            .modifier(AOMFollowsTheEnd(follows: $follows))
+            .onChange(of: chat.messages.last?.text.utf8.count) { _, _ in
+                if follows { proxy.scrollTo("ai.bottom", anchor: .bottom) }
+            }
+            .onChange(of: chat.messages.count) { _, _ in
+                follows = true
+                proxy.scrollTo("ai.bottom", anchor: .bottom)
+            }
             .onAppear { proxy.scrollTo("ai.bottom", anchor: .bottom) }
         }
+    }
+}
+
+/// 9.3.1: scrolling up while an answer is written stays there; each new word
+/// pulled the text back to the end, some fourteen times a second. Back at the
+/// end, or with the next question, the newest line is followed again. macOS 14
+/// can't tell who scrolls, and always follows.
+private struct AOMFollowsTheEnd: ViewModifier {
+    @Binding var follows: Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.onScrollPhaseChange { old, new, context in
+                if Self.isByHand(new) {
+                    follows = false
+                } else if new == .idle, Self.isByHand(old) {
+                    follows = context.geometry.contentSize.height - context.geometry.visibleRect.maxY < 60
+                }
+            }
+        } else {
+            content
+        }
+    }
+
+    /// `scrollTo` has a phase of its own.
+    @available(macOS 15.0, *)
+    private static func isByHand(_ phase: ScrollPhase) -> Bool {
+        phase == .tracking || phase == .interacting || phase == .decelerating
     }
 }
 
@@ -520,18 +569,7 @@ private struct AOMAIMessageView: View, Equatable {
                     }
                     Spacer(minLength: 0)
                     if !message.text.isEmpty, !isStreaming {
-                        Button {
-                            if let onCopy { onCopy(message.text) } else {
-                                AOMPlainText.write(message.text)
-                            }
-                        } label: {
-                            Image(systemName: "doc.on.doc").font(AOMFont.caption.weight(.medium))
-                                .foregroundStyle(AOMColor.textSecondary)
-                                .frame(width: 22, height: 20)
-                        }
-                        .buttonStyle(.plain)
-                        .aomCalmHover(radius: AOMRadius.control)
-                        .help("Copy this answer")
+                        AOMAnswerCopyButton(text: message.text, onCopy: onCopy)
                     }
                 }
                 if message.text.isEmpty {
@@ -558,6 +596,39 @@ private struct AOMAIMessageView: View, Equatable {
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(AOMColor.danger.opacity(0.09), in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+        }
+    }
+}
+
+/// 9.3.1: a checkmark where it was pressed. In the AI Chat window nothing said
+/// that the answer was copied.
+private struct AOMAnswerCopyButton: View {
+    let text: String
+    let onCopy: ((String) -> Void)?
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            if let onCopy {
+                onCopy(text)
+                copied = true
+            } else {
+                copied = AOMPlainText.write(text)
+                if copied { announceCopied() }
+            }
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc").font(AOMFont.caption.weight(.medium))
+                .foregroundStyle(copied ? AOMColor.successText : AOMColor.textSecondary)
+                .frame(width: 22, height: 20)
+        }
+        .buttonStyle(.plain)
+        .aomCalmHover(radius: AOMRadius.control)
+        .help(copied ? "Copied" : "Copy this answer")
+        .accessibilityLabel(copied ? "Copied" : "Copy this answer")
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(1.4))
+            if !Task.isCancelled { copied = false }
         }
     }
 }
