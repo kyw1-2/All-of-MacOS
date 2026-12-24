@@ -51,6 +51,10 @@ final class AOMMenuBarPanelModel: ObservableObject {
     @Published var clipboardIsEmpty = false
     private var updates = Set<AnyCancellable>()
     @Published var accessibilityTrusted = true
+    /// Asked once for each opening of the panel (9.4: Area and Record say why
+    /// they would only ask for access).
+    let screenAllowed = PresetManager.isUIPreview || PresetManager.isRunningTests || ScreenCaptureService.hasPermission
+    @Published var hasMicrophone = true
     let appState: AppState?
 
     init(appState: AppState?) {
@@ -100,6 +104,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
         set(\.keepAwakeRemaining, awake.isActive ? awake.remainingDescription : nil)
         set(\.keepAwakeMinutesLeft, awake.isActive ? awake.endsAt.map { max(1, Int(($0.timeIntervalSinceNow / 60).rounded(.up))) } : nil)
         set(\.micMuted, MicMuteController.shared.isMuted)
+        set(\.hasMicrophone, PresetManager.isUIPreview || MicMuteController.shared.canMute)
         set(\.recording, ScreenRecordingService.shared.isRecording)
         set(\.recordingElapsed, ScreenRecordingService.shared.elapsedSeconds)
         set(\.recordingPaused, ScreenRecordingService.shared.isPaused)

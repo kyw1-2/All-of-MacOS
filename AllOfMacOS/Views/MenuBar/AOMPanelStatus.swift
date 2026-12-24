@@ -190,11 +190,18 @@ struct AOMPanelStatusCard: View {
         VStack(alignment: .leading, spacing: AOMMenuBarPanelStyle.tileGap) {
             Button(action: onOpenSystemTools) {
                 HStack(spacing: AOMSpace.x3) {
-                    AOMTitleMark("heart.fill", color: health.score >= 75 ? AOMColor.success : health.score >= 55 ? AOMColor.warning : AOMColor.danger)
+                    // 9.4 (U16): a colour only once something needs a look.
+                    AOMTitleMark("heart.fill", color: health.score >= 75 ? AOMColor.textGuide : health.score >= 55 ? AOMColor.warning : AOMColor.danger)
                         .frame(width: AOMSpace.x10)
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Mac Health").aomText(AOMFont.caption.weight(.medium), AOMColor.textGuide)
                         Text(health.word).aomText(AOMFont.section, AOMColor.text)
+                        // What cost the most points, not only how many are left.
+                        if let first = health.findings.first {
+                            Text(health.findings.count > 1 ? "\(first.brief), \(health.findings.count - 1) more" : first.brief)
+                                .aomText(AOMFont.caption.monospacedDigit(), health.score >= 75 ? AOMColor.textGuide : AOMColor.warningText)
+                                .lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 0)
                     Text("\(health.score)").aomText(AOMFont.display, AOMColor.text)
@@ -206,7 +213,8 @@ struct AOMPanelStatusCard: View {
             .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
             .focusable(false)
             .help(health.findings.first.map { "\($0.title). \($0.detail)" } ?? "Nothing needs attention")
-            .accessibilityLabel("Mac Health, \(health.score) of 100, \(health.word)")
+            .accessibilityLabel(["Mac Health, \(health.score) of 100, \(health.word)", health.findings.first?.brief].compactMap { $0 }.joined(separator: ", "))
+            .aomActionMenu(ring: AOMMenuBarPanelStyle.tileRadius) { [.settings("Mac Health", at: SettingsCategory.menuBar.rawValue)] }
             ForEach(Array(AOMPanelStatus.rows(meters).enumerated()), id: \.offset) { _, row in
                 HStack(spacing: AOMMenuBarPanelStyle.tileGap) {
                     ForEach(row) { meter in
@@ -216,6 +224,7 @@ struct AOMPanelStatusCard: View {
                             .help(help(meter))
                             .accessibilityLabel(meter.spoken)
                             .accessibilityHint(meter.id == "battery" ? "Shows the charging choices" : "Opens System Tools")
+                            .aomActionMenu(ring: AOMMenuBarPanelStyle.tileRadius) { [.settings(meter.title, at: SettingsCategory.menuBar.rawValue)] }
                     }
                 }
             }
@@ -235,13 +244,9 @@ struct AOMPanelStatusCard: View {
         .onChange(of: refusal) { _, _ in DispatchQueue.main.async(execute: resized) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Status")
-        .onAppear {
-            // Sampling runs only while the panel is on screen, never in tests
-            // or snapshots (they show `AOMPanelStatus.sample`).
-            guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
-            monitor.follow("Panel status", true)
-        }
-        .onDisappear { monitor.follow("Panel status", false) }
+        // Never in tests or snapshots (they show `AOMPanelStatus.sample`).
+        .aomTileReads("Panel status") { if !PresetManager.isRunningTests, !PresetManager.isUIPreview { monitor.follow($0, true) } }
+            end: { monitor.follow($0, false) }
     }
 
     private func help(_ meter: AOMPanelStatus.Meter) -> String {
@@ -300,11 +305,11 @@ struct AOMPanelStatusCard: View {
 struct AOMPanelMeterCell: View {
     let meter: AOMPanelStatus.Meter
 
-    /// One colour for a reading that is fine (N004: the disk was orange next
-    /// to a warning in orange), orange when high, red when critical.
+    /// Grey for a reading that is fine (9.4, U16; N004: the disk was orange
+    /// next to a warning in orange), orange when high, red when critical.
     static func tint(_ meter: AOMPanelStatus.Meter) -> AOMTint {
         switch meter.level {
-        case .normal: .steel
+        case .normal: .gray
         case .high: .orange
         case .critical: .red
         }

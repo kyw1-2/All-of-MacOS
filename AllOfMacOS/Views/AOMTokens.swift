@@ -253,7 +253,6 @@ enum AOMSize {
     /// the smallest window.
     static let directoryRow: CGFloat = 70
     /// The narrowest System Tools health card that also shows the four meters.
-    static let healthMeters: CGFloat = 300
     /// 9.4: the bar of a coding agent's limit, with its words over it.
     static let agentLimitBar: CGFloat = 260
     /// A Recap column, however few days share the width.
@@ -606,6 +605,8 @@ enum AOMColor {
     /// 9.4: a word of a sentence that can be clicked, and one under the pointer.
     static let wordWash = Color.primary.opacity(0.07)
     static let wordWashPointed = Color.primary.opacity(0.13)
+    /// 9.4: under a figure that needs the person, always with a glyph.
+    static let careWash = warning.opacity(0.16)
     /// Text wells: token fields, path rows.
     static let field = Color(nsColor: .textBackgroundColor)
 }
@@ -753,6 +754,9 @@ struct AOMTint: Equatable, Hashable {
     static let fuchsia = AOMTint(0xFF8BD0, 0xC94AAE)
     static let steel = AOMTint(0x93AACA, 0x47699E)
     static let ink = AOMTint(0x5A5D66, 0x24262C)
+    /// A meter whose reading is fine (9.4, U16): no hue, so the first one that
+    /// has one is seen at once.
+    static let gray = AOMTint(0xA9ACB3, 0x7C8088)
     static let red = AOMTint(0xFF8278, 0xD42B2F)
 }
 

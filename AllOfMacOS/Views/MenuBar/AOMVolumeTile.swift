@@ -8,13 +8,12 @@ struct AOMVolumeTileHost: View {
     let editing: Bool
     let resize: () -> Void
     let remove: () -> Void
-    let move: (Int) -> Void
+    let actions: () -> [AOMBarAction]
     @ObservedObject private var output = AOMOutputLevel.shared
 
     var body: some View {
-        AOMTileView(spec: spec, state: Self.state(output.reading), editing: editing, resize: resize, remove: remove, move: move)
-            .onAppear { output.follow() }
-            .onDisappear { output.leave() }
+        AOMTileView(spec: spec, state: Self.state(output.reading), editing: editing, resize: resize, remove: remove, actions: actions)
+            .aomTileReads("Volume tile") { _ in output.follow() } end: { _ in output.leave() }
     }
 
     /// The round key's name, figure and press: Mute.

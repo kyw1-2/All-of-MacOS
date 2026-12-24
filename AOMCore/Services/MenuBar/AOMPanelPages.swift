@@ -63,6 +63,14 @@ public enum AOMTileSize: String, CaseIterable, Codable, Sendable {
     public var columns: Int { self == .unit ? 1 : 2 }
     public var rows: Int { self == .large ? 2 : 1 }
 
+    public var title: String {
+        switch self {
+        case .unit: "Small"
+        case .wide: "Wide"
+        case .large: "Large"
+        }
+    }
+
     /// The next size in Edit Controls' resize badge.
     public var next: AOMTileSize {
         switch self {
@@ -83,15 +91,28 @@ public struct AOMTileSpec: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
+/// 9.4 (U16): the tiles to add, by what they are about.
+public enum AOMTileGroup: String, CaseIterable, Sendable {
+    case mac = "This Mac", sound = "Sound", capture = "Capture", keeping = "Clips & Files", windows = "Windows"
+
+    public var tiles: [String] {
+        switch self {
+        case .mac: ["memory", "keepAwake", "warmth", "agentLimits", "cleaning"]
+        case .sound: ["volume", "appAudio", "micMute"]
+        case .capture: ["captureArea", "recording", "color", "mirror"]
+        case .keeping: ["clipboard", "saveCopies", "shelf"]
+        case .windows: ["snap"]
+        }
+    }
+}
+
 /// The Tools page's tiles in order, stored as "id:size,id:size".
 public struct AOMTileLayout: Equatable, Sendable {
     public static let defaultsKey = "AOMPanelTiles"
     public static let columns = 4
 
     /// Tiles the gallery offers, in its order.
-    public static let available = ["memory", "snap", "saveCopies", "captureArea", "clipboard", "warmth",
-                                   "shelf", "volume", "keepAwake", "appAudio", "micMute", "recording",
-                                   "mirror", "color", "cleaning"]
+    public static let available = AOMTileGroup.allCases.flatMap(\.tiles)
 
     /// The spec's default: Memory 2×2, Drag to Snap and Save Copies 2×1,
     /// then Area, Clips, Warm and Shelf as round keys.
@@ -136,6 +157,11 @@ public struct AOMTileLayout: Equatable, Sendable {
     /// Whether a tile on the page does what the command `id` does.
     public func covers(command id: String) -> Bool { tiles.contains { Self.sameAs[$0.id] == id } }
 
+    public mutating func resize(_ id: String, to size: AOMTileSize) {
+        guard let index = tiles.firstIndex(where: { $0.id == id }) else { return }
+        tiles[index].size = size
+    }
+
     public mutating func resize(_ id: String) {
         guard let index = tiles.firstIndex(where: { $0.id == id }) else { return }
         tiles[index].size = tiles[index].size.next
@@ -154,6 +180,25 @@ public struct AOMTileLayout: Equatable, Sendable {
         let target = min(tiles.count - 1, max(0, index + offset))
         guard target != index else { return }
         tiles.insert(tiles.remove(at: index), at: target)
+    }
+
+    /// The order in which `id` comes to lie nearest to where it is held, its
+    /// middle at `middle`. The others keep their order. It depends on the hand
+    /// alone and not on the order there is, so nothing trembles between two.
+    public func moving(_ id: String, to middle: CGPoint, unit: CGFloat, height: CGFloat, gap: CGFloat) -> AOMTileLayout {
+        guard let from = tiles.firstIndex(where: { $0.id == id }) else { return self }
+        let held = tiles[from]
+        var best: (distance: CGFloat, layout: AOMTileLayout)?
+        for index in tiles.indices {
+            var next = self
+            next.tiles.remove(at: from)
+            next.tiles.insert(held, at: index)
+            guard let place = next.placed().first(where: { $0.spec.id == id }) else { continue }
+            let frame = Self.frame(column: place.column, row: place.row, size: held.size, unit: unit, height: height, gap: gap)
+            let distance = hypot(frame.midX - middle.x, frame.midY - middle.y)
+            if best.map({ distance < $0.distance - 0.5 }) ?? true { best = (distance, next) }
+        }
+        return best?.layout ?? self
     }
 
     /// Each tile's cell (column, row) on the 4-column grid, first fit in

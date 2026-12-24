@@ -375,6 +375,9 @@ final class SystemStatusMonitor: ObservableObject {
         if viewers.isEmpty { stop() } else { start() }
     }
 
+    /// Whether the readings repeat.
+    var isReading: Bool { timer != nil }
+
     func start() {
         guard timer == nil else { return }
         sample()

@@ -230,6 +230,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         button?.highlight(false)
         button = nil
         escapeStep = nil
+        AOMTileReads.shared.endAll()
         guard let panel else { return }
         self.panel = nil
         // 7.56: gone at once for input, faded out by the system (7.55 faded

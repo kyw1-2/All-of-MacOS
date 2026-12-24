@@ -262,11 +262,24 @@ struct AOMTileState {
     var needsStep = false
     /// Off while a press could change nothing; its words say why.
     var isEnabled = true
+    /// 9.4 (U16): why it can't be used now, in a word or two, on the second
+    /// line of the smallest tile too ("No access", "AOM paused").
+    var reason: String?
+    /// The large tile draws these in place of one figure.
+    var bars: [Bar] = []
     var run: () -> Void
+
+    struct Bar: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let value: String
+        let fraction: Double
+        let isHigh: Bool
+    }
 
     /// What a round key says under its name: its figure, or On and Off. A
     /// colour alone never says it (N001).
-    var word: String? { needsStep ? "Set up" : value ?? isOn.map { $0 ? "On" : "Off" } }
+    var word: String? { reason ?? (needsStep ? "Set up" : value ?? isOn.map { $0 ? "On" : "Off" }) }
     /// The whole name with its state, for the tip.
     var help: String { [title, fraction == nil ? "" : value ?? "", subtitle].filter { !$0.isEmpty }.joined(separator: ", ") }
 }
@@ -280,6 +293,10 @@ struct AOMToolsPage: View {
     @ObservedObject private var menuStore = AOMStatusMenuStore.shared
     @State private var layout = AOMTileLayout.load()
     @State private var editing = false
+    /// The orders before the last changes, for Undo.
+    @State private var past: [AOMTileLayout] = []
+    /// The tile in the hand: which, how far it has come, and the order it was taken from.
+    @State private var held: (id: String, by: CGSize, from: CGRect, before: AOMTileLayout)?
     @Environment(\.aomTilesEditing) private var startsEditing
     @ObservedObject private var clipboard = ClipboardStore.shared
     @ObservedObject private var warmth = DisplayWarmthController.shared
@@ -303,15 +320,66 @@ struct AOMToolsPage: View {
                     }
                 }
             }
-            Button(editing ? "Done" : "Edit Controls") { withAnimation(AOMMotion.quickCurve) { editing.toggle() } }
-                .frame(maxWidth: .infinity)
+            if editing { editBar } else {
+                Button("Edit Controls") { withAnimation(AOMMotion.quickCurve) { editing = true } }
+                    .frame(maxWidth: .infinity)
+            }
         }
         .onAppear { if startsEditing { editing = true } }
         .onChange(of: layout) { _, value in
             value.save()
+            // The panel stays as high as it is while a tile is in the hand.
+            if held == nil { DispatchQueue.main.async { actions.resized() } }
+        }
+        .onChange(of: held == nil) { _, released in if released { DispatchQueue.main.async { actions.resized() } } }
+        .onChange(of: editing) { _, _ in
+            past = []
             DispatchQueue.main.async { actions.resized() }
         }
-        .onChange(of: editing) { _, _ in DispatchQueue.main.async { actions.resized() } }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("menubar.tools", ["tiles": layout.tiles.count, "editing": editing])
+#endif
+    }
+
+    /// One place for both ways back (Android 16): the last change, and all of them.
+    private var editBar: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Button("Undo") { if let last = past.popLast() { withAnimation(AOMMotion.quickCurve) { layout = last } } }
+                .disabled(past.isEmpty)
+                .keyboardShortcut("z", modifiers: .command)
+                .help("Take back the last change")
+            Button("Default Controls") { change { $0 = .standard } }
+                .disabled(layout == .standard)
+                .help("The controls AOM came with; Undo brings yours back")
+            Spacer(minLength: 0)
+            Button("Done") { withAnimation(AOMMotion.quickCurve) { editing = false } }.aomPrimaryButton()
+        }
+    }
+
+    private func change(_ edit: (inout AOMTileLayout) -> Void) {
+        var next = layout
+        edit(&next)
+        guard next != layout else { return }
+        past = Array((past + [layout]).suffix(20))
+        withAnimation(AOMMotion.quickCurve) { layout = next }
+    }
+
+    /// The tile follows the hand, and the others make room where it is held.
+    private func drag(_ id: String, from frame: CGRect) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named("aom.tiles"))
+            .onChanged { value in
+                if held?.id != id { held = (id, .zero, frame, layout) }
+                guard let start = held else { return }
+                held?.by = value.translation
+                let next = layout.moving(id, to: CGPoint(x: start.from.midX + value.translation.width, y: start.from.midY + value.translation.height),
+                                         unit: AOMSize.tileUnit, height: AOMSize.tileRow, gap: AOMSpace.tileGap)
+                if next != layout { layout = next }
+            }
+            .onEnded { _ in
+                guard let start = held else { return }
+                withAnimation(AOMMotion.quickCurve) { held = nil }
+                if start.before != layout { past = Array((past + [start.before]).suffix(20)) }
+            }
     }
 
     private var grid: some View {
@@ -322,53 +390,100 @@ struct AOMToolsPage: View {
             ForEach(placed, id: \.spec.id) { entry in
                 let frame = AOMTileLayout.frame(column: entry.column, row: entry.row, size: entry.spec.size,
                                                 unit: AOMSize.tileUnit, height: AOMSize.tileRow, gap: AOMSpace.tileGap)
+                let inHand = held.flatMap { $0.id == entry.spec.id ? $0 : nil }
                 tile(entry.spec)
                     .frame(width: frame.width, height: frame.height)
-                    .offset(x: frame.minX, y: frame.minY)
+                    .scaleEffect(inHand == nil ? 1 : 1.04)
+                    .highPriorityGesture(drag(entry.spec.id, from: frame), including: editing ? .all : .subviews)
+                    .offset(x: inHand.map { $0.from.minX + $0.by.width } ?? frame.minX, y: inHand.map { $0.from.minY + $0.by.height } ?? frame.minY)
+                    .transaction { if inHand != nil { $0.animation = nil } }
+                    .zIndex(inHand == nil ? 0 : 1)
             }
         }
+        .coordinateSpace(.named("aom.tiles"))
         .frame(width: AOMSize.menuPanelWidth - AOMSpace.x3 * 2, height: height, alignment: .topLeading)
         .animation(AOMMotion.quickCurve, value: layout)
     }
 
     @ViewBuilder private func tile(_ spec: AOMTileSpec) -> some View {
-        let resize = { layout.resize(spec.id) }, remove = { layout.remove(spec.id) }
-        let move = { layout.move(spec.id, by: $0) }
+        let resize = { change { $0.resize(spec.id) } }, remove = { change { $0.remove(spec.id) } }
+        let menu = { lines(spec) }
         if spec.id == "volume" {
-            AOMVolumeTileHost(spec: spec, editing: editing, resize: resize, remove: remove, move: move)
+            AOMVolumeTileHost(spec: spec, editing: editing, resize: resize, remove: remove, actions: menu)
         } else if spec.id == "memory" {
-            AOMMemoryTileHost(spec: spec, editing: editing, open: showMemory, resize: resize, remove: remove, move: move)
+            AOMMemoryTileHost(spec: spec, editing: editing, open: showMemory, resize: resize, remove: remove, actions: menu)
+        } else if spec.id == "agentLimits" {
+            AOMAgentLimitsTileHost(spec: spec, editing: editing, resize: resize, remove: remove, actions: menu)
         } else {
-            AOMTileView(spec: spec, state: state(spec.id), editing: editing, resize: resize, remove: remove, move: move)
+            AOMTileView(spec: spec, state: state(spec.id), editing: editing, resize: resize, remove: remove, actions: menu)
         }
     }
 
-    /// Edit Controls: every tile not yet on the page, one click to add.
+    /// A right-click: its settings first, then its size and place.
+    private func lines(_ spec: AOMTileSpec) -> [AOMBarAction] {
+        let id = spec.id, index = layout.tiles.firstIndex { $0.id == id } ?? 0
+        var lines = [AOMBarAction.settings(state(id).title, at: .of(id), close: actions.close)]
+        lines.append(AOMBarAction(id: "tile.size", title: "Size", identity: .neutral("square.resize"), run: {}, startsGroup: true,
+                                  choices: AOMTileSize.allCases.map { size in
+                                      AOMBarAction(id: "tile.size." + size.rawValue, title: size.title, identity: .neutral(""),
+                                                   run: { change { $0.resize(id, to: size) } }, isOn: size == spec.size)
+                                  }))
+        lines.append(AOMBarAction(id: "tile.earlier", title: "Move Earlier", identity: .neutral("arrow.left"),
+                                  run: { change { $0.move(id, by: -1) } }, isEnabled: index > 0))
+        lines.append(AOMBarAction(id: "tile.later", title: "Move Later", identity: .neutral("arrow.right"),
+                                  run: { change { $0.move(id, by: 1) } }, isEnabled: index < layout.tiles.count - 1))
+        lines.append(AOMBarAction(id: "tile.remove", title: "Remove from Panel", identity: .neutral("minus.circle"), run: { change { $0.remove(id) } }))
+        if !editing {
+            lines.append(AOMBarAction(id: "tile.edit", title: "Edit Controls", identity: .neutral("slider.horizontal.3"),
+                                      run: { withAnimation(AOMMotion.quickCurve) { editing = true } }, startsGroup: true))
+        }
+        return lines
+    }
+
+    /// Edit Controls: every tile not yet on the page, by what it is about; one
+    /// click adds it.
     private var gallery: some View {
-        let missing = AOMTileLayout.available.filter { !layout.contains($0) }
-        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            Text(missing.isEmpty ? "Every control is on the page" : "Add a control")
-                .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
-                .padding(.horizontal, AOMSpace.x2)
-            ForEach(missing, id: \.self) { id in
-                let tile = state(id)
-                Button { layout.add(id) } label: {
-                    HStack(spacing: AOMSpace.x2) {
-                        AOMRowIcon(symbol: tile.symbol)
-                        Text(tile.title).font(AOMFont.body)
-                        Spacer(minLength: 0)
-                        Image(systemName: "plus.circle.fill").foregroundStyle(AOMColor.success)
-                    }
+        let groups = AOMTileGroup.allCases.compactMap { group -> (AOMTileGroup, [String])? in
+            let missing = group.tiles.filter { !layout.contains($0) }
+            return missing.isEmpty ? nil : (group, missing)
+        }
+        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            if groups.isEmpty {
+                Text("Every control is on the page").aomText(AOMFont.callout, AOMColor.textGuide).padding(.horizontal, AOMSpace.x2)
+            }
+            ForEach(groups, id: \.0) { group, missing in
+                Text(group.rawValue).aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                     .padding(.horizontal, AOMSpace.x2)
-                    .frame(minHeight: AOMSize.rowSingle)
-                    .contentShape(Rectangle())
+                    .accessibilityAddTraits(.isHeader)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: 2), spacing: 0) {
+                    ForEach(missing, id: \.self) { addKey($0) }
                 }
-                .buttonStyle(AOMRowButtonStyle())
-                .accessibilityLabel("Add \(tile.title)")
             }
         }
         .padding(AOMSpace.x2)
         .aomPanelTile()
+    }
+
+    private func addKey(_ id: String) -> some View {
+        let tile = state(id)
+        return Button { change { $0.add(id) } } label: {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: tile.symbol).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).frame(width: AOMSpace.x5)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(tile.title).aomText(AOMFont.body, AOMColor.text)
+                    if let reason = tile.reason { Text(reason).aomText(AOMFont.caption, AOMColor.textGuide) }
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "plus.circle.fill").foregroundStyle(AOMColor.success).accessibilityHidden(true)
+            }
+            .padding(.horizontal, AOMSpace.x2)
+            .frame(minHeight: AOMSize.rowSingle)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AOMRowButtonStyle())
+        .accessibilityLabel("Add \(tile.title)")
+        .accessibilityHint(tile.reason ?? "")
     }
 
     // MARK: Tile states
@@ -384,10 +499,11 @@ struct AOMToolsPage: View {
                                 subtitle: AOMPanelTileState.snap(engineOn: model.engineOn, trusted: trusted, on: model.snapping,
                                                                  areas: model.snapAreas, listening: model.snapListening),
                                 symbol: "rectangle.split.2x2.fill", isOn: model.engineOn && trusted && model.snapping,
-                                value: model.engineOn ? nil : "Paused", needsStep: !trusted,
+                                needsStep: !trusted,
                                 // 9.3.1: with AOM paused a press changed the
                                 // setting unseen, and it came back switched.
                                 isEnabled: model.engineOn || !trusted,
+                                reason: !trusted ? "No access" : model.engineOn ? nil : "AOM paused",
                                 run: { trusted ? model.toggleSnapping() : { _ = AOMPermission.accessibility.openSettings() }() })
         case "saveCopies":
             // 9.0: the store's own state. "On" or "Off" hid a locked or
@@ -395,6 +511,7 @@ struct AOMToolsPage: View {
             let now = AOMPanelClipboardState.current(model, clipboard)
             return AOMTileState(title: "Save Copies", subtitle: now.detail, symbol: "doc.on.clipboard.fill",
                                 isOn: now.isSaving, needsStep: now.control == .settings || now.control == .retry,
+                                reason: now.control == .pausedWithAOM ? "AOM paused" : now.hasProblem ? "Not saving" : nil,
                                 run: {
                                     switch now.control {
                                     case .toggle: model.setClipboardSaving(!now.isSaving)
@@ -403,7 +520,8 @@ struct AOMToolsPage: View {
                                     }
                                 })
         case "captureArea":
-            return AOMTileState(title: "Area", subtitle: "Capture", symbol: "viewfinder", isOn: nil,
+            return AOMTileState(title: "Area", subtitle: model.screenAllowed ? "Capture" : Self.needsScreen, symbol: "viewfinder", isOn: nil,
+                                needsStep: !model.screenAllowed, reason: model.screenAllowed ? nil : "No access",
                                 run: { close(after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureArea() } })
         case "clipboard":
             return AOMTileState(title: "Clips", subtitle: "\(clipboard.entries.count) saved", symbol: "list.clipboard.fill", isOn: nil,
@@ -428,20 +546,25 @@ struct AOMToolsPage: View {
             let supported: Bool
             if #available(macOS 14.2, *) { supported = true } else { supported = false }
             return AOMTileState(title: "App Audio", subtitle: supported ? (model.appAudio ? "On" : "Off") : "Needs macOS 14.2",
-                                symbol: "waveform", isOn: model.appAudio, needsStep: !supported,
+                                symbol: "waveform", isOn: model.appAudio, isEnabled: supported, reason: supported ? nil : "macOS 14.2",
                                 run: {
                                     if #available(macOS 14.2, *) { AppAudioEngine.shared.isEnabled.toggle() }
                                     model.refresh()
                                 })
         case "micMute":
+            guard model.micMuted || model.hasMicrophone else {
+                return AOMTileState(title: "Mic", subtitle: "No microphone to mute", symbol: "mic.fill", isEnabled: false, reason: "No mic", run: {})
+            }
             return AOMTileState(title: "Mic", subtitle: model.micMuted ? "Muted" : "On",
                                 symbol: model.micMuted ? "mic.slash.fill" : "mic.fill", isOn: model.micMuted,
                                 value: model.micMuted ? "Muted" : "On",
                                 run: { MicMuteModule.toggleMute(); model.refresh() })
         case "recording":
-            return AOMTileState(title: "Record", subtitle: model.recording ? AOMIslandModel.clock(model.recordingElapsed) : "Screen",
+            let allowed = model.recording || model.screenAllowed
+            return AOMTileState(title: "Record", subtitle: model.recording ? AOMIslandModel.clock(model.recordingElapsed) : allowed ? "Screen" : Self.needsScreen,
                                 symbol: model.recording ? "stop.circle.fill" : "record.circle", isOn: model.recording,
                                 value: model.recording ? AOMIslandModel.clock(model.recordingElapsed) : "Screen",
+                                needsStep: !allowed, reason: allowed ? nil : "No access",
                                 run: { model.recording ? model.stopRecording()
                                     : close(after: AOMMenuBarPanelStyle.captureDelay) { ScreenRecordingService.shared.toggleRecording() } })
         case "mirror":
@@ -450,6 +573,9 @@ struct AOMToolsPage: View {
         case "color":
             return AOMTileState(title: "Color", subtitle: "Pick one", symbol: "eyedropper", isOn: nil,
                                 run: { close(after: AOMMenuBarPanelStyle.captureDelay) { AOMColorShelf.shared.pick() } })
+        case "agentLimits":
+            // Its name in Edit Controls; the tile follows the monitor itself.
+            return AOMAgentLimitsTileHost.state([], isOn: true)
         case "cleaning":
             return AOMTileState(title: "Clean", subtitle: "Lock the keys", symbol: "lock.display", isOn: nil,
                                 run: { close(after: AOMMenuBarPanelStyle.captureDelay) { AOMCleaningMode.shared.start() } })
@@ -457,6 +583,9 @@ struct AOMToolsPage: View {
             return AOMTileState(title: id, subtitle: "", symbol: "questionmark", isOn: nil, run: {})
         }
     }
+
+    /// A press asks macOS for it, as the capture itself does.
+    private static let needsScreen = "Needs Screen Recording"
 
     private func showMemory() { close { AppDelegate.current?.showMainWindow(on: .tools) } }
 
@@ -474,14 +603,17 @@ private struct AOMMemoryTileHost: View {
     let open: () -> Void
     let resize: () -> Void
     let remove: () -> Void
-    let move: (Int) -> Void
+    let actions: () -> [AOMBarAction]
     @ObservedObject private var monitor = SystemStatusMonitor.shared
 
     var body: some View {
-        AOMTileView(spec: spec, state: Self.state(monitor.memory, open: open), editing: editing, resize: resize, remove: remove, move: move)
-            .onAppear { monitor.follow("Memory tile", true) }
-            .onDisappear { monitor.follow("Memory tile", false) }
+        AOMTileView(spec: spec, state: Self.state(PresetManager.isUIPreview ? Self.sample : monitor.memory, open: open), editing: editing,
+                    resize: resize, remove: remove, actions: actions)
+            .aomTileReads("Memory tile") { if !PresetManager.isUIPreview { monitor.follow($0, true) } } end: { monitor.follow($0, false) }
     }
+
+    /// The same figures as the System page's in a picture.
+    private static let sample = SystemStatus.Memory(used: 10_200_547_328, total: 17_179_869_184, pressureLevel: 1)
 
     static func state(_ memory: SystemStatus.Memory?, open: @escaping () -> Void) -> AOMTileState {
         let percent = memory.map { $0.total > 0 ? Int(Double($0.used) / Double($0.total) * 100) : 0 }
@@ -505,7 +637,8 @@ struct AOMTileView: View {
     let editing: Bool
     let resize: () -> Void
     let remove: () -> Void
-    let move: (Int) -> Void
+    /// What a right-click offers, its settings first.
+    let actions: () -> [AOMBarAction]
 
     private var on: Bool { state.isOn == true }
     /// The volume has a slider of its own where there is room for one.
@@ -515,23 +648,25 @@ struct AOMTileView: View {
         Group {
             if slides {
                 AOMVolumeTile(large: spec.size == .large).allowsHitTesting(!editing)
+            } else if editing {
+                face.contentShape(RoundedRectangle(cornerRadius: AOMMenuBarPanelStyle.tileRadius, style: .continuous))
+                    .help("Drag to move")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(state.title)
+                    .accessibilityHint("In the menu: its size and place")
             } else {
-                Button(action: { if !editing { state.run() } }) { face }
+                Button(action: state.run) { face }
                     .buttonStyle(AOMPanelPressStyle(scale: 0.96))
-                    .disabled(!editing && !state.isEnabled)
-                    .help(editing ? "Right-click to move it" : state.help)
+                    .disabled(!state.isEnabled)
+                    .help(state.help)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(state.title)
                     .accessibilityValue(state.needsStep ? "\(state.subtitle), needs a step" : state.subtitle)
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityActions {
-                        if editing {
-                            Button("Move Earlier") { move(-1) }
-                            Button("Move Later") { move(1) }
-                        }
-                    }
             }
         }
+        .aomActionMenu(ring: AOMMenuBarPanelStyle.tileRadius, actions)
+        .accessibilityActions { AOMSpokenActions(actions) }
         .overlay(alignment: .topTrailing) {
             if state.needsStep, !editing {
                 Image(systemName: "exclamationmark.circle.fill")
@@ -542,13 +677,6 @@ struct AOMTileView: View {
         }
         .overlay(alignment: .topLeading) { if editing { badge("minus", "Remove \(state.title)", remove) } }
         .overlay(alignment: .bottomTrailing) { if editing { badge("arrow.up.left.and.arrow.down.right", "Resize \(state.title)", resize) } }
-        .contextMenu {
-            if editing {
-                Button("Move Earlier") { move(-1) }
-                Button("Move Later") { move(1) }
-            }
-        }
-        .accessibilityAction(named: "Resize") { resize() }
     }
 
     /// The key a symbol sits on: the accent while on, a well at rest.
@@ -583,9 +711,12 @@ struct AOMTileView: View {
             .aomPanelTile()
         case .large:
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                if let fraction = state.fraction {
+                if !state.bars.isEmpty {
+                    ForEach(state.bars) { bar($0) }
+                    Spacer(minLength: 0)
+                } else if let fraction = state.fraction {
                     ZStack {
-                        AOMRing(fraction: fraction, tint: .steel, lineWidth: 9)
+                        AOMRing(fraction: fraction, tint: .gray, lineWidth: 9)
                         Text(state.value ?? "").aomText(AOMFont.metricLarge, AOMColor.text)
                     }
                     .frame(width: AOMSize.ringCard, height: AOMSize.ringCard)
@@ -594,11 +725,23 @@ struct AOMTileView: View {
                     key(AOMSpace.x12, font: AOMFont.pageTitle)
                     Spacer(minLength: 0)
                 }
-                names
+                if state.bars.isEmpty { names } else { Text(state.title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text).lineLimit(1) }
             }
             .padding(AOMSpace.x3)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .aomPanelTile()
+        }
+    }
+
+    private func bar(_ bar: AOMTileState.Bar) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            HStack(spacing: AOMSpace.x1) {
+                Text(bar.title).aomText(AOMFont.caption, AOMColor.text)
+                Spacer(minLength: 0)
+                Text(bar.value).aomText(AOMFont.caption.monospacedDigit(), bar.isHigh ? AOMColor.warningText : AOMColor.textGuide)
+            }
+            .lineLimit(1)
+            ProgressView(value: bar.fraction).controlSize(.small).tint(bar.isHigh ? AOMColor.warning : AOMTint.gray.bottomColor).labelsHidden()
         }
     }
 
