@@ -129,7 +129,9 @@ public final class FilesDragMonitor {
             for entry in views.values {
                 guard let view = entry.view, view.window === event.window, !view.isHiddenOrHasHiddenAncestor else { continue }
                 let point = view.convert(event.locationInWindow, from: nil)
-                if view.bounds.contains(point) {
+                // 9.3.1: only where it shows. A row scrolled under the shelf's
+                // header was dragged by a press on the header, which moves the shelf.
+                if view.bounds.contains(point), view.visibleRect.contains(point) {
                     view.start = point
                     pressed = view
                     break
