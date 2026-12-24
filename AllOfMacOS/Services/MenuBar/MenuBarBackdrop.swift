@@ -98,9 +98,12 @@ final class MenuBarBackdrop: NSObject {
             isOn: Self.isOn, barHides: UserDefaults.standard.bool(forKey: "_HIHideMenuBar"), appHidesBar: appHidesBar,
             solidBar: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency) else { return clear() }
         let screens = NSScreen.screens
-        let frames = MenuBarBackdropPlan.frames(
-            displays: screens.map { .init(frame: $0.frame, visibleTop: $0.visibleFrame.maxY, safeTop: $0.safeAreaInsets.top) },
-            bars: Self.bars(on: screens), separateSpaces: NSScreen.screensHaveSeparateSpaces)
+        let displays = screens.map {
+            MenuBarBackdropPlan.Display(frame: $0.frame, visibleTop: $0.visibleFrame.maxY, safeTop: $0.safeAreaInsets.top)
+        }
+        let separateSpaces = NSScreen.screensHaveSeparateSpaces
+        let bars = MenuBarBackdropPlan.needsBars(displays: displays, separateSpaces: separateSpaces) ? Self.bars(on: screens) : []
+        let frames = MenuBarBackdropPlan.frames(displays: displays, bars: bars, separateSpaces: separateSpaces)
         while panels.count > frames.count { panels.removeLast().orderOut(nil) }
         while panels.count < frames.count { panels.append(BackdropPanel()) }
         let whiteWords = appearance()?.bestMatch(from: [.aqua, .darkAqua, .vibrantLight, .vibrantDark]).map { $0 == .darkAqua || $0 == .vibrantDark } ?? false
@@ -126,6 +129,9 @@ final class MenuBarBackdrop: NSObject {
 /// One display's background: a tint with a line at its foot.
 private final class BackdropPanel: NSPanel {
     private let line = CALayer()
+    /// What it was last drawn for: most changes of the app in front change
+    /// nothing here, and a new colour draws the whole width again (9.3.1).
+    private var drawn: (tint: Double, ink: Double, alpha: Double, frame: CGRect)?
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -151,14 +157,16 @@ private final class BackdropPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     func show(_ frame: CGRect, strength: MenuBarBackdropPlan.Strength, whiteWords: Bool) {
-        let ink = MenuBarBackdropPlan.line(whiteWords: whiteWords)
-        backgroundColor = NSColor(white: 0, alpha: MenuBarBackdropPlan.tint(strength, whiteWords: whiteWords))
+        defer { orderFrontRegardless() }
+        let ink = MenuBarBackdropPlan.line(whiteWords: whiteWords), tint = MenuBarBackdropPlan.tint(strength, whiteWords: whiteWords)
+        if let drawn, drawn == (tint, ink.white, ink.alpha, frame), self.frame == frame { return }
+        drawn = (tint, ink.white, ink.alpha, frame)
+        backgroundColor = NSColor(white: 0, alpha: tint)
         if self.frame != frame { setFrame(frame, display: true) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         line.backgroundColor = CGColor(gray: ink.white, alpha: ink.alpha)
         line.frame = CGRect(x: 0, y: 0, width: frame.width, height: 1)
         CATransaction.commit()
-        orderFrontRegardless()
     }
 }

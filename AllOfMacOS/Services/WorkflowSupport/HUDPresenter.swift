@@ -157,7 +157,8 @@ final class HUDPresenter {
         guard let app = NSApp, !HUDPolicy.isAudioOverload(title: title, detail: detail) else { return false }
         guard HUDPolicy.allows(kind, preferences: preferences) else { return false }
         let status = Self.statusItemAnchor?()
-        let context = contextOverride ?? liveContext(menuOpen: status?.menuOpen ?? false, app: app)
+        let context = contextOverride ?? liveContext(menuOpen: status?.menuOpen ?? false, app: app,
+                                                     repeats: kind == .volume || kind == .brightness)
         guard HUDPolicy.allows(kind, preferences: preferences, context: context) else {
             // Hide what is up only if this context would hide it too, so a
             // later tick over full screen doesn't take down a refusal.
@@ -244,7 +245,11 @@ final class HUDPresenter {
         dismiss()
     }
 
-    private func liveContext(menuOpen: Bool, app: NSApplication) -> HUDPresentationContext {
+    /// `repeats`: one of a run of values. The island shows those, so this
+    /// window is never up during them, and each step of a volume wheel asked
+    /// the window server whether the screen is locked; the cache that hears of
+    /// locking and unlocking does for a figure (9.3.1).
+    private func liveContext(menuOpen: Bool, app: NSApplication, repeats: Bool = false) -> HUDPresentationContext {
         let presentation = app.currentSystemPresentationOptions
         return HUDPresentationContext(
             // Read Secure Event Input on every offer, but don't repeat a
@@ -252,7 +257,7 @@ final class HUDPresenter {
             // key-repeat burst. A locked session hides every kind; secure
             // input alone still lets a refusal or countdown through.
             secureInput: IsSecureEventInputEnabled(),
-            locked: panel?.isVisible != true && ScreenLock.isLocked,
+            locked: panel?.isVisible != true && (repeats ? ScreenLock.isLockedForPolling : ScreenLock.isLocked),
             fullScreen: presentation.contains(.fullScreen) || app.keyWindow?.styleMask.contains(.fullScreen) == true,
             recording: sources.contains(.stillCapture) || sources.contains(.recording),
             presenting: presentation.contains(.hideMenuBar)

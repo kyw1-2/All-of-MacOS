@@ -46,4 +46,19 @@ final class AOM931Read01Tests: XCTestCase {
                                               safeTop: 37, leftArea: 664, rightArea: 664)
         XCTAssertEqual(notched.hoverZone(.compact, rows: 2, second: true), notched.notch)
     }
+
+    // MARK: Behind the menu bar
+
+    /// The list of every window is asked for only where it is looked at.
+    func testTheWindowListIsReadOnlyForADisplayThatKeepsNoRoom() {
+        let main = MenuBarBackdropPlan.Display(frame: CGRect(x: 0, y: 0, width: 1440, height: 900), visibleTop: 876)
+        let full = MenuBarBackdropPlan.Display(frame: CGRect(x: 1440, y: 0, width: 1920, height: 1080), visibleTop: 1080)
+        XCTAssertFalse(MenuBarBackdropPlan.needsBars(displays: [main], separateSpaces: true))
+        XCTAssertTrue(MenuBarBackdropPlan.needsBars(displays: [main, full], separateSpaces: true))
+        XCTAssertFalse(MenuBarBackdropPlan.needsBars(displays: [main, full], separateSpaces: false), "only the first has a bar")
+        // Without the list the answer is the same one.
+        let bar = CGRect(x: 0, y: 870, width: 1440, height: 30)
+        XCTAssertEqual(MenuBarBackdropPlan.frames(displays: [main], bars: [], separateSpaces: true),
+                       MenuBarBackdropPlan.frames(displays: [main], bars: [bar], separateSpaces: true))
+    }
 }

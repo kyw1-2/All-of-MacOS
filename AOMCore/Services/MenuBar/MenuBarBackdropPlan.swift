@@ -65,6 +65,20 @@ public enum MenuBarBackdropPlan {
         }
     }
 
+    /// What macOS keeps free at the top of a display, where the bar lies; nil
+    /// where that says nothing (a full-screen Space keeps none).
+    private static func room(_ display: Display) -> CGFloat? {
+        let free = display.frame.maxY - display.visibleTop
+        return free > 0 && free < 100 ? free : nil
+    }
+
+    /// 9.3.1: whether `frames` has to know the window server's bars. Reading
+    /// them lists every window on screen, twice for each change of the app in
+    /// front, and with room kept on every display nobody looked at the list.
+    public static func needsBars(displays: [Display], separateSpaces: Bool) -> Bool {
+        (separateSpaces ? displays : Array(displays.prefix(1))).contains { room($0) == nil }
+    }
+
     /// Where the background goes on each display that has a menu bar. The
     /// space macOS keeps free is one point taller than the bar, and the line is
     /// drawn in it. A display in a full-screen Space keeps none free: then the
@@ -72,8 +86,7 @@ public enum MenuBarBackdropPlan {
     public static func frames(displays: [Display], bars: [CGRect], separateSpaces: Bool) -> [CGRect] {
         let shown = separateSpaces ? displays : Array(displays.prefix(1))
         func own(_ display: Display) -> CGFloat? {
-            let free = display.frame.maxY - display.visibleTop
-            if free > 0, free < 100 { return free }
+            if let free = room(display) { return free }
             if let bar = bars.first(where: { abs($0.minX - display.frame.minX) < 1 && abs($0.maxY - display.frame.maxY) < 1 }) { return bar.height + 1 }
             return display.safeTop > 0 ? display.safeTop + 1 : nil
         }
