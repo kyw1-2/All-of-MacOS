@@ -296,6 +296,7 @@ Shortcut recorders (Capture, Clipboard, Text Actions, Menu Bar, the tutorial and
 | Screen Ruler (Measure) | `⇧⌘7` | Capture History | `⇧⌘6` |
 | Click Hints | `⇧⌘Space` | Pin Last Capture | `⌥⇧⌘P` |
 | Toggle Desktop Icons | `⌥⇧⌘D` | Page Navigation | `⌘1`–`⌘9` |
+| Next Part of the Window | `F6` (`⇧F6` back) | Icon Sidebar | `⌥⌘S` |
 
 ---
 
