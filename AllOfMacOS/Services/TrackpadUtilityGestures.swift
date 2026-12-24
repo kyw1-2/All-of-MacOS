@@ -1137,6 +1137,10 @@ final class TrackpadUtilityGestures: ObservableObject {
         minimized.push(done, source: .dock)
         log("Dock gesture: minimized \(done.count) window(s) of \(desktop.appName(pid) ?? "app")")
         if !done.isEmpty { haptic() }
+        // 9.3.1: as the menu bar's swipe says it; here a refusal looked like a
+        // gesture AOM had missed.
+        let failed = (all ? open.count : 1) - done.count
+        if failed > 0 { announce("Could Not Minimize \(Self.count(failed, "Window"))", desktop.appName(pid), .failure) }
     }
 
     /// Swish: "Swipe up to unminimize and chain the last window. Use the
@@ -1162,7 +1166,10 @@ final class TrackpadUtilityGestures: ObservableObject {
         let restored = targets.filter { desktop.setMinimized($0, false) }
         // 3.3.3: one that would not come back stays remembered for the next swipe.
         let lost = targets.filter { !restored.contains($0) }
-        if !lost.isEmpty { minimized.push(lost.map { ($0, nil) }, source: .dock) }
+        if !lost.isEmpty {
+            minimized.push(lost.map { ($0, nil) }, source: .dock)
+            announce("Could Not Restore \(Self.count(lost.count, "Window"))", "Swipe up again to retry.", .failure)
+        }
         log("Dock gesture: unminimized \(restored.count) window(s) of \(desktop.appName(pid) ?? "app")")
         if let last = restored.first { focus(last) }
     }
@@ -1376,6 +1383,8 @@ final class TrackpadUtilityGestures: ObservableObject {
         if desktop.setMinimized(window, true) {
             minimized.push([(window, nil)], source: .dock)
             haptic()
+        } else {
+            announce("Could Not Minimize the Window", nil, .failure)
         }
     }
 
