@@ -211,6 +211,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         MainActor.assumeIsolated { AOMAppAppearance.start() }
         // 7.25: opt-in time tracking (Statistics › Time).
         MainActor.assumeIsolated { TimeTracker.shared.refresh() }
+        // 9.4: who changed which setting, for Settings › Changed.
+        MainActor.assumeIsolated {
+            SettingsChangeLog.shared.start { [weak self] id in
+                self?.appState?.currentPreset.triggers.first { $0.id == id }.map { $0.name.isEmpty ? $0.input.displayName : $0.name }
+            }
+        }
+        // 9.4: when the Mac slept, for Recap's hours.
+        if !PresetManager.isRunningTests { MainActor.assumeIsolated { AOMRestLogger.shared.start() } }
         // 7.25: scheduled backup sets and Hotspot Saver (both idle unless set up).
         MainActor.assumeIsolated { BackupModel.shared.startScheduler(); HotspotSaver.shared.refresh() }
         AOMScrollChromePolicy.shared.start()
@@ -778,7 +786,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     func applicationWillTerminate(_ notification: Notification) {
         // First, while sound, displays and the helper still answer: what the helpers changed goes back.
         MainActor.assumeIsolated { AOMExtras.shared.end() }
-        MainActor.assumeIsolated { TimeTracker.shared.save() }
+        MainActor.assumeIsolated { TimeTracker.shared.save(); AOMRestLogger.shared.stop() }
         MainActor.assumeIsolated { GlobalHotKeyManager.shared.stop(); DictationController.shared.stop(); SensorHistory.shared.stop(); ClipboardImageOptimizer.shared.stop() }
         MainActor.assumeIsolated { WindowDimmer.shared.stop(); MenuBarBackdrop.shared.stop(); ScratchpadStore.shared.saveNow(); ClipboardStore.shared.flushForQuit(); BluetoothBatteries.shared.stop() }
         MainActor.assumeIsolated { CaptureCoordinator.restoreInterruptedDesktopIcons() }

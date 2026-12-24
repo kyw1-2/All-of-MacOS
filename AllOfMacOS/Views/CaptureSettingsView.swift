@@ -101,22 +101,29 @@ struct CaptureSettingsView: View {
 
     var body: some View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
-            formatGroup.modifier(CaptureScreenAccessNotice())
+            // 9.4 (U12): what people come for first; each line under it names
+            // the settings it holds.
+            CaptureSetupsRow().modifier(CaptureScreenAccessNotice())
+            formatGroup
+            recordingGroup
+            afterCaptureGroup
             captureGroup
             selectingGroup
-            recordingGroup
             pointerGroup
             clicksGroup
             cameraAudioGroup
             keystrokesGroup
             whileRecordingGroup
-            afterCaptureGroup
             namingGroup
             overlayGroup
             closingGroup
             textRecognitionGroup
             pinnedGroup
         }
+        .environment(\.aomFoldedSections, Self.folded)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("capture.options", ["setups": CaptureSetup.allCases.count, "folded": Self.folded.count])
+#endif
         .onAppear {
             // Listing devices opens nothing and needs no permission.
             cameras = RecordingInputDevice.cameras()
@@ -125,6 +132,20 @@ struct CaptureSettingsView: View {
         .onChange(of: historyCapacity) { _, _ in CaptureHistory.shared.applyRetention() }
         .onChange(of: historyRetentionDays) { _, _ in CaptureHistory.shared.applyRetention() }
     }
+
+    static let folded = [
+        "Screenshots": "Cursor, shadow, sound, desktop icons, timers",
+        "Selecting": "Snapping, parts, freeze, crosshair, magnifier",
+        "Pointer in Recordings": "Cursor, its size and highlight",
+        "Clicks in Recordings": "Style, colors, size, duration",
+        "Camera & Audio": "Camera, audio source, microphone",
+        "Keystrokes": "Which keys, position, size, style",
+        "While Recording": "Desktop icons, Do Not Disturb",
+        "File Naming": "File name, UTC",
+        "Quick Access Overlay": "Position, size, active screen",
+        "Closing & Saving": "Auto-close, dragging, Save button",
+        "Pinned Captures": "Shadow, corners, border, unpin all",
+    ]
 
     // MARK: - Format
 

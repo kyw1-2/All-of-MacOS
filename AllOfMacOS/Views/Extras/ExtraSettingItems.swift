@@ -6,9 +6,13 @@ import SwiftUI
 extension SettingsCatalog {
     static func extraItems() -> [SettingItem] { windowGrabItems() + dockItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
 
+    /// The helpers' rows of a pane that is a page of its own.
+    static func helperItems(on category: SettingsCategory) -> [SettingItem] { extraItems().filter { $0.category == category } }
+
     private static func row(_ id: String, _ category: SettingsCategory, _ group: String, _ title: String, _ subtitle: String,
                             _ keywords: [String], @ViewBuilder _ content: () -> some View) -> SettingItem {
-        SettingItem(id: id, category: category, title: title, subtitle: subtitle, keywords: keywords, content: AnyView(content()), group: group)
+        SettingItem(id: id, category: category, title: title, subtitle: subtitle, keywords: keywords, content: AnyView(content()), group: group,
+                    stored: SettingKeys.special[id] ?? AOMExtra(rawValue: id).map { [.flag($0.key)] } ?? [])
     }
 
     /// The switch of a helper, with what is wrong with its access under it.

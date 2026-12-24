@@ -9,13 +9,15 @@ import SwiftUI
 final class SettingsRows: ObservableObject {
     @Published var sheet: AdvancedSheet?
     @Published private(set) var index = SettingsSearch.WindowIndex([])
+    private(set) var items: [SettingItem] = []
 
     init() { make() }
 
     /// Again when the language changes: the rows hold their words.
     func make() {
         let sheet = Binding<AdvancedSheet?>(get: { [weak self] in self?.sheet }, set: { [weak self] in self?.sheet = $0 })
-        index = SettingsSearch.WindowIndex(SettingsCatalog.items(sheet: sheet))
+        items = SettingsCatalog.items(sheet: sheet)
+        index = SettingsSearch.WindowIndex(items)
     }
 }
 

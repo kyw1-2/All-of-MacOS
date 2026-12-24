@@ -1,0 +1,202 @@
+@testable import AllOfMacOS
+import AOMCore
+import SwiftUI
+import XCTest
+
+/// U12: every setting of the window can be put back on its own, and what
+/// changed is named with who did it.
+@MainActor
+final class AOM94SettingsChangedTests: XCTestCase {
+    private func defaults() -> (UserDefaults, String) {
+        let suite = "AOM94SettingsChangedTests.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return (defaults, suite)
+    }
+
+    func testEveryRowSaysWhatItKeepsOrWhyItKeepsNothing() {
+        let items = SettingsCatalog.items(sheet: .constant(nil))
+        let silent = items.filter { !$0.navigationOnly && $0.stored.isEmpty && SettingKeys.withoutValue[$0.id] == nil }.map(\.id)
+        XCTAssertEqual(silent, [])
+        let ids = Set(items.map(\.id))
+        XCTAssertEqual(Set(SettingKeys.special.keys).subtracting(ids), [], "a row that is gone")
+        XCTAssertEqual(Set(SettingKeys.withoutValue.keys).subtracting(ids), [], "a row that is gone")
+    }
+
+    /// Done when: every registered setting can be put back one by one.
+    func testEveryRowGoesBackToItsDefaultAlone() throws {
+        let (defaults, suite) = defaults()
+        let items = SettingsCatalog.items(sheet: .constant(nil)).filter { !$0.stored.isEmpty }
+        XCTAssertGreaterThan(items.count, 90)
+        for item in items {
+            for one in item.stored {
+                switch one.usual {
+                case .flag(let usual): defaults.set(!usual, forKey: one.key)
+                case .number(let usual): defaults.set(usual + 1, forKey: one.key)
+                case .text(let usual): defaults.set(usual + "x", forKey: one.key)
+                default: defaults.set(["something"], forKey: one.key)
+                }
+                XCTAssertTrue(one.isChanged(in: defaults), "\(item.id): \(one.key)")
+            }
+        }
+        let model = SettingsChangedModel(defaults: defaults, domain: suite)
+        model.follow(items)
+        XCTAssertEqual(model.rows, Set(items.map(\.id)))
+        for item in items {
+            model.putBack(item)
+            XCTAssertFalse(model.rows.contains(item.id), item.id)
+            for one in item.stored { XCTAssertNil(defaults.object(forKey: one.key), one.key) }
+        }
+        XCTAssertEqual(model.rows, [])
+        model.rest()
+    }
+
+    func testTheUsualValueIsNoChange() {
+        let (defaults, _) = defaults()
+        for item in SettingsCatalog.items(sheet: .constant(nil)) {
+            for one in item.stored {
+                XCTAssertFalse(one.isChanged(in: defaults), "\(item.id): nothing is saved")
+                switch one.usual {
+                case .flag(let usual): defaults.set(usual, forKey: one.key)
+                case .number(let usual): defaults.set(usual, forKey: one.key)
+                case .text(let usual): defaults.set(usual, forKey: one.key)
+                default: continue
+                }
+                XCTAssertFalse(one.isChanged(in: defaults), "\(item.id): \(one.key)")
+            }
+        }
+        // A switch written as a number by another tool.
+        defaults.set(1, forKey: "AOMReverseMouseWheel")
+        XCTAssertTrue(SettingStored.flag("AOMReverseMouseWheel").isChanged(in: defaults))
+        XCTAssertFalse(SettingStored.flag("AOMReverseMouseWheel", true).isChanged(in: defaults))
+    }
+
+    func testValuesReadInTheRowsWords() {
+        let format = SettingStored.text("k", "png", [("PNG", "png"), ("JPEG", "jpeg")])
+        XCTAssertEqual(format.words("jpeg"), "JPEG")
+        XCTAssertEqual(format.words(nil), "PNG", "not saved: the usual one")
+        XCTAssertNil(format.words("a private text"))
+        XCTAssertEqual(SettingStored.flag("k").words(true), "On")
+        XCTAssertEqual(SettingStored.flag("k").words(1), "On")
+        XCTAssertEqual(SettingStored.number("k", 0.5, percent: true).words(0.68), "68%")
+        XCTAssertEqual(SettingStored.number("k", 0.6, decimals: 2).words(0.25), "0.25")
+        XCTAssertEqual(SettingStored.any("k").words(["a", "b"]), "2 items")
+        XCTAssertEqual(SettingStored.any("k").words(nil), "Not set")
+    }
+
+    func testAKeyReadsAsWords() {
+        XCTAssertEqual(SettingDefaults.readable("AOMTitleBarSnapGrid"), "Title bar snap grid")
+        XCTAssertEqual(SettingDefaults.readable("AOMHUDMode"), "HUD mode")
+        XCTAssertEqual(SettingDefaults.readable("AOMDockHide.way"), "Dock hide way")
+        XCTAssertEqual(SettingDefaults.readable("AOMModules.v1"), "Modules")
+        XCTAssertEqual(SettingDefaults.readable("AOMExtra.windowGrab"), "Window grab")
+    }
+
+    // MARK: Who changed what
+
+    private func change(_ key: String, _ old: Any?, _ new: Any?, _ at: TimeInterval, _ author: SettingsChange.Author = .you) -> SettingsChange {
+        SettingsChange(key: key, at: Date(timeIntervalSince1970: at), author: author, old: SettingsChange.data(old), new: SettingsChange.data(new))
+    }
+
+    func testDifferencesAreFoundBothWays() {
+        let found = SettingsChangeLog.differences(["a": 1, "b": true, "c": "x"], ["a": 2, "b": true, "d": ["y"]])
+        XCTAssertEqual(found.map(\.key), ["a", "c", "d"])
+        XCTAssertNil(found[1].new)
+        XCTAssertNil(found[2].old)
+    }
+
+    func testStepsOfASliderAreOneChangeAndThereAndBackIsNone() {
+        var list = SettingsChangeLog.adding([change("size", 1, 2, 0)], to: [])
+        list = SettingsChangeLog.adding([change("size", 2, 3, 5)], to: list)
+        XCTAssertEqual(list.count, 1)
+        XCTAssertEqual(list[0].oldValue as? Int, 1)
+        XCTAssertEqual(list[0].newValue as? Int, 3)
+        list = SettingsChangeLog.adding([change("size", 3, 1, 9)], to: list)
+        XCTAssertEqual(list, [])
+        // Another hand, or later, is a change of its own.
+        list = SettingsChangeLog.adding([change("size", 1, 2, 0), change("size", 2, 3, 5, .automation("Lecture"))], to: [])
+        XCTAssertEqual(list.map(\.author), [.automation("Lecture"), .you])
+        list = SettingsChangeLog.adding([change("size", 3, 4, 500, .automation("Lecture"))], to: list)
+        XCTAssertEqual(list.count, 3)
+        let many = (0..<150).map { change("k\($0)", 0, 1, Double($0)) }
+        XCTAssertEqual(SettingsChangeLog.adding(many, to: []).count, SettingsChangeLog.kept)
+    }
+
+    func testTheAuthorIsTheAutomationThatJustRan() {
+        let now = Date()
+        XCTAssertEqual(SettingsChangeLog.author(run: ("Lecture", now.addingTimeInterval(-1)), now: now, isInFront: true), .automation("Lecture"))
+        XCTAssertEqual(SettingsChangeLog.author(run: ("Lecture", now.addingTimeInterval(-9)), now: now, isInFront: true), .you)
+        XCTAssertEqual(SettingsChangeLog.author(run: nil, now: now, isInFront: false), .aom)
+        XCTAssertEqual(SettingsChange.Author.automation("Lecture").title, "Automation “Lecture”")
+    }
+
+    func testOneChangeIsUndoneToTheValueBefore() {
+        let (defaults, suite) = defaults()
+        defaults.set("jpeg", forKey: "AOMCaptureFormat")
+        let model = SettingsChangedModel(defaults: defaults, domain: suite)
+        model.undo(change("AOMCaptureFormat", "heic", "jpeg", 0))
+        XCTAssertEqual(defaults.string(forKey: "AOMCaptureFormat"), "heic")
+        model.undo(change("AOMCaptureFormat", nil, "heic", 0))
+        XCTAssertNil(defaults.object(forKey: "AOMCaptureFormat"))
+    }
+
+    func testAChangeIsKeptAsAFileAndALongValueIsnt() throws {
+        let one = change("a", true, ["x": 1], 0, .automation(nil))
+        XCTAssertEqual(try JSONDecoder().decode(SettingsChange.self, from: JSONEncoder().encode(one)), one)
+        XCTAssertNil(SettingsChange.data(String(repeating: "x", count: 5_000)))
+    }
+
+    /// Traces of use and this Mac's own state are no settings.
+    func testOnlyPreferencesAreListed() {
+        XCTAssertTrue(SettingDefaults.isPreference("AOMCaptureFormat"))
+        for key in ["AOMSettingsLastCategory", "AOMSessionStart", "AOMGestureEvents", "NSWindow Frame main", "AOMMCPEnabled"] {
+            XCTAssertFalse(SettingDefaults.isPreference(key), key)
+        }
+    }
+
+    // MARK: Setups for recordings
+
+    func testASetupSaysWhatChangesAndGoesBack() {
+        let (defaults, _) = defaults()
+        defaults.set("gif", forKey: CaptureSettings.PreferenceKey.recordingOutputFormat)
+        let changes = CaptureSetup.lecture.changes(in: defaults)
+        XCTAssertEqual(changes.first, .init(title: "Recording format", before: "GIF", after: "MP4"))
+        XCTAssertFalse(changes.contains { $0.title == "Frame rate" }, "it is 30 already")
+        let before = CaptureSetup.lecture.apply(to: defaults)
+        XCTAssertEqual(before.count, changes.count)
+        XCTAssertEqual(CaptureSetup.lecture.changes(in: defaults), [])
+        XCTAssertTrue(defaults.bool(forKey: CaptureSettings.PreferenceKey.recordingCameraOverlay))
+        CaptureSetup.putBack(before, in: defaults)
+        XCTAssertEqual(defaults.string(forKey: CaptureSettings.PreferenceKey.recordingOutputFormat), "gif")
+        XCTAssertNil(defaults.object(forKey: CaptureSettings.PreferenceKey.recordingCameraOverlay))
+        for setup in CaptureSetup.allCases {
+            XCTAssertEqual(Set(setup.parts.map(\.title)).count, setup.parts.count)
+            XCTAssertLessThanOrEqual(setup.detail.count, 60)
+        }
+    }
+
+    /// A folded line names what is behind it, and every name is a section.
+    func testFoldedSectionsNameWhatTheyHold() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let capture = try String(contentsOf: root.appendingPathComponent("AllOfMacOS/Views/CaptureSettingsView.swift"), encoding: .utf8)
+        for (title, names) in CaptureSettingsView.folded {
+            XCTAssertTrue(capture.contains("AOMSection(\"\(title)\""), title)
+            XCTAssertLessThanOrEqual(names.count, 60)
+        }
+        let clipboard = try ["ClipboardSettingsView", "ClipboardIntelligenceSettingsView"].map {
+            try String(contentsOf: root.appendingPathComponent("AllOfMacOS/Views/\($0).swift"), encoding: .utf8)
+        }.joined()
+        for (title, names) in ClipboardSettingsView.folded {
+            XCTAssertTrue(clipboard.contains("AOMSection(\"\(title)\""), title)
+            XCTAssertLessThanOrEqual(names.count, 60)
+        }
+    }
+
+    func testALinkNamesItsRow() {
+        let items = SettingsCatalog.items(sheet: .constant(nil))
+        for place in AOMSettingsLink.rows {
+            let parts = place.split(separator: "#").map(String.init)
+            XCTAssertEqual(parts.count, 2, place)
+            XCTAssertTrue(items.contains { $0.category.rawValue == parts[0] && $0.id == parts[1] }, place)
+        }
+    }
+}

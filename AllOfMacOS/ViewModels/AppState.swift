@@ -58,6 +58,12 @@ class AppState: ObservableObject {
         .flatMap(AccentColorChoice.init(rawValue:)) ?? .blue
     nonisolated static let accentKey = "AOMAccentColor"
 
+    /// After the saved one was put back from Settings › Changed.
+    func readAccentAgain() {
+        let saved = UserDefaults.standard.string(forKey: Self.accentKey).flatMap(AccentColorChoice.init(rawValue:)) ?? .blue
+        if saved != accentColorChoice { accentColorChoice = saved }
+    }
+
     /// The highlight color a person chose, kept for the next start. Until 9.2
     /// nothing stored it: AOM opened with the one from before again.
     func chooseAccent(_ choice: AccentColorChoice) {
@@ -687,6 +693,7 @@ class AppState: ObservableObject {
                                     "What it replaced is kept in Settings › Backups as \(kept.lastPathComponent).", .success)
             return true
         }
+        SettingsChangeLog.shared.by(.restore)
         let applied = settings.apply(to: defaults)
         NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
         let count = applied.set + applied.removed

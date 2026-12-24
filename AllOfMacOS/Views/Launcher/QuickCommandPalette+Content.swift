@@ -215,9 +215,9 @@ extension QuickCommandPalette {
         return usages.map { usage in
             let action: PaletteAction
             switch usage.kind {
-            case .launcher: action = PaletteAction(title: "Change in Settings", effect: .stay) { AOMSettingsLink.open(.shortcuts) }
+            case .launcher: action = PaletteAction(title: "Change in Settings", effect: .stay) { AOMSettingsLink.open(AOMSettingsLink.launcherShortcut) }
             case .launcherRow(let itemID, let title): action = PaletteAction(title: "Change Hotkey", effect: .push(.hotkey(itemID: itemID, title: title))) {}
-            case .aomShortcut: action = PaletteAction(title: "Open Shortcuts Settings", effect: .stay) { AOMSettingsLink.open(.shortcuts) }
+            case .aomShortcut: action = PaletteAction(title: "Open Shortcuts Settings", effect: .stay) { AOMSettingsLink.open(AOMSettingsLink.captureShortcuts) }
             case .automation(let id): action = PaletteAction(title: "Edit Automation", symbol: "pencil") { editTrigger(id) }
             case .macOS:
                 action = PaletteAction(title: "Open Keyboard Shortcuts") {

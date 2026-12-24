@@ -90,6 +90,17 @@ final class AOMThemeStore: ObservableObject {
 
     func reset() { update { $0 = .standard } }
 
+    /// After the saved theme was put back from Settings › Changed.
+    func reload() {
+        let saved = AOMTheme.load(defaults)
+        guard saved != theme else { return }
+        draft = nil
+        theme = saved
+        AOMThemePalette.use(saved)
+        revision += 1
+        Self.redrawWindows()
+    }
+
     func choose(_ change: (inout AOMTheme) -> Void) {
         var next = shown
         change(&next)

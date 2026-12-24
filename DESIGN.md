@@ -96,7 +96,10 @@ words as well.
 - *Recap* opens on the rose poster: one sentence, three large figures each against your own last week in words,
   seven day columns, Save as Image with no app names or window titles; then the week as a grid of dots, hour by
   day, whose dot narrows the log. Under seven days it says "first week" and compares nothing. Never against other
-  people or an average.
+  people or an average. 9.4: one period in the toolbar, which every number on the page follows (24 hours against the
+  day before, seven days against last week, all time against nothing). A dot's area is its count, an hour without runs
+  has none, one in which the Mac slept or AOM was closed is hatched, and the legend is up to four dots beside each other
+  with their real counts. The grid is one thing to focus: arrows, Return, Esc; Show as Table gives the figures.
 - *Focus* at rest is a length of time on a ruler (`AOMTimeRuler`, 9.4): pull it, press a tick, use ← and → (⇧ for five)
   or type the minutes; the fives hold it. Under it the plan as a sentence whose words are menus ("4 rounds of 25 min
   with 5 min breaks") and one Start button. While a round runs it is one large ring with the time in it. The last seven
@@ -113,8 +116,12 @@ words as well.
   other; ⌘ held lets go. *Edges*, *My Zones* and *Both* turn zones on and off and take none out. On the line where two
   drop areas meet, a dragged window takes both zones.
 - *Files* opens on the shelf, then its four tools as tiles, then Recent and Favorites side by side.
-- *System Tools* opens on Mac Health: one sentence, one ring, and only the things that need you, each with its
-  button. A figure nobody has to act on is a figure, not a warning.
+- *System Tools* opens on the Mac itself (`AOMMacDrawing`, 430 pt): a laptop, an iMac or a desktop with the figure of each
+  part where the part sits, its level in the plate. A click shows that part's tools under it, a second one all tools
+  again. Only what needs the person is orange, with a triangle; a figure nobody has to act on is a figure, not a warning.
+  Beside it the Mac in one sentence ("Up for 16 days. A restart would help, the rest is fine.") and the button that
+  settles each thing; the score and how it is worked out open from the sentence. The fans' curve opens from the fans, on
+  the graph the equalizer uses, saved as a point is let go and never under the fan's own slowest speed.
 - *Lists, details and inspectors* are cards of their own on the page (`aomPaneCard`), 12 pt clear of the
   window's edges, and a list's headers scroll with it. No full-height column with a line beside it; the resizer is a handle that shows under the pointer.
 - *Menu bar panel*: 360 pt, up to three named pages (Now, System, Tools). Now opens with the same sky as Today: the
@@ -127,7 +134,14 @@ words as well.
 - *Launcher*: a large search line, scopes as words (All · Tools · Clips · Captures · Files · Actions, ⌘0–⌘5),
   results with an app's or file's own icon, a tool's tile or a grey symbol, Quick Keys, ⌥1–⌥9 for a numbered row, an action bar, and a compact form that shows
   only the search line until you type or press ↓. It also answers: a sum, a unit, "timer 10m", "qr …", "password 20".
-- *Settings*: System Settings' layout, 780 × 560 (minimum 680 × 480) with a 200 pt sidebar — General, Appearance,
+- *A changed setting* (9.4): a row that keeps a value says which (`SettingStored`) and what it is when nobody has
+  chosen. Where it differs, the row has a 2 pt bar at its edge (`strongLine`, never the accent) and ↩︎ at its end, which
+  puts that row back alone; the button's place is there before, so no switch moves under the pointer. Settings ›
+  Changed holds them all, then who changed what (you, an automation by name, a reset, a restore) with the value before.
+  A link into Settings names the row ("capture#captureFormat"): it is scrolled to and marked for a moment.
+- *A long settings page* opens with about ten rows. The other sections are one line each that names the settings inside
+  (`aomFoldedSections`); "Advanced" alone is no name. A setup of several settings lists what it changes before it does.
+- *Settings*: System Settings' layout, 780 × 560 (minimum 680 × 480) with a 200 pt sidebar — Changed, General, Appearance,
   Shortcuts, Contexts; Modules with each tool under it; Privacy, AI, Advanced, About. A module's page opens on its
   60 pt tile, its name, one line and its switch. Search results are grouped by path; Esc goes back.
 - *Island* (`AOMIsland`): compact, with a detached circle for a second activity; transient (a value change for
@@ -354,7 +368,7 @@ Pages share the rules, not a template. `AOMMainTab.archetype` names each page's 
 | Hub (8.18) | Workspace | on Now a greeting and the date with today's line in words first (8.15: the Today screens of Things, Cadence and OneMacTools), then the launcher field (Raycast, Linear) with the status beside it — its menu holds Pause, All Tools and Insights — then what needs you and what runs, then three quick actions of one width in the user's order (one accent and one keycap style) with the rest as rows, then recent work beside today's counts (repeated runs are one line with a count and their times); from 900 pt Today and This Mac stack instead of sharing a switch, and each figure carries seven thin bars for its week — today in the label colour, earlier days in the guide ink; the full charts are Insights' — and the status shows a thin ring for the share of modules ready beside the count in words; Now lists no tool grids unless View › Show Tool Groups is on — View All Tools opens All Tools |
 | Board | Clipboard, Recap | 9.0: Recap is the poster, the heatmap, the folded log and Ready to Turn On (see the 9.0 section); content first: Clipboard is a list with the item beside it (Notes, Mail; 7.66) — the source app's icon, the title over the kind and the source, the time at the end — and a saved Gallery choice keeps the board of cards, whose header is one neutral line with the app's icon at 16 pt. Activity opens on its chart with the period and its total beside it (the busiest bar a line under the total) and the event log under it, listing the same span; picking an hour (or ←/→ on the chart) narrows both, Esc returns; no failure filter, since a run's failure isn't recorded; totals fold away |
 | Studio | Capture, Menu Bar | 9.4: one bar with the six ways to capture, each with its icon, name and keys (icons over names in a narrow window), the timer and More at its end; how much there is stands under the page's name. The gallery is a wall (`AOMPictureWall`): every line as wide as the page, every picture in its own proportions with its name and time under it, and with three days or more a rail of the days down the edge (`CaptureDayRail`; press or drag to go there). A selection pins Copy (filled), Save As… and Annotate at the bottom. The studio: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point; = or ⌘0 actual size, − or ⌘9 Fit, arrows look around, Esc fits) with a filmstrip under it, the Library one click away (CleanShot); after a delete the keyboard stays on the neighbour or the empty state's action. Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted, so the page header counts nothing while all is well — over three short lanes (picture and name side by side at every width), the selected icon's moves and settings under them; on the map ⌥← and ⌥→ move the icon into the section beside it; the other panes sit behind a Settings menu (Bartender, Ice) |
-| Instrument | Audio, System Tools | the live state first: Audio's master line on one row (the output as a menu, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over the apps as a table — app, output, volume, options (7.66) — or, chosen, a channel strip per app (SoundSource); since 9.4 it opens on the sound lines, with the table and the strips one click away; System Tools' categories as a short list beside the tools, the quick toggles first and the Mac's figures in one line under them, the live meter (processor, memory, disk) behind Show Chart; a search looks through every category |
+| Instrument | Audio, System Tools | the live state first: Audio's master line on one row (the output as a menu, mute and volume set in place; Devices folds the equalizer, balance, effects and input) over the apps as a table — app, output, volume, options (7.66) — or, chosen, a channel strip per app (SoundSource); since 9.4 it opens on the sound lines, with the table and the strips one click away; System Tools' Mac with its figures first (9.4), the live meter (processor, memory, disk) behind Show Chart, then the categories as a short list beside the tools, the quick toggles first; a search looks through every category |
 | Flow | Automation, Folder Rules, Text Actions | list + editor; an automation row reads as its flow: the input, an arrow, the action (Shortcuts, BetterTouchTool), and a step moves between Then and Else or out of the If from its menu; the input is a filter menu beside the scope, not a row of buttons; the steps are one list in one group — a nested step sits 20 pt in per level with a hairline guide per level, Then and Else are words, and the step inspector's In row gives the path (If / Else › Else › Repeat › Then); a folder rule reads as two lines (If, Then) with the items it matches right under them; Edit Rule is a button on that title, not a tab, and a run is its own step whose last look gives the counts per change, the names that clash and the re-check (Hazel); Text Actions opens on the preview stage, with only the bar's place, its names and its triggers under it and the rest in More Options |
 | Form | Window Tiling, Files, Focus, Settings | grouped rows, as System Settings, after the page's object: Window Tiling's display map with its zone sets — picked under the map while there are none, the picked set drawn full size on the display and saved only by Use; Focus's next break, large, over its reminders while one is on (with both off, what a reminder does and Turn On Eye Breaks), the Mac's idle apps and memory under them, with what is never touched in the idle rules' footer; the drag options show only while Drag to Snap is on (advanced settings folded); Files' shelf — one 84 pt line while empty, a row of files while dragged over (7.67) — then the newest downloads at the left with the favourites and tools as one quiet line each beside them, the recent screenshots and Two-Pane in Tools (Relink… for a missing favourite); Settings' appearance as one System / Light / Dark row with its window samples behind Preview, the reason the glass is solid (Reduce Transparency, Increase Contrast) right under the glass setting it overrides, saved choice and what shows apart, result groups named by their path ("Appearance › Theme") and Back to Results (Esc); 9.0: Settings is its own System Settings layout, above |
 
@@ -372,8 +386,9 @@ The menu bar panel reads as Control Center
 three sizes, the Now page leading with the next thing and the context's dot): the app's mark, its state and one lit On/Paused switch on top,
 with one round button for Arrange Menu Bar Icons…, menu bar stats and Settings…; the running session; then Status —
 CPU, memory, disk and battery (the network on a Mac without one) as four meters two to a row, each a name with its
-glyph, the figure large beside it, a thin bar in the System Tools hue and one line saying what the figure means;
-amber or red only with a warning glyph; a meter opens System Tools, the battery its charging choices; sampled every
+glyph, the figure large beside it, a ring and one line saying what the figure means. 9.4: a reading that is fine is
+grey (`AOMTint.gray`), so the one in amber or red, always with a warning glyph, is the first thing seen; Mac Health
+names its first reason ("Disk 8% free") under its word. A meter opens System Tools, the battery its charging choices; sampled every
 2 s only while the panel is open, fixed readings in snapshots. Then the two daily switches as tiles (Save Copies, Drag
 to Snap) — a disc with the glyph, the name and state — the whole tile its switch and lit in the accent (white type,
 white disc) while on, grey while off, amber with the step in its corner when the tool needs one; a tile's chevron or a
@@ -382,6 +397,11 @@ tiles in order; no Sound card since 8.15 — the system menu bar's Sound control
 a panel does not repeat what the menu bar already has; then one row of the person's first quick actions as round keys with their names under them, the rest a
 search or All Commands away. Tiles and meters dip to 96 % and keys to 93 % when pressed. Capture's modes are quick
 actions, not a tile; Warmth and On-Screen Feedback are found by the panel's search and All Commands, not tiles.
+9.4, Edit Controls: a tile is dragged to its place and the others make room as it goes (`AOMTileLayout.moving`, by the
+hand alone); the controls to add stand under what they are about (`AOMTileGroup`); Undo, Default Controls and Done
+share one row, and the first two are always in it. A tile that can't be used says why on its second line ("No access",
+"macOS 14.2"), on the smallest too. A right-click on any tile or meter begins with "Open Settings for …". What a tile
+reads goes through `aomTileReads` and nothing else: it begins as the tile is seen and ends with the panel.
 
 ## Design rules
 
@@ -486,7 +506,7 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   surface; choosing the chosen context again goes back to Auto. The launcher's ⌘0–⌘5 pick a scope and ⌥1–⌥9 run a
   numbered row; a Quick Key is 1–12 letters or digits and is shown on its row as a keycap. A Settings page has no
   big title of its own (the toolbar names it). A Recap figure compares only with your own last week, in words
-  ("+12 % vs last week"); a heatmap square names its hour and count to VoiceOver and in its help. A tool header holds
+  ("+12 % vs last week"); the hour under the pointer or the keys is named with its count under the grid and to VoiceOver. A tool header holds
   at most three actions (`scripts/test_tool_headers.py` counts them). Raw sizes for all of this live in `AOMTokens.swift`.
 
 - since 9.0-t (the Ghidra comparison of AlDente, Audio Hijack, Homerow and TextSniper): a value that was asked for and

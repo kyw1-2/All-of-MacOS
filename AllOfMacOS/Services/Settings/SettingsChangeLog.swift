@@ -1,0 +1,177 @@
+import AOMCore
+import AppKit
+import Combine
+
+/// One change of a preference, for "why is this different from yesterday".
+struct SettingsChange: Codable, Equatable, Identifiable {
+    enum Author: Codable, Equatable {
+        case you
+        case automation(String?)
+        case reset, restore
+        /// AOM's own doing, with nobody at its windows.
+        case aom
+
+        var title: String {
+            switch self {
+            case .you: "You"
+            case .automation(let name): name.map { "Automation “\($0)”" } ?? "An automation"
+            case .reset: "Reset Preferences"
+            case .restore: "A restored backup"
+            case .aom: "AOM"
+            }
+        }
+    }
+
+    var id = UUID()
+    let key: String
+    var at: Date
+    var author: Author
+    /// The value before and after as a property list; nil: not set.
+    var old: Data?
+    var new: Data?
+
+    var oldValue: Any? { Self.value(old) }
+    var newValue: Any? { Self.value(new) }
+
+    /// A long value (a theme, a table of keys) isn't kept twice.
+    static let longest = 4_096
+
+    static func data(_ value: Any?) -> Data? {
+        guard let value, let data = try? PropertyListSerialization.data(fromPropertyList: [value], format: .binary, options: 0),
+              data.count <= longest else { return nil }
+        return data
+    }
+
+    private static func value(_ data: Data?) -> Any? {
+        data.flatMap { try? PropertyListSerialization.propertyList(from: $0, options: [], format: nil) as? [Any] }?.first
+    }
+}
+
+/// The last hundred changes of preferences and who made each. It listens; no
+/// timer runs, and it is written once after a change.
+@MainActor
+final class SettingsChangeLog: ObservableObject {
+    static let shared = SettingsChangeLog(file: AOMSupportDirectory.file("Settings/changes.json"))
+    static let kept = 100
+    /// A slider's steps are one change, and so is a switch flipped twice.
+    static let oneChange: TimeInterval = 60
+
+    /// The newest first.
+    @Published private(set) var changes: [SettingsChange] = []
+
+    private let file: URL?
+    private var known: [String: Any] = [:]
+    private var watching: [AnyCancellable] = []
+    private var looking: Task<Void, Never>?
+    private var next: SettingsChange.Author?
+    private var lastRun: (name: String?, at: Date)?
+
+    init(file: URL?) { self.file = file }
+
+    /// From here on. `name`: what an automation is called.
+    func start(name: @escaping @MainActor (UUID) -> String?) {
+        guard watching.isEmpty, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        load()
+        known = SettingDefaults.saved()
+        let center = NotificationCenter.default
+        watching = [
+            center.publisher(for: .aomSettingChanged).merge(with: center.publisher(for: UserDefaults.didChangeNotification))
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in MainActor.assumeIsolated { self?.lookSoon() } },
+            AutomationRuns.shared.changed.sink { [weak self] trigger in
+                MainActor.assumeIsolated {
+                    guard let run = AutomationRuns.shared.runs(of: trigger).first, !run.isMiss else { return }
+                    self?.lastRun = (name(trigger), Date())
+                }
+            }
+        ]
+    }
+
+    /// Who makes the changes that follow at once.
+    func by(_ author: SettingsChange.Author) {
+        if !watching.isEmpty { look() }
+        next = author
+    }
+
+    /// Once for all that is written in half a second.
+    private func lookSoon() {
+        guard looking == nil else { return }
+        looking = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.6))
+            self?.looking = nil
+            self?.look()
+        }
+    }
+
+    private func look() {
+        let now = SettingDefaults.saved()
+        let author = next ?? Self.author(run: lastRun, now: Date(), isInFront: NSApp.isActive || NSApp.keyWindow != nil)
+        let found = Self.differences(known, now)
+        known = now
+        guard !found.isEmpty else { return }
+        next = nil
+        note(found.map { SettingsChange(key: $0.key, at: Date(), author: author, old: SettingsChange.data($0.old), new: SettingsChange.data($0.new)) })
+    }
+
+    /// Pure: an automation that ran a moment ago, else whoever is at AOM's windows.
+    static func author(run: (name: String?, at: Date)?, now: Date, isInFront: Bool) -> SettingsChange.Author {
+        if let run, now.timeIntervalSince(run.at) < 3 { return .automation(run.name) }
+        return isInFront ? .you : .aom
+    }
+
+    /// Pure: what differs, in the order of the names.
+    static func differences(_ before: [String: Any], _ after: [String: Any]) -> [(key: String, old: Any?, new: Any?)] {
+        Set(before.keys).union(after.keys).sorted().compactMap { key in
+            let old = before[key], new = after[key]
+            if let old = old as? NSObject, let new = new as? NSObject, old.isEqual(new) { return nil }
+            return (key, old, new)
+        }
+    }
+
+    /// Pure: the list with `new` at its head. Changes of one value by the same
+    /// hand within a minute are one, and none if it ends where it began.
+    static func adding(_ new: [SettingsChange], to list: [SettingsChange]) -> [SettingsChange] {
+        var list = list
+        for change in new {
+            var change = change
+            if let index = list.firstIndex(where: { $0.key == change.key }), list[index].author == change.author,
+               change.at.timeIntervalSince(list[index].at) < oneChange {
+                change.old = list[index].old
+                list.remove(at: index)
+                if change.old == change.new { continue }
+            }
+            list.insert(change, at: 0)
+        }
+        return Array(list.prefix(kept))
+    }
+
+    func note(_ new: [SettingsChange]) {
+        changes = Self.adding(new, to: changes)
+        save()
+    }
+
+    func clear() {
+        changes = []
+        save()
+    }
+
+    private func load() {
+        guard let file, let data = try? Data(contentsOf: file), let kept = try? JSONDecoder().decode([SettingsChange].self, from: data) else { return }
+        changes = kept
+    }
+
+    private func save() {
+        guard let file else { return }
+        let changes = changes
+        Task.detached(priority: .utility) {
+            guard let data = try? JSONEncoder().encode(changes) else { return }
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: file, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        }
+    }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    func showPreview(_ changes: [SettingsChange]) { self.changes = changes }
+#endif
+}

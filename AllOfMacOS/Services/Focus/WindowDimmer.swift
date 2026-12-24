@@ -108,6 +108,11 @@ final class WindowDimmer {
 
     func toggle() { setEnabled(!isEnabled) }
 
+    /// After its preferences were put back.
+    func readAgain() {
+        if !isEnabled { stop() } else if timer == nil { start() } else { update(force: true) }
+    }
+
     /// After a slider move: draw again at the new strength.
     func intensityChanged() { update(force: true) }
 

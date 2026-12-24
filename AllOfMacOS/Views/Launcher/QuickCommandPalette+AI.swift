@@ -342,7 +342,7 @@ extension QuickCommandPalette {
         items.append(chat)
         items.append(screenRow("ai.settings", "AI Settings…", "Keys, local proxy, Ollama, Claude Code and Codex",
                                icon: "gearshape", group: "AI",
-                               primary: PaletteAction(title: "Open Settings", effect: .stay) { AOMSettingsLink.open(.ai) }))
+                               primary: PaletteAction(title: "Open Settings", effect: .stay) { AOMSettingsLink.open(AOMSettingsLink.aiProviders) }))
         return items
     }
 
@@ -355,7 +355,7 @@ extension QuickCommandPalette {
                                     group: group.ready ? group.provider.title : "\(group.provider.title) — set up in Settings",
                                     primary: group.ready
                                         ? PaletteAction(title: "Use \(option.title)", effect: .stay) { ai.model = ref; pop() }
-                                        : PaletteAction(title: "Set Up…", effect: .stay) { AOMSettingsLink.open(.ai) })
+                                        : PaletteAction(title: "Set Up…", effect: .stay) { AOMSettingsLink.open(AOMSettingsLink.aiProviders) })
                     .chosen(ref == ai.model, as: "In Use")
                 row.identity = AOMIdentity(symbol: group.provider.resolvedSymbol, color: group.provider.tint)
                 row.keywords = group.provider.title

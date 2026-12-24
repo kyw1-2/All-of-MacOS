@@ -215,7 +215,7 @@ struct TextActionsBarDetail: View {
 
     private func showShortcutSettings() {
         guard !PresetManager.isUIPreview else { return }
-        AOMSettingsLink.open(.shortcuts)
+        AOMSettingsLink.open(AOMSettingsLink.captureShortcuts)
     }
 }
 

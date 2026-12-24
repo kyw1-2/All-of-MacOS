@@ -129,7 +129,7 @@ struct MicMuteSection: View {
 
     private func openShortcutSettings() {
         guard !PresetManager.isUIPreview else { return }
-        AOMSettingsLink.open(.shortcuts)
+        AOMSettingsLink.open(AOMSettingsLink.captureShortcuts)
     }
 
     private func openAccessibilitySettings() {

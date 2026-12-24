@@ -302,7 +302,7 @@ struct FilesPage: View {
         quickLookURL = quickLookURL == urls[index] ? nil : urls[index]
     }
 
-    private func openShortcutSettings() { AOMSettingsLink.open(.shortcuts) }
+    private func openShortcutSettings() { AOMSettingsLink.open(AOMSettingsLink.captureShortcuts) }
 
     private func refreshFinderPermission() async {
         guard settings.dialogHelper, settings.showsFinderWindows, !PresetManager.isUIPreview else {

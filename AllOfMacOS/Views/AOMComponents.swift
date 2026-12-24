@@ -367,6 +367,8 @@ struct AOMSection<Content: View, Accessory: View>: View {
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
     @Environment(\.aomInSectionCard) private var inCard
+    @Environment(\.aomFoldedSections) private var folded
+    @State private var isOpen = false
 
     init(_ title: String? = nil, detail: String? = nil, help: String? = nil, footer: String? = nil,
          padding: CGFloat = 0, fillsHeight: Bool = false,
@@ -383,6 +385,17 @@ struct AOMSection<Content: View, Accessory: View>: View {
     }
 
     var body: some View {
+        if let title, let names = folded[title] {
+            VStack(alignment: .leading, spacing: 0) {
+                AOMDisclosureRows(title, detail: names, isExpanded: $isOpen) { content }
+                    .environment(\.aomFoldedSections, [:])
+            }
+            .aomCard(padding: 0)
+            .accessibilityElement(children: .contain)
+        } else { section }
+    }
+
+    private var section: some View {
         VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
             if let title {
                 AOMSectionTitle(title, detail: detail, help: help) { accessory }
@@ -407,6 +420,17 @@ struct AOMSection<Content: View, Accessory: View>: View {
             if inCard && title != nil { AOMRowDivider().allowsHitTesting(false) }
         }
         .accessibilityElement(children: .contain)
+    }
+}
+
+private struct AOMFoldedSectionsKey: EnvironmentKey { static let defaultValue: [String: String] = [:] }
+
+extension EnvironmentValues {
+    /// Sections of a long page that start as one line, by title, with the names
+    /// of the settings inside (9.4, U12: "Advanced" said nothing of them).
+    var aomFoldedSections: [String: String] {
+        get { self[AOMFoldedSectionsKey.self] }
+        set { self[AOMFoldedSectionsKey.self] = newValue }
     }
 }
 

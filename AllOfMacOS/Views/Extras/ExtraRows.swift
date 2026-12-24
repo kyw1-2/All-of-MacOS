@@ -120,7 +120,7 @@ extension AOMExtra {
     /// Shows where its switch is.
     @MainActor func open() {
         switch place {
-        case .settings(let category): AOMSettingsLink.open(category)
+        case .settings(let category): AOMSettingsLink.open("\(category.rawValue)#\(rawValue)")
         case .page(let tab):
             if tab == .audio { UserDefaults.standard.set(true, forKey: "AOMAudioDevicesShown") }
             AppDelegate.current?.showMainWindow(on: tab)

@@ -49,7 +49,9 @@ final class AOM931Read29Tests: XCTestCase {
 
     func testAResultOfTheAIPageOpensAtItsSection() {
         let items = SettingsCatalog.items(sheet: .constant(nil)).filter { $0.category == .ai }
-        XCTAssertEqual(Set(items.map(\.id)), Set(AOMAISettingsSection.allCases.map(\.rawValue)))
+        XCTAssertEqual(Set(items.map(\.id)), Set(AOMAISettingsSection.allCases.map(\.rawValue) + SettingsSearchReveal.aiHelperRows))
+        XCTAssertEqual(Set(SettingsCatalog.helperItems(on: .ai).map(\.id)), SettingsSearchReveal.aiHelperRows)
+        XCTAssertTrue(items.contains { $0.id == AOMExtra.agentLimits.rawValue }, "9.4: the helpers' rows are on the page too")
         for item in items {
             XCTAssertEqual(SettingsSearchReveal.target(category: .ai, rowID: item.id, sheetOpen: false)?.rowID, item.id)
         }

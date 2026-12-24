@@ -207,7 +207,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         }
         menu.addItem(.separator())
         menu.addItem(SystemToolMenuItem(title: "Agent Limits Settings") {
-            MainActor.assumeIsolated { AOMSettingsLink.open(.ai) }
+            MainActor.assumeIsolated { AOMSettingsLink.open(AOMSettingsLink.agentLimits) }
         })
         item.submenu = menu
         return item

@@ -680,7 +680,7 @@ struct AOMAIHomeHeader: View {
             }
             Spacer(minLength: 0)
             if !ready {
-                Button("Set Up…") { AOMSettingsLink.open(.ai) }
+                Button("Set Up…") { AOMSettingsLink.open(AOMSettingsLink.aiProviders) }
                     .controlSize(.small)
             }
         }

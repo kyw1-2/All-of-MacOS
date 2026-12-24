@@ -15,7 +15,7 @@ final class AOM90SettingsTests: XCTestCase {
 
     func testSidebarRunsGeneralToAdvancedWithEachToolUnderModules() {
         let order = SettingsPaneGroup.allCases.flatMap(\.categories)
-        XCTAssertEqual(order.map(\.title), ["General", "Appearance", "Shortcuts", "Contexts",
+        XCTAssertEqual(order.map(\.title), ["Changed", "General", "Appearance", "Shortcuts", "Contexts",
                                             "Modules", "Menu Bar", "Windows & Gestures", "Typing & Input",
                                             "Capture", "Clipboard", "Automation",
                                             "Privacy", "AI", "Advanced", "About"])

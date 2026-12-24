@@ -176,6 +176,7 @@ private extension SettingsCategory {
     /// its own row, not every setting in the same pane.
     var searchAliases: String {
         switch self {
+        case .changed: "바꾼 설정 변경"
         case .general: "일반"
         case .appearance: "모양 테마"
         case .contexts: "컨텍스트 맥락"

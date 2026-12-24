@@ -196,6 +196,12 @@ FIXTURES = {
     "settings-appearance": settings(780, "theme", dict(hue=286, contrast=30, thumbnails=2),
         "--aom-preview-settings-pane", "appearance"),
     "settings-contexts": settings(680, "contexts", dict(count=3), "--aom-preview-settings-pane", "contexts"),
+    # 9.4 (U12): what differs from its default, and Capture Options' first screen.
+    "settings-changed": settings(780, "changed", dict(changed=4, log=3, others=2),
+        "--aom-preview-settings-pane", "changed", "--aom-preview-settings-changed"),
+    "capture-options": Fixture(("--aom-preview-settings", "--aom-preview-settings-pane", "capture",
+                                "--aom-preview-settings-sheet", "captureDetail"),
+                               "", (), "capture.options", dict(setups=3, folded=11)),
     "settings-access-partial": settings(800, "access", access(False),
         "--aom-preview-settings-pane", "permissions", "--aom-preview-access-partial"),
     "settings-access-ready": settings(1100, "access", access(True, True),
@@ -247,6 +253,11 @@ FIXTURES = {
     # 9.4 (U15): a line for each app that plays, to the output it goes to.
     "audio-lines": page(6, "Audio", SIZES[0], "audio.lines",
         dict(lines=5, quiet=0, outputs=3, used=3), "--aom-preview-mix-on"),
+    # 9.4: the Mac with its score worked out, and its fans' curve.
+    "mac-score": page(7, "System Tools", SIZES[1], "tools.health",
+        dict(score=96, findings=1, parts=7, care=0, showsScore=True), "--aom-preview-mac-score"),
+    "mac-heat": page(7, "System Tools", SIZES[1], "tools.fanCurve",
+        dict(points=5, canChange=True, floor=1200), "--aom-preview-mac-heat"),
     "audio-mixing-off": page(6, "Audio", SIZES[0], "Audio Mixing",
         dict(enabled=False, savedPreview=True, master="Native", masterAdjustable=True, rows=5,
              liveMeters=0, appliedRows=0), layout=True),
@@ -264,8 +275,10 @@ FIXTURES = {
     # 9.0-h (spec §7): this week's poster and the hour-by-day heatmap.
     "recap-poster": page(8, "Recap", SIZES[0], "recap.poster", dict(figures=3, days=7),
         "--aom-preview-insights-sample"),
-    "recap-heat": page(8, "Recap", SIZES[0], "recap.heat", dict(rows=7, columns=24, chosen=False),
+    "recap-heat": page(8, "Recap", SIZES[0], "recap.heat", dict(rows=7, columns=24, chosen=False, asTable=False, legend=4),
         "--aom-preview-insights-sample"),
+    "recap-table": page(8, "Recap", SIZES[1], "recap.heat", dict(rows=7, columns=24, chosen=False, asTable=True),
+        "--aom-preview-insights-sample", "-AOMInsightsHoursAsTable", "YES"),
     "activity-peak": page(8, "Recap", SIZES[0], "activity.scope",
         dict(focused=True, runsOnly=False, hasDetections=True, hasRuns=True, events=50),
         "--aom-preview-insights-sample", "--aom-preview-activity-peak",

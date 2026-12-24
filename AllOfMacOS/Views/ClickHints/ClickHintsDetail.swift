@@ -161,7 +161,7 @@ struct ClickHintsDetail: View {
 
     private func showShortcutSettings() {
         guard !PresetManager.isUIPreview else { return }
-        AOMSettingsLink.open(.shortcuts)
+        AOMSettingsLink.open(AOMSettingsLink.captureShortcuts)
     }
 
     /// Runs hint mode on this window after a short pause, so the click on

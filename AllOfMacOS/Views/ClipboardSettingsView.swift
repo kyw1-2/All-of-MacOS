@@ -86,15 +86,27 @@ struct ClipboardSettingsView: View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
             header
             historySection
-            pinboardsSection
             pastingSection.id("clipboard-pasting")
+            pinboardsSection
             ClipboardIntelligenceSettingsView(store: store)
             shortcutsSection
             privacySection
             excludedAppsSection
             savedItemsSection
         }
+        .environment(\.aomFoldedSections, Self.folded)
     }
+
+    /// 9.4 (U12): history and pasting are open; the rest names what it holds.
+    static let folded = [
+        "Pinboards & Search": "Search all lists, one pinboard for each item",
+        "Intelligence": "Suggestions, reading the screen, what it learned",
+        "MCP & AI Tools": "Which tools may read the history",
+        "Keyboard Shortcuts": "Open, paste stack, quick paste, defaults",
+        "Privacy & Storage": "Passwords, screen sharing, link previews",
+        "Excluded Apps": "Apps that are never kept",
+        "Saved Items": "Undo, erase history, recover",
+    ]
 
     @ViewBuilder private var content: some View {
         #if DEBUG || AOM_INTERNAL_PREVIEWS

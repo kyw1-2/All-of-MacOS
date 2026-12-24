@@ -18,6 +18,11 @@ import SwiftUI
 enum AOMFeatureSize {
     /// Filter and scope chips: one small button high.
     static let chip: CGFloat = 26
+    /// The bar beside a changed setting, and the column of who changed it.
+    static let changedBar: CGFloat = 2
+    static let changeAuthor: CGFloat = 120
+    /// What a recording setup changes, before it does.
+    static let setupPreview: CGFloat = 340
     /// A sound line: the app's icon, the straight part that is the volume, the
     /// room for the bend, and the card of the output it ends at.
     static let lineIcon: CGFloat = 44
@@ -32,6 +37,10 @@ enum AOMFeatureSize {
     static let curveHandle: CGFloat = 12
     static let curveMinimum: CGFloat = 460
     static let equalizer: CGFloat = 230
+    static let fanCurve: CGFloat = 250
+    /// The Mac on System Tools, whichever kind it is.
+    static let macWidth: CGFloat = 430
+    static let macHeight: CGFloat = 320
     /// One run and one step in an automation's history, and the steps' names.
     static let runCell: CGFloat = 18
     static let runNames: CGFloat = 130

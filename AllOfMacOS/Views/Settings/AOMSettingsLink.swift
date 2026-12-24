@@ -13,7 +13,22 @@ enum AOMSettingsLink {
 
     static func open(_ category: SettingsCategory) { open(category.rawValue) }
 
-    /// `place`: a section, or "sheet:" and one of the sheets.
+    /// The rows links go to, each "pane#row".
+    static let modules = "modules#modules"
+    static let aiProviders = "ai#ai-providers"
+    static let launcherShortcut = "shortcuts#launcherShortcut"
+    static let captureShortcuts = "shortcuts#shortcutRecorder"
+    static let inputSourceRules = "input#inputSourcesRules"
+    static let agentLimits = "ai#agentLimits"
+    static let commandKeys = "shortcuts#launcherHotkeys"
+    static let captureFormat = "capture#captureFormat"
+    static let recordingFormat = "capture#recordingFormat"
+    static var rows: [String] {
+        [modules, aiProviders, launcherShortcut, captureShortcuts, inputSourceRules, agentLimits, commandKeys, captureFormat, recordingFormat]
+    }
+
+    /// `place`: a section, one of its rows ("capture#captureFormat", 9.4), or
+    /// "sheet:" and one of the sheets.
     static func open(_ place: String) {
         let show = {
             wanted = place

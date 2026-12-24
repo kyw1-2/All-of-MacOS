@@ -95,5 +95,5 @@ struct ScreenRulerSection: View {
     private static let help = "The shortcut freezes every display and measures on it. Move the pointer to see the distance to the nearest edges around it; drag a box to measure an area, which shrinks to the object inside. The numbers are points (what layouts and CSS use) or the display's pixels."
 
     /// Opens Settings on the Shortcuts pane, where Measure Screen is listed under Productivity.
-    private func showShortcutSettings() { AOMSettingsLink.open(.shortcuts) }
+    private func showShortcutSettings() { AOMSettingsLink.open(AOMSettingsLink.captureShortcuts) }
 }

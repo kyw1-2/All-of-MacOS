@@ -4,6 +4,7 @@ import SwiftUI
 extension SettingsCategory {
     var purpose: String {
         switch self {
+        case .changed: "Everything you set, each with a way back"
         case .general: "Choose how AOM starts and gives feedback"
         case .appearance: "Set the theme, glass and highlight color"
         case .contexts: "See what turns Class, Build and Everyday on"

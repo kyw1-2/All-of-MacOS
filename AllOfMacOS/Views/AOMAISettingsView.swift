@@ -6,7 +6,11 @@ import SwiftUI
 /// and are shown masked; nothing here is sent anywhere until a question is.
 struct AOMAISettingsView: View {
     /// 9.3.1: the section a search result was opened for.
-    var visit: AOMAISettingsSection?
+    /// The section, or the row of a helper, that search leads to.
+    var visit: String?
+    /// 9.4: the rows of the helpers that live here (Agent Limits, the command
+    /// in Terminal). They answered search and were on no page.
+    var helpers = AnyView(EmptyView())
     @ObservedObject private var chat = PaletteAIChat.shared
     @State private var effort = AOMAIConfig.effort
     @State private var instructions = AOMAIConfig.customInstructions
@@ -105,6 +109,7 @@ struct AOMAISettingsView: View {
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
                     .aiSection(.agents, visit: visit)
+                helpers
             }
             .aomSettingsSheetContent()
         }
@@ -176,9 +181,9 @@ enum AOMAIAddressField {
 
 private extension View {
     /// A place search leads to, marked while it is the one asked for.
-    func aiSection(_ section: AOMAISettingsSection, visit: AOMAISettingsSection?) -> some View {
-        background(visit == section ? AOMColor.accent.opacity(0.12) : .clear)
-            .id(section)
+    func aiSection(_ section: AOMAISettingsSection, visit: String?) -> some View {
+        background(visit == section.rawValue ? AOMColor.accent.opacity(0.12) : .clear)
+            .id(section.rawValue)
     }
 }
 

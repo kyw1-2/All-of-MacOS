@@ -67,6 +67,7 @@ extension SettingsCategory {
         case .menuBar:
             "icons layout weather panel hotkeys system stats cpu memory network 메뉴 막대 아이콘 배치 날씨 패널 단축키 "
                 + AOMSetupRoute.stats.keywords
+        case .changed: "changed modified default reset undo history who changed 바꾼 설정 변경 기록 되돌리기 기본값"
         case .general: "launcher hud browser links router startup 런처 브라우저 링크 시작"
         case .appearance: "appearance theme dark light hue contrast accent glass 모양 테마 다크 라이트 색상 대비 유리"
         case .contexts: "context class build everyday auto calendar 컨텍스트 수업 개발 일상 자동 캘린더"
