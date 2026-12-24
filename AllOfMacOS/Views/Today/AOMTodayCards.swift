@@ -330,18 +330,22 @@ struct AOMTodayNoteRow: View {
     }
 }
 
-/// How many built-in features are still off, and the way to them.
+/// How many built-in features are still off, and the way to them. 9.3.1:
+/// counted each time Today comes on screen, and only what is off, as the list
+/// it opens does: it said how many there are in all, for good.
 struct AOMTodayReadyCard: View {
     let openPage: () -> Void
     @State private var count = 0
 
     var body: some View {
-        Group {
+        // A stack is there while it is empty, so it hears that it is shown.
+        VStack(spacing: 0) {
             if count > 0 {
                 Button(action: openPage) {
                     HStack(spacing: AOMSpace.x3) {
                         VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                            Text("\(count) features are ready to turn on").aomText(AOMFont.headline, AOMColor.text)
+                            Text(count == 1 ? "1 feature is ready to turn on" : "\(count) features are ready to turn on")
+                                .aomText(AOMFont.headline, AOMColor.text)
                             Text("Nothing turns on until you choose it").aomText(AOMFont.callout, AOMColor.textGuide)
                         }
                         Spacer(minLength: 0)
@@ -353,8 +357,11 @@ struct AOMTodayReadyCard: View {
                 .buttonStyle(AOMCardButtonStyle())
             }
         }
-        .onAppear { count = DormantFeature.all().count }
+        .onAppear(perform: recount)
+        .aomOnPageVisibilityChange { visible in if visible { recount() } }
     }
+
+    private func recount() { count = DormantFeature.all().filter { !$0.isOn }.count }
 }
 
 // MARK: - What runs now
