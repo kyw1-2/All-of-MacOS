@@ -23,9 +23,7 @@ extension QuickCommandPalette {
     func cycleBrewTab(from tab: HomebrewModel.Tab, backwards: Bool) {
         let tabs = HomebrewModel.Tab.allCases
         let index = tabs.firstIndex(of: tab) ?? 0
-        let next = tabs[(index + (backwards ? tabs.count - 1 : 1)) % tabs.count]
-        pop()
-        push(.tool(.brew(next, "")))
+        cycleTo(tabs[(index + (backwards ? tabs.count - 1 : 1)) % tabs.count])
     }
 
     static func brewPage(_ package: Homebrew.Package) -> URL? {
@@ -175,8 +173,7 @@ extension QuickCommandPalette {
     }
 
     private func cycleTo(_ tab: HomebrewModel.Tab) {
-        pop()
-        push(.tool(.brew(tab, "")))
+        replaceScreen(with: .tool(.brew(tab, "")))
     }
 
     func brewHeader(_ tab: HomebrewModel.Tab) -> RouteHeader? {
@@ -327,7 +324,7 @@ extension QuickCommandPalette {
         if url.path != "/" {
             items.append(screenRow("folder.up", "Enclosing Folder", (parent.path as NSString).abbreviatingWithTildeInPath,
                                    icon: "arrow.turn.left.up", group: nil,
-                                   primary: PaletteAction(title: "Go Up", effect: .stay) { pop(); push(.folder(parent)) }))
+                                   primary: PaletteAction(title: "Go Up", effect: .stay) { replaceScreen(with: .folder(parent)) }))
         }
         guard let folder = data.folder, folder.url == url else { return items }
         if folder.loading {

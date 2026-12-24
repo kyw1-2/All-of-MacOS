@@ -163,7 +163,7 @@ extension QuickCommandPalette {
         let header = "− \(label(one))   + \(label(two))"
         let swap = PaletteAction(title: "Swap Sides", symbol: "arrow.left.arrow.right", effect: .stay) {
             guard navigation.current == .clipboardDiff(a, b) else { return }
-            pop(); push(.clipboardDiff(b, a))
+            replaceScreen(with: .clipboardDiff(b, a))
         }
         guard let comparison = job.comparison(old, new, ready: { sourcesChanged() }) else {
             return [screenRow("clipdiff.working", "Comparing…", header, icon: "hourglass", group: nil,

@@ -16,8 +16,21 @@ extension PaletteRoute {
 extension QuickCommandPalette {
     // MARK: Screens
 
-    func push(_ route: PaletteRoute) {
-        navigation.push(route, query: query, selection: selectedID ?? results.first?.id)
+    func push(_ route: PaletteRoute) { push(route, inPlaceOf: nil) }
+
+    /// Another screen in this one's place (the next Homebrew list, the
+    /// enclosing folder): Back still leads to the row this one was opened
+    /// from. 9.3.1: closing this one and opening the other noted this one's
+    /// row instead, so Back landed on the first result.
+    func replaceScreen(with route: PaletteRoute) {
+        guard let left = navigation.pop() else { push(route); return }
+        left.route.runScreenEffect { leave($0) }
+        push(route, inPlaceOf: left)
+    }
+
+    private func push(_ route: PaletteRoute, inPlaceOf left: PaletteFrame?) {
+        navigation.push(route, query: left?.returnQuery ?? query,
+                        selection: left == nil ? selectedID ?? results.first?.id : left?.returnSelection)
         pendingSelection = nil
         let hadQuery = !query.isEmpty
         query = ""
@@ -43,8 +56,17 @@ extension QuickCommandPalette {
             pendingSelection = frame.returnSelection
             query = frame.returnQuery
         }
+        // 9.3.1: one folder is kept at a time, the last one read. Back in the
+        // folder above it, nothing but Enclosing Folder was listed.
+        if let folder = Self.folderToRead(navigation.current, kept: data.folder?.url) { data.browse(folder) }
         isFieldFocused = true
         generation &+= 1
+    }
+
+    /// Pure: the folder a screen shows, when another one was read since.
+    static func folderToRead(_ route: PaletteRoute?, kept: URL?) -> URL? {
+        guard case .folder(let url)? = route, url != kept else { return nil }
+        return url
     }
 
     /// What a screen starts when it opens.
