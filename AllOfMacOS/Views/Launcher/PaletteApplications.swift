@@ -36,7 +36,7 @@ enum PaletteApplications {
                 known.insert(app.url.standardizedFileURL.path)
                 known.insert(resolved)
                 keys[app.url.path] = resolved
-                if let id = Bundle(url: app.url)?.bundleIdentifier { bundleIDs[app.url.path] = id }
+                if let id = PaletteApplications.readBundleID(app.url) { bundleIDs[app.url.path] = id }
             }
             self.known = known
             self.keys = keys
@@ -209,12 +209,21 @@ enum PaletteApplications {
         if let id = snapshot?.bundleIDs[url.path] { lock.unlock(); return id }
         if let cached = bundleIDCache[url.path] { lock.unlock(); return cached }
         lock.unlock()
-        let id = Bundle(url: url)?.bundleIdentifier
+        let id = readBundleID(url)
         lock.lock()
         if bundleIDCache.count > 512 { bundleIDCache.removeAll() }
         bundleIDCache[url.path] = id
         lock.unlock()
         return id
+    }
+
+    /// 9.3.1: the Info.plist alone. Foundation keeps what a `Bundle` has read,
+    /// so one made for each installed app left some two hundred of these files
+    /// in memory, as they were before the app's next update. It is asked only
+    /// where the file can't be read by itself.
+    static func readBundleID(_ url: URL) -> String? {
+        let info = CFBundleCopyInfoDictionaryInDirectory(url as CFURL) as? [String: Any]
+        return info?["CFBundleIdentifier"] as? String ?? Bundle(url: url)?.bundleIdentifier
     }
 
     /// The installed list plus running apps that live outside the scanned
@@ -290,11 +299,15 @@ enum PaletteApplications {
         guard let fuzzyQuery = PaletteFuzzy.Query(needle) else { return [] }
         func rank(_ app: App) -> Int? {
             let name = app.name
+            // 9.3.1: most names don't hold the letters in order at all. For a
+            // plain name one pass says so, before the comparisons below, each
+            // of which goes through Foundation for every app and every letter.
+            let score = PaletteFuzzy.score(fuzzyQuery, text: name)
+            if score == nil, name.utf8.allSatisfy({ $0 < 0x80 }) { return nil }
             if name.range(of: needle, options: [.caseInsensitive, .anchored, .diacriticInsensitive]) != nil { return 0 }
             if name.split(separator: " ").contains(where: { $0.range(of: needle, options: [.caseInsensitive, .anchored]) != nil }) { return 1 }
             if name.localizedCaseInsensitiveContains(needle) { return 2 }
-            guard let score = PaletteFuzzy.score(fuzzyQuery, text: name),
-                  score >= PaletteFuzzy.subsequenceFloor + 40 else { return nil }
+            guard let score, score >= PaletteFuzzy.subsequenceFloor + 40 else { return nil }
             return 3 + PaletteFuzzy.exactScore - score
         }
         let ranked: [(app: App, rank: Int)] = (apps ?? all()).compactMap { app in
@@ -324,9 +337,10 @@ enum PaletteMetrics {
     static let rowRadius = AOMRadius.well
 }
 
-/// A result row's button with its own hover state, so the pointer moving
-/// over the list redraws only the rows it crosses. Selection keeps the
-/// active theme; only Increase Contrast draws a border.
+/// A result row's button. Selection keeps the active theme; only Increase
+/// Contrast draws a border.
+/// 9.3.1: no hover state. Nothing has been drawn under the pointer since 8.9,
+/// but each row it crossed, or that scrolled under it, was still built twice.
 struct PaletteRowButton<Label: View>: View {
     let selected: Bool
     /// The selection colour when not neutral (a destructive answer).
@@ -335,9 +349,7 @@ struct PaletteRowButton<Label: View>: View {
     var plain = false
     let action: () -> Void
     @ViewBuilder let label: () -> Label
-    @State private var hovering = false
     @Environment(\.aomContrast) var contrast
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.aomLauncherSelection) var launcherSelection
 
     var body: some View {
@@ -358,8 +370,6 @@ struct PaletteRowButton<Label: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .animation(AOMCraftMotion.resolve(AOMCraftMotion.hoverFill, reduceMotion: reduceMotion), value: hovering)
-        .onHover { hovering = $0 }
     }
 }
 

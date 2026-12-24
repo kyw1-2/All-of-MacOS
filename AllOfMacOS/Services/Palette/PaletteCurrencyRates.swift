@@ -23,7 +23,7 @@ final class PaletteCurrencyRates: ObservableObject {
         defaults = (PresetManager.isRunningTests || PresetManager.isUIPreview) ? nil : .standard
         let stored = defaults?.dictionary(forKey: Self.key)
         rates = stored?["rates"] as? [String: Double] ?? [:]
-        day = stored?["day"] as? String
+        day = (stored?["day"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         fetchedAt = Date(timeIntervalSince1970: stored?["fetched"] as? Double ?? 0)
     }
 

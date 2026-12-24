@@ -112,13 +112,14 @@ public enum AOMWorldClock {
         let words = pieces[0].split(separator: " ").map(String.init)
         var source = here
         var time: (hour: Int, minute: Int)?
-        if let last = words.last, words.count > 1, let zone = zone(named: last) {
-            source = zone; time = clock(words.dropLast().joined(separator: " "))
-        } else if let first = words.first, words.count > 1, let zone = zone(named: first) {
-            source = zone; time = clock(words.dropFirst().joined(separator: " "))
-        } else {
-            time = clock(pieces[0])
+        // The place comes before or after the time, in one word or more
+        // ("new york 3pm": 9.3.1, only "seoul 3pm" was read).
+        for split in words.indices.dropFirst() {
+            let left = words[..<split].joined(separator: " "), right = words[split...].joined(separator: " ")
+            if let found = zone(named: right), let read = clock(left) { source = found; time = read; break }
+            if let found = zone(named: left), let read = clock(right) { source = found; time = read; break }
         }
+        if time == nil { time = clock(pieces[0]) }
         guard let time else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = source
@@ -171,13 +172,17 @@ public enum AOMDateMath {
                                   copy: isoDay(date, calendar: calendar), kind: .date)
         }
         var target: String?
+        // 9.3.1: "since 12/20" is the last one, not the next.
+        var past = false
         for prefix in ["days until ", "days till ", "until ", "d-day ", "디데이 ", "days since ", "since "] where query.hasPrefix(prefix) {
             target = String(query.dropFirst(prefix.count))
+            past = prefix.hasSuffix("since ")
         }
         for suffix in ["까지 며칠", "까지 몇일", "까지", "부터 며칠", "부터"] where target == nil && query.hasSuffix(suffix) {
             target = String(query.dropLast(suffix.count))
+            past = suffix.hasPrefix("부터")
         }
-        guard let target, let date = day(target, today: today, calendar: calendar) else { return nil }
+        guard let target, let date = day(target, today: today, calendar: calendar, past: past) else { return nil }
         let days = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: date)).day ?? 0
         let style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale).weekday(.abbreviated)
         let title = days == 0 ? "Today" : "\(abs(days)) day\(abs(days) == 1 ? "" : "s")\(days < 0 ? " ago" : "")"
@@ -242,31 +247,64 @@ public enum AOMDateMath {
     }
 
     /// "12/25", "12.25", "2027-01-01", "12월 25일", "dec 25", "christmas", "새해".
-    static func day(_ raw: String, today: Date, calendar: Calendar) -> Date? {
+    /// Without a year it is the next such day, or with `past` the last one.
+    static func day(_ raw: String, today: Date, calendar: Calendar, past: Bool = false) -> Date? {
         let text = raw.trimmingCharacters(in: .whitespaces)
         let year = calendar.component(.year, from: today)
-        func upcoming(_ month: Int, _ day: Int, _ givenYear: Int?) -> Date? {
-            guard let date = calendar.date(from: DateComponents(year: givenYear ?? year, month: month, day: day)) else { return nil }
-            if givenYear == nil, date < today { return calendar.date(byAdding: .year, value: 1, to: date) }
+        /// nil for a day there is none of. 9.3.1: "until 13/45", and half of
+        /// "until 2027-01-01" while it was typed, were answered with a day
+        /// years away, as `Calendar` carries what is too much over.
+        func dated(_ year: Int, _ month: Int, _ day: Int) -> Date? {
+            guard (1...12).contains(month), (1...31).contains(day),
+                  let date = calendar.date(from: DateComponents(year: year, month: month, day: day)),
+                  calendar.component(.day, from: date) == day else { return nil }
             return date
         }
+        func nearest(_ month: Int, _ day: Int) -> Date? {
+            // February 29 can be eight years off.
+            for step in 0...8 {
+                guard let date = dated(past ? year - step : year + step, month, day),
+                      past ? date <= today : date >= today else { continue }
+                return date
+            }
+            return nil
+        }
+        /// Month first, unless only the second number can be the month ("25/12").
+        func monthAndDay(_ first: Int, _ second: Int) -> (month: Int, day: Int) {
+            first > 12 && second <= 12 ? (second, first) : (first, second)
+        }
         switch text {
-        case "christmas", "크리스마스", "성탄절": return upcoming(12, 25, nil)
-        case "new year", "new year's day", "새해", "신정": return upcoming(1, 1, nil)
+        case "christmas", "크리스마스", "성탄절": return nearest(12, 25)
+        case "new year", "new year's day", "새해", "신정": return nearest(1, 1)
         default: break
         }
         let numbers = text.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         let korean = text.contains("월")
         if korean || text.allSatisfy({ $0.isNumber || "/.-년월일 ".contains($0) }) {
             switch numbers.count {
-            case 2: return upcoming(numbers[0], numbers[1], nil)
-            case 3 where numbers[0] > 31: return upcoming(numbers[1], numbers[2], numbers[0])
-            case 3 where numbers[2] > 31: return upcoming(numbers[0], numbers[1], numbers[2])
+            case 2:
+                let (month, day) = monthAndDay(numbers[0], numbers[1])
+                return nearest(month, day)
+            case 3 where numbers[0] > 31: return dated(numbers[0], numbers[1], numbers[2])
+            case 3 where numbers[2] > 31:
+                let (month, day) = monthAndDay(numbers[0], numbers[1])
+                return dated(numbers[2], month, day)
             default: return nil
             }
         }
         guard let match = dates?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               match.range.length == (text as NSString).length, let date = match.date else { return nil }
+        return onTheAskedSide(date, of: today, hasYear: numbers.contains { $0 > 31 }, hasDay: !numbers.isEmpty,
+                              past: past, calendar: calendar)
+    }
+
+    /// Pure: "jan 5" names no year, and the system's reading of it may be the
+    /// one on the other side of today.
+    static func onTheAskedSide(_ date: Date, of today: Date, hasYear: Bool, hasDay: Bool, past: Bool, calendar: Calendar) -> Date {
+        guard hasDay, !hasYear else { return date }
+        let day = calendar.startOfDay(for: date)
+        if past, day > today { return calendar.date(byAdding: .year, value: -1, to: date) ?? date }
+        if !past, day < today { return calendar.date(byAdding: .year, value: 1, to: date) ?? date }
         return date
     }
 }
@@ -361,6 +399,9 @@ public enum AOMCurrency {
 
     public static func answer(_ request: Request, home: String, rates: [String: Double], date: String?,
                               locale: Locale = .current) -> AOMWorldAnswer? {
+        // 9.3.1: in a region whose money the ECB has no rate for (Vietnam,
+        // Taiwan) the launcher said "Getting Exchange Rates…" for good.
+        let home = rates[home] == nil ? "USD" : home
         let target = request.to ?? (request.from == home ? (home == "USD" ? "EUR" : "USD") : home)
         guard let value = convert(request, to: target, rates: rates) else { return nil }
         let digits = target == "KRW" || target == "JPY" ? 0 : 2

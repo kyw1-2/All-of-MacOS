@@ -23,6 +23,10 @@ final class PaletteAgentSession {
     /// Whether the next question may be typed now: the launcher or AI Chat is open.
     var isInUse: () -> Bool = { true }
     private(set) var isBusy = false
+    /// 9.3.1: goes up as a session is stopped. One that was still says its
+    /// last words, its id among them: they went to the next question, and a
+    /// new chat could go on in the old one's session.
+    private var launches = 0
 
     static var environment: [String: String] {
         var environment = ProcessInfo.processInfo.environment
@@ -65,6 +69,7 @@ final class PaletteAgentSession {
         process.standardError = errors
         process.standardInput = stdin
         let reader = AgentPipeReader()
+        let launch = launches
         output.fileHandleForReading.readabilityHandler = { [weak self] handle in
             // 7.27: at end of file the handler is removed; it was called again
             // and again with empty data (a busy loop) until the process exited.
@@ -72,7 +77,12 @@ final class PaletteAgentSession {
             if chunk.isEmpty { handle.readabilityHandler = nil; return }
             let events = reader.appendOutput(chunk).flatMap { PaletteAIEvent.parse($0, provider: .claude) }
             guard !events.isEmpty else { return }
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.deliver(events) } }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.launches == launch else { return }
+                    self.deliver(events)
+                }
+            }
         }
         errors.fileHandleForReading.readabilityHandler = { handle in
             let chunk = handle.availableData
@@ -168,6 +178,7 @@ final class PaletteAgentSession {
     private let writer = DispatchQueue(label: "com.kyw.allofmacos.agent-input", qos: .userInitiated)
 
     func stop() {
+        launches += 1
         watchdog?.invalidate(); watchdog = nil
         idleTimer?.invalidate()
         idleTimer = nil

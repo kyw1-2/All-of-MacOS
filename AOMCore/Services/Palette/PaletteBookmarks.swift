@@ -44,9 +44,28 @@ public struct PaletteBookmark: Identifiable, Equatable {
 
     public init(id: String, title: String, url: URL, folder: [String], browser: PaletteBrowser,
                 profileDirectory: String?, profileName: String?) {
-        self.id = id; self.title = title; self.url = url; self.folder = folder; self.browser = browser
+        self.init(id: id, title: title, url: url, folder: Folder(folder), browser: browser,
+                  profileDirectory: profileDirectory, profileName: profileName)
+    }
+
+    /// A folder and its path in words, made once for all its bookmarks (9.3.1).
+    struct Folder {
+        let names: [String]
+        let path: String
+
+        init(_ names: [String] = []) {
+            self.names = names
+            path = names.joined(separator: " › ")
+        }
+
+        func inside(_ name: String) -> Folder { name.isEmpty ? self : Folder(names + [name]) }
+    }
+
+    init(id: String, title: String, url: URL, folder: Folder, browser: PaletteBrowser,
+         profileDirectory: String?, profileName: String?) {
+        self.id = id; self.title = title; self.url = url; self.folder = folder.names; self.browser = browser
         self.profileDirectory = profileDirectory; self.profileName = profileName
-        folderPath = folder.joined(separator: " › ")
+        folderPath = folder.path
         host = url.host ?? ""
     }
 }
@@ -75,7 +94,7 @@ public enum PaletteBookmarkParser {
               let roots = root["roots"] as? [String: Any] else { throw PaletteBookmarkError.notBookmarks }
         var result: [PaletteBookmark] = []
         let fallbackNames = ["bookmark_bar": "Bookmarks bar", "other": "Other bookmarks", "synced": "Mobile bookmarks"]
-        func walk(_ node: [String: Any], folder: [String]) {
+        func walk(_ node: [String: Any], folder: PaletteBookmark.Folder) {
             guard result.count < 20_000 else { return }
             let type = node["type"] as? String
             if type == "url" {
@@ -87,15 +106,14 @@ public enum PaletteBookmarkParser {
                                               folder: folder, browser: browser, profileDirectory: profileDirectory,
                                               profileName: profileName))
             } else if let children = node["children"] as? [[String: Any]] {
-                let name = node["name"] as? String ?? ""
-                let path = name.isEmpty ? folder : folder + [name]
-                for child in children { walk(child, folder: path) }
+                let inner = folder.inside(node["name"] as? String ?? "")
+                for child in children { walk(child, folder: inner) }
             }
         }
         for key in ["bookmark_bar", "other", "synced"] {
             guard var node = roots[key] as? [String: Any] else { continue }
             if (node["name"] as? String ?? "").isEmpty { node["name"] = fallbackNames[key] }
-            walk(node, folder: [])
+            walk(node, folder: .init())
         }
         return result
     }
@@ -107,7 +125,7 @@ public enum PaletteBookmarkParser {
               root["WebBookmarkType"] != nil || root["Children"] != nil else { throw PaletteBookmarkError.notBookmarks }
         var result: [PaletteBookmark] = []
         let folderNames = ["BookmarksBar": "Favorites", "BookmarksMenu": "Bookmarks Menu", "com.apple.ReadingList": "Reading List"]
-        func walk(_ node: [String: Any], folder: [String]) {
+        func walk(_ node: [String: Any], folder: PaletteBookmark.Folder) {
             guard result.count < 20_000 else { return }
             switch node["WebBookmarkType"] as? String {
             case "WebBookmarkTypeLeaf":
@@ -121,11 +139,11 @@ public enum PaletteBookmarkParser {
                 return // History
             default:
                 let title = node["Title"] as? String ?? ""
-                let path = title.isEmpty ? folder : folder + [folderNames[title] ?? title]
-                for child in node["Children"] as? [[String: Any]] ?? [] { walk(child, folder: path) }
+                let inner = folder.inside(folderNames[title] ?? title)
+                for child in node["Children"] as? [[String: Any]] ?? [] { walk(child, folder: inner) }
             }
         }
-        walk(root, folder: [])
+        walk(root, folder: .init())
         return result
     }
 
@@ -170,7 +188,8 @@ public enum PaletteBookmarkSearch {
 }
 
 /// Reads every installed browser's bookmarks off the main thread and keeps
-/// each file's result until the file changes (modification date and size).
+/// each file's result until the file changes (modification date and size),
+/// or until the launcher hasn't asked for a while.
 public final class PaletteBookmarkLoader: @unchecked Sendable {
     public static let shared = PaletteBookmarkLoader()
 
@@ -201,6 +220,13 @@ public final class PaletteBookmarkLoader: @unchecked Sendable {
 
     private let lock = NSLock()
     private var cache: [String: (stamp: Stamp, bookmarks: [PaletteBookmark])] = [:]
+    /// 9.3.1: every bookmark of every browser stayed in memory from the first
+    /// search until AOM quit. After ten minutes without one they go, and the
+    /// next search reads the files again in the background.
+    static let keepSeconds: TimeInterval = 600
+    private var looks = 0
+    /// Files whose bookmarks are kept (tests).
+    var keptFiles: Int { lock.withLock { cache.count } }
     /// The profiles' names in each `Local State`, a file of many megabytes
     /// that Chrome keeps for much else.
     private var profileNames: [String: (stamp: Stamp, names: [String: String])] = [:]
@@ -214,6 +240,7 @@ public final class PaletteBookmarkLoader: @unchecked Sendable {
     public var isInstalled: (String) -> Bool = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
 
     public func load() -> Snapshot {
+        defer { forgetLater() }
         var all: [PaletteBookmark] = []
         let support = home.appendingPathComponent("Library/Application Support", isDirectory: true)
         for browser in PaletteBrowser.chromiumFamily {
@@ -250,6 +277,21 @@ public final class PaletteBookmarkLoader: @unchecked Sendable {
             }
         }
         return Snapshot(bookmarks: all, safari: safari)
+    }
+
+    private func forgetLater() {
+        let look = lock.withLock { looks += 1; return looks }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.keepSeconds) { [weak self] in
+            self?.forget(after: look)
+        }
+    }
+
+    /// Lets the bookmarks go unless they were asked for again after `look`.
+    /// The profiles' names stay: a few words from a file of many megabytes.
+    func forget(after look: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        if look == looks { cache.removeAll() }
     }
 
     private func names(in localState: URL) -> [String: String] {

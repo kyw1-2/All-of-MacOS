@@ -97,7 +97,8 @@ final class ConflictPalette {
         timeout?.cancel(); timeout = nil
         guard let panel, panel.isVisible || pick != nil else { return }
         // 7.56: it faded in but vanished at once (7.55's notes said both ways).
-        AOMHUDWindow.dismiss(panel)
+        // 9.3.1: its list goes once it has faded, not with the next conflict.
+        AOMHUDWindow.dismiss(panel) { [weak panel] in panel?.contentView = nil }
         let pick = self.pick
         self.pick = nil
         triggers = []
