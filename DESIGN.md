@@ -148,6 +148,15 @@ words as well.
   cards in a row start level; cards in a row share its height.
 - *Tool windows* (2FA Codes, Convert Media, Color Studio, QR, Mirror, Shortcuts): rows you can click anywhere,
   a picture or a tile at the left, the result at the right, and the outcome said where you clicked ("Copied").
+- *Automation* (9.4): an automation opens as one sentence in 24 pt (`AutomationSentence`): what starts it, where, and
+  what it does. Each word that can be changed stands on a quiet tint and opens what it names; the rest is quiet ink. More
+  than five steps end in "and 3 more steps". The controls, the steps and the recipe stay under it. A step's switch shows
+  under the pointer, on the chosen step and wherever a step is off. *Last Runs* (`AutomationRunsSection`) tells how things
+  were first and then what came of it ("Safari was in front, on battery. No step's conditions were met."), over a grid of
+  the last 25 times by step. A run that didn't begin (another app, paused, still running) is there too, the same one
+  counted and not listed. Red is a step that failed and nothing else; every sign has its word under the grid.
+- *Folder Rules* (9.4): a rule is one sentence, and under it stands what it would do now, file by file: the name it has,
+  an arrow, the name or place it gets. What is left alone says why, and the rest is one line ("41 other files stay").
 - *What it finds out by itself* (9.4: Local Servers, Repositories, Save What's Open): what waits for the person stands
   in a section on top and the rest under it, a row says the one thing that waits in the warning ink, and nothing is read
   while the window can't be seen. Stop, Leave Out and Remove are in the row or its menu; the words say what it reaches

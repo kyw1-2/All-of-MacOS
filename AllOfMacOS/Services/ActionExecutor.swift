@@ -22,6 +22,8 @@ class ActionExecutor {
         /// buttons send): Back/Forward act on the window under the pointer.
         var pointerOrigin = false
         var held = HeldInputs()
+        /// Steps of the run itself that are left as the last run did them.
+        var kept: [UUID] = []
     }
     private struct Invocation {
         let triggerID: UUID
@@ -204,10 +206,11 @@ class ActionExecutor {
         repeater.start { holds.removeValue(forKey: triggerID); cancelSequence(triggerID) }
     }
     static func executeActions(_ actions: [TriggerAction], fromTrackpad: Bool = false,
-                               triggerID: UUID? = nil, pointerOrigin: Bool = false, completion: ((Bool) -> Void)? = nil) {
+                               triggerID: UUID? = nil, pointerOrigin: Bool = false, kept: [UUID] = [], completion: ((Bool) -> Void)? = nil) {
         let id = triggerID ?? UUID()
         let context = ExecutionContext()
         context.pointerOrigin = pointerOrigin
+        context.kept = kept
         execute(actions, fromTrackpad: fromTrackpad, triggerID: id, context: context, path: [id], completion: completion)
     }
     static func executeNamedTrigger(_ name: String, completion: ((Bool) -> Void)? = nil) {
@@ -237,7 +240,10 @@ class ActionExecutor {
         let active = sequences.values.filter { $0.triggerID == triggerID }
         if !active.isEmpty {
             switch policy {
-            case .ignoreWhileRunning: completion?(false); return
+            case .ignoreWhileRunning:
+                if path.count == 1 { AutomationRuns.missed([triggerID], .busy) }
+                completion?(false)
+                return
             case .restart: cancelInvocations(triggerID)
             case .parallel: guard active.count < 4 else { completion?(false); return }
             }
@@ -245,6 +251,11 @@ class ActionExecutor {
         guard sequences.count < 32 else { completion?(false); return }
         if let problem = ActionTree.problem(actions) ?? ActionTree.missing(actions) {
             GestureLog.shared.logFromAnyThread(problem, level: .error); completion?(false); return
+        }
+        // The runs of an automation the person made; a menu's or a button's own
+        // steps have no history.
+        let record = triggersByID[triggerID].map { _ in
+            AutomationRunRecorder(trigger: triggerID, app: NSWorkspace.shared.frontmostApplication?.localizedName, kept: path.count == 1 ? context.kept : [])
         }
         let key = UUID() // Invocation identity prevents old completions removing a replacement run.
         let target = onActionExecuted == nil && ActionTree.rows(actions).contains { $0.action.actionType.category == .windowManagement }
@@ -309,8 +320,13 @@ class ActionExecutor {
                 appName: app?.localizedName ?? "")
         })
         sequences[key] = Invocation(triggerID: triggerID, context: context, runner: runner)
-        runner.run(actions, isChecked: true) { ok in
+        if let record { runner.onStep = record.step }
+        runner.run(actions, isChecked: true) { [weak runner] ok in
             sequences.removeValue(forKey: key)
+            let wasCancelled = context.cancelled || runner?.wasCancelled == true
+            if let run = record?.finished(ok: ok, cancelled: wasCancelled, power: SystemConditions.current().powerSource) {
+                AOMMain.now { AutomationRuns.shared.add(run, steps: actions) }
+            }
             // The run itself; a Named Trigger it called is one of its steps.
             if !ok, path.count == 1 { letGo(context.held) }
             completion?(ok)

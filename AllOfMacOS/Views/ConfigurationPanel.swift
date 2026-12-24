@@ -450,7 +450,11 @@ struct ActionConfigView: View {
         if let before = p.delayBeforeMs, before > 0 { parts.append("before \(before) ms") }
         if let after = p.delayAfterMs, after > 0 { parts.append("after \(after) ms") }
         if let count = p.repeatCount, count > 1 { parts.append("repeat \(count)×") }
-        if p.continueOnFailure == true { parts.append("continues on failure") }
+        switch p.onFailure {
+        case .stop: break
+        case .next: parts.append("goes on after a failure")
+        case .again: parts.append("tries once more")
+        }
         if p.useCurrentWindow == true { parts.append("current window") }
         let sentence = parts.joined(separator: ", ")
         return parts.isEmpty ? "Default" : sentence.prefix(1).uppercased() + sentence.dropFirst()
@@ -892,7 +896,14 @@ struct ActionConfigView: View {
                 }), in: 1...100, display: "\(action.parameters.repeatCount ?? 1) time\((action.parameters.repeatCount ?? 1) == 1 ? "" : "s")")
             }
             timingField("Between repeats (ms)", key: \.repeatIntervalMs)
-            AOMToggleRow("Continue to next step on failure", isOn: boolParameter(\.continueOnFailure))
+            AOMSettingRow("When it fails") {
+                AOMPopUp("When it fails", selection: Binding(get: { action.parameters.onFailure }, set: { choice in
+                    saveAction { $0.parameters.onFailure = choice }
+                })) {
+                    ForEach(ActionParameters.OnFailure.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+            }
             if action.actionType.category == .windowManagement {
                 AOMToggleRow("Use the currently focused window at this step",
                              help: "Off: keep the window selected when the sequence began. On: use the window focused after earlier actions.",

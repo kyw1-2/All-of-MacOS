@@ -218,6 +218,8 @@ class GestureStatistics: ObservableObject {
         sessionStart = Date()
         firedEventsChanged.send()
         flushPendingWrites()
+        // What each automation did goes with the numbers.
+        if self === Self.shared { AutomationRuns.shared.clear() }
     }
 
     /// All-time breakdown survives trimming the bounded recent-event buffer.

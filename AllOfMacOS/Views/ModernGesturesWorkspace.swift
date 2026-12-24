@@ -1268,6 +1268,7 @@ struct ModernGesturesWorkspace: View {
                         editorStatus(current).id("status")
                         whenSection(current, inputs: page.inputs).id("when")
                         doSection(current, rows: page.steps).id("then")
+                        AutomationRunsSection(trigger: current).id("runs")
                         optionsSection(current).id("options")
                     }
                     .scrollTargetLayout()
@@ -1470,17 +1471,11 @@ struct ModernGesturesWorkspace: View {
         let input = draft(trigger).showsInput
         let peers = inputs.others(trigger)
         return VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x3) {
-                    whenInput(trigger)
-                    Spacer(minLength: AOMSpace.x2)
-                    whenControls(trigger, input: input)
-                }
-                VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                    whenInput(trigger)
-                    whenControls(trigger, input: input)
-                }
-            }
+            AutomationSentenceView(parts: AutomationSentence.parts(trigger, scope: recipeScope(trigger).aomInSentence),
+                                   editInput: { toggleInput(trigger, input, to: true) },
+                                   open: { openStep($0, of: trigger) },
+                                   scopes: { appScopePicker(trigger).pickerStyle(.inline) })
+            whenControls(trigger, input: input)
             if !peers.isEmpty { sharedInputs(peers) }
             if input.wrappedValue, trigger.input.category != .normalMouse {
                 TriggerConfigView(trigger: trigger, part: .input)
@@ -1492,24 +1487,18 @@ struct ModernGesturesWorkspace: View {
         .aomCardBackground()
     }
 
-    private func whenInput(_ trigger: Trigger) -> some View {
-        HStack(spacing: AOMSpace.x3) {
-            AOMIconTile(AOMTriggerGlyph.symbol(name: trigger.input.displayName, category: trigger.input.category),
-                        tint: trigger.input.category.tint, size: AOMIcon.launcherTile, active: trigger.isEnabled)
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text("When").font(AOMFont.callout.weight(.semibold))
-                    .foregroundStyle(AOMColor.textGuide)
-                    .accessibilityAddTraits(.isHeader)
-                if case .keyboardShortcut(let shortcut) = trigger.input {
-                    AOMShortcutKeys(shortcut: shortcut)
-                } else {
-                    Text(trigger.aomFlowInput ?? trigger.aomListTitle)
-                        .font(AOMFont.section)
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                        .help(trigger.input.displayName)
-                }
-            }
+    private func toggleInput(_ trigger: Trigger, _ input: Binding<Bool>, to shown: Bool? = nil) {
+        guard beginEditing(identity(trigger)) != nil else { return }
+        withAnimation(AOMMotion.panel) { input.wrappedValue = shown ?? !input.wrappedValue }
+    }
+
+    /// A step's word in the sentence.
+    private func openStep(_ step: UUID, of trigger: Trigger) {
+        let memory = draft(trigger)
+        guard beginEditing(identity(trigger)) != nil else { return }
+        showsRecipe = false
+        withAnimation(AOMMotion.panel) {
+            if showsStepInspector { memory.inspectedStep.wrappedValue = step } else { memory.expandedSteps.wrappedValue.insert(step) }
         }
     }
 
@@ -1533,10 +1522,7 @@ struct ModernGesturesWorkspace: View {
                     EditMouseInputSheet(id: identity(trigger), trigger: trigger, draft: mouse)
                 }
             } else {
-                Button(input.wrappedValue ? "Close" : "Edit Input") {
-                    guard beginEditing(identity(trigger)) != nil else { return }
-                    withAnimation(AOMMotion.panel) { input.wrappedValue.toggle() }
-                }
+                Button(input.wrappedValue ? "Close" : "Edit Input") { toggleInput(trigger, input) }
                 .help(input.wrappedValue ? "Hide input settings" : "Change the input and its settings")
             }
         }
@@ -1753,6 +1739,7 @@ struct ModernGesturesWorkspace: View {
             isExpanded: !showsStepInspector && memory.expandedSteps.wrappedValue.contains(row.id),
             trigger: trigger, keyboardMonitor: appState.keyboardMonitor,
             onRunStep: stepCommand(trigger, row.action),
+            onRunToHere: row.depth == 0 && index > 0 ? { runToHere(row.id, in: id) } : nil,
             onToggleExpand: {
                 step { _, _ in
                     if showsStepInspector {
@@ -1920,9 +1907,26 @@ struct ModernGesturesWorkspace: View {
             DispatchQueue.main.async {
                 runStates[id] = ok ? .succeeded(Date()) : .failed(Date())
                 if !ok, pageActivity.isActive, latest(id.trigger, presetID: id.preset) != nil {
-                    toast.show("“\(name)” didn't finish. A step failed or was stopped.", tone: .danger)
+                    // 9.4 (U13): which step, and why.
+                    let last = AutomationRuns.shared.runs(of: id.trigger).first.flatMap { $0.isMiss ? nil : $0.line }
+                    toast.show("“\(name)” didn't finish. \(last ?? "A step failed or was stopped.")", tone: .danger)
                 }
             }
+        }
+    }
+
+    /// 9.4 (U13): this step and those before it that didn't run well the last
+    /// time. A file that was moved isn't moved again to try the step after it.
+    private func runToHere(_ step: UUID, in id: AutomationEditorID) {
+        guard !PresetManager.isUIPreview, runStates[id] != .running, let live = beginEditing(id), live.canRunEditorSteps,
+              let index = live.actions.firstIndex(where: { $0.id == step }) else { return }
+        let kept = AutomationRuns.shared.stepsToKeep(before: step, in: live.actions, of: live.id)
+        let steps = live.actions[...index].filter { !kept.contains($0.id) }
+        guard ActionTree.problem(Array(steps)) == nil, ActionTree.missing(Array(steps)) == nil else { return }
+        runStates[id] = .running
+        appState.applyEdits()
+        ActionExecutor.executeActions(Array(steps), fromTrackpad: live.input.category == .trackpad, triggerID: live.id, kept: kept) { ok in
+            DispatchQueue.main.async { runStates[id] = ok ? .succeeded(Date()) : .failed(Date()) }
         }
     }
 

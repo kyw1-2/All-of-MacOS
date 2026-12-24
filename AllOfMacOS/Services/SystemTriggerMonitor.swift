@@ -511,7 +511,10 @@ final class SystemTriggerMonitor {
             groups: activationGroups,
             activationGroupIDOf: { $0.activationGroupID }
         )
-        guard !allowed.isEmpty else { return }
+        guard !allowed.isEmpty else {
+            AutomationRuns.missedScope([(entry.id, entry.appBundleID, entry.activationGroupID)])
+            return
+        }
         GestureLog.shared.logFromAnyThread("System trigger fired: \(reason)", level: .action)
         ActionExecutor.fire(triggerID: entry.id, fallbackActions: entry.actions)
     }

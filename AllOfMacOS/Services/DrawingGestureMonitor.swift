@@ -171,7 +171,10 @@ final class DrawingGestureMonitor {
             let scoped = TriggerResolver.resolve(candidates, payload: true, frontBundleID: front,
                 payloadOf: { _ in true }, appBundleIDOf: { $0.appBundleID },
                 groups: groups, activationGroupIDOf: { $0.activationGroupID })
-            guard let winner = DrawingRecognizer.bestMatch(path, among: scoped) else { return }
+            guard let winner = DrawingRecognizer.bestMatch(path, among: scoped) else {
+                AutomationRuns.missedScope(candidates.map { ($0.id, $0.appBundleID, $0.activationGroupID) })
+                return
+            }
             ActionExecutor.fire(triggerID: winner.id, fallbackActions: winner.actions)
             LiveTouchState.shared.flashTrigger(winner.id)
             GestureHUDSignal.post(name: winner.displayName, actions: winner.actions)

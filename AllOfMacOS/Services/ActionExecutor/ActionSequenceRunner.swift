@@ -13,6 +13,10 @@ final class ActionSequenceRunner {
     /// Set by Break Loop; the nearest Repeat N Times clears it and stops iterating.
     private var breakPending = false
     private var finish: ((Bool) -> Void)?
+    /// 9.4 (U13): what became of each step, for the automation's history.
+    var onStep: ((TriggerAction, AutomationRun.Outcome) -> Void)?
+    private(set) var wasCancelled = false
+    private var lastFailure = AutomationRun.Outcome.failed
     init(perform: @escaping Perform, matches: @escaping (TriggerAction) -> Bool = { _ in true },
          branchMatches: @escaping (TriggerAction) -> Bool = { _ in false }) {
         self.perform = perform; self.matches = matches; self.branchMatches = branchMatches
@@ -30,7 +34,7 @@ final class ActionSequenceRunner {
         } else { regexMatches = false }
         return (app.isEmpty || app == bundleID) && (title.isEmpty || windowTitle.localizedCaseInsensitiveContains(title)) && regexMatches && SystemConditions.matches(action.parameters, snapshot: system)
     }
-    func cancel() { cancelled = true; complete(false) }
+    func cancel() { cancelled = true; wasCancelled = finish != nil; complete(false) }
     private func complete(_ ok: Bool) { let callback = finish; finish = nil; callback?(ok) }
     /// `isChecked`: the caller looked for a problem in the steps already.
     func run(_ actions: [TriggerAction], isChecked: Bool = false, completion: @escaping (Bool) -> Void) {
@@ -51,8 +55,13 @@ final class ActionSequenceRunner {
         guard action.isEnabled else { sequence(actions, index: index + 1, completion: completion); return }
         later(action.parameters.delayBeforeMs ?? 0) {
             // Conditions are evaluated at execution time, after the requested delay.
-            guard self.matches(action) else { self.sequence(actions, index: index + 1, completion: completion); return }
-            self.iteration(action, remaining: action.parameters.repeatCount ?? 1) { ok in
+            guard self.matches(action) else {
+                self.onStep?(action, .noMatch)
+                self.sequence(actions, index: index + 1, completion: completion)
+                return
+            }
+            self.attempt(action, mayRetry: action.parameters.retriesOnFailure == true) { ok in
+                self.onStep?(action, ok ? .ran : self.outcome(ofFailed: action))
                 guard ok || action.parameters.continueOnFailure == true else { completion(false); return }
                 // Break Loop skips the rest of every enclosing list up to its loop.
                 if self.breakPending { completion(true); return }
@@ -62,6 +71,28 @@ final class ActionSequenceRunner {
             }
         }
     }
+    /// Once more after two seconds, where the step says so.
+    private func attempt(_ action: TriggerAction, mayRetry: Bool, completion: @escaping (Bool) -> Void) {
+        iteration(action, remaining: action.parameters.repeatCount ?? 1) { ok in
+            guard !ok, mayRetry, self.outcome(ofFailed: action) != .stopped else { completion(ok); return }
+            self.later(ActionParameters.retryDelayMs) { self.attempt(action, mayRetry: false, completion: completion) }
+        }
+    }
+
+    /// A newer press took over, or the question was cancelled: that is no failure.
+    /// A group failed as the step in it did.
+    private func outcome(ofFailed action: TriggerAction) -> AutomationRun.Outcome {
+        guard !action.actionType.canContainChildren else { return lastFailure }
+        switch action.actionType {
+        case .debounce: lastFailure = .stopped
+        case .askForInput: lastFailure = action.parameters.variableName?.isEmpty == false ? .stopped : .failed
+        default:
+            let isBlind = ActionExecutor.onActionExecuted == nil && action.actionType.worksThroughAccessibility && !AXIsProcessTrusted()
+            lastFailure = isBlind ? .noPermission : .failed
+        }
+        return lastFailure
+    }
+
     private func iteration(_ action: TriggerAction, remaining: Int, completion: @escaping (Bool) -> Void) {
         guard !cancelled else { return }
         var replied = false

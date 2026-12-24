@@ -1482,6 +1482,9 @@ class TrackpadMonitor {
         // Check global toggle — detect but don't fire when disabled
         let globalEnabled = AutomationGate.isOn
         guard globalEnabled, TriggerSuppression.shared.allows(kind: .trackpad) else {
+            if systemMonitoringEnabled {
+                AutomationRuns.missed(matching.map(\.id), .paused, note: globalEnabled ? TriggerSuppression.shared.reason(for: .trackpad)?.inHistory : nil)
+            }
             GestureLog.shared.logFromAnyThread("Gesture \(gesture.rawValue) — paused", level: .noMatch)
             return
         }
@@ -1503,6 +1506,12 @@ class TrackpadMonitor {
         if systemMonitoringEnabled { GestureHaptics.shared.feedback(enabled: toFire.contains { $0.hapticFeedback && $0.actions.contains(where: \.isEnabled) }) }
 
         if toFire.isEmpty {
+            if systemMonitoringEnabled, matching.isEmpty {
+                // With the right keys held, in an app it isn't for.
+                let held = modifierFlagsProvider() & TriggerResolver.modifierMask
+                AutomationRuns.missedScope(registeredTriggers.filter { $0.gesture == gesture && ($0.requiredModifiers ?? held) & TriggerResolver.modifierMask == held }
+                    .map { ($0.id, $0.appBundleID, $0.activationGroupID) })
+            }
             GestureLog.shared.logFromAnyThread("Gesture \(gesture.rawValue) — no matching trigger", level: .noMatch)
         } else {
             for trigger in toFire {

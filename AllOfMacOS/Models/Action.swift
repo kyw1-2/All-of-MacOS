@@ -496,6 +496,8 @@ struct ActionParameters: Codable, Hashable {
     var delayAfterMs: Int?
     var waitMs: Int?
     var continueOnFailure: Bool?
+    /// 9.4: once more, two seconds later; then it stops.
+    var retriesOnFailure: Bool?
     var onlyAppBundleID: String?
     var windowTitleContains: String?
     var useCurrentWindow: Bool?

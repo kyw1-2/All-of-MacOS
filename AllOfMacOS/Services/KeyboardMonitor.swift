@@ -307,6 +307,14 @@ class KeyboardMonitor: ObservableObject {
             payloadOf: { _ in true }, appBundleIDOf: { $0.appBundleID },
             groups: activationGroups, activationGroupIDOf: { $0.activationGroupID })
     }
+    /// 9.4 (U13): the keys of an automation that didn't run, for its history.
+    /// One look into the index; most keys belong to none.
+    private func noteMiss(_ shortcut: KeyboardShortcut, pausedBy reason: String?) {
+        guard systemMonitoringEnabled, let candidates = shortcutIndex[shortcut], !candidates.isEmpty else { return }
+        if let reason { AutomationRuns.missed(candidates.map(\.id), .paused, note: reason) } else {
+            AutomationRuns.missedScope(candidates.map { ($0.id, $0.appBundleID, $0.activationGroupID) })
+        }
+    }
     private var activationGroups: [ActivationGroup] = []
     /// Read by the 3.4.0 audit tests (@testable).
     private(set) var sequenceDetector = KeySequenceDetector()
@@ -648,7 +656,11 @@ class KeyboardMonitor: ObservableObject {
         // held a little long, typed non-breaking spaces into it).
         if isRepeat, releasedWhileDown.contains(keyCode) { return true }
         releasedWhileDown.remove(keyCode)
-        guard !isRepeat, AutomationGate.isOn else { return false }
+        guard !isRepeat else { return false }
+        guard AutomationGate.isOn else {
+            noteMiss(KeyboardShortcut(keyCode: keyCode, modifiers: modifiers.intersection([.command, .option, .control, .shift, .function])), pausedBy: "AOM was paused")
+            return false
+        }
 
         let shortcut = KeyboardShortcut(keyCode: keyCode, modifiers: modifiers.intersection([.command, .option, .control, .shift, .function]))
         // A paused/suppressed keyboard never swallows keys or runs user
@@ -657,6 +669,7 @@ class KeyboardMonitor: ObservableObject {
         let judgedFor = app ?? front
         let matches = suppressed ? [] : matchingShortcuts(shortcut, frontBundleID: judgedFor)
         if matches.isEmpty {
+            noteMiss(shortcut, pausedBy: suppressed ? TriggerSuppression.shared.reason(for: .keyboard)?.inHistory ?? "AOM was paused" : nil)
             // Explicit user bindings win; consume the entire physical key pair
             // for built-ins too, even when their panel changes focus on key down.
             // As the shortcut has them: macOS marks F5 with fn, and a capture

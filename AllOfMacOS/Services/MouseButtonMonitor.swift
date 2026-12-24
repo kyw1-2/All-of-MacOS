@@ -238,6 +238,11 @@ class MouseButtonMonitor {
                 requiredModifiersOf: { $0.requiredModifiers }, groups: activationGroups,
                 activationGroupIDOf: { $0.activationGroupID })
             for entry in winners { fire(entry) }
+            if winners.isEmpty, onFire == nil {
+                let held = output.modifiers & TriggerResolver.modifierMask
+                AutomationRuns.missedScope(entries.filter { !$0.isLegacy && $0.spec == output.spec && ($0.requiredModifiers ?? held) & TriggerResolver.modifierMask == held }
+                    .map { ($0.id, $0.appBundleID, $0.activationGroupID) })
+            }
         }
     }
 

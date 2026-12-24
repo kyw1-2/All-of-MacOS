@@ -18,6 +18,9 @@ import SwiftUI
 enum AOMFeatureSize {
     /// Filter and scope chips: one small button high.
     static let chip: CGFloat = 26
+    /// One run and one step in an automation's history, and the steps' names.
+    static let runCell: CGFloat = 18
+    static let runNames: CGFloat = 130
     /// A share of a server's processor, memory or disk, and the popover its
     /// services are named in.
     static let serverGauge: CGFloat = 92

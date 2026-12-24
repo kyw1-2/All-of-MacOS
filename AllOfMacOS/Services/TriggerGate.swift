@@ -28,7 +28,10 @@ enum TriggerGate {
     static func admit(triggerID: UUID, trigger: Trigger?, redispatch: @escaping () -> Void) -> Bool {
         guard !ActionExecutor.inactiveTriggerIDs.contains(triggerID) else { return false }
         if let trigger = trigger ?? ActionExecutor.triggersByID[triggerID] {
-            guard suppression().allows(trigger) else { return false }
+            guard suppression().allows(trigger) else {
+                AutomationRuns.missed([triggerID], .paused, note: suppression().reason(for: TriggerSuppressionKind(trigger.input))?.inHistory)
+                return false
+            }
             let delay = trigger.delayBeforeTriggeringMs
             guard delay > 0, !delayElapsed.contains(triggerID) else { return true }
             let waiting = pending[triggerID] ?? []

@@ -14,6 +14,8 @@ struct ActionCardView: View {
     let trigger: Trigger
     @ObservedObject var keyboardMonitor: KeyboardMonitor
     let onRunStep: () -> Void
+    /// Nil for the first step, and for one inside another.
+    var onRunToHere: (() -> Void)?
     let onToggleExpand: () -> Void
     let onChangeAction: () -> Void
     let onMoveUp: () -> Void
@@ -31,7 +33,11 @@ struct ActionCardView: View {
     var onMoveOut: () -> Void = {}
     var isInspected = false
     var total: Int
+    @State private var isPointed = false
 
+    /// 9.4: a list of switches that are all on says nothing. One shows where
+    /// the pointer or the choice is, and wherever a step is off.
+    private var showsSwitch: Bool { !action.isEnabled || isPointed || optionsVisible }
     private var optionsVisible: Bool { isExpanded || isInspected }
     private var lists: (then: String, otherwise: String, container: String) { ActionTree.listNames(around: action.id, in: trigger.actions) }
 
@@ -104,15 +110,18 @@ struct ActionCardView: View {
             .help(optionsVisible ? "Close step options" : "Edit this step")
             .accessibilityLabel("Step \(index) of \(total), \(spokenName)")
             .accessibilityValue(optionsVisible ? "Expanded" : "Collapsed")
+            .accessibilityAction(named: action.isEnabled ? "Turn This Step Off" : "Turn This Step On", onToggleEnable)
             Toggle("Enabled", isOn: Binding(get: { action.isEnabled }, set: { _ in onToggleEnable() }))
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .labelsHidden()
                 .help(action.isEnabled ? "Turn this step off" : "Turn this step on")
                 .accessibilityLabel("Step \(index) enabled")
+                .opacity(showsSwitch ? 1 : 0)
             AOMIconMenu(label: "Options for \(action.displayName)", help: "Step options") { stepMenuItems }
         }
         .padding(.horizontal, AOMSpace.x2)
+        .onHover { isPointed = $0 }
         .contextMenu { stepMenuItems }
     }
 
@@ -124,6 +133,10 @@ struct ActionCardView: View {
     /// The step's commands: the options button and the card's right-click menu.
     @ViewBuilder private var stepMenuItems: some View {
         Button("Change Action…", action: onChangeAction)
+        if let onRunToHere {
+            Button("Run to Here", action: onRunToHere).disabled(!action.isEnabled)
+                .help("Runs this step, and those before it that didn't run well the last time")
+        }
         if action.actionType.canContainChildren {
             Button(action.actionType == .toggleOnOff ? "Add to On…" : (action.actionType == .ifElse ? "Add to Then…" : "Add Inside…"), action: onAddInside)
         }

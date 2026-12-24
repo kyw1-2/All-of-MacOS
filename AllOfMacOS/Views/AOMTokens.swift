@@ -328,6 +328,8 @@ enum AOMFont {
     static let ringClock = Font.system(size: AOMDisplaySize.clock, weight: .semibold, design: .rounded).monospacedDigit()
     /// Title (22) semibold: large glyphs only (empty-state and thumbnail placeholders).
     static let hero = Font.title.weight(.semibold)
+    /// 9.4: an automation or a rule as one sentence.
+    static let sentence = Font.system(size: AOMDisplaySize.sentence, weight: .medium)
     /// A tool page's name beside its symbol: Large Title (26) bold.
     static let toolTitle = Font.largeTitle.weight(.bold)
     /// A card's title: Title 2 (17) bold.
@@ -418,6 +420,8 @@ enum AOMDisplaySize {
     static let clock: CGFloat = 52
     /// The open island's figure (9.4).
     static let island: CGFloat = 48
+    /// 9.4: an automation or a rule as one sentence.
+    static let sentence: CGFloat = 24
     /// A meeting alert over the whole screen.
     static let alertGlyph: CGFloat = 44
     static let alertTitle: CGFloat = 34
@@ -599,6 +603,9 @@ enum AOMColor {
     static let rowHover = Color(nsColor: .tertiarySystemFill).opacity(0.7)
     /// A drop target under a drag: an accent wash under an accent ring.
     static let dropWash = accent.opacity(0.12)
+    /// 9.4: a word of a sentence that can be clicked, and one under the pointer.
+    static let wordWash = Color.primary.opacity(0.07)
+    static let wordWashPointed = Color.primary.opacity(0.13)
     /// Text wells: token fields, path rows.
     static let field = Color(nsColor: .textBackgroundColor)
 }

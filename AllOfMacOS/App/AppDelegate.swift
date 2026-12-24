@@ -801,6 +801,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             // stays hidden after AOM quits.
             MenuBarNativeHiding.shared.release()
             GestureStatistics.shared.flushPendingWrites()
+            AutomationRuns.shared.flush(waits: true)
             appState?.flushPendingWrites()
         }
         DisplayMediaKeys.shared.stop()
