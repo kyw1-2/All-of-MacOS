@@ -1115,27 +1115,67 @@ struct AOMHUDContent: View {
 /// `@Environment(\.undoManager)`, so Edit › Undo “Hide Tile” and ⌘Z work.
 @MainActor
 enum AOMUndo {
-    private final class Target {}
-    private static let target = Target()
+    /// One change that can be taken back.
+    @MainActor
+    final class Change {
+        fileprivate let name: String
+        fileprivate weak var undoManager: UndoManager?
+        fileprivate let revert: @MainActor () -> Void
+        fileprivate(set) var isUndone = false
+
+        fileprivate init(name: String, undoManager: UndoManager?, revert: @escaping @MainActor () -> Void) {
+            self.name = name
+            self.undoManager = undoManager
+            self.revert = revert
+        }
+
+        /// For an Undo that is offered beside the change: takes back this one,
+        /// once. `UndoManager.undo` takes back the last, which is another as
+        /// soon as something was typed in the window's search field (9.3.1).
+        func undo() {
+            guard !isUndone else { return }
+            if let undoManager, AOMUndo.latest === self, undoManager.undoActionName == name {
+                undoManager.undo()
+            } else {
+                undoManager?.removeAllActions(withTarget: self)
+                isUndone = true
+                revert()
+            }
+        }
+    }
+
+    private static weak var latest: Change?
 
     /// Runs `perform`, then registers `revert` under `name` ("Hide Tile").
     /// Undo runs `revert` and registers `perform` as the redo, and so on.
     static func perform(_ name: String, undoManager: UndoManager?,
                         perform: @escaping @MainActor () -> Void, revert: @escaping @MainActor () -> Void) {
-        perform()
-        register(name, undoManager: undoManager, undo: revert, redo: perform)
+        _ = change(name, undoManager: undoManager, perform: perform, revert: revert)
     }
 
-    private static func register(_ name: String, undoManager: UndoManager?,
-                                 undo: @escaping @MainActor () -> Void, redo: @escaping @MainActor () -> Void) {
-        guard let undoManager else { return }
-        undoManager.registerUndo(withTarget: target) { _ in
+    /// The same, for a caller that offers an Undo of its own.
+    static func change(_ name: String, undoManager: UndoManager?,
+                       perform: @escaping @MainActor () -> Void, revert: @escaping @MainActor () -> Void) -> Change {
+        perform()
+        let change = Change(name: name, undoManager: undoManager, revert: revert)
+        register(change, undo: revert, redo: perform)
+        return change
+    }
+
+    private static func register(_ change: Change, undo: @escaping @MainActor () -> Void, redo: @escaping @MainActor () -> Void) {
+        guard let undoManager = change.undoManager else { return }
+        latest = change
+        // The undo manager doesn't keep its target, so this closure keeps the
+        // change; and it must not keep the undo manager, which keeps it: a closed
+        // window's undo manager, with all its changes hold, was never let go (9.3.1).
+        undoManager.registerUndo(withTarget: change) { _ in
             MainActor.assumeIsolated {
                 undo()
-                register(name, undoManager: undoManager, undo: redo, redo: undo)
+                change.isUndone.toggle()
+                register(change, undo: redo, redo: undo)
             }
         }
-        undoManager.setActionName(name)
+        undoManager.setActionName(change.name)
     }
 }
 

@@ -16,4 +16,61 @@ final class AOM931Read05Tests: XCTestCase {
         XCTAssertEqual(AOMKey.automationKeys([on, off, other]), [.init(name: "Automation: Paste", shortcut: shortcut)])
         XCTAssertEqual(AOMKey.automationKeys([]), [])
     }
+
+    /// Undo in a toast takes back what the toast is about, also after something else was done.
+    func testAToastsUndoTakesBackItsOwnChangeOnce() {
+        let manager = UndoManager(), toast = AOMToastModel()
+        manager.groupsByEvent = false
+        var there = true, typed = false
+        manager.beginUndoGrouping()
+        AOMDelete.now("Delete Menu", said: "Deleted “A”", undoManager: manager, toast: toast,
+                      perform: { there = false }, revert: { there = true })
+        manager.endUndoGrouping()
+        manager.beginUndoGrouping()
+        AOMUndo.perform("Typing", undoManager: manager, perform: { typed = true }, revert: { typed = false })
+        manager.endUndoGrouping()
+        toast.action?()
+        XCTAssertTrue(there)
+        XCTAssertTrue(typed, "What was done since stays.")
+        there = false
+        toast.action?()
+        XCTAssertFalse(there, "Taken back once.")
+        manager.undo()
+        XCTAssertFalse(typed)
+        XCTAssertFalse(there, "Its own step is gone from the Edit menu.")
+    }
+
+    func testAToastsUndoAfterTheMenusDoesNothing() {
+        let manager = UndoManager(), toast = AOMToastModel()
+        manager.groupsByEvent = false
+        var count = 0
+        manager.beginUndoGrouping()
+        AOMDelete.now("Delete Menu", said: "Deleted “A”", undoManager: manager, toast: toast,
+                      perform: { count -= 1 }, revert: { count += 1 })
+        manager.endUndoGrouping()
+        manager.undo()
+        XCTAssertEqual(count, 0)
+        toast.action?()
+        XCTAssertEqual(count, 0)
+        manager.redo()
+        XCTAssertEqual(count, -1)
+    }
+
+    /// A window's undo manager held itself by each change, with all that the change kept.
+    func testTheChangesOfAClosedWindowAreLetGo() {
+        final class Clip {}
+        weak var manager: UndoManager?
+        weak var held: Clip?
+        autoreleasepool {
+            let made = UndoManager(), clip = Clip()
+            made.groupsByEvent = false
+            made.beginUndoGrouping()
+            AOMUndo.perform("Delete Clip", undoManager: made, perform: {}, revert: { withExtendedLifetime(clip) {} })
+            made.endUndoGrouping()
+            manager = made
+            held = clip
+        }
+        XCTAssertNil(manager)
+        XCTAssertNil(held)
+    }
 }

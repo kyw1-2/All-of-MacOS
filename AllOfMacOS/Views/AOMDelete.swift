@@ -20,10 +20,8 @@ enum AOMDelete {
     /// - name: for the Edit menu, "Delete Menu".
     static func now(_ name: String, said: String, undoManager: UndoManager?, toast: AOMToastModel?,
                     perform: @escaping @MainActor () -> Void, revert: @escaping @MainActor () -> Void) {
-        AOMUndo.perform(name, undoManager: undoManager, perform: perform, revert: revert)
-        toast?.show(said, actionTitle: "Undo", undoRegistered: undoManager != nil) {
-            if let undoManager { undoManager.undo() } else { revert() }
-        }
+        let change = AOMUndo.change(name, undoManager: undoManager, perform: perform, revert: revert)
+        toast?.show(said, actionTitle: "Undo", undoRegistered: undoManager != nil) { change.undo() }
     }
 
     /// True: go on. `button` names what is done to what: "Move to Trash".
