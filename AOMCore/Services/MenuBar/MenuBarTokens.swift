@@ -6,13 +6,16 @@ import Foundation
 /// pinned value. When the line grows past its budget, the token of lowest
 /// priority folds first; with every token off, AOM's icon stands as before.
 public enum MenuBarToken: String, CaseIterable, Codable, Identifiable {
-    case focus, nextEvent, dday
+    /// 9.4: `desktop` is a helper of its own (`AOMExtra.desktopNumber`), whose
+    /// switch is this one; it isn't in the stored list.
+    case focus, desktop, nextEvent, dday
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
         case .focus: "Focus session"
+        case .desktop: "Desktop"
         case .nextEvent: "Next event"
         case .dday: "D-day"
         }
@@ -21,6 +24,7 @@ public enum MenuBarToken: String, CaseIterable, Codable, Identifiable {
     public var detail: String {
         switch self {
         case .focus: "Time left while a session runs"
+        case .desktop: "The number and name of the one you are on"
         case .nextEvent: "Today's next event and how soon"
         case .dday: "Dates pinned from the launcher"
         }
@@ -29,6 +33,7 @@ public enum MenuBarToken: String, CaseIterable, Codable, Identifiable {
     public var symbol: String {
         switch self {
         case .focus: "moon.fill"
+        case .desktop: "rectangle.split.3x1"
         case .nextEvent: "calendar"
         case .dday: "flag.checkered"
         }
@@ -38,8 +43,9 @@ public enum MenuBarToken: String, CaseIterable, Codable, Identifiable {
     public var priority: Int {
         switch self {
         case .focus: 0
-        case .nextEvent: 1
-        case .dday: 2
+        case .desktop: 1
+        case .nextEvent: 2
+        case .dday: 3
         }
     }
 

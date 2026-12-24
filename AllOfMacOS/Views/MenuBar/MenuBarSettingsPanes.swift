@@ -829,6 +829,13 @@ struct MenuBarTokensSection: View {
             ForEach(MenuBarToken.allCases) { token in
                 AOMToggleRow(token.title, detail: detail(token), symbol: token.symbol,
                              isOn: Binding(get: { tokens.contains(token) }, set: { MenuBarTokens.set(token, on: $0); reload() }))
+                if token == .desktop {
+                    AOMExtraOptions(.desktopNumber) {
+                        AOMSettingRow("Go there without the slide", detail: "An experiment; macOS’s own way takes over where it fails", indent: true) {
+                            AOMStoredSwitch(title: "Go there without the slide", key: DesktopNumber.instantKey, usual: false)
+                        }
+                    }
+                }
             }
             ForEach(DDayPin.active(pins, now: Date())) { pin in
                 AOMSettingRow(pin.text(now: Date()), detail: pin.day.formatted(date: .complete, time: .omitted),
@@ -845,6 +852,7 @@ struct MenuBarTokensSection: View {
         switch token {
         case .nextEvent: AOMModuleSwitches.shared.isOn(.meetingAlerts) ? token.detail : "\(token.detail); needs Meeting Alerts on"
         case .dday: pins.isEmpty ? "Pin one from the launcher: type “d-day 2027-01-01”, then ⌘K" : token.detail
+        case .desktop: tokens.contains(.desktop) ? "Right-click AOM’s icon for the others" : token.detail
         case .focus: token.detail
         }
     }

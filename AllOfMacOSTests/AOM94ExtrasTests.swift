@@ -692,4 +692,48 @@ final class AOM94ExtrasTests: XCTestCase {
         let saved = try JSONEncoder().encode(SystemTriggerKind.cameraInUse(active: true))
         XCTAssertEqual(try JSONDecoder().decode(SystemTriggerKind.self, from: saved), .cameraInUse(active: true))
     }
+
+    // MARK: Desktops
+
+    private func space(_ id: Int, _ uuid: String, type: Int = 0, app: String? = nil) -> [String: Any] {
+        var space: [String: Any] = ["id64": NSNumber(value: id), "ManagedSpaceID": NSNumber(value: id), "uuid": uuid, "type": NSNumber(value: type)]
+        if let app { space["TileLayoutManager"] = ["TileSpaces": [["appName": app, "pid": NSNumber(value: 42)]]] }
+        return space
+    }
+
+    func testDesktopsAreCountedOverAllDisplaysAndFullScreenIsNone() {
+        let all = AOMDesktops.list([
+            ["Display Identifier": "A", "Current Space": space(4, "k", type: 4, app: "Keynote"),
+             "Spaces": [space(1, ""), space(4, "k", type: 4, app: "Keynote"), space(3, "c")]],
+            ["Display Identifier": "B", "Current Space": space(9, "z"), "Spaces": [space(9, "z")]],
+        ])
+        XCTAssertEqual(all.map(\.number), [1, nil, 2, 3])
+        XCTAssertEqual(all.map(\.id), ["first", "k", "c", "z"])
+        XCTAssertEqual(AOMDesktops.current(all, on: "B")?.number, 3)
+        let full = AOMDesktops.current(all, on: "A")
+        XCTAssertEqual(full.map { DesktopNumber.words($0, names: [:]) }, "Keynote")
+        XCTAssertEqual(DesktopNumber.words(all[2], names: [2: "Mail and calendar"]), "2 · Mail and ca…")
+        XCTAssertEqual(DesktopNumber.words(all[3], names: [2: "Mail"]), "3")
+        XCTAssertEqual(DesktopSwipe.steps(to: 2, in: all, display: "A"), 1)
+        XCTAssertEqual(DesktopSwipe.steps(to: 1, in: all, display: "A"), -1)
+        XCTAssertNil(DesktopSwipe.steps(to: 3, in: all, display: "A"), "on the other display")
+        XCTAssertTrue(AOMDesktops.list([["Spaces": [["uuid": "x"]]], [:]]).isEmpty)
+    }
+
+    func testADesktopKeepsItsNameWhenMacOSReordersThem() {
+        let defaults = freshDefaults()
+        defaults.set(["1": "Study", "2": "Mail", "5": "Later"], forKey: AOMDesktopNames.key)
+        func desktops(_ ids: String...) -> [AOMDesktop] {
+            ids.enumerated().map { AOMDesktop(id: $1, spaceID: UInt64($0), number: $0 + 1, isCurrent: $0 == 0, display: "Main") }
+        }
+        XCTAssertEqual(AOMDesktopNames.all(defaults: defaults, desktops: desktops("first", "b", "c")), [1: "Study", 2: "Mail", 5: "Later"])
+        XCTAssertEqual(AOMDesktopNames.all(defaults: defaults, desktops: desktops("b", "c", "first")), [1: "Mail", 3: "Study", 5: "Later"])
+        AOMDesktopNames.setName("Code", for: 2, defaults: defaults, desktops: desktops("b", "c", "first"))
+        AOMDesktopNames.setName("", for: 1, defaults: defaults, desktops: desktops("b", "c", "first"))
+        XCTAssertEqual(AOMDesktopNames.all(defaults: defaults, desktops: desktops("first", "b", "c")), [1: "Study", 3: "Code", 5: "Later"])
+        XCTAssertEqual(AOMDesktopNames.all(defaults: defaults, desktops: desktops("first", "b", "c", "d", "e"))[5], "Later", "it was waiting")
+        XCTAssertNil(defaults.dictionary(forKey: AOMDesktopNames.key))
+        AOMDesktopNames.setName("One", for: 1, defaults: defaults, desktops: nil)
+        XCTAssertEqual(AOMDesktopNames.all(defaults: defaults, desktops: nil), [1: "One"], "without macOS's word, by number")
+    }
 }

@@ -145,6 +145,7 @@ struct PaletteSystemCommand: Identifiable {
         AskForInput.ask(prompt: "Name for Desktop \(number) (empty clears it)", initial: AOMDesktopNames.name(number) ?? "") { value in
             guard let value else { return }
             AOMDesktopNames.setName(value, for: number)
+            DesktopNumber.shared.renamed()
         }
     }
 }

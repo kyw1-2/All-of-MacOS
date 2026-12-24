@@ -96,7 +96,12 @@ enum ExtendedActions {
         case .switchToDesktop:
             let number = p.desktopNumber ?? 1
             guard (1...9).contains(number) else { completion(false); return }
-            postHotKey(SymbolicHotKeys.desktop(number), completion)
+            guard DesktopSwipe.isOn else { postHotKey(SymbolicHotKeys.desktop(number), completion); return }
+            onMain {
+                DesktopSwipe.go(to: number) { there in
+                    if there { completion(true) } else { postHotKey(SymbolicHotKeys.desktop(number), completion) }
+                }
+            }
         case .moveWindowToPreviousSpace: moveWindowToSpace(next: false, completion)
         case .moveWindowToNextSpace: moveWindowToSpace(next: true, completion)
         case .moveWindowToDesktop:

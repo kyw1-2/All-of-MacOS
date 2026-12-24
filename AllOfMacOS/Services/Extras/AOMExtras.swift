@@ -47,7 +47,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     /// Those that are finished, for the lists that show them all.
     static let built: [AOMExtra] = [.windowGrab, .holdToQuit, .volumeLimit, .musicGuard, .finderCut,
                                     .dockHide, .lastWindowQuit, .dockPreviews, .finderMenu, .cableReport, .archivePreview,
-                                    .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts]
+                                    .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber]
 
     /// The names and words of the helpers at one place, for a search.
     static func findable(at place: Place) -> String {
@@ -126,7 +126,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
                   keywords: ["oversight", "privacy", "webcam", "카메라", "마이크", "켜짐", "알림", "개인정보"])
         case .desktopNumber:
             Words(title: "Desktop number in the menu bar", detail: "Which desktop you are on, beside AOM's icon",
-                  symbol: "rectangle.split.3x1", place: .page(.menuBar), path: "Menu Bar › General",
+                  symbol: "rectangle.split.3x1", place: .page(.menuBar), path: "Menu Bar › AOM Menu",
                   keywords: ["space", "spaces", "mission control", "whichspace", "데스크탑", "번호", "스페이스"])
         case .agentLimits:
             Words(title: "Agent limits", detail: "What is left of Claude Code's and Codex's usage limits",
@@ -191,6 +191,7 @@ final class AOMExtras {
         case .lidAwake: LidAwake.shared
         case .duckMusic: DuckMusic()
         case .inUseAlerts: InUseAlerts()
+        case .desktopNumber: DesktopNumber.shared
         default: nil
         }
     }

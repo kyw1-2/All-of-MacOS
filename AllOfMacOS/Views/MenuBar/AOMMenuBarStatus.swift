@@ -197,11 +197,12 @@ enum MenuBarTokens {
 
     static var enabled: [MenuBarToken] {
         get {
-            guard let raw = UserDefaults.standard.stringArray(forKey: key) else { return MenuBarToken.defaults }
-            return raw.compactMap(MenuBarToken.init(rawValue:))
+            let stored = UserDefaults.standard.stringArray(forKey: key).map { $0.compactMap(MenuBarToken.init(rawValue:)) } ?? MenuBarToken.defaults
+            guard AOMExtras.isOn(.desktopNumber) else { return stored }
+            return MenuBarToken.allCases.filter { $0 == .desktop || stored.contains($0) }
         }
         set {
-            UserDefaults.standard.set(newValue.map(\.rawValue), forKey: key)
+            UserDefaults.standard.set(newValue.filter { $0 != .desktop }.map(\.rawValue), forKey: key)
             AOMMenuBarStatus.changed()
         }
     }
@@ -209,6 +210,7 @@ enum MenuBarTokens {
     static func isOn(_ token: MenuBarToken) -> Bool { enabled.contains(token) }
 
     static func set(_ token: MenuBarToken, on: Bool) {
+        if token == .desktop { AOMMain.now { AOMExtras.shared.set(.desktopNumber, on: on) }; return }
         var list = enabled.filter { $0 != token }
         if on { list.append(token) }
         enabled = MenuBarToken.allCases.filter { list.contains($0) }
@@ -224,6 +226,8 @@ enum MenuBarTokens {
                 if session.awaitsNextRound { return (token, "Focus ready") }
                 let minutes = max(1, Int((run.remaining(at: now) / 60).rounded(.up)))
                 return (token, run.phase.isBreak ? "Break \(minutes)m" : "Focus \(minutes)m")
+            case .desktop:
+                return DesktopNumber.shared.text.map { (token, $0) }
             case .nextEvent:
                 // The live meeting countdown already says it inside 30 minutes.
                 if let minutes = inputs?.meetingMinutes, minutes <= MeetingAlerts.countdownMinutes, !(inputs?.meetingShownElsewhere ?? false) {

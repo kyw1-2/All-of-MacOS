@@ -77,6 +77,7 @@ enum PreferenceResetRegistry {
             (PaletteLinkRouterSettings.storageKey, "\(made) (link rules)"),
             ("AOMColorShelf", "\(made) (picked colors)"),
             (AOMDesktopNames.key, "\(made) (names of desktops)"),
+            (AOMDesktopNames.ownKey, "\(made) (names of desktops)"),
             (PanelCalendar.clocksKey, "\(made) (world clocks)"),
             (DDayPin.storageKey, "\(made) (D-days)"),
             (AOMMenuBarAliasStore.key, "\(made) (names and symbols given to menu bar items)"),
