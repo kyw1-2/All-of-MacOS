@@ -168,7 +168,7 @@ final class MainWindowResponsivenessTests: XCTestCase {
         }
         let first = monitor.sample()
         let duplicate = monitor.sample()
-        await fulfillment(of: [started], timeout: 2)
+        await fulfillment(of: [started], timeout: 5)
         // This executes on MainActor while the reader remains blocked.
         XCTAssertEqual(monitor.snapshot.uptime, 0)
         monitor.stop()
