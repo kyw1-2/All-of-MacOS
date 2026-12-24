@@ -209,7 +209,13 @@ final class PaletteRouteModels: ObservableObject {
         #endif
         processTimer?.invalidate()
         processTimer = nil
-        guard on else { if !keepingRows { processes = nil }; return }
+        guard on else {
+            guard !keepingRows else { return }
+            // 9.3.1: a read under way brought the whole list back after it was let go.
+            processTicket &+= 1
+            processes = nil
+            return
+        }
         loadProcesses()
         // Fresh while the screen is open; reading ~500 processes takes a few ms.
         let timer = Timer(timeInterval: 3, repeats: true) { _ in MainActor.assumeIsolated { [weak self] in self?.loadProcesses() } }
