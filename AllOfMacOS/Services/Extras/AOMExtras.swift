@@ -47,7 +47,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     /// Those that are finished, for the lists that show them all.
     static let built: [AOMExtra] = [.windowGrab, .holdToQuit, .volumeLimit, .musicGuard, .finderCut,
                                     .dockHide, .lastWindowQuit, .dockPreviews, .finderMenu, .cableReport, .archivePreview,
-                                    .matchBrightness, .builtInDisplay, .lidAwake]
+                                    .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic]
 
     /// The names and words of the helpers at one place, for a search.
     static func findable(at place: Place) -> String {
@@ -189,6 +189,7 @@ final class AOMExtras {
         case .matchBrightness: MatchBrightness()
         case .builtInDisplay: BuiltInDisplayOff.shared
         case .lidAwake: LidAwake.shared
+        case .duckMusic: DuckMusic()
         default: nil
         }
     }
@@ -206,6 +207,7 @@ final class AOMExtras {
         // For a set time, and that ended with AOM.
         if Self.isOn(.lidAwake, in: defaults) { defaults.set(false, forKey: AOMExtra.lidAwake.key) }
         BuiltInDisplayOff.settleWhatIsOwed()
+        DuckMusic.settleWhatIsOwed()
         refresh()
     }
 

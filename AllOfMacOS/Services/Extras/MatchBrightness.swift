@@ -108,7 +108,8 @@ final class MatchBrightness: AOMExtraService {
     }
 
     private func follow() {
-        guard let source, !isAsleep, !ScreenLock.isLocked, let now = DisplayControlService.brightness(source).map(Double.init) else { return }
+        // A built-in screen that AOM turned off (D1) says nothing about the room.
+        guard let source, !isAsleep, !ScreenLock.isLocked, !BuiltInDisplayOff.shared.isDark, let now = DisplayControlService.brightness(source).map(Double.init) else { return }
         if let followed, Self.isDimming(from: followed, to: now, idle: FocusSystemProbes.secondsSinceLastInput()) { return }
         let before = followed ?? now
         followed = now

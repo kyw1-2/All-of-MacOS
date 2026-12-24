@@ -611,4 +611,43 @@ final class AOM94ExtrasTests: XCTestCase {
         XCTAssertFalse(hot.isOff)
         XCTAssertNotNil(hot.hold.hold(now: 3))
     }
+
+    // MARK: Music goes down
+
+    private func hear(_ rule: inout DuckMusic.Rule, _ level: Float, inCall: Bool = false, from: Double, to: Double) -> [DuckMusic.Rule.Act] {
+        stride(from: from, to: to, by: 0.15).map { rule.hears(level, inCall: inCall, at: $0) }.filter { $0 != .nothing }
+    }
+
+    func testAShortSoundLeavesMusicAlone() {
+        var rule = DuckMusic.Rule()
+        for message in 0..<10 {
+            let start = Double(message) * 5
+            XCTAssertEqual(hear(&rule, 0.3, from: start, to: start + 0.9), [])
+            XCTAssertEqual(hear(&rule, 0, from: start + 0.9, to: start + 5), [])
+        }
+    }
+
+    func testMusicGoesDownForAVideoAndComesBackOnce() {
+        var rule = DuckMusic.Rule()
+        XCTAssertEqual(hear(&rule, 0, from: 0, to: 3), [], "a silent video isn't heard")
+        XCTAssertEqual(hear(&rule, 0.2, from: 3, to: 4.5), [.lower], "within a second and a half")
+        XCTAssertEqual(hear(&rule, 0, from: 4.5, to: 5.7), [], "a pause in the talk")
+        XCTAssertEqual(hear(&rule, 0.2, from: 5.7, to: 8), [])
+        XCTAssertEqual(hear(&rule, 0, from: 8, to: 12), [.bringBack], "once, two seconds after")
+        XCTAssertEqual(rule.over(), .nothing)
+    }
+
+    func testACallThatIsQuietGoesOn() {
+        var rule = DuckMusic.Rule()
+        XCTAssertEqual(hear(&rule, 0, inCall: true, from: 0, to: 60), [.lower])
+        XCTAssertEqual(rule.over(), .bringBack)
+        XCTAssertFalse(rule.isLowered)
+    }
+
+    func testAVolumeChangedMeanwhileStays() {
+        let owed = DuckMusic.Owed(before: 80, lowered: 20)
+        XCTAssertTrue(owed.isUntouched(21), "an app rounds")
+        XCTAssertFalse(owed.isUntouched(45))
+        XCTAssertTrue(DuckMusic.rampScript("com.apple.Music", from: 80, to: 20).contains("{68, 56, 44, 32, 20}"))
+    }
 }
