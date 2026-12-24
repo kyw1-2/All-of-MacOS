@@ -26,6 +26,22 @@ final class AOM931Read24Tests: XCTestCase {
         XCTAssertNil(CustomSnapZoneMonitor.place(of: CGPoint(x: -5, y: 400), in: [lower, upper]))
     }
 
+    /// Drag to unsnap gives a snapped window its old size under the pointer.
+    func testASnappedWindowThatGetsItsOldSizeBackIsStillADrag() {
+        let half = CGRect(x: 0, y: 25, width: 720, height: 875)
+        let watch = SnapDragWatch(window: half, press: CGPoint(x: 360, y: 35), began: 10)
+        XCTAssertEqual(watch.verdict(CGRect(x: -80, y: 55, width: 900, height: 600), pointer: CGPoint(x: 370, y: 65), at: 10.1), .moved)
+        XCTAssertEqual(watch.verdict(CGRect(x: 270, y: 25, width: 900, height: 600), pointer: CGPoint(x: 720, y: 0), at: 10.4), .moved,
+                       "along the menu bar")
+        // Pulled by an edge, by a corner, and by an edge with ⌥ held.
+        for pulled in [CGRect(x: 0, y: 25, width: 900, height: 875), CGRect(x: 0, y: 125, width: 720, height: 775),
+                       CGRect(x: 0, y: 25, width: 600, height: 700), CGRect(x: 100, y: 125, width: 620, height: 775),
+                       CGRect(x: 100, y: 25, width: 520, height: 875)] {
+            XCTAssertFalse(SnapDragWatch.cameAlong(from: half, to: pulled), "\(pulled)")
+        }
+        XCTAssertFalse(SnapDragWatch.cameAlong(from: half, to: half))
+    }
+
     func testASceneTakesOnlyThisRestoresWords() {
         XCTAssertEqual(SceneRunner.outcome(ok: true, said: "Restored 3 · skipped 0 · failed 0."),
                        .done("Restored 3 · skipped 0 · failed 0."))
