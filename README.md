@@ -20,11 +20,13 @@
 - **Keyboard first.** The main pages have `⌘` numbers, the launcher (`⌥Space`) reaches commands, files, tabs and settings, and shortcut recorders refuse keys that would break typing.
 - **It says what really happened.** Actions recheck their target before they run (the clip you saw, the window you picked, the output you chose), refusals explain themselves, and destructive steps end in a review you confirm.
 
-## What's new in 8.x
+## What's new
 
 | Version | What changed | What it does for you |
 | --- | --- | --- |
-| **8.4** *(in development on `main`)* | Every button shows its press; buttons, icon buttons and setting rows follow Apple HIG and WCAG minimum sizes; detail text is 12 pt; controls that only appeared on hover are always visible. | Easier targets, readable text and buttons you can find without hunting with the pointer. |
+| **9.4** | Copy Table, Local Servers, Repositories, Save What's Open and Scan with iPhone; some thirty small helpers, most of them off at first; a timeline in the recording editor; captures finished on their selection. | Less leaving what you are doing: a table, a server or a whole desk is one step away. |
+| **9.0–9.3** | One look for every page, one list for everything that takes a while, one set of words and keys for what can be done to a thing, Undo instead of questions. | Learn a thing once and it holds everywhere. |
+| **8.4** | Every button shows its press; buttons, icon buttons and setting rows follow Apple HIG and WCAG minimum sizes; detail text is 12 pt; controls that only appeared on hover are always visible. | Easier targets, readable text and buttons you can find without hunting with the pointer. |
 | **8.3.0** | One shortcut rule for all six recorders, Focus reminders that wait for meetings, presentations and full-screen apps, clearer Battery & Power and sensor settings, higher-contrast detail text. | Shortcuts that never swallow typing, and break reminders that don't interrupt a call. |
 | **8.2.0** | Workspace leads with recent work and live destinations; sound commands are paired with the output actually shown; launcher and Clipboard actions recheck the item you saw. | What you click is what gets acted on, even if the list changed underneath. |
 | **8.1.1** | One shared on-screen HUD with **Off / Failures Only / All Feedback** (Failures Only by default), the native macOS sidebar, Clipboard sections **Pinned / Today / Archive**. | Fewer pop-ups: you only see feedback when something needs your attention. |
@@ -118,6 +120,10 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
 **What you get:** capture, annotate, redact and record from one toolbar, then edit the recording without a separate video app.
 
 - **Capture Modes**: Slim adaptive toolbar led by **Capture Area** (`⇧⌘4`), **Window** (`⇧⌘5`) and **Full Screen** (`⇧⌘3`), with **All-In-One**, **Scrolling Capture** (`⌥⇧⌘S`), **OCR Text Capture (`⇧⌘2`)**, QR recognition and **Screen Ruler (`⇧⌘7`)** under More and **Record Screen** (`⌥⇧⌘R`) at its end, plus Self-Timer, Pin Last Capture (`⌥⇧⌘P`), Toggle Desktop Icons (`⌥⇧⌘D`), and Capture History (`⇧⌘6`): recent captures in a strip along the top of the screen, as `⇧⌘V` shows clips along the bottom.
+- **Finish on the selection**: Copy, Save, Annotate or Pin with `⌘C`, `⌘S`, `⌘E` and `⌘P` before the picture is taken; `1`, `2` and `3` draw an arrow, a box or a cover on it.
+- **Copy Table**: select a table on the screen and paste its cells into Numbers, Excel or Google Sheets, or as CSV or Markdown. **Scan with iPhone** brings paper in as a capture.
+- **My Scripts**: your own scripts in a capture's menu.
+- **Recording Timeline**: trim parts, move shortcut labels and zooms, see the pauses before they are cut and bring any cut back, all under the player; `⌘Z` takes back every edit.
 - **Recording Studio & Export**: Records screen MP4/GIF with 60 Hz pointer tracking, One-Euro cursor smoothing, zoom follow & manual zoom ranges, click rings, keystroke overlay, camera bubble (auto-fading during pauses), custom canvas/backgrounds, and non-destructive pause removal (**Cut Silences**).
 - **Annotation Editor**: Layered vector editor with arrows, shapes, callouts, numbered steps, blur/pixelate/secure redaction, crop presets, image overlays, plus macOS Preview/Thumbnail/Share extensions.
 
@@ -152,6 +158,10 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
   - **Open/Save Dialog Panel**: Attaches a quick-jump sidebar beside standard macOS file dialogs showing open Finder windows, Favorites (`⌘⌥1–⌘⌥9`), recent folders, and the clipboard path.
   - **Drop Shelf**: Shake the pointer or push dragged files to the screen edge to collect items into multiple named/pinned shelves.
   - **File Utilities**: **Two-Pane File Browser** (drag copy/move with collision handling), **Compare PDFs** (linked scrolling + text parity check), **Compare Folders** (byte-for-byte diff + Copy Missing), **Extract from ZIP** (selective extraction + Quick Look), **Storage Map** (ring chart + size scanner), **Batch Rename** (`{date} {name} {nn}` + undo), and Image/Video/PDF conversion.
+- **Finder helpers** (off until you switch them on): `⌘X` and `⌘V` move files, `⌘V` makes a file of a copied picture, New File, Copy Path and Open in Terminal on a right-click, Space looks into a zip or tar, and Korean names stay whole in a ZIP for Windows.
+- **Fit to a Size**: a copy of a picture, PDF, film or sound under the size you type; the original stays as it is.
+- **HWP to Text**: a Hangul document as Markdown, tables included. The command `aom read <file>` does the same in a terminal. 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
+- **Server watch**: load, memory, disk and services of the servers in Files.
 - **Folder Rules (`⌘9`)**: Hazel-style directory watchers (Downloads, Desktop, custom folders) with safe **Dry-Run Previews**, iCloud hydration, `{year}-{month}` subfolder templates, rename tokens (`{name}`, `{date:...}`, `{pdfdate}`, `{after:Label}`), on-device scanned PDF OCR, image optimization, and automatic `.dmg` installation.
 
 | Files & Drop Shelf | Folder Rules |
@@ -198,6 +208,8 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
   - **Display & Power**: Display Resolution/Refresh Rate switcher, hardware DDC/CI Brightness, Battery Care (`80–100%` native charge limit, Hold Here, Discharge/Top Up), Sleep Timer, Awake While App Runs, Wake Assertions.
   - **Apps & Storage**: CPU/Memory Activity sheet, Kill Apps, Relaunch App, **App Uninstaller** (scans `~/Library` leftovers), Login Items, **Free Up Space** (Storage Map / Duplicates / Xcode junk / Caches), Eject Volumes, `.dmg` Installer.
   - **Network, Homebrew, Fix It & Tweaks**: Live Network Throughput 60s graph, Network Info, Apple `networkQuality` Speed Test, VPN / Tailscale controls, Flush DNS, Homebrew package/service manager, Restart Finder/Dock/Menu Bar, Repair Launch Services & Spotlight, and grouped Finder/Dock/Screenshot/Menu Bar Spacing tweaks.
+  - **For developers**: **Local Servers** (which project answers on which port, with Stop), **Repositories** (what isn't committed or pushed yet) and **Agent limits** (what is left of Claude Code's and Codex's; `aom limits` in a terminal).
+  - **Everyday helpers** (off until you switch them on): hold `⌘Q` to quit, right `⌘` and a letter for an app, drag a window from anywhere, window previews in the Dock, reopen what was closed, a volume limit, music that goes down for a call, camera and microphone alerts, Cable & Charging, and awake with the lid closed for a set time.
 - **Settings Hub (`⌘,`)**: Fast keyword-searchable settings in three groups, **Essentials** (`General`, `Shortcuts`, `Menu Bar`), **Tools** (`Windows`, `Typing`, `Capture`, `Clipboard`, `Automation`, `AI`) and **System** (`Permissions`, `Data`, `About`), with Jump To, including **Appearance (`System` / `Light` / `Dark`, one row with window samples behind Preview)** and **Window Glass (`Subtle` / `Balanced` / `Clear`)** applied app-wide across the main window, Menu Bar Panel, Quick Entry, Drop Shelf, and Launcher.
 
 | System Tools | Settings Hub (`⌘,`) |

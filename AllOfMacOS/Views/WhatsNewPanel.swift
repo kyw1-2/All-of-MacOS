@@ -29,6 +29,28 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.4.0
+        Item(version: "9.4.0", symbol: "tablecells", title: "Copy Table",
+             detail: "Select a table on the screen and paste its cells into Numbers, Excel or Google Sheets. It is in More Capture Modes, the launcher and every capture's menu.",
+             note: "New"),
+        Item(version: "9.4.0", symbol: "selection.pin.in.out", title: "Finish on the Selection",
+             detail: "Copy, Save, Annotate or Pin with ⌘C, ⌘S, ⌘E and ⌘P before the picture is taken. 1, 2 and 3 draw an arrow, a box and a cover on it.",
+             note: "New"),
+        Item(version: "9.4.0", symbol: "timeline.selection", title: "A Timeline for Recordings",
+             detail: "Trim, move shortcut labels and zooms, and see the pauses before they are cut, all under the player. ⌘Z takes back every edit.",
+             note: "New"),
+        Item(version: "9.4.0", symbol: "square.stack.3d.up", title: "Save What's Open",
+             detail: "Apps, windows, tabs, folders and documents become a scene. Running it opens only what isn't open and says what it did.",
+             note: "New"),
+        Item(version: "9.4.0", symbol: "server.rack", title: "Local Servers and Repositories",
+             detail: "Which project answers on which port, and what isn't committed or pushed yet. Both look only while their window is open.",
+             note: "New"),
+        Item(version: "9.4.0", symbol: "switch.2", title: "Small Helpers, Off at First",
+             detail: "Hold ⌘Q to quit, drag windows from anywhere, move files with ⌘X, a volume limit, previews in the Dock and more. Search for them in Settings.",
+             note: "New"),
+        Item(version: "9.4.0", symbol: "speaker.wave.2", title: "App Volume Goes by Ear",
+             detail: "A step sounds the same at any height, as with the main volume. The number beside an app can differ from before; its sound does not.",
+             note: "Changed"),
         // 9.3.0
         Item(version: "9.3.0", symbol: "list.bullet.rectangle", title: "One List of Tasks",
              detail: "Backups, transfers, conversions and archives go on when their window is closed. A list in the toolbar and in the menu bar panel shows how far each is, with Stop and Retry.",

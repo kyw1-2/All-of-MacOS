@@ -11,7 +11,7 @@
 
 **Everyday helpers**
 
-All are off until you switch them on in Settings, and do nothing while they are off.
+Those with a switch are off until you switch them on in Settings, and do nothing while they are off.
 
 - **Input**: letters typed while the input source switches arrive in the right language. Right ⌘ and a letter opens an app. Hold ⌘Q to quit in the apps you choose.
 - **Windows**: snap one window and the others are offered for the other side. A key puts a window behind the edge of the display and the pointer brings it back. Drag a window from anywhere in it with ⌃⌘; the right button resizes it.
