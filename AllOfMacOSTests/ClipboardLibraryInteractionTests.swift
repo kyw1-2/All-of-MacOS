@@ -6,6 +6,13 @@ import XCTest
 
 @MainActor
 final class ClipboardLibraryInteractionTests: XCTestCase {
+    /// A store whose settings go with the test.
+    private func settingsStore() -> ClipboardStore {
+        let suite = "ClipboardLibraryInteractionTests." + UUID().uuidString
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        return ClipboardStore(defaults: UserDefaults(suiteName: suite)!)
+    }
+
     func testClearFiltersLeavesTheQueryBoardAndQueueIntact() {
         let state = ClipboardPanelState()
         let board = UUID(), queued = UUID()
@@ -30,7 +37,7 @@ final class ClipboardLibraryInteractionTests: XCTestCase {
     }
 
     func testTransientScopeNeverWidensSavedPreferencesOrLeaksToAnotherBoard() async {
-        let store = ClipboardStore()
+        let store = settingsStore()
         await store.ready()
         let a = store.createBoard(name: "Work").id, b = store.createBoard(name: "Home").id
         let state = ClipboardPanelState()
@@ -60,7 +67,7 @@ final class ClipboardLibraryInteractionTests: XCTestCase {
     }
 
     func testNarrowingSearchRejectsOutstandingCrossBoardResultsAndRetainsWords() async throws {
-        let store = ClipboardStore()
+        let store = settingsStore()
         await store.ready()
         store.settings.searchesAllLists = true
         let board = store.createBoard(name: "Notes").id

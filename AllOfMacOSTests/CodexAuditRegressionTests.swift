@@ -172,7 +172,14 @@ final class CodexAuditMiscTests: XCTestCase {
         XCTAssertEqual(ActionExecutor.openURLTarget("MAILTO:a@b.c")?.scheme?.lowercased(), "mailto")
         XCTAssertEqual(ActionExecutor.openURLTarget("raycast://extensions")?.scheme, "raycast")
         XCTAssertEqual(ActionExecutor.openURLTarget("apple.com")?.absoluteString, "https://apple.com")
-        XCTAssertEqual(ActionExecutor.openURLTarget("localhost:8080/x")?.absoluteString, "https://localhost:8080/x")
+        // 9.3.1: a server on this Mac speaks http, unless its port says https.
+        XCTAssertEqual(ActionExecutor.openURLTarget("localhost:8080/x")?.absoluteString, "http://localhost:8080/x")
+        XCTAssertEqual(ActionExecutor.openURLTarget("LOCALHOST")?.absoluteString, "http://LOCALHOST")
+        XCTAssertEqual(ActionExecutor.openURLTarget("127.0.0.1:3000")?.absoluteString, "http://127.0.0.1:3000")
+        XCTAssertEqual(ActionExecutor.openURLTarget("localhost:8443")?.absoluteString, "https://localhost:8443")
+        XCTAssertEqual(ActionExecutor.openURLTarget("https://localhost:8080")?.absoluteString, "https://localhost:8080")
+        XCTAssertEqual(ActionExecutor.openURLTarget("apple.com:8080")?.absoluteString, "https://apple.com:8080")
+        XCTAssertEqual(ActionExecutor.openURLTarget("127.example.com")?.absoluteString, "https://127.example.com")
         XCTAssertNil(ActionExecutor.openURLTarget("  "))
     }
 
@@ -194,7 +201,8 @@ final class CodexAuditMiscTests: XCTestCase {
         XCTAssertEqual(CaptureHistory.validatedSize(width: 40, height: 20, scale: 2, source: source)?.pixelWidth, 80)
         let fallback = try XCTUnwrap(CaptureHistory.validatedSize(width: .infinity, height: 20, scale: 1, source: source))
         XCTAssertEqual(fallback.pixelWidth, rep.pixelsWide)
-        XCTAssertNotNil(CaptureHistory.validatedSize(width: 1e300, height: 1e300, scale: 1, source: source))
+        let absurd = try XCTUnwrap(CaptureHistory.validatedSize(width: 1e300, height: 1e300, scale: 1, source: source))
+        XCTAssertEqual([absurd.pixelWidth, absurd.pixelHeight], [rep.pixelsWide, rep.pixelsHigh], "the file's own size")
     }
 }
 
@@ -216,9 +224,10 @@ final class CodexAuditInFlightTests: XCTestCase {
         let suite = "AOMPalette." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+        let shared = UserDefaults.standard.data(forKey: PaletteKnowledgeStore.defaultsKey)
         PaletteKnowledgeStore(defaults: defaults).record(itemID: "action.capture", query: "ca")
         XCTAssertEqual(PaletteKnowledgeStore(defaults: defaults).knowledge.pick(for: "ca"), "action.capture")
-        XCTAssertNil(UserDefaults.standard.data(forKey: PaletteKnowledgeStore.defaultsKey + ".never"))
+        XCTAssertEqual(UserDefaults.standard.data(forKey: PaletteKnowledgeStore.defaultsKey), shared, "the app's own are left alone")
     }
 
     /// D01: low battery stops the display rule's session, and power brings it back.

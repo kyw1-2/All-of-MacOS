@@ -31,7 +31,9 @@ final class DoublePressGateTests: XCTestCase {
     }
 
     func testKeyboardDoublePressDefaultAndClamp() {
-        let d = UserDefaults(suiteName: "test-\(UUID())")!
+        let suite = "test-\(UUID())"
+        let d = UserDefaults(suiteName: suite)!
+        defer { d.removePersistentDomain(forName: suite) }
         // Unset, it follows the macOS double-click speed.
         XCTAssertEqual(TriggerTimingSettings.keyboardDoublePressMs(d, system: 0.5), 500)
         XCTAssertEqual(TriggerTimingSettings.keyboardDoublePressMs(d, system: 0.8), 800)

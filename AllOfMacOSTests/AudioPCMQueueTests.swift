@@ -57,6 +57,10 @@ final class AudioPCMQueueTests: XCTestCase {
             var expected = 0
             let limit = ((total - 2) / 256) * 256
             while expected < limit {
+                // A producer that the machine holds back isn't a fault of the
+                // queue: running dry counted as an underrun, and priming again
+                // then waited for frames that never came.
+                guard queue.queuedFrames >= 256 else { sched_yield(); continue }
                 let filled = queue.render(into: output, frames: 256, ratio: 1,
                     targetFrames: initial, driftLimit: 0, fadeFrames: 0)
                 for frame in 0..<filled {

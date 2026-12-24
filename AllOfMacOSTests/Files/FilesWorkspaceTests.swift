@@ -34,7 +34,12 @@ final class AOM714Tests: XCTestCase {
     }
 
     // F10: Folder Rules stopping leaves no page text behind.
-    func testPDFCacheIsEmptyAfterClearing() {
+    func testPDFCacheIsEmptyAfterClearing() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("AOM714-\(UUID().uuidString).pdf")
+        try Data("no PDF, and that is remembered too".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        _ = FolderRulePDFText.read(try XCTUnwrap(FolderRuleFileReader.read(file)), recognizesScans: false)
+        XCTAssertGreaterThan(FolderRulePDFText.cachedCount, 0)
         FolderRulePDFText.clearCache()
         XCTAssertEqual(FolderRulePDFText.cachedCount, 0)
     }

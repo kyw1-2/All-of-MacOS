@@ -61,7 +61,13 @@ public enum ClipboardArchiveEncryption {
     static var sources = KeySources(
         readFile: { try readKeyFile(at: keyFile) },
         createFile: { try createKeyFile(at: keyFile, data: $0) },
-        readKeychain: { AOMKeychain(service: service).read(account) })
+        readKeychain: {
+            // 9.3.1: a test or a UI preview has a key folder of its own. It asked
+            // for the person's old key too, with macOS's password question on
+            // their Mac, and left a copy of it under the temporary folder.
+            guard !AOMSupportDirectory.isRunningTests, !AOMUIPreview.isActive else { return (errSecItemNotFound, nil) }
+            return AOMKeychain(service: service).read(account)
+        })
 
     private static func loadKey(createIfMissing: Bool) throws -> SymmetricKey {
         keyLock.lock()

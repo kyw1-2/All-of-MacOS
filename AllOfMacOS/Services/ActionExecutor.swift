@@ -40,7 +40,11 @@ class ActionExecutor {
 
     /// Open URL's target (Codex F16): a value with a scheme keeps it — https,
     /// mailto:, tel:, sms:, facetime:, an app's own scheme — and a bare web
-    /// address ("apple.com", "localhost:8080/x") gets https://. Empty is nil.
+    /// address ("apple.com") gets https://. Empty is nil.
+    ///
+    /// 9.3.1: a server on this Mac ("localhost:8080/x", "127.0.0.1:3000")
+    /// gets http://, as Text Actions' Open Link and the browsers do. It got
+    /// https://, and the browser said it can't connect.
     static func openURLTarget(_ value: String) -> URL? {
         let raw = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return nil }
@@ -58,7 +62,19 @@ class ActionExecutor {
                 return url
             }
         }
-        return URL(string: "https://" + raw)
+        return URL(string: (isPlainLocalServer(raw) ? "http://" : "https://") + raw)
+    }
+
+    /// Pure: an address without a scheme that names this Mac. The two ports
+    /// that mean https keep it.
+    private static func isPlainLocalServer(_ address: String) -> Bool {
+        let host = address.prefix(while: { !"/?#:".contains($0) })
+        let rest = address[host.endIndex...]
+        let port: Substring = rest.hasPrefix(":") ? rest.dropFirst().prefix(while: \.isNumber) : ""
+        guard port != "443", port != "8443" else { return false }
+        if host.lowercased() == "localhost" { return true }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 4 && parts[0] == "127" && parts.allSatisfy { UInt8($0) != nil }
     }
 
     static func registerTriggers(_ triggers: [Trigger], groups: [ActivationGroup] = []) {

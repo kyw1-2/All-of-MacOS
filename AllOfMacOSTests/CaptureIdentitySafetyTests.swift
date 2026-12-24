@@ -46,18 +46,33 @@ final class CaptureIdentitySafetyTests: XCTestCase {
         XCTAssertEqual(retry, 2)
     }
 
+    /// Says when the gate looks it up.
+    private struct NoticedKey: Hashable {
+        var name = "capture"
+        var noticed: () -> Void = {}
+        static func == (a: Self, b: Self) -> Bool { a.name == b.name }
+        func hash(into hasher: inout Hasher) { hasher.combine(name); noticed() }
+    }
+
+    /// The first request runs until the second has asked. Both slept 50 ms, and
+    /// a machine that took longer to start the second one ran them one by one.
     func testConcurrentRequestsShareOneInFlightResult() async throws {
-        let gate = CoalescingRequests<String, Int>(maximumInFlight: 12)
-        async let one = gate.value(for: "capture") {
-            try await Task.sleep(for: .milliseconds(50))
-            return 1
+        let gate = CoalescingRequests<NoticedKey, Int>(maximumInFlight: 12)
+        let (starts, started) = AsyncStream.makeStream(of: Void.self)
+        let (requests, asked) = AsyncStream.makeStream(of: Void.self)
+        let one = Task {
+            try await gate.value(for: NoticedKey()) {
+                started.yield()
+                for await _ in requests { break }
+                return 1
+            }
         }
-        async let duplicate = gate.value(for: "capture") {
-            try await Task.sleep(for: .milliseconds(50))
-            return 2
+        for await _ in starts { break }
+        let duplicate = Task {
+            try await gate.value(for: NoticedKey(noticed: { asked.yield() })) { 2 }
         }
-        let results = try await [one, duplicate]
-        XCTAssertEqual(results[0], results[1])
+        let results = try await [one.value, duplicate.value]
+        XCTAssertEqual(results, [1, 1])
     }
 
     func testFreshTopmostSameWindowIsTheOnlyConfirmedChoice() {

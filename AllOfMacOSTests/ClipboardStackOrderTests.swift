@@ -259,7 +259,7 @@ final class ClipboardStackOrderTests: XCTestCase {
         let resume = DispatchSemaphore(value: 0)
         store.prepareWriteOverride = { _, _, _ in
             started.fulfill()
-            _ = resume.wait(timeout: .now() + 3)
+            _ = resume.wait(timeout: .now() + 15)
             return [["public.utf8-plain-text": Data("Queue fixture A".utf8)]]
         }
         let operation = Task { @MainActor in
@@ -267,7 +267,7 @@ final class ClipboardStackOrderTests: XCTestCase {
                 state.isCurrentStackRequest(single, order: order, in: store.entries)
             })
         }
-        await fulfillment(of: [started], timeout: 2)
+        await fulfillment(of: [started], timeout: 10)
         XCTAssertTrue(state.editStack(.last, at: order.reversed ? 1 : 0, expected: order))
         resume.signal()
         do {

@@ -69,15 +69,24 @@ final class CalmRedesignTests: XCTestCase {
 
 /// AOM 6.1: status-first automation rows and the input rail.
 final class AutomationStatusTests: XCTestCase {
-    func testLastRunText() {
-        // Noon: yesterday goes by the calendar (9.3.1).
-        let now = Calendar.current.startOfDay(for: Date()).addingTimeInterval(43_200)
-        XCTAssertNil(AOMAutomationRun.text(nil, now: now))
-        XCTAssertEqual(AOMAutomationRun.text(now.addingTimeInterval(-20), now: now), "Ran just now")
-        XCTAssertEqual(AOMAutomationRun.text(now.addingTimeInterval(-180), now: now), "Ran 3 min ago")
-        XCTAssertEqual(AOMAutomationRun.text(now.addingTimeInterval(-7_200), now: now), "Ran 2 h ago")
-        XCTAssertEqual(AOMAutomationRun.text(now.addingTimeInterval(-100_000), now: now), "Ran yesterday")
-        XCTAssertEqual(AOMAutomationRun.text(now.addingTimeInterval(-3 * 86_400), now: now), "Ran 3 days ago")
+    func testLastRunText() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))
+        // A Wednesday, 10:00.
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 10)))
+        func text(_ seconds: TimeInterval) -> String? {
+            AOMAutomationRun.text(now.addingTimeInterval(-seconds), now: now, calendar: calendar)
+        }
+        XCTAssertNil(AOMAutomationRun.text(nil, now: now, calendar: calendar))
+        XCTAssertEqual(text(20), "Ran just now")
+        XCTAssertEqual(text(-20), "Ran just now", "a clock set back")
+        XCTAssertEqual(text(180), "Ran 3 min ago")
+        XCTAssertEqual(text(7_200), "Ran 2 h ago")
+        XCTAssertEqual(text(100_000), "Ran yesterday")
+        XCTAssertEqual(text(33 * 3_600), "Ran yesterday", "Tuesday, 01:00")
+        XCTAssertEqual(text(46 * 3_600), "Ran 2 days ago", "Monday noon was not yesterday")
+        XCTAssertEqual(text(59 * 3_600), "Ran 3 days ago", "Sunday, 23:00")
+        XCTAssertEqual(text(3 * 86_400), "Ran 3 days ago")
     }
 
     @MainActor
@@ -89,7 +98,7 @@ final class AutomationStatusTests: XCTestCase {
             GestureEvent(gesture: "4 Finger Tap", timestamp: later, fired: false),
             GestureEvent(gesture: "Unused", timestamp: later, fired: false)
         ])
-        XCTAssertNotNil(stats.lastFired("4 Finger Tap"))
+        XCTAssertEqual(stats.lastFired("4 Finger Tap"), earlier, "the run, not the later detection")
         XCTAssertNil(stats.lastFired("Unused"))
         XCTAssertNil(stats.lastFired("Never seen"))
     }
