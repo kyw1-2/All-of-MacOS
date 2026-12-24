@@ -33,12 +33,20 @@ public enum SensitiveTextScanner {
     private struct Rule {
         let category: SensitiveCategory
         let regex: NSRegularExpression
-        let validate: (String) -> Bool
+        /// The part of a match that is one, or nil.
+        let find: (String) -> NSRange?
     }
 
     private static func rule(_ category: SensitiveCategory, _ pattern: String, options: NSRegularExpression.Options = [],
                              validate: @escaping (String) -> Bool = { _ in true }) -> Rule? {
-        (try? NSRegularExpression(pattern: pattern, options: options)).map { Rule(category: category, regex: $0, validate: validate) }
+        ruleForPart(category, pattern, options: options) { value in
+            validate(value) ? NSRange(location: 0, length: value.utf16.count) : nil
+        }
+    }
+
+    private static func ruleForPart(_ category: SensitiveCategory, _ pattern: String, options: NSRegularExpression.Options = [],
+                                    find: @escaping (String) -> NSRange?) -> Rule? {
+        (try? NSRegularExpression(pattern: pattern, options: options)).map { Rule(category: category, regex: $0, find: find) }
     }
 
     /// Most specific first: where two findings overlap, the earlier rule wins
@@ -53,15 +61,12 @@ public enum SensitiveTextScanner {
         rule(.apiKey, "\\bxox[abprs]-[A-Za-z0-9-]{10,}"),
         rule(.apiKey, "\\bAIza[0-9A-Za-z_-]{30,}"),
         rule(.apiKey, "\\bhf_[A-Za-z0-9]{20,}"),
-        rule(.paymentCard, "(?<![0-9])(?:[0-9][ -]?){12,18}[0-9](?![0-9])") { value in
-            let digits = value.filter(\.isASCIIDigit)
-            return (13...19).contains(digits.count) && luhn(digits)
-        },
+        ruleForPart(.paymentCard, "(?<![0-9])(?:[0-9][ -]?){12,40}[0-9](?![0-9])", find: { cardNumber(in: $0) }),
         rule(.residentNumber, "(?<![0-9])[0-9]{6}[- ]?[1-8][0-9]{6}(?![0-9])") { value in
             residentNumberLooksReal(String(value.filter(\.isASCIIDigit)))
         },
         rule(.email, "[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", options: [.caseInsensitive]),
-        rule(.phone, "(?<![0-9])(?:01[016789][-. ]?[0-9]{3,4}[-. ]?[0-9]{4}|0[2-7][0-9]?[-. ]?[0-9]{3,4}[-. ]?[0-9]{4}|\\+[0-9]{1,3}[-. ]?(?:\\([0-9]{1,4}\\)[-. ]?)?[0-9]{2,4}[-. ]?[0-9]{3,4}(?:[-. ]?[0-9]{2,4})?)(?![0-9])") { value in
+        rule(.phone, "(?<![0-9])(?:01[016789][-. ]?[0-9]{3,4}[-. ]?[0-9]{4}|0[2-7][0-9]?\\)?[-. ]?[0-9]{3,4}[-. ]?[0-9]{4}|\\+[0-9]{1,3}[-. ]?(?:\\([0-9]{1,4}\\)[-. ]?)?[0-9]{2,4}[-. ]?[0-9]{3,4}(?:[-. ]?[0-9]{2,4})?)(?![0-9])") { value in
             let digits = value.filter(\.isASCIIDigit).count
             return value.hasPrefix("+") ? (8...15).contains(digits) : (9...11).contains(digits)
         },
@@ -74,9 +79,10 @@ public enum SensitiveTextScanner {
         var kept: [SensitiveFinding] = []
         for rule in rules where categories.contains(rule.category) {
             for match in rule.regex.matches(in: text, range: whole) {
-                guard rule.validate(source.substring(with: match.range)),
-                      !kept.contains(where: { NSIntersectionRange($0.range, match.range).length > 0 }) else { continue }
-                kept.append(SensitiveFinding(category: rule.category, range: match.range))
+                guard let part = rule.find(source.substring(with: match.range)) else { continue }
+                let range = NSRange(location: match.range.location + part.location, length: part.length)
+                guard !kept.contains(where: { NSIntersectionRange($0.range, range).length > 0 }) else { continue }
+                kept.append(SensitiveFinding(category: rule.category, range: range))
             }
         }
         return kept.sorted { $0.range.location < $1.range.location }
@@ -106,6 +112,33 @@ public enum SensitiveTextScanner {
     }
 
     // MARK: Checks
+
+    /// How the digits of a card are set in groups; a group of 13 to 19 is one too.
+    private static let cardGroups: [[Int]] = [[4, 4, 4, 4], [4, 6, 5], [4, 6, 4], [4, 4, 4, 4, 3]]
+
+    /// The card number in a run of digits, spaces and dashes. 9.3.1: a line often
+    /// has the date the card is good to, or a figure, right beside it. Its digits
+    /// were taken along, the check digit then failed, and Hide Private Info left
+    /// the whole number readable.
+    static func cardNumber(in run: String) -> NSRange? {
+        let digits = run.filter(\.isASCIIDigit)
+        if (13...19).contains(digits.count), luhn(digits) { return NSRange(location: 0, length: run.utf16.count) }
+        // The run is ASCII alone, so a character is a UTF-16 unit.
+        var groups: [(start: Int, digits: String)] = []
+        for (offset, character) in run.enumerated() where character.isASCIIDigit {
+            if let last = groups.last, last.start + last.digits.count == offset { groups[groups.count - 1].digits.append(character) }
+            else { groups.append((offset, String(character))) }
+        }
+        for first in groups.indices {
+            for last in groups.indices[first...] {
+                let part = groups[first...last], sizes = part.map(\.digits.count), number = part.map(\.digits).joined()
+                guard cardGroups.contains(sizes) || sizes.count == 1 && (13...19).contains(sizes[0]), luhn(number) else { continue }
+                let start = groups[first].start
+                return NSRange(location: start, length: groups[last].start + groups[last].digits.count - start)
+            }
+        }
+        return nil
+    }
 
     static func luhn(_ digits: String) -> Bool {
         let numbers = digits.compactMap(\.wholeNumberValue)

@@ -127,4 +127,27 @@ final class AOM931Read20Tests: XCTestCase {
         XCTAssertEqual(first, CGPoint(x: visible.midX - 50, y: visible.midY - 30))
         XCTAssertEqual(second, CGPoint(x: first.x + 24, y: first.y - 24))
     }
+
+    // MARK: Hide Private Info
+
+    func testACardIsFoundBesideOtherDigits() {
+        // A test number of the card networks, never a real one.
+        let card = "4111 1111 1111 1111"
+        func found(_ text: String) -> [String] {
+            SensitiveTextScanner.scan(text, categories: [.paymentCard]).map { (text as NSString).substring(with: $0.range) }
+        }
+        XCTAssertEqual(found(card), [card])
+        XCTAssertEqual(found(card + " 12/27"), [card])
+        XCTAssertEqual(found("05 " + card), [card])
+        XCTAssertEqual(found("1234567 " + card + " 1227 99"), [card])
+        XCTAssertEqual(found("3782 822463 10005 0727"), ["3782 822463 10005"])
+        XCTAssertEqual(found("4111 1111 1111 1112 12/27"), [])
+        XCTAssertEqual(found("2026-12-24 17:03 2026-12-24 1234"), [])
+    }
+
+    func testAnAreaCodeInBracketsIsPartOfThePhoneNumber() {
+        for number in ["02) 123-4567", "02)123-4567", "(031) 123-4567", "02-123-4567"] {
+            XCTAssertEqual(SensitiveTextScanner.scan("Office " + number).map(\.category), [.phone], number)
+        }
+    }
 }
