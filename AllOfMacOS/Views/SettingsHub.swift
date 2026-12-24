@@ -635,7 +635,7 @@ enum SettingsCatalog {
         "hudValues": "Feedback", "hudGestures": "Feedback", "hudCompleted": "Feedback",
         "inputSourcesAtOnce": "Input Sources", "inputSourcesSwitch": "Input Sources", "inputSourcesRules": "Input Sources",
         "inputSourcesRemember": "Input Sources", "inputSourcesFallback": "Input Sources", "typingAutoFix": "Input Sources",
-        "linkRules": "Links",
+        "linkRules": "Links", "wholeFileNames": "Files",
         // 7.28
         "windowDim": "Focus and Presenting", "presenter": "Focus and Presenting", "scratchpad": "Focus and Presenting",
         "soundOutputOrder": "Connections and Devices", "connectionAlerts": "Connections and Devices",
@@ -756,6 +756,7 @@ enum SettingsCatalog {
             item("typingAutoFix", .input, "Fix Korean typed in English", "dkssud becomes 안녕 as you press Space", ["한영 자동", "자동 변환", "오타", "dkssud", "korean", "english", "layout", "typing", "input source", "입력 소스"], AnyView(TypingAutoFixRow())),
             item("inputSourcesFallback", .input, "Other apps", "The input source for apps without a rule", ["default", "기본", "input source", "입력 소스", "한영"], AnyView(InputSourcesFallbackRow())),
             // Link rules (Velja/Choosy): which browser opens which link, tracking parameters removed.
+            item("wholeFileNames", .general, WholeFileNamesRow.title, WholeFileNamesRow.detail, ["korean", "한글", "파일 이름", "자소", "깨짐", "ㅎㅏㄴ", "nfc", "nfd", "windows", "윈도우", "zip", "압축"], AnyView(WholeFileNamesRow())),
             item("linkRules", .general, "Link rules", "Open links in the browser you choose and remove tracking parameters", ["link", "링크", "browser", "브라우저", "default browser", "기본 브라우저", "safari", "chrome", "utm", "fbclid", "tracking", "추적", "velja", "choosy", "router", "라우터"], AnyView(HubActionRow(icon: "arrow.triangle.branch", tint: .blue, title: "Link rules", subtitle: "Open links in the browser you choose, without tracking parameters") {
                 Button("Edit Link Rules…") { sheet.wrappedValue = .linkRules }
             })),

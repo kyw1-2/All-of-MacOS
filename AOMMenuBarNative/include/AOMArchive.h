@@ -42,6 +42,7 @@ const char *archive_entry_hardlink_utf8(struct archive_entry *);
 int archive_entry_size_is_set(struct archive_entry *);
 struct archive_entry *archive_entry_new(void);
 void archive_entry_free(struct archive_entry *);
+void archive_entry_set_pathname(struct archive_entry *, const char *);
 void archive_entry_set_pathname_utf8(struct archive_entry *, const char *);
 void archive_entry_set_size(struct archive_entry *, int64_t);
 void archive_entry_set_filetype(struct archive_entry *, unsigned int);

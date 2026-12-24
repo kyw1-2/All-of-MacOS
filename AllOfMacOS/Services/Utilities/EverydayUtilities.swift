@@ -11,6 +11,7 @@ enum EverydayUtilities {
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         QuickInputSwitcher.shared.apply()
         SoundOutputOrderService.shared.apply()
+        WholeNameKeeper.shared.apply()
     }
 
     static func stopForQuit() {

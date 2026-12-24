@@ -49,6 +49,7 @@ struct FileActionList {
         case .share: return there(verb) { page.share($0) }
         case .airDrop: return exist ? page.airDrop.map { run in all(verb) { _ in run() } } : nil
         case .makeZip: return exist ? page.makeZip.map { run in all(verb) { _ in run() } } : nil
+        case .forWindows: return exist ? AOMBarAction(verb, choices: forWindows) : nil
         case .convert:
             let media = page.opensTools ? urls.filter { MediaConverter.kind(of: $0) != nil } : []
             return media.isEmpty ? nil : there(verb) { now in AOMFileToolsLauncher.convertMedia(now.filter(media.contains)) }
@@ -99,6 +100,15 @@ struct FileActionList {
                 if let now = live() { copyPaths(now, as: form) }
             }
         }
+    }
+
+    /// 9.4: what a Windows PC shows as it is here.
+    private var forWindows: [AOMBarAction] {
+        func line(_ title: String, _ symbol: String, _ help: String, _ run: @escaping @MainActor ([URL]) -> Void) -> AOMBarAction {
+            .choice(title, symbol: symbol, help: help) { [live] in if let now = live() { run(now) } }
+        }
+        return [line("Make ZIP", "doc.zipper", "Korean names open whole on Windows, without the Mac's hidden files") { WindowsFiles.makeZip($0) },
+                line("Fix Korean Names", "character.cursor.ibeam", "Names that show letter by letter elsewhere, put together again") { WindowsFiles.fixNames($0) }]
     }
 
     private var linkedItems: [AOMBarAction] {

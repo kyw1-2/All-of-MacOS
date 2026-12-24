@@ -6,8 +6,11 @@ import Foundation
 enum EverydaySettings {
     static let snapAssistKey = "AOMSnapAssist"
     static let soundOrderKey = "AOMSoundOutputOrder"
+    static let wholeNamesKey = "AOMWholeFileNames"
 
     /// The other windows show beside one that was snapped.
     @StoredFlag(EverydaySettings.snapAssistKey) static var snapAssist: Bool
     @StoredFlag(EverydaySettings.soundOrderKey) static var soundOrder: Bool
+    /// New files get their Korean names in one piece.
+    @StoredFlag(EverydaySettings.wholeNamesKey) static var wholeNames: Bool
 }

@@ -184,6 +184,38 @@
 				<string>NSFilenamesPboardType</string>
 			</array>
 		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>ZIP for Windows with All of MacOS</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>zipForWindows</string>
+			<key>NSPortName</key>
+			<string>All of MacOS</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.file-url</string>
+				<string>NSFilenamesPboardType</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Fix Korean Names with All of MacOS</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>fixFileNames</string>
+			<key>NSPortName</key>
+			<string>All of MacOS</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.file-url</string>
+				<string>NSFilenamesPboardType</string>
+			</array>
+		</dict>
 	</array>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>AOM turns what you dictate into text, using speech recognition on this Mac only. The audio is not sent anywhere.</string>
