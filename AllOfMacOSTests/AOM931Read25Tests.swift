@@ -70,6 +70,18 @@ final class AOM931Read25Tests: XCTestCase {
         XCTAssertNil(SavedWindowPlacement.uniqueMatch(window("Notes", ""), in: [window("Notes", ""), window("Notes", "")]))
     }
 
+    /// Hidden Space lists the snapshots of the disk that was measured.
+    func testSnapshotsAreListedForTheStartupDiskAsOne() throws {
+        var asked: [String] = []
+        let report = try XCTUnwrap(StorageHiddenSpace.read(volume: URL(fileURLWithPath: "/")) { volume in
+            asked.append(volume)
+            return "com.apple.TimeMachine.2026-12-20-101010.local"
+        })
+        XCTAssertEqual(asked, ["/"])
+        XCTAssertEqual(report.snapshots.count, 1)
+        XCTAssertTrue(report.snapshotsRead)
+    }
+
     func testAnOutcomeCountsOneWindowAsOne() {
         XCTAssertEqual(WindowManager.windows(1), "1 window")
         XCTAssertEqual(WindowManager.windows(0), "0 windows")

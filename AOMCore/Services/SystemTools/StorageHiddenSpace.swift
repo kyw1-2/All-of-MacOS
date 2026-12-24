@@ -38,26 +38,29 @@ public enum StorageHiddenSpace {
         }
     }
 
-    /// Names from `tmutil listlocalsnapshots /` ("com.apple.TimeMachine.2026-12-20-101010.local").
+    /// Names from `tmutil listlocalsnapshots <volume>` ("com.apple.TimeMachine.2026-12-20-101010.local").
     public static func parseSnapshots(_ output: String) -> [String] {
         output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.hasPrefix("com.apple.") && !$0.contains(" ") }
     }
 
+    /// 9.3.1: the snapshots of the disk asked about. They were always the
+    /// startup disk's, also beside the free space of another one.
     public static func read(volume: URL = URL(fileURLWithPath: "/"),
-                            listSnapshots: () -> String? = { StorageHiddenSpace.runTmutil() }) -> Report? {
+                            listSnapshots: (String) -> String? = { StorageHiddenSpace.runTmutil($0) }) -> Report? {
         let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
         guard let values = try? volume.resourceValues(forKeys: keys), let total = values.volumeTotalCapacity else { return nil }
         let free = Int64(values.volumeAvailableCapacity ?? 0)
         let important = values.volumeAvailableCapacityForImportantUsage ?? free
-        let output = listSnapshots()
+        // The startup disk is several volumes; macOS lists them all for "/".
+        let output = listSnapshots(volume.path.hasPrefix("/Volumes/") ? volume.path : "/")
         return Report(total: Int64(total), free: free, freeForImportant: important,
                       snapshots: output.map(parseSnapshots) ?? [], snapshotsRead: output != nil)
     }
 
     /// Read-only listing; nil when tmutil fails or takes over 5 seconds.
-    public static func runTmutil() -> String? {
-        let result = AOMProcessRunner.run("/usr/bin/tmutil", ["listlocalsnapshots", "/"], timeout: 5)
+    public static func runTmutil(_ volume: String = "/") -> String? {
+        let result = AOMProcessRunner.run("/usr/bin/tmutil", ["listlocalsnapshots", volume], timeout: 5)
         return result.succeeded ? result.stdoutText : nil
     }
 }
