@@ -210,4 +210,37 @@ final class AOM931Read23Tests: XCTestCase {
         XCTAssertEqual(FilesWorkspaces.putBack(list[2], at: 2, in: [new]).map(\.name), ["New", "C"])
         XCTAssertEqual(FilesWorkspaces.putBack(list[0], at: 0, in: list).count, 3, "once")
     }
+
+    // MARK: Compare Folders
+
+    @MainActor func testPicksSurviveAComparisonThatFails() async throws {
+        let root = try folder(), left = root.appendingPathComponent("L"), right = root.appendingPathComponent("R")
+        for side in [left, right] { try FileManager.default.createDirectory(at: side, withIntermediateDirectories: true) }
+        for name in ["a", "b"] { try Data(name.utf8).write(to: left.appendingPathComponent(name)) }
+        let model = FolderCompareModel()
+        (model.left, model.right) = (left, right)
+        model.compare()
+        try await wait { !model.isBusy }
+        XCTAssertEqual(model.picked, ["a", "b"])
+        model.togglePicks(["a", "nothing of this name"])
+        XCTAssertEqual(model.picked, ["b"])
+        model.togglePicks(["a", "b"])
+        XCTAssertEqual(model.picked, ["a", "b"], "all of them, while one isn't picked")
+        model.togglePicks(["b"])
+        try FileManager.default.removeItem(at: right)
+        model.compare()
+        try await wait { !model.isBusy }
+        XCTAssertNotNil(model.problem)
+        XCTAssertEqual(model.pickedItems.map(\.id), ["a"])
+    }
+
+    func testAnEmptyListOfDifferencesSaysWhatIsSo() {
+        func text(_ filter: FolderCompareModel.Filter, _ direction: FolderCompare.Direction = .leftToRight, holdsItems: Bool = true) -> String {
+            FolderCompareModel.emptyText(filter, direction, holdsItems: holdsItems)
+        }
+        XCTAssertEqual(text(.missing), "Nothing is missing on the right")
+        XCTAssertEqual(text(.missing, .rightToLeft), "Nothing is missing on the left")
+        XCTAssertTrue(text(.differences).hasPrefix("Nothing differs"))
+        XCTAssertEqual(text(.missing, holdsItems: false), "Both folders are empty")
+    }
 }
