@@ -70,6 +70,31 @@ final class AOM931Read25Tests: XCTestCase {
         XCTAssertNil(SavedWindowPlacement.uniqueMatch(window("Notes", ""), in: [window("Notes", ""), window("Notes", "")]))
     }
 
+    /// The snap zone editor: a number past the edge goes to the edge, and a
+    /// zone that can't be saved says what is wrong with it.
+    func testAZonesNumbersStayOnTheScreen() {
+        XCTAssertEqual(CustomSnapZone.fitted(0.6, isSize: false, beside: 0.5), 0.5)
+        XCTAssertEqual(CustomSnapZone.fitted(0.3, isSize: false, beside: 0.5), 0.3)
+        XCTAssertEqual(CustomSnapZone.fitted(0.9, isSize: true, beside: 0.5), 0.5)
+        XCTAssertEqual(CustomSnapZone.fitted(0, isSize: true, beside: 0.5), 0.05)
+        XCTAssertEqual(CustomSnapZone.fitted(.nan, isSize: false, beside: 0.5), 0)
+        for place in stride(from: 0.0, through: 1, by: 0.01) {
+            for size in stride(from: 0.0, through: 1, by: 0.07) {
+                var zone = CustomSnapZone.Layout.leftHalf.zone()
+                zone.targetX = CustomSnapZone.fitted(place, isSize: false, beside: zone.targetWidth)
+                zone.targetWidth = CustomSnapZone.fitted(size, isSize: true, beside: zone.targetX)
+                XCTAssertTrue(zone.isValid, "\(place) \(size)")
+            }
+        }
+        var zone = CustomSnapZone.Layout.leftHalf.zone()
+        XCTAssertNil(zone.editorProblem)
+        zone.name = ""
+        XCTAssertEqual(zone.editorProblem, "Give the zone a name.")
+        zone.name = "Notes"
+        zone.targetX = 0.9
+        XCTAssertEqual(zone.editorProblem, "Keep the rectangles inside the screen and at least 5% wide and tall.")
+    }
+
     /// Hidden Space lists the snapshots of the disk that was measured.
     func testSnapshotsAreListedForTheStartupDiskAsOne() throws {
         var asked: [String] = []
