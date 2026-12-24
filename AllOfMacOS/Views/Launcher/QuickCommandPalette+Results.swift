@@ -8,16 +8,18 @@ extension QuickCommandPalette {
     func routeItems(_ route: PaletteRoute) -> [PaletteItem] {
         switch route {
         case .tool(let tool): return toolItems(tool)
-        case .automationCatalog: return automationCatalogItems()
+        // 9.3.1: the same rows at each letter; made once, they also keep the
+        // words a search compares.
+        case .automationCatalog: return fixedRows("catalog", hotkeys: false, automationCatalogItems)
         case .killApps: return killAppItems()
         case .killProcess: return killProcessItems()
         case .uninstallApps: return uninstallListItems()
         case .uninstallReview: return uninstallReviewItems()
         case .soundDevices: return soundItems()
         case .clipboard: return clipboardHistoryItems()
-        case .windowLayouts: return windowLayoutItems()
+        case .windowLayouts: return fixedRows("layouts", hotkeys: false, windowLayoutItems)
         case .keepAwake: return keepAwakeItems()
-        case .system: return PaletteSystemCommand.all.map(systemCommandItem)
+        case .system: return fixedRows("system", hotkeys: false) { PaletteSystemCommand.all.map(systemCommandItem) }
         case .battery: return batteryItems()
         case .menuBarItems: return menuBarItemRows()
         case .browserTabs: return browserTabRows()
