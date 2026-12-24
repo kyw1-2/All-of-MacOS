@@ -247,6 +247,11 @@ CI Mac: [n, contrast](images/AOM-9.0-n-contrast.jpg) · [o, Capture](images/AOM-
 [r, launcher](images/AOM-9.0-r-launcher.jpg) · [t, states](images/AOM-9.0-t-states.jpg). Step s has none: the marks it
 replaced stand in a running recording's title and in questions, which these pictures don't show.
 
+9.1 and 9.2 the same way: [Today](images/AOM-9.2-today.jpg) · [panel](images/AOM-9.2-panel.jpg) and
+[with a recording and a muted microphone](images/AOM-9.2-panel-live.jpg) · [launcher](images/AOM-9.2-launcher.jpg) and
+[before anything is typed](images/AOM-9.2-launcher-home.jpg). The older pictures of the panel and the launcher show
+neither setting: the pictures' own code told only the main window of them. On a Mac 9.1 has these outlines as well.
+
 **F14, a card in a card** (N012, N022), was looked for on the runner's own pictures: the thirteen pages at 980 × 652 and
 1320 × 860, Settings, the panel, the launcher, the setup guide and the tool windows, Light and Dark. One was found:
 Focus's last seven days stood in a card inside the clock's card; a line sets them apart since 9.1. The pictures in
