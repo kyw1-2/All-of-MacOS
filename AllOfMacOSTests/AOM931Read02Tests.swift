@@ -36,4 +36,22 @@ final class AOM931Read02Tests: XCTestCase {
         XCTAssertTrue(MenuBarSetupGuide.hidesAgain(after: 30).contains("after 30 seconds"))
         XCTAssertFalse(MenuBarSetupGuide.hidesAgain(after: 0).contains("seconds"), "Never: they don't hide by themselves")
     }
+
+    // MARK: The clock while icons are hidden
+
+    func testAClockIsFoundAfterADisplayWasConnected() {
+        let own = CGRect(x: 0, y: 0, width: 1440, height: 900), added = CGRect(x: 1440, y: -180, width: 1920, height: 1080)
+        let clocks = [CGRect(x: 1300, y: 0, width: 130, height: 24)]
+        func clock(_ x: CGFloat, _ y: CGFloat, _ displays: [CGRect]) -> Int? {
+            MenuBarNativeHiding.clock(at: CGPoint(x: x, y: y), clocks: clocks, displays: displays)
+        }
+        XCTAssertEqual(clock(1350, 10, [own]), 0)
+        XCTAssertNil(clock(1200, 10, [own]), "an icon beside it")
+        // The menu bar was read before the second display came.
+        XCTAssertEqual(clock(3300, -170, [own, added]), 0, "the end of its menu bar is its clock")
+        XCTAssertNil(clock(3000, -170, [own, added]))
+        // A display whose clock is known keeps to where it was found.
+        XCTAssertNil(clock(1436, 10, [own]))
+        XCTAssertNil(MenuBarNativeHiding.clock(at: CGPoint(x: 1430, y: 10), clocks: [], displays: [own]), "never read: nothing to press")
+    }
 }
