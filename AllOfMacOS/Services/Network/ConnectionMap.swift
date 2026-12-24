@@ -49,6 +49,8 @@ final class ConnectionMap: ObservableObject {
     @Published private(set) var processes: [ProcessRow] = []
     @Published private(set) var events: [Event] = []
     @Published private(set) var problem: String?
+    /// The last reading for the window held no connection at all.
+    @Published private(set) var foundNone = false
 
     private var viewTimer: Timer?
     private var watchTimer: Timer?
@@ -59,7 +61,7 @@ final class ConnectionMap: ObservableObject {
 
     // MARK: Lifecycle
 
-    /// The window's 3 s refresh.
+    /// The window's 3 s refresh, while the window can be seen.
     func startViewing() {
         guard viewTimer == nil else { return }
         refresh()
@@ -128,6 +130,7 @@ final class ConnectionMap: ObservableObject {
         if problem != self.problem { self.problem = problem }
         guard let read else { return }
         if viewTimer != nil, read != processes { processes = read }
+        if viewTimer != nil, read.isEmpty != foundNone { foundNone = read.isEmpty }
         noticeNew(read)
     }
 
@@ -181,6 +184,13 @@ final class ConnectionMap: ObservableObject {
         // A process of another user or the system refuses (EPERM): say so.
         if !ok { GestureHUD.shared.show(title: "Not Quit", detail: "macOS didn't let AOM end that process.", icon: "xmark.octagon") }
         refresh()
+    }
+
+    /// Pure: what an empty list says. 9.3.1: it was a header with nothing
+    /// under it, whether nothing was read yet or no row held what was typed.
+    nonisolated static func emptyLine(filter: String, hasRows: Bool, foundNone: Bool) -> String? {
+        if hasRows { return filter.isEmpty ? nil : "No app, address or port matches “\(filter)”" }
+        return foundNone ? "No open connections" : "Reading…"
     }
 
     /// Pure (D1): any process but AOM's own, and not the kernel or launchd.

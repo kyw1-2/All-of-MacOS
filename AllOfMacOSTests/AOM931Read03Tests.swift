@@ -70,6 +70,29 @@ final class AOM931Read03Tests: XCTestCase {
         XCTAssertEqual(one.deleted, 1)
     }
 
+    // MARK: Processes and the network
+
+    /// A megabyte for a program that reads none of it: the write fails, and
+    /// AOM goes on (it raised SIGPIPE, which ends the process).
+    func testAChildThatReadsNothingDoesNotEndAOM() {
+        let result = AOMProcessRunner.run("/usr/bin/true", [], timeout: 20, input: Data(count: 1 << 20))
+        XCTAssertTrue(result.succeeded)
+    }
+
+    func testNoTrafficIsAFigure() {
+        XCTAssertEqual(NetworkThroughput.format(0), "0 KB/s")
+        XCTAssertEqual(NetworkThroughput.format(-3), "0 KB/s")
+        XCTAssertTrue(NetworkThroughput.format(2_048).hasSuffix("/s"))
+        XCTAssertNotEqual(NetworkThroughput.format(2_048), "0 KB/s")
+    }
+
+    func testAnEmptyListOfConnectionsSaysWhy() {
+        XCTAssertNil(ConnectionMap.emptyLine(filter: "", hasRows: true, foundNone: false))
+        XCTAssertEqual(ConnectionMap.emptyLine(filter: "443", hasRows: true, foundNone: false), "No app, address or port matches “443”")
+        XCTAssertEqual(ConnectionMap.emptyLine(filter: "443", hasRows: false, foundNone: false), "Reading…")
+        XCTAssertEqual(ConnectionMap.emptyLine(filter: "", hasRows: false, foundNone: true), "No open connections")
+    }
+
     // MARK: Keep Awake
 
     /// A rule ends it without telling the display rule that a person did.

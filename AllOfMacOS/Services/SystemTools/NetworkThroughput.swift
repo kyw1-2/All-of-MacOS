@@ -17,6 +17,7 @@ final class NetworkThroughput: ObservableObject {
     @Published private(set) var samples: [Sample] = []
     private var timer: Timer?
     private var last: (time: TimeInterval, received: UInt64, sent: UInt64)?
+    private var stoppedAt: TimeInterval?
     /// 7.27: `if_data`'s byte counters are 32-bit and wrap every 4 GiB, so
     /// each interface's last raw reading is kept and the totals below grow
     /// by wrap-aware differences.
@@ -31,6 +32,9 @@ final class NetworkThroughput: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
+        // 9.3.1: "Last 60 s" went on from readings of before the window was hidden.
+        if let stoppedAt, ProcessInfo.processInfo.systemUptime - stoppedAt > 5 { samples = [] }
+        stoppedAt = nil
         read()
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.read() }
@@ -41,12 +45,16 @@ final class NetworkThroughput: ObservableObject {
     }
 
     func stop() {
+        guard timer != nil else { return }
         timer?.invalidate(); timer = nil
         last = nil; lastRaw = [:]
+        stoppedAt = ProcessInfo.processInfo.systemUptime
     }
 
     private func read() {
-        let raw = Self.interfaceCounters()
+        // 9.3.1: the adapters only, as in the menu bar's reading. What a VPN
+        // carries went through its tunnel and through Wi-Fi, and counted twice.
+        let raw = StatsReadout.links(Self.interfaceCounters())
         let step = Self.delta(previous: lastRaw, current: raw)
         lastRaw = raw
         totals = (totals.received &+ step.received, totals.sent &+ step.sent)
@@ -108,9 +116,10 @@ final class NetworkThroughput: ObservableObject {
         return (received, sent)
     }
 
-    /// "1.2 MB/s", "340 KB/s", "0 KB/s".
+    /// "1.2 MB/s", "340 KB/s", "0 KB/s" (the formatter writes "Zero KB").
     nonisolated static func format(_ bytesPerSecond: Double) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(max(0, bytesPerSecond)), countStyle: .binary) + "/s"
+        guard bytesPerSecond >= 1 else { return "0 KB/s" }
+        return ByteCountFormatter.string(fromByteCount: Int64(max(0, bytesPerSecond)), countStyle: .binary) + "/s"
     }
 }
 
@@ -133,6 +142,8 @@ final class AppTraffic: ObservableObject {
 
     @Published private(set) var rows: [Row] = []
     @Published private(set) var problem: String?
+    /// 9.3.1: before the first answer "No app is using the network" was a guess.
+    @Published private(set) var hasRead = false
     private var timer: Timer?
     private var reading = false
 
@@ -178,6 +189,7 @@ final class AppTraffic: ObservableObject {
                 if let rows {
                     self.rows = Array(rows.filter { $0.total >= 1 }.prefix(12))
                     self.problem = nil
+                    if !self.hasRead { self.hasRead = true }
                 } else {
                     self.problem = "nettop didn't answer"
                 }
