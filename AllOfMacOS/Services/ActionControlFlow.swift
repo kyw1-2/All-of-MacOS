@@ -304,7 +304,8 @@ enum ControlFlowActions {
             if testing && AskForInput.provider == nil { report(); completion(true); return }
             let name = p.variableName ?? ""
             guard !name.isEmpty else { completion(false); return }
-            AskForInput.ask(prompt: p.inputPrompt ?? "", initial: p.variableValue ?? "") { value in
+            // 9.3.1: the default text takes the values of the steps before it.
+            AskForInput.ask(prompt: p.inputPrompt ?? "", initial: WorkflowVariables.interpolate(p.variableValue ?? "")) { value in
                 guard let value else { GestureLog.shared.logFromAnyThread("Ask For Input cancelled", level: .action); completion(false); return }
                 let ok = WorkflowVariables.set(name, value: value)
                 if ok { report() }

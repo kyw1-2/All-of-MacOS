@@ -170,7 +170,10 @@ class ActionExecutor {
             executeActions(trigger?.actions ?? fallbackActions, fromTrackpad: fromTrackpad, triggerID: triggerID,
                            pointerOrigin: pointerOrigin, completion: done)
         }
-        guard let trigger, trigger.repeatWhileHeld, trigger.supportsHold, let isHeld else {
+        // 9.3.1: a short press can be over before the main thread gets here. The
+        // key was kept from the app in front, so it runs once; it did nothing.
+        guard let trigger, trigger.repeatWhileHeld, trigger.supportsHold, let isHeld,
+              isHeld() || trigger.delayBeforeTriggeringMs > 0 else {
             run { _ in }; return
         }
         guard holds[triggerID] == nil, holds.count < 16 else { return }
@@ -246,9 +249,12 @@ class ActionExecutor {
             }
             if action.actionType == .setVariable {
                 let name = action.parameters.variableName ?? ""
-                let value = action.parameters.variableValue ?? ""
+                // 9.3.1: with the values of the steps before it, like the other
+                // texts of a step: {{var:name}} itself was stored.
+                let value = WorkflowVariables.interpolate(action.parameters.variableValue ?? "")
                 let ok = WorkflowVariables.set(name, value: value)
                 if ok { onActionExecuted?(action) }
+                else { GestureLog.shared.logFromAnyThread("“\(name)” could not be stored: a value has at most 512 characters, and there are at most 128 variables", level: .error) }
                 done(ok)
                 return
             }
@@ -493,7 +499,10 @@ class ActionExecutor {
             ScriptRunnerClient.shared.run(kind: kind,
                 source: action.parameters.scriptContent ?? "", timeout: action.parameters.scriptTimeoutSeconds ?? 30) { code, output, timedOut in
                     ScriptActionResults.record(name: action.parameters.scriptResultVariable, output: output, code: code, timedOut: timedOut)
-                    GestureLog.shared.logFromAnyThread(timedOut ? "Script timed out" : "Script completed (exit \(code))", level: code == 0 && !timedOut ? .action : .error)
+                    // 9.3.1: -1 is AOM's own word ("Two scripts are already running"),
+                    // not the script's.
+                    let ending = code == -1 && !output.isEmpty ? "Script did not run: \(output.prefix(200))" : "Script completed (exit \(code))"
+                    GestureLog.shared.logFromAnyThread(timedOut ? "Script timed out" : ending, level: code == 0 && !timedOut ? .action : .error)
                     // Say when Apple Events were the reason (-1743, -600).
                     if code != 0, !timedOut { AppleEventScripts.explain(kind: kind, output: output) }
                     completion(code == 0 && !timedOut)

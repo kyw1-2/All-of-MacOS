@@ -98,4 +98,43 @@ final class AOM931Read10Tests: XCTestCase {
         XCTAssertEqual(ClickPlan.move(isLeftDown: true), .leftMouseDragged)
         XCTAssertEqual(ClickPlan.move(isLeftDown: false), .mouseMoved)
     }
+
+    func testAShortPressOfARepeatingShortcutRunsOnce() {
+        var trigger = Trigger(name: "Short", input: .keyboardShortcut(KeyboardShortcut(keyCode: 105, modifiers: .command)))
+        trigger.repeatWhileHeld = true
+        trigger.actions = [TriggerAction(actionType: .playPause)]
+        var ran = 0
+        ActionExecutor.onActionExecuted = { _ in ran += 1 }
+        ActionExecutor.registerTriggers([trigger])
+        defer {
+            ActionExecutor.registerTriggers([])
+            ActionExecutor.onActionExecuted = nil
+        }
+        ActionExecutor.fire(triggerID: trigger.id, fallbackActions: trigger.actions, isHeld: { false })
+        XCTAssertEqual(ran, 1, "the key is up again by the time AOM gets to it")
+    }
+
+    func testAValueTakesTheValuesOfTheStepsBeforeIt() {
+        let source = "read10_a", target = "read10_b"
+        defer {
+            ActionExecutor.onActionExecuted = nil
+            AskForInput.provider = nil
+            [source, target].forEach(WorkflowVariables.remove)
+        }
+        XCTAssertTrue(WorkflowVariables.set(source, value: "seoul"))
+        var set = TriggerAction(actionType: .setVariable)
+        set.parameters.variableName = target
+        set.parameters.variableValue = "from {{var:read10_a}}"
+        ActionExecutor.onActionExecuted = { _ in }
+        ActionExecutor.executeActions([set])
+        XCTAssertEqual(WorkflowVariables.value(target), "from seoul")
+
+        var ask = TriggerAction(actionType: .askForInput)
+        ask.parameters.variableName = target
+        ask.parameters.variableValue = "{{var:read10_a}}"
+        var offered: String?
+        AskForInput.provider = { _, initial, answer in offered = initial; answer(nil) }
+        ControlFlowActions.perform(ask, testing: false, isCancelled: { false }) { XCTAssertFalse($0) }
+        XCTAssertEqual(offered, "seoul")
+    }
 }
