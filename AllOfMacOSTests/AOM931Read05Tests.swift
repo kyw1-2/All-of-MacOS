@@ -73,4 +73,17 @@ final class AOM931Read05Tests: XCTestCase {
         XCTAssertNil(manager)
         XCTAssertNil(held)
     }
+
+    /// What was typed becomes tokens; what can't be one stays to be put right.
+    func testTypedWordsBecomeTokensAndRefusedOnesStay() {
+        let noSlash: (String) -> String? = { $0.contains("/") ? nil : $0.lowercased() }
+        XCTAssertEqual(AOMTokenField.taking("PDF", into: ["zip"], normalize: noSlash).tokens, ["zip", "pdf"])
+        let mixed = AOMTokenField.taking(" png, a/b ,, zip,c/d", into: ["zip"], normalize: noSlash)
+        XCTAssertEqual(mixed.tokens, ["zip", "png"])
+        XCTAssertEqual(mixed.left, "a/b c/d")
+        let there = AOMTokenField.taking("zip", into: ["zip"], normalize: nil)
+        XCTAssertEqual(there.tokens, ["zip"])
+        XCTAssertEqual(there.left, "", "It is in the list already.")
+        XCTAssertEqual(AOMTokenField.taking("  ", into: ["zip"], normalize: nil).left, "")
+    }
 }

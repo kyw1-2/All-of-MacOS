@@ -735,11 +735,11 @@ struct AOMTokenPill: View {
 }
 
 /// A token field (Mail's address field, Finder tags): existing tokens as
-/// pills, then a plain text field. Return, Tab or a comma turns the typed
-/// text into a token; Delete in an empty field removes the last token.
-/// `normalize` cleans or rejects a token (return nil to reject), so a module
-/// can lower-case extensions or check app names. Suggestions show in a
-/// trailing pull-down.
+/// pills, then a plain text field. Return, Tab, a comma or a click in another
+/// field turns the typed text into a token; Delete in an empty field removes
+/// the last token. `normalize` cleans or rejects a token (return nil to
+/// reject), so a module can lower-case extensions or check app names; what it
+/// rejects stays in the field. Suggestions show in a trailing pull-down.
 struct AOMTokenField: View {
     @Binding var tokens: [String]
     var placeholder: String
@@ -780,6 +780,9 @@ struct AOMTokenField: View {
                     .frame(minWidth: 96)
                     .frame(height: AOMSize.tokenHeight)
                     .onSubmit(commit)
+                    // 9.3.1: a word typed without Return looked entered and was
+                    // lost, in a folder rule's condition for one.
+                    .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
                     .onChange(of: draft) { _, value in
                         if value.contains(",") { commit() }
                     }
@@ -794,7 +797,8 @@ struct AOMTokenField: View {
             if !openSuggestions.isEmpty {
                 Menu {
                     ForEach(openSuggestions.prefix(20), id: \.self) { suggestion in
-                        Button(suggestion) { add(suggestion) }
+                        // In place of what was typed to find it.
+                        Button(suggestion) { draft = ""; take(suggestion) }
                     }
                 } label: {
                     Image(systemName: "chevron.down.circle")
@@ -824,17 +828,29 @@ struct AOMTokenField: View {
     }
 
     private func commit() {
-        let parts = draft.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        draft = ""
-        for part in parts where !part.isEmpty { add(part) }
+        if !draft.isEmpty { draft = take(draft) }
     }
 
-    private func add(_ raw: String) {
-        let cleaned: String?
-        if let normalize { cleaned = normalize(raw) } else { cleaned = raw }
-        guard let token = cleaned?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !token.isEmpty, !tokens.contains(token) else { return }
-        tokens.append(token)
+    /// What can't be a token comes back.
+    @discardableResult
+    private func take(_ typed: String) -> String {
+        let made = Self.taking(typed, into: tokens, normalize: normalize)
+        if made.tokens != tokens { tokens = made.tokens }
+        return made.left
+    }
+
+    /// Pure: `tokens` with what was typed, and what of it can't be one.
+    static func taking(_ typed: String, into tokens: [String], normalize: ((String) -> String?)?) -> (tokens: [String], left: String) {
+        var made = tokens, refused: [String] = []
+        for part in typed.split(separator: ",") {
+            let raw = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !raw.isEmpty else { continue }
+            let cleaned: String?
+            if let normalize { cleaned = normalize(raw) } else { cleaned = raw }
+            let token = cleaned?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if token.isEmpty { refused.append(raw) } else if !made.contains(token) { made.append(token) }
+        }
+        return (made, refused.joined(separator: " "))
     }
 
     private func remove(_ token: String) {
@@ -895,6 +911,8 @@ struct AOMLogRow<Trailing: View>: View {
                     Text(detail)
                         .aomText(AOMFont.callout, entry.tone == .danger ? AOMColor.dangerText : AOMColor.textGuide)
                         .lineLimit(2)
+                        // A failure's reason is often longer (9.3.1).
+                        .help(detail)
                 }
             }
             .layoutPriority(1)
