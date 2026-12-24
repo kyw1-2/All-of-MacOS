@@ -164,17 +164,19 @@ enum FitToSize {
         let video = try await asset.loadTracks(withMediaType: .video).first, sound = try await asset.loadTracks(withMediaType: .audio).first
         guard seconds.isFinite, seconds > 0, video != nil || sound != nil else { throw Failure.unsupported }
         let least = Failure.least(FitSizePlan.least(seconds: seconds, hasVideo: video != nil, hasSound: sound != nil), video == nil ? "a sound this long" : "a film this long")
-        var plan: FitSizePlan.Movie
+        var plan: FitSizePlan.Movie, replan: (Int) -> FitSizePlan.Movie? = { _ in nil }
         if let video {
             let (size, rate) = try await video.load(.naturalSize, .nominalFrameRate)
-            guard let found = FitSizePlan.movie(under: target, seconds: seconds, size: size, frameRate: Double(rate), hasSound: sound != nil) else { throw least }
+            replan = { FitSizePlan.movie(under: $0, seconds: seconds, size: size, frameRate: Double(rate), hasSound: sound != nil) }
+            guard let found = replan(target) else { throw least }
             plan = found
         } else {
             guard let rate = FitSizePlan.sound(under: target, seconds: seconds) else { throw least }
             plan = .init()
             plan.soundRate = rate
         }
-        for attempt in 0..<4 {
+        var aim = target
+        for attempt in 0..<6 {
             try await write(asset, video: video, sound: sound, plan: plan, seconds: seconds, to: output) { progress(attempt == 0 ? $0 : 0.9 + $0 / 10) }
             guard let got = bytes(output) else { throw Failure.cannotEncode }
             if got <= target { return video == nil ? "m4a" : "mp4" }
@@ -182,9 +184,15 @@ enum FitToSize {
             if video == nil {
                 guard let next = FitSizePlan.soundRates.first(where: { $0 < plan.soundRate }) else { throw least }
                 plan.soundRate = next
-            } else {
+            } else if attempt == 0 {
                 plan.videoRate = FitSizePlan.corrected(plan.videoRate, got: got, target: target)
                 guard plan.videoRate > 30_000 else { throw least }
+            } else {
+                // A short film with a lot in it doesn't get small by its rate
+                // alone: its first picture is whole. A smaller picture does.
+                aim = Int(Double(aim) * min(0.8, Double(target) / Double(got)))
+                guard let smaller = replan(aim) else { throw least }
+                plan = smaller
             }
         }
         throw least
