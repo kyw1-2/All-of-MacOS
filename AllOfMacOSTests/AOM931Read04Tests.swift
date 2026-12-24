@@ -170,4 +170,15 @@ final class AOM931Read04Tests: XCTestCase {
         XCTAssertEqual(sets.map(\.members.count), [2], "one name of the file, and its copy")
         XCTAssertFalse(FileTools.isCloudOnly(first))
     }
+
+    // MARK: VPN
+
+    /// scutil's heading without a line under it is "none"; no answer is not.
+    func testAFailedVPNListIsNotAnEmptyOne() {
+        let heading = "Available network connection services in the current set (*=enabled):\n"
+        XCTAssertEqual(VPNModel.list(from: .init(status: 0, stdout: heading, stderr: "")), [])
+        XCTAssertEqual(VPNModel.list(from: .init(status: 1, stdout: heading, stderr: "")), [])
+        XCTAssertNil(VPNModel.list(from: .init(status: 1, stdout: "\n", stderr: "failed")))
+        XCTAssertNil(VPNModel.list(from: .init(status: -1, stdout: "", stderr: "")))
+    }
 }

@@ -15,6 +15,8 @@ final class VPNModel: ObservableObject {
     @Published private(set) var services: [VPNTools.Service] = []
     /// The list as last read; nil until the first read.
     @Published private(set) var lastServices: [VPNTools.Service]?
+    /// scutil gave no list: nothing is known, which isn't "no VPN".
+    @Published private(set) var listFailed = false
     @Published private(set) var tailscale: VPNTools.TailscaleStatus?
     @Published private(set) var tailscaleMessage: String?
     @Published private(set) var busy: Set<String> = []
@@ -97,14 +99,10 @@ final class VPNModel: ObservableObject {
         guard !reading else { readsAgain = true; return }
         reading = true
         Task.detached(priority: .utility) {
-            let output = try? SystemToolsCommand.run(VPNTools.scutil.path, VPNTools.listArguments())
-            let list = output.map { VPNTools.parseServiceList($0.stdout) }
+            let list = Self.readList()
             await MainActor.run {
                 self.reading = false
-                if let list {
-                    if list != self.services { self.services = list }
-                    if self.lastServices != list { self.lastServices = list }
-                }
+                self.take(list)
                 guard self.readsAgain else { return }
                 self.readsAgain = false
                 self.refresh()
@@ -115,12 +113,27 @@ final class VPNModel: ObservableObject {
     /// 7.60 (line audit W17): one read of the list, awaited, so Connect and
     /// Disconnect judge the state that follows them, not the last one cached.
     private func readServices() async -> [VPNTools.Service]? {
-        let list = await Task.detached(priority: .utility) {
-            (try? SystemToolsCommand.run(VPNTools.scutil.path, VPNTools.listArguments())).map { VPNTools.parseServiceList($0.stdout) }
-        }.value
-        if let list, list != services { services = list }
-        if let list, lastServices != list { lastServices = list }
+        let list = await Task.detached(priority: .utility) { Self.readList() }.value
+        take(list)
         return list
+    }
+
+    private nonisolated static func readList() -> [VPNTools.Service]? {
+        (try? SystemToolsCommand.run(VPNTools.scutil.path, VPNTools.listArguments())).flatMap { list(from: $0) }
+    }
+
+    /// What scutil listed; nil when it failed. 9.3.1: a run that said nothing
+    /// but its error read as an empty list, "No VPN is set up on this Mac".
+    nonisolated static func list(from output: SystemToolsCommand.Output) -> [VPNTools.Service]? {
+        guard output.succeeded || !output.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return VPNTools.parseServiceList(output.stdout)
+    }
+
+    private func take(_ list: [VPNTools.Service]?) {
+        if listFailed != (list == nil) { listFailed = list == nil }
+        guard let list else { return }
+        if list != services { services = list }
+        if lastServices != list { lastServices = list }
     }
 
     func refreshTailscale(force: Bool, interval: TimeInterval = 20) {
@@ -283,6 +296,7 @@ struct VPNSheet: View {
     }
 
     private var summary: String {
+        if model.lastServices == nil { return emptyMessage }
         let up = model.services.filter { $0.state == .connected }
         if up.isEmpty { return model.services.isEmpty ? "No VPN is set up in System Settings" : "Not connected" }
         return "Connected: " + up.map(\.name).joined(separator: ", ")
@@ -314,11 +328,17 @@ struct VPNSheet: View {
         }
     }
 
+    /// Why no VPN is listed.
+    private var emptyMessage: String {
+        if model.lastServices != nil { return "No VPN is set up on this Mac." }
+        return model.listFailed ? "macOS didn't give the list of VPNs." : "Reading the VPNs…"
+    }
+
     private var servicesSection: some View {
         AOMSection("VPN Services", detail: model.services.isEmpty ? nil : "\(model.services.count)",
                    footer: "The VPNs set up in System Settings › VPN, with their live state (scutil --nc).") {
             if model.services.isEmpty {
-                AOMInlineEmpty(symbol: "lock.shield", message: "No VPN is set up on this Mac.",
+                AOMInlineEmpty(symbol: "lock.shield", message: emptyMessage,
                                actionTitle: "VPN Settings…") { model.openVPNSettings() }
             } else {
                 ForEach(model.services) { service in
@@ -338,6 +358,7 @@ struct VPNSheet: View {
                     .contextMenu {
                         Button("Copy Service ID") {
                             AOMPlainText.write(service.id)
+                            model.toasts.show("Copied the service ID", tone: .success)
                         }
                     }
                 }
