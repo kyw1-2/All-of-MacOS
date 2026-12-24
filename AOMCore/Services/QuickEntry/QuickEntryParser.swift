@@ -45,13 +45,15 @@ public enum QuickEntryParser {
 
         var monthDay: (month: Int, day: Int)?
         var dayOffset: Int?
-        var weekday: (value: Int, nextWeek: Bool)?
+        /// `weeks` ahead: 1 for "다음 주", 2 for "다다음 주", 0 for the next one there is.
+        var weekday: (value: Int, weeks: Int)?
         var hour: Int?
         var minute = 0
         var meridiem: Meridiem?
         var koreanHour = false
         /// 7.27: "밤 12시" and "자정" are midnight, at the end of the day.
         var midnightWord = false
+        var tonight = false
 
         if let g = take(#"(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:에|날)?"#) {
             monthDay = (Int(g[0]) ?? 0, Int(g[1]) ?? 0)
@@ -59,20 +61,21 @@ public enum QuickEntryParser {
             monthDay = (Int(g[0]) ?? 0, Int(g[1]) ?? 0)
         }
         if monthDay == nil {
-            if let g = take(#"(오늘|내일|모레|글피)(?:은|에)?(?=\s|$|[가-힣])"#) {
-                dayOffset = ["오늘": 0, "내일": 1, "모레": 2, "글피": 3][g[0]]
+            // 9.3.1: "내일모레" is one word for the day after tomorrow; it was read as tomorrow.
+            if let g = take(#"(내일\s*모레|오늘|내일|모레|글피)(?:은|에)?(?=\s|$|[가-힣])"#) {
+                dayOffset = g[0].hasSuffix("모레") ? 2 : ["오늘": 0, "내일": 1, "글피": 3][g[0]]
             } else if let g = take(#"\b(today|tonight|tomorrow)\b"#) {
                 dayOffset = g[0].lowercased() == "tomorrow" ? 1 : 0
-                if g[0].lowercased() == "tonight" { meridiem = .pm; if hour == nil { hour = 20 } }
+                if g[0].lowercased() == "tonight" { tonight = true; meridiem = .pm; midnightWord = true; hour = 20 }
             }
         }
         if monthDay == nil, dayOffset == nil {
             let korean = ["일": 1, "월": 2, "화": 3, "수": 4, "목": 5, "금": 6, "토": 7]
-            if let g = take(#"(다음\s*주|담주|이번\s*주)?\s*(월|화|수|목|금|토|일)(?:요일|욜)(?:에|날)?"#) {
-                weekday = (korean[g[1]] ?? 2, g[0].hasPrefix("다") || g[0].hasPrefix("담"))
+            if let g = take(#"(다다음\s*주|다음\s*주|담주|이번\s*주)?\s*(월|화|수|목|금|토|일)(?:요일|욜)(?:에|날)?"#) {
+                weekday = (korean[g[1]] ?? 2, g[0].hasPrefix("다다") ? 2 : (g[0].hasPrefix("다") || g[0].hasPrefix("담") ? 1 : 0))
             } else if let g = take(#"\b(?:on\s+)?(next\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b"#) {
                 let names = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
-                weekday = ((names.firstIndex(of: g[1].lowercased()) ?? 1) + 1, !g[0].isEmpty)
+                weekday = ((names.firstIndex(of: g[1].lowercased()) ?? 1) + 1, g[0].isEmpty ? 0 : 1)
             }
         }
 
@@ -83,7 +86,9 @@ public enum QuickEntryParser {
             midnightWord = g[0] == "밤"
         }
         if take(#"자정"#) != nil { hour = 12; meridiem = .pm; midnightWord = true }
-        if let g = take(#"(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분|\s*(반))?(?:에|부터|까지)?"#) {
+        // 9.3.1: "3시간 공부" is three hours, not three o'clock (nor are a season
+        // or a series), and in "3시 반납" the 반 belongs to the title.
+        if let g = take(#"(\d{1,2})\s*시(?!간|즌|리즈)(?:\s*(\d{1,2})\s*분|(반|\s+반(?=(?:에|부터|까지|쯤|경)?(?:\s|$))))?(?:에|부터|까지)?"#) {
             hour = Int(g[0]); minute = g[2].isEmpty ? (Int(g[1]) ?? 0) : 30; koreanHour = true
         } else if let g = take(#"(?<![\d:])(\d{1,2}):(\d{2})\s*(am|pm|a\.m\.|p\.m\.)?(?![\d:])"#) {
             hour = Int(g[0]); minute = Int(g[1]) ?? 0
@@ -95,6 +100,10 @@ public enum QuickEntryParser {
         } else if let g = take(#"\bat\s+(\d{1,2})\b"#) {
             hour = Int(g[0]); koreanHour = true
         }
+
+        // 9.3.1: "tonight" alone is 8 PM and "tonight 21:00" is on the 24-hour
+        // clock; the check for "3 pm" below refused both.
+        if tonight, let h = hour, h > 12 { meridiem = nil }
 
         // A time of day on its own ("저녁 장보기") is not a date or a time.
         guard monthDay != nil || dayOffset != nil || weekday != nil || hour != nil else { return nil }
@@ -134,10 +143,10 @@ public enum QuickEntryParser {
             }
         } else if let weekday {
             let current = calendar.component(.weekday, from: today)
-            if weekday.nextWeek {
+            if weekday.weeks > 0 {
                 // Monday-based weeks: "다음 주 수요일" on a Tuesday is eight days on.
                 let sinceMonday = (current + 5) % 7
-                guard let nextMonday = calendar.date(byAdding: .day, value: 7 - sinceMonday, to: today),
+                guard let nextMonday = calendar.date(byAdding: .day, value: 7 * weekday.weeks - sinceMonday, to: today),
                       let found = calendar.date(byAdding: .day, value: (weekday.value + 5) % 7, to: nextMonday) else { return nil }
                 day = found
             } else {
