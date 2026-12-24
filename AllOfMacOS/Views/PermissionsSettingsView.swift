@@ -186,7 +186,8 @@ struct PermissionsSettingsView: View {
         return Button {
             openSettings(permission)
         } label: {
-            AOMSettingRow(permission.title, detail: Self.detail(permission, status: status), symbol: permission.icon) {
+            AOMSettingRow(permission.title, detail: Self.detail(permission, status: status), symbol: permission.icon,
+                          detailLines: nil) {
                 HStack(spacing: AOMSpace.x3) {
                     if let action {
                         Text(action)

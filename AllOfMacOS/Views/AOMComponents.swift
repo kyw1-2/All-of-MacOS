@@ -399,11 +399,14 @@ struct AOMSettingRow<Control: View>: View {
     /// 7.34 (UX-04, Settings' former `HubRowShell`): clicking the label side
     /// performs this, so a switch row flips its switch from its title.
     var onLabelTap: (() -> Void)?
+    /// Nil where the end of the sentence is what matters (what fails without
+    /// a permission).
+    var detailLines: Int?
     @ViewBuilder var control: Control
 
     init(_ title: String, detail: String? = nil, symbol: String? = nil, indent: Bool = false,
          help: String? = nil, showsDivider: Bool = true, onLabelTap: (() -> Void)? = nil,
-         @ViewBuilder control: () -> Control) {
+         detailLines: Int? = AOMSettingRowText.detailLines, @ViewBuilder control: () -> Control) {
         self.title = title
         self.detail = detail
         self.symbol = symbol
@@ -411,6 +414,7 @@ struct AOMSettingRow<Control: View>: View {
         self.indent = indent
         self.showsDivider = showsDivider
         self.onLabelTap = onLabelTap
+        self.detailLines = detailLines
         self.control = control()
     }
 
@@ -463,7 +467,7 @@ struct AOMSettingRow<Control: View>: View {
                     // to use it ("Shake the pointer…"): 3.95:1 in light before.
                     Text(guide: detail)
                         .aomText(AOMFont.caption, AOMColor.textGuide)
-                        .lineLimit(AOMSettingRowText.detailLines)
+                        .lineLimit(detailLines)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
                 }

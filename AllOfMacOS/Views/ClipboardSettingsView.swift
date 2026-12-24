@@ -208,8 +208,8 @@ struct ClipboardSettingsView: View {
                          isOn: $store.settings.pasteDirectly)
             AOMToggleRow("Paste text without formatting by default", isOn: $store.settings.plainText)
             if !store.settings.plainText {
-                AOMSettingRow("Always paste plain text into these apps",
-                              help: "Applies when AOM pastes directly. Copy-only actions and the normal system paste are unchanged.") {
+                AOMSettingRow("Plain text in these apps",
+                              help: "AOM always pastes plain text into them. Copy-only actions and the normal system paste are unchanged.") {
                     plainTextAppField
                 }
             }

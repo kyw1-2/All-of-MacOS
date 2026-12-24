@@ -65,7 +65,8 @@ extension SettingsCatalog {
                         Spacer(minLength: AOMSpace.x1)
                         Image(systemName: "arrow.up.forward").accessibilityHidden(true)
                     }
-                    .frame(width: 110)
+                    // One width, wide enough for the longest of the four.
+                    .frame(minWidth: 124)
                 }
                     .accessibilityLabel("\(action) in the main window")
                     .help("Open \(route.destination) in the main window")
