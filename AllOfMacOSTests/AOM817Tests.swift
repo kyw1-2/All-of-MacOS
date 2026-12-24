@@ -402,7 +402,9 @@ final class AOM817WorkspaceTests: XCTestCase {
         XCTAssertEqual(FilesWorkspaces.freshName("Work", existing: ["Work"]), "Work (2)")
         XCTAssertEqual(FilesWorkspaces.freshName("Work", existing: ["Work", "Work (2)"]), "Work (3)")
         XCTAssertEqual(FilesWorkspaces.freshName("  ", existing: []), "Workspace")
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM817WS-\(UUID().uuidString)"))
+        let suite = "AOM817WS-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let workspace = FilesWorkspace(name: "Blog", left: .init(path: "/tmp", tagFilter: ["Draft"]), right: .init(path: "/Volumes/NAS/img"))
         FilesWorkspaces.save([workspace], defaults)
         XCTAssertEqual(FilesWorkspaces.load(defaults), [workspace])

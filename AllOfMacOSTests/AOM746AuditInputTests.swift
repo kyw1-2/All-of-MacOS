@@ -26,7 +26,9 @@ final class AOM746AuditInputTests: XCTestCase {
         let monitor = KeyboardMonitor(systemMonitoringEnabled: false, builtinHandler: { _, _ in false })
         monitor.clock = { [unowned self] in now }
         monitor.scheduler = { [unowned self] delay, work in pending.append((now + delay, work)) }
-        monitor.timingDefaults = UserDefaults(suiteName: "t-\(UUID())")!
+        let suite = "t-\(UUID())"
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        monitor.timingDefaults = UserDefaults(suiteName: suite)!
         monitor.timingDefaults.set(500, forKey: TriggerTimingSettings.keyboardDoublePressKey)
         monitor.timingDefaults.set(500, forKey: TriggerTimingSettings.keyboardLongPressKey)
         monitor.timingDefaults.set(250, forKey: TriggerTimingSettings.keyboardQuickReleaseKey)

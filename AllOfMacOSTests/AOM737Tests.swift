@@ -159,9 +159,10 @@ final class AOM737Tests: XCTestCase {
             var changes = 0
             let a = stats.objectWillChange.sink { changes += 1 }
             defer { a.cancel() }
-            let start = Date()
+            // This thread's own time: a busy Mac makes the clock run on.
+            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             for index in 0..<10_000 { stats.recordDetection("burst \(index % 7)") }
-            let elapsed = Date().timeIntervalSince(start)
+            let elapsed = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1_000_000_000
             print("AOM-F4 log \(prefill == 0 ? "empty" : "full"): 10,000 inputs in \(Int(elapsed * 1000)) ms, \(changes) change(s)")
             XCTAssertEqual(changes, 1, "one change for the whole burst")
             XCTAssertEqual(stats.events.count, GestureStatistics.recentEventLimit)
