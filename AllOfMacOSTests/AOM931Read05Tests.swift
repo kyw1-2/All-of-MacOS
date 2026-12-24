@@ -86,4 +86,22 @@ final class AOM931Read05Tests: XCTestCase {
         XCTAssertEqual(there.left, "", "It is in the list already.")
         XCTAssertEqual(AOMTokenField.taking("  ", into: ["zip"], normalize: nil).left, "")
     }
+
+    /// Return takes the row that is marked, and only that.
+    func testReturnInTheAppListTakesTheMarkedRow() {
+        typealias List = AOMAppCatalog
+        let rows = [List.noApp, "b.arc", "b.notes"]
+        XCTAssertNil(List.marked(nil, in: rows, query: " "), "Nothing was chosen yet.")
+        XCTAssertEqual(List.marked(nil, in: ["b.notes", "b.arc"], query: "n"), "b.notes")
+        XCTAssertEqual(List.marked("b.arc", in: rows, query: ""), "b.arc")
+        XCTAssertEqual(List.marked("b.gone", in: ["b.notes"], query: "n"), "b.notes", "The marked one is no longer listed.")
+        XCTAssertNil(List.marked(nil, in: [], query: "zzz"))
+
+        XCTAssertEqual(List.next(nil, in: rows, by: 1), List.noApp, "“App in Front” is a row too.")
+        XCTAssertEqual(List.next(nil, in: rows, by: -1), "b.notes")
+        XCTAssertEqual(List.next("b.arc", in: rows, by: 1), "b.notes")
+        XCTAssertEqual(List.next("b.notes", in: rows, by: 1), "b.notes")
+        XCTAssertEqual(List.next(List.noApp, in: rows, by: -1), List.noApp)
+        XCTAssertNil(List.next(nil, in: [], by: 1))
+    }
 }
