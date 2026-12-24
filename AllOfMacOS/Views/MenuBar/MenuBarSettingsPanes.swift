@@ -857,7 +857,7 @@ struct IslandSettingsSection: View {
             }
             // 9.4: what they left behind.
             AOMSettingRow("Repositories", detail: "What agents and you haven’t committed or pushed", symbol: "arrow.triangle.branch") {
-                Button("Open…") { AOMFileToolsLauncher.repositories() }.controlSize(.small)
+                Button("Open Repositories") { AOMFileToolsLauncher.repositories() }.controlSize(.small)
             }
         }
     }

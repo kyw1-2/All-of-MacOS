@@ -47,6 +47,7 @@ there, and `AOM93ActionTableTests` holds this table to it. "On the screen" is a 
 | Reopen in Quick Access |  |  | Captures |
 | Select |  | Space, ⌘-click, ⇧-click, ⇧ with an arrow, ⌘A | Captures, Clips, Automations |
 | Extract Text |  |  | Clips, On the screen |
+| Copy Table |  |  | Captures, On the screen |
 | Remove Background |  |  | Clips |
 | Pin Text as Card |  |  | On the screen |
 | Copy QR Code |  |  | On the screen |
