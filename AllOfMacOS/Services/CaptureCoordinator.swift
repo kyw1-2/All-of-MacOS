@@ -644,7 +644,9 @@ final class CaptureCoordinator {
         document.background = background
         // 9.2: a shadow around a whole display takes a while; not on main.
         let ready = document, scale = result.scale
-        guard let rendered = await Task.detached(priority: .userInitiated, operation: { ready.render(scale: scale) }).value else { return result }
+        let drawn = await Task.detached(priority: .userInitiated, operation: { ready.render(scale: scale) }).value
+        AnnotationEditorController.shared.letGoSoon()
+        guard let rendered = drawn else { return result }
         return CaptureResult(image: rendered, globalRect: result.globalRect, scale: result.scale, kind: result.kind,
                              windowTitle: result.windowTitle, capturedAt: result.capturedAt)
     }

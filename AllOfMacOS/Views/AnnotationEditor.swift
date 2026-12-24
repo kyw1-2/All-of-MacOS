@@ -16,8 +16,22 @@ final class AnnotationEditorController {
     private init() {}
 
     private var editors: [UUID: AnnotationEditorWindow] = [:]
+    private var lettingGo: DispatchWorkItem?
 
     func open(capture: CaptureHistoryEntry, url: URL?, historyEdit: ClipboardImageEdit? = nil) {
+        guard capture.residentByteCost > 0 else {
+            // 9.3.1: an older capture is unpacked from its file first, and not
+            // on the main thread.
+            Task { @MainActor in
+                _ = await capture.loadImage()
+                show(capture: capture, url: url, historyEdit: historyEdit)
+            }
+            return
+        }
+        show(capture: capture, url: url, historyEdit: historyEdit)
+    }
+
+    private func show(capture: CaptureHistoryEntry, url: URL?, historyEdit: ClipboardImageEdit?) {
         let id = UUID()
         let window = AnnotationEditorWindow(capture: capture, url: url, historyEdit: historyEdit)
         window.onClose = { [weak self] in self?.closed(id) }
@@ -31,6 +45,23 @@ final class AnnotationEditorController {
     private func closed(_ id: UUID) {
         editors.removeValue(forKey: id)
         if editors.isEmpty { AnnotationCaches.clear() }
+    }
+
+    /// 9.3.1: a preset that is put on every new capture draws with the same
+    /// caches, and there is no editor to close after it: four captures and a
+    /// wallpaper of up to 8,192 px stayed until AOM quit. A minute after the
+    /// last capture they go, unless an editor uses them.
+    func letGoSoon() {
+        lettingGo?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.lettingGo = nil
+                if self.editors.isEmpty { AnnotationCaches.clear() }
+            }
+        }
+        lettingGo = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: work)
     }
 
     func openProject(at url: URL) {
@@ -144,6 +175,16 @@ final class AnnotationEditorSession {
     /// Saves (or applies, for clipboard edits); returns false on failure.
     var commit: () -> Bool = { true }
     var close: () -> Void = {}
+
+    /// 9.3.1: the window is gone. The first three hold the editor's view, and
+    /// the view this session, so every editor that was ever opened stayed in
+    /// memory with its capture, its steps of Undo and what it had drawn.
+    func letGo() {
+        isDirty = { false }
+        isBusy = { false }
+        commit = { true }
+        close = {}
+    }
 }
 
 /// "Do you want to save the changes you made to the screenshot?"
@@ -236,6 +277,9 @@ private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate
 
     func windowWillClose(_ notification: Notification) {
         historyEdit?.cancel()
+        session.letGo()
+        // After this event, so SwiftUI isn't torn down inside its own close.
+        if let window { AOMMain.async { window.contentView = nil } }
         onClose?()
     }
 }
@@ -252,6 +296,10 @@ struct AnnotationEditorView: View {
     /// The canvas's picture, drawn again when the document changes.
     @State var renderCache = AnnotationRenderCache()
     let session: AnnotationEditorSession?
+    /// Pixels in a point of the document. 9.3.1: fixed when the editor opens.
+    /// It was worked out from the capture at every use, which read the full
+    /// picture back from its file each time the history had let go of it.
+    let scale: CGFloat
     /// Snapshot at open / last save, for the unsaved-changes prompt.
     @State private var savedState: AnnotationSavedState
     @State var redactKind: AnnotationKind = .pixelate
@@ -338,6 +386,7 @@ struct AnnotationEditorView: View {
         self.fileURL = fileURL
         self.historyEdit = historyEdit
         self.session = session
+        scale = Self.scale(of: capture)
         _projectURL = State(initialValue: projectURL)
         let initial = document ?? AnnotationDocument(baseImage: capture.image)
         // The saved-state baseline is taken *before* an automatic preset, so a
@@ -365,11 +414,11 @@ struct AnnotationEditorView: View {
         return AnnotationSavedState(document) != exportedState
     }
 
-    var scale: CGFloat {
-        guard capture.pointSize.width > 0, capture.image.width > 0 else {
+    static func scale(of capture: CaptureHistoryEntry) -> CGFloat {
+        guard capture.pointSize.width > 0, capture.pixelWidth > 0 else {
             return capture.scale > 0 ? capture.scale : 2.0
         }
-        let s = CGFloat(capture.image.width) / capture.pointSize.width
+        let s = CGFloat(capture.pixelWidth) / capture.pointSize.width
         return (s.isFinite && s > 0) ? s : 2.0
     }
 
