@@ -473,8 +473,12 @@ final class AOM91InputCostTests: XCTestCase {
 
     // MARK: The tap itself, where macOS lets the tests have one
 
-    /// Notes when a key comes out behind every other tap.
+    /// Notes when a key comes out behind every other tap, and keeps the ones
+    /// pressed here. 9.3.1: on a person's Mac an "a" and two chords went to
+    /// the app in front.
     private final class Watcher: @unchecked Sendable {
+        /// What the keys pressed here carry.
+        static let tag: Int64 = 0x414F_4D39_31
         private let lock = NSLock()
         private var times: [UInt16: [TimeInterval]] = [:]
         private var port: CFMachPort?
@@ -482,17 +486,20 @@ final class AOM91InputCostTests: XCTestCase {
         func times(of code: UInt16) -> [TimeInterval] { lock.lock(); defer { lock.unlock() }; return times[code] ?? [] }
 
         func start() -> Bool {
-            let mask: CGEventMask = 1 << CGEventType.keyDown.rawValue
-            port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
-                                     eventsOfInterest: mask, callback: { _, _, event, context in
-                if let context {
+            let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
+            port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .defaultTap,
+                                     eventsOfInterest: mask, callback: { _, type, event, context in
+                guard type == .keyDown || type == .keyUp, event.getIntegerValueField(.eventSourceUserData) == Watcher.tag else {
+                    return .passUnretained(event)
+                }
+                if type == .keyDown, let context {
                     let watcher = Unmanaged<Watcher>.fromOpaque(context).takeUnretainedValue()
                     let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
                     watcher.lock.lock()
                     watcher.times[code, default: []].append(ProcessInfo.processInfo.systemUptime)
                     watcher.lock.unlock()
                 }
-                return .passUnretained(event)
+                return nil
             }, userInfo: Unmanaged.passUnretained(self).toOpaque())
             guard let port, let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else { return false }
             let thread = Thread {
@@ -512,6 +519,7 @@ final class AOM91InputCostTests: XCTestCase {
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { continue }
             event.flags = flags
+            event.setIntegerValueField(.eventSourceUserData, value: Watcher.tag)
             event.post(tap: .cghidEventTap)
         }
         return posted
@@ -529,14 +537,14 @@ final class AOM91InputCostTests: XCTestCase {
         }
         defer { tap.invalidate() }
         let watcher = Watcher()
-        guard watcher.start() else { throw XCTSkip("no listening tap here") }
+        guard watcher.start() else { throw XCTSkip("no second tap here") }
         defer { watcher.stop() }
         Thread.sleep(forTimeInterval: 0.2)
 
         // Main is busy: a letter and a chord nothing is bound to come out at once.
         for (code, flags) in [(letter, CGEventFlags()), (free, .maskCommand)] {
             let posted = press(code, flags)
-            Thread.sleep(forTimeInterval: 0.5)
+            while watcher.times(of: code).isEmpty, ProcessInfo.processInfo.systemUptime - posted < 0.5 { usleep(5_000) }
             guard let typed = watcher.times(of: code).first else { throw XCTSkip("the tests can't press keys here") }
             XCTAssertLessThan(typed - posted, 0.25)
         }
