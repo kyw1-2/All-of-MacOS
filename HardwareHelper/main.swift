@@ -10,6 +10,28 @@ private func consoleUserID() -> uid_t? {
     return uid
 }
 
+/// 9.4 (D3): the only two things the helper runs, with nothing in them that
+/// anybody could choose.
+private enum Pmset {
+    static func run(_ arguments: [String]) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
+    }
+
+    static func root(_ key: String) -> Bool? {
+        let entry = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        guard entry != 0 else { return nil }
+        defer { IOObjectRelease(entry) }
+        return IORegistryEntryCreateCFProperty(entry, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool
+    }
+}
+
 final class HelperState {
     let queue = DispatchQueue(label: "com.kyw.allofmacos.hardware", qos: .utility)
     var controller: HardwareController?
@@ -20,6 +42,39 @@ final class HelperState {
     var failure: String?
     var sleeping = false
     private var idle: DispatchWorkItem?
+    /// Awake with the lid closed: on its own, whatever the battery and fans do.
+    let lid = LidHold(marker: URL(fileURLWithPath: "/var/db/com.kyw.allofmacos.HardwareHelper.lid"),
+                      read: { Pmset.root("SleepDisabled") ?? false },
+                      write: { Pmset.run(["-a", "disablesleep", $0 ? "1" : "0"]) },
+                      isClosed: { Pmset.root("AppleClamshellState") == true && Pmset.root("AppleClamshellCausesSleep") == true },
+                      sleep: { _ = Pmset.run(["sleepnow"]) },
+                      isHot: {
+                          let state = ProcessInfo.processInfo.thermalState
+                          return state == .serious || state == .critical
+                      })
+    var lidOwner: UUID?
+    var lidUID: uid_t?
+    private var lidTimer: DispatchSourceTimer?
+
+    func watchLid() {
+        guard lidTimer == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 5, repeating: 5, leeway: .seconds(1))
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            if self.lid.isHeld, self.lidUID != consoleUserID() { self.lid.release() }
+            self.lid.look(now: ProcessInfo.processInfo.systemUptime)
+            if !self.lid.isHeld, !self.lid.isOwed { self.endLid() }
+        }
+        lidTimer = timer
+        timer.resume()
+    }
+
+    func endLid() {
+        lidOwner = nil
+        lidUID = nil
+        if lid.release() { lidTimer?.cancel(); lidTimer = nil } else { watchLid() }
+    }
 
     /// Ends the helper five minutes after the last request, unless a policy
     /// is held or its end is still being tried.
@@ -27,7 +82,7 @@ final class HelperState {
         idle?.cancel()
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            guard self.owner == nil, self.failure == nil, self.timer == nil, !self.sleeping else { return self.endWhenIdle() }
+            guard self.owner == nil, self.failure == nil, self.timer == nil, self.lidTimer == nil, !self.sleeping else { return self.endWhenIdle() }
             exit(0)
         }
         idle = item
@@ -138,8 +193,35 @@ final class HelperSession: NSObject, HardwareHelperProtocol {
         }
     }
 
+    func holdLid(reply: @escaping (String?) -> Void) {
+        state.queue.async {
+            self.state.endWhenIdle()
+            guard consoleUserID() == self.uid, self.state.lidOwner == nil || self.state.lidOwner == self.id else {
+                reply("Someone else on this Mac uses it now"); return
+            }
+            let refusal = self.state.lid.hold(now: ProcessInfo.processInfo.systemUptime)
+            if refusal == nil {
+                self.state.lidOwner = self.id
+                self.state.lidUID = self.uid
+                self.state.watchLid()
+            } else { self.state.endLid() }
+            reply(refusal)
+        }
+    }
+
+    func releaseLid(reply: @escaping (String?) -> Void) {
+        state.queue.async {
+            self.state.endWhenIdle()
+            if self.state.lidOwner == self.id { self.state.endLid() }
+            reply(self.state.lid.isOwed ? "macOS didn’t take the setting back yet; the helper tries again" : nil)
+        }
+    }
+
     func disconnected() {
-        state.queue.async { if self.state.owner == self.id { self.state.stop() } }
+        state.queue.async {
+            if self.state.owner == self.id { self.state.stop() }
+            if self.state.lidOwner == self.id { self.state.endLid() }
+        }
     }
 }
 
@@ -170,6 +252,8 @@ let delegate: HelperDelegate
 do { delegate = try HelperDelegate(state: state) }
 catch { fputs("\(error.localizedDescription)\n", stderr); exit(1) }
 state.queue.async {
+    // Left over from a crash or a restart.
+    if state.lid.isOwed { state.endLid() }
     do { try state.prepare() }
     catch {
         state.failure = error.localizedDescription
@@ -203,7 +287,7 @@ if let powerPort, let source = IONotificationPortGetRunLoopSource(powerPort)?.ta
 
 signal(SIGTERM, SIG_IGN)
 let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: state.queue)
-termination.setEventHandler { state.stop(); exit(state.failure == nil ? 0 : 1) }
+termination.setEventHandler { state.endLid(); state.stop(); exit(state.failure == nil ? 0 : 1) }
 termination.resume()
 let listener = NSXPCListener(machServiceName: HardwareHelperIdentity.name)
 listener.delegate = delegate
