@@ -469,8 +469,10 @@ extension AppAudioEngine {
             return true
         }
         // Persist quiet-app settings and arm once process objects are available.
-        // All attachment policy (including failed-start suppression) lives in sync.
-        syncActiveProcesses()
+        // All attachment policy (including failed-start suppression) lives in
+        // sync. 9.3.1: off the main thread. A shortcut that set an app's volume
+        // read the whole process table on it, for a session that is made later.
+        scheduleSync()
         return errors[pid] == nil
     }
 
