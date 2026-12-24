@@ -192,16 +192,18 @@ final class ScreenCaptureService {
     // MARK: - Shareable content
 
     private let contentLock = NSLock()
-    private var cachedContent: (content: SCShareableContent, fetchedAt: Date)?
+    /// `sought`: the windows the list was asked for.
+    private var cachedContent: (content: SCShareableContent, fetchedAt: Date, sought: Set<CGWindowID>)?
     private var contentRelease: DispatchWorkItem?
     private var screenObserver: NSObjectProtocol?
 
-    private func shareableContent() async throws -> SCShareableContent {
+    private func shareableContent(for windows: Set<CGWindowID> = []) async throws -> SCShareableContent {
+        watchScreens()
         do {
             // On-screen windows only: an off-screen window has no meaningful
             // pixels to capture, and including them makes the picker noisy.
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            contentLock.withLock { cachedContent = (content, Date()) }
+            contentLock.withLock { cachedContent = (content, Date(), windows) }
             releaseContentWhenStale()
             return content
         } catch {
@@ -218,6 +220,19 @@ final class ScreenCaptureService {
         return try await shareableContent()
     }
 
+    /// 9.3.1: from the first list on. Only an area being selected began to
+    /// watch, so without one a list outlived a display that came or went by up
+    /// to five minutes, and the next full-screen capture was refused.
+    private func watchScreens() {
+        contentLock.withLock {
+            guard screenObserver == nil else { return }
+            screenObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: nil) { [weak self] _ in
+                    self?.contentLock.withLock { self?.cachedContent = nil }
+                }
+        }
+    }
+
     /// The displays, for a caller that has to choose one first.
     func displays() async throws -> [SCDisplay] { try await displayContent().displays }
 
@@ -227,9 +242,14 @@ final class ScreenCaptureService {
     /// listed for each frame.
     private func displayContent(leavingOut windows: Set<CGWindowID>) async throws -> SCShareableContent {
         let content = try await displayContent()
-        let age = contentLock.withLock { cachedContent.map { Date().timeIntervalSince($0.fetchedAt) } } ?? .infinity
-        guard Self.asksAgain(for: windows, listed: Set(content.windows.map(\.windowID)), age: age) else { return content }
-        return try await shareableContent()
+        let cached = contentLock.withLock { cachedContent }
+        // 9.3.1: a list made just before a window came up doesn't tell that it
+        // isn't there. The magnifier enlarged the selection's own dimming, and
+        // a scrolling capture's first picture could hold its controls.
+        let listed = Set(content.windows.map(\.windowID)), knows = windows.isSubset(of: listed.union(cached?.sought ?? []))
+        let age = knows ? cached.map { Date().timeIntervalSince($0.fetchedAt) } ?? .infinity : .infinity
+        guard Self.asksAgain(for: windows, listed: listed, age: age) else { return content }
+        return try await shareableContent(for: windows)
     }
 
     /// Pure: whether a list of `age` seconds is too old for these windows. One
@@ -258,12 +278,6 @@ final class ScreenCaptureService {
     /// so the capture itself can begin the moment the selection ends.
     func prewarm() {
         guard Self.hasPermission else { return }
-        if screenObserver == nil {
-            screenObserver = NotificationCenter.default.addObserver(
-                forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: nil) { [weak self] _ in
-                    self?.contentLock.withLock { self?.cachedContent = nil }
-                }
-        }
         Task.detached(priority: .userInitiated) { [weak self] in
             _ = try? await self?.displayContent()
         }
