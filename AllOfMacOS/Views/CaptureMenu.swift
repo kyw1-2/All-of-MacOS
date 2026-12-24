@@ -81,10 +81,11 @@ enum CaptureMenuCommand: String, CaseIterable {
         case .captureText: return .ocr
         case .recordScreen: return .recordScreen
         case .captureHistory: return .history
+        case .toggleDesktopIcons: return .toggleDesktopIcons
         case .measureScreen: return .measureScreen
         // Capture Window here is interactive; the shortcut captures the
         // active window and is labelled on "Capture Active Window" instead.
-        case .captureWindow, .selfTimer, .toggleDesktopIcons, .open, .openFromClipboard, .pinToScreen:
+        case .captureWindow, .selfTimer, .open, .openFromClipboard, .pinToScreen:
             return nil
         }
     }
@@ -318,10 +319,19 @@ enum CaptureMenu {
     }
 
     private static func applyShortcut(_ shortcut: KeyboardShortcut, to item: NSMenuItem) {
-        let key = keyCodeToString(shortcut.keyCode)
-        if key.count == 1 {
-            item.keyEquivalent = key.lowercased()
-            item.keyEquivalentModifierMask = shortcut.modifiers.intersection([.command, .option, .control, .shift])
+        guard let key = keyEquivalent(shortcut.keyCode) else { return }
+        item.keyEquivalent = key
+        item.keyEquivalentModifierMask = shortcut.modifiers.intersection([.command, .option, .control, .shift])
+    }
+
+    /// The character a menu shows a key by. 9.3.1: Space and the F-keys had none,
+    /// so Pause Recording never showed its ⌥⇧⌘Space.
+    static func keyEquivalent(_ keyCode: UInt16) -> String? {
+        let name = keyCodeToString(keyCode)
+        if name == "Space" { return " " }
+        if name.hasPrefix("F"), let number = Int(name.dropFirst()), let key = Unicode.Scalar(UInt32(NSF1FunctionKey + number - 1)) {
+            return String(Character(key))
         }
+        return name.count == 1 ? name.lowercased() : nil
     }
 }

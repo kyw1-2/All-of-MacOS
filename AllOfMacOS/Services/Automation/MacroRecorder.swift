@@ -333,7 +333,8 @@ final class MacroRecorder: ObservableObject {
         pausedAutomations = false
         limitTimer?.invalidate(); limitTimer = nil
         isRecording = false
-        if let panel { AOMHUDWindow.dismiss(panel) }
+        // 9.3.1: the bar's views go with it; they are made for each recording.
+        if let panel { AOMHUDWindow.dismiss(panel) { [weak panel] in panel?.contentView = nil } }
         let steps = recording.steps
         // 7.27: what was typed goes now, not at the next recording.
         recording = .init()

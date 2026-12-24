@@ -10,6 +10,8 @@ enum CaptureThumbnails {
     static let side: CGFloat = 480
 
     /// About half a megabyte each. macOS empties it when memory runs short.
+    /// 9.3.1: and it is emptied three minutes after the last look at one. Up to
+    /// 60 MB stayed all day after one look at the gallery or the strip.
     private static let cache: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
         cache.countLimit = 120
@@ -27,9 +29,16 @@ enum CaptureThumbnails {
         return queue
     }()
 
-    static func cached(_ key: String) -> NSImage? { cache.object(forKey: key as NSString) }
+    private static let idle = ClipboardIdleClear(after: 180) { CaptureThumbnails.removeAll() }
+
+    static func cached(_ key: String) -> NSImage? {
+        guard let image = cache.object(forKey: key as NSString) else { return nil }
+        idle.touch()
+        return image
+    }
 
     static func keep(_ image: NSImage, for key: String) {
+        idle.touch()
         cache.setObject(image, forKey: key as NSString, cost: Int(image.size.width * image.size.height) * 4)
     }
 
@@ -65,7 +74,9 @@ enum CaptureThumbnails {
 }
 
 /// A capture's small picture in its own shape; clear until it is there, so a
-/// card keeps its place while its picture is made.
+/// card keeps its place while its picture is made. 9.3.1: it holds the picture it
+/// shows. One it found in the cache was only there, and a card drawn again after
+/// the cache let go of it stayed empty.
 struct CaptureThumbnailView: View {
     let entry: CaptureHistoryEntry
     var interpolation: Image.Interpolation = .medium
@@ -78,13 +89,13 @@ struct CaptureThumbnailView: View {
 
     var body: some View {
         let key = entry.thumbnailKey
-        let image = CaptureThumbnails.cached(key) ?? (made?.key == key ? made?.image : nil)
+        let image = made?.key == key ? made?.image : CaptureThumbnails.cached(key)
         Group {
             if let image { Image(nsImage: image).resizable().interpolation(interpolation) } else { Color.clear }
         }
         .aspectRatio(aspect, contentMode: contentMode)
         .task(id: key) {
-            guard image == nil, let picture = await entry.loadThumbnail(), !Task.isCancelled else { return }
+            guard made?.key != key, let picture = await entry.loadThumbnail(), !Task.isCancelled else { return }
             made = (entry.thumbnailKey, picture)
         }
     }

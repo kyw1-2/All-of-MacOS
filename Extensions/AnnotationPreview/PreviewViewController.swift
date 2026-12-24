@@ -20,9 +20,18 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
             imageView.image = NSImage(cgImage: image, size: size)
             imageView.imageScaling = .scaleProportionallyDown
             imageView.setAccessibilityLabel("Annotated image preview")
-            (view as? NSScrollView)?.documentView = imageView
+            // 9.3.1: a picture taller than the preview, such as a scrolling capture,
+            // opened at its foot.
+            let page = FlippedView(frame: imageView.frame)
+            page.addSubview(imageView)
+            (view as? NSScrollView)?.documentView = page
             preferredContentSize = NSSize(width: min(1000, max(400, size.width)), height: min(800, max(300, size.height)))
             handler(nil)
         } catch { handler(error) }
     }
+}
+
+/// Counts from the top, so it is shown from there.
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }

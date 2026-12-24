@@ -265,11 +265,9 @@ final class CaptureShortcuts: ObservableObject {
         case .history:
             CaptureShelfController.shared.toggle()
         case .toggleDesktopIcons:
-            CaptureSettings.hidesDesktopIcons.toggle()
-            GestureHUD.shared.show(
-                title: "Desktop Icons",
-                detail: CaptureSettings.hidesDesktopIcons ? "Hidden" : "Visible"
-            )
+            // 9.3.1: as the menu's Hide Desktop Icons. It said "Hidden" with every
+            // icon still there, and turned on hiding them for each screenshot.
+            CaptureCoordinator.shared.toggleDesktopIcons()
         case .pinLast:
             CaptureActions.pinLastCapture()
         case .choosePinnedWindow: WindowPinningService.shared.chooseWindow()
