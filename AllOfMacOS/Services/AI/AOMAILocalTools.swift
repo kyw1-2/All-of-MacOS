@@ -604,6 +604,11 @@ enum AOMAILocalTools {
         return path
     }
 
+    /// The most of one line, and of one answer, that is sent (9.3.1): a line of
+    /// a session log can be megabytes, and 400 of them filled the model's
+    /// context, or failed the question, after minutes of hiding secrets.
+    static let lineLimit = 8_000, answerLimit = 80_000
+
     static func readFile(_ path: String, start: Int, count: Int, home: URL) -> AOMAIToolResult {
         let full = resolve(path, home: home)
         if let refusal = refusal(for: full, home: home) {
@@ -627,17 +632,30 @@ enum AOMAILocalTools {
         let isEnv = [full, real].contains { URL(fileURLWithPath: $0).lastPathComponent.hasPrefix(".env") || $0.hasSuffix(".env") }
         let lines = String(decoding: data, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
         let first = max(1, start), take = min(400, max(1, count))
-        let slice = lines.dropFirst(first - 1).prefix(take)
-        let body = slice.enumerated().map { index, line -> String in
-            let text = String(line)
+        guard first <= lines.count else {
+            return AOMAIToolResult(text: "\(tilde(full, home: home)) has \(lines.count) line\(lines.count == 1 ? "" : "s"); start_line \(first) is past its end.",
+                                   summary: "Read past the end of \(tilde(full, home: home))", isError: true)
+        }
+        var shown: [String] = []
+        var size = 0
+        for line in lines.dropFirst(first - 1).prefix(take) where size < answerLimit {
+            // Secrets are hidden in a little more than is shown, so one at the
+            // cut isn't sent as its first half.
+            let isLong = line.utf8.count > lineLimit && String(line).isLonger(than: lineLimit)
+            let text = isLong ? String(line.prefix(lineLimit + 1_000)) : String(line)
+            var kept: String
             // A .env line keeps its name only; names are not secrets.
             if isEnv, let equals = text.firstIndex(of: "="), !text.hasPrefix("#") {
-                return "\(first + index)\t\(text[..<equals])=[hidden]"
+                kept = "\(text[..<equals])=[hidden]"
+            } else {
+                kept = redact(text)
             }
-            return "\(first + index)\t\(redact(text))"
-        }.joined(separator: "\n")
-        let more = first - 1 + slice.count < lines.count ? "\n… \(lines.count) lines in all; read on with start_line \(first + slice.count)." : ""
-        return AOMAIToolResult(text: "\(tilde(full, home: home)) (lines \(first)–\(first + slice.count - 1))\n" + body + more,
+            if isLong { kept = String(kept.prefix(lineLimit)) + "… [the line goes on; search_records finds words in it]" }
+            shown.append("\(first + shown.count)\t\(kept)")
+            size += kept.count
+        }
+        let more = first - 1 + shown.count < lines.count ? "\n… \(lines.count) lines in all; read on with start_line \(first + shown.count)." : ""
+        return AOMAIToolResult(text: "\(tilde(full, home: home)) (lines \(first)–\(first + shown.count - 1))\n" + shown.joined(separator: "\n") + more,
                                summary: "Read \(tilde(full, home: home))")
     }
 
@@ -659,7 +677,8 @@ enum AOMAILocalTools {
                 let date = values?.contentModificationDate?.formatted(date: .abbreviated, time: .omitted) ?? ""
                 return "\(item.lastPathComponent)\t\(kind)\t\(date)"
             }
-        return AOMAIToolResult(text: "\(tilde(full, home: home)) — \(items.count) item(s)\n" + rows.joined(separator: "\n"),
+        let cut = rows.count < items.count ? ", the first \(rows.count) by name" : ""
+        return AOMAIToolResult(text: "\(tilde(full, home: home)) — \(items.count) item(s)\(cut)\n" + rows.joined(separator: "\n"),
                                summary: "Listed \(tilde(full, home: home))")
     }
 

@@ -128,4 +128,73 @@ final class AOM931Read27Tests: XCTestCase {
         buddhist.timeZone = seoul.timeZone
         XCTAssertEqual(AOMRecapPoster.fileName(for: try date(seoul, 24, 1), calendar: buddhist), "Recap 2026-12-24.png")
     }
+
+    // MARK: Ask AI
+
+    private func folder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom-read27-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    private func chat(_ title: String, _ answer: String, model: String = "apple:on-device") -> AOMAIChatHistory.Record {
+        AOMAIChatHistory.Record(id: UUID(), title: title, date: Date(timeIntervalSince1970: 1_800_000_000), model: model,
+                                messages: [.init(role: "user", text: title), .init(role: "assistant", text: answer)])
+    }
+
+    func testAChatThatWasOnlyOpenedStaysInItsPlace() {
+        let history = AOMAIChatHistory(url: nil)
+        let first = chat("first", "a"), second = chat("second", "b")
+        history.save(first)
+        history.save(second)
+        var again = first
+        again.date = first.date.addingTimeInterval(3_600)
+        again.model = "ollama:llama"
+        history.save(again)
+        XCTAssertEqual(history.records.map(\.id), [second.id, first.id])
+        XCTAssertEqual(history.records.last?.date, first.date)
+        XCTAssertEqual(history.records.last?.model, "ollama:llama", "the model chosen for it is kept")
+        again.messages.append(.init(role: "user", text: "more"))
+        history.save(again)
+        XCTAssertEqual(history.records.map(\.id), [first.id, second.id], "something was said")
+    }
+
+    func testAskAIFindsTheMessageInTheChatsNotOnlyTheFile() throws {
+        let home = try folder()
+        let url = home.appendingPathComponent("Library/Application Support/AllOfMacOS/AI/chats.json")
+        let history = AOMAIChatHistory(url: url)
+        let filler = String(repeating: "something else entirely ", count: 60)
+        history.save(chat("How do I reach the oracle server?", filler + "ssh oracle, port 2222"))
+        history.save(chat("Lunch", filler + "noodles"))
+        history.save(chat("Tailscale", filler + "the oracle server is on tailscale"))
+        history.flush()
+        XCTAssertEqual(AOMAIChatHistory(url: url).records.count, 3, "read as before")
+        let found = AOMAILocalTools.search("oracle server", sources: [.aom_chats], home: home)
+        XCTAssertTrue(found.text.hasPrefix("3 line(s)"), found.text) // the title, the question and the answer
+        XCTAssertFalse(found.text.contains("noodles"), found.text)
+        let port = AOMAILocalTools.search("oracle 2222", sources: [.aom_chats], home: home)
+        XCTAssertTrue(port.text.hasPrefix("1 line(s)"), port.text)
+    }
+
+    func testALongFileIsReadInParts() throws {
+        let home = try folder()
+        let long = String(repeating: "word ", count: 4_000) // 20,000 characters
+        try ((1...30).map { "\($0) \(long)" } + ["the end"]).joined(separator: "\n")
+            .write(to: home.appendingPathComponent("log.txt"), atomically: true, encoding: .utf8)
+        let first = AOMAILocalTools.readFile("~/log.txt", start: 1, count: 400, home: home)
+        XCTAssertFalse(first.isError)
+        XCTAssertLessThan(first.text.count, AOMAILocalTools.answerLimit + 2 * AOMAILocalTools.lineLimit)
+        XCTAssertTrue(first.text.contains("the line goes on"))
+        XCTAssertTrue(first.text.contains("31 lines in all; read on with start_line 1"), String(first.text.suffix(80)))
+        let last = AOMAILocalTools.readFile("~/log.txt", start: 31, count: 400, home: home)
+        XCTAssertTrue(last.text.contains("31\tthe end"))
+        XCTAssertFalse(last.text.contains("read on"))
+        XCTAssertTrue(AOMAILocalTools.readFile("~/log.txt", start: 90, count: 5, home: home).isError)
+    }
+
+    func testAnErrorThatIsOnlyASentenceIsSaid() {
+        XCTAssertEqual(AOMAISSE.errorMessage(#"{"error":"model 'llama9' not found"}"#, status: 404), "model 'llama9' not found")
+        XCTAssertTrue(AOMAISSE.errorMessage(#"{"error":{}}"#, status: 401).contains("401"))
+    }
 }

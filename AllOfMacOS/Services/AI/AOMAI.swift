@@ -187,7 +187,9 @@ enum AOMAIKeychain {
         if missing.contains(provider) || PresetManager.isRunningTests { return nil }
         let (status, data) = AOMKeychain(service: service).read(provider.rawValue)
         guard status == errSecSuccess, let data, let value = String(data: data, encoding: .utf8), !value.isEmpty else {
-            missing.insert(provider)
+            // 9.3.1: a keychain that is still locked, as at login, says nothing
+            // of the key; AOM took it for missing until it was started again.
+            if status != errSecInteractionNotAllowed, status != errSecNotAvailable { missing.insert(provider) }
             return nil
         }
         cache[provider] = value
@@ -489,7 +491,8 @@ enum AOMAISSE {
     static func errorMessage(_ body: String, status: Int) -> String {
         if let object = json(body) {
             if let error = object["error"] as? [String: Any], let message = error["message"] as? String { return message }
-            if let message = object["message"] as? String { return message }
+            // Ollama's own errors are only a sentence (9.3.1).
+            if let message = (object["message"] ?? object["error"]) as? String, !message.isEmpty { return message }
         }
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         switch status {

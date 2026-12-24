@@ -53,7 +53,10 @@ final class AOMAIChatHistory: ObservableObject {
             .map { Record.Turn(role: $0.role == .user ? "user" : "assistant", text: $0.sentText, model: $0.model, receipt: $0.receipt,
                                provider: $0.provider?.rawValue) }
         guard turns.contains(where: { $0.role == "assistant" }) else { return }
-        save(Record(id: chat.chatID, title: chat.title, date: Date(), model: chat.model.key, messages: turns))
+        // One that was opened again keeps its title: what went with its first
+        // question is in the saved text, and got into the title (9.3.1).
+        let known = records.first { $0.id == chat.chatID && $0.messages.first?.text == turns.first?.text }
+        save(Record(id: chat.chatID, title: known?.title ?? chat.title, date: Date(), model: chat.model.key, messages: turns))
     }
 
     /// Chats deleted this session: a later save of the open chat (New Chat,
@@ -62,6 +65,15 @@ final class AOMAIChatHistory: ObservableObject {
 
     func save(_ record: Record) {
         guard !deleted.contains(record.id) else { return }
+        // 9.3.1: nothing was said since. Each chat that was only looked at was
+        // saved when the next was opened: it went to the top with today's date,
+        // under the pointer, and all sixty were written again.
+        if let index = records.firstIndex(where: { $0.id == record.id }), records[index].messages == record.messages {
+            guard records[index].model != record.model else { return }
+            records[index].model = record.model
+            write()
+            return
+        }
         records.removeAll { $0.id == record.id }
         records.insert(record, at: 0)
         if records.count > 60 { records.removeLast(records.count - 60) }
@@ -81,7 +93,13 @@ final class AOMAIChatHistory: ObservableObject {
     private func write() {
         guard let writer, !blocksSaving else { return }
         let snapshot = records
-        writer.write { try JSONEncoder().encode(snapshot) }
+        writer.write {
+            // A line for each message (9.3.1): Ask AI's search reads lines, and
+            // the sixty chats were one, so it found one place in all of them.
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .prettyPrinted
+            return try encoder.encode(snapshot)
+        }
     }
 
     /// Waits for pending writes (tests).
