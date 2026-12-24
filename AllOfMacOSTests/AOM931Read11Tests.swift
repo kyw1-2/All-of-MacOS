@@ -78,4 +78,34 @@ final class AOM931Read11Tests: XCTestCase {
         XCTAssertEqual(path(.ifElse, alternate: false), "\(ActionType.ifElse.rawValue) › Then")
         XCTAssertEqual(path(.ifElse, alternate: true), "\(ActionType.ifElse.rawValue) › Else")
     }
+
+    // MARK: Remapped keys
+
+    func testAKeyWithTwoRowsIsNamedOnce() {
+        XCTAssertEqual(KeyRemapRow.repeated([KeyRemap(from: 0x39, to: 0x29), KeyRemap(from: 0xE0, to: 0x39)]), [])
+        let rows = [KeyRemap(from: 0x39, to: 0x29), KeyRemap(from: 0xE0, to: 0x39), KeyRemap(from: 0x39, to: 0x2A), KeyRemap(from: 0x39, to: 0x2B)]
+        XCTAssertEqual(KeyRemapRow.repeated(rows), [0x39])
+        XCTAssertEqual(HIDKeyMapping.desired(remaps: rows, hyperSource: nil).first, HIDKeyMapping.pair(0x39, 0x2B), "the last one counts")
+    }
+
+    func testWhyTheKeysWerentTakenIsKnownUntilTheyAre() {
+        let works = AOMLocked(false), owned = AOMLocked<[HIDMappingPair]>([])
+        let service = InputRemapService(hidutil: { arguments in arguments[1] == "--get" ? "" : works.value ? "ok" : nil },
+                                        loadOwned: { owned.value }, saveOwned: { owned.value = $0 },
+                                        loadDisplaced: { [] }, saveDisplaced: { _ in })
+        func error(after pairs: [HIDMappingPair]) -> String? {
+            let done = expectation(description: "queue")
+            var error: String?
+            service.hand(pairs)
+            service.outcome { error = $0; done.fulfill() }
+            wait(for: [done], timeout: 5)
+            return error
+        }
+        let caps = [HIDKeyMapping.pair(0x39, 0x29)]
+        XCTAssertNotNil(error(after: caps))
+        XCTAssertNil(error(after: []), "no row is left to be wrong")
+        XCTAssertNotNil(error(after: caps))
+        works.value = true
+        XCTAssertNil(error(after: caps))
+    }
 }
