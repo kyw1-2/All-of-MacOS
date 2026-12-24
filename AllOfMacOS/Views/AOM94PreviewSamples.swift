@@ -24,6 +24,7 @@ enum AOM94PreviewSamples {
         }
         if arguments.contains("--aom-preview-save-open") { AOMFileToolsLauncher.saveWhatsOpen() }
         if arguments.contains("--aom-preview-phone-scan") { AOMFileToolsLauncher.scanWithPhone() }
+        if RecordingPreviewSample.isOn { RecordingPreviewSample.open() }
         if arguments.contains("--aom-preview-utilities") {
             AOMToolWindows.shared.show("utilities", title: "AOM Utilities", size: NSSize(width: 720, height: 860),
                                        minSize: NSSize(width: 600, height: 500), autosave: "AOMUtilitiesPreview") { AOMUtilitiesGallery() }

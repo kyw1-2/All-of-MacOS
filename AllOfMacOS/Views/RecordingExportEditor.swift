@@ -312,6 +312,13 @@ struct RecordingExportEditor: View {
             // Compare against the restored controls, not the on-disk schema.
             projectFile = opened.file
             savedDraft = draft(for: opened.file)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            if RecordingPreviewSample.isOn {
+                (clips, keyEvents, zoomKeyframes) = (RecordingPreviewSample.clips, RecordingPreviewSample.keys, RecordingPreviewSample.zooms)
+                (showKeys, showsCuts, silenceMarks, sparedPauses) = (true, true, RecordingPreviewSample.pauses, [1])
+                playhead.show(RecordingPreviewSample.playhead)
+            }
+#endif
             settled = edits
             updatePreview()
         } catch {

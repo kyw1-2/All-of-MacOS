@@ -517,6 +517,9 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     done
     MIN_WINDOWS=2 shot "new-tables-estimate-${mode}" --aom-preview-tables --aom-preview-table-estimate --aom-preview-activate
   fi
+  if wants recording-editor; then
+    MIN_WINDOWS=2 shot "recording-editor-${mode}" --aom-preview-recording --aom-preview-activate
+  fi
   if wants utilities; then
     for name in color-studio qr fit-size snap-assist app-keys; do
       MIN_WINDOWS=2 shot "utility-${name}-${mode}" "--aom-preview-${name}" --aom-preview-activate
