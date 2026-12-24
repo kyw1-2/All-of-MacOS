@@ -111,7 +111,9 @@ struct BackupSheet: View {
     /// 9.3.1: with the disk unplugged nothing happened.
     private func showDestination(of set: BackupSet) {
         guard !NSWorkspace.shared.open(URL(fileURLWithPath: set.destination)) else { return }
-        toast.show(BackupPlanner.isConnected(set.destination) ? "The first backup makes this folder" : "Its disk isn't connected", tone: .warning)
+        let reason = !BackupPlanner.isConnected(set.destination) ? "Its disk isn't connected"
+            : set.lastRun == nil ? "The first backup makes this folder" : "The folder isn't there. The next backup makes it again."
+        toast.show(reason, tone: .warning)
     }
 
     /// 9.3.1: with Undo. Folders and a schedule went at one wrong click.
