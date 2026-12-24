@@ -70,7 +70,7 @@ struct GestureSettingsView: View {
                     LabeledContent("Pressure threshold", value: forcePressThreshold.formatted(.number.precision(.fractionLength(2))))
                     Slider(value: $forcePressThreshold, in: 0.5...1.5, step: 0.05)
                     // 9.3.1: a reading is 0 to 1 (`TouchFrameDecoder`), so nothing gets past that.
-                    if forcePressThreshold > 1 {
+                    if forcePressThreshold > 1.001 {
                         AOMEditorNote("No press reads above 1.00, so Force Click triggers never run with this threshold.", tone: .warning)
                     }
                 }
