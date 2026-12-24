@@ -63,4 +63,28 @@ final class AOM931Read29Tests: XCTestCase {
         XCTAssertEqual(Field.shown(typed: " http://new ", saved: "http://a", now: "http://new"), "http://new", "saved without its spaces")
         XCTAssertEqual(Field.shown(typed: " ", saved: "http://a", now: "http://default"), "http://default", "an empty one is the default")
     }
+
+    // MARK: Reset Preferences
+
+    /// Nothing a person made is a preference, and nothing AOM has to put back.
+    func testAResetKeepsWhatOneMadeAndWhatHasToBePutBack() throws {
+        let name = "AOM931Read29Tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let made = [BackupModel.key, RemoteFilesModel.connectionsKey, FilesWorkspaces.key, FilesSettings.Key.favorites,
+                    SystemToolsModel.favoritesKey, AOMSidebarFavorites.key, LauncherFavorites.key, PaletteFolderFavorites.key,
+                    PaletteSavedSearches.key, AOMQuickKeys.storageKey, PaletteLinkRouterSettings.storageKey,
+                    AOMColorShelf.storageKey, AOMDesktopNames.key, PanelCalendar.clocksKey, DDayPin.storageKey,
+                    AOMMenuBarAliasStore.key, MenuBarPresets.listKey, DictationSettings.vocabularyKey,
+                    CleanupIgnoreList.defaultsKey, AOMAIRecordsMode.key, AOMTimers.storageKey, HardwareCareModel.topUpKey,
+                    PaletteKnowledgeStore.defaultsKey, "AOMLauncherAliases.v1", "AOMMenuShelfPinnedItems",
+                    "AOMAICustomInstructions", "AOMCaptureDesktopIconsRestore", "AOMPointerAccelerationRecovery",
+                    "AOMKeyRemapDisplacedPairs", "AOMAirplaneMode.v1", "AOMAutomationsRanBeforeReset"]
+        let preferences = [AOMTheme.defaultsKey, AOMTranslucency.defaultsKey, AOMLauncherAppearance.opacityKey,
+                           TitleBarWindowSnap.enabledKey, "AOMAIModel", "AOMFilesExcludedApps"]
+        for key in made + preferences { defaults.set("x", forKey: key) }
+        let removed = PreferenceResetRegistry.reset(defaults)
+        for key in made { XCTAssertEqual(defaults.string(forKey: key), "x", key) }
+        for key in preferences { XCTAssertTrue(removed.contains(key), key) }
+    }
 }

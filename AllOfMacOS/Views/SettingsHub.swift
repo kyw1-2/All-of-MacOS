@@ -1859,9 +1859,10 @@ struct SettingsHubView: View {
         alert.messageText = "Reset Preferences?"
         alert.informativeText = "Every preference goes back to its default: general, gestures (title bar, Dock and menu bar), "
             + "capture and recording, clipboard, audio and shortcuts.\n\n"
-            + "Kept: automations and presets; clipboard history, pinboards and the apps it ignores; captures, "
-            + "recordings and how long their history keeps them; saved window layouts, floating menus, key remaps, "
-            + "EQ curves and annotation styles; access granted to AI tools; backups; and whether AOM is paused."
+            + "Kept: automations and presets; favorites, aliases, saved searches and link rules; servers, folder backups "
+            + "and saved colors; D-days, world clocks and names you gave; clipboard history, pinboards and the apps it "
+            + "ignores; captures, recordings and how long their history keeps them; saved window layouts, floating menus, "
+            + "key remaps, EQ curves and annotation styles; access granted to AI tools; backups; and whether AOM is paused."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Reset")
         alert.addButton(withTitle: "Cancel")
