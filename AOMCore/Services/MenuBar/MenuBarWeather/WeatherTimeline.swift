@@ -51,12 +51,15 @@ public enum WeatherTimeline {
 
     /// The one thing about the rest of the day worth knowing: "Rain at 14:00",
     /// "Snow until 16:00", "Rain all day", "Dry today"; nil without a forecast.
+    /// 9.3.1: at 23:00 it said "all day" too, whatever the day had been.
     public static func outlook(_ hours: [Int: WeatherHour], now: Double, code: Int) -> String? {
         let ahead = hours.filter { Double($0.key) > now && $0.key <= 24 }.sorted { $0.key < $1.key }
         guard !ahead.isEmpty else { return nil }
         func clock(_ hour: Int) -> String { String(format: "%02d:00", hour % 24) }
         if let word = falling(code) {
-            guard let dry = ahead.first(where: { falling($0.value.code) == nil }) else { return word + " all day" }
+            guard let dry = ahead.first(where: { falling($0.value.code) == nil }) else {
+                return word + (now >= 18 ? " all evening" : " all day")
+            }
             return word + " until " + clock(dry.key)
         }
         if let wet = ahead.first(where: { falling($0.value.code) != nil }), let word = falling(wet.value.code) {

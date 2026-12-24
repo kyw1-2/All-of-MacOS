@@ -6,6 +6,13 @@ import XCTest
 /// the window and sidebar sizes, the theme sliders and the new pages' rows.
 @MainActor
 final class AOM90SettingsTests: XCTestCase {
+    /// Settings of a test's own; the file they are kept in goes with it.
+    private func defaults() -> UserDefaults {
+        let suite = "AOM90SettingsTests.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return defaults
+    }
+
     func testSidebarRunsGeneralToAdvancedWithEachToolUnderModules() {
         let order = SettingsPaneGroup.allCases.flatMap(\.categories)
         XCTAssertEqual(order.map(\.title), ["General", "Appearance", "Shortcuts", "Contexts",
@@ -45,7 +52,7 @@ final class AOM90SettingsTests: XCTestCase {
         XCTAssertEqual(AOMThemeSettingsRow.hueWord(250), "Slate")
         XCTAssertEqual(AOMThemeSettingsRow.hueWord(AOMTheme.neutralHue), "Neutral")
         XCTAssertEqual(AOMThemeSettingsRow.hueWord(-10), "Rose", "negative hues wrap")
-        let defaults = UserDefaults(suiteName: "AOM90SettingsTests.\(UUID().uuidString)")!
+        let defaults = defaults()
         let store = AOMThemeStore(defaults: defaults)
         store.update { $0.contrast = 140 }
         XCTAssertEqual(store.theme.contrast, 100, "clamped to the slider's range")
@@ -56,7 +63,7 @@ final class AOM90SettingsTests: XCTestCase {
     /// 9.2: a drag moves the figures and the thumbnails; the windows and the
     /// saved theme follow once, when the hand lets go.
     func testADragChangesTheThemeOnce() {
-        let defaults = UserDefaults(suiteName: "AOM90SettingsTests.\(UUID().uuidString)")!
+        let defaults = defaults()
         let store = AOMThemeStore(defaults: defaults)
         let before = store.revision
         for hue in stride(from: 0.0, through: 200, by: 1) { store.choose { $0.baseHue = hue } }

@@ -86,6 +86,13 @@ final class AOM92FilesTests: XCTestCase {
         return folder
     }
 
+    /// Settings of a test's own; the file they are kept in goes with it.
+    private func defaults() -> UserDefaults {
+        let suite = "AOM92Files.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return defaults
+    }
+
     /// As macOS names it: /private/var for /var, which Foundation takes off.
     private func realPath(_ url: URL) throws -> String {
         let path = try XCTUnwrap(realpath(url.path, nil))
@@ -901,7 +908,7 @@ final class AOM92FilesTests: XCTestCase {
         let root = try folder(), real = root.appendingPathComponent("Real"), link = root.appendingPathComponent("Link")
         try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM92-\(UUID().uuidString)"))
+        let defaults = defaults()
         let settings = FilesSettings(defaults: defaults)
         XCTAssertFalse(settings.isFavorite(real.path))
         settings.addFavorite(link)
@@ -1027,7 +1034,7 @@ final class AOM92FilesTests: XCTestCase {
         let one = ["a.txt": FileSyncPlanner.Baseline(local: entry, remote: entry)], key = "sync-v2:" + String(repeating: "ab", count: 32)
         XCTAssertTrue(store.load(key, connection: connection).isEmpty)
 
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM92-\(UUID().uuidString)"))
+        let defaults = defaults()
         defaults.set([key: try JSONEncoder().encode(one), "sync-v1:x": Data()], forKey: RemoteSyncBaselines.settingsKey)
         store.takeOver(from: defaults)
         XCTAssertNil(defaults.object(forKey: RemoteSyncBaselines.settingsKey))

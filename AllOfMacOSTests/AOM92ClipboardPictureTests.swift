@@ -37,9 +37,12 @@ final class AOM92ClipboardPictureTests: XCTestCase {
                                     sourceName: "Notes", sourceBundleID: "com.apple.Notes", at: Date())
         }
         _ = index.rank("travel plans", in: clips)
+        // None on a Mac without the language's model, which goes by the words (9.3.1).
+        let made = index.kept
         index.forget()
         XCTAssertEqual(index.kept, 0)
-        XCTAssertNotNil(index.rank("travel plans", in: clips), "and are made again")
+        XCTAssertNotNil(index.rank("travel plans", in: clips))
+        XCTAssertEqual(index.kept, made, "and are made again")
     }
 
     /// 9.2: a card is drawn again when its own item looks different.

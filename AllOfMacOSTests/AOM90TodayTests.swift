@@ -85,12 +85,15 @@ final class AOM90TodayTests: XCTestCase {
     /// panel's ribbon. A class was orange on the first and blue on the others.
     func testAKindIsOneColourEverywhere() {
         XCTAssertEqual(Set(AOMTint.Day.allCases.map(\.rgb)).count, AOMTint.Day.allCases.count, "no two kinds look alike")
+        // 9.3.1: 10:40 in UTC. By the clock of a Mac in New York the ribbon hadn't begun.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date(timeIntervalSince1970: 1_766_400_000)
         let lecture = AOMDayEvent(id: "a", title: "English class", start: now.addingTimeInterval(600), end: now.addingTimeInterval(1_200))
         let call = AOMDayEvent(id: "b", title: "Team call", start: now.addingTimeInterval(600), end: now.addingTimeInterval(1_200))
         for (event, kind) in [(lecture, AOMTint.Day.classwork), (call, .event)] {
-            let row = AOMTodayBoard.rows(events: [event], now: now).first
-            let block = AOMDayRibbon.blocks(events: [event], day: now).first
+            let row = AOMTodayBoard.rows(events: [event], now: now, calendar: calendar).first
+            let block = AOMDayRibbon.blocks(events: [event], day: now, calendar: calendar).first
             XCTAssertEqual(row.map { AOMTint.Day($0.kind) }, kind)
             XCTAssertEqual(block.map { AOMTint.Day($0.kind) }, kind)
         }
@@ -177,7 +180,8 @@ final class AOM90TodayTests: XCTestCase {
         let rain = [14: hour("", code: 61), 15: hour("", code: 61), 16: hour("", code: 3), 17: hour("", code: 0)]
         XCTAssertEqual(WeatherTimeline.outlook(rain, now: 10, code: 0), "Rain at 14:00")
         XCTAssertEqual(WeatherTimeline.outlook(rain, now: 14.2, code: 61), "Rain until 16:00")
-        XCTAssertEqual(WeatherTimeline.outlook([20: hour("", code: 73)], now: 19, code: 71), "Snow all day")
+        XCTAssertEqual(WeatherTimeline.outlook([20: hour("", code: 73)], now: 9, code: 71), "Snow all day")
+        XCTAssertEqual(WeatherTimeline.outlook([20: hour("", code: 73)], now: 19, code: 71), "Snow all evening", "it says nothing of the day before that")
         XCTAssertEqual(WeatherTimeline.outlook([12: hour("", code: 0)], now: 9, code: 1), "Dry today")
         XCTAssertEqual(WeatherTimeline.outlook([22: hour("", code: 0)], now: 21, code: 1), "Dry tonight")
         XCTAssertNil(WeatherTimeline.outlook([:], now: 9, code: 0))
