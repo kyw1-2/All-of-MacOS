@@ -83,7 +83,12 @@ enum AOMLinkConsent {
         let alert = NSAlert()
         alert.messageText = "A link asks to run “\(trigger.name)”"
         // 7.27: what it would do, with scripts and destructive steps called out.
-        let steps = Self.steps(trigger.actions)
+        var own: Set<String> = []
+        if case .namedTrigger(let name) = trigger.input { own = [name.trimmingCharacters(in: .whitespacesAndNewlines)] }
+        let steps = Self.steps(trigger.actions, seen: own) { name in
+            let found = ActionExecutor.namedTriggerCandidates(name)
+            return found.count == 1 ? found[0].actions : []
+        }
         alert.informativeText = "aom:// links can come from other apps and web pages. Run it only if you opened this link yourself. Always Allow is remembered for this automation; Forget Link Permissions in the launcher undoes it.\n\n"
             + summary(steps)
         if !steps.isEmpty {
@@ -109,11 +114,18 @@ enum AOMLinkConsent {
         let risky: Bool
     }
 
-    /// Pure: every step it runs, nested ones too, in order.
-    static func steps(_ actions: [TriggerAction]) -> [Step] {
-        actions.filter(\.isEnabled).flatMap { action in
-            [Step(name: action.displayName, risky: riskyTypes.contains(action.actionType))]
-                + steps(action.parameters.children ?? []) + steps(action.parameters.elseChildren ?? [])
+    /// Pure: every step it runs, nested ones too, in order. `named`: the steps
+    /// of a Named Trigger that one of them runs (9.3.1: a script in there was
+    /// behind the words "Run Named Trigger"), each of those listed once.
+    static func steps(_ actions: [TriggerAction], seen: Set<String> = [], named: (String) -> [TriggerAction] = { _ in [] }) -> [Step] {
+        actions.filter(\.isEnabled).flatMap { action -> [Step] in
+            let p = action.parameters
+            var inside = steps(p.children ?? [], seen: seen, named: named) + steps(p.elseChildren ?? [], seen: seen, named: named)
+            if action.actionType == .triggerNamedTrigger, let raw = p.namedTriggerName {
+                let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !seen.contains(name) { inside += steps(named(name), seen: seen.union([name]), named: named) }
+            }
+            return [Step(name: action.displayName, risky: riskyTypes.contains(action.actionType) || action.actionType.isDestructive)] + inside
         }
     }
 
@@ -141,7 +153,9 @@ enum AOMLinkConsent {
         return (risky + others).sorted { $0.id < $1.id }
     }
 
-    static let riskyTypes: Set<ActionType> = [.runShellScript, .runAppleScript, .runJavaScript, .emptyTrash, .forceQuitApplication]
+    /// With what `isDestructive` names. 9.3.1: a Swift script and a Shortcut,
+    /// which can hold a script, passed for ordinary steps.
+    static let riskyTypes: Set<ActionType> = [.runShellScript, .runAppleScript, .runJavaScript, .runSwiftScript, .runAppleShortcut]
 
     private static var lastWindowLink = Date.distantPast
     static func allowsWindowLink(now: Date = Date()) -> Bool {

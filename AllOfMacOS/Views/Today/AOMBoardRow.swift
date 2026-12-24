@@ -63,7 +63,8 @@ struct AOMBoardRow: View {
         Group {
             if let open { Button(action: open) { line }.buttonStyle(AOMRowButtonStyle()) } else { line }
         }
-        .help(detail)
+        // The name too: a long one is cut, on the menu bar's page most of all (9.3.1).
+        .help([item.title, detail].filter { !$0.isEmpty }.joined(separator: AOMMeta.separator))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.timeLabel(now: now), item.title, detail, ending].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(.aomIf(open != nil, .isButton))

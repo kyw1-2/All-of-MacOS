@@ -72,7 +72,8 @@ enum AutomationMCP {
             let data = try JSONSerialization.data(withJSONObject: actionsJSON)
             guard data.count <= 1_000_000 else { throw ClipboardMCPHandler.ToolError("Actions exceed 1 MB.") }
             let actions = try JSONDecoder().decode([TriggerAction].self, from: data)
-            if let problem = ActionTree.problem(actions) { throw ClipboardMCPHandler.ToolError(problem) }
+            // 9.3.1: and what a step still lacks, or the trigger is saved and never runs.
+            if let problem = ActionTree.problem(actions) ?? ActionTree.missing(actions) { throw ClipboardMCPHandler.ToolError(problem) }
             for row in ActionTree.rows(actions) {
                 if let problem = ActionParameterValidation.problem(for: row.action) { throw ClipboardMCPHandler.ToolError(problem) }
             }
@@ -92,9 +93,15 @@ enum AutomationMCP {
             return ["trigger": redactingSecrets(try object(trigger)), "saved": true]
         case "automation_run_named_trigger":
             let name = try requiredName()
-            guard ActionExecutor.registeredTriggers.contains(where: { trigger in
+            let named = ActionExecutor.registeredTriggers.filter { trigger in
                 guard trigger.isEnabled, case .namedTrigger(let value) = trigger.input else { return false }; return value == name
-            }) else { throw ClipboardMCPHandler.ToolError("No enabled named trigger matches this name.") }
+            }
+            guard !named.isEmpty else {
+                // None is registered while AOM is off (9.3.1).
+                throw ClipboardMCPHandler.ToolError(AutomationGate.isOn ? "No enabled named trigger matches this name."
+                    : "AOM is switched off, so no trigger runs. The person can turn it on in AOM's sidebar or menu bar panel.")
+            }
+            if named.count == 1, let missing = ActionTree.missing(named[0].actions) { throw ClipboardMCPHandler.ToolError("This trigger can't run yet: \(missing)") }
             ActionExecutor.executeNamedTrigger(name)
             return ["queued": true, "name": name, "completion": "asynchronous; normal app and trigger conditions apply"]
         case "automation_list_menus": return ["menus": redactingSecrets(try object(FloatingMenuStore.shared.menus))]

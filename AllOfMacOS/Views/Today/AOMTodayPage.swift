@@ -55,7 +55,8 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
         }
         .aomObserving(observation)
         .onAppear {
-            source.refresh(now: clock, force: true)
+            // Now, not when this view was made (9.3.1).
+            source.refresh(force: true)
             if PresetManager.isUIPreview { MenuBarWeather.shared.loadSample(now: clock) }
         }
         // Pages stay alive behind the selected one: the clock, the weather and

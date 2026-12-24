@@ -51,7 +51,7 @@ struct AOMSkyBand: View {
     /// The time, and when the sun rises or sets next.
     private func clock(_ moment: AOMSkyNow) -> some View {
         VStack(alignment: .trailing, spacing: AOMSpace.x0_5) {
-            Text(AOMDayRibbonView.clock(AOMDayRibbon.hour(now, day: now))).font(AOMFont.recapNumber)
+            Text(AOMDayRibbon.clock(of: now)).font(AOMFont.recapNumber)
             if let sun = moment.nextSun { Text(sun).font(AOMFont.callout.weight(.medium).monospacedDigit()) }
         }
         .fixedSize()
@@ -121,7 +121,7 @@ struct AOMSkyNow {
     private(set) var sun: ClosedRange<Double>?
 
     @MainActor init(_ weather: MenuBarWeather, at now: Date, hour: Double) {
-        let zone = weather.city.flatMap { TimeZone(identifier: $0.timezone) } ?? .current
+        let zone = Self.zone(of: weather.city)
         self.hour = hour
         reading = weather.forToday
         hours = weather.showsInToday ? weather.hours(on: now) : [:]
@@ -134,6 +134,24 @@ struct AOMSkyNow {
         } else {
             sky = .at(hour: hour, cover: cover)
         }
+    }
+
+    private static func zone(of city: WeatherCity?) -> TimeZone { city.flatMap { TimeZone(identifier: $0.timezone) } ?? .current }
+
+    /// The next hours of a reading for `city`, from the one it is there now.
+    static func ahead(_ reading: WeatherReading, in city: WeatherCity?, at now: Date) -> [WeatherHour] {
+        ahead(reading.hours ?? [], zone: zone(of: city), now: now)
+    }
+
+    /// Pure. 9.3.1: a reading is shown for half an hour, and longer without a
+    /// network, and the hour it was taken in stayed "Now": at ten past three
+    /// the next one said 15.
+    static func ahead(_ hours: [WeatherHour], zone: TimeZone, now: Date) -> [WeatherHour] {
+        var clock = Calendar(identifier: .gregorian)
+        clock.timeZone = zone
+        let parts = clock.dateComponents([.year, .month, .day, .hour], from: now)
+        let current = String(format: "%04d-%02d-%02dT%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0, parts.hour ?? 0)
+        return Array(hours.drop { String($0.time.prefix(13)) < current })
     }
 
     /// "Sunrise 07:43" before it, "Sunset 17:17" until it.
@@ -167,6 +185,7 @@ struct AOMSkyTile: View {
     var body: some View {
         let moment = AOMSkyNow(weather, at: now, hour: nowHour)
         if let reading = moment.reading {
+            let hours = AOMSkyNow.ahead(reading, in: weather.city, at: now)
             Button(action: open) {
                 VStack(alignment: .leading, spacing: AOMSpace.x3) {
                     HStack(spacing: AOMSpace.x3) {
@@ -180,7 +199,7 @@ struct AOMSkyTile: View {
                         Spacer(minLength: 0)
                         if let city = weather.city { Text(city.name).font(AOMFont.callout).lineLimit(1).layoutPriority(-1) }
                     }
-                    if let hours = reading.hours, hours.count > 1 {
+                    if hours.count > 1 {
                         HStack(spacing: 0) {
                             ForEach(Array(hours.prefix(Self.ahead).enumerated()), id: \.offset) { index, hour in
                                 VStack(spacing: AOMSpace.x0_5) {

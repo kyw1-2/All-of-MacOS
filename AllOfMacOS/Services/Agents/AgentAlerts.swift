@@ -27,11 +27,13 @@ final class AgentAlerts: ObservableObject {
     private var pruneTimer: Timer?
 
     /// The hook lines for Settings, with Copy buttons. `$PPID` is the agent:
-    /// the hook's shell is its child.
+    /// the hook's shell is its child. 9.3.1: only its question for a permission
+    /// is one. Claude Code also notifies when nobody has written for a minute,
+    /// and an agent that was done was "Waiting for approval" from then on.
     static func claudeHooks() -> String {
         """
         "hooks": {
-          "Notification": [{ "hooks": [{ "type": "command", "command": "open -g 'aom://agent?state=waiting&agent=claude&pid='$PPID" }] }],
+          "Notification": [{ "matcher": "permission_prompt", "hooks": [{ "type": "command", "command": "open -g 'aom://agent?state=waiting&agent=claude&pid='$PPID" }] }],
           "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "open -g 'aom://agent?state=working&agent=claude&pid='$PPID" }] }],
           "Stop": [{ "hooks": [{ "type": "command", "command": "open -g 'aom://agent?state=done&agent=claude&pid='$PPID" }] }]
         }
