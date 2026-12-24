@@ -264,7 +264,10 @@ final class AOMIslandController: ObservableObject {
             // The service says itself what went wrong, and what it kept.
             Task { @MainActor in _ = try? await ScreenRecordingService.shared.stopRecording() }
         case .classSoon:
-            if let event = MeetingAlerts.shared.upcoming { MeetingAlerts.open(event) }
+            // Never another meeting than the row's (9.3.1): one that ended
+            // under the pointer gives way to the next.
+            guard let event = MeetingAlerts.shared.upcoming, activity.id == "class." + MeetingAlerts.key(event) else { refresh(); return }
+            MeetingAlerts.open(event)
         case .focus:
             if FocusSession.shared.awaitsNextRound { FocusSession.shared.startNextRound() }
             else { AppDelegate.current?.showMainWindow(on: .focus) }

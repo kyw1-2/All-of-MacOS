@@ -46,7 +46,8 @@ struct FloatingMenuView: View {
                             .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail - AOMSpace.x1)
                     }
                     .buttonStyle(AOMSoftButtonStyle())
-                    .help(item.title)
+                    .disabled(item.actions.isEmpty)
+                    .help(item.actions.isEmpty ? "\(item.title) has no actions yet" : item.title)
                     }
                 }
             }
