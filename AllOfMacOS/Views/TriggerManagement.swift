@@ -69,6 +69,10 @@ struct GestureSettingsView: View {
                 if forcePressEnabled {
                     LabeledContent("Pressure threshold", value: forcePressThreshold.formatted(.number.precision(.fractionLength(2))))
                     Slider(value: $forcePressThreshold, in: 0.5...1.5, step: 0.05)
+                    // 9.3.1: a reading is 0 to 1 (`TouchFrameDecoder`), so nothing gets past that.
+                    if forcePressThreshold > 1 {
+                        AOMEditorNote("No press reads above 1.00, so Force Click triggers never run with this threshold.", tone: .warning)
+                    }
                 }
                 // Force Touch stage triggers (Other Triggers) read their own
                 // pressure monitor, so this applies whether or not the
@@ -91,8 +95,8 @@ struct GestureSettingsView: View {
                     .disabled(!suppression.settings.disableTrackpadAfterKeyEnabled)
                 Text("Ignore trackpad, mouse and drawing gestures while holding:")
                 HStack {
-                    modifier("⌘", .command); modifier("⌥", .option)
-                    modifier("⌃", .control); modifier("⇧", .shift); modifier("fn", .function)
+                    modifier("⌘", .command, "Command"); modifier("⌥", .option, "Option")
+                    modifier("⌃", .control, "Control"); modifier("⇧", .shift, "Shift"); modifier("fn", .function, "Function")
                 }
             }
             Button("Restore Gesture Defaults") {
@@ -104,11 +108,13 @@ struct GestureSettingsView: View {
             }
         }.formStyle(.grouped)
     }
-    private func modifier(_ title: String, _ flag: NSEvent.ModifierFlags) -> some View {
+    private func modifier(_ title: String, _ flag: NSEvent.ModifierFlags, _ name: String) -> some View {
         Toggle(title, isOn: Binding(get: { suppression.settings.disableWhileHoldingModifiers & flag.rawValue != 0 }, set: {
             if $0 { suppression.settings.disableWhileHoldingModifiers |= flag.rawValue }
             else { suppression.settings.disableWhileHoldingModifiers &= ~flag.rawValue }
         })).toggleStyle(.button)
+            .accessibilityLabel(name)
+            .help(name)
     }
 }
 
