@@ -90,9 +90,14 @@ enum WorkflowBranchCondition {
     }
     static func cursorFraction() -> (x: Double, y: Double) {
         let point = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }),
-              screen.frame.width > 0, screen.frame.height > 0 else { return (-1, -1) }
-        return (Double((point.x - screen.frame.minX) / screen.frame.width),
-                Double((screen.frame.maxY - point.y) / screen.frame.height))
+        return fraction(of: point, on: NSScreen.screens.map(\.frame))
+    }
+    /// Pure: how far across and down its display `point` is. The pointer's
+    /// topmost place is the display's upper edge itself, which `contains` counts
+    /// with the display above or with none: there the condition read -1 (9.3.1).
+    static func fraction(of point: CGPoint, on displays: [CGRect]) -> (x: Double, y: Double) {
+        guard let frame = displays.first(where: { NSMouseInRect(point, $0, false) }) ?? displays.first(where: { $0.contains(point) }),
+              frame.width > 0, frame.height > 0 else { return (-1, -1) }
+        return (Double((point.x - frame.minX) / frame.width), Double((frame.maxY - point.y) / frame.height))
     }
 }

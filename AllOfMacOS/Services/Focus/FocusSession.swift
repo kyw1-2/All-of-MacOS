@@ -95,7 +95,9 @@ final class FocusSession {
             MainActor.assumeIsolated { FocusSession.shared.reached() }
         }]
         schedule()
-        let minutes = newRun.plan.focusMinutes
+        // 9.3.1: how long this round lasts. "focus 3m" said five minutes, the
+        // plan's shortest, and ended after three.
+        let minutes = newRun.phaseMinutes
         FocusEnvironment.shared.system.showHUD(
             symbol: "moon.fill", title: "Focus for \(KeepAwakeDurationQuery.title(minutes: minutes))",
             detail: ["Until \(newRun.phaseEnd.formatted(date: .omitted, time: .shortened))", newRun.roundText.map { "round \($0)" },
@@ -191,26 +193,29 @@ final class FocusSession {
         guard let current = run else { return }
         let now = Date()
         if current.phase == .focus {
-            let minutes = max(1, Int((now.timeIntervalSince(current.phaseStart) / 60).rounded()))
-            FocusNotes.shared.recordRound(ended: now, minutes: minutes)
+            // 9.3.1: the round's own length and end. A Mac that slept through
+            // the end counted until it woke: 25 minutes were eight hours of
+            // focus, on the next day.
+            let minutes = current.phaseMinutes
+            FocusNotes.shared.recordRound(ended: min(now, current.phaseEnd), minutes: minutes)
             if current.plan.asksForNote, !FocusEnvironment.shared.isolated {
                 FocusNotePrompt.shared.ask(minutes: minutes)
             }
         }
-        guard let next = current.next(at: now) else {
+        guard let next = current.following(at: now) else {
             stop(announce: false, force: true)
             FocusEnvironment.shared.system.showHUD(symbol: "checkmark.circle", title: "Focus Plan Done",
                                                    detail: current.plan.rounds > 1 ? "\(current.plan.rounds) rounds" : "Every app opens as usual",
                                                    seconds: 2)
             return
         }
-        if current.phase.isBreak, next.phase == .focus, !next.plan.autoStartsNext {
+        if next.phase == .focus, !next.plan.autoStartsNext {
             run = next
             awaitsNextRound = true
             timer?.invalidate()
             timer = nil
             FocusEnvironment.shared.system.showHUD(symbol: "cup.and.saucer", title: "Break Over",
-                                                   detail: "Start round \(next.round) from the launcher or the band under the notch",
+                                                   detail: "Start round \(next.round) from the launcher or the island",
                                                    seconds: 2.5)
             changed()
             return
@@ -220,7 +225,7 @@ final class FocusSession {
         schedule()
         FocusEnvironment.shared.system.showHUD(
             symbol: next.phase.isBreak ? "cup.and.saucer" : "moon.fill",
-            title: next.phase.isBreak ? "\(next.phase.title) · \(KeepAwakeDurationQuery.title(minutes: Int(next.remaining(at: now) / 60)))"
+            title: next.phase.isBreak ? "\(next.phase.title) · \(KeepAwakeDurationQuery.title(minutes: Int((next.remaining(at: now) / 60).rounded(.up))))"
                 : "Round \(next.round) of \(next.plan.rounds)",
             detail: next.phase.isBreak ? "Every app opens until the break ends" : "Until \(next.phaseEnd.formatted(date: .omitted, time: .shortened))",
             seconds: 2)

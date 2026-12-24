@@ -17,7 +17,10 @@ struct FocusLists: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? 1
-        idleRules = (try? c.decodeIfPresent([FocusIdleRule].self, forKey: .idleRules)) ?? []
+        // 9.3.1: a rule that can't be read is told, and the file kept, by
+        // `loadChecked`. All of them were taken for none, and the next change
+        // was saved over them.
+        idleRules = try c.decodeIfPresent([FocusIdleRule].self, forKey: .idleRules) ?? []
     }
 }
 

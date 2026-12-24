@@ -119,6 +119,9 @@ public struct FocusRun: Equatable {
 
     public func remaining(at now: Date) -> TimeInterval { max(0, phaseEnd.timeIntervalSince(now)) }
 
+    /// The running phase's own length, whenever its end is noticed.
+    public var phaseMinutes: Int { max(1, Int((phaseEnd.timeIntervalSince(phaseStart) / 60).rounded())) }
+
     /// Share of the phase already gone, 0...1 (the ring fills as time passes).
     public func progress(at now: Date) -> Double {
         let total = phaseEnd.timeIntervalSince(phaseStart)
@@ -163,6 +166,16 @@ public struct FocusRun: Equatable {
         case .longBreak:
             return nil
         }
+    }
+
+    /// 9.3.1: what a run is at `now`, when its phase has ended by then; nil when
+    /// the plan is done. A break begins as its round ends, also when the Mac
+    /// slept through that moment, and one that is over by now isn't begun: a lid
+    /// closed for the break and opened after it found the break starting.
+    public func following(at now: Date) -> FocusRun? {
+        guard let next = self.next(at: phase == .focus ? min(phaseEnd, now) : now) else { return nil }
+        guard next.phase.isBreak, next.phaseEnd <= now else { return next }
+        return next.next(at: now)
     }
 }
 

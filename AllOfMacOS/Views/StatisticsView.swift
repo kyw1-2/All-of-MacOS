@@ -23,7 +23,7 @@ struct StatisticsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var requestEventFind = false
     @State private var eventQuery = ""
-    private enum Anchor { static let log = "recap.log" }
+    private enum Anchor { static let log = "recap.log", numbers = "recap.numbers" }
     /// D30: the event log shows runs only, or every input.
     @AppStorage("AOMInsightsLogRunsOnly") private var logRunsOnly = true
     /// 7.36 (spec §08): the totals and most-used inputs fold under the log.
@@ -254,7 +254,12 @@ struct StatisticsView: View {
             let hasLog = !series.buckets.isEmpty || (hasInputs && !logRunsOnly) || heatHour != nil
             ScrollViewReader { reader in
                 gesturesContent(snapshot, layout: layout, now: now, width: geometry.size.width,
-                                hasInputs: hasInputs, hasLog: hasLog)
+                                hasInputs: hasInputs, hasLog: hasLog) {
+                    // 9.3.1: they open at the foot of the page, out of sight
+                    // of the button that asks for them.
+                    showsTotals = true
+                    DispatchQueue.main.async { reader.scrollTo(Anchor.numbers, anchor: .top) }
+                }
                     .background {
                         // The log can be outside the lazy stack after Run Counts
                         // is expanded. Publish Find even before its field exists.
@@ -274,7 +279,7 @@ struct StatisticsView: View {
     }
 
     private func gesturesContent(_ snapshot: ActivityProjection.Snapshot, layout: Layout, now: Date,
-                                 width: CGFloat, hasInputs: Bool, hasLog: Bool) -> some View {
+                                 width: CGFloat, hasInputs: Bool, hasLog: Bool, showNumbers: @escaping () -> Void) -> some View {
         let figures = snapshot.figures
         let series = snapshot.series
         let week = recapSource.week(now: now)
@@ -290,7 +295,7 @@ struct StatisticsView: View {
             }
             whatRanSection(week.heat, now: now)
             if series.buckets.isEmpty, heatHour == nil {
-                if logRunsOnly || !hasInputs { noRuns(figures, hasInputs: hasInputs) }
+                if logRunsOnly || !hasInputs { noRuns(figures, hasInputs: hasInputs, showNumbers: showNumbers) }
             }
             if hasLog {
                 eventLogSection(snapshot, now: now, narrow: width < 620)
@@ -335,6 +340,7 @@ struct StatisticsView: View {
                 Text("More Numbers")
             }
             .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Run chart, totals and most-used inputs"))
+            .id(Anchor.numbers)
             // 8.18 (§5): what AOM has that is still off. The 8.18 week card
             // is the poster now.
             ReadyToTurnOnSection()
@@ -493,9 +499,9 @@ struct StatisticsView: View {
         }
     }
 
-    private func noRuns(_ figures: Figures, hasInputs: Bool) -> some View {
+    private func noRuns(_ figures: Figures, hasInputs: Bool, showNumbers: @escaping () -> Void) -> some View {
         let olderRuns = period == .all && figures.fired > 0
-        let message = olderRuns ? "The recent log has no runs. Open Totals for all \(figures.fired.formatted()) runs."
+        let message = olderRuns ? "The recent log has no runs. More Numbers counts all \(figures.fired.formatted())."
             : hasInputs ? "Review the inputs AOM detected in this period."
             : "Run a shortcut or gesture to see it on the chart."
         return AOMEmptyState(olderRuns ? "No Recent Runs" : hasInputs ? "Inputs Detected" : "Try an Automation",
@@ -504,7 +510,7 @@ struct StatisticsView: View {
             case .inputs:
                 Button("Show Inputs") { logRunsOnly = false }.aomPrimaryButton()
             case .totals:
-                Button("Show Totals") { showsTotals = true }.aomPrimaryButton()
+                Button("Show More Numbers", action: showNumbers).aomPrimaryButton()
             case .automation:
                 Button("Open Automation") { AOMSetupRoute.automation.open() }
                     .aomPrimaryButton()
@@ -1157,11 +1163,12 @@ private struct GestureStatRow: View {
                             .lineLimit(1)
                     }
                     if entry.firedCount > 0 {
-                        Text("\(entry.firedCount) fired")
+                        // 9.3.1: a run, as everywhere else on the page.
+                        Text("\(entry.firedCount.formatted()) \(entry.firedCount == 1 ? "run" : "runs")")
                             .aomText(AOMFont.caption.weight(.medium).monospacedDigit(), AOMColor.textGuide)
                             .lineLimit(1)
                     }
-                    Text("\(entry.totalCount)")
+                    Text(entry.totalCount.formatted())
                         .aomText(AOMFont.headline.monospacedDigit(), AOMColor.text)
                 }
                 GeometryReader { geo in

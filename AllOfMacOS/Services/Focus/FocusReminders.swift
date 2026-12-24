@@ -37,6 +37,15 @@ struct FocusReminderClock: Equatable {
         }
         return .wait(until: due)
     }
+
+    /// Pure: when to look next: when the reminder is due, or as soon as nobody
+    /// can have been here for `awayThreshold`. 9.3.1: it was looked at only when
+    /// due, so ten minutes at the coffee machine counted as a break only if they
+    /// were the last ones, and the reminder came just after one was taken.
+    static func nextLook(due: Date, now: Date, secondsSinceInput: TimeInterval) -> Date {
+        let left = secondsSinceInput < awayThreshold ? awayThreshold - secondsSinceInput : awayThreshold
+        return min(due, now.addingTimeInterval(left))
+    }
 }
 
 /// Shows the reminders as a gentle HUD. One timer per reminder that is on,
@@ -86,7 +95,7 @@ final class FocusReminderController {
         for kind in FocusReminderKind.allCases {
             if isEnabled(kind) {
                 if clocks[kind] == nil { clocks[kind] = FocusReminderClock(lastRestAt: now) }
-                schedule(kind, at: clocks[kind]!.lastRestAt.addingTimeInterval(interval(for: kind)))
+                look(at: kind, due: clocks[kind]!.lastRestAt.addingTimeInterval(interval(for: kind)))
             } else {
                 clocks[kind] = nil
                 timers[kind]?.invalidate()
@@ -108,6 +117,13 @@ final class FocusReminderController {
     func check(_ kind: FocusReminderKind) -> FocusReminderDecision? {
         guard isEnabled(kind), var reminderClock = clocks[kind] else { return nil }
         let now = clock()
+        let due = reminderClock.lastRestAt.addingTimeInterval(interval(for: kind))
+        // Until it is due only a break matters (9.3.1), and no input in a talk
+        // or a film, or while AOM is paused, isn't one.
+        if now < due, system.isAOMPaused || system.holdsReminders {
+            look(at: kind, due: due)
+            return .wait(until: due)
+        }
         if system.isAOMPaused {
             reminderClock.lastRestAt = now
             clocks[kind] = reminderClock
@@ -116,7 +132,7 @@ final class FocusReminderController {
         }
         // 8.3: due while held (a call, a presentation, a full-screen app),
         // it looks again in a minute and shows once that ends.
-        if system.holdsReminders, now >= reminderClock.lastRestAt.addingTimeInterval(interval(for: kind)) {
+        if system.holdsReminders {
             let retry = now.addingTimeInterval(60)
             schedule(kind, at: retry)
             return .wait(until: retry)
@@ -133,13 +149,17 @@ final class FocusReminderController {
                 system.showHUD(symbol: kind.symbol, title: kind.title,
                                detail: "\(settings.settings.standMinutes) min at the screen. Stand up and stretch", seconds: 5)
             }
-            schedule(kind, at: now.addingTimeInterval(interval(for: kind)))
+            look(at: kind, due: now.addingTimeInterval(interval(for: kind)))
         case .rested:
-            schedule(kind, at: now.addingTimeInterval(interval(for: kind)))
+            look(at: kind, due: now.addingTimeInterval(interval(for: kind)))
         case .wait(let until):
-            schedule(kind, at: until)
+            look(at: kind, due: until)
         }
         return decision
+    }
+
+    private func look(at kind: FocusReminderKind, due: Date) {
+        schedule(kind, at: FocusReminderClock.nextLook(due: due, now: clock(), secondsSinceInput: system.secondsSinceLastInput))
     }
 
     private func schedule(_ kind: FocusReminderKind, at date: Date) {

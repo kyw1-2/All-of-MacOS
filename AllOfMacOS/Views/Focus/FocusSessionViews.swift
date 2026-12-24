@@ -14,6 +14,8 @@ struct FocusSessionSection: View {
 
     var body: some View {
         let session = FocusSession.shared
+        // The session isn't observed: a change is told and counted here.
+        let _ = tick
         Group {
             if let run = session.run { running(run, awaits: session.awaitsNextRound) } else { idle }
         }
@@ -53,11 +55,22 @@ struct FocusSessionSection: View {
         return run.phase.title + (run.isPaused(at: now) ? ", paused, " : ", ") + left
     }
 
+    /// The clock of the plan at rest.
+    private func planFace(now: Date) -> some View {
+        let done = "Done at " + Self.finish(plan, from: now).formatted(date: .omitted, time: .shortened)
+        return face(progress: 0, isBreak: false, clock: AOMIslandModel.clock(plan.focusMinutes * 60), under: done,
+                    spoken: "\(FocusDurationFormat.spoken(TimeInterval(plan.focusMinutes * 60))) of focus. \(done)")
+    }
+
     private var idle: some View {
-        let done = "Done at " + Self.finish(plan, from: Date()).formatted(date: .omitted, time: .shortened)
-        return card {
-            face(progress: 0, isBreak: false, clock: AOMIslandModel.clock(plan.focusMinutes * 60), under: done,
-                 spoken: "\(FocusDurationFormat.spoken(TimeInterval(plan.focusMinutes * 60))) of focus. \(done)")
+        card {
+            // 9.3.1: goes with the minutes. The page left open for an hour said
+            // the plan would be done at a time that was nearly over.
+            if isVisible {
+                TimelineView(.everyMinute) { planFace(now: $0.date) }
+            } else {
+                planFace(now: Date())
+            }
         } side: {
             VStack(alignment: .leading, spacing: AOMSpace.x4) {
                 choice("Focus", [25, 45, 50, 60, 90, 120], unit: "min", binding(\.focusMinutes))
@@ -261,12 +274,16 @@ final class FocusNotePrompt {
         if let frame = NSScreen.underPointer?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: frame.maxX - size.width - AOMSpace.x4, y: frame.maxY - size.height - AOMSpace.x4))
         }
-        AOMHUDWindow.present(panel, makeKey: true)
+        // 9.3.1: not from someone in the middle of a sentence: the rest of it
+        // went into the note, and Return saved it. A click on the line takes them.
+        let isTyping = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < 3
+        AOMHUDWindow.present(panel, makeKey: !isTyping)
     }
 
     func close() {
         guard let panel else { return }
-        AOMHUDWindow.dismiss(panel)
+        // 9.3.1: the card goes with it. It was kept until the next round's note.
+        AOMHUDWindow.dismiss(panel) { [weak panel] in panel?.contentView = nil }
     }
 }
 
