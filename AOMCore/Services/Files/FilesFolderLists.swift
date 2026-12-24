@@ -18,12 +18,13 @@ public struct FilesFolderEntry: Identifiable, Equatable {
 
     public var id: String { "\(source.rawValue):\(path)" }
 
-    init(path: String, source: Source, date: Date? = nil, detail: String? = nil) {
+    /// `name`: known without asking the disk.
+    init(path: String, source: Source, date: Date? = nil, detail: String? = nil, name: String? = nil) {
         self.path = path
         self.source = source
         self.date = date
         self.detail = detail
-        name = FilesPath.displayName(path)
+        self.name = name ?? FilesPath.displayName(path)
     }
 }
 

@@ -187,10 +187,10 @@ public final class FilesDialogHelper {
 
     private func load() {
         loadTask?.cancel()
-        model.favorites = settings.favorites.compactMap { path in
-            guard FileManager.default.fileExists(atPath: path) else { return nil }
-            return FilesFolderEntry(path: FilesPath.key(path), source: .favorite)
-        }
+        let favorites = settings.favorites
+        model.favorites = favoritesRead.paths == favorites ? favoritesRead.entries
+            : favorites.map { FilesFolderEntry(path: $0, source: .favorite, name: ($0 as NSString).lastPathComponent) }
+        readFavorites(favorites)
         model.showsShortcuts = settings.favoriteShortcuts
         model.showsRecents = settings.showsRecentFolders
         model.showsClipboard = settings.showsClipboardPath
@@ -223,24 +223,47 @@ public final class FilesDialogHelper {
         }
     }
 
+    /// The favorites as they were last read, and the paths they are for.
+    private var favoritesRead: (paths: [String], entries: [FilesFolderEntry]) = ([], [])
+
+    /// 9.3.1: which folders are there, and their names, are asked away from the
+    /// main thread, for this list and the others. A favorite or a recent folder on
+    /// a sleeping disk or a lost server held all of AOM as a dialog opened.
+    private func readFavorites(_ paths: [String]) {
+        Task { [weak self] in
+            let entries = await Self.favoriteFolders(paths)
+            guard let self, self.settings.favorites == paths else { return }
+            self.favoritesRead = (paths, entries)
+            guard self.attached != nil, self.model.favorites != entries else { return }
+            self.model.favorites = entries
+            self.registerHotKeys()
+            if let raw = self.rawRecents { self.applyRecents(jumps: raw.jumps, newest: raw.newest) }
+        }
+    }
+
+    nonisolated private static func favoriteFolders(_ paths: [String]) async -> [FilesFolderEntry] {
+        paths.filter { FileManager.default.fileExists(atPath: $0) }.map { FilesFolderEntry(path: FilesPath.key($0), source: .favorite) }
+    }
+
     /// Off the main actor: the Finder answers through osascript (≤ 2 s).
-    nonisolated private static func finderFolders(wanted: Bool) async -> Result<[String], FilesFinder.Failure>? {
+    nonisolated private static func finderFolders(wanted: Bool) async -> Result<[FilesFolderEntry], FilesFinder.Failure>? {
         guard wanted else { return nil }
-        return FilesFinder.windowFolders()
+        return FilesFinder.windowFolders().map { paths in
+            FilesFolderLists.finderFolders(paths).enumerated().map { index, path in
+                FilesFolderEntry(path: path, source: .finder, date: nil, detail: index == 0 ? "Front Finder window" : nil)
+            }
+        }
     }
 
     nonisolated private static func newestFiles(wanted: Bool) async -> [FilesNewestFile] {
         wanted ? newestFiles() : []
     }
 
-    private func applyFinder(_ result: Result<[String], FilesFinder.Failure>?) {
+    private func applyFinder(_ result: Result<[FilesFolderEntry], FilesFinder.Failure>?) {
         guard let result else { model.finderState = .off; return }
         switch result {
-        case .success(let paths):
-            let folders = FilesFolderLists.finderFolders(paths)
-            model.finder = folders.enumerated().map { index, path in
-                FilesFolderEntry(path: path, source: .finder, date: nil, detail: index == 0 ? "Front Finder window" : nil)
-            }
+        case .success(let folders):
+            model.finder = folders
             model.finderState = .ready
             // 7.14 (Codex 7.13): recents that arrived first are de-duplicated again.
             if let raw = rawRecents { applyRecents(jumps: raw.jumps, newest: raw.newest) }
@@ -257,10 +280,24 @@ public final class FilesDialogHelper {
     /// its folders out of them (either may finish first).
     private var rawRecents: (jumps: [FilesRecentJump], newest: [FilesNewestFile])?
 
+    /// The newest of the lists asked for is the one shown.
+    private var recentsRequest = 0
+
     private func applyRecents(jumps: [FilesRecentJump], newest: [FilesNewestFile]) {
         rawRecents = (jumps, newest)
         let shown = Set(model.favorites.map(\.path) + model.finder.map(\.path))
-        model.recents = FilesFolderLists.recents(jumps: jumps, newestFiles: newest, excluding: shown)
+        recentsRequest &+= 1
+        let request = recentsRequest, generation = attachmentGeneration
+        Task { [weak self] in
+            let folders = await Self.recentFolders(jumps, newest, excluding: shown)
+            guard let self, self.recentsRequest == request, self.attachmentGeneration == generation else { return }
+            if self.model.recents != folders { self.model.recents = folders }
+        }
+    }
+
+    nonisolated private static func recentFolders(_ jumps: [FilesRecentJump], _ newest: [FilesNewestFile],
+                                                  excluding shown: Set<String>) async -> [FilesFolderEntry] {
+        FilesFolderLists.recents(jumps: jumps, newestFiles: newest, excluding: shown)
     }
 
     /// The newest items in Downloads and on the Desktop (five each).
@@ -357,7 +394,7 @@ public final class FilesDialogHelper {
                 NSWorkspace.shared.open(FilesFinder.automationSettingsURL)
                 return
             }
-            let result = await Task.detached(priority: .userInitiated) { FilesFinder.windowFolders() }.value
+            let result = await Self.finderFolders(wanted: true)
             self.applyFinder(result)
             self.applyRecents(jumps: FilesRecentFolderStore.shared.jumps, newest: self.rawRecents?.newest ?? [])
         }
