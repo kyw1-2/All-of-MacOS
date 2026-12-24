@@ -135,6 +135,7 @@
 - The picture of a launcher theme has an edge: half of Follow System's was invisible.
 - In a wide Settings window the rows of Shortcuts, Privacy and AI stand under their header. The header was in the middle and the rows at the left.
 - “Arrange Icons”, “Panel & Menu”, what fails without a permission and the row of plain-text apps are read whole.
+- With Increase Contrast the line round a switch of System Tools goes all the way round, and the switch has one shade in Dark.
 
 **Time report**
 

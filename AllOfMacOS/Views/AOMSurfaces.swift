@@ -53,9 +53,7 @@ struct AOMCardSurface: ViewModifier {
     var radius: CGFloat = AOMRadius.card
     var padding: CGFloat? = AOMSpace.cardPadding
     var hovering = false
-    @Environment(\.aomContrast) private var contrast
     @Environment(\.aomInSectionCard) private var inCard
-    @Environment(\.accessibilityShowBorders) private var showBorders
 
     /// 7.8 (Codex UI-01): content that can reach the rounded corners (a card
     /// of rows, padding under the radius) is clipped to the card's own
@@ -86,12 +84,7 @@ struct AOMCardSurface: ViewModifier {
                 .padding(.vertical, padding == 0 && radius >= AOMRadius.card ? AOMSpace.x1 : 0)
                 .aomClipped(to: shape, Self.clipsContent(padding: padding, radius: radius))
                 .background { AOMCardFill(shape: shape, hovering: hovering) }
-                .overlay {
-                    if contrast == .increased || showBorders {
-                        shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline, lineWidth: 1)
-                            .allowsHitTesting(false)
-                    }
-                }
+                .aomCardOutline(radius: radius)
                 .containerShape(shape)
         }
     }
@@ -122,6 +115,24 @@ struct AOMCardFill<S: InsettableShape>: View {
     }
 }
 
+/// The line a card has with Increase Contrast or Show Borders, over content
+/// whose own fill (a selected row, a pressed tile) reaches the card's edge.
+private struct AOMCardOutline: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.aomContrast) private var contrast
+    @Environment(\.accessibilityShowBorders) private var showBorders
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if contrast == .increased || showBorders {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
 /// 9.0-o (N012, N021; spec F15): the one shadow anything on a page has, a step
 /// off the ground. The sky card's was its own blue, 20 pt wide.
 private struct AOMCardShadow: ViewModifier {
@@ -137,6 +148,9 @@ private struct AOMCardShadow: ViewModifier {
 extension View {
     /// The shadow of a card, for a surface that draws its own fill (a hero).
     func aomCardShadow(_ on: Bool = true) -> some View { modifier(AOMCardShadow(on: on)) }
+
+    /// The line of a card with Increase Contrast or Show Borders, above it.
+    func aomCardOutline(radius: CGFloat = AOMRadius.card) -> some View { modifier(AOMCardOutline(radius: radius)) }
 
     /// 9.0: the shared card fill behind content that sets its own padding.
     func aomCardBackground(radius: CGFloat = AOMRadius.card, hovering: Bool = false, fill: Color? = nil) -> some View {

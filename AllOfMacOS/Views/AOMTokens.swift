@@ -472,9 +472,6 @@ enum AOMColor {
     /// A pane under the pointer: the fill shifts one small step.
     static let surfaceHover = Color.aomDynamic(light: NSColor(srgbRed: 0.980, green: 0.980, blue: 0.984, alpha: 1),
                                                dark: NSColor(srgbRed: 0.196, green: 0.196, blue: 0.196, alpha: 1))
-    /// Pressed panes.
-    static let surfacePressed = Color.aomDynamic(light: NSColor(srgbRed: 0.945, green: 0.945, blue: 0.953, alpha: 1),
-                                                 dark: NSColor(srgbRed: 0.220, green: 0.220, blue: 0.220, alpha: 1))
     /// Wells, thumbnails, empty slots.
     static let sunken = Color(nsColor: .tertiarySystemFill)
     /// Hover cards, dragged tiles, the chrome fallback under Reduce Transparency.

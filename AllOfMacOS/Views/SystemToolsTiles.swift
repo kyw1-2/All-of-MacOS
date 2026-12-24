@@ -3,9 +3,9 @@ import SwiftUI
 
 // MARK: - Tile button style
 
-/// The press and hover fills shared by every tile on the page (HIG Buttons:
-/// custom buttons need a press state). Tiles are opaque surfaces on the
-/// canvas, one level deep, never inside another card.
+/// The press and hover fills of a button that is part of a card (HIG Buttons:
+/// custom buttons need a press state). At rest the card shows through, so the
+/// whole card has one shade and its line goes all the way round.
 struct SystemTileButtonStyle: ButtonStyle {
     var radius: CGFloat = AOMRadius.well
 
@@ -14,8 +14,7 @@ struct SystemTileButtonStyle: ButtonStyle {
     }
 }
 
-/// A frosted tile without an edge (Control Center modules); hover and press
-/// shift the fill. The hover state lives in a view, where `@State` works.
+/// The hover state lives in a view, where `@State` works.
 private struct SystemTileButtonBody: View {
     let configuration: ButtonStyle.Configuration
     let radius: CGFloat
@@ -24,7 +23,7 @@ private struct SystemTileButtonBody: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         configuration.label
-            .background(configuration.isPressed ? AOMColor.surfacePressed : hovering ? AOMColor.surfaceHover : AOMColor.surface, in: shape)
+            .background(configuration.isPressed ? AOMColor.groupPressed : hovering ? AOMColor.groupHover : .clear, in: shape)
             .contentShape(shape)
             .aomPressDip(configuration.isPressed)
             .onHover { hovering = $0 }
@@ -175,6 +174,8 @@ struct SystemToggleTile: View {
                 .padding(.trailing, AOMSpace.x1)
         }
         .aomCardBackground(radius: AOMRadius.card)
+        // The button's fill reaches the edge of the card.
+        .aomCardOutline()
         .accessibilityElement(children: .contain)
     }
 
