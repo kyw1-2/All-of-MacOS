@@ -27,3 +27,25 @@ public enum AOMFileIdentity {
         return "\(status.st_dev):\(status.st_ino):\(status.st_mode & S_IFMT):\(status.st_mtimespec.tv_sec).\(status.st_mtimespec.tv_nsec)"
     }
 }
+
+/// An item's extended attributes, for the archive preview as well.
+public enum AOMFileAttribute {
+    /// Reads an extended attribute without following a symbolic link.
+    public static func read(_ name: String, at path: String, limit: Int = 64 * 1024) -> Data? {
+        let length = getxattr(path, name, nil, 0, 0, XATTR_NOFOLLOW)
+        guard length > 0, length <= limit else { return nil }
+        var data = Data(count: length)
+        let read = data.withUnsafeMutableBytes { buffer in
+            getxattr(path, name, buffer.baseAddress, length, 0, XATTR_NOFOLLOW)
+        }
+        guard read > 0 else { return nil }
+        return data.prefix(read)
+    }
+
+    @discardableResult
+    public static func write(_ name: String, _ data: Data, at path: String) -> Bool {
+        data.withUnsafeBytes { buffer in
+            setxattr(path, name, buffer.baseAddress, data.count, 0, XATTR_NOFOLLOW) == 0
+        }
+    }
+}
