@@ -150,4 +150,18 @@ final class AOM931Read20Tests: XCTestCase {
             XCTAssertEqual(SensitiveTextScanner.scan("Office " + number).map(\.category), [.phone], number)
         }
     }
+
+    // MARK: The recording editor and the menu
+
+    func testPausesAtTheEndsAreCounted() {
+        let clips = [AOMStudioClip(start: 0, end: 10)]
+        XCTAssertEqual(RecordingExportEditor.pausesCut([0...2, 4...5, 9...10], from: clips), 3)
+        XCTAssertEqual(RecordingExportEditor.pausesCut([20...21], from: clips), 0, "outside what is kept")
+        XCTAssertEqual(RecordingExportEditor.pausesCut([], from: clips), 0)
+    }
+
+    func testTheMenusDesktopIconsItemShowsItsShortcut() {
+        XCTAssertEqual(CaptureMenuCommand.toggleDesktopIcons.shortcutAction, .toggleDesktopIcons)
+        XCTAssertNil(CaptureMenuCommand.captureWindow.shortcutAction, "its shortcut captures the active window")
+    }
 }

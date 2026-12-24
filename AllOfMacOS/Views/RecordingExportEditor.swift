@@ -126,11 +126,12 @@ struct RecordingExportEditor: View {
         duration > 0 && start >= 0 && end > start + 0.05 && end <= duration + 0.05
     }
 
-    /// The window height for this screen (the controller sizes the window the same way).
+    /// The window height for this screen (the controller sizes the window the same
+    /// way): the pointer's, where it opens.
     static var preferredHeight: CGFloat {
         min(AOMFeatureSize.recordingEditorHeight.upperBound,
             max(AOMFeatureSize.recordingEditorHeight.lowerBound,
-                (NSScreen.main?.visibleFrame.height ?? 940) - AOMFeatureSize.recordingEditorScreenMargin))
+                (NSScreen.underPointer?.visibleFrame.height ?? 940) - AOMFeatureSize.recordingEditorScreenMargin))
     }
 
     var body: some View {
@@ -436,12 +437,18 @@ struct RecordingExportEditor: View {
                 clipsBeforeSilenceCut = clips
                 clips = next
                 saveProject()
-                let count = max(0, next.count - base.count)
+                let count = Self.pausesCut(silences, from: base)
                 report("Cut \(count) pause\(count == 1 ? "" : "s"), \(Self.clock(removed)) shorter. Preview Sequence to check it.", tone: .success)
             } catch {
                 report(error.localizedDescription, tone: .warning)
             }
         }
+    }
+
+    /// How many of the pauses the cut took something of. 9.3.1: it was worked out
+    /// from the number of ranges, and a pause at the start or the end counted as none.
+    static func pausesCut(_ silences: [ClosedRange<Double>], from clips: [AOMStudioClip]) -> Int {
+        silences.reduce(0) { $0 + (AOMSilenceCutter.removedSeconds([$1], from: clips) > 0.001 ? 1 : 0) }
     }
 
     /// 7.23: finds the pauses once — for the strip, or to hide the camera.
@@ -1143,7 +1150,10 @@ final class RecordingExportEditorController: NSObject, NSWindowDelegate {
         window.contentView = NSHostingView(rootView: RecordingExportEditor(source: source,
             onClose: { [weak window] in window?.close() }))
         windows[source] = window
-        window.center()
+        // 9.3.1: on the display it was asked for on, not always the first.
+        if let visible = NSScreen.underPointer?.visibleFrame {
+            window.setFrameOrigin(NSPoint(x: visible.midX - window.frame.width / 2, y: visible.midY - window.frame.height / 2))
+        }
         AOMOverlayActivation.present(window)
     }
 
@@ -1160,6 +1170,9 @@ final class RecordingExportEditorController: NSObject, NSWindowDelegate {
         guard let window = notification.object as? NSWindow,
               let source = windows.first(where: { $0.value === window })?.key else { return }
         windows.removeValue(forKey: source)
+        // 9.3.1: its player, its pictures and the last change go or are saved with
+        // it (`onDisappear`), whatever still holds the window.
+        DispatchQueue.main.async { window.contentView = nil }
     }
 }
 
