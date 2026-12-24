@@ -464,8 +464,13 @@ final class MenuBarLayoutModel: ObservableObject {
         let hider = MenuBarHider.shared
         // Hidden items are read where they are (off screen); they are shown
         // for a moment only to take pictures still missing or 30 minutes old.
-        let needsPictures = items.isEmpty || items.contains { $0.section != .shown && images[$0.imageKey] == nil }
-            || Date().timeIntervalSince(lastReveal) > 30 * 60
+        // 9.3.1: never without Screen Recording, where no picture can come of
+        // it, nor again for an icon that had none a moment ago: the hidden
+        // icons flashed up each time the page opened.
+        let tried = quietly ? pictureless : []
+        let needsPictures = MenuBarItemImager.hasPermission
+            && (items.isEmpty || items.contains { $0.section != .shown && images[$0.imageKey] == nil && !tried.contains($0.imageKey) }
+                || Date().timeIntervalSince(lastReveal) > 30 * 60)
         let reveal = allowReveal && needsPictures && hider.isRunning
             && (hider.native ? MenuBarNativeHiding.shared.isHolding : hider.isCollapsed)
         if reveal { lastReveal = Date() }
@@ -542,7 +547,11 @@ final class MenuBarLayoutModel: ObservableObject {
                 // While anything is hidden only the Shown items are where they look.
                 let collapsed = MenuBarHider.shared.isRunning
                     && (native ? MenuBarNativeHiding.shared.isHolding : MenuBarHider.shared.isCollapsed)
-                if !onlyMissingPictures { self.pictureless = [] }
+                // What was hidden during this read wasn't tried by it.
+                if !onlyMissingPictures {
+                    let untried: Set<String> = collapsed ? Set(laid.filter { $0.section != .shown }.map(\.imageKey)) : []
+                    self.pictureless.formIntersection(untried)
+                }
                 for entry in laid where !collapsed || entry.section == .shown {
                     let key = entry.imageKey
                     if onlyMissingPictures, self.images[key] != nil || self.pictureless.contains(key) { continue }
@@ -552,7 +561,8 @@ final class MenuBarLayoutModel: ObservableObject {
                 Task { @MainActor [weak self] in
                     let pictures = await MenuBarItemImager.capture(frames, displays: displays)
                     guard let self, ticket == self.generation else { done(false); return }
-                    self.pictureless.formUnion(Set(frames.keys).subtracting(pictures.images.keys))
+                    let tried = collapsed || onlyMissingPictures ? Set(frames.keys) : Set(laid.map(\.imageKey))
+                    self.pictureless.formUnion(tried.subtracting(pictures.images.keys))
                     // Pictures stay from earlier reads (an item behind the notch keeps its last one).
                     let earlier = self.images
                     var merged = earlier.merging(pictures.images) { _, new in new }
@@ -690,6 +700,14 @@ final class MenuBarLayoutModel: ObservableObject {
     /// Puts the last moved icon back: its old lane, left of the icon that
     /// was right of it (both found again after the rescans).
     func undoLastMove() {
+        // 9.3.1: on macOS 27 a move is the app's section and nothing else. With
+        // two icons of one app side by side, Undo looked for the neighbour in
+        // the old section, or for the icon by its place, and gave up.
+        if let undo = lastMove, MenuBarNativeHiding.isAvailable {
+            guard !busy else { return }
+            assign(undo.item.ownerBundleID, to: undo.section, name: undo.item.ownerName)
+            return
+        }
         guard let undo = lastMove, let moved = self.entry(for: undo.item) else { lastMove = nil; return }
         let neighbor = undo.neighbor.flatMap { self.entry(for: $0) }
         guard undo.neighbor == nil || neighbor?.section == undo.section else {

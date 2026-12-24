@@ -61,10 +61,15 @@ struct DisplayBrightnessReading: Equatable {
         discovered == .combined || discovered != path
     }
 
+    /// 9.3.1: macOS moves a backlight by itself with the light in the room. A
+    /// step of a few percent is no reason to refuse the level just chosen.
+    static let roomLight = 3
+
     func invalidation(since old: Self) -> String? {
         if path != old.path {
             return "Brightness control changed from \(old.path.label) to \(path.label). Draft cleared."
         }
+        if let level, let last = old.level, path == .backlight, abs(level - last) <= Self.roomLight { return nil }
         if level != old.level {
             if level == nil { return "Brightness unavailable. Draft cleared. Check the connection." }
             return "Brightness changed elsewhere. Draft cleared. Review the level and try again."

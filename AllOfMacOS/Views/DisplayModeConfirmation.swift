@@ -26,6 +26,7 @@ final class DisplayModeConfirmation {
     private var panel: NSPanel?
     private var timer: Timer?
     private var screensObserver: NSObjectProtocol?
+    private var quitObserver: NSObjectProtocol?
 
     /// Sets the mode and, when it changed, asks to keep it. False: not set.
     @discardableResult
@@ -73,6 +74,12 @@ final class DisplayModeConfirmation {
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.place() }
         }
+        // 9.3.1: a mode nobody kept goes back when AOM quits before the count
+        // ends; it was set for good.
+        quitObserver = quitObserver ?? NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.revert() }
+        }
         let spoken = single
             ? "\(name) changed. It returns to \(previous) in 15 seconds unless you keep it."
             : "\(name) changed. They return to \(previous) in 15 seconds unless you keep them."
@@ -95,7 +102,7 @@ final class DisplayModeConfirmation {
             // After a reconnect the same ID can name another display.
             let back = DisplayControlService.displayUUID(change.id) == change.uuid
                 && DisplayControlService.setMode(change.id, pointWidth: previous.pointWidth, pointHeight: previous.pointHeight,
-                                                 refreshRate: previous.refreshRate, hiDPI: previous.isHiDPI)
+                                                 refreshRate: previous.refreshRate, hiDPI: previous.isHiDPI, returning: true)
             if !back { failed.append(change.name) }
         }
         if !failed.isEmpty {
@@ -114,6 +121,8 @@ final class DisplayModeConfirmation {
         pending = []
         if let screensObserver { NotificationCenter.default.removeObserver(screensObserver) }
         screensObserver = nil
+        if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) }
+        quitObserver = nil
         if let panel { AOMHUDWindow.dismiss(panel) }
         panel = nil
     }

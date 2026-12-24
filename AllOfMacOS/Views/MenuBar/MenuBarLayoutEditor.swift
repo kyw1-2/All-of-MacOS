@@ -328,7 +328,10 @@ struct MenuBarLayoutEditor: View {
                 Text(MenuBarItemImager.withoutPermissionNote)
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     .lineLimit(1).truncationMode(.tail)
-                Button("Show Real Icons…") { _ = CGRequestScreenCaptureAccess() }
+                // 9.3.1: macOS asks once; after that the button did nothing.
+                Button("Show Real Icons…") {
+                    if !CGRequestScreenCaptureAccess() { _ = AOMPermission.screenRecording.openSettings() }
+                }
                     .help("Allow Screen Recording to draw each icon as it looks")
             }
             presetMenu.disabled(model.mirrorReadOnly || model.busy)
@@ -408,6 +411,7 @@ struct MenuBarLayoutEditor: View {
                     .accessibilityHint("Includes Always Hidden. Show Hidden alone leaves those icons out.")
                 Button("Hide Again") { MenuBarHider.shared.hideFromTrigger() }
                     .disabled(MenuBarTriggers.shared.wideHold)
+                    .help(MenuBarTriggers.shared.wideHold ? "Everything stays shown on this wide display" : "Hide the revealed icons again")
             }
             .fixedSize()
             .disabled(model.busy || !MenuBarHider.shared.isRunning)
@@ -479,6 +483,10 @@ struct MenuBarLayoutEditor: View {
             Text("Keeps which section every app is in.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             TextField("Preset name (e.g. Work, Presenting)", text: $presetName).textFieldStyle(.roundedBorder).frame(width: 300)
                 .focused($presetNameFocused)
+            // 9.3.1: one of the same name was replaced without a word.
+            if let same = presets.first(where: { $0.name.caseInsensitiveCompare(presetName.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame }) {
+                Text("Replaces the preset “\(same.name)”.").font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
+            }
             HStack {
                 Spacer()
                 Button("Cancel") { naming = false }.keyboardShortcut(.cancelAction)
@@ -991,6 +999,14 @@ struct MenuBarItemSettingsList: View {
                 }
                 Text("Expand an app to name its icons for search.")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                // 9.3.1: every menu below was dimmed, and nothing said why.
+                if !modules.isOn(.menuBarHider) && !model.isSample {
+                    HStack(spacing: AOMSpace.x2) {
+                        Text("Hiding is off, so every icon stays shown.")
+                            .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                        Button("Turn On Hiding") { modules.set(.menuBarHider, on: true) }.controlSize(.small)
+                    }
+                }
                 VStack(spacing: 0) {
                     ForEach(Array(apps.enumerated()), id: \.element.bundle) { index, app in
                         appGroup(app, first: index == 0)

@@ -35,10 +35,28 @@ struct SnapDragWatch {
 
     func verdict(_ now: CGRect?, pointer: CGPoint, at time: TimeInterval) -> Verdict {
         guard let now else { return .somethingElse }
-        if WindowGeometry.windowActuallyMoved(from: window, to: now) { return .moved }
+        if Self.cameAlong(from: window, to: now) { return .moved }
         // Held by its top it may push against the menu bar for a while first.
         if SwishSnap.inPreFilterBand(pointerY: press.y, windowTop: window.minY, anywhere: false) { return .wait }
         return time - began > Self.patience && hypot(pointer.x - press.x, pointer.y - press.y) > Self.reach ? .somethingElse : .wait
+    }
+
+    /// Pure: the window moved, or moved and got another size on the way. 9.3.1:
+    /// a snapped window has its old size back as soon as it is dragged (Drag to
+    /// unsnap here, macOS's own tiling too). That looked like a pulled edge, and
+    /// a window snapped once could not be dragged to a zone. A pulled edge keeps
+    /// the one opposite, or the middle with ⌥ held.
+    static func cameAlong(from before: CGRect, to after: CGRect) -> Bool {
+        if WindowGeometry.windowActuallyMoved(from: before, to: after) { return true }
+        guard resized(from: before, to: after) else { return false }
+        func stays(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= 4 }
+        let across = stays(before.minX, after.minX) || stays(before.maxX, after.maxX) || stays(before.midX, after.midX)
+        let down = stays(before.minY, after.minY) || stays(before.maxY, after.maxY) || stays(before.midY, after.midY)
+        return !(across && down)
+    }
+
+    static func resized(from before: CGRect, to after: CGRect) -> Bool {
+        abs(before.width - after.width) > 4 || abs(before.height - after.height) > 4
     }
 }
 
@@ -158,12 +176,25 @@ final class CustomSnapZoneMonitor {
     }
 
     private func zone(at point: CGPoint) -> (CustomSnapZone, NSScreen)? {
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }),
-              screen.visibleFrame.width > 0, screen.visibleFrame.height > 0 else { return nil }
-        guard let normalized = WindowGeometry.screenEdgeDropPoint(point, screen: screen.frame, visible: screen.visibleFrame) else { return nil }
+        let screens = NSScreen.screens
+        guard let place = Self.place(of: point, in: screens.map(\.frame)) else { return nil }
+        let screen = screens[place.screen]
+        guard screen.visibleFrame.width > 0, screen.visibleFrame.height > 0 else { return nil }
+        guard let normalized = WindowGeometry.screenEdgeDropPoint(place.point, screen: screen.frame, visible: screen.visibleFrame) else { return nil }
         guard let zone = CustomSnapZone.matching(zones, x: normalized.x, y: normalized.y) else { return nil }
         return (zone, screen)
     }
+
+    /// Pure: the display `point` is on, and the point inside that display.
+    /// 9.3.1: a pointer pushed against the top of a display is at the frame's
+    /// `maxY`, which `contains` leaves out. A window thrown to the top edge met
+    /// no zone, or one at the foot of the display above.
+    static func place(of point: CGPoint, in frames: [CGRect]) -> (screen: Int, point: CGPoint)? {
+        guard let index = frames.firstIndex(where: { NSMouseInRect(point, $0, false) })
+                ?? frames.firstIndex(where: { $0.contains(point) }) else { return nil }
+        return (index, CGPoint(x: point.x, y: min(point.y, frames[index].maxY.nextDown)))
+    }
+
     /// Ctrl+Option drag is reserved for AOM drawing gestures.
     private static func isDrawing(_ event: NSEvent) -> Bool { event.modifierFlags.contains([.control, .option]) }
 
@@ -197,7 +228,8 @@ final class CustomSnapZoneMonitor {
         case .keyDown:
             if event.keyCode == 53 { rest() }
         case .flagsChanged:
-            if requiresOption && !event.modifierFlags.contains(.option) { hidePreview() }
+            // 9.3.1: ⌥ pressed shows the zones at once, not with the next move.
+            if requiresOption, case .dragging(let drag) = phase { showZones(for: drag, with: event) }
         case .leftMouseDragged:
             let now = ProcessInfo.processInfo.systemUptime
             if case .pressed(let point) = phase {
@@ -233,7 +265,13 @@ final class CustomSnapZoneMonitor {
             }
             // An app can name another of its windows; that one stays where it is.
             guard target.pid == watched.pid, abs(frame.width - window.frame.width) <= 4, abs(frame.height - window.frame.height) <= 4,
-                  hypot(frame.minX - window.frame.minX, frame.minY - window.frame.minY) < 200 else { rest(); return }
+                  hypot(frame.minX - window.frame.minX, frame.minY - window.frame.minY) < 200 else {
+                // Just being given its old size: the two are read a moment apart.
+                guard SnapDragWatch.resized(from: watched.watch.window, to: window.frame) else { rest(); return }
+                watched.nextLook = now + 0.15
+                phase = .watching(watched)
+                return
+            }
             phase = .dragging(Dragged(target: target, start: watched.watch.window,
                                       center: SnapDragCenter(frame: frame, pointer: NSEvent.mouseLocation, primaryTop: AOMScreenCoords.primaryHeight)))
             follow([.keyDown, .flagsChanged])
@@ -245,7 +283,7 @@ final class CustomSnapZoneMonitor {
     private func showZones(for drag: Dragged, with event: NSEvent) {
         let pointer = NSEvent.mouseLocation
         guard showsPreview, !requiresOption || event.modifierFlags.contains(.option),
-              let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) else { hidePreview(); return }
+              let screen = NSScreen.containing(pointer) else { hidePreview(); return }
         let hit = hitZone(at: pointer, center: drag.center)
         let zoneScreen = hit?.1 ?? screen
         if overlayScreen !== screen || overlayZoneScreen !== zoneScreen || overlayZoneID != hit?.0.id {
@@ -262,7 +300,8 @@ final class CustomSnapZoneMonitor {
         defer { clear() }
         guard !requiresOption || event.modifierFlags.contains(.option), !Self.isDrawing(event),
               let current = WindowManager.shared.frame(of: drag.target, within: 0.1),
-              WindowGeometry.windowActuallyMoved(from: drag.start, to: current) else { return }
+              SnapDragWatch.resized(from: drag.start, to: current)
+                || WindowGeometry.windowActuallyMoved(from: drag.start, to: current) else { return }
         let pointer = NSEvent.mouseLocation
         // Re-read the real frame for the drop: a window may have been
         // constrained by its app or the display boundary during the drag.

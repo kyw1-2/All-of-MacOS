@@ -8,6 +8,7 @@ import SwiftUI
 struct MenuBarScenesSheet: View {
     let presets: [MenuBarPresets.Preset]
     @ObservedObject private var monitor = MenuBarSceneMonitor.shared
+    @ObservedObject private var modules = AOMModuleSwitches.shared
     @Environment(\.dismiss) private var dismiss
     @State private var draft: [MenuBarScene] = []
     @State private var loaded = false
@@ -32,6 +33,12 @@ struct MenuBarScenesSheet: View {
                     if presets.isEmpty {
                         AOMNotice(info: "Save a preset first",
                                   detail: "Arrange the menu bar, then choose Presets › Save Current Layout as Preset…")
+                    }
+                    // 9.3.1: rules were saved and did nothing, and nothing said so.
+                    if !modules.isOn(.menuBarHider) {
+                        AOMNotice(.info, "Hiding is off", detail: "Rules are kept, and apply once it is on.") {
+                            Button("Turn On Hiding") { modules.set(.menuBarHider, on: true) }.controlSize(.small)
+                        }
                     }
                     AOMSection("Rules", footer: "Rules are checked from the top. Nothing about your network or location is read.") {
                         if draft.isEmpty {

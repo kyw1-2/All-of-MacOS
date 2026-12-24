@@ -25,15 +25,21 @@ final class AOMAIChatWindowController: NSObject, NSWindowDelegate {
         window.setContentSize(NSSize(width: 860, height: 620))
         window.minSize = NSSize(width: 560, height: 420)
         window.isReleasedWhenClosed = false
+        // 9.3.1: centred only the first time; it forgot its place at each opening.
+        if !window.setFrameUsingName("AOMAIChatWindow") { window.center() }
         window.setFrameAutosaveName("AOMAIChatWindow")
-        window.center()
         window.delegate = self
         self.window = window
         AOMOverlayActivation.present(window)
     }
 
     func windowWillClose(_ notification: Notification) {
+        guard let closing = window else { return }
         window = nil
+        // 9.3.1: the chat's views go with the window even if AppKit keeps the
+        // closed one a moment longer (as `AOMToolWindows` does).
+        closing.setFrameAutosaveName("")
+        DispatchQueue.main.async { closing.contentViewController = nil }
     }
 }
 
@@ -79,14 +85,14 @@ private struct AOMAIChatList: View {
             Section("Chats") {
                 ForEach(history.records) { record in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(record.title).lineLimit(1)
+                        Text(record.title).lineLimit(1).help(record.title)
                         Text(record.date.formatted(date: .abbreviated, time: .shortened))
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                     .tag(record.id)
                     .aomRowPlate(current == record.id, tint: .indigo)
                     .contextMenu {
-                        Button("Delete Chat", role: .destructive) { history.delete(record.id) }
+                        Button("Delete Chat…", role: .destructive) { delete(record) }
                     }
                 }
             }
@@ -98,9 +104,18 @@ private struct AOMAIChatList: View {
             ToolbarItem {
                 Button { chat.newChat(); compose() } label: { Image(systemName: "square.and.pencil") }
                     .help("New Chat (⌘N)")
+                    .accessibilityLabel("New Chat")
                     .keyboardShortcut("n", modifiers: .command)
             }
         }
+    }
+
+    /// 9.3.1: a chat can't come back, so it is asked for. The one that is open
+    /// ends with it: what was written in it afterwards was never kept.
+    private func delete(_ record: AOMAIChatHistory.Record) {
+        guard AOMDelete.ask(.forGood, "Delete “\(record.title)”?", "The conversation can’t be brought back.", button: "Delete Chat") else { return }
+        history.delete(record.id)
+        if chat.chatID == record.id { chat.newChat() }
     }
 }
 
@@ -127,6 +142,7 @@ private struct AOMAIChatConversation: View {
             ToolbarItem(placement: .primaryAction) {
                 Button { chat.regenerate() } label: { Image(systemName: "arrow.clockwise") }
                     .help("Ask Again (⌘R)")
+                    .accessibilityLabel("Ask Again")
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(chat.isRunning || chat.messages.isEmpty)
             }
@@ -156,6 +172,7 @@ private struct AOMAIChatComposer: View {
                 }
                 .buttonStyle(.plain)
                 .help("Stop (⌘.)")
+                .accessibilityLabel("Stop")
                 .keyboardShortcut(".", modifiers: .command)
             } else {
                 Button(action: send) {
@@ -165,6 +182,7 @@ private struct AOMAIChatComposer: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut(.return, modifiers: .command)
                 .help("Send (↩, ⌘↩)")
+                .accessibilityLabel("Send")
             }
         }
         .padding(12)
