@@ -61,4 +61,26 @@ final class AOM931Read01Tests: XCTestCase {
         XCTAssertEqual(MenuBarBackdropPlan.frames(displays: [main], bars: [], separateSpaces: true),
                        MenuBarBackdropPlan.frames(displays: [main], bars: [bar], separateSpaces: true))
     }
+
+    // MARK: The menu bar panel
+
+    func testANoteInASentenceKeepsItsUnits() {
+        XCTAssertEqual(AOMPanelStatus.clause("Free of 494 GB"), "free of 494 GB")
+        XCTAssertEqual(AOMPanelStatus.clause(""), "")
+        let memory = AOMPanelStatus.memory(.init(used: 8_589_934_592, total: 17_179_869_184, pressureLevel: nil))
+        XCTAssertTrue(memory.spoken.contains(memory.note), memory.spoken)
+        XCTAssertTrue(memory.note.contains("GB"), memory.note)
+    }
+
+    /// Paused with AOM, Drag to Snap says so under its key and takes no press.
+    func testATileThatCanDoNothingNowSaysWhy() {
+        func tile(engineOn: Bool) -> AOMTileState {
+            AOMTileState(title: "Drag to Snap", subtitle: engineOn ? "On" : "AOM paused", symbol: "x", isOn: engineOn,
+                         value: engineOn ? nil : "Paused", isEnabled: engineOn, run: {})
+        }
+        XCTAssertEqual(tile(engineOn: true).word, "On")
+        XCTAssertEqual(tile(engineOn: false).word, "Paused")
+        XCTAssertEqual(tile(engineOn: false).help, "Drag to Snap, AOM paused")
+        XCTAssertTrue(AOMTileState(title: "Area", subtitle: "Capture", symbol: "x", run: {}).isEnabled, "on unless said otherwise")
+    }
 }

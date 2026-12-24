@@ -121,6 +121,9 @@ final class AOMMenuBarPanelModel: ObservableObject {
         Task { _ = try? await ScreenRecordingService.shared.stopRecording(); refresh() }
     }
 
+    /// "Until 3:45 PM", as a sentence of its own.
+    var keepAwakeWords: String? { keepAwakeRemaining.map { $0.prefix(1).uppercased() + $0.dropFirst() } }
+
     /// Anything running that the panel lists on top.
     var hasActiveSessions: Bool { micMuted || recording || keepAwake }
 
@@ -179,7 +182,9 @@ struct AOMMenuBarPanel: View {
         // A new model already reads status synchronously on every open.
         // A second read here used to repeat output probes, AX and expiry work.
         .onAppear { HardwareCareModel.shared.refreshBattery() }
-        .onChange(of: model.hasActiveSessions) { _, _ in DispatchQueue.main.async { actions.resized() } }
+        // 9.3.1: each row that comes or goes, not only the first and the last:
+        // muting the mic during Keep Awake pushed the page's foot out of sight.
+        .onChange(of: liveSessions.map(\.id)) { _, _ in DispatchQueue.main.async { actions.resized() } }
         // 7.40: the paused line comes and goes with the master switch.
         .onChange(of: model.engineOn) { _, _ in DispatchQueue.main.async { actions.resized() } }
         .onChange(of: model.clipboardIsEmpty) { _, _ in DispatchQueue.main.async { actions.resized() } }
@@ -187,7 +192,6 @@ struct AOMMenuBarPanel: View {
         // to wake every 5 s with the panel open, and was rebuilt per redraw).
         // 7.42.2: each second while recording, so the clock under Stop and Save reads true.
         .aomEvery(model.recording ? 1 : 5, while: model.hasActiveSessions) { model.refresh() }
-        .onChange(of: timers.timers.count) { _, _ in DispatchQueue.main.async { actions.resized() } }
     }
 
     /// 7.8 (ME-02): the person's own quick commands.
@@ -244,7 +248,7 @@ struct AOMMenuBarPanel: View {
     private var liveSessions: [AOMPanelSession] {
         var sessions: [AOMPanelSession] = []
         if model.recording {
-            let time = String(format: "%02d:%02d", model.recordingElapsed / 60, model.recordingElapsed % 60)
+            let time = AOMIslandModel.clock(model.recordingElapsed)
             sessions.append(.init(id: "rec", symbol: model.recordingPaused ? "pause.circle.fill" : "record.circle",
                                   title: model.recordingPaused ? "Recording paused" : "Recording the screen",
                                   detail: time, tint: .red, stopLabel: "Stop and Save", onStop: model.stopRecording))
@@ -260,7 +264,7 @@ struct AOMMenuBarPanel: View {
         }
         if model.keepAwake {
             sessions.append(.init(id: "awake", symbol: "cup.and.saucer.fill", title: "Keep Awake",
-                                  detail: model.keepAwakeRemaining ?? "Until turned off", tint: .green,
+                                  detail: model.keepAwakeWords ?? "Until turned off", tint: .green,
                                   stopLabel: "Turn Off", onStop: model.stopAwake))
         }
         return sessions
