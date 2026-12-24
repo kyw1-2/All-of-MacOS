@@ -522,7 +522,9 @@ enum ExtendedActions {
     }
 
     static func notify(title: String, body: String, _ completion: @escaping (Bool) -> Void) {
-        let fallback = { onMain { GestureHUD.shared.show(title: title, detail: body.isEmpty ? nil : body); completion(true) } }
+        // 9.3.1: with a kind of its own it is shown under Failures Only as well,
+        // which is how AOM comes: a temperature or memory alert was swallowed.
+        let fallback = { onMain { GestureHUD.shared.show(title: title, detail: body.isEmpty ? nil : body, kind: .explicit); completion(true) } }
         // UNUserNotificationCenter needs a real app bundle; bare executables trap.
         guard Bundle.main.bundleURL.pathExtension == "app", Bundle.main.bundleIdentifier != nil else { fallback(); return }
         let center = UNUserNotificationCenter.current()
