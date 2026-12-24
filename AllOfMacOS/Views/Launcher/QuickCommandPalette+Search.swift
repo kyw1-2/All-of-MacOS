@@ -874,7 +874,10 @@ extension QuickCommandPalette {
     }
 
     static func currentCapture(_ key: CaptureReadingKey, in entries: [CaptureHistoryEntry]) -> CaptureHistoryEntry? {
-        guard let current = entries.prefix(6).first(where: { $0.id == key.id }),
+        // 9.3.1: wherever it stands. Only the first six were looked at, and the
+        // Captures scope lists thirty: Edit and Copy of the others always said
+        // that the capture had changed.
+        guard let current = entries.first(where: { $0.id == key.id }),
               CaptureReadingKey(current) == key else { return nil }
         return current
     }
