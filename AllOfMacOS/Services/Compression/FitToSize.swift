@@ -4,6 +4,7 @@ import ImageIO
 import PDFKit
 import Quartz
 import UniformTypeIdentifiers
+import VideoToolbox
 
 /// 9.4: a copy of a picture, a PDF, a film or a sound that is no larger than
 /// asked, next to the original, which stays as it is. In formats that every
@@ -150,9 +151,9 @@ enum FitToSize {
     /// What `/System/Library/Filters/Reduce File Size.qfilter` is made of, with our numbers.
     static func filterProperties(dpi: Int, quality: Double) -> [AnyHashable: Any] {
         ["Name": "AOM Fit", "FilterType": 1, "Domains": ["Applications": true, "Printing": true],
-         "FilterData": ["ColorSettings": ["DocumentColorSettings": [
-            "CompressionQuality": quality, "ImageCompression": "ImageJPEGCompress",
-            "ImageScaleSettings": ["ImageResolution": dpi, "ImageScaleInterpolate": true, "ImageSizeMax": 0, "ImageSizeMin": 0] as [String: Any]
+         "FilterData": ["ColorSettings": ["ImageSettings": [
+            "Compression Quality": quality, "ImageCompression": "ImageJPEGCompress",
+            "ImageScaleSettings": ["ImageResolution": dpi, "ImageScaleInterpolate": true, "ImageSizeMax": 4_000, "ImageSizeMin": 0] as [String: Any]
          ] as [String: Any]]]]
     }
 
@@ -164,34 +165,51 @@ enum FitToSize {
         let video = try await asset.loadTracks(withMediaType: .video).first, sound = try await asset.loadTracks(withMediaType: .audio).first
         guard seconds.isFinite, seconds > 0, video != nil || sound != nil else { throw Failure.unsupported }
         let least = Failure.least(FitSizePlan.least(seconds: seconds, hasVideo: video != nil, hasSound: sound != nil), video == nil ? "a sound this long" : "a film this long")
-        var plan: FitSizePlan.Movie
+        var plan: FitSizePlan.Movie, replan: (Int) -> FitSizePlan.Movie? = { _ in nil }
         if let video {
             let (size, rate) = try await video.load(.naturalSize, .nominalFrameRate)
-            guard let found = FitSizePlan.movie(under: target, seconds: seconds, size: size, frameRate: Double(rate), hasSound: sound != nil) else { throw least }
+            replan = { FitSizePlan.movie(under: $0, seconds: seconds, size: size, frameRate: Double(rate), hasSound: sound != nil) }
+            guard let found = replan(target) else { throw least }
             plan = found
         } else {
             guard let rate = FitSizePlan.sound(under: target, seconds: seconds) else { throw least }
             plan = .init()
             plan.soundRate = rate
         }
-        for attempt in 0..<4 {
-            try await write(asset, video: video, sound: sound, plan: plan, seconds: seconds, to: output) { progress(attempt == 0 ? $0 : 0.9 + $0 / 10) }
+        var aim = target
+        for attempt in 0..<6 {
+            let tell: @Sendable (Double) -> Void = { progress(attempt == 0 ? $0 : 0.9 + $0 / 10) }
+            do {
+                try await write(asset, video: video, sound: sound, plan: plan, seconds: seconds, to: output, progress: tell)
+            } catch let error as NSError where video != nil && error.domain == AVFoundationErrorDomain && error.code != AVError.diskFull.rawValue {
+                // The Mac's own encoder turns a film away now and then, when
+                // another app has it. The one in software takes it.
+                try Task.checkCancellation()
+                try? FileManager.default.removeItem(at: output)
+                try await write(asset, video: video, sound: sound, plan: plan, seconds: seconds, inSoftware: true, to: output, progress: tell)
+            }
             guard let got = bytes(output) else { throw Failure.cannotEncode }
             if got <= target { return video == nil ? "m4a" : "mp4" }
             try FileManager.default.removeItem(at: output)
             if video == nil {
                 guard let next = FitSizePlan.soundRates.first(where: { $0 < plan.soundRate }) else { throw least }
                 plan.soundRate = next
-            } else {
+            } else if attempt == 0 {
                 plan.videoRate = FitSizePlan.corrected(plan.videoRate, got: got, target: target)
                 guard plan.videoRate > 30_000 else { throw least }
+            } else {
+                // A short film with a lot in it doesn't get small by its rate
+                // alone: its first picture is whole. A smaller picture does.
+                aim = Int(Double(aim) * min(0.8, Double(target) / Double(got)))
+                guard let smaller = replan(aim) else { throw least }
+                plan = smaller
             }
         }
         throw least
     }
 
     private static func write(_ asset: AVAsset, video: AVAssetTrack?, sound: AVAssetTrack?, plan: FitSizePlan.Movie, seconds: Double,
-                              to output: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+                              inSoftware: Bool = false, to output: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
         let reader = try AVAssetReader(asset: asset)
         let writer = try AVAssetWriter(outputURL: output, fileType: video == nil ? .m4a : .mp4)
         writer.shouldOptimizeForNetworkUse = true
@@ -206,7 +224,7 @@ enum FitToSize {
         }
         if let video {
             let from = AVAssetReaderTrackOutput(track: video, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
-            let settings: [String: Any] = [
+            var settings: [String: Any] = [
                 AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: plan.width, AVVideoHeightKey: plan.height,
                 AVVideoScalingModeKey: AVVideoScalingModeResizeAspectFill,
                 AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
@@ -214,6 +232,7 @@ enum FitToSize {
                 AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: plan.videoRate, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
                                                   AVVideoExpectedSourceFrameRateKey: Int(plan.frameRate.rounded(.up)), AVVideoMaxKeyFrameIntervalDurationKey: 5] as [String: Any]
             ]
+            if inSoftware { settings[AVVideoEncoderSpecificationKey] = [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder as String: false] }
             guard writer.canApply(outputSettings: settings, forMediaType: .video) else { throw Failure.cannotEncode }
             let to = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
             to.transform = try await video.load(.preferredTransform)
