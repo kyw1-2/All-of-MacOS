@@ -271,7 +271,7 @@ final class TextCaptureHUDController {
                 return NSPoint(x: x, y: y)
             }
         }
-        let screen = screens.first { $0.frame.contains(mouse) } ?? screens.first
+        let screen = screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? screens.first
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         return NSPoint(x: visible.midX - size.width / 2, y: visible.minY + 80)
     }

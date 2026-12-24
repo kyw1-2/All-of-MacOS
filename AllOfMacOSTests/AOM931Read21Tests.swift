@@ -142,4 +142,19 @@ final class AOM931Read21Tests: XCTestCase {
         XCTAssertEqual(TextCaptureHUDModel.characters(0), "0 characters")
         XCTAssertEqual(TextCaptureHUDModel.characters(24), "24 characters")
     }
+
+    // MARK: Selection
+
+    func testACustomRatioKeepsItsFraction() throws {
+        let film = try XCTUnwrap(SelectionAspectRatio(storageValue: "custom:2.35:1"))
+        XCTAssertEqual([SelectionAspectRatio.format(film.width), SelectionAspectRatio.format(film.height)], ["2.35", "1"])
+    }
+
+    func testASelectionOverTwoDisplaysMovesAsOne() throws {
+        let both = CGRect(x: 0, y: 0, width: 3_000, height: 1_000), selection = CGRect(x: 1_300, y: 200, width: 400, height: 300)
+        let moved = try XCTUnwrap(AllInOneSelection.nudged(selection, keyCode: 124, large: true, within: both))
+        XCTAssertEqual(moved, selection.offsetBy(dx: 10, dy: 0))
+        // With no screen there, nothing is under it.
+        XCTAssertNil(NSScreen.span(under: CGRect(x: 900_000, y: 900_000, width: 10, height: 10)))
+    }
 }

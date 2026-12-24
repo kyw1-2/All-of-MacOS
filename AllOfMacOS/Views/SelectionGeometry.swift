@@ -63,7 +63,7 @@ struct SelectionAspectRatio: Hashable, Identifiable {
         return SelectionAspectRatio(width: width, height: height, isCustom: true)
     }
 
-    private static func format(_ value: Double) -> String {
+    static func format(_ value: Double) -> String {
         value == value.rounded() ? String(Int(value)) : String(format: "%.2f", value)
     }
 }

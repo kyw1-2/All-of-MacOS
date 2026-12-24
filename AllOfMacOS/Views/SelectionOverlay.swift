@@ -98,7 +98,7 @@ final class SelectionOverlayController {
 
         state.activate = { [weak self] mode in self?.activate(mode) }
         state.commitPending = { [weak self] in self?.commitPending() }
-        state.activeDisplayID = (screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? screens[0]).displayID
+        state.activeDisplayID = (NSScreen.underPointer ?? screens[0]).displayID
         state.desktopBounds = screens.map(\.sckFrame).reduce(CGRect.null) { $0.union($1) }
         if CaptureSettings.snapsSelection { state.snapGuides = Self.snapGuides(screens: screens) }
 
@@ -266,9 +266,7 @@ final class SelectionOverlayController {
     private func activate(_ mode: IntegratedCaptureMode) {
         switch mode {
         case .fullscreen:
-            let mouse = NSEvent.mouseLocation
-            let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.screens.first
-            guard let screen else { return }
+            guard let screen = NSScreen.underPointer ?? NSScreen.screens.first else { return }
             state.captureMode = .fullscreen
             finish(screen.sckFrame)
         case .window:
@@ -837,7 +835,7 @@ private struct SelectionView: View {
                 // away before it ends; the next one went on with it.
                 if mode == .window { moveOrigin = nil; resizeOrigin = nil; state.activeHandle = nil }
                 let mouse = NSEvent.mouseLocation
-                if mode == .window, screen.frame.contains(mouse) {
+                if mode == .window, NSMouseInRect(mouse, screen.frame, false) {
                     let point = CGPoint(x: mouse.x - screen.frame.minX, y: screen.frame.maxY - mouse.y)
                     detectWindowUnderPointer(localPoint: point)
                 }
@@ -1441,8 +1439,9 @@ private struct SelectionRatioList: View {
                 .onSubmit(applyCustom)
                 .onAppear {
                     let seed = state.aspectRatio.isFreeform ? SelectionAspectRatio(width: 16, height: 9) : state.aspectRatio
-                    customWidth = "\(Int(seed.width))"
-                    customHeight = "\(Int(seed.height))"
+                    // 9.3.1: 2.35:1 came back as 2:1.
+                    customWidth = SelectionAspectRatio.format(seed.width)
+                    customHeight = SelectionAspectRatio.format(seed.height)
                 }
             }
         }
