@@ -101,6 +101,12 @@ words as well.
   or type the minutes; the fives hold it. Under it the plan as a sentence whose words are menus ("4 rounds of 25 min
   with 5 min breaks") and one Start button. While a round runs it is one large ring with the time in it. The last seven
   days are bars beside it; timers sit under it.
+- *Window Tiling* (9.4) opens on the person's own displays (`AOMLiveDesk`): the wallpaper, the Dock's apps and every
+  window open on this Space, small. A small window is dragged and the real one goes there; near an edge or over a snap
+  zone a white plate shows the place before it is let go, and the toast's Undo and ⌘Z put it back. Under it the chosen
+  window with six places as pictures and the rest in More, then the kept layouts, each as the desk it was. Read when the
+  page or an app comes to the front and after a move, never on a clock; a window's own picture only where Screen
+  Recording is allowed already. Snap Zones and Tile Window are the two other views, as they were.
 - *Files* opens on the shelf, then its four tools as tiles, then Recent and Favorites side by side.
 - *System Tools* opens on Mac Health: one sentence, one ring, and only the things that need you, each with its
   button. A figure nobody has to act on is a figure, not a warning.

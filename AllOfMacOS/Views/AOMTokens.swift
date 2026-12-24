@@ -199,6 +199,8 @@ enum AOMSize {
     static let timeRuler: CGFloat = 76
     /// A quick action on Today: a name over its keys.
     static let actionRow: CGFloat = 50
+    /// A kept window layout as a small desk (9.4).
+    static let deskCover = CGSize(width: 148, height: 104)
     /// The day: a lane of blocks, the least width of an hour's column, and
     /// the line at now.
     static let dayLane: CGFloat = 24
