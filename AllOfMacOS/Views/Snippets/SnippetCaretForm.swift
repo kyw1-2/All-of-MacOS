@@ -203,6 +203,8 @@ final class SnippetCaretForm: ObservableObject {
         panel = nil
         request = nil
         clipboard = nil
+        // 9.3.1: the answers stayed in memory until the next snippet's.
+        if !values.isEmpty { values = [:] }
     }
 }
 

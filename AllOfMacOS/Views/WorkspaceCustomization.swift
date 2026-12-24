@@ -301,7 +301,8 @@ struct WorkspaceCustomizeSheet: View {
                             }
                         }
                     }
-                    AOMSection("Quick Actions", footer: "You can also drag one onto another on Today.") {
+                    AOMSection("Quick Actions", footer: layout.shows(.quickActions) ? "You can also drag one onto another on Today."
+                                                                                    : "Turn on the Quick Actions card above to choose and arrange these.") {
                         AOMReorderStack(items: layout.order, name: \.title, move: { from, to in
                             let kind = layout.order[from], next = AOMReorderPlan.moved(layout.order, from: from, to: to)
                             layout.change("Move Quick Action", undoManager: undoManager) {

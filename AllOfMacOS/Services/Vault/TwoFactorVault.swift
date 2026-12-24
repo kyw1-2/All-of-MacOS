@@ -34,7 +34,8 @@ final class TwoFactorVault: ObservableObject {
         var period: Int
         var added: Date
 
-        var title: String { issuer.isEmpty ? name : issuer }
+        /// 9.3.1: never empty; a secret added without a name was a blank row.
+        var title: String { !issuer.isEmpty ? issuer : (!name.isEmpty ? name : "Unnamed Account") }
         var subtitle: String { issuer.isEmpty ? "" : name }
     }
 
@@ -46,6 +47,8 @@ final class TwoFactorVault: ObservableObject {
     /// that exists but can't be read is never written over from an empty one.
     enum StorageState: Equatable { case ok, unreadable(String), setAside }
     @Published private(set) var storageState: StorageState = .ok
+    /// What is wrong with the list on disk, in words; said until it is read.
+    private var storageNote: String?
 
     private var secrets: [UUID: Data] = [:]
     /// Accounts whose secret couldn't be read since the unlock. 9.2 (re-review
@@ -83,20 +86,35 @@ final class TwoFactorVault: ObservableObject {
     }
 
     private func load() {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            storageState = .ok
+            storageNote = nil
+            return
+        }
         let data: Data
         do { data = try Data(contentsOf: fileURL) } catch {
             storageState = .unreadable(error.localizedDescription)
-            message = "The two-factor account list couldn't be read, so nothing is saved over it until it can be: \(error.localizedDescription)"
+            storageNote = "The two-factor account list couldn't be read, so nothing is saved over it until it can be: \(error.localizedDescription)"
+            message = storageNote
             return
         }
         if let decoded = try? Self.decoder().decode([Account].self, from: data) {
             accounts = decoded
-        } else {
+            storageState = .ok
+            storageNote = nil
+        } else if let kept = AOMAtomicFileStore.quarantine(fileURL) {
             // A damaged list is kept under another name; the secrets stay in
-            // the keychain.
-            _ = AOMAtomicFileStore.quarantine(fileURL)
+            // the keychain. 9.3.1: and the window says so, where it said
+            // "No accounts yet".
             storageState = .setAside
+            storageNote = "The two-factor account list was damaged. It is kept as \(kept.lastPathComponent), and the secrets are still in your keychain."
+            message = storageNote
+        } else {
+            // 9.3.1: the next account added replaced it.
+            let why = "It is damaged and couldn't be moved aside."
+            storageState = .unreadable(why)
+            storageNote = "The two-factor account list isn't written over: \(why)"
+            message = storageNote
         }
     }
 
@@ -119,7 +137,7 @@ final class TwoFactorVault: ObservableObject {
     /// Touch ID, a watch or the login password. Tests and previews skip it.
     func unlock() async -> Bool {
         if isUnlocked { return true }
-        if PresetManager.isRunningTests || PresetManager.isUIPreview { unlockedUntil = Date().addingTimeInterval(Self.unlockLifetime); scheduleRelock(); return true }
+        if PresetManager.isRunningTests || PresetManager.isUIPreview { didUnlock(); return true }
         guard unlockContext == nil else { return false }
         let context = LAContext()
         var error: NSError?
@@ -132,11 +150,31 @@ final class TwoFactorVault: ObservableObject {
         do {
             let ok = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "show your two-factor codes")
             guard unlockContext === context, !Task.isCancelled else { return false }
-            if ok { unlockedUntil = Date().addingTimeInterval(Self.unlockLifetime); scheduleRelock() }
+            if ok { didUnlock() }
             return ok
         } catch {
-            if unlockContext === context { message = nil }
+            // 9.3.1: only a prompt someone closed has nothing to say.
+            if unlockContext === context {
+                message = Self.wasDismissed(error) ? storageNote : "AOM couldn't confirm it's you: \(error.localizedDescription)"
+            }
             return false
+        }
+    }
+
+    private func didUnlock() {
+        // The list may be readable by now.
+        if case .unreadable = storageState { load() }
+        message = storageNote
+        unlockedUntil = Date().addingTimeInterval(Self.unlockLifetime)
+        scheduleRelock()
+    }
+
+    /// Pure: whether the prompt ended because it was closed, by a person, the
+    /// system or `lock()`, rather than because something is wrong.
+    static func wasDismissed(_ error: Error) -> Bool {
+        switch (error as? LAError)?.code {
+        case .userCancel?, .userFallback?, .appCancel?, .systemCancel?, .invalidContext?: return true
+        default: return false
         }
     }
 
@@ -157,9 +195,12 @@ final class TwoFactorVault: ObservableObject {
         relockTask?.cancel()
         let lifetime = Self.unlockLifetime
         relockTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(lifetime * 1_000_000_000))
+            // 9.3.1: on the clock that goes on while the Mac sleeps, and the
+            // end whatever the wall clock says: one set back a little kept the
+            // secrets in memory until the next unlock.
+            try? await Task.sleep(for: .seconds(lifetime))
             guard !Task.isCancelled else { return }
-            self?.expireIfNeeded()
+            self?.expireIfNeeded(now: .distantFuture)
         }
     }
 
@@ -215,7 +256,13 @@ final class TwoFactorVault: ObservableObject {
 
     /// The current code, or nil while locked or when the keychain item is gone.
     func code(for account: Account, at date: Date = Date()) -> String? {
-        guard isUnlocked else { expireIfNeeded(); return nil }
+        guard isUnlocked else {
+            // Asked while the window is drawn: the secrets go at once, and
+            // the window hears of it once it is.
+            forgetSecrets()
+            if unlockedUntil != nil { Task { @MainActor [weak self] in self?.expireIfNeeded() } }
+            return nil
+        }
         let counter = TOTP.counter(at: date, period: account.period)
         if let known = codes[account.id], known.counter == counter { return known.code }
         guard let secret = secret(for: account) else { return nil }
@@ -230,7 +277,14 @@ final class TwoFactorVault: ObservableObject {
     func copy(_ account: Account) -> Bool {
         // A click asks the keychain once more.
         unreadable.remove(account.id)
-        guard let code = code(for: account) else { return false }
+        guard let code = code(for: account) else {
+            // 9.3.1: the window said "Copied", and the launcher nothing.
+            if isUnlocked {
+                GestureHUD.shared.show(title: "No code to copy", detail: "\(account.title): its secret couldn't be read from the keychain",
+                                       icon: "lock.shield", kind: .failure)
+            }
+            return false
+        }
         ClipboardMCPSettings.copyPrivately(code, seconds: Self.clipboardSeconds)
         GestureHUD.shared.show(title: "Code copied", detail: "\(account.title) · cleared in 30 s", icon: "lock.shield")
         return true
@@ -239,11 +293,12 @@ final class TwoFactorVault: ObservableObject {
     // MARK: Adding and removing
 
     enum AddError: LocalizedError, Equatable {
-        case notALink, duplicate, keychain(OSStatus), storage(String)
+        case notALink, duplicate, needsName, keychain(OSStatus), storage(String)
         var errorDescription: String? {
             switch self {
             case .notALink: return "That isn't an otpauth://totp link or a base32 secret."
             case .duplicate: return "That account is already in the list."
+            case .needsName: return "One account without a name is in the list already. Type a name for this one."
             case .keychain(let status): return "The keychain refused the secret (\(status))."
             case .storage(let why): return "The account wasn't saved: \(why) Nothing was added."
             }
@@ -253,16 +308,20 @@ final class TwoFactorVault: ObservableObject {
     /// Adds an `otpauth://` link, or a bare base32 secret with a name.
     @discardableResult
     func add(link: String, fallbackName: String = "") throws -> Account {
-        let parsed: TOTP.Parsed
+        var parsed: TOTP.Parsed
         if let link = TOTP.parse(link) {
             parsed = link
+            // 9.3.1: a name typed beside a link that names no service was dropped.
+            if parsed.issuer.isEmpty { parsed.issuer = fallbackName }
         } else if let secret = TOTP.base32Decode(link.trimmingCharacters(in: .whitespacesAndNewlines)), secret.count >= 10 {
             parsed = TOTP.Parsed(issuer: fallbackName, account: "", secret: secret, algorithm: .sha1,
                                  digits: TOTP.defaultDigits, period: TOTP.defaultPeriod)
         } else {
             throw AddError.notALink
         }
-        if accounts.contains(where: { $0.issuer == parsed.issuer && $0.name == parsed.account }) { throw AddError.duplicate }
+        if accounts.contains(where: { $0.issuer == parsed.issuer && $0.name == parsed.account }) {
+            throw parsed.issuer.isEmpty && parsed.account.isEmpty ? AddError.needsName : AddError.duplicate
+        }
         let account = Account(id: UUID(), issuer: parsed.issuer, name: parsed.account, algorithm: parsed.algorithm,
                               digits: parsed.digits, period: parsed.period, added: Date())
         if case .unreadable(let why) = storageState { throw AddError.storage(why) }
@@ -318,10 +377,17 @@ final class TwoFactorVault: ObservableObject {
             for link in links {
                 do { added.append(try add(link: link).title) } catch { failures.append(error.localizedDescription) }
             }
-            if !added.isEmpty { return "Added " + added.joined(separator: ", ") + "." }
-            return failures.first ?? "Nothing was added."
+            return Self.scanSummary(added: added, failures: failures)
         } catch {
             return "The screen couldn't be read: \(error.localizedDescription) Screen Recording permission is needed."
         }
+    }
+
+    /// Pure: what a scan did. 9.3.1: with one of two codes added, nothing was
+    /// said of the other.
+    static func scanSummary(added: [String], failures: [String]) -> String {
+        guard !added.isEmpty else { return failures.first ?? "Nothing was added." }
+        let done = "Added " + added.joined(separator: ", ") + "."
+        return failures.first.map { "\(done) \(failures.count) not added: \($0)" } ?? done
     }
 }

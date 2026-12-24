@@ -35,7 +35,9 @@ final class QuickEntryStore {
         case failed(title: String, why: String, fix: String?)
     }
 
-    private let store = EKEventStore()
+    /// 9.3.1: made with the first reminder or event. Opening Quick Entry only
+    /// to write a note connected to Calendar's service for as long as AOM ran.
+    private lazy var store = EKEventStore()
 
     static let destinationKey = "AOMQuickEntryDestination"
     var lastDestination: Destination {

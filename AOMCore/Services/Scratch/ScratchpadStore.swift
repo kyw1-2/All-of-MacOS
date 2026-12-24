@@ -31,6 +31,11 @@ public final class ScratchpadStore: ObservableObject {
     private let writer: AOMLatestWriter
     private var fileURL: URL { writer.url }
     private var saveWork: DispatchWorkItem?
+    /// When the first change that isn't saved yet was made.
+    private var firstUnsaved: TimeInterval?
+    /// The notes file is there but can be neither read nor moved aside, so
+    /// nothing is written over it.
+    private var isBlocked = false
 
     public init(fileURL: URL? = nil) {
         writer = AOMLatestWriter(url: fileURL ?? AOMSupportDirectory.file("Scratchpad/notes.json"))
@@ -114,27 +119,51 @@ public final class ScratchpadStore: ObservableObject {
     // MARK: Persistence
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else { return }
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let decoded = try? decoder.decode([Note].self, from: data) {
+        if let data = try? Data(contentsOf: fileURL), let decoded = try? decoder.decode([Note].self, from: data) {
             notes = decoded
-        } else {
-            AOMAtomicFileStore.quarantine(fileURL)
+            return
         }
+        // 9.3.1: a file that couldn't be read at all counted as no file, and
+        // the next note replaced every one in it; a damaged one was set aside
+        // without a word. Now neither is written over, and a note says so.
+        let kept = AOMAtomicFileStore.quarantine(fileURL)
+        isBlocked = kept == nil
+        notes = [Note(id: UUID(), text: Self.unreadableText(file: fileURL, kept: kept), color: "pink", pinned: false, modified: Date())]
+    }
+
+    /// Pure: what the scratchpad shows in place of notes it couldn't read.
+    static func unreadableText(file: URL, kept: URL?) -> String {
+        "Your earlier notes couldn't be read\n\n" + (kept.map { "The file is kept as it was:\n\($0.path)" }
+            ?? "The file couldn't be moved aside, so notes written now are not saved. Move it away, then reopen AOM:\n\(file.path)")
+    }
+
+    /// A change is saved when typing rests. 9.3.1: and every five seconds
+    /// while it doesn't; text typed without a pause was only in memory.
+    static let settle: TimeInterval = 0.8, longestWait: TimeInterval = 5
+
+    /// Pure: how long the save of a change made now waits.
+    static func wait(first: TimeInterval, now: TimeInterval) -> TimeInterval {
+        min(settle, max(0, first + longestWait - now))
     }
 
     private func scheduleSave() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let first = firstUnsaved ?? now
+        firstUnsaved = first
         saveWork?.cancel()
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.save() } }
         saveWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.wait(first: first, now: now), execute: work)
     }
 
     /// Writes pending changes, off the main thread; nothing when none are pending.
     public func save() {
         guard let pending = saveWork else { return }
-        pending.cancel(); saveWork = nil
+        pending.cancel(); saveWork = nil; firstUnsaved = nil
+        guard !isBlocked else { return }
         writer.write { [notes] in
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601

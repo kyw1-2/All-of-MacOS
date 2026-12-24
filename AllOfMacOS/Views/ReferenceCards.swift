@@ -47,6 +47,10 @@ enum PinnedContent: Equatable {
 
     static let maximumCharacters = 20_000
 
+    /// Whether a card holds only the start of `text`. Never counts further
+    /// than a card reaches.
+    static func isCut(_ text: String) -> Bool { !text.dropFirst(maximumCharacters).isEmpty }
+
     /// A card for copied text: a colour value, a single web link, code, or text.
     static func classify(_ raw: String, looksLikeCode: Bool = false) -> PinnedContent? {
         let text = String(raw.prefix(maximumCharacters))
@@ -212,6 +216,11 @@ final class ReferenceCardController {
             return
         }
         pin(content, source: entry.sourceName)
+        // 9.3.1: Copy on the card gives what the card holds, and that was cut
+        // without a word.
+        if PinnedContent.isCut(text) {
+            GestureHUD.shared.show(title: "Card Shortened", detail: "It holds the first \(PinnedContent.maximumCharacters.formatted()) characters; the clipboard history has them all")
+        }
     }
 
     func pin(_ content: PinnedContent, source: String?) {
@@ -259,10 +268,13 @@ final class ReferenceCardController {
             return
         }
         let panel = chip ?? makeChip()
+        let wasVisible = panel.isVisible
         (panel.contentView as? NSHostingView<ReferenceCardChip>)?.rootView =
             ReferenceCardChip(count: cards.count, collapsed: collapsed)
         panel.setContentSize((panel.contentView?.fittingSize) ?? NSSize(width: 220, height: 44))
-        if let screen = NSScreen.underPointer ?? NSScreen.main {
+        // 9.3.1: only when it appears; Hide, Show and each new card took it
+        // back to the corner from where it had been moved.
+        if !wasVisible, let screen = NSScreen.underPointer ?? NSScreen.main {
             let visible = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(x: visible.maxX - panel.frame.width - 20, y: visible.minY + 20))
         }
