@@ -140,6 +140,7 @@ struct SystemToolsView: View {
         }
         .id(setupVisit)
         .aomPage("System Tools")
+        .aomKeepsPage(.tools, searching: query)
         .onReceive(AOMToolsDestination.shared.$pending.compactMap { $0 }.receive(on: DispatchQueue.main)) { _ in
             guard let route = AOMToolsDestination.shared.take() else { return }
             query = ""

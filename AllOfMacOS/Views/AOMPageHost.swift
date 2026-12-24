@@ -57,6 +57,20 @@ struct AOMPageHost<Page: View>: View {
         return pages
     }
 
+    /// 9.3.1: a window that has been out of sight for a while keeps the page it
+    /// is on, with what was typed and searched there. The others are built
+    /// again when they are chosen, as those beyond `keepAlive` are; all five
+    /// stayed in memory until AOM quit, the window closed or not.
+    @MainActor private func letGoOfOtherPages() async {
+        try? await Task.sleep(for: AOMPageRetention.outOfSight)
+        guard !Task.isCancelled, !navigation.windowVisible else { return }
+        let kept = visited.filter { $0 == navigation.selected || AOMPageRetention.holds($0) }
+        guard kept.count < visited.count else { return }
+        for page in visited where !kept.contains(page) { memory.sizes[page] = nil }
+        recent.removeAll { !kept.contains($0) }
+        visited = kept
+    }
+
     var body: some View {
         let selected = navigation.selected
         // The new page is in the list from the first render of the switch;
@@ -87,7 +101,12 @@ struct AOMPageHost<Page: View>: View {
         }
         .background(AOMPageFocusProbe(memory: memory))
         // Pictures are taken of windows CI may keep behind another one.
-        .aomOnWindowVisibilityChange { if !PresetManager.isUIPreview { navigation.windowVisible = $0 } }
+        .aomOnWindowVisibilityChange { visible in
+            guard !PresetManager.isUIPreview else { return }
+            navigation.windowVisible = visible
+            memory.lettingGo?.cancel()
+            memory.lettingGo = visible ? nil : Task { await letGoOfOtherPages() }
+        }
         .onChange(of: selected, initial: true) { _, tab in
             var order = recent.filter { $0 != tab }
             order.append(tab)
@@ -115,6 +134,26 @@ enum AOMPageRetention {
         #endif
         return 5
     }()
+
+    /// How long the window is out of sight before the other pages go.
+    static let outOfSight: Duration = .seconds(300)
+
+    /// Pages whose search field has words in it: they stay, so that the words do.
+    @MainActor private static var searched: Set<AOMMainTab> = []
+
+    @MainActor static func holds(_ tab: AOMMainTab) -> Bool { searched.contains(tab) }
+
+    @MainActor static func note(search: String, in tab: AOMMainTab) {
+        if search.isEmpty { searched.remove(tab) } else { searched.insert(tab) }
+    }
+}
+
+extension View {
+    /// A page with a search stays built while the window is out of sight.
+    func aomKeepsPage(_ tab: AOMMainTab, searching words: String) -> some View {
+        onChange(of: words, initial: true) { _, words in AOMPageRetention.note(search: words, in: tab) }
+            .onDisappear { AOMPageRetention.note(search: "", in: tab) }
+    }
 }
 
 /// How a page kept alive behind the selected one is hidden. Isolated previews
@@ -143,6 +182,8 @@ enum AOMPageHiding {
 /// its window.
 @MainActor
 final class AOMPageHostMemory {
+    /// Waits while the window is out of sight.
+    var lettingGo: Task<Void, Never>?
     var live: CGSize = .zero
     var sizes: [AOMMainTab: CGSize] = [:]
     weak var probe: NSView?
