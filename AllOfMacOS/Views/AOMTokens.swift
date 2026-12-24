@@ -162,7 +162,7 @@ enum AOMSize {
     static let toastMaxWidth: CGFloat = 520
 
     // 9.0 (redesign spec): the new surfaces' sizes, named once.
-    /// The sidebar's rows and the ⌘S icon rail.
+    /// The sidebar's rows and the ⌥⌘S icon rail.
     static let sidebarRow: CGFloat = 32
     /// In the smallest window, where all thirteen pages have to fit.
     static let sidebarRowShort: CGFloat = 26

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import AllOfMacOS
 
@@ -49,16 +50,14 @@ final class AOMCalmWorkbenchTests: XCTestCase {
     }
 
     @MainActor
-    func testActionOverflowPreservesOrderAndPutsDestructiveActionsLast() {
-        func action(_ id: String) -> AOMBarAction {
-            AOMBarAction(id: id, title: id, identity: .neutral("bolt"), run: {})
+    func testTheBarStopsBeforeWhatTakesAThingAway() {
+        func action(_ id: String, _ role: ButtonRole? = nil) -> AOMBarAction {
+            AOMBarAction(id: id, title: id, identity: .neutral("bolt"), run: {}, role: role)
         }
         let leading = [action("copy"), action("copy-plain"), action("rename")]
-        XCTAssertTrue(AOMActionBarModel.overflowActions(leading).isEmpty)
-        var remove = action("remove-custom")
-        remove.role = .destructive
-        let overflow = AOMActionBarModel.overflowActions(leading + [action("clip.delete"), action("pin"), remove, action("unpin")])
-        XCTAssertEqual(overflow.map(\.id), ["pin", "unpin", "clip.delete", "remove-custom"])
-        XCTAssertEqual(overflow.suffix(2).map(\.buttonRole), [.destructive, .destructive])
+        XCTAssertEqual(AOMActionBarModel.direct(leading, limit: 4).map(\.id), ["copy", "copy-plain", "rename"])
+        let all = leading + [action("remove", .destructive), action("pin")]
+        XCTAssertEqual(AOMActionBarModel.direct(all, limit: 5).map(\.id), ["copy", "copy-plain", "rename"])
+        XCTAssertEqual(AOMActionBarModel.direct(all, limit: 2).map(\.id), ["copy", "copy-plain"])
     }
 }

@@ -1063,7 +1063,7 @@ struct ModernGesturesWorkspace: View {
             actions.append(AOMBarAction(id: "auto.test", title: runStates[id] == .running ? "Running…" : "Run",
                                         identity: AOMIdentity(symbol: "play.fill", color: hue),
                                         run: { run(id) },
-                                        key: SwiftUI.KeyboardShortcut(.return, modifiers: .command)))
+                                        key: SwiftUI.KeyboardShortcut(.return, modifiers: .command), isBound: true))
         }
         if trigger.valueBindingIssue == nil {
             actions.append(AOMBarAction(id: "auto.toggle", title: trigger.isEnabled ? "Turn Off" : "Turn On",
@@ -1078,7 +1078,7 @@ struct ModernGesturesWorkspace: View {
                                     run: { if let now = actionable(id) { appState.toggleFavorite(now) } }))
         actions.append(AOMBarAction(id: "auto.delete", title: "Delete",
                                     identity: AOMIdentity(symbol: "trash", color: AOMColor.danger),
-                                    shortcut: "⌫", run: { if let now = actionable(id) { delete(now) } }))
+                                    shortcut: "⌫", run: { if let now = actionable(id) { delete(now) } }, role: .destructive))
         return AOMBarContext(title: trigger.displayName, actions: actions)
     }
 

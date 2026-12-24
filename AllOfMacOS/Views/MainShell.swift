@@ -132,13 +132,7 @@ struct AOMMainShell<Content: View>: View {
             .environment(\.aomOpaqueContent, true)
     }
 
-    @ViewBuilder private var actionPage: some View {
-        if #available(macOS 26.0, *) {
-            page.safeAreaBar(edge: .bottom, spacing: 0) { AOMActionBar(nativeEdge: true) }
-        } else {
-            page.safeAreaInset(edge: .bottom, spacing: 0) { AOMActionBar() }
-        }
-    }
+    private var actionPage: some View { page.aomBarPlace { AOMActionBar(nativeEdge: $0) } }
 
     @ToolbarContentBuilder
     private func shellToolbar(launcherKeys: String) -> some ToolbarContent {
@@ -329,7 +323,7 @@ struct AOMSidebar: View, Equatable {
     @Environment(\.openSettings) private var openSettings
 
     @Environment(\.aomContrast) private var sidebarContrast
-    /// 9.0-d: groups folded by the person, and the 56 pt icon rail (⌘S).
+    /// 9.0-d: groups folded by the person, and the 56 pt icon rail (⌥⌘S).
     @AppStorage(AOMSidebarDensity.collapsedKey) private var collapsedRaw = ""
     @AppStorage(AOMSidebarDensity.railKey) private var rail = false
 
@@ -378,7 +372,7 @@ struct AOMSidebar: View, Equatable {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .help(rail ? "Show page names (⌘S)" : "Icons only (⌘S)")
+        .help(rail ? "Show page names (⌥⌘S)" : "Icons only (⌥⌘S)")
     }
 
     /// The smallest window, where all thirteen pages fit only as small rows.
@@ -1220,12 +1214,13 @@ struct AOMShellCommandMenus: Commands {
             Toggle("Compact Sidebar", isOn: $compactSidebar)
             // 9.2 (re-review 15-32): a key of the menu, as macOS shows keys,
             // where the title spelled it out. Only while the main window is in
-            // front: in the capture and clipboard editors ⌘S is Save.
+            // front. 9.3 (U2): with ⌥, as ⌘S saves what is chosen in every
+            // window, in this one too.
             Toggle("Icon Sidebar", isOn: Binding(get: { railSidebar }, set: { on in
                 guard AOMOverlayActivation.mainWindowMenuCommandAllowed() else { return }
                 withAnimation(AOMMotion.panelCurve) { railSidebar = on }
             }))
-            .keyboardShortcut(shell == nil ? nil : SwiftUI.KeyboardShortcut("s", modifiers: .command))
+            .keyboardShortcut(shell == nil ? nil : SwiftUI.KeyboardShortcut("s", modifiers: [.command, .option]))
         }
         CommandMenu("Controls") {
             Button(shell?.engineOn == false ? "Resume AOM" : "Pause AOM") { shell?.toggleEngine() }
@@ -1246,7 +1241,7 @@ struct AOMShellCommandMenus: Commands {
 /// Workbench 2 (D08): the sidebar's two widths.
 enum AOMSidebarDensity {
     static let key = "AOMSidebarCompact"
-    /// 9.0-d: the icon rail (⌘S) and the folded groups.
+    /// 9.0-d: the icon rail (⌥⌘S) and the folded groups.
     static let railKey = "AOMSidebarRail"
     static let collapsedKey = "AOMSidebarCollapsed"
     static func minimum(compact: Bool) -> CGFloat { compact ? AOMSize.sidebarCompactMin : AOMSize.sidebarMin }

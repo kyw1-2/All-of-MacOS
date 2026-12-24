@@ -37,12 +37,11 @@ final class WorkbenchDock8Tests: XCTestCase {
 
     @MainActor
     func testNarrowDockKeepsPrimaryAndMakesOtherCommandsReachable() {
-        let ids = ["copy", "stack", "inspect", "clip.delete", "reveal"]
+        let ids = ["copy", "stack", "inspect", "reveal"]
         let actions = ids.map { AOMBarAction(id: $0, title: $0, identity: .neutral("bolt"), run: {}) }
         XCTAssertEqual(AOMActionBarModel.directLimit(width: 435), 1)
         XCTAssertEqual(AOMActionBarModel.directLimit(width: 600), 2)
         XCTAssertEqual(AOMActionBarModel.directLimit(width: 700), 3)
-        XCTAssertEqual(AOMActionBarModel.overflowActions(actions, directLimit: 1).map(\.id),
-                       ["stack", "inspect", "reveal", "clip.delete"])
+        for limit in 1...3 { XCTAssertEqual(AOMActionBarModel.direct(actions, limit: limit).map(\.id), Array(ids.prefix(limit))) }
     }
 }

@@ -683,7 +683,7 @@ struct ClipboardStudioView: View {
                                  queue: @escaping @MainActor () -> Void) -> [AOMBarAction] {
         let hue = AOMModule.clipboard.hue
         let primary = AOMBarAction(id: "clip.copy", title: "Copy", identity: AOMIdentity(symbol: "doc.on.doc", color: hue),
-                                   run: { copy(false) }, key: SwiftUI.KeyboardShortcut(.return, modifiers: .command))
+                                   run: { copy(false) }, key: SwiftUI.KeyboardShortcut(.return, modifiers: .command), isBound: true)
         let plain = AOMBarAction(id: "clip.plain", title: "Copy as Plain Text", identity: AOMIdentity(symbol: "textformat", color: hue),
                                  run: { copy(true) })
         let stack = AOMBarAction(id: "clip.stack.add", title: "Add to Paste Stack",
@@ -726,7 +726,7 @@ struct ClipboardStudioView: View {
                                         }))
         }
         actions.append(AOMBarAction(id: "clip.delete", title: "Delete", identity: AOMIdentity(symbol: "trash", color: AOMColor.danger),
-                                    run: { if let now = resolve() { delete(now) } }))
+                                    run: { if let now = resolve() { delete(now) } }, role: .destructive))
         let title = key.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return AOMBarContext(title: title.isEmpty ? "Selected item" : String(title.prefix(60)), actions: actions)
     }

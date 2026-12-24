@@ -16,21 +16,35 @@ import SwiftUI
 // away, now as identity marks, beside an Actions panel (the page's quick
 // actions, navigation and AOM-wide commands) and the way into ⌘K.
 
-/// One row of the Actions panel.
+/// One thing that can be done: a row of the Actions panel, a button of the
+/// bar, an item of the right-click menu.
 struct AOMBarAction: Identifiable {
     let id: String
     let title: String
     let identity: AOMIdentity
     var shortcut: String?
-    let run: @MainActor () -> Void
-    /// A key the bar binds while this action is shown (contexts only).
+    var run: @MainActor () -> Void
+    /// The key that does it, shown beside it.
     var key: SwiftUI.KeyboardShortcut? = nil
-    /// Explicit role for new actions; legacy actions identify Delete by id.
+    /// The bar listens for the key itself, wherever the keys are in the window.
+    var isBound = false
     var role: ButtonRole? = nil
+    /// Its place in the one order (`AOMVerb`).
+    var verb: AOMVerb? = nil
+    /// Has a mark in the menu while it is on.
+    var isOn: Bool? = nil
+    var isEnabled = true
+    /// A line above it in a menu, where the verb doesn't say so.
+    var startsGroup = false
+    var help: String? = nil
+    /// A short list of its own.
+    var choices: [AOMBarAction] = []
+    /// The same for a list that is read when it opens (AppKit's menus only).
+    var fill: (@MainActor (NSMenu) -> Void)? = nil
 
-    var buttonRole: ButtonRole? {
-        role ?? (id == "clip.delete" || id == "auto.delete" ? .destructive : nil)
-    }
+    var buttonRole: ButtonRole? { role }
+    /// Can stand in the bar as a button.
+    var isPlain: Bool { choices.isEmpty && fill == nil && isOn == nil }
 
     /// The keys as text ("⌘↩"), from `key` when it is set.
     var keysText: String? {
@@ -54,7 +68,30 @@ struct AOMBarAction: Identifiable {
 /// Finger Tap") and what can be done to it, the first being the primary.
 struct AOMBarContext {
     var title: String?
+    /// Beside the title: "1440 × 900", "Not saved". Those at the end go first
+    /// where there is no room for all of them.
+    var details: [String] = []
+    /// Whose actions they are, for the help of "…": "Clip".
+    var target: String? = nil
     var actions: [AOMBarAction] = []
+    /// Chooses nothing any more, for several or while picking.
+    var end: (@MainActor () -> Void)? = nil
+
+    /// While picking the bar is there before anything is chosen.
+    var isShown: Bool { !actions.isEmpty || end != nil }
+}
+
+extension View {
+    /// The bar's place in a window: under the page, which scrolls beneath it
+    /// where macOS has glass.
+    @ViewBuilder
+    func aomBarPlace<Bar: View>(@ViewBuilder _ bar: (_ nativeEdge: Bool) -> Bar) -> some View {
+        if #available(macOS 26.0, *) {
+            safeAreaBar(edge: .bottom, spacing: 0) { bar(true) }
+        } else {
+            safeAreaInset(edge: .bottom, spacing: 0) { bar(false) }
+        }
+    }
 }
 
 /// Each live page's context, written by the page itself.
@@ -97,7 +134,8 @@ final class AOMBarContexts: ObservableObject {
 extension View {
     /// Publishes the page's selection context to the action bar whenever
     /// `id` changes (pass what the context depends on: the selected item's
-    /// id and the states its actions show).
+    /// id and the states its actions show). In a window that is not the main
+    /// one the bar stands at the foot of what this is put on.
     func aomBarContext<ID: Equatable>(id: ID, _ make: @escaping () -> AOMBarContext?) -> some View {
         modifier(AOMBarContextWriter(id: id, make: make))
     }
@@ -108,15 +146,34 @@ private struct AOMBarContextWriter<ID: Equatable>: ViewModifier {
     let make: () -> AOMBarContext?
     @Environment(\.aomPageTab) private var tab
     @State private var writer = UUID()
+    /// Outside the main window, and how often it was written.
+    @State private var own: (context: AOMBarContext?, revision: Int) = (nil, 0)
 
     func body(content: Content) -> some View {
-        content
+        let written = content
             .aomPageLifecycle(onActivate: { publish() }, onDeactivate: { clear() })
             .onChange(of: id) { _, _ in publish() }
+        if tab == nil {
+            written.aomBarPlace { nativeEdge in
+                if let context = own.context, context.isShown {
+                    let revision = own.revision
+                    AOMBarStrip(context: context, nativeEdge: nativeEdge) { action in
+                        if own.revision == revision { action.run() }
+                    }
+                }
+            }
+        } else {
+            written
+        }
     }
 
     private func publish() {
-        guard let tab, AOMNavigation.shared.selected == tab else { return }
+        guard let tab else {
+            let context = make()
+            DispatchQueue.main.async { own = (context, own.revision &+ 1) }
+            return
+        }
+        guard AOMNavigation.shared.selected == tab else { return }
         let context = make()
         let writer = writer
         DispatchQueue.main.async {
@@ -126,7 +183,7 @@ private struct AOMBarContextWriter<ID: Equatable>: ViewModifier {
     }
 
     private func clear() {
-        guard let tab else { return }
+        guard let tab else { return own = (nil, own.revision &+ 1) }
         let writer = writer
         DispatchQueue.main.async { AOMBarContexts.shared.clear(tab, writer: writer) }
     }
@@ -140,18 +197,12 @@ struct AOMBarActionSection: Identifiable {
 }
 
 enum AOMActionBarModel {
-    /// Preserve the relative order within each group.
-    static func overflowActions(_ actions: [AOMBarAction], directLimit: Int = 3) -> [AOMBarAction] {
-        let remaining = actions.dropFirst(directLimit)
-        return remaining.filter { $0.buttonRole != .destructive } + remaining.filter { $0.buttonRole == .destructive }
-    }
-
     /// Keep the selected item's name and primary action readable as the
     /// diagnostics drawer/window width changes. Reflow only at these widths.
     nonisolated static func directLimit(width: CGFloat) -> Int {
         if width < 475 { return 1 }
         if width < 630 { return 2 }
-        return 3
+        return width < 820 ? 3 : 4
     }
 
     /// The quick actions that belong to a page, in their Workspace order.
@@ -204,52 +255,30 @@ struct AOMActionBar: View {
     var nativeEdge = false
     @ObservedObject private var navigation = AOMNavigation.shared
     @ObservedObject private var contexts = AOMBarContexts.shared
-    @State private var directLimit = 3
 
     var body: some View {
         let tab = navigation.selected
-        if let context = contexts.contexts[tab], !context.actions.isEmpty {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "checkmark.circle")
-                    .foregroundStyle(AOMColor.textSecondary)
-                    .accessibilityHidden(true)
-                Text(context.title ?? "Selection")
-                    .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(context.title ?? "Selection")
-                    .frame(minWidth: AOMSpace.x10, alignment: .leading)
-                Spacer(minLength: AOMSpace.x3)
-                let revision = contexts.revision
-                ForEach(Array(context.actions.prefix(directLimit).enumerated()), id: \.element.id) { index, action in
-                    AOMBarButton(title: action.title, symbol: action.identity.symbol, keys: action.keysText,
-                                 primary: index == 0 && action.buttonRole != .destructive,
-                                 key: action.key, role: action.buttonRole) {
-                        run(action, tab: tab, revision: revision)
-                    }
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-                    .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 && $0.size.height > 0 }) { laidOut in
-                        // 7.66: the list (the default) and the gallery both put
-                        // Add to Paste Stack among the bar's first three.
-                        guard tab == .clipboard, action.id == "clip.stack.add", AOMWorkbenchPreviewData.enabled,
-                              CommandLine.arguments.contains("--aom-preview-clipboard-selection") else { return }
-                        AOMPreviewLayoutReport.note("Clipboard", ["selectedActionBar": laidOut])
-                    }
-#endif
-                }
-                let overflow = AOMActionBarModel.overflowActions(context.actions, directLimit: directLimit)
-                if !overflow.isEmpty {
-                    AOMIconMenu(label: "More Actions") {
-                        ForEach(overflow) { action in
-                            Button(action.title, role: action.buttonRole) {
-                                run(action, tab: tab, revision: revision)
-                            }
-                            .keyboardShortcut(action.key)
-                        }
-                    }
-                    .menuOrder(.fixed)
-                }
-            }
+        if let context = contexts.contexts[tab], context.isShown {
+            let revision = contexts.revision
+            AOMBarStrip(context: context, nativeEdge: nativeEdge) { run($0, tab: tab, revision: revision) }
+        }
+    }
+
+    private func run(_ action: AOMBarAction, tab: AOMMainTab, revision: Int) {
+        guard navigation.selected == tab, contexts.revision == revision else { return }
+        action.run()
+    }
+}
+
+/// The bar as a strip across the foot of a window.
+private struct AOMBarStrip: View {
+    let context: AOMBarContext
+    let nativeEdge: Bool
+    let run: @MainActor (AOMBarAction) -> Void
+    @State private var directLimit = 3
+
+    var body: some View {
+        AOMSelectionBar(context: context, limit: directLimit, run: run)
             .padding(.horizontal, AOMSpace.x3)
             .frame(height: AOMSize.actionBarHeight)
             .background { if !nativeEdge { AOMColor.surface } }
@@ -257,14 +286,6 @@ struct AOMActionBar: View {
             .onGeometryChange(for: Int.self, of: { AOMActionBarModel.directLimit(width: $0.size.width) }) {
                 directLimit = $0
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("\(context.title ?? tab.title) actions")
-        }
-    }
-
-    private func run(_ action: AOMBarAction, tab: AOMMainTab, revision: Int) {
-        guard navigation.selected == tab, contexts.revision == revision else { return }
-        action.run()
     }
 }
 
@@ -278,7 +299,7 @@ struct AOMSelectionToolbarItem: ToolbarContent {
     @ObservedObject private var contexts = AOMBarContexts.shared
 
     var body: some ToolbarContent {
-        let hasSelection = contexts.contexts[navigation.selected] != nil
+        let hasSelection = contexts.contexts[navigation.selected]?.actions.isEmpty == false
         if #available(macOS 15.0, *) {
             item.hidden(!hasSelection)
         } else if hasSelection {
@@ -328,7 +349,7 @@ struct AOMToolbarActions: View {
                                dismiss: { showsActions = false },
                                canRun: { [revision = contexts.revision] action in
                                    guard navigation.selected == tab else { return false }
-                                   if context?.actions.contains(where: { $0.id == action.id }) == true {
+                                   if context?.actions.contains(where: { $0.id == action.id || $0.choices.contains { $0.id == action.id } }) == true {
                                        return contexts.revision == revision
                                    }
                                    return panelSections(tab: tab, context: nil).flatMap(\.actions)
@@ -346,7 +367,7 @@ struct AOMToolbarActions: View {
     /// has said nothing new for a moment, since every new word closes it.
     private func openForPreview() {
         guard PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-actions"),
-              contexts.contexts[navigation.selected] != nil else { return }
+              contexts.contexts[navigation.selected]?.actions.isEmpty == false else { return }
         let revision = contexts.revision
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.5))
@@ -369,7 +390,7 @@ struct AOMToolbarActions: View {
 }
 
 /// A button in the bar: a word and its keys, the primary one tinted.
-private struct AOMBarButton: View {
+struct AOMBarButton: View {
     let title: String
     let symbol: String
     let keys: String?
@@ -438,23 +459,38 @@ struct AOMActionPanel: View {
     /// or index past the end.
     @State private var selectedID: String?
     @State private var hovered: String?
+    /// 9.3: the action whose own short list is shown in place of the others.
+    @State private var inside: String?
     @Environment(\.controlActiveState) private var controlActiveState
     @FocusState private var focused: Bool
 
+    private var opened: AOMBarAction? {
+        inside.flatMap { id in sections.lazy.flatMap(\.actions).first { $0.id == id } }
+    }
+
+    private var shown: [AOMBarActionSection] {
+        opened.map { [AOMBarActionSection(title: $0.title, actions: $0.choices)] } ?? sections
+    }
+
     /// The panel's actions in order, built once per render (V08: rows no
     /// longer search the whole list for their own index).
-    private var flat: [AOMBarAction] { sections.flatMap(\.actions) }
+    private var flat: [AOMBarAction] { shown.flatMap(\.actions) }
 
     var body: some View {
         let actions = flat
         let current = AOMActionPanelSelection.resolve(selectedID, in: actions.map(\.id))
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            Text("Actions for \(title)")
-                .aomText(AOMFont.headline, AOMColor.text)
-                .lineLimit(2)
-                .truncationMode(.middle)
-                .help(title)
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: AOMSpace.x1) {
+                if opened != nil {
+                    AOMIconButton("chevron.backward", label: "All Actions") { leave() }
+                }
+                Text("Actions for \(title)")
+                    .aomText(AOMFont.headline, AOMColor.text)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .help(title)
+                    .accessibilityAddTraits(.isHeader)
+            }
                 .padding(.horizontal, AOMSpace.x2)
                 .padding(.top, AOMSpace.x1)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -469,8 +505,8 @@ struct AOMActionPanel: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: AOMSpace.x1) {
-                        ForEach(sections) { section in
-                            if section.id != sections.first?.id { Divider().padding(.vertical, AOMSpace.x1) }
+                        ForEach(shown) { section in
+                            if section.id != shown.first?.id { Divider().padding(.vertical, AOMSpace.x1) }
                             Text(section.title)
                                 .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
                                 .accessibilityAddTraits(.isHeader)
@@ -506,7 +542,16 @@ struct AOMActionPanel: View {
             run(action)
             return .handled
         }
-        .onKeyPress(.escape) { dismiss(); return .handled }
+        .onKeyPress(.rightArrow) {
+            guard let action = flat.first(where: { $0.id == current }), !action.choices.isEmpty else { return .ignored }
+            run(action)
+            return .handled
+        }
+        .onKeyPress(.leftArrow) { leave() ? .handled : .ignored }
+        .onKeyPress(.escape) {
+            if !leave() { dismiss() }
+            return .handled
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Actions for \(title)")
     }
@@ -522,17 +567,23 @@ struct AOMActionPanel: View {
         let fill = isSelected ? AOMColor.selectionFill(active: active) : (hovered == action.id ? AOMColor.rowHover : .clear)
         return Button(role: action.buttonRole) { run(action) } label: {
             HStack(spacing: AOMSpace.x2) {
-                Image(systemName: action.identity.symbol)
-                    .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(ink)
-                    .frame(width: AOMIcon.identityRow)
-                    .accessibilityHidden(true)
+                Group {
+                    if !action.identity.symbol.isEmpty { Image(systemName: action.identity.symbol).symbolRenderingMode(.monochrome) }
+                }
+                .foregroundStyle(ink)
+                .frame(width: AOMIcon.identityRow)
+                .accessibilityHidden(true)
                 Text(action.title)
                     .aomText(AOMFont.body, ink)
                     .lineLimit(1)
                 Spacer(minLength: AOMSpace.x2)
+                if action.isOn == true {
+                    Image(systemName: "checkmark").foregroundStyle(ink).accessibilityLabel("On")
+                }
                 if let keys = action.keysText, !keys.isEmpty {
                     AOMKeycap(text: keys, onSelection: isSelected && active).fixedSize()
+                } else if !action.choices.isEmpty {
+                    Image(systemName: "chevron.forward").foregroundStyle(ink).accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, AOMSpace.x2)
@@ -541,14 +592,29 @@ struct AOMActionPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(action.title)
+        .disabled(!action.isEnabled)
+        .opacity(action.isEnabled ? 1 : 0.4)
+        .help(action.help ?? action.title)
         .accessibilityAddTraits(.aomSelected(isSelected))
         .onHover { inside in
             hovered = inside ? action.id : (hovered == action.id ? nil : hovered)
         }
     }
 
+    /// Back from a short list to all the actions.
+    @discardableResult
+    private func leave() -> Bool {
+        guard let inside else { return false }
+        (selectedID, self.inside) = (inside, nil)
+        return true
+    }
+
     private func run(_ action: AOMBarAction) {
+        guard action.isEnabled else { return }
+        guard action.choices.isEmpty else {
+            (inside, selectedID) = (action.id, action.choices.first?.id)
+            return
+        }
         dismiss()
         // After the popover closes, so a capture never includes it.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {

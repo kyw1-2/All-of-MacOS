@@ -451,6 +451,15 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   so its window can be closed; the work goes on. A question is asked in the row, before anything is touched, and holds up
   nothing else. How it ended stays in the row: a sum in words, each failure with its reason, and a button that tries only
   those again. A file gets its name when all of it is there. In a tool's window the row is `AOMJobFoot` or `AOMJobRows`.
+- since 9.3 what can be done to a thing is said once, as a list of `AOMBarAction` in the order of `AOMVerb`. The bar at
+  the foot, the right-click menu, "…", the buttons over a picture, the keys and VoiceOver's actions are all made from
+  that list: the word, the symbol, the key and the place belong to the action, not to the screen. The menu has every
+  action. The bar has the first few of them, and the end of a row two symbols; both end in "…", named for its thing
+  ("Clip Actions"). What takes a thing away is last and in red, and never in the bar. A right-click on one of several
+  chosen things is about all of them, on another thing about that one alone.
+- since 9.3 choosing is one set of rules (`AOMListSelection`). An arrow moves, and with ⇧ takes in what it passes. A
+  click with ⌘ takes one more in or out, with ⇧ a run. Space starts picking, where a click or Space takes one in or out;
+  in a list of files Space is Quick Look, as in Finder, and ⇧Space starts it. Esc ends it, and the bar says how.
 
 ## Retired rules (and why)
 

@@ -50,3 +50,50 @@ it was seen, one that had trouble stays until it is closed.
 | L05-36 | [Buildkite · Build page 단계 목록](https://buildkite.com/docs/pipelines/build-page) | 단계를 순서 대신 상태로 묶어 실패와 입력 대기를 맨 위로 올리고, F 키로 다음 실패로 건너뛰어요. 건너뛴 단계는 로그를 열지 않아도 이유가 보여요. | 폴더 규칙·백업·이름 바꾸기 결과 목록에 "상태별로 묶기"를 넣고 F로 다음 실패로 가게 해요. 건너뛴 파일은 줄 안에 "같은 파일이 이미 있음"처럼 이유를 적어요. |
 | L07-35 | [Temporal · Web UI: Compact 보기와 선 모양](https://temporal.io/blog/the-dark-magic-of-workflow-exploration) | 진행 상태를 색과 선 모양 두 가지로 나타내요. 재시도 중은 빨간 점선, 기다리는 중은 앞으로 흐르는 점선, 끝난 것은 실선이에요. | 작업 목록 줄 왼쪽 막대에 실선·점선·흐르는 점선을 써서 색 없이도 완료·재시도·대기를 알아보게 하고, 같은 파일 변환 40개는 "이미지 줄이기 ×40" 한 줄로 묶어 펼치게 해요. |
 | L09-35 | [Allen & Heath dLive · Scenes: Crossfade 진행 표시](https://support.allen-heath.com/hc/en-gb/articles/39796743431697-Scenes) | 즉시 바꾸지 않고 0~20초에 걸쳐 옮기는 시간을 장면마다 정하고, 바뀌는 동안 장면 이름 칸 자체가 진행 막대가 돼요. 중간에 손대면 그 항목만 사용자 뜻을 따라요. | 장면이나 프리셋을 적용할 때 누른 행이 진행 막대로 바뀌게 해서 별도 창을 띄우지 않아요. 진행 중에 사용자가 창이나 볼륨을 만지면 그 항목은 건너뛰고 결과에 "2개는 직접 바꿔서 그대로 뒀어요"라고 써요. |
+
+## 고르면 나오는 동작 막대 (26)
+
+One list of actions, `AOMVerb` and `AOMBarAction`, from which the bar, the right-click menu, "…", the keys and
+VoiceOver's actions are made, and one set of rules for choosing, `AOMListSelection`.
+
+Taken: Space starts picking and Esc ends it, with a bar that says how many and always has its way out (L03-08); the bar
+and the menu are one component in one order, with one set of names (L06-35); a table of menu, button, key and gesture for
+every action, with nothing missing in the menu, checked by a test (L06-36, `docs/AOM-9.3-Actions.md`); two symbols and
+"…" at the end of a row, "…" named for what it is about (L06-45); one Tab for a whole grid and arrows inside it (L06-67);
+the thing first, then the action (L06-07); what doesn't fit goes into "…" in the same order, Copy last (L06-44); the bar
+depends on kind, number and state (L06-39, L06-43); one level of submenus, and pictures' changes in one of them (L06-46);
+the names of keys beside the buttons that do the same (L06-29); nothing that is only a gesture (L06-30).
+
+Not taken: actions that stay in the menu in grey with a reason (L06-09). A menu with every verb of every kind of thing
+would be forty lines long; AOM greys only what can be done again in a moment ("Copying…"). Digits and search inside a
+menu (L06-16): macOS has both by typing. A ring of actions (L06-28), a bar that can be moved (L06-38), levels of detail
+(L06-03) and an order by counted use (L06-34): each would make the bar differ from the menu, or from yesterday.
+
+| | Source | Pattern | For AOM |
+| --- | --- | --- | --- |
+| L03-08 | [KDE Dolphin · Selection mode](https://docs.kde.org/trunk_kf6/en/dolphin/dolphin/dolphin-view.html) | Space를 누르면 고르기 모드가 되고, 아래에 고른 것에 쓸 동작 막대가 나와요. Esc로 나가요. | 캡처 갤러리, 클립보드 라이브러리, 선반에 같은 고르기 모드를 넣고, 아래 막대에 개수와 주 동작 셋, 나머지는 메뉴로 둬요. |
+| L06-30 | [Swhidgets 연구 (ISS 2019) · 밀어야 나오는 숨은 버튼을 얼마나 아나](https://dl.acm.org/doi/10.1145/3343055.3359713) | 표시 없이 숨긴 동작은 아는 사람만 쓰니, 같은 동작을 보이는 경로에도 꼭 두기 | 클립 카드·Quick Access의 가리키면 나오는 버튼을 '맨 위 한 장은 항상 보이기 + 고른 카드 막대'로 바꿔요. 두 손가락 밀기 동작은 우클릭 메뉴에도 같은 이름으로 넣어요. |
+| L06-35 | [Windows 앱 지침 · Command bar flyout: 먼저 뜨기와 불러서 뜨기](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/command-bar-flyout) | 막대 하나를 두 상태로 쓰기. 고르면 '접힌' 주요 동작 줄만 포커스를 뺏지 않고 뜨고, 우클릭하면 같은 줄 아래로 나머지 메뉴가 펼쳐지기 | 클립·캡처·파일·핀이 한 부품(동작 막대)을 써요: 선택하면 5개 아이콘 줄, 우클릭하면 같은 줄이 맨 위에 붙은 메뉴. 두 곳의 순서와 이름은 완전히 같게 해요. |
+| L06-36 | [Windows 앱 지침 · Contextual commanding for collections](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/collection-commanding) | 목록 동작마다 '우클릭 메뉴 / 마우스 버튼 / 키 / 제스처' 네 칸 표를 채우고, 우클릭 메뉴에는 빠짐없이, 나머지는 빠른 길로만 두기 | 클립 카드, 캡처 카드, 핀, 선반, Quick Access의 동작을 이 네 칸 표로 정리해 빈칸을 없애요. 명세서에 화면별 표로 넣고 테스트로 검사해요. |
+| L06-45 | [Nielsen Norman Group · Designing Effective Contextual Menus: 10 Guidelines](https://www.nngroup.com/articles/contextual-menus-guidelines/) | 동작이 1~2개뿐이면 …에 숨기지 말고 바로 보이고, … 앞에 관련 아이콘 몇 개를 꺼내 무엇이 들었는지 짐작하게 하기 | 목록 줄 끝을 '아이콘 2개 + …'로 통일하고 …의 툴팁을 '클립 동작', '핀 동작'처럼 대상 이름으로 바꿔요. 동작이 둘 이하인 줄은 …를 없애요. |
+| L06-67 | [WAI-ARIA APG · Grid Pattern: 배치용 격자](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) | 카드 묶음 전체를 Tab 한 번으로 만들고 화살표로 카드와 카드 안 버튼 사이를 움직여, 가리켜야 나오는 버튼도 키로 닿게 하기 | 캡처 갤러리 카드에서 → 를 누르면 카드 → 복사 → 저장 → … 순으로 들어가고 ↓는 아래 카드로 가게 해요. 포커스가 들어온 카드는 가리킨 것과 똑같이 버튼을 보여요. |
+| L02-34 | [Ink & Switch Capstone · Peek 몸짓](https://www.inkandswitch.com/capstone/) | '열기'와 '엿보기'를 한 몸짓의 앞뒤로 만들어요. 벌리면 거의 전체 크기로 읽히고, 손을 떼지 않고 거꾸로 오므리면 열지 않고 돌아가요. | 캡처 갤러리와 클립보드 카드에서 트랙패드로 벌리면 그 자리에서 커지고 끝까지 벌리면 열리며, 도중에 오므리면 닫히게 하고, 키보드는 Space 누르고 있기로 같은 엿보기를 줘요. |
+| L06-03 | [Magit Transient · Enabling and Disabling Suffixes](https://docs.magit.vc/transient/Enabling-and-Disabling-Suffixes.html) | 명령마다 1~7 단계를 매기고 메뉴는 기본 4단계까지만 보이기. 사용자는 메뉴를 연 자리에서 단계를 바꾸고, 키 하나로 숨은 명령을 잠깐 다 보기 | 캡처 카드·클립 카드의 동작 막대에 '기본/자세히' 단계를 두고, ⌥를 누르는 동안만 자세히 단계 버튼을 이어 보여요. 동작마다 '막대에 항상 보이기'를 그 자리에서 정해요. |
+| L06-07 | [Kakoune · Why Kakoune: object then verb](https://kakoune.org/why-kakoune/why-kakoune.html) | 먼저 고르고(고른 범위가 바로 보임) 그다음 동작하기. 동작 전에 범위를 더하거나 빼며 고칠 수 있게 하고, 누른 키가 한 일은 짧은 상자로 알려주기 | 클립보드·캡처·Files 목록을 모두 '고르기 → 아래 동작 막대 → 실행'으로 통일하고, 막대에 '5개 선택'처럼 대상 수를 먼저 보여요. 삭제도 고른 줄이 강조된 뒤에만 눌러요. |
+| L06-09 | [lazygit · VISION.md: 설계 원칙](https://github.com/jesseduffield/lazygit/blob/master/VISION.md) | 못 쓰는 메뉴 항목은 숨기지 말고 자리를 지킨 채 끄고, 누르면 '왜 안 되는지'를 알려주기 | 동작 막대와 우클릭 메뉴에서 '텍스트 추출'처럼 안 되는 동작은 흐리게 두고, 눌렀을 때 막대 위 한 줄로 '이 클립에는 이미지가 없어요'를 보여요. |
+| L06-16 | [Blender · Menus: 숫자 선택과 메뉴 안 검색](https://docs.blender.org/manual/en/latest/interface/controls/buttons/menus.html) | 열린 메뉴의 줄은 1~0으로 바로 고르고 11번째부터는 ⌥+숫자, 스페이스를 누르면 그 메뉴 안에서만 검색 | 20개쯤 되는 캡처 카드 우클릭 메뉴와 창 배치 메뉴에 숫자 1~9를 옅게 적고, 메뉴가 열린 상태에서 글자를 치면 그 메뉴 항목만 거르게 해요. |
+| L06-28 | [Blender 개발자 지침 · Layouts: Pie Menus](https://developer.blender.org/docs/features/interface/human_interface_guidelines/layouts/) | 방사형 메뉴는 8개까지, 안에 또 다른 메뉴나 팝오버를 넣지 않고, 상황이 바뀌어도 같은 항목은 늘 같은 자리에 | 마우스 가운데 버튼 동작 고리(또는 핀·캡처 카드의 빠른 고리)를 만들 때 8칸 고정으로 하고, 안 되는 동작은 빈 칸이 아니라 흐린 칸으로 남겨요. |
+| L06-29 | [Lane 외 (IJHCI 2005) · 오래 써도 단축키로 넘어가지 않음](https://doi.org/10.1207/s15327590ijhc1802_1) | '오래 쓰면 알아서 단축키를 배운다'고 기대하지 말고, 아이콘 버튼 자체가 충분히 빠르고 이름이 보이게 만들기 | 단축키로만 되는 동작(핀 잠금 풀기, 런처 범위 바꾸기 등)을 목록으로 뽑아 모두 보이는 버튼을 붙여요. 키는 버튼 옆 옅은 글자로만 알려요. |
+| L06-31 | [Signifiers in Transitions (CHI 2025) · 움직임으로 숨은 동작을 알려줄 수 있나](https://doi.org/10.1145/3706598.3713914) | 숨은 버튼을 전환 애니메이션 중 잠깐 보여주는 방법에 기대지 말기. 눈에 띄는 것과 '쓸 수 있다고 아는 것'은 달라요 | 카드가 열릴 때 버튼이 스치듯 보이는 연출은 넣지 않아요. 대신 첫 사용 때 고른 카드 아래에 이름 붙은 동작 막대를 그대로 남겨요. |
+| L06-32 | [Hidden Toolbars 연구 (CHI 2016) · 숨은 툴바의 자리 기억 지름길](https://dl.acm.org/doi/10.1145/2858036.2858412) | 툴바를 숨겨야 한다면 '열기 → 찾기 → 누르기' 대신, 항목이 있는 가장자리 자리를 바로 밀어 실행하는 지름길 주기 | 화면 가장자리에 붙는 선반·막대(The Bar)는 아이콘 순서를 고정하고, 가장자리에서 해당 칸을 바로 눌러 들어가면 펼침 없이 실행되게 해요. 실행 전 0.2초 이름표를 띄워 실수를 막아요. |
+| L06-34 | [Microsoft Office · Word 2003 사용 명령 통계](https://jensenharris.com/blog/no-distaste-for-paste-why-the-ui-part-7) | 막대에 올릴 동작은 느낌이 아니라 실제 사용 횟수로 정하기. 많이 쓰는 키가 있어도 버튼은 남겨 두기 | AOM 활동 기록으로 카드 종류별 상위 5개 동작을 세서 동작 막대 기본 구성을 정하고, 나머지는 '더 보기'로 보내요. 붙여넣기·복사는 키가 있어도 첫 자리를 지켜요. |
+| L06-38 | [Adobe Photoshop Elements · Contextual Task Bar: 자리 고정·되돌리기·숨기기](https://helpx.adobe.com/photoshop-elements/desktop/workspace-and-environment/contextual-task-bar.html) | 작업 막대에 손잡이를 두어 끌어 옮기고, 막대의 … 안에 '자리 고정 / 제자리로 / 숨기기'를 함께 넣기 | 녹화 조절 막대·주석 편집기 막대에 손잡이와 … 메뉴를 붙여 모니터별 자리를 기억해요. 숨겨도 View 메뉴의 같은 이름으로 되살리게 해요. |
+| L06-39 | [Adobe Illustrator · Contextual Task Bar: 고른 것에 따라 바뀌는 구성](https://helpx.adobe.com/illustrator/using/contextual-task-bar.html) | 막대 내용은 '고른 것의 종류 × 개수 × 상태'로 정하기. 여러 개면 묶기·정렬이, 연결이 끊긴 이미지면 다시 연결이 먼저 나오기 | 클립 1개(붙여넣기·편집·핀), 여러 개(합치기·이어 붙이기·보드로), 원본 없는 파일 클립(다시 찾기·제거)으로 막대 표를 만들고, 빈 화면에는 막대 자리에 시작 버튼을 둬요. |
+| L06-41 | [Miro · Custom actions: 조건이 맞을 때만 보이기](https://developers.miro.com/docs/add-custom-actions-to-your-app) | 여러 개를 골랐을 때 동작은 '고른 것 전부가 조건에 맞을 때만' 보이게 하고, 설명은 80자까지, 한 개용/여러 개용을 따로 정하기 | 사용자 스크립트·텍스트 동작에 '언제 보일지' 조건(종류, 앱, 글자 수)과 '여러 개 가능'을 넣고, 섞인 선택에서는 '이미지 3개에만 적용' 줄로 이유를 알려요. |
+| L06-43 | [Android 개발 문서 · Contextual action mode](https://developer.android.com/develop/ui/views/components/menus) | 목록에서 고르기를 시작하면 위쪽 막대가 '고른 개수 + 할 수 있는 동작 + 끝내기'로 바뀌고, 다 풀거나 동작을 하면 저절로 원래대로 | Files·ZIP·클립보드 목록에서 2개 이상 고르면 필터 줄 자리가 '3개 선택 · 복사 · 이동 · 삭제 · 해제 Esc'로 바뀌고, 동작이 끝나면 필터 줄로 돌아와요. |
+| L06-44 | [Material Design 2 · App bars: 좁아질 때 넘치는 순서](https://m2.material.io/components/app-bars-top) | 막대가 좁아지면 덜 쓰는 동작부터 하나씩 … 안으로 들어가고, 가장 많이 쓰는 동작이 마지막까지 남기. 선택 상태에서는 막대 색도 바꾸기 | 작은 창에서 컨트롤이 말없이 사라지는 화면(캡처 툴바, 믹서, Files)에 공통 넘침 규칙을 넣어요: 우선순위 숫자를 매기고 못 들어간 것은 …에 같은 순서로 보여요. |
+| L06-46 | [Nielsen Norman Group · Contextual Menus: Delivering Relevant Tools](https://www.nngroup.com/articles/contextual-menus/) | 우클릭 메뉴는 10~12개 아래, 자주 쓰는 순서로, 하위 메뉴는 한 단계까지만. 단축키를 옆에 적고 짝이 있는 명령은 함께 두기 | Quick Access 카드의 약 20개 메뉴를 12개로 줄여요: 회전·뒤집기·크기·압축은 '이미지 바꾸기' 한 묶음으로, 나머지는 사용 횟수 순서로 놓고 모두 단축키를 적어요. |
+| L06-63 | [Google Docs · Tool finder](https://support.google.com/docs/answer/13466905?hl=en) | 메뉴 검색 창을 열면 빈칸에도 방금 문서에서 한 동작과 추천 동작을 먼저 보여주기 | ⌘K 동작 패널을 열면 맨 위에 '이 클립에 방금 한 동작' 2개를 두고, 맞는 동작이 없으면 '클립 안에서 찾기'로 이어지는 줄을 마지막에 놓아요. |
+| L06-64 | [Gmail · Keyboard shortcuts 도움말 창](https://support.google.com/mail/answer/6594?co=GENIE.Platform%3DDesktop&hl=en) | 단축키 도움말 창 안에서 바로 단축키를 켜고 끄게 하고, 지금 꺼져 있어 안 되는 묶음을 표시하기. 선택 명령은 * + 글자로 한 가족으로 묶기 | 단축키 시트에서 꺼진 묶음(길게 누르기, 앱 안 한 글자 키)을 흐리게 보이고 옆에 켜기 스위치를 둬요. 클립 고르기 명령은 '* 이미지', '* 오늘' 묶음으로 만들어요. |
+| L09-03 | [Elgato Wave Link 3.3 Beta · Mixer 도구 막대의 Listening to](https://help.elgato.com/hc/en-us/articles/50514969952401-Wave-Link-3-3-0-4334-Beta-2-for-Windows-Changelog) | 마우스를 올려야 보이던 아이콘을 없애고, 지금 듣는 것과 나가는 장치를 문장 꼴의 메뉴 두 개로 도구 막대에 늘 보여 줘요. | 클립보드·캡처 카드에서 hover로만 나오는 동작 중 가장 많이 쓰는 1개를 늘 보이게 빼고, Audio 도구 막대에는 "Playing on [AirPods Pro]" 메뉴를 고정해요. |
+| L09-26 | [OBS Studio (PR #12735) · Audio Mixer 옵션 메뉴](https://github.com/obsproject/obs-studio/pull/12735) | 켜고 끄는 항목이 여러 개인 메뉴는 체크해도 닫히지 않게 만들고, 숨긴 항목은 "숨김 n개" 글자를 눌러 바로 펼쳐요. 같은 상태를 두 곳에서 바꾸면 반드시 서로 맞춰요. | 목록 보기 옵션(열, 그룹, 숨긴 항목)을 고르는 메뉴는 여러 번 눌러도 열려 있게 해요. 모든 목록 바닥에 "숨긴 앱 4개" 버튼을 두고 메뉴의 체크와 같은 값을 쓰게 해요. |

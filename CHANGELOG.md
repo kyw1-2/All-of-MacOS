@@ -18,6 +18,11 @@
 - A sync is a task as well. It says which file it is at, Stop keeps what is done, and Retry compares the two folders again and does only what is still to do. Removing a connection ends its tasks.
 - SFTP: a big file is no longer cut off after five minutes, and has its name on the server only when all of it is there.
 
+**One bar, one menu**
+
+- **What can be done to a thing has the same words, the same order and the same keys everywhere.** The bar at the foot of the window, the right-click menu, "…", the buttons over a picture and VoiceOver's actions are one list. The bar shows the first of it and the menu has all of it: ⌘C copies, ⌘E annotates, ⌘S saves, ⇧⌘S is Save As, ⌘P pins to the screen, ⌘Y is Quick Look.
+- View, Icon Sidebar is ⌥⌘S. ⌘S is Save.
+
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 
 **Today**
