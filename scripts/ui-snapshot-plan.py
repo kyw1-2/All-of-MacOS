@@ -244,6 +244,9 @@ FIXTURES = {
         "--aom-preview-launcher-toggle-hidden", layout=True),
     "audio-outputs": page(6, "Audio", SIZES[0], "audio.outputs",
         dict(count=2, sampleSpeakers=True, headphones=True)),
+    # 9.4 (U15): a line for each app that plays, to the output it goes to.
+    "audio-lines": page(6, "Audio", SIZES[0], "audio.lines",
+        dict(lines=5, quiet=0, outputs=3, used=3), "--aom-preview-mix-on"),
     "audio-mixing-off": page(6, "Audio", SIZES[0], "Audio Mixing",
         dict(enabled=False, savedPreview=True, master="Native", masterAdjustable=True, rows=5,
              liveMeters=0, appliedRows=0), layout=True),

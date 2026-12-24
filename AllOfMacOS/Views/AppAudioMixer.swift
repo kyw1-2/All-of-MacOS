@@ -706,7 +706,8 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
             let value = action.parameters.levelPercent ?? 100
             guard value.isFinite, (0...400).contains(value) else { return false }
             // Up to 100 % is volume; above is Volume Overdrive (SoundSource).
-            _ = AppAudioPreferences.setGain(Float(min(value, 100) / 100), bundleID: bundleID)
+            let gain = action.parameters.appVolumeGain
+            _ = AppAudioPreferences.setGain(Float(min(gain, 1)), bundleID: bundleID)
             _ = AppAudioPreferences.setOverdrive(Float(max(value, 100) / 100), bundleID: bundleID)
             engine.updateEffects()
         case .setAppAudioOutput:
@@ -758,11 +759,10 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         guard let gains = AudioEQ.presets[preset] else { return }
         saveAppEQ(gains, preset: preset, bundleID: bundleID)
     }
-    func setAppBand(_ index: Int, gain: Float, bundleID: String) {
-        guard (0..<10).contains(index), gain.isFinite else { return }
-        var gains = appEQGains(bundleID)
-        gains[index] = min(12, max(-12, gain))
-        saveAppEQ(gains, preset: "Custom", bundleID: bundleID)
+    /// 9.4: all ten at once; ⌥ moves them together.
+    func setAppBands(_ gains: [Float], bundleID: String) {
+        guard gains.count == 10, gains.allSatisfy(\.isFinite) else { return }
+        saveAppEQ(gains.map { min(12, max(-12, $0)) }, preset: "Custom", bundleID: bundleID)
     }
     private func saveAppEQ(_ gains: [Float], preset: String, bundleID: String) {
         guard !PresetManager.isUIPreview else { return }
@@ -774,9 +774,9 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
         applyEQ()
     }
 
-    func setBand(_ index: Int, gain: Float) {
-        guard (0..<10).contains(index), gain.isFinite else { return }
-        eqGains[index] = min(max(gain, -12), 12)
+    func setBands(_ gains: [Float]) {
+        guard gains.count == 10, gains.allSatisfy(\.isFinite) else { return }
+        eqGains = gains.map { min(12, max(-12, $0)) }
         eqPreset = "Custom"
     }
 
@@ -1262,9 +1262,7 @@ struct EQSection: View {
                 }
                 .labelsHidden().controlSize(.small).fixedSize()
             }
-            AudioEqualizerControls(gains: service.eqGains, enabled: service.eqEnabled) {
-                service.setBand($0, gain: $1)
-            }
+            AudioEqualizerControls(gains: service.eqGains, enabled: service.eqEnabled) { service.setBands($0) }
         }
         .padding(AOMSpace.x3)
     }

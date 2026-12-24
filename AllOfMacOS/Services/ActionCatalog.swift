@@ -106,7 +106,7 @@ extension ActionType {
     var defaultParameters: ActionParameters {
         var p = ActionParameters()
         switch self {
-        case .setAppVolume: p.levelPercent = 100
+        case .setAppVolume: p.appVolumePercent = 100
         case .setVolume: p.levelPercent = 50
         case .setBrightness: p.levelPercent = 70
         // What the form shows is what the step holds.

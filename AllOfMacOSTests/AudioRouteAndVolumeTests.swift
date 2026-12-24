@@ -7,16 +7,16 @@ final class AudioRouteAndVolumeTests: XCTestCase {
     func testEveryStoredTickStepsInBothDirectionsIncludingUnity() {
         let ticks = Array(0...100) + Array(stride(from: 105, through: 400, by: 5))
         for i in ticks.indices {
-            let input = AOMVolumeScale.stored(Double(ticks[i]) / 100)
+            let input = AOMVolumeScale.stored(AOMVolumeScale.gain(shown: Double(ticks[i]) / 100))
             for up in [false, true] {
                 let next = AOMVolumeScale.stepped(input, up: up)
                 let saved = AOMVolumeScale.stored(next)
                 let target = ticks[min(ticks.count - 1, max(0, i + (up ? 1 : -1)))]
-                XCTAssertEqual(Int((saved * 100).rounded()), target, "From \(ticks[i])%, up: \(up)")
+                XCTAssertEqual(AOMVolumeScale.percent(saved), target, "From \(ticks[i])%, up: \(up)")
             }
         }
         XCTAssertEqual(AOMVolumeScale.stepped(Double(Float(1).nextDown), up: true), 1.05)
-        XCTAssertEqual(AOMVolumeScale.stepped(Double(Float(1).nextUp), up: false), 0.99)
+        XCTAssertEqual(AOMVolumeScale.percent(AOMVolumeScale.stepped(Double(Float(1).nextUp), up: false)), 99)
         XCTAssertEqual(AOMVolumeScale.stepped(1.12, up: true), 1.15)
         XCTAssertEqual(AOMVolumeScale.stepped(1.12, up: false), 1.10)
         XCTAssertEqual(AOMVolumeScale.stored(1.51), 1.5)

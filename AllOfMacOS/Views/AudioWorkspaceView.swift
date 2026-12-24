@@ -71,6 +71,9 @@ struct AudioWorkspaceView: View {
     /// volume, options in columns; Channels (7.34, SoundSource's strips) stays
     /// a saved choice, and falls back to the table when fewer than three fit.
     @AppStorage("AOMAudioChannels") private var prefersChannels = false
+    /// 9.4 (U15): sound lines, the list or the channels. Empty until one is
+    /// chosen: the lines, or the channels for someone who had chosen those.
+    @AppStorage("AOMAudioLayout") private var savedLayout = ""
     @State private var availableWidth: CGFloat = 0
 
     @State private var findRequest = false
@@ -83,8 +86,17 @@ struct AudioWorkspaceView: View {
 #endif
     }()
 
-    private var channelSelection: Binding<Bool> {
-        Self.previewFlags.contains("--aom-preview-audio-channels") ? .constant(true) : $prefersChannels
+    private var layout: AudioMixerLayout {
+        if Self.previewFlags.contains("--aom-preview-audio-channels") { return .channels }
+        if !Self.previewFlags.isDisjoint(with: ["--aom-preview-compact-audio", "--aom-preview-audio-effects"]) { return .rows }
+        return AudioMixerLayout(rawValue: savedLayout) ?? (prefersChannels ? .channels : .lines)
+    }
+
+    private var layoutSelection: Binding<AudioMixerLayout> {
+        Binding(get: { layout }, set: { choice in
+            savedLayout = choice.rawValue
+            prefersChannels = choice == .channels
+        })
     }
 
     var body: some View {
@@ -99,18 +111,27 @@ struct AudioWorkspaceView: View {
         }
         let selected = selectedBundleID.flatMap { id in visible.first { $0.bundleID == id } }
         let previewDetail = Self.previewFlags.contains("--aom-preview-audio-effects")
+        let inspectorWidth = AOMSize.inspectorIdeal + AOMWorkbenchPolicy.dividerAllowance
+        let whole = max(0, availableWidth - 2 * AOMSpace.pageMargin)
+        // The lines need their width: the inspector gives way to them.
+        let hasLines = layout == .lines && !devicesShown && service.isSupported && listing.count > 0
+            && (availableWidth == 0 || whole >= AudioSoundLines.minimumWidth)
         let inspecting = !previewDetail && showsInspector && inspectorFits && service.isSupported && selected != nil
-        let reserve = inspecting ? AOMSize.inspectorIdeal + AOMWorkbenchPolicy.dividerAllowance : 0
-        let width = max(0, availableWidth - reserve - 2 * AOMSpace.pageMargin)
+            && (!hasLines || whole - inspectorWidth >= AudioSoundLines.minimumWidth)
+        let width = inspecting ? max(0, whole - inspectorWidth) : whole
         let compactRows = Self.previewFlags.contains("--aom-preview-compact-audio") || width < AudioRowMetrics.tableMinimum
         HStack(spacing: 0) {
             AOMPage(spacing: AOMSpace.x3) {
                 header
-                AudioMasterLine()
+                // With the lines, the output's card holds it.
+                if !hasLines { AudioMasterLine() }
                 notices
                 deskBar(count: listing.count)
                 if devicesShown {
                     devicesContent
+                } else if hasLines {
+                    AudioSoundLines(apps: visible, selected: $selectedBundleID, inspectorShown: inspecting, showsMeters: showsMeters,
+                                    showList: { layoutSelection.wrappedValue = .rows })
                 } else {
                     applicationsContent(listing, visible: visible, inspecting: inspecting, width: width,
                                         compact: compactRows, previewDetail: previewDetail)
@@ -229,11 +250,11 @@ struct AudioWorkspaceView: View {
         let mix = outputs.presentation(for: app, enabled: service.soundEnabled,
                                        airPlayEffects: service.airPlayProcessingEnabled)
         let until = mix.activeMuteEnd(muted: app.muted, deadline: service.timedMuteEnds[app.bundleID])
-        let percent = Int((min(max(app.gain, 0), 1) * app.overdrive * 100).rounded())
+        let gain = Double(min(max(app.gain, 0), 1)) * Double(app.overdrive)
         return ScrollViewReader { proxy in AOMInspector {
             AOMInspectorSection(app.name, showsDivider: false) {
                 AOMInspectorRow("App mix", text: mix.status == .off ? "Not applied" : mix.rowStatus(muted: app.muted, timed: until != nil))
-                AOMInspectorRow("Volume", text: "\(percent)%")
+                AOMInspectorRow("Volume", text: "\(AOMVolumeScale.percent(gain))%, \(AOMVolumeScale.decibels(gain))")
                 if mix.canEdit {
                     AOMInspectorRow("Output") {
                         AudioAppRouteMenu(app: app, compact: true)
@@ -265,7 +286,7 @@ struct AudioWorkspaceView: View {
     private func signalInput(_ app: AppAudioState, mix: AudioMixPresentation) -> AudioSignalStrip.Input {
         AudioSignalStrip.Input(
             appName: app.name, mode: mix.effectMode, canInspect: mix.canInspect,
-            volumePercent: Int((min(max(app.gain, 0), 1) * 100).rounded()), muted: app.muted,
+            volumePercent: AOMVolumeScale.percent(Double(min(max(app.gain, 0), 1))), muted: app.muted,
             overdrivePercent: Int((app.overdrive * 100).rounded()), magicBoost: app.magicBoost,
             balanceLabel: AudioBalance.percent(app.balance) == 0 ? "Center" : AudioBalance.shortLabel(app.balance),
             balanceCentered: AudioBalance.percent(app.balance) == 0,
@@ -388,14 +409,13 @@ struct AudioWorkspaceView: View {
                         .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
                         .lineLimit(1)
                 }
-                AOMSegmented("Mixer layout", selection: channelSelection) {
-                    Label("Rows", systemImage: "list.bullet").tag(false)
-                    Label("Channels", systemImage: "slider.vertical.3").tag(true)
+                AOMSegmented("Mixer layout", selection: layoutSelection) {
+                    ForEach(AudioMixerLayout.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                 }
                 .labelStyle(.iconOnly)
                 .labelsHidden()
                 .fixedSize()
-                .help("Rows or channel strips. Narrow windows always show rows.")
+                .help("Sound lines, a list or channel strips. Narrow windows always show the list.")
                 AudioMixerScopePicker(scope: updates.binding(\.appScope))
                 Button { pickAndAddApplication() } label: { Label("Add App…", systemImage: "plus") }
                     .labelStyle(.iconOnly)
@@ -463,7 +483,7 @@ struct AudioWorkspaceView: View {
                                message: "No app is playing audio. Apps appear here while they play and for a minute afterwards.",
                                actionTitle: "Show All Running Apps") { service.appScope = .all }
             }
-        } else if channelSelection.wrappedValue && channelsFit && !previewDetail && !Self.previewFlags.contains("--aom-preview-compact-audio") {
+        } else if layout == .channels && channelsFit && !previewDetail && !Self.previewFlags.contains("--aom-preview-compact-audio") {
             channelBank(visible, inspecting: inspecting, available: width)
         } else {
             VStack(spacing: 0) {
@@ -554,6 +574,28 @@ struct AudioWorkspaceView: View {
         service.addCustomApp(url: url)
         if !service.isFavorite(bundleID) { service.toggleFavorite(bundleID) }
         toast.show("Added \(url.deletingPathExtension().lastPathComponent) to Favorites")
+    }
+}
+
+/// How the mixer is drawn.
+enum AudioMixerLayout: String, CaseIterable, Identifiable {
+    case lines, rows, channels
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .lines: "Sound Lines"
+        case .rows: "List"
+        case .channels: "Channels"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .lines: "point.topleft.down.to.point.bottomright.curvepath"
+        case .rows: "list.bullet"
+        case .channels: "slider.vertical.3"
+        }
     }
 }
 
@@ -678,13 +720,14 @@ private struct RowValue: View {
 /// Keep the boost label and the unity detent outside the meter's paint area.
 struct AudioVolumeValue: View {
     let label: String
-    let boosted: Bool
+    /// 9.4: the same in decibels.
+    let decibels: String
     var compact = false
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 0) {
             RowValue(text: label)
-            if boosted && !compact { Text("Boost").aomText(AOMFont.caption, AOMColor.textGuide) }
+            if !compact { Text(decibels).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide).lineLimit(1).fixedSize() }
         }
         .accessibilityHidden(true)
     }
@@ -759,7 +802,7 @@ private struct AudioAdjustmentSlider: View {
 }
 
 /// A row's mute button: the glyph turns red with a slash while muted.
-private struct MuteButton: View {
+struct MuteButton: View {
     let symbol: String
     let muted: Bool
     let action: () -> Void
@@ -1187,6 +1230,8 @@ struct AudioMasterLine: View {
     private var service: AppAudioMixerService { updates.service }
     /// A nonactivating panel has no active SwiftUI Scene.
     var floating = false
+    /// 9.4: as the output's card at the end of the sound lines.
+    var card = false
     @State private var switching: AudioOutputDevice?
     @State private var muting = false
     @State private var level = AudioOutputReadback()
@@ -1249,9 +1294,27 @@ struct AudioMasterLine: View {
     /// device cards, which cut long names in the middle, are gone.
     private var masterControls: some View {
         let shown = AudioMuteIntent(directory.current, reading: level)
-        return HStack(spacing: AOMSpace.x3) {
-            outputMenu
-                .frame(minWidth: 116, alignment: .leading)
+        return Group {
+            if card {
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    outputMenu
+                    HStack(spacing: AOMSpace.x2) { levelControls(shown) }
+                }
+                .padding(AOMSpace.x3)
+                .frame(maxWidth: .infinity, minHeight: AOMFeatureSize.outputCardHeight, alignment: .topLeading)
+            } else {
+                HStack(spacing: AOMSpace.x3) {
+                    outputMenu.frame(minWidth: 116, alignment: .leading)
+                    levelControls(shown)
+                }
+                .padding(.horizontal, AOMSpace.x4)
+                .padding(.vertical, AOMSpace.x3)
+                .aomObjectCard()
+            }
+        }
+    }
+
+    @ViewBuilder private func levelControls(_ shown: AudioMuteIntent?) -> some View {
             Button { toggleMute(from: shown) } label: {
                 Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .foregroundStyle(isMuted ? AOMColor.dangerText : AOMColor.textSecondary)
@@ -1277,9 +1340,9 @@ struct AudioMasterLine: View {
                 .onDisappear { interaction.endDrag() }
                 if floating { stepVolume(5, device: current) }
                 Text("\(Int(volume.rounded()))%")
-                    .aomText(AOMFont.metricLarge, isMuted ? AOMColor.textGuide : AOMColor.text)
+                    .aomText(card ? AOMFont.headline.monospacedDigit() : AOMFont.metricLarge, isMuted ? AOMColor.textGuide : AOMColor.text)
                     .contentTransition(.numericText())
-                    .frame(minWidth: 60, alignment: .trailing)
+                    .frame(minWidth: card ? 40 : 60, alignment: .trailing)
                     .accessibilityHidden(true)
             } else {
                 Text(directory.current == nil ? "No current output" :
@@ -1290,10 +1353,6 @@ struct AudioMasterLine: View {
                 }
                 Spacer(minLength: 0)
             }
-        }
-        .padding(.horizontal, AOMSpace.x4)
-        .padding(.vertical, AOMSpace.x3)
-        .aomObjectCard()
     }
 
     private func stepVolume(_ step: Double, device: AudioOutputDevice) -> some View {
@@ -1607,7 +1666,7 @@ private struct OutputEffectsPanel: View {
         .aomSheet(isPresented: $showEQ) {
             EqualizerSheet(title: "Output Equalizer", subtitle: "Applies after each app’s own equalizer",
                            enabled: updates.binding(\.eqEnabled), preset: updates.binding(\.eqPreset),
-                           gains: service.eqGains, onBand: { service.setBand($0, gain: $1) },
+                           gains: service.eqGains, onBands: { service.setBands($0) },
                            onDone: { showEQ = false })
         }
     }
@@ -1974,7 +2033,7 @@ struct ApplicationAudioRow: View {
                 .aomCalmHover(radius: AOMRadius.card)
                 // Clicking a row (or a control on it) makes it the inspected app.
                 .simultaneousGesture(TapGesture().onEnded { onSelect() })
-                .contextMenu { contextMenu(display) }
+                .contextMenu { AudioAppMenuItems(app: app, mix: display, service: service, toast: toast, undoManager: undoManager) }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(app.name)
                 .accessibilityAddTraits(.aomSelected(inspectorShown && isSelected))
@@ -2065,9 +2124,10 @@ struct ApplicationAudioRow: View {
         .accessibilityLabel("Volume for \(app.name)")
         .accessibilityValue(display.volumeValue(volumeLabel))
         .accessibilityHint(volume > 1.0001 ? "Above 100 percent uses Volume Overdrive." : "")
-        AudioVolumeValue(label: volumeLabel, boosted: display.showsBoost(volume), compact: compact)
+        AudioVolumeValue(label: volumeLabel, decibels: AOMVolumeScale.decibels(volume), compact: compact)
             .help(display.effectMode != .applied ? "Stored volume, not currently applied"
-                  : volume > 1.0001 ? "Volume Overdrive \(volumeLabel)" : "Volume")
+                  : volume > 1.0001 ? "Volume Overdrive \(volumeLabel), \(AOMVolumeScale.decibels(volume))"
+                  : "Volume, \(AOMVolumeScale.decibels(volume))")
         MagicBoostButton(isOn: app.magicBoost, label: "Magic Boost for \(app.name)", savedOnly: display.effectMode != .applied) {
             service.toggleMagicBoost(bundleID: app.bundleID)
         }
@@ -2101,13 +2161,22 @@ struct ApplicationAudioRow: View {
     }
 
     private var volumeLabel: String {
-        let percent = Int((volume * 100).rounded())
-        return "\(percent)%"
+        "\(AOMVolumeScale.percent(volume))%"
     }
 
-    @ViewBuilder private func contextMenu(_ display: AudioMixPresentation) -> some View {
+}
+
+/// An app's menu, the same on its row and on its line.
+struct AudioAppMenuItems: View {
+    let app: AppAudioState
+    let mix: AudioMixPresentation
+    let service: AppAudioMixerService
+    let toast: AOMToastModel
+    let undoManager: UndoManager?
+
+    var body: some View {
         Button(app.muted ? "Unmute" : "Mute") { _ = service.toggleMute(bundleID: app.bundleID) }
-            .disabled(!display.canEdit)
+            .disabled(!mix.canEdit)
         Button(service.isFavorite(app.bundleID) ? "Remove from Favorites" : "Add to Favorites",
                systemImage: service.isFavorite(app.bundleID) ? "star.slash" : "star") {
             service.toggleFavorite(app.bundleID)
@@ -2123,7 +2192,7 @@ struct ApplicationAudioRow: View {
         Button("Reset Effects") {
             ApplicationAudioEffects.reset(app, service: service, undoManager: undoManager, toast: toast)
         }
-        .disabled(!display.canEdit)
+        .disabled(!mix.canEdit)
         if app.pid > 0 && service.soundEnabled {
             Button("Reconnect") { reconnect() }
         }
@@ -2137,7 +2206,6 @@ struct ApplicationAudioRow: View {
         service.reconnect(pid: app.pid)
         toast.show("Reconnecting \(app.name)", tone: .info)
     }
-
 }
 
 /// 8.14: the Timed Mute choices, written once for the app row's menu and its
@@ -2162,7 +2230,7 @@ struct AudioTimedMuteItems: View {
 
 /// Rows and channels agree even when no native process icon is available.
 /// A cache miss is remembered; a PID is never looked up as an app identity.
-private struct AudioIdentityIcon: View {
+struct AudioIdentityIcon: View {
     let app: AppAudioState
     let size: CGFloat
 
@@ -2306,7 +2374,18 @@ struct AudioAppRouteMenu: View {
 
     private func choice(_ device: AudioOutputDevice?) -> Binding<Bool> {
         Binding(get: { route.uid == device?.uid }, set: { selected in
-            guard selected, service.soundEnabled, !PresetManager.isUIPreview, device?.uid != route.uid else { return }
+            if selected { AudioAppRouting.set(device, for: app, service: service, directory: directory, toast: toast) }
+        })
+    }
+}
+
+/// One app's output, from its menu or from its line: judged once more against
+/// what is there now, then saved.
+@MainActor
+enum AudioAppRouting {
+    static func set(_ device: AudioOutputDevice?, for app: AppAudioState, service: AppAudioMixerService,
+                    directory: AudioWorkspaceDirectory, toast: AOMToastModel) {
+            guard service.soundEnabled, !PresetManager.isUIPreview, device?.uid != directory.route(for: app.outputDeviceUID).uid else { return }
             guard service.apps.contains(where: {
                 AudioMixPresentation.canRoute(app, live: $0, enabled: service.soundEnabled)
             }) else {
@@ -2332,7 +2411,6 @@ struct AudioAppRouteMenu: View {
             }
             service.setOutputRoute(uid: device?.uid, bundleID: app.bundleID)
             toast.show("Saved output for \(app.name): \(device.map(directory.name) ?? "System Default")", tone: .info)
-        })
     }
 }
 
@@ -2342,7 +2420,7 @@ struct AudioAppRouteMenu: View {
 /// mute, favorite and reset. Drawn under the app's row (label column beside
 /// the controls) or in the page's inspector (D18: labels above, controls the
 /// inspector's width). The audio engine and its lifecycle are unchanged.
-private struct ApplicationAudioEffects: View {
+struct ApplicationAudioEffects: View {
     @EnvironmentObject private var updates: AudioMixerSurface
     private var service: AppAudioMixerService { updates.service }
     @EnvironmentObject private var outputs: AudioWorkspaceOutputs
@@ -2521,7 +2599,7 @@ private struct ApplicationAudioEffects: View {
                            preset: Binding(get: { service.appEQPreset(app.bundleID) },
                                            set: { service.setAppEQPreset($0, bundleID: app.bundleID) }),
                            gains: service.appEQGains(app.bundleID),
-                           onBand: { service.setAppBand($0, gain: $1, bundleID: app.bundleID) },
+                           onBands: { service.setAppBands($0, bundleID: app.bundleID) },
                            onDone: { showEQ = false })
         }
         .onChange(of: app.balance, initial: true) { _, value in balance = AudioBalance.clamp(value) }
@@ -2616,7 +2694,7 @@ private struct EqualizerSheet: View {
     @Binding var enabled: Bool
     @Binding var preset: String
     let gains: [Float]
-    let onBand: (Int, Float) -> Void
+    let onBands: ([Float]) -> Void
     let onDone: () -> Void
 
     var body: some View {
@@ -2637,7 +2715,7 @@ private struct EqualizerSheet: View {
                     .help("Set every band to 0 dB")
                 Button("Done", action: onDone).keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
-            AudioEqualizerControls(gains: gains, enabled: enabled, onChange: onBand)
+            AudioEqualizerControls(gains: gains, enabled: enabled, onChange: onBands)
             AOMFootnote("Boosts lower the level first to stay clean", detail: "Boosted bands lower the overall level first so loud passages stay clean; Magic Boost restores loudness.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
@@ -2740,13 +2818,12 @@ struct AudioChannelStrip: View {
                 .frame(height: Self.faderHeight)
                 .disabled(!display.canEdit)
             VStack(spacing: 0) {
-                Text("\(Int((volume * 100).rounded()))%")
+                Text("\(AOMVolumeScale.percent(volume))%")
                     .font(AOMFont.metricLarge)
                     .foregroundStyle(display.effectMode != .applied || app.muted ? AOMColor.textGuide : AOMColor.text)
                     .contentTransition(.numericText())
-                Text("Boost").aomText(AOMFont.caption, AOMColor.textGuide)
-                    .opacity(display.showsBoost(volume) ? 1 : 0)
-                    .accessibilityHidden(!display.showsBoost(volume))
+                Text(display.showsBoost(volume) ? "Boost \(AOMVolumeScale.decibels(volume))" : AOMVolumeScale.decibels(volume))
+                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
             }
             .accessibilityElement(children: .combine)
             .help(display.effectMode == .applied ? "" : "Stored volume, not currently applied")
@@ -2800,6 +2877,7 @@ struct AudioChannelStrip: View {
 /// and the same keyboard and VoiceOver steps as the table.
 private struct AudioChannelFader: View {
     @FocusState private var faderFocused: Bool
+    @State private var dragStart: Double?
     @Binding var volume: Double
     let muted: Bool
     let presentation: AudioMixPresentation
@@ -2826,7 +2904,7 @@ private struct AudioChannelFader: View {
                 // Calibrate the track with actual gain steps, including the
                 // overdrive region. The meter beside it still shows signal.
                 ForEach([0.0, 0.5, 1.0, 2.0, 4.0], id: \.self) { mark in
-                    let y = height * CGFloat(1 - AOMVolumeScale.position(for: mark))
+                    let y = height * CGFloat(1 - AOMVolumeScale.position(for: AOMVolumeScale.gain(shown: mark)))
                     HStack(spacing: AOMSpace.x1) {
                         Text("\(Int(mark * 100))")
                             .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
@@ -2857,8 +2935,10 @@ private struct AudioChannelFader: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
                 guard isEnabled, height > 0 else { return }
-                volume = AOMVolumeScale.volume(for: Double(1 - drag.location.y / height))
-            })
+                let start = dragStart ?? volume
+                dragStart = start
+                volume = AOMVolumeScale.dragged(from: start, to: Double(1 - drag.location.y / height))
+            }.onEnded { _ in dragStart = nil })
         }
         // 7.35 (review): the keyboard moves it too — Tab to the fader, then
         // ↑/↓ (as VoiceOver's increment), Home/End to 0 and 100 %. 7.69: the
@@ -2876,7 +2956,7 @@ private struct AudioChannelFader: View {
         .help(presentation.canEdit ? "↑ and ↓ change volume by 1% up to 100%, then by 5%. Home sets 0%, End sets 100%." :
               "Saved volume. Enable mixing to adjust it.")
         .accessibilityLabel("Volume for \(name)")
-        .accessibilityValue(presentation.volumeValue("\(Int((volume * 100).rounded()))%"))
+        .accessibilityValue(presentation.volumeValue("\(AOMVolumeScale.percent(volume))%, \(AOMVolumeScale.decibels(volume))"))
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: _ = step(up: true)

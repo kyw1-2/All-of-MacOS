@@ -224,7 +224,7 @@ struct ActionParameterForm: View {
     private var appAudioForm: some View {
         AOMAppField(none: "App in Front", bundleID: stringBinding(\.targetApplicationBundleID, default: ""))
         if action.actionType == .setAppVolume {
-            numberRow("Volume (%)", \.levelPercent, default: 100, range: 0...200)
+            numberRow("Volume (%)", \.appVolumePercent, default: 100, range: 0...200)
         }
         if action.actionType == .setAppAudioOutput {
             ActionDevicePicker(title: "Output", none: "System Default", uid: stringBinding(\.audioOutputUID, default: ""))

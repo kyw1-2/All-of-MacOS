@@ -345,7 +345,8 @@ enum ContinuousTargetIO {
             return Double(level)
         case .appVolume(let id):
             guard #available(macOS 14.2, *) else { return nil }
-            return Double(min(1, AppAudioEngine.storedGain(bundleID: id)))
+            // 9.4: by ear, as the mixer shows it.
+            return min(1, AOMVolumeScale.shown(Double(AppAudioEngine.storedGain(bundleID: id))))
         case .displayBrightness(let display): return DisplayControlService.brightness(display).map(Double.init)
         }
     }
@@ -386,7 +387,7 @@ enum ContinuousTargetIO {
             // The mixer owns its sessions on main. A saved change counts only
             // after the preference accepts the value and the refresh is sent.
             DispatchQueue.main.async {
-                guard AppAudioPreferences.setGain(Float(level), bundleID: id) else { done(false); return }
+                guard AppAudioPreferences.setGain(Float(AOMVolumeScale.gain(shown: level)), bundleID: id) else { done(false); return }
                 AppAudioEngine.shared.refreshGainAndMute(bundleID: id)
                 done(true)
             }

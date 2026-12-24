@@ -362,6 +362,7 @@ class PresetManager {
             "AOMAudioWorkspaceSection": "window layout", "AOMSidebarVisible": "window layout",
             "AOMInsightsPeriod": "window layout", "AOMGroupTriggersByFolder": "window layout",
             "AOMShowLog": "window layout", "AOMShowTouchVisualizer": "window layout",
+            "AOMAudioLayout": "window layout", "AOMAudioChannels": "window layout",
             "AOMAudioShowAllApps": "window layout", "AOMAnnotationBackgroundPanelOpen": "window layout",
             "AOMAnnotationBackgroundPrevious": "window layout",
             // 3.4.0

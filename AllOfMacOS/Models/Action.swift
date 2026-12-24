@@ -496,6 +496,9 @@ struct ActionParameters: Codable, Hashable {
     var delayAfterMs: Int?
     var waitMs: Int?
     var continueOnFailure: Bool?
+    /// 9.4 (U15): `levelPercent` of an app's volume is on the scale by ear. A
+    /// step from before has a part of the gain, and sounds as it did.
+    var volumeByEar: Bool?
     /// 9.4: once more, two seconds later; then it stops.
     var retriesOnFailure: Bool?
     var onlyAppBundleID: String?
