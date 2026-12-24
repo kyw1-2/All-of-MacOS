@@ -11,7 +11,7 @@
 - White words keep their contrast on the whole of the day's sky: its light was a little too strong low in a short card.
 - The Class context turns on ten minutes before a class also when Meeting Alerts is off, and stays on until the class is over. A context you chose yourself no longer has AOM look at the front app and the calendar for it.
 - Clearing the statistics no longer brings back the suggestion to make a first automation.
-- The Day: the line at now no longer runs through the name of an event
+- The Day: the line at now no longer runs through the name of an event.
 
 **Menu bar panel**
 
@@ -25,13 +25,13 @@
 - The Bar with your hidden menu bar icons opens without photographing every display first.
 - The Scratchpad opens when the pointer comes to the right edge and stays there. It opened only if the pointer kept moving after a quarter of a second.
 - VoiceOver reads the day's band as one sentence: how many events and Focus rounds there are and when the next one starts.
-- The line under History unreadable is short enough to be read whole
+- The line under History unreadable is short enough to be read whole.
 
 **Island**
 
 - The island takes only what fits it: the volume, the brightness, a snap, a copy and a capture. What failed, what needs a permission and anything with a second line is in its own window again, on the display and at the place chosen in Settings; in the island it was cut to one line of 160 points.
 - The first row of the open island has its button too: Stop for a recording, Join for a meeting, Pause for a timer. It also says which round or which terminal, and Repeat no longer looks like a close button.
-- A narrow row drops the last part of its detail instead of cutting a word
+- A narrow row drops the last part of its detail instead of cutting a word.
 
 **Keys**
 
@@ -131,8 +131,8 @@
 - Launch at login follows a change made in System Settings when you come back to AOM.
 - The highlight color is kept. It went back to the one from before each time AOM was opened anew.
 - What's New no longer describes the page colors, quick actions and window fix of 9.0 to people who come from 8.x: 9.1 and 9.2 changed them.
-- Increase Contrast: the outlines of the launcher's filters are whole on a display without Retina
-- The picture of a launcher theme has an edge: half of Follow System's was invisible
+- Increase Contrast: the outlines of the launcher's filters are whole on a display without Retina.
+- The picture of a launcher theme has an edge: half of Follow System's was invisible.
 
 **Time report**
 
