@@ -102,7 +102,8 @@ struct FolderRulesPage: View {
             model.selectDefault()
             if !FolderRulesPageSamples.enabled { engine.readRecords() }
             model.log.follow(engine)
-        }, onDeactivate: { model.log.rest() })
+            model.wake()
+        }, onDeactivate: { model.rest() })
     }
 
     private var page: some View {

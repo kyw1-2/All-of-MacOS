@@ -174,7 +174,9 @@ final class FolderRulesPageModel: ObservableObject {
         follow(saved)
         // 9.3.1: the list says what would happen with the rules as they are. A
         // switch turned on or off left "The rule changed. Refresh…" in its place.
-        if preview != nil || previewLoading, previewConfig != config, !hasUnappliedChanges { refreshPreview() }
+        if preview != nil || previewLoading, previewConfig != config, !hasUnappliedChanges {
+            if isResting { dropPreview() } else { refreshPreview() }
+        }
     }
 
     /// Takes over what changed of the saved rule, unless the edits are in the way.
@@ -328,6 +330,7 @@ final class FolderRulesPageModel: ObservableObject {
     // MARK: Preview and test
 
     func refreshPreview() {
+        isPreviewDropped = false
         previewTask?.cancel()
         previewTicket &+= 1
         previewConfig = config
@@ -349,6 +352,46 @@ final class FolderRulesPageModel: ObservableObject {
             preview = result
             previewLoading = false
         }
+    }
+
+    private var isResting = false
+    private var dropWork: DispatchWorkItem?
+    /// It is made again when the page comes back.
+    private var isPreviewDropped = false
+
+    /// The page is behind another, or its window is closed. 9.3.1: its list, up
+    /// to 5,000 files with what would happen to each, goes after three minutes.
+    /// It stayed for as long as AOM ran, and was old when the page came back.
+    func rest() {
+        isResting = true
+        log.rest()
+        dropWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                // Not from under a choice somebody made.
+                guard let self, self.pickedPreviewItems.isEmpty, self.turnOnPreview == nil else { return }
+                self.dropPreview()
+            }
+        }
+        dropWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 180, execute: work)
+    }
+
+    func wake() {
+        isResting = false
+        dropWork?.cancel()
+        dropWork = nil
+        if isPreviewDropped { refreshPreview() }
+    }
+
+    func dropPreview() {
+        guard preview != nil || previewLoading else { return }
+        previewTask?.cancel()
+        previewTicket &+= 1
+        previewLoading = false
+        preview = nil
+        previewRule = nil
+        isPreviewDropped = true
     }
 
     /// The picked items that would still run.

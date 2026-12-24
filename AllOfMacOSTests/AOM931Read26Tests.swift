@@ -312,6 +312,23 @@ final class AOM931Read26Tests: XCTestCase {
         XCTAssertEqual(model.draft, first)
     }
 
+    @MainActor
+    func testTheListOfAPageBehindIsMadeAgainWhenItComesBack() throws {
+        let watched = FolderRuleFolder(path: root.appendingPathComponent("gone").path), only = rule(watched, [.moveToTrash])
+        let store = FolderRulesStore(directory: root)
+        try store.save(FolderRulesConfig(folders: [watched], rules: [only]))
+        let model = FolderRulesPageModel(engine: FolderRulesEngine(store: store, environment: environment(), publishesStatus: false))
+        model.selection = .rule(only.id)
+        model.preview = FolderRulePreview(ruleID: only.id, folderState: .ok(items: 0), items: [], inProgress: 0, scanned: 0)
+        model.rest()
+        XCTAssertNotNil(model.preview, "for a short look at another page it stays")
+        model.dropPreview()
+        XCTAssertNil(model.preview)
+        XCTAssertFalse(model.previewLoading)
+        model.wake()
+        XCTAssertTrue(model.previewLoading)
+    }
+
     // MARK: Tasks
 
     func testATasksHintIsItsLineAndNotTheLastFile() {
