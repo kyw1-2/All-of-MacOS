@@ -301,7 +301,10 @@ private struct PDFComparePane: View {
             }
             ZStack(alignment: .top) {
                 if let problem = pane.problem {
-                    AOMNotice(.error, "Can't Read This PDF", detail: problem).padding(AOMSpace.x4)
+                    AOMNotice(.error, "Can't Read This PDF", detail: problem) {
+                        Button("Choose Another…") { model.choose(side) }
+                    }
+                    .padding(AOMSpace.x4)
                 } else if pane.locked {
                     VStack(spacing: AOMSpace.x3) {
                         Image(systemName: "lock.doc").font(AOMFont.pageDisplay.weight(.regular)).foregroundStyle(AOMColor.textSecondary)

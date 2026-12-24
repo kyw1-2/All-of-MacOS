@@ -104,6 +104,24 @@ struct RecordingExportEditor: View {
     private var exportClips: [AOMStudioClip] { clips.isEmpty ? [AOMStudioClip(start: start, end: end)] : clips }
     private var outputDuration: Double { exportClips.reduce(0) { $0 + $1.duration } }
 
+    /// Keeps the first `seconds` of what is exported now.
+    private func trim(to seconds: Double) {
+        guard !clips.isEmpty else { return end = min(end, start + seconds) }
+        clips = Self.first(seconds, of: clips)
+        saveProject()
+    }
+
+    static func first(_ seconds: Double, of clips: [AOMStudioClip]) -> [AOMStudioClip] {
+        var left = seconds
+        return clips.compactMap { clip in
+            guard left > 0.05 else { return nil }
+            var kept = clip
+            kept.end = min(clip.end, clip.start + left)
+            left -= kept.duration
+            return kept
+        }
+    }
+
     private var validRange: Bool {
         duration > 0 && start >= 0 && end > start + 0.05 && end <= duration + 0.05
     }
@@ -159,7 +177,10 @@ struct RecordingExportEditor: View {
                         outputSection
                         exportSection.disabled(projectFile?.problem == .sourceChanged)
                     } else if loadFailed {
-                        AOMNotice(.error, "Couldn't open this recording.", detail: status.isEmpty ? nil : status)
+                        AOMNotice(.error, "Couldn't open this recording.", detail: status.isEmpty ? nil : status) {
+                            Button("Try Again") { Task { await open() } }
+                            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([source]) }
+                        }
                     } else {
                         ProgressView("Reading recording…")
                             .frame(maxWidth: .infinity)
@@ -190,35 +211,38 @@ struct RecordingExportEditor: View {
             saveProject()
         }
         .onDisappear { previewPlayer?.pause(); savingSoon?.cancel(); saveProject(); AOMStudioRenderer.forgetPlates() }
-        .task {
-            do {
-                previewPlayer = AVPlayer(url: source)
-                editableCursorTrack = AOMCursorTrack.read(for: source)
-                let seconds = try await RecordingExportService.duration(for: source)
-                guard !Task.isCancelled else { return }
-                let opened = AOMStudioProjectFile.open(for: source, duration: seconds)
-                duration = seconds
-                start = 0
-                end = seconds
-                keyEvents = editableCursorTrack?.keystrokes ?? []
-                if let project = opened.project {
-                    clips = project.clips
-                    restore(project.settings)
-                    muteAudio = project.muteAudio
-                    report("Recovered the saved Studio project.")
-                } else {
-                    // Start from what the recording's Presentation showed.
-                    restore(AOMStudioSettings.recordingDefaults(track: editableCursorTrack))
-                }
-                // Initial restoration triggers the same callbacks as a user edit.
-                // Compare against the restored controls, not the on-disk schema.
-                projectFile = opened.file
-                savedDraft = draft(for: opened.file)
-                updatePreview()
-            } catch {
-                loadFailed = true
-                report(error.localizedDescription, tone: .danger)
+        .task { await open() }
+    }
+
+    private func open() async {
+        loadFailed = false
+        do {
+            previewPlayer = AVPlayer(url: source)
+            editableCursorTrack = AOMCursorTrack.read(for: source)
+            let seconds = try await RecordingExportService.duration(for: source)
+            guard !Task.isCancelled else { return }
+            let opened = AOMStudioProjectFile.open(for: source, duration: seconds)
+            duration = seconds
+            start = 0
+            end = seconds
+            keyEvents = editableCursorTrack?.keystrokes ?? []
+            if let project = opened.project {
+                clips = project.clips
+                restore(project.settings)
+                muteAudio = project.muteAudio
+                report("Recovered the saved Studio project.")
+            } else {
+                // Start from what the recording's Presentation showed.
+                restore(AOMStudioSettings.recordingDefaults(track: editableCursorTrack))
             }
+            // Initial restoration triggers the same callbacks as a user edit.
+            // Compare against the restored controls, not the on-disk schema.
+            projectFile = opened.file
+            savedDraft = draft(for: opened.file)
+            updatePreview()
+        } catch {
+            loadFailed = true
+            report(error.localizedDescription, tone: .danger)
         }
     }
 
@@ -717,7 +741,9 @@ struct RecordingExportEditor: View {
     private var exportSection: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             if outputDuration > 120 {
-                AOMNotice(.warning, "GIF exports support clips of up to 120 seconds.", detail: "Trim the range first.")
+                AOMNotice(.warning, "GIF exports support clips of up to 120 seconds.", detail: "Trim the range first.") {
+                    Button("Trim to 120 Seconds") { trim(to: 120) }
+                }
             }
             AOMSection("Export", footer: "Exports are new files; the original recording is not modified.") {
                 AOMSettingRow("Edited movie", detail: "MP4 with every Studio layer") {

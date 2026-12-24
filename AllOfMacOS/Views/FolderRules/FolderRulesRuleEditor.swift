@@ -44,10 +44,16 @@ struct FolderRulesRuleEditor: View {
                     }
                 }
                 if let stopped = engine.stoppedRules[rule.id] {
-                    AOMNotice(.warning, "Turned off to stop a loop", detail: "It \(stopped). Check its actions, then turn it on again.")
+                    AOMNotice(.warning, "Turned off to stop a loop", detail: "It \(stopped). Check its actions, then turn it on again.") {
+                        Button("Check Its Actions") { editorOpen = true }
+                    }
                 }
                 if !rule.problems.isEmpty {
-                    AOMNotice(.warning, "This rule can't run yet", detail: rule.problems.joined(separator: " "))
+                    AOMNotice(.warning, "This rule can't run yet", detail: rule.problems.joined(separator: " ")) {
+                        ForEach(rule.repairs, id: \.self) { repair in
+                            Button(repair.title) { model.edit { $0.apply(repair) } }
+                        }
+                    }
                 }
                 // 7.67 (redesign P1): the rule reads first — what it looks
                 // for and what it does, in two lines — with the items it
@@ -281,7 +287,7 @@ struct FolderRulesTurnOnPreview: View {
         AOMSection("Before Turning On", detail: ready.isEmpty ? nil : "\(ready.count) now",
                    footer: footer) {
             if let problem = preview.folderState.problem {
-                AOMInlineEmpty(symbol: "exclamationmark.triangle", message: problem)
+                FolderRulesFolderProblem(state: preview.folderState, problem: problem) { model.setEnabled(true) }
             } else if ready.isEmpty {
                 AOMInlineEmpty(symbol: "checkmark.circle", message: "Nothing is ready to run right now.")
             } else {
@@ -1021,17 +1027,19 @@ struct FolderRulesResultTable: View {
                     .controlSize(.small)
                     .padding(AOMSpace.rowInset)
             } else if stale {
-                AOMInlineEmpty(symbol: "clock.arrow.circlepath", message: "The rule changed. Refresh to see the new results.")
+                AOMInlineEmpty(symbol: "clock.arrow.circlepath", message: "The rule changed. Refresh to see the new results.",
+                               actionTitle: "Refresh") { model.refreshPreview() }
             } else if let preview = current {
                 if let problem = preview.folderState.problem {
-                    AOMInlineEmpty(symbol: "exclamationmark.triangle", message: problem)
+                    FolderRulesFolderProblem(state: preview.folderState, problem: problem) { model.refreshPreview() }
                 } else if preview.items.isEmpty {
                     AOMInlineEmpty(symbol: "checkmark.circle", message: "Checked \(preview.scanned) items. Nothing will change.")
                 } else if let tally {
                     results(preview, tally: tally, currentPicks: currentPicks)
                 }
             } else {
-                AOMInlineEmpty(symbol: "eye", message: "Refresh to check the folder without changing any files.")
+                AOMInlineEmpty(symbol: "eye", message: "Refresh to check the folder without changing any files.",
+                               actionTitle: "Refresh") { model.refreshPreview() }
             }
         }
         .onChange(of: model.previewLoading) { _, loading in
@@ -1340,5 +1348,20 @@ struct FolderRuleConditionsReport: View {
     static func valueText(_ check: FolderRuleConditionCheck) -> String {
         if case .unknown(let why) = check.verdict { return why }
         return check.actual.isEmpty ? "—" : check.actual
+    }
+}
+
+/// Why a rule's folder can't be read, with what puts it right.
+struct FolderRulesFolderProblem: View {
+    let state: FolderRuleFolderState
+    let problem: String
+    let again: () -> Void
+
+    var body: some View {
+        if state == .denied {
+            AOMInlineEmpty(symbol: "lock", message: problem, actionTitle: "Open System Settings") { FolderRulesPrivacy.openFilesAndFolders() }
+        } else {
+            AOMInlineEmpty(symbol: "exclamationmark.triangle", message: problem, actionTitle: "Try Again", action: again)
+        }
     }
 }

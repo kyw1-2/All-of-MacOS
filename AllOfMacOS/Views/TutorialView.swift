@@ -216,7 +216,9 @@ struct TutorialOverlayView: View {
             }
             if let couldNotOpen {
                 AOMNotice(.warning, "System Settings didn’t open",
-                          detail: "Review \(couldNotOpen.title) in System Settings › Privacy & Security. You can also do this later.")
+                          detail: "Review \(couldNotOpen.title) in System Settings › Privacy & Security. You can also do this later.") {
+                    Button("Open System Settings") { AOMSystemSettings.open(.privacy) }
+                }
             }
         }
     }

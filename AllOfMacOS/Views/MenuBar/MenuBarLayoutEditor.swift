@@ -975,7 +975,7 @@ struct MenuBarItemSettingsList: View {
                     AOMEmptyState("Reading the Menu Bar", systemImage: "menubar.rectangle",
                                   message: "Each app's icons appear here as they are read.")
                 } else if !filter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    ContentUnavailableView.search(text: filter)
+                    AOMEmptyState.noResults(for: filter) { filter = "" }
                 } else {
                     AOMEmptyState("No Icons Read Yet", systemImage: "menubar.rectangle",
                                   message: "Use Read Icons Again above to find apps in the menu bar.")

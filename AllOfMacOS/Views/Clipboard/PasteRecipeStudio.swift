@@ -227,7 +227,7 @@ struct PasteRecipeStudio: View {
                     .buttonStyle(.plain)
                     .help("Add “\(operation.title)” at the end")
                 }
-                if steps.isEmpty { ContentUnavailableView.search(text: librarySearch) }
+                if steps.isEmpty { AOMEmptyState.noResults(for: librarySearch) { librarySearch = "" } }
             }
             .aomListWell()
             if recipe.wrappedValue.steps.count >= PasteRecipeEngine.maxSteps {

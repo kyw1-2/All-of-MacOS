@@ -319,7 +319,9 @@ struct FileCompareView: View {
                         .frame(maxWidth: .infinity, minHeight: 200)
                 }
             case .unsupported(let message):
-                AOMNotice(.warning, "Can't compare these", detail: message)
+                AOMNotice(.warning, "Can't compare these", detail: message) {
+                    Button("Choose Two Files…") { pickBoth() }
+                }
                 Spacer(minLength: 0)
             case .text:
                 textCard

@@ -215,7 +215,10 @@ struct FolderCompareView: View {
                 .disabled(model.left == nil || model.right == nil || model.isBusy)
         } content: {
             if let problem = model.problem {
-                AOMNotice(.error, "Can't Compare These", detail: problem)
+                AOMNotice(.error, "Can't Compare These", detail: problem) {
+                    Button("Choose Left…") { model.choose(true) }
+                    Button("Choose Right…") { model.choose(false) }
+                }
             }
             if let comparison = model.comparison {
                 HStack(spacing: AOMSpace.x3) {

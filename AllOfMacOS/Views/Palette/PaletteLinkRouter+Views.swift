@@ -20,6 +20,20 @@ struct PaletteLinkRouterSettingsView: View {
         let id: String
     }
 
+    private func makeDefault() {
+        message = nil
+        // Links no rule matches keep going to the browser used until now,
+        // unless another one was chosen.
+        if let previous = PaletteLinkRouter.shared.currentBrowserBundleID,
+           settings.fallbackBrowserBundleID == PaletteLinkRouterSettings().fallbackBrowserBundleID {
+            settings.fallbackBrowserBundleID = previous
+        }
+        PaletteLinkRouter.shared.makeDefaultBrowser { error in
+            isDefault = PaletteLinkRouter.shared.isDefaultBrowser
+            if let error { message = error.localizedDescription }
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
             AOMSection("Default Browser",
@@ -28,23 +42,14 @@ struct PaletteLinkRouterSettingsView: View {
                               detail: isDefault ? "Rules below decide the browser." : "Make All of MacOS the default browser to use rules.",
                               symbol: isDefault ? "checkmark.seal" : "safari") {
                     if !isDefault {
-                        Button("Make Default Browser…") {
-                            // Links no rule matches keep going to the browser
-                            // used until now, unless another one was chosen.
-                            if let previous = PaletteLinkRouter.shared.currentBrowserBundleID,
-                               settings.fallbackBrowserBundleID == PaletteLinkRouterSettings().fallbackBrowserBundleID {
-                                settings.fallbackBrowserBundleID = previous
-                            }
-                            PaletteLinkRouter.shared.makeDefaultBrowser { error in
-                                isDefault = PaletteLinkRouter.shared.isDefaultBrowser
-                                if let error { message = "Couldn't change the default browser because \(error.localizedDescription)" }
-                            }
-                        }
+                        Button("Make Default Browser…") { makeDefault() }
                     }
                 }
             }
             if let message {
-                AOMNotice(.error, message)
+                AOMNotice(.error, "All of MacOS isn't the default browser", detail: message) {
+                    Button("Try Again") { makeDefault() }
+                }
             }
             AOMSection("Rules", footer: "The first rule that matches wins. A rule from one app with no pattern takes every link from that app. Hold ⌥ while clicking a link to choose a browser.") {
                 AOMToggleRow("Route links by these rules", symbol: "arrow.triangle.branch", isOn: $settings.isEnabled)

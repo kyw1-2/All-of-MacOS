@@ -27,10 +27,12 @@ struct PermissionsSettingsView: View {
                 // Notices sit above the lists they are about (e.6).
                 if let failedDestination {
                     AOMNotice(.warning, "Could not open \(failedDestination.title)",
-                              detail: "Open System Settings › Privacy & Security instead.")
+                              detail: "Look for it in System Settings › Privacy & Security.") {
+                        Button("Open System Settings") { AOMSystemSettings.open(.privacy) }
+                    }
                 }
                 if let permissionChangeMessage {
-                    AOMNotice(.info, permissionChangeMessage)
+                    AOMNotice(info: permissionChangeMessage)
                 }
 
                 requiredSection

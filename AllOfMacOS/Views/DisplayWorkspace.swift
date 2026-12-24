@@ -230,7 +230,8 @@ struct DisplayWorkspace: View {
                     Text("Refreshing clears unsaved brightness changes on all displays.")
                 }
                 if screens.isEmpty {
-                    AOMInlineEmpty(symbol: "display", message: "Reconnect your display, then refresh.")
+                    AOMInlineEmpty(symbol: "display", message: "No display was found. Reconnect it, then refresh.",
+                                   actionTitle: "Refresh") { reload() }
                 }
                 if session.drafts.cleared {
                     HStack {

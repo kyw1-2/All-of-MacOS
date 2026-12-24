@@ -89,7 +89,7 @@ struct PasteRunbookEditor: View {
                         }
                     }
                     if draft.leftOutSecrets > 0 {
-                        AOMNotice(.info, draft.leftOutSecrets == 1 ? "1 secret was left out" : "\(draft.leftOutSecrets) secrets were left out",
+                        AOMNotice(info: draft.leftOutSecrets == 1 ? "1 secret was left out" : "\(draft.leftOutSecrets) secrets were left out",
                                   detail: "Runbooks keep their text. Passwords and keys stay in the history only.")
                     }
                 }
@@ -198,7 +198,10 @@ struct PasteRunbooksManager: View {
                 }
             }
             if let error = runbooks.lastError {
-                AOMNotice(.warning, "Runbooks", detail: error).padding(.horizontal, AOMSpace.x5)
+                AOMNotice(.warning, "Runbooks need attention", detail: error) {
+                    Button("Try Again") { runbooks.retry() }
+                }
+                .padding(.horizontal, AOMSpace.x5)
             }
             AOMDivider()
             HStack {

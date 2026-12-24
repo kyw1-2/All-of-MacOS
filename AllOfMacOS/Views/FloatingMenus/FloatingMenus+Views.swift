@@ -192,7 +192,9 @@ struct FloatingMenuEditor: View {
                         .help("Save (⌘S)")
                 }
                 if !error.isEmpty {
-                    AOMNotice(.error, "Couldn't save this menu", detail: error)
+                    AOMNotice(.error, "Couldn't save this menu", detail: error) {
+                        Button("Try Again") { if save() { toast.show("Saved “\(draft.name)”") } }
+                    }
                 }
                 AOMSection("Menu") {
                     AOMSettingRow("Name") {

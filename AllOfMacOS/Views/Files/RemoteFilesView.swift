@@ -322,9 +322,9 @@ private struct RemoteConnectionEditor: View {
                 }
             }
             if let problem {
-                AOMNotice(.error, "Connection not saved", detail: problem)
+                AOMNotice(.error, "Connection not saved", detail: problem) { Button("Try Again", action: submit) }
             } else if changed || resetsUpload {
-                AOMNotice(.warning, "New connection target",
+                AOMNotice(info: "New connection target",
                           detail: (changed && scope.needsSecret ? "Enter the new credential. " : "")
                           + (resetsUpload ? "Screenshot uploads will turn off until you choose a destination again."
                              : "The previous credential won’t be used."))

@@ -83,7 +83,7 @@ final class ZipExtractModel: ObservableObject {
 
     func load() {
         guard !loading else { return }
-        loading = true
+        (loading, problem) = (true, nil)
         let archive = archive
         Task.detached(priority: .userInitiated) {
             let read = Result { Self.listing(try ZipArchive.entries(of: archive)) }
@@ -277,7 +277,10 @@ struct ZipExtractView: View {
                 .disabled(model.list.picked.isEmpty || model.extracting)
         } content: {
             if let problem = model.problem {
-                AOMNotice(.error, "Can't Read This Archive", detail: problem)
+                AOMNotice(.error, "Can't Read This Archive", detail: problem) {
+                    Button("Try Again") { model.load() }
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.archive]) }
+                }
             } else if model.loading {
                 ProgressView("Reading the archive…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -287,7 +290,7 @@ struct ZipExtractView: View {
                     if model.list.files.isEmpty {
                         AOMEmptyState("No Files", systemImage: "doc.zipper", message: "This archive holds only folders.")
                     } else {
-                        ContentUnavailableView.search(text: model.query)
+                        AOMEmptyState.noResults(for: model.query) { model.query = "" }
                     }
                 }
             }

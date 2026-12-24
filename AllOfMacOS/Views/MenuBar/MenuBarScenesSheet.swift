@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import SwiftUI
 
@@ -29,7 +30,7 @@ struct MenuBarScenesSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     if presets.isEmpty {
-                        AOMNotice(.info, "Save a preset first",
+                        AOMNotice(info: "Save a preset first",
                                   detail: "Arrange the menu bar, then choose Presets › Save Current Layout as Preset…")
                     }
                     AOMSection("Rules", footer: "Rules are checked from the top. Nothing about your network or location is read.") {

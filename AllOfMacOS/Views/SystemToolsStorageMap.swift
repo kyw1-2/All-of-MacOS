@@ -581,8 +581,8 @@ struct StorageEmptyState: View {
 
     var body: some View {
         if unreadable {
-            AOMEmptyState("Couldn't be read", systemImage: "lock.circle",
-                          message: "macOS didn't let AOM look inside this folder.")
+            AOMEmptyState.noPermission(.fullDiskAccess, "Couldn't be read",
+                                       message: "macOS didn't let AOM look inside this folder. Full Disk Access allows it.")
         } else {
             AOMEmptyState("Nothing here takes space", systemImage: "square.dashed",
                           message: "This folder is empty or holds only empty files.")

@@ -255,7 +255,11 @@ struct ClipboardSettingsView: View {
     @ViewBuilder private var shortcutsSection: some View {
         if let conflict = ShortcutConflicts.clipboardHistoryConflict(shortcut: shortcuts.shortcut(for: .history)) {
             AOMNotice(.warning, "\(conflict.appName) also uses \(conflict.shortcut.displayString)",
-                      detail: "macOS sends it to \(conflict.appName), so choose another Clipboard History shortcut or quit \(conflict.appName).")
+                      detail: "macOS sends it to \(conflict.appName), so choose another Clipboard History shortcut or quit \(conflict.appName).") {
+                Button("Quit \(conflict.appName)") {
+                    NSRunningApplication.runningApplications(withBundleIdentifier: conflict.bundleID).forEach { $0.terminate() }
+                }
+            }
         }
         AOMSection("Keyboard Shortcuts",
                    footer: recordingNote.isEmpty ? "Escape cancels recording; Delete clears a shortcut." : recordingNote) {
@@ -358,7 +362,9 @@ struct ClipboardSettingsView: View {
             }
         }
         if let error = store.lastError {
-            AOMNotice(.error, error)
+            AOMNotice(.error, "Clipboard history needs attention", detail: error) {
+                Button("OK") { store.lastError = nil }
+            }
         }
         AOMSection("Saved Items", detail: Self.savedItemsCount(items: store.entries.count, pinboards: store.boards.count)) {
             AOMSettingRow("Undo the last deletion", detail: "Works until you quit AOM") {

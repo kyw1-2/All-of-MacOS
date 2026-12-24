@@ -246,6 +246,11 @@ final class PasteRunbookStore: ObservableObject {
         return true
     }
 
+    /// Reads the file again, or writes it again, whichever failed.
+    func retry() {
+        if unread != nil { load() } else { persist() }
+    }
+
     private func persist() {
         guard let fileURL else { return }
         do {

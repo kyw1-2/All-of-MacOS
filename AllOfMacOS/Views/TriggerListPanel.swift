@@ -359,7 +359,7 @@ struct AddTriggerSheet: View {
                 }
                 .overlay {
                     if filteredGestures.isEmpty {
-                        ContentUnavailableView.search(text: gestureSearch)
+                        AOMEmptyState.noResults(for: gestureSearch) { gestureSearch = "" }
                     }
                 }
             }

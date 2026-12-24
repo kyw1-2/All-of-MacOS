@@ -38,6 +38,12 @@
 - Automations: the bar, the right-click menu, “…” on a row and in the editor have the same actions in the same words. Run, Rename and Pin to Today were each in one of them only.
 - Files: the shelf on the page, the floating shelf and the recent files have the same actions in the same words: Share…, AirDrop…, Convert…, Compare, Extract Files… and Copy Path As were on the floating shelf only. A right-click on one of several chosen files is about all of them, and the menu says how many.
 - The floating shelf follows the rules of every list: ⇧ with an arrow or a click takes in the files on the way from where you began, and ⌘Y shows a file as Space does.
+- **Lists whose order means something are reordered by dragging,** with the handle at a row's start: OCR languages, Today's quick actions, the ranges of a recording, a paste recipe's steps, launcher favorites, a folder rule's actions, layers, menu bar rules and the weather's items. Move Up and Move Down are in each row's right-click menu and in VoiceOver, and the arrow keys move a handle that has the focus.
+- Layers in the picture editor are listed from the front to the back, as they lie on the picture. The one in front was at the bottom.
+- **Tables are sorted by their column titles:** both file panes, remote files, ZIP contents, folder comparison and network connections. A press sorts up, the next one down, and the third gives the list its own order back, in Automation too.
+- **Every warning has the button that puts it right:** Try Again, Choose Another…, Open System Settings, Trim to 120 Seconds and so on. Sixteen of them only said what was wrong.
+- A folder rule that can't run yet offers to add what is missing, to move the action that ends it to the end, or to take out what is unfinished.
+- A search that finds nothing has Clear Search beside it, in ZIP contents, the menu bar editor and its icons, paste recipes and gestures too.
 
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 

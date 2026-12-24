@@ -714,6 +714,30 @@ struct AOMEmptyState<Actions: View>: View {
     }
 }
 
+/// 9.3 (U4): an empty place says which kind it is. Nothing there yet is an
+/// `AOMEmptyState` of its own words; these three are the same everywhere.
+extension AOMEmptyState where Actions == Button<Text> {
+    /// A search that finds nothing, with the way back to all.
+    static func noResults(for query: String, clear: @escaping @MainActor () -> Void) -> Self {
+        Self("No Results for “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”", systemImage: "magnifyingglass",
+             message: "Check the spelling or try other words.") {
+            Button("Clear Search") { clear() }
+        }
+    }
+
+    /// It is there, but reading it failed.
+    static func unreadable(_ title: String, message: String, retry: @escaping @MainActor () -> Void) -> Self {
+        Self(title, systemImage: "exclamationmark.triangle", message: message) { Button("Try Again") { retry() } }
+    }
+
+    /// macOS doesn't let AOM look.
+    static func noPermission(_ permission: AOMPermission, _ title: String, message: String) -> Self {
+        Self(title, systemImage: "lock.circle", message: message) {
+            Button("Open System Settings") { _ = permission.openSettings() }
+        }
+    }
+}
+
 // MARK: - Toast state
 
 /// Shared transient-message timer used by the pages' `aomToast`. 3.4: a

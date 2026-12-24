@@ -238,6 +238,47 @@ public struct FolderRule: Codable, Equatable, Identifiable, Sendable {
         }
         return found
     }
+
+    /// 9.3 (U4): what puts `problems` right without asking for anything. What
+    /// needs a word of yours is in its own row, under the notice.
+    public enum Repair: Hashable, Sendable {
+        case addCondition, addAction, lastActionLast, removeUnfinished
+
+        public var title: String {
+            switch self {
+            case .addCondition: return "Add Condition"
+            case .addAction: return "Add Action"
+            case .lastActionLast: return "Move It to the End"
+            case .removeUnfinished: return "Remove Unfinished"
+            }
+        }
+    }
+
+    public var repairs: [Repair] {
+        var found: [Repair] = []
+        if conditions.isEmpty { found.append(.addCondition) }
+        if actions.isEmpty { found.append(.addAction) }
+        if actions.filter({ $0.kind.endsChain }).count == 1, actions.last?.kind.endsChain == false { found.append(.lastActionLast) }
+        // Not when nothing would be left of them.
+        if conditions.contains(where: { $0.problem != nil }) || actions.contains(where: { $0.problem != nil }),
+           conditions.contains(where: { $0.problem == nil }), actions.contains(where: { $0.problem == nil }) {
+            found.append(.removeUnfinished)
+        }
+        return found
+    }
+
+    public mutating func apply(_ repair: Repair) {
+        switch repair {
+        case .addCondition: conditions.append(FolderRuleCondition(attribute: .name, values: []))
+        case .addAction: actions.append(FolderRuleAction(kind: .addTags, tags: []))
+        case .lastActionLast:
+            guard let index = actions.firstIndex(where: { $0.kind.endsChain }) else { return }
+            actions.append(actions.remove(at: index))
+        case .removeUnfinished:
+            conditions.removeAll { $0.problem != nil }
+            actions.removeAll { $0.problem != nil }
+        }
+    }
 }
 
 // MARK: - Conditions

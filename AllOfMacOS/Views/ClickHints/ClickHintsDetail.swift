@@ -14,6 +14,7 @@ struct ClickHintsDetail: View {
     @AppStorage(ClickHintsSettings.dockKey) private var includesDock = false
     @AppStorage(ClickHintsSettings.startInSearchKey) private var startsInSearch = false
     @AppStorage(AutomationGate.masterSwitchKey) private var masterSwitchOn = true
+    @EnvironmentObject private var shell: AOMShellModel
     @StateObject private var apps = ClickHintsAppLists()
     @ObservedObject private var shortcuts = CaptureShortcuts.shared
     @ObservedObject private var suppression = TriggerSuppression.shared
@@ -118,7 +119,9 @@ struct ClickHintsDetail: View {
                 Button("Allow…") { _ = AOMPermission.accessibility.openSettings() }
             }
         } else if !masterSwitchOn {
-            AOMNotice(.info, "AOM is paused, so hints don't appear.", detail: "Resume AOM from the menu bar.")
+            AOMNotice(.info, "AOM is paused, so hints don't appear.") {
+                Button("Resume AOM") { shell.resume() }
+            }
         } else if suppression.pause.isGloballyPaused {
             TextActionsPauseNotice(message: "Automations are paused, so hints don't appear.")
         }

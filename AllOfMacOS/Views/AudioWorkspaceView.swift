@@ -445,7 +445,8 @@ struct AudioWorkspaceView: View {
         let channelsFit = width == 0 || width >= AudioChannelLayout.minimumBankWidth
         if !service.isSupported {
             AOMInlineEmpty(symbol: "exclamationmark.triangle",
-                           message: "Per-app volume and effects need macOS 14.2 or newer. The system devices above work on this Mac.")
+                           message: "Per-app volume and effects need macOS 14.2 or newer. The system devices above work on this Mac.",
+                           actionTitle: "Software Update…") { AOMSystemSettings.open(.softwareUpdate) }
         } else if lists.count == 0 {
             if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 AOMInlineEmpty(symbol: "magnifyingglass", message: "No application matches “\(searchText)”.",
@@ -1212,7 +1213,7 @@ struct AudioMasterLine: View {
                     Button("Reconnect") { service.reconnectAll() }
                 }
             } else if service.soundEnabled && service.airPlayRecovering {
-                AOMNotice(.info, "Reconnecting HomePod", detail: "Playback continues natively until the receiver answers again.")
+                AOMNotice(info: "Reconnecting HomePod", detail: "Playback continues natively until the receiver answers again.")
             } else if let changedOutput {
                 AOMNotice(.info, "System Output Changed", detail: changedOutput) {
                     Button("Dismiss") { self.changedOutput = nil }

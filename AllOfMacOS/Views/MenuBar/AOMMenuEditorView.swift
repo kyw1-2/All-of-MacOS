@@ -358,7 +358,7 @@ struct AOMMenuEditorView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     if groups.isEmpty && !search.isEmpty {
-                        ContentUnavailableView.search(text: search)
+                        AOMEmptyState.noResults(for: search) { search = "" }
                     }
                     ForEach(groups) { group in
                         Text(group.id)

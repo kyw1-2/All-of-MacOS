@@ -130,7 +130,9 @@ struct FocusNextBreak: View {
         if settings.settings.eyeBreaksEnabled || settings.settings.standBreaksEnabled {
             Group {
                 if !reminders.moduleOn {
-                    AOMNotice(.info, "Focus is off", detail: "Break reminders are saved until you turn Focus back on.")
+                    AOMNotice(.info, "Focus is off", detail: "Break reminders are saved until you turn Focus back on.") {
+                        Button("Turn On") { _ = AOMModuleSwitches.shared.set(.focus, on: true) }
+                    }
                 } else if isVisible {
                     TimelineView(.everyMinute) { content(now: $0.date) }
                 } else {

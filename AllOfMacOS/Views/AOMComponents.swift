@@ -920,6 +920,9 @@ enum AOMNoticeTone { case warning, error, info }
 /// sentence covering the problem and its consequence, an optional detail line
 /// and one verb button, on the severity colour at 12%. Only shown when
 /// something is wrong; at most two per page, at the top of the affected section.
+/// 9.3 (U4): what went wrong, why, and the button that puts it right. A warning
+/// or an error without a button doesn't compile; only `AOMNotice(info:)`, which
+/// asks for nothing, goes without.
 struct AOMNotice<Actions: View>: View {
     typealias Tone = AOMNoticeTone
     let tone: Tone
@@ -928,7 +931,7 @@ struct AOMNotice<Actions: View>: View {
     @ViewBuilder var actions: Actions
     @Environment(\.aomContrast) private var contrast
 
-    init(_ tone: AOMNoticeTone, _ title: String, detail: String? = nil, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
+    init(_ tone: AOMNoticeTone, _ title: String, detail: String? = nil, @ViewBuilder actions: () -> Actions) {
         self.tone = tone
         self.title = title
         self.detail = detail
@@ -972,6 +975,13 @@ struct AOMNotice<Actions: View>: View {
                                lineWidth: contrast == .increased ? 1 : 0.75)
         }
         .accessibilityElement(children: .contain)
+    }
+}
+
+extension AOMNotice where Actions == EmptyView {
+    /// Something to know, with nothing to do about it.
+    init(info title: String, detail: String? = nil) {
+        self.init(.info, title, detail: detail) { EmptyView() }
     }
 }
 

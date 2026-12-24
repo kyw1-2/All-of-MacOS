@@ -485,11 +485,15 @@ struct CaptureStudioView: View {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     if history.unavailableCount > 0, history.indexError != nil {
                         AOMNotice(.warning, "Capture history couldn’t be updated",
-                                  detail: "Some captures are unavailable. Save new images separately and reopen AOM to check again.")
+                                  detail: "Some captures are unavailable. Save new images separately; AOM checks again when it opens.") {
+                            Button("Relaunch AOM") { AOMRelaunch.relaunch() }
+                        }
                     } else if history.unavailableCount > 0 {
                         AOMNotice(.warning, history.unavailableCount == 1 ? "1 capture unavailable"
                                   : "\(history.unavailableCount) captures unavailable",
-                                  detail: "AOM kept the history records and will check again when you reopen it.")
+                                  detail: "AOM kept the history records and checks again when it opens.") {
+                            Button("Relaunch AOM") { AOMRelaunch.relaunch() }
+                        }
                     }
                     gallerySection(frame, focus: focus)
                     // The ruler's settings come after the captures they sit beside.
@@ -1051,7 +1055,7 @@ struct CaptureStudioView: View {
             .frame(minHeight: CaptureGalleryMetrics.emptyMinHeight)
         } else if !results.query.isEmpty {
             VStack(spacing: AOMSpace.x2) {
-                ContentUnavailableView.search(text: results.query)
+                ContentUnavailableView.search(text: results.query) // Its button is under it, for the keys.
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Clear Search") { query = "" }
                     .focusable()

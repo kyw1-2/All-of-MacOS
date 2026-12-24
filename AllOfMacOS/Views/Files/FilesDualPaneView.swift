@@ -486,12 +486,17 @@ struct FilesPaneColumn: View {
                 ProgressView("Reading folder…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed(let problem):
-                AOMNotice(.warning, "Can't list this folder", detail: "Because \(problem).")
+                AOMNotice(.warning, "Can't list this folder", detail: "Because \(problem).") {
+                    Button("Try Again") { model.reload() }
+                    Button("Choose Folder…") { model.choose() }
+                }
                     .padding(AOMSpace.x3)
                 Spacer()
             case .empty:
                 AOMEmptyState("No visible items", systemImage: "folder",
-                              message: "Drop files here to copy, or choose another folder.")
+                              message: "Drop files here to copy, or choose another folder.") {
+                    Button("Choose Folder…") { model.choose() }
+                }
             case .list:
                 FilesTagFilterBar(model: model)
                 AOMSortHeader($model.sort, AOMFileColumn.allCases.map { .init(column: $0, title: $0.title) })
