@@ -44,6 +44,8 @@ struct MouseGestureRecognizer {
     /// Read at each press, so a changed setting counts from the next one.
     var config: Config
     private let wanted: Set<MouseTriggerSpec>
+    /// The scroll directions among them; 9.3.1: found once, not for every notch.
+    private let wantedScrolls: Set<MouseTriggerKind>
     private var presses: [Int: Press] = [:]
     private var lastClick: [Int: LastClick] = [:]
     private var pending: [Int: PendingClick] = [:]
@@ -52,6 +54,7 @@ struct MouseGestureRecognizer {
     init(config: Config, wanted: Set<MouseTriggerSpec>) {
         self.config = config
         self.wanted = wanted
+        wantedScrolls = Set(wanted.lazy.map(\.kind).filter(\.isScroll))
         self.scrollStepper = ScrollStepper(step: config.scrollStep, minInterval: config.scrollMinInterval)
     }
 
@@ -71,6 +74,7 @@ struct MouseGestureRecognizer {
 
     /// The earliest time `poll` could produce output, so a caller can sleep exactly that long.
     var nextDeadline: TimeInterval? {
+        guard !pending.isEmpty || !presses.isEmpty else { return nil }
         var all: [TimeInterval] = pending.values.map(\.deadline)
         all += presses.values.compactMap { ($0.longFired || $0.dragFired) ? nil : $0.longDeadline }
         return all.min()
@@ -93,7 +97,13 @@ struct MouseGestureRecognizer {
             longDeadline: hasKind(button) { $0 == .longPress } ? time + config.longPressDuration : nil,
             dragTracked: hasKind(button) { $0.isDrag })
         // A new press supersedes a pending shorter click of the same button.
-        if pending[button] != nil, clickCounts(button).contains(count) { pending[button] = nil }
+        if pending[button] != nil {
+            if clickCounts(button).contains(count) { pending[button] = nil }
+            // 9.3.1: with a single and a triple click set and no double one, the
+            // second press is on its way to the third: the single click waits on.
+            // It ran while the third press was still to come, and then both did.
+            else if count > 1 { pending[button]?.deadline = time + config.multiClickInterval }
+        }
         guard !clicksFireOnRelease(button) else { return [] }
         return resolveClick(button, count: count, time: time, modifiers: modifiers)
     }
@@ -129,8 +139,8 @@ struct MouseGestureRecognizer {
     /// `dx`/`dy` are scroll deltas as reported by the system (positive `dy` = up,
     /// positive `dx` = right). The dominant axis of each event decides direction.
     mutating func scroll(dx: Double, dy: Double, time: TimeInterval, modifiers: UInt) -> [Output] {
-        let wantedKinds = Set(wanted.filter { $0.kind.isScroll }.map(\.kind))
-        guard let kind = scrollStepper.feed(dx: dx, dy: dy, time: time, wanted: wantedKinds) else { return [] }
+        guard !wantedScrolls.isEmpty,
+              let kind = scrollStepper.feed(dx: dx, dy: dy, time: time, wanted: wantedScrolls) else { return [] }
         return [Output(spec: MouseTriggerSpec(button: 0, kind: kind), modifiers: modifiers)]
     }
 
@@ -197,8 +207,13 @@ struct ScrollStepper {
         let amount: Double
         if abs(dy) >= abs(dx) { kind = dy > 0 ? .scrollUp : .scrollDown; amount = abs(dy) }
         else { kind = dx > 0 ? .scrollRight : .scrollLeft; amount = abs(dx) }
-        let opposite: MouseTriggerKind = [.scrollUp: .scrollDown, .scrollDown: .scrollUp,
-                                          .scrollLeft: .scrollRight, .scrollRight: .scrollLeft][kind]!
+        let opposite: MouseTriggerKind
+        switch kind {
+        case .scrollUp: opposite = .scrollDown
+        case .scrollDown: opposite = .scrollUp
+        case .scrollLeft: opposite = .scrollRight
+        default: opposite = .scrollLeft
+        }
         accum[opposite] = 0 // reversing direction restarts accumulation
         guard wanted.contains(kind) else { return nil }
         accum[kind, default: 0] += amount
