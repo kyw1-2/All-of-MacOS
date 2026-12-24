@@ -185,7 +185,7 @@ struct DormantFeature: Identifiable {
         let meetings = AOMModuleSwitches.shared.isOn(.meetingAlerts)
         list.append(DormantFeature(
             id: "R17", title: "Meeting and class countdown", symbol: "calendar.badge.clock",
-            state: meetings ? "On" : "Off", why: "Minutes to the next class in the menu bar and the Live Strip, Join from there",
+            state: meetings ? "On" : "Off", why: "Minutes to the next class in the menu bar and the island, Join from there",
             place: "Settings › Modules", isOn: meetings, kind: .turnOn) {
                 AOMModuleSwitches.shared.set(.meetingAlerts, on: true)
                 NotificationCenter.default.post(name: .aomSettingChanged, object: nil)

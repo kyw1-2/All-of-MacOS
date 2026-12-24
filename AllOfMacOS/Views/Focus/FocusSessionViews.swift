@@ -274,7 +274,10 @@ final class FocusNotePrompt {
         if let frame = NSScreen.underPointer?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: frame.maxX - size.width - AOMSpace.x4, y: frame.maxY - size.height - AOMSpace.x4))
         }
-        AOMHUDWindow.present(panel, makeKey: true)
+        // 9.3.1: not from someone in the middle of a sentence: the rest of it
+        // went into the note, and Return saved it. A click on the line takes them.
+        let isTyping = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < 3
+        AOMHUDWindow.present(panel, makeKey: !isTyping)
     }
 
     func close() {

@@ -215,7 +215,7 @@ final class FocusSession {
             timer?.invalidate()
             timer = nil
             FocusEnvironment.shared.system.showHUD(symbol: "cup.and.saucer", title: "Break Over",
-                                                   detail: "Start round \(next.round) from the launcher or the band under the notch",
+                                                   detail: "Start round \(next.round) from the launcher or the island",
                                                    seconds: 2.5)
             changed()
             return
