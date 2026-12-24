@@ -179,9 +179,10 @@ struct AOMHomeView: View {
 
     private func today(_ hero: WorkspaceHeroState) -> some View {
         let running = sessions
-        return AOMTodaySection(listsSideBySide: fit.listsSideBySide, hasLive: stores.value.recording || !running.isEmpty,
+        return AOMTodaySection(listsSideBySide: fit.listsSideBySide, showsDay: layout.shows(.day), hasLive: stores.value.recording || !running.isEmpty,
                                blocker: blocker(hero), fixes: fixes(hero), customizeTitle: layout.customizeTitle,
-                               openPage: { appState.selectedMainTab = $0 }, customize: { showsCustomize = true }) {
+                               openPage: { appState.selectedMainTab = $0 }, customize: { showsCustomize = true },
+                               say: { toast.show($0, tone: $1) }) {
             if stores.value.recording { AOMTodayRecordingLine(stop: stopRecording) }
             ForEach(running) { AOMTodayLiveLine(note: $0) }
         } folded: {
@@ -193,9 +194,9 @@ struct AOMHomeView: View {
 #endif
     }
 
-    /// What Customize Today turned on, in the order it lists them.
+    /// What Customize Today turned on, in the order it lists them. The Day
+    /// leads the page (9.4).
     @ViewBuilder private var cards: some View {
-        if layout.shows(.day) { AOMTodayDayCard() }
         if layout.shows(.quickActions) { quickActions }
         focusAndMac
         if layout.shows(.recent) {

@@ -5,12 +5,12 @@ import SwiftUI
 /// this hour, as dark and as cloudy as the one outside (9.0-p; N014, N023). It
 /// was a third of the window, with the day's bar and the next thing in it: the
 /// day is a card of its own now (Customize Today), and what comes next is the
-/// first list under this.
+/// first list under this. 9.4: while Today shows The Day, the day's own sky
+/// (`AOMDayRulerView`) stands here instead.
 struct AOMSkyBand: View {
     let now: Date
     let greeting: String
     @ObservedObject private var weather = MenuBarWeather.shared
-    @State private var showsForecast = false
 
     var body: some View {
         let moment = AOMSkyNow(weather, at: now, hour: AOMDayRibbon.hour(now, day: now))
@@ -42,7 +42,7 @@ struct AOMSkyBand: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            conditions(moment, words: words)
+            AOMSkyConditions(moment: moment, words: words)
             Spacer(minLength: 0)
             clock(moment)
         }
@@ -57,10 +57,20 @@ struct AOMSkyBand: View {
         .fixedSize()
         .accessibilityElement(children: .combine)
     }
+}
 
-    // MARK: Weather
+/// What it is like outside, on a sky: the symbol, the temperature and, where
+/// there is room, words. A press shows the week. With no city it offers the
+/// one button that chooses it.
+struct AOMSkyConditions: View {
+    let moment: AOMSkyNow
+    let words: Bool
+    /// Also when the sun rises or sets next: beside a clock that says it, no.
+    var showsSun = false
+    @ObservedObject private var weather = MenuBarWeather.shared
+    @State private var showsForecast = false
 
-    @ViewBuilder private func conditions(_ moment: AOMSkyNow, words: Bool) -> some View {
+    var body: some View {
         if !weather.showsInToday {
             EmptyView()
         } else if let reading = moment.reading {
@@ -68,10 +78,11 @@ struct AOMSkyBand: View {
                 HStack(spacing: AOMSpace.x3) {
                     WeatherGlyph(code: reading.code, isDay: reading.isDay, size: AOMDisplaySize.glyph)
                         .environment(\.colorScheme, .dark)
-                    Text(AOMSkyNow.degrees(reading.temperature)).font(AOMFont.recapNumber)
+                    Text(AOMSkyNow.degrees(reading.temperature)).font(showsSun ? AOMFont.greeting.monospacedDigit() : AOMFont.recapNumber)
                     if words {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(MenuBarWeather.describe(code: reading.code)).font(AOMFont.section)
+                            Text([MenuBarWeather.describe(code: reading.code), showsSun ? moment.nextSun?.lowercased() : nil].compactMap { $0 }.joined(separator: ", "))
+                                .font(AOMFont.section)
                             Text(WeatherTimeline.outlook(moment.hours, now: moment.hour, code: reading.code) ?? AOMSkyNow.range(reading))
                                 .font(AOMFont.callout.weight(.medium).monospacedDigit())
                         }

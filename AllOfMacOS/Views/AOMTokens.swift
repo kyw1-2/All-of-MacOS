@@ -186,6 +186,13 @@ enum AOMSize {
     static let dayLane: CGFloat = 24
     static let dayColumn: CGFloat = 30
     static let dayNow: CGFloat = 3
+    /// 9.4: the day as a ruler — the time on its line, the lane of apps, a
+    /// capture's picture on it, and the things made by then under it.
+    static let dayPill: CGFloat = 22
+    static let dayPillWidth: CGFloat = 58
+    static let dayAppLane: CGFloat = 18
+    static let dayThumb = CGSize(width: 28, height: 18)
+    static let madeTile = CGSize(width: 148, height: 96)
     static let ringSmall: CGFloat = 52
     static let ringCard: CGFloat = 108
     static let ringToday: CGFloat = 132

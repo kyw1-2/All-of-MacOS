@@ -8,8 +8,14 @@ import SwiftUI
 /// two questions; the rest of what this page could show is folded until it is
 /// turned on in Customize Today. Reading order, Tab order and screen order
 /// are the same.
+///
+/// 9.4: with The Day on, as it is from the start, the page opens on the day
+/// itself, a ruler on its own sky, and on what was made by the moment its line
+/// stands at. Without it, the sky at this hour in one line, as before.
 struct AOMTodaySection<Live: View, Folded: View>: View {
     let listsSideBySide: Bool
+    /// The Day, from Customize Today.
+    let showsDay: Bool
     /// Whether `live` draws a line: a recording, Keep Awake, a muted mic.
     let hasLive: Bool
     /// Why AOM isn't doing its work, first among what waits.
@@ -19,6 +25,7 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
     let customizeTitle: String
     let openPage: (AOMMainTab) -> Void
     let customize: () -> Void
+    let say: (String, AOMTone) -> Void
     @ViewBuilder let live: Live
     @ViewBuilder let folded: Folded
 
@@ -30,6 +37,11 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
     @State private var isVisible = false
     @State private var showsWholeDay = false
     @State private var showsAllWaiting = false
+    /// The hour the day's line is held at; nil at now.
+    @State private var look: Double?
+    /// Goes up when Return asks for the first thing in the row.
+    @State private var takesFirst = 0
+    @StateObject private var made = WorkspaceValueProjection(clipboard: ClipboardStore.shared, captures: CaptureHistory.shared)
     @Environment(\.aomReduceMotion) private var reduceMotion
 
     private static var gap: CGFloat { AOMSpace.x4 }
@@ -38,7 +50,14 @@ struct AOMTodaySection<Live: View, Folded: View>: View {
     var body: some View {
         let rows = source.board(now: clock)
         VStack(alignment: .leading, spacing: Self.gap) {
-            AOMSkyBand(now: clock, greeting: greeting)
+            if showsDay {
+                // The store's day can be yesterday's just after midnight.
+                let marks = made.value.marks.filter { Calendar.current.isDate($0.date, inSameDayAs: clock) }
+                AOMDayRulerView(now: clock, greeting: greeting, rows: rows, marks: marks, look: $look) { takesFirst += 1 }
+                AOMMadeRow(marks: marks, now: clock, look: $look, takesFirst: takesFirst, openPage: openPage, say: say)
+            } else {
+                AOMSkyBand(now: clock, greeting: greeting)
+            }
             if listsSideBySide {
                 HStack(alignment: .top, spacing: Self.gap) {
                     board(rows)

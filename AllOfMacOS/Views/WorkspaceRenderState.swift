@@ -181,24 +181,31 @@ struct WorkspaceStoreStatus: Equatable {
     static func minutes(_ seconds: Int) -> Int { Int((Double(seconds) / 60).rounded(.up)) }
 }
 
-extension WorkspaceValueProjection where Value == WorkspaceClipboardSummary {
-    /// `$entries` sends the new items before they are stored: summarise those.
-    convenience init(clipboard: ClipboardStore) {
+extension ClipboardStore {
+    /// What an overview may show, after each change to the items, to what is
+    /// masked and to which pinboards are locked. `$entries` sends the new items
+    /// before they are stored: read those.
+    var overviewChanges: AnyPublisher<[ClipboardEntry], Never> {
         // The notification follows didSet, so the shared masking policy
         // sees the new value. A theme or density change needs no new scan.
         let masks = NotificationCenter.default.publisher(for: ClipboardPreferences.changed)
             .map { _ in ClipboardPreferences.shared.concealSecrets }
             .prepend(ClipboardPreferences.shared.concealSecrets)
-            .removeDuplicates().dropFirst().map { _ in clipboard.visibleEntries() }
+            .removeDuplicates().dropFirst().map { [unowned self] _ in visibleEntries() }
         // 8.9 (R-242): items in a locked pinboard stay off the overview.
-        let locks = clipboard.$boards.dropFirst().map { boards in
-            ClipboardStore.withoutLocked(clipboard.entries,
-                                         locked: Set(boards.filter { $0.isLocked == true }.map(\.id)))
+        let locks = $boards.dropFirst().map { [unowned self] boards in
+            ClipboardStore.withoutLocked(entries, locked: Set(boards.filter { $0.isLocked == true }.map(\.id)))
         }
-        let changes = clipboard.$entries.dropFirst()
-            .map { ClipboardStore.withoutLocked($0, locked: clipboard.lockedBoardIDs) }
+        return $entries.dropFirst()
+            .map { [unowned self] in ClipboardStore.withoutLocked($0, locked: lockedBoardIDs) }
             .merge(with: masks, locks)
-        self.init(initial: WorkspaceClipboardSummary(clipboard.visibleEntries()), publisher: changes) {
+            .eraseToAnyPublisher()
+    }
+}
+
+extension WorkspaceValueProjection where Value == WorkspaceClipboardSummary {
+    convenience init(clipboard: ClipboardStore) {
+        self.init(initial: WorkspaceClipboardSummary(clipboard.visibleEntries()), publisher: clipboard.overviewChanges) {
             WorkspaceClipboardSummary($0)
         }
     }
