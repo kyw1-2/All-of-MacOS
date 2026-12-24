@@ -102,12 +102,7 @@ final class AOMFrontAppKeys {
                      ignoring: SyntheticInput.selfTag, followsTyping: { false },
                      judge: { key in
             guard AutomationGate.isOn, !KeyboardMonitor.recordsAnyShortcut.value else { return .theirs }
-            let chord = KeyTapChord(key)
-            for claim in judges where key.keyCode == KeyTapPlan.escape || claim.chords.contains(chord) {
-                let verdict = claim.judge(key)
-                if verdict != .theirs { return verdict }
-            }
-            return .theirs
+            return Self.verdict(key, judges)
         }, answer: { [weak self] key in
             MainActor.assumeIsolated {
                 guard let self else { return false }
@@ -120,6 +115,16 @@ final class AOMFrontAppKeys {
         }, lost: { [weak self] in
             MainActor.assumeIsolated { self?.active.forEach { $0.claim.letGo() } }
         })
+    }
+
+    /// The first claim that says anything of a key speaks for it. On the input thread.
+    nonisolated static func verdict(_ key: KeyTapKey, _ judges: [(chords: Set<KeyTapChord>, judge: @Sendable (KeyTapKey) -> KeyTapVerdict)]) -> KeyTapVerdict {
+        let chord = KeyTapChord(key)
+        for claim in judges where key.keyCode == KeyTapPlan.escape || claim.chords.contains(chord) {
+            let verdict = claim.judge(key)
+            if verdict != .theirs { return verdict }
+        }
+        return .theirs
     }
 
     /// A key press sent to one app only, past every tap: the modifiers the

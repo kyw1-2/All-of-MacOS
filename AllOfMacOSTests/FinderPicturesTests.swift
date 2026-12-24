@@ -32,28 +32,19 @@ final class FinderPicturesTests: XCTestCase {
         XCTAssertNil(PastedPicture.bytes(Data([1, 2]), type: "public.tiff"))
     }
 
-    /// The first tool that wants the key gets it; without one it is the Finder's.
-    @MainActor func testKeysInTheFinder() throws {
-        let keys = FinderKeys()
-        defer { keys.release("a"); keys.release("b") }
-        var wanted = true, ran: [String] = []
-        let done = expectation(description: "both ran")
-        done.expectedFulfillmentCount = 2
-        keys.claim(.init(id: "b", key: .paste, wants: { true }, run: { ran.append("b"); done.fulfill() }), rank: 10)
-        keys.claim(.init(id: "a", key: .paste, wants: { wanted }, run: { ran.append("a"); done.fulfill() }))
-        func press(_ code: CGKeyCode, _ flags: CGEventFlags, tag: Int64 = 0) throws -> Bool {
-            let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true))
-            event.flags = flags
-            event.setIntegerValueField(.eventSourceUserData, value: tag)
-            return keys.receive(.keyDown, event) != nil
-        }
-        XCTAssertFalse(try press(9, .maskCommand))
-        wanted = false
-        XCTAssertFalse(try press(9, .maskCommand))
-        XCTAssertTrue(try press(9, [.maskCommand, .maskAlternate]), "⌥⌘V is the Finder's")
-        XCTAssertTrue(try press(7, .maskCommand))
-        XCTAssertTrue(try press(9, .maskCommand, tag: SyntheticInput.selfTag))
-        wait(for: [done], timeout: 5)
-        XCTAssertEqual(ran, ["a", "b"])
+    /// The first helper that wants a key speaks for it; without one it is the Finder's.
+    func testKeysInTheFinder() {
+        let paste = KeyTapChord(keyCode: 9, modifiers: CGEventFlags.maskCommand.rawValue)
+        let hasCut = AOMLocked(true), hasPicture = AOMLocked(true)
+        let judges: [(chords: Set<KeyTapChord>, judge: @Sendable (KeyTapKey) -> KeyTapVerdict)] = [
+            ([paste], { _ in hasCut.value ? .mine(app: "cut") : .theirs }), ([paste], { _ in hasPicture.value ? .mine(app: "picture") : .theirs })]
+        func press(_ code: UInt16, _ flags: CGEventFlags) -> KeyTapVerdict { AOMFrontAppKeys.verdict(KeyTapKey(kind: .down, keyCode: code, flags: flags), judges) }
+        XCTAssertEqual(press(9, .maskCommand), .mine(app: "cut"))
+        hasCut.value = false
+        XCTAssertEqual(press(9, .maskCommand), .mine(app: "picture"))
+        XCTAssertEqual(press(9, [.maskCommand, .maskAlternate]), .theirs, "⌥⌘V is the Finder's")
+        XCTAssertEqual(press(7, .maskCommand), .theirs)
+        hasPicture.value = false
+        XCTAssertEqual(press(9, .maskCommand), .theirs)
     }
 }

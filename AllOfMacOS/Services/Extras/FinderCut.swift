@@ -8,7 +8,6 @@ import AppKit
 @MainActor
 final class FinderCut: AOMExtraService {
     static let returnOpensKey = "AOMFinderCut.returnOpens"
-    static let finder = "com.apple.finder"
     private static let claim = "finderCut"
 
     /// What was cut: Finder's copy of it is still the newest thing copied.
@@ -34,7 +33,7 @@ final class FinderCut: AOMExtraService {
         if UserDefaults.standard.bool(forKey: Self.returnOpensKey) { chords.insert(KeyTapChord(keyCode: 36, modifiers: 0)) }
         AOMFrontAppKeys.shared.set(Self.claim, AOMFrontAppKeys.Claim(
             chords: chords,
-            wants: { $0.bundleIdentifier == Self.finder },
+            wants: { $0.bundleIdentifier == FinderInFront.bundleID },
             judge: { [hasCut] key in
                 switch key.keyCode {
                 // Esc, or another copy: what was cut stays where it is.
@@ -70,9 +69,8 @@ final class FinderCut: AOMExtraService {
 
     /// Finder's process, unless a name or a search is being typed there.
     private func finderAtFiles() -> pid_t? {
-        guard let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == Self.finder else { return nil }
-        let role = AOMAX.focusedElement(timeout: 0.1, pid: front.processIdentifier).flatMap { AOMAX.string($0, kAXRoleAttribute) }
-        return role.map(ShortcutMenuPress.textRoles.contains) == true ? nil : front.processIdentifier
+        guard let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == FinderInFront.bundleID else { return nil }
+        return FinderInFront.isTyping(front.processIdentifier) ? nil : front.processIdentifier
     }
 
     private static func holdsFiles(_ board: NSPasteboard = .general) -> Bool { board.types?.contains(.fileURL) == true }

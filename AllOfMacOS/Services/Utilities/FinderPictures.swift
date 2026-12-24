@@ -7,20 +7,29 @@ import AppKit
 @MainActor
 final class FinderPictures {
     static let shared = FinderPictures()
-    private static let id = "pictures"
+    /// After "finderCut", as the names go: with a file that was cut, moving it is what ⌘V means.
+    private static let claim = "finderPictures"
 
     func apply() {
-        guard EverydaySettings.finderPictures else { FinderKeys.shared.release(Self.id); return }
-        // After a file that was cut: moving it is what ⌘V means then.
-        FinderKeys.shared.claim(.init(id: Self.id, key: .paste, wants: Self.wants, run: { FinderPictures.shared.paste() }), rank: 10)
+        guard EverydaySettings.finderPictures else { AOMFrontAppKeys.shared.set(Self.claim, nil); return }
+        AOMFrontAppKeys.shared.set(Self.claim, AOMFrontAppKeys.Claim(
+            chords: [KeyTapChord(keyCode: AOMLetterKeys.codeOrUsual("v"), modifiers: CGEventFlags.maskCommand.rawValue)],
+            wants: { $0.bundleIdentifier == FinderInFront.bundleID },
+            judge: { _ in Self.types().map { PastedPicture.choice(of: $0) != nil } == true ? .ask : .theirs },
+            answer: { key in key.standing == .asked && key.kind == .down && !key.isRepeat && FinderPictures.shared.takes() },
+            letGo: {}))
     }
 
-    /// On the input thread. A clipboard of nothing but a picture is no use in a
-    /// name or a search, so the Finder is asked only when there are words too.
-    nonisolated private static func wants() -> Bool {
-        let types = NSPasteboard.general.types?.map(\.rawValue) ?? []
-        guard PastedPicture.choice(of: types) != nil else { return false }
-        return !PastedPicture.hasWords(types) || !FinderKeys.isTyping()
+    nonisolated private static func types() -> [String]? { NSPasteboard.general.types?.map(\.rawValue) }
+
+    /// A clipboard of nothing but a picture is no use in a name or a search,
+    /// so the Finder is asked only when there are words too.
+    private func takes() -> Bool {
+        guard let types = Self.types(), PastedPicture.choice(of: types) != nil,
+              !PastedPicture.hasWords(types) || !FinderInFront.isTyping() else { return false }
+        // The key waits for this answer, and a large picture takes a moment to read.
+        DispatchQueue.main.async { FinderPictures.shared.paste() }
+        return true
     }
 
     private func paste() {
@@ -29,7 +38,7 @@ final class FinderPictures {
               let data = board.data(forType: .init(type)) else { return }
         let time = Date()
         Task.detached(priority: .userInitiated) {
-            let shown = FinderKeys.folder()
+            let shown = FinderInFront.folder()
             let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
             guard let folder = shown ?? desktop else { return }
             let file = AOMPathPolicy.uniqueURL(folder.appendingPathComponent(PastedPicture.name(at: time, fileExtension: fileExtension)))
