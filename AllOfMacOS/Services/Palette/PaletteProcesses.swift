@@ -185,7 +185,7 @@ enum PaletteProcesses {
     static func runningApps() -> [pid_t: AppInfo] {
         var out: [pid_t: AppInfo] = [:]
         for app in NSWorkspace.shared.runningApplications where !app.isTerminated {
-            let path = app.bundleURL?.standardizedFileURL.path
+            let path = app.bundleURL?.path
             out[app.processIdentifier] = AppInfo(name: app.localizedName ?? path.map { ($0 as NSString).lastPathComponent } ?? "PID \(app.processIdentifier)",
                                                  bundleID: app.bundleIdentifier, bundlePath: path,
                                                  policy: app.activationPolicy)

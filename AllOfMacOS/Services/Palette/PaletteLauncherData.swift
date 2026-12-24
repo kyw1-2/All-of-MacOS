@@ -179,11 +179,11 @@ final class PaletteLauncherData: ObservableObject {
     }
 
     nonisolated static func listing(of url: URL) -> (items: [PaletteFileHit], error: String?) {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .contentModificationDateKey]
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .contentModificationDateKey], wanted = Set(keys)
         do {
             let urls = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
             let items = urls.map { item -> PaletteFileHit in
-                let values = try? item.resourceValues(forKeys: Set(keys))
+                let values = try? item.resourceValues(forKeys: wanted)
                 return PaletteFileHit(url: item, date: values?.contentModificationDate,
                                       isFolder: values?.isDirectory == true && values?.isPackage != true)
             }
