@@ -132,4 +132,30 @@ final class AOM931Read11Tests: XCTestCase {
         XCTAssertEqual(next.step(key(.up)), .keep)
         XCTAssertEqual(next.step(key(.down)), .pass, "the next press is judged by its own bindings")
     }
+
+    // MARK: Fingers on the pad
+
+    /// What isn't looked for is left out of the measuring, and nothing else.
+    func testAGestureIsFoundWhateverElseIsLookedFor() {
+        func pair(_ spread: Float, _ dx: Float = 0) -> [TouchPoint] {
+            [TouchPoint(id: 1, x: 0.5 - spread + dx, y: 0.5, size: 0.5), TouchPoint(id: 2, x: 0.5 + spread + dx, y: 0.5, size: 0.5)]
+        }
+        func gestures(_ frames: [[TouchPoint]], _ enabled: (Int) -> Set<TrackpadGesture>) -> [TrackpadGesture] {
+            var session = ContactGestureSession()
+            return frames.enumerated().flatMap { index, points in
+                session.update(points, timestamp: Double(index) * 0.01, pressed: false, enabled: enabled(index), restTime: 0.12,
+                               minVelocity: { _ in 0 })
+            }
+        }
+        let spread: [[TouchPoint]] = (0..<30).map { pair(0.1 + Float($0) * 0.004) } + [[]]
+        let slide: [[TouchPoint]] = (0..<30).map { pair(0.1, Float($0) * 0.012) } + [[]]
+        XCTAssertEqual(gestures(spread) { _ in [.twoFingerPinchOut] }, [.twoFingerPinchOut])
+        XCTAssertEqual(gestures(spread) { _ in [.twoFingerPinchOut, .threeFingerSwipeUp, .twoFingerSwipeRight] }, [.twoFingerPinchOut])
+        XCTAssertEqual(gestures(spread) { _ in [.threeFingerPinchOut, .threeFingerSwipeUp] }, [])
+        XCTAssertEqual(gestures(slide) { _ in [.twoFingerSwipeRight] }, [.twoFingerSwipeRight])
+        XCTAssertEqual(gestures(slide) { _ in [.threeFingerSwipeRight, .twoFingerPinchIn] }, [])
+        // Another app comes forward under the fingers, with gestures of its own.
+        XCTAssertEqual(gestures(slide) { $0 < 5 ? [.threeFingerTap] : [.twoFingerSwipeRight] }, [.twoFingerSwipeRight])
+        XCTAssertEqual(gestures(spread) { $0 < 5 ? [.threeFingerTap] : [.twoFingerPinchOut] }, [.twoFingerPinchOut])
+    }
 }
