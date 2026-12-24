@@ -90,4 +90,25 @@ final class AOM931Read20Tests: XCTestCase {
             XCTAssertEqual(error.localizedDescription, CaptureError.unreadable.localizedDescription)
         }
     }
+
+    func testACaptureThatCouldNotBeWrittenIsCountedAndWrittenAgain() async throws {
+        try XCTSkipIf(CaptureSettings.historyCapacity == 0)
+        // A file where the folder should be: nothing can be written in it.
+        let place = try folder().appendingPathComponent("History")
+        try Data([1]).write(to: place)
+        let history = CaptureHistory(directory: place)
+        let entry = history.add(CaptureResult(image: try picture(20, 10), globalRect: CGRect(x: 0, y: 0, width: 20, height: 10), scale: 1, kind: .area), url: nil)
+        func settle(_ count: Int) async {
+            CaptureHistory.drainPendingWritesForQuit()
+            for _ in 0..<200 where history.unwrittenCount != count { await Task.yield() }
+        }
+        await settle(1)
+        XCTAssertEqual(history.unwrittenCount, 1)
+        XCTAssertFalse(entry.canEvictResidentImage, "it is nowhere but in memory")
+        try FileManager.default.removeItem(at: place)
+        history.writeAgain()
+        await settle(0)
+        XCTAssertEqual(history.unwrittenCount, 0)
+        XCTAssertEqual(CaptureHistory(directory: place).entries.map(\.id), [entry.id], "there after the next start")
+    }
 }

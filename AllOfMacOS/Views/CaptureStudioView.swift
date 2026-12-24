@@ -484,7 +484,20 @@ struct CaptureStudioView: View {
             .padding(.bottom, AOMSpace.x1)
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    if history.unavailableCount > 0, history.indexError != nil {
+                    // 9.3.1: what a full disk keeps from being stored. It was only
+                    // written to the log, and gone after the next start.
+                    if history.unwrittenCount > 0 {
+                        AOMNotice(.warning, history.unwrittenCount == 1 ? "1 capture isn’t stored yet"
+                                  : "\(history.unwrittenCount) captures aren’t stored yet",
+                                  detail: "AOM couldn’t write to its history; the disk may be full. Save what you need to a file before AOM quits.") {
+                            Button("Try Again") { history.writeAgain() }
+                        }
+                    } else if history.unavailableCount == 0, let problem = history.indexError {
+                        AOMNotice(.warning, "Capture history couldn’t be saved",
+                                  detail: "Captures made since are missing when AOM opens again. \(problem)") {
+                            Button("Try Again") { history.writeAgain() }
+                        }
+                    } else if history.unavailableCount > 0, history.indexError != nil {
                         AOMNotice(.warning, "Capture history couldn’t be updated",
                                   detail: "Some captures are unavailable. Save new images separately; AOM checks again when it opens.") {
                             Button("Relaunch AOM") { AOMRelaunch.relaunch() }

@@ -149,6 +149,9 @@ final class CaptureHistoryEntry: Identifiable {
     /// Once a managed image has a record, a later disk access failure isn't
     /// permission to silently drop that record from the index.
     fileprivate var hasCommittedCache: Bool { cacheURL != nil }
+    /// 9.3.1: its picture couldn't be written to the history's folder, so it is
+    /// in memory only and gone when AOM quits.
+    fileprivate(set) var isUnwritten = false
     /// True only while `cacheURL` holds the *current* pixels. An in-place edit
     /// clears it until the replacement PNG has been written, so a stale cache
     /// can never be rehydrated as if it were the edit.
@@ -325,6 +328,7 @@ final class CaptureHistoryEntry: Identifiable {
         guard generation == cacheGeneration else { return }
         cacheURL = url
         cacheIsCurrent = true
+        isUnwritten = false
     }
 
     /// Records the managed-PNG path this entry owns. Called by `CaptureHistory`
@@ -784,6 +788,7 @@ final class CaptureHistory: ObservableObject {
         let generation = entries.first(where: { $0.id == id })?.beginCacheWrite() ?? 0
         captureHistoryIOQueue.async { [weak self] in
             var wrote = false
+            let isFirst = !FileManager.default.fileExists(atPath: url.path)
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 if let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) {
@@ -793,15 +798,38 @@ final class CaptureHistory: ObservableObject {
             } catch {
                 historyLog.error("Could not save history cache: \(error.localizedDescription, privacy: .public)")
             }
+            // Half a picture would pass for one in the index behind it.
+            if !wrote, isFirst { try? FileManager.default.removeItem(at: url) }
             guard let self else { return }
             Task { @MainActor in
-                if wrote, let stored = self.entries.first(where: { $0.id == id }) {
+                guard let stored = self.entries.first(where: { $0.id == id }) else { return }
+                if wrote {
+                    if stored.isUnwritten { self.objectWillChange.send() }
                     stored.markCacheCurrent(url: url, generation: generation)
                     // The index was queued behind this file and has it.
                     self.enforceResidentBudget()
+                } else if !stored.isUnwritten {
+                    // 9.3.1: on a full disk nobody was told, and the capture was
+                    // gone after the next start.
+                    GestureLog.shared.logFromAnyThread("Capture history: a capture's picture couldn't be written.", level: .error)
+                    self.objectWillChange.send()
+                    stored.isUnwritten = true
                 }
             }
         }
+    }
+
+    /// Captures that are in memory only: writing their picture failed.
+    var unwrittenCount: Int { entries.reduce(0) { $0 + ($1.isUnwritten ? 1 : 0) } }
+
+    /// Writes again what couldn't be written, and the index after it.
+    func writeAgain() {
+        writeUnwritten()
+        persistIndex()
+    }
+
+    private func writeUnwritten(except new: UUID? = nil) {
+        for entry in entries where entry.isUnwritten && entry.id != new { cacheImage(entry.image, id: entry.id) }
     }
 
     @discardableResult
@@ -823,6 +851,7 @@ final class CaptureHistory: ObservableObject {
         entry.onResidencyChange = residencyChangeHandler()
         entries.insert(entry, at: 0)
         cacheImage(result.image, id: entry.id)
+        writeUnwritten(except: entry.id)
         trim() // also queues the index write
         return entry
     }
