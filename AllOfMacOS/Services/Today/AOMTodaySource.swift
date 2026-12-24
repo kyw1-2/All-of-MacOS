@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import Combine
+import EventKit
 import Foundation
 
 /// 9.0: what the Today home and the menu bar's Now page read — today's
@@ -29,6 +30,11 @@ final class AOMTodaySource: ObservableObject {
                 MainActor.assumeIsolated { AOMTodaySource.shared.objectWillChange.send() }
             })
         }
+        // 9.3.1: read again when a page next asks, not five minutes after the
+        // last time: with a context chosen by hand nothing followed the calendar.
+        observers.append(center.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AOMTodaySource.shared.loadedAt = nil }
+        })
     }
 
     /// Pure (9.3.1): whether the calendar is read again. Five minutes after the
