@@ -109,4 +109,20 @@ final class AOM931Read21Tests: XCTestCase {
         XCTAssertLessThan(try brightness(source, 4), 0.2)
         XCTAssertGreaterThan(try brightness(source, 7), try brightness(source, 5))
     }
+
+    // MARK: Scrolling capture
+
+    func testAHandOnThePointerIsLetBeUntilItRests() {
+        var pointer = ScrollingCapturePointer()
+        let button = CGPoint(x: 900, y: 80)
+        XCTAssertFalse(pointer.isTaken(button, at: 0), "Auto Scroll was just turned on, with the pointer on its switch")
+        pointer.aimed(at: CGPoint(x: 400, y: 300))
+        XCTAssertFalse(pointer.isTaken(CGPoint(x: 401, y: 299), at: 0.5), "where Auto Scroll put it")
+        XCTAssertTrue(pointer.isTaken(CGPoint(x: 600, y: 200), at: 1))
+        XCTAssertTrue(pointer.isTaken(button, at: 2), "still on its way")
+        XCTAssertTrue(pointer.isTaken(button, at: 3))
+        XCTAssertFalse(pointer.isTaken(button, at: 3.6), "it rests")
+        pointer.aimed(at: CGPoint(x: 400, y: 300))
+        XCTAssertFalse(pointer.isTaken(CGPoint(x: 400, y: 300), at: 4))
+    }
 }

@@ -43,18 +43,32 @@ final class ScrollingCaptureSession: ObservableObject {
         var stitcher = ScrollingCaptureService.BandStitcher(first: first.image, direction: direction)
         show(stitcher.preview(), of: stitcher)
         frameCount = 1
-        var failedFrames = 0
+        var failedFrames = 0, pointer = ScrollingCapturePointer()
+        let centre = CGPoint(x: area.midX, y: (NSScreen.screens.first?.frame.height ?? 0) - area.midY)
         while !finished {
             try Task.checkCancellation()
             try await Task.sleep(nanoseconds: 250_000_000)
             guard !finished, !paused else { continue }
             if automatic {
+                guard !pointer.isTaken(NSEvent.mouseLocation, at: ProcessInfo.processInfo.systemUptime) else { continue }
                 _ = try await ScrollingCaptureService.shared.scrollOnce(at: area, direction: direction)
+                pointer.aimed(at: centre)
                 try await Task.sleep(nanoseconds: 240_000_000)
+            } else {
+                pointer = ScrollingCapturePointer()
             }
             guard !finished, !paused else { continue }
-            let next = try await ScreenCaptureService.shared.captureArea(area, showsCursor: false,
-                                                                        excludingWindowIDs: ids)
+            let next: CaptureResult
+            do {
+                next = try await ScreenCaptureService.shared.captureArea(area, showsCursor: false, excludingWindowIDs: ids)
+            } catch {
+                // 9.3.1: one picture that couldn't be taken (a display that
+                // slept or changed) ended the session and lost all before it.
+                try Task.checkCancellation()
+                paused = true
+                message = "The screen couldn't be read. Resume to go on, or finish to save what you have."
+                continue
+            }
             guard !finished, !paused else { continue }
             if stitcher.direction != direction, stitcher.bands.isEmpty {
                 stitcher = ScrollingCaptureService.BandStitcher(first: first.image, direction: direction)
@@ -62,14 +76,14 @@ final class ScrollingCaptureSession: ObservableObject {
             // 9.2: two frames are compared, and the preview drawn, off the
             // main thread. AOM stood still for it up to four times a second.
             let before = previous, current = stitcher
-            let step = await Task.detached(priority: .userInitiated) { () -> (stitcher: ScrollingCaptureService.BandStitcher, preview: CGImage?)? in
+            let step = await Task.detached(priority: .userInitiated) { () -> (stitcher: ScrollingCaptureService.BandStitcher, preview: CGImage?, grew: Bool) in
                 var longer = current
-                guard longer.add(next.image, after: before) != nil else { return nil }
-                return (longer, longer.preview())
+                let grew = longer.add(next.image, after: before) != nil
+                return (longer, grew ? longer.preview() : nil, grew)
             }.value
             guard !cancelled else { break }
-            if let step {
-                stitcher = step.stitcher
+            stitcher = step.stitcher
+            if step.grew {
                 previous = next.image
                 axis = direction
                 frameCount += 1
@@ -81,19 +95,24 @@ final class ScrollingCaptureSession: ObservableObject {
                     paused = true
                     message = "Frame limit reached. Finish to save this capture."
                 }
+            } else if stitcher.isFull {
+                paused = true
+                message = "This is as long as one picture can be. Finish to save it."
             } else {
                 failedFrames += 1
                 if automatic && failedFrames >= 3 {
                     paused = true
-                    message = "No matching movement or image limit reached. Finish, or resume after adjusting the content."
+                    message = "No matching movement. Finish, or resume after adjusting the content."
                 } else if !automatic && failedFrames >= 8 {
-                    message = "Waiting for matching movement. Scroll slowly down or right; avoid reversing direction."
+                    message = "Waiting for matching movement. Scroll slowly down or right; if you went too far, scroll back a little."
                 }
             }
         }
         if cancelled { throw CaptureError.cancelled }
         let whole = stitcher
-        guard let accumulated = await Task.detached(priority: .userInitiated, operation: { whole.compose() }).value else { throw CaptureError.cancelled }
+        guard let accumulated = await Task.detached(priority: .userInitiated, operation: { whole.compose() }).value else {
+            throw CaptureError.captureFailed("There was not enough memory to put the pictures together.")
+        }
         return CaptureResult(image: accumulated, globalRect: area, scale: first.scale, kind: .scrolling)
     }
 
@@ -225,10 +244,11 @@ private struct ScrollSessionView: View {
             }
             Toggle("Auto Scroll", isOn: $session.automatic).toggleStyle(.switch)
             HStack {
-                Button("Cancel", action: session.cancel)
+                Button("Cancel", action: session.cancel).help("Cancel and keep nothing (Esc)")
                 Spacer()
                 Button(session.paused ? "Resume" : "Pause") { session.paused.toggle() }
-                Button("Finish", action: session.finish).aomPrimaryButton()
+                    .help(session.paused ? "Resume (Space)" : "Pause (Space)")
+                Button("Finish", action: session.finish).aomPrimaryButton().help("Save what is captured (Return)")
             }.controlSize(.regular)
         }.padding(16).aomFloatingSurface(.bar, radius: AOMRadius.card)
     }
