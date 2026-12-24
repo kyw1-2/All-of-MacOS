@@ -912,7 +912,8 @@ class ActionExecutor {
             guard amount != 0 else { completion(false); return }
             let step = Int32(amount)
             let vertical: Int32 = type == .scrollUp ? step : (type == .scrollDown ? -step : 0)
-            let horizontal: Int32 = type == .scrollLeft ? -step : (type == .scrollRight ? step : 0)
+            // Left is the positive way, as up is (ScrollPlan).
+            let horizontal: Int32 = type == .scrollLeft ? step : (type == .scrollRight ? -step : 0)
             completion(post(CGEvent(scrollWheelEvent2Source: source, units: .line,
                                     wheelCount: 2, wheel1: vertical, wheel2: horizontal, wheel3: 0)))
         default:

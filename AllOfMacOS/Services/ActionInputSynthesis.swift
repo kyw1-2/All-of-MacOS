@@ -73,8 +73,11 @@ enum ScrollPlan {
             switch direction {
             case "up": return Step(vertical: part, horizontal: 0, delayMs: delay)
             case "down": return Step(vertical: -part, horizontal: 0, delayMs: delay)
-            case "left": return Step(vertical: 0, horizontal: -part, delayMs: delay)
-            default: return Step(vertical: 0, horizontal: part, delayMs: delay)
+            // 9.3.1: a positive amount shows what is above, or what is to the left
+            // (Horizontal Scrolling Capture goes right with negative ones); left
+            // and right were the wrong way round.
+            case "left": return Step(vertical: 0, horizontal: part, delayMs: delay)
+            default: return Step(vertical: 0, horizontal: -part, delayMs: delay)
             }
         }
     }

@@ -200,4 +200,15 @@ final class AOM931Read10Tests: XCTestCase {
         XCTAssertEqual(go(.wait, 1), .playPause, "one that is no longer in the list")
         XCTAssertNil(BrowseActionsSheet.neighbour(of: nil, in: [], by: 1))
     }
+
+    func testScrollingGoesTheWayTheStepSays() {
+        func sum(_ direction: String) -> [Int32] {
+            let steps = ScrollPlan.steps(direction: direction, amount: 10, durationMs: 100) ?? []
+            return [steps.reduce(0) { $0 + $1.vertical }, steps.reduce(0) { $0 + $1.horizontal }]
+        }
+        XCTAssertEqual(sum("up"), [10, 0])
+        XCTAssertEqual(sum("down"), [-10, 0])
+        XCTAssertEqual(sum("left"), [0, 10], "macOS counts up and left as positive")
+        XCTAssertEqual(sum("right"), [0, -10])
+    }
 }
