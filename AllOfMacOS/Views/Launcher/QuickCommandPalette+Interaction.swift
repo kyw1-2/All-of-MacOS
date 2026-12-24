@@ -108,7 +108,7 @@ extension QuickCommandPalette {
         if navigation.current == .hotkeyFinder {
             if event.keyCode == 53, mods.isEmpty { if !event.isARepeat { pop() }; return true }
             if !event.isARepeat, [54, 55, 56, 58, 59, 60, 61, 62, 63].contains(event.keyCode) == false {
-                PaletteHotkeyFinder.shared.shortcut = KeyboardShortcut(keyCode: event.keyCode, modifiers: mods)
+                PaletteHotkeyFinder.shared.shortcut = Self.pressedKeys(event.keyCode, mods)
                 sourcesChanged()
             }
             return true
@@ -116,7 +116,7 @@ extension QuickCommandPalette {
         // Recording a hotkey: the next key is the hotkey, whatever it is.
         if case .hotkey(let itemID, let title) = navigation.current {
             if event.keyCode == 53, mods.isEmpty { if !event.isARepeat { pop() }; return true }
-            if !event.isARepeat { recordHotkey(KeyboardShortcut(keyCode: event.keyCode, modifiers: mods), itemID: itemID, title: title) }
+            if !event.isARepeat { recordHotkey(Self.pressedKeys(event.keyCode, mods), itemID: itemID, title: title) }
             return true
         }
         if event.keyCode == 53, mods.isEmpty, !navigation.isRoot || showsActions {
@@ -205,6 +205,14 @@ extension QuickCommandPalette {
             return true
         }
         return false
+    }
+
+    /// Pure: the combination as its keys say it. macOS marks the arrows, Home,
+    /// End, Page Up and Down, Help and Forward Delete with fn whether it is
+    /// held or not; Find a Shortcut looked ⌃⌥← up as "⌃⌥fn←" (9.3.1).
+    static func pressedKeys(_ code: UInt16, _ modifiers: NSEvent.ModifierFlags) -> KeyboardShortcut {
+        let marked: Set<UInt16> = [114, 115, 116, 117, 119, 121, 123, 124, 125, 126]
+        return KeyboardShortcut(keyCode: code, modifiers: marked.contains(code) ? modifiers.subtracting(.function) : modifiers)
     }
 
     /// Pure: 1…9 for the number row's key codes.

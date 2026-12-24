@@ -58,4 +58,15 @@ final class AOM931Read18Tests: XCTestCase {
         }
         XCTAssertEqual(pasted, 7)
     }
+
+    // MARK: Keys
+
+    /// fn is macOS's mark on these keys, not one the person held.
+    func testAnArrowIsNotShownWithFn() {
+        let left = Palette.pressedKeys(123, [.control, .option, .function])
+        XCTAssertEqual(left.modifiers, [.control, .option])
+        XCTAssertFalse(left.displayString.contains("fn"))
+        XCTAssertTrue(Palette.pressedKeys(14, [.function]).modifiers.contains(.function), "with a letter it is held")
+        XCTAssertEqual(Palette.pressedKeys(46, [.command, .shift]).displayString, "⇧⌘M")
+    }
 }
