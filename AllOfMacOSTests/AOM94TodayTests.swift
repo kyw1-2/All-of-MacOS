@@ -180,3 +180,38 @@ final class AOM94TodayTests: XCTestCase {
         XCTAssertFalse(AOMClipWords.prefersWhite(on: .white))
     }
 }
+
+/// 9.4: a length of time on a ruler.
+final class AOM94TimeRulerTests: XCTestCase {
+    private let range = 5...240
+
+    func testPullingItLeftGoesForwardAndStopsAtItsEnds() {
+        XCTAssertEqual(AOMTimeRulerModel.position(start: 25, moved: -90, step: 9, range: range), 35)
+        XCTAssertEqual(AOMTimeRulerModel.position(start: 25, moved: 900, step: 9, range: range), 5)
+        XCTAssertEqual(AOMTimeRulerModel.position(start: 25, moved: 9, step: 0, range: range), 25)
+    }
+
+    func testTheFivesHoldIt() {
+        XCTAssertEqual(AOMTimeRulerModel.minute(29.5, range: range), 30)
+        XCTAssertEqual(AOMTimeRulerModel.minute(30.55, range: range), 30)
+        XCTAssertEqual(AOMTimeRulerModel.minute(37.2, range: range), 37)
+        XCTAssertEqual(AOMTimeRulerModel.minute(1, range: range), 5)
+    }
+
+    func testArrowsGoAMinuteOrToARoundFive() {
+        XCTAssertEqual(AOMTimeRulerModel.moved(37, forward: true, byFive: false, range: range), 38)
+        XCTAssertEqual(AOMTimeRulerModel.moved(37, forward: true, byFive: true, range: range), 40)
+        XCTAssertEqual(AOMTimeRulerModel.moved(37, forward: false, byFive: true, range: range), 35)
+        XCTAssertEqual(AOMTimeRulerModel.moved(40, forward: false, byFive: true, range: range), 35)
+        XCTAssertEqual(AOMTimeRulerModel.moved(5, forward: false, byFive: false, range: range), 5)
+    }
+
+    func testTypedFiguresAreMinutes() {
+        let three = AOMTimeRulerModel.typed("", "3", range: range)
+        XCTAssertEqual(three.digits, "3")
+        XCTAssertNil(three.minutes, "3 is on the way to 37")
+        XCTAssertEqual(AOMTimeRulerModel.typed("3", "7", range: range).minutes, 37)
+        XCTAssertEqual(AOMTimeRulerModel.typed("90", "0", range: range).digits, "0", "900 begins again")
+        XCTAssertEqual(AOMTimeRulerModel.typed("24", "9", range: range).minutes, 9)
+    }
+}

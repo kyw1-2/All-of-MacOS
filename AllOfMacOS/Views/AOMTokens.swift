@@ -194,6 +194,9 @@ enum AOMSize {
     static let tickStep: CGFloat = 4
     static let tickRow: CGFloat = 24
     static let tickShare: CGFloat = 12
+    /// A length of time on a ruler of its own: from one minute to the next.
+    static let timeTick: CGFloat = 9
+    static let timeRuler: CGFloat = 76
     /// A quick action on Today: a name over its keys.
     static let actionRow: CGFloat = 50
     /// The day: a lane of blocks, the least width of an hour's column, and
@@ -213,6 +216,8 @@ enum AOMSize {
     static let ringToday: CGFloat = 132
     static let ringHealth: CGFloat = 124
     static let focusRing: CGFloat = 232
+    /// The least width of its plan: a ruler over a sentence and Start (9.4).
+    static let focusPlan: CGFloat = 480
     /// The Focus clock's week: as wide as seven bars want, and their height.
     static let focusWeek = CGSize(width: 212, height: 96)
     static let focusWeekBar: CGFloat = 18

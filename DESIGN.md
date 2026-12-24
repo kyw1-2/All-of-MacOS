@@ -97,8 +97,10 @@ words as well.
   seven day columns, Save as Image with no app names or window titles; then the week as a grid of dots, hour by
   day, whose dot narrows the log. Under seven days it says "first week" and compares nothing. Never against other
   people or an average.
-- *Focus* is one large ring with the time in it, lengths as chips, one Start button and the last seven days as
-  bars; timers sit under it.
+- *Focus* at rest is a length of time on a ruler (`AOMTimeRuler`, 9.4): pull it, press a tick, use ← and → (⇧ for five)
+  or type the minutes; the fives hold it. Under it the plan as a sentence whose words are menus ("4 rounds of 25 min
+  with 5 min breaks") and one Start button. While a round runs it is one large ring with the time in it. The last seven
+  days are bars beside it; timers sit under it.
 - *Files* opens on the shelf, then its four tools as tiles, then Recent and Favorites side by side.
 - *System Tools* opens on Mac Health: one sentence, one ring, and only the things that need you, each with its
   button. A figure nobody has to act on is a figure, not a warning.
