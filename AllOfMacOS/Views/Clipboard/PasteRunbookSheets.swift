@@ -74,6 +74,11 @@ struct PasteRunbookEditor: View {
             AOMDivider()
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    if let error = runbooks.lastError {
+                        AOMNotice(.warning, "Runbooks need attention", detail: error) {
+                            Button("Try Again") { runbooks.retry() }
+                        }
+                    }
                     AOMSection("Runbook") {
                         VStack(alignment: .leading, spacing: AOMSpace.x2) {
                             TextField("Name", text: $draft.name)
@@ -111,12 +116,21 @@ struct PasteRunbookEditor: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { done(nil) }
                     .keyboardShortcut(.cancelAction)
-                AOMSaveButton("Save Runbook", missing: missing) { done(runbooks.save(draft)) }
+                AOMSaveButton("Save Runbook", missing: missing) { save() }
             }
             .padding(AOMSpace.x5)
         }
         .frame(width: 600, height: 560)
         .background(AOMColor.canvas)
+    }
+
+    /// 9.3.1: the sheet closed as if it were saved, also when it was refused
+    /// or couldn't be written, and the names typed were gone. It stays now,
+    /// with the reason above, and Save tries the same runbook again.
+    private func save() {
+        guard let saved = runbooks.save(draft) else { return }
+        draft.replacing = saved.id
+        if runbooks.lastError == nil { done(saved) }
     }
 
     private func stepRow(_ index: Int, step: PasteRunbook.Step, _ handle: AOMReorderHandle) -> some View {
