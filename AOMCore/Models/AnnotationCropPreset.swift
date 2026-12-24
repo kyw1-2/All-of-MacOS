@@ -42,6 +42,12 @@ public enum AnnotationCropPreset: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The preset that `ratio` is. A fixed ratio wins over "Original" when both match.
+    public static func matching(_ ratio: CGFloat, imageSize: CGSize) -> AnnotationCropPreset {
+        func has(_ preset: AnnotationCropPreset) -> Bool { abs(preset.ratio(imageSize: imageSize) - ratio) < 0.0001 }
+        return allCases.first { $0 != .original && has($0) } ?? (has(.original) ? .original : .freeform)
+    }
+
     /// The largest rect of `ratio` inside `bounds`, centred on `bounds` (what
     /// picking a preset selects before the user adjusts it).
     public static func centredRect(ratio: CGFloat, in bounds: CGRect) -> CGRect {
@@ -50,5 +56,24 @@ public enum AnnotationCropPreset: String, CaseIterable, Identifiable {
         if size.height > bounds.height { size = CGSize(width: bounds.height * ratio, height: bounds.height) }
         return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
                       width: size.width, height: size.height)
+    }
+
+    /// 9.3.1: the rect of `ratio` that takes in `size`, drawn from `fixed`
+    /// `toward` a side or a corner (x and y each -1, 0 or 1; 0 grows evenly to
+    /// both sides), and no larger than `bounds` lets it be.
+    public static func rect(ratio: CGFloat, covering size: CGSize, from fixed: CGPoint, toward: CGPoint, in bounds: CGRect) -> CGRect {
+        guard ratio > 0, ratio.isFinite, bounds.width > 0, bounds.height > 0 else { return CGRect(origin: fixed, size: size) }
+        let x = min(max(fixed.x, bounds.minX), bounds.maxX), y = min(max(fixed.y, bounds.minY), bounds.maxY)
+        func room(_ low: CGFloat, _ high: CGFloat, _ direction: CGFloat) -> CGFloat {
+            direction < 0 ? low : direction > 0 ? high : 2 * min(low, high)
+        }
+        // A side only says its own length; a corner the longer of the two.
+        let wanted = toward.y == 0 ? size.width : toward.x == 0 ? size.height * ratio : max(size.width, size.height * ratio)
+        let width = max(0, min(wanted, room(x - bounds.minX, bounds.maxX - x, toward.x),
+                               room(y - bounds.minY, bounds.maxY - y, toward.y) * ratio))
+        let height = width / ratio
+        return CGRect(x: toward.x < 0 ? x - width : toward.x > 0 ? x : x - width / 2,
+                      y: toward.y < 0 ? y - height : toward.y > 0 ? y : y - height / 2,
+                      width: width, height: height)
     }
 }

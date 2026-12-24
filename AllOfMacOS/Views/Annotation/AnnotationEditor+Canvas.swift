@@ -58,6 +58,16 @@ struct AnnotationCanvasDraft {
     }
 }
 
+/// How large the canvas is drawn just now, for the next step of the zoom. Not a
+/// state: nothing is drawn from it.
+final class AnnotationShownZoom {
+    private(set) var value: CGFloat = 1
+    func note(_ value: CGFloat) -> CGFloat {
+        self.value = value
+        return value
+    }
+}
+
 extension AnnotationEditorView {
     // MARK: - Canvas
 
@@ -90,7 +100,7 @@ extension AnnotationEditorView {
             let imageSize = CGSize(width: CGFloat(document.croppedImage.width) / scale,
                                    height: CGFloat(document.croppedImage.height) / scale)
             let canvasSize = document.canvasSize(scale: scale)
-            let fit = zoom ?? fitScale(for: canvasSize, in: geometry.size)
+            let fit = shownZoom.note(zoom ?? fitScale(for: canvasSize, in: geometry.size))
             let drawn = canvasSize.scaled(by: fit)
             let origin = document.imageOrigin(scale: scale).scaled(by: fit)
             ScrollView([.horizontal, .vertical]) {
@@ -250,15 +260,17 @@ extension AnnotationEditorView {
 
     private static let zoomSteps: [CGFloat] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
 
-    func zoomIn() {
-        let current = zoom ?? 1
-        zoom = Self.zoomSteps.first { $0 > current + 0.001 } ?? 4
+    /// The next step from what is on show. 9.3.1: from Fit it went by 100 %, so
+    /// Zoom In on a large capture shown at 40 % went to 125 %, and Zoom Out to
+    /// 75 % made it larger.
+    static func zoomStep(from shown: CGFloat, closer: Bool) -> CGFloat {
+        closer ? zoomSteps.first { $0 > shown + 0.001 } ?? max(4, shown)
+            : zoomSteps.last { $0 < shown - 0.001 } ?? min(0.25, shown)
     }
 
-    func zoomOut() {
-        let current = zoom ?? 1
-        zoom = Self.zoomSteps.last { $0 < current - 0.001 } ?? 0.25
-    }
+    func zoomIn() { zoom = Self.zoomStep(from: zoom ?? shownZoom.value, closer: true) }
+
+    func zoomOut() { zoom = Self.zoomStep(from: zoom ?? shownZoom.value, closer: false) }
 
     private func fitScale(for imageSize: CGSize, in available: CGSize) -> CGFloat {
         guard imageSize.width > 0, imageSize.height > 0 else { return 1 }
@@ -308,11 +320,20 @@ extension AnnotationEditorView {
                         .onChanged { value in
                             if cropHandleOriginal == nil { cropHandleOriginal = cropRect }
                             guard let original = cropHandleOriginal else { return }
-                            self.cropRect = boundedCrop(handle.resize(original, to: value.location.scaled(by: 1 / fit)))
+                            self.cropRect = crop(original, by: handle, to: value.location.scaled(by: 1 / fit))
                         }
                         .onEnded { _ in cropHandleOriginal = nil })
             }
         }
+    }
+
+    /// The crop with one handle moved. 9.3.1: in the ratio that was chosen,
+    /// which any handle left while the menu went on naming it.
+    private func crop(_ original: CGRect, by handle: ResizeHandle, to point: CGPoint) -> CGRect {
+        let resized = handle.resize(original, to: point)
+        guard cropAspect > 0 else { return boundedCrop(resized) }
+        return AnnotationCropPreset.rect(ratio: cropAspect, covering: resized.size, from: handle.across(original),
+                                         toward: CGPoint(x: handle.xDirection, y: handle.yDirection), in: pictureBounds)
     }
 
     // MARK: - Gestures
@@ -351,7 +372,11 @@ extension AnnotationEditorView {
                     guard cropHandleOriginal == nil else { return }
                     var rect = CGRect(x: min(point.x, current.x), y: min(point.y, current.y),
                                       width: abs(current.x - point.x), height: abs(current.y - point.y))
-                    if cropAspect > 0 { rect.size.height = rect.width / cropAspect }
+                    if cropAspect > 0 {
+                        let toward = CGPoint(x: current.x < point.x ? -1 : 1, y: current.y < point.y ? -1 : 1)
+                        cropRect = AnnotationCropPreset.rect(ratio: cropAspect, covering: rect.size, from: point, toward: toward, in: pictureBounds)
+                        return
+                    }
                     if snapToEdges && !NSEvent.modifierFlags.contains(.command) {
                         let tolerance = 8 / fit
                         if rect.minX < tolerance { rect.size.width += rect.minX; rect.origin.x = 0 }
@@ -520,13 +545,12 @@ extension AnnotationEditorView {
                             y: existing.minY + rect.minY * factor,
                             width: rect.width * factor,
                             height: rect.height * factor)
-        document.setCrop(scaled.integral)
-        for object in document.objects {
-            var updated = object
-            updated.rect = object.rect.offsetBy(dx: -rect.minX, dy: -rect.minY)
-            updated.points = object.points.map { CGPoint(x: $0.x - rect.minX, y: $0.y - rect.minY) }
-            document.update(updated)
-        }
+        let cut = scaled.integral
+        document.setCrop(cut)
+        // 9.3.1: by whole pixels, as the picture was cut: a redaction slid by
+        // up to one pixel off what it covers.
+        let dx = (existing.minX - cut.minX) / factor, dy = (existing.minY - cut.minY) / factor
+        document.objects = document.objects.map { $0.offsetBy(dx: dx, dy: dy) }
         cropRect = nil
         cropMode = false
         tool = .move

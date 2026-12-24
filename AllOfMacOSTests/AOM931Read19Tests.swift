@@ -102,4 +102,40 @@ final class AOM931Read19Tests: XCTestCase {
         XCTAssertFalse(AnnotationEditorView.isDrawn(AnnotationObject(kind: .rectangle, rect: CGRect(origin: here, size: .zero))))
         XCTAssertTrue(AnnotationEditorView.isDrawn(AnnotationObject(kind: .rectangle, rect: CGRect(x: 0, y: 0, width: 2, height: 9))))
     }
+
+    func testZoomGoesOnFromWhatIsOnShow() {
+        XCTAssertEqual(AnnotationEditorView.zoomStep(from: 0.4, closer: true), 0.5)
+        XCTAssertEqual(AnnotationEditorView.zoomStep(from: 0.4, closer: false), 0.25)
+        XCTAssertEqual(AnnotationEditorView.zoomStep(from: 1, closer: true), 1.25)
+        XCTAssertEqual(AnnotationEditorView.zoomStep(from: 1, closer: false), 0.75)
+        XCTAssertEqual(AnnotationEditorView.zoomStep(from: 0.12, closer: false), 0.12, "never the other way")
+        XCTAssertEqual(AnnotationEditorView.zoomStep(from: 6, closer: true), 6)
+    }
+
+    // MARK: Cropping in a ratio
+
+    func testACropKeepsItsRatioWhereverItIsTaken() {
+        let bounds = CGRect(x: 0, y: 0, width: 200, height: 100), original = CGRect(x: 40, y: 20, width: 80, height: 40)
+        for handle in SelectionHandle.allCases {
+            for size in [CGSize(width: 30, height: 60), CGSize(width: 90, height: 10), CGSize(width: 900, height: 900)] {
+                let fixed = handle.across(original)
+                let rect = AnnotationCropPreset.rect(ratio: 2, covering: size, from: fixed,
+                                                     toward: CGPoint(x: handle.xDirection, y: handle.yDirection), in: bounds)
+                XCTAssertEqual(rect.width, rect.height * 2, accuracy: 0.001, "\(handle) \(size)")
+                XCTAssertTrue(bounds.insetBy(dx: -0.001, dy: -0.001).contains(rect), "\(handle) \(size)")
+                XCTAssertEqual(handle.across(rect).x, fixed.x, accuracy: 0.001)
+                XCTAssertEqual(handle.across(rect).y, fixed.y, accuracy: 0.001)
+            }
+        }
+        XCTAssertEqual(AnnotationCropPreset.rect(ratio: 2, covering: CGSize(width: 30, height: 60), from: .zero, toward: CGPoint(x: 1, y: 1), in: bounds),
+                       CGRect(x: 0, y: 0, width: 120, height: 60))
+    }
+
+    func testARatioHasItsName() {
+        let picture = CGSize(width: 1_600, height: 1_000)
+        XCTAssertEqual(AnnotationCropPreset.matching(0, imageSize: picture), .freeform)
+        XCTAssertEqual(AnnotationCropPreset.matching(1.6, imageSize: picture), .original)
+        XCTAssertEqual(AnnotationCropPreset.matching(1.6, imageSize: CGSize(width: 900, height: 1_000)), .freeform)
+        XCTAssertEqual(AnnotationCropPreset.matching(1, imageSize: CGSize(width: 500, height: 500)), .square, "a fixed one wins over Original")
+    }
 }

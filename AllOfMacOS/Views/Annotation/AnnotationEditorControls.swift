@@ -141,6 +141,12 @@ struct DraftOverlay: View {
 typealias ResizeHandle = SelectionHandle
 
 extension SelectionHandle {
+    /// The corner, or the middle of the side, across from this handle: what
+    /// stays where it is.
+    func across(_ rect: CGRect) -> CGPoint {
+        CGPoint(x: rect.midX - xDirection * rect.width / 2, y: rect.midY - yDirection * rect.height / 2)
+    }
+
     /// Returns `rect` resized by moving this handle to `point`.
     func resize(_ rect: CGRect, to point: CGPoint) -> CGRect {
         var minX = rect.minX, minY = rect.minY, maxX = rect.maxX, maxY = rect.maxY
@@ -296,7 +302,6 @@ struct AnnotationResizeDialog: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Resize") { onResize(width, height, flattenAnnotations) }
-                    .aomPrimaryButton()
                     .keyboardShortcut(.defaultAction).aomPrimaryButton()
                     .disabled(!dimensionsValid)
             }

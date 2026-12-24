@@ -745,9 +745,10 @@ extension AnnotationEditorView {
         forgetDrags()
         tool = kind
         cropMode = kind == .crop
-        cropRect = kind == .crop ? CGRect(x: 0, y: 0,
-            width: CGFloat(document.croppedImage.width) / scale,
-            height: CGFloat(document.croppedImage.height) / scale) : nil
+        // 9.3.1: with the ratio chosen last, which the menu still names, or none
+        // when that was "Original" of a picture since cut to another.
+        if kind == .crop, AnnotationCropPreset.matching(cropAspect, imageSize: pictureBounds.size) == .freeform { cropAspect = 0 }
+        cropRect = kind == .crop ? AnnotationCropPreset.centredRect(ratio: cropAspect, in: pictureBounds) : nil
         draft = nil
         if kind != .move { selectedID = nil }
     }
@@ -827,15 +828,10 @@ extension AnnotationEditorView {
             capsuleButton("crop", help: "Exit Crop", active: true) { selectTool(.move) }
             AOMPopUp("Aspect Ratio", selection: Binding<AnnotationCropPreset>(
                 get: {
-                    // A fixed ratio wins over "Original" when both match.
-                    let size = CGSize(width: document.croppedImage.width, height: document.croppedImage.height)
-                    let fixed = AnnotationCropPreset.allCases.filter { $0 != .original }
-                    return fixed.first { abs($0.ratio(imageSize: size) - cropAspect) < 0.0001 }
-                        ?? (abs(AnnotationCropPreset.original.ratio(imageSize: size) - cropAspect) < 0.0001 ? .original : .freeform)
+                    AnnotationCropPreset.matching(cropAspect, imageSize: pictureBounds.size)
                 },
                 set: { preset in
-                    let bounds = CGRect(x: 0, y: 0, width: CGFloat(document.croppedImage.width) / scale,
-                                        height: CGFloat(document.croppedImage.height) / scale)
+                    let bounds = pictureBounds
                     cropAspect = preset.ratio(imageSize: bounds.size)
                     // The largest selection of that ratio, centred (3.3.3).
                     guard cropAspect > 0 else { return }
@@ -875,20 +871,23 @@ extension AnnotationEditorView {
             get: { Double((width ? cropRect?.width : cropRect?.height) ?? 0) * Double(scale) },
             set: { value in
                 guard value.isFinite, var rect = cropRect else { return }
-                if width { rect.size.width = CGFloat(value) / scale }
-                else { rect.size.height = CGFloat(value) / scale }
+                let length = CGFloat(value) / scale
                 if cropAspect > 0 {
-                    if width { rect.size.height = rect.width / cropAspect }
-                    else { rect.size.width = rect.height * cropAspect }
+                    cropRect = AnnotationCropPreset.rect(ratio: cropAspect, covering: width ? CGSize(width: length, height: 0) : CGSize(width: 0, height: length),
+                                                         from: rect.origin, toward: CGPoint(x: 1, y: 1), in: pictureBounds)
+                    return
                 }
+                if width { rect.size.width = length } else { rect.size.height = length }
                 cropRect = boundedCrop(rect)
             }), format: .number.precision(.fractionLength(0)))
             .textFieldStyle(.roundedBorder).frame(width: AOMFeatureSize.barPickerNarrow - AOMSpace.x5).accessibilityLabel(label)
     }
 
+    /// The picture in points, where a crop and the objects are measured.
+    var pictureBounds: CGRect { CGRect(origin: .zero, size: document.imagePointSize(scale: scale)) }
+
     func boundedCrop(_ rect: CGRect) -> CGRect {
-        let bounds = CGRect(x: 0, y: 0, width: CGFloat(document.croppedImage.width) / scale,
-                            height: CGFloat(document.croppedImage.height) / scale)
+        let bounds = pictureBounds
         let clipped = rect.standardized.intersection(bounds)
         return clipped.isNull ? bounds : clipped
     }

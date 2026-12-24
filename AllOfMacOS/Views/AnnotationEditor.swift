@@ -344,6 +344,7 @@ struct AnnotationEditorView: View {
     @State var layersPopover = false
     @State var canvasLocked = false
     @State var zoom: CGFloat? = nil
+    @State var shownZoom = AnnotationShownZoom()
     @State var moveOriginals: [AnnotationObject] = []
     @State var moveHasChanged = false
     /// A slider of the selection's is held.
