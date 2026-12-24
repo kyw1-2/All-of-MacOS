@@ -86,7 +86,7 @@ public enum RepositoryFinder {
     /// folder itself nor one over it.
     public static func root(of path: String, home: String = NSHomeDirectory(),
                             exists: (String) -> Bool = FileManager.default.fileExists(atPath:)) -> String? {
-        var current = (path as NSString).standardizingPath as NSString
+        var current = path as NSString
         while current.length > 1, current as String != home {
             if exists(current.appendingPathComponent(".git")) { return current as String }
             current = current.deletingLastPathComponent as NSString

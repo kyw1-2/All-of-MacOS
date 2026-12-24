@@ -8,7 +8,8 @@ final class AOM94RepositoriesTests: XCTestCase {
     private var base: URL!
 
     override func setUpWithError() throws {
-        base = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("aom-repositories-\(UUID().uuidString)")
+        base = URL(fileURLWithPath: RepositoryWatcher.realPath(FileManager.default.temporaryDirectory.path), isDirectory: true)
+            .appendingPathComponent("aom-repositories-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
     }
 
@@ -18,7 +19,9 @@ final class AOM94RepositoriesTests: XCTestCase {
     private func git(_ arguments: [String], in folder: URL) throws -> String {
         let git = try XCTUnwrap(RepositoryFinder.git())
         let result = AOMProcessRunner.run(git, ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "init.defaultBranch=main",
-                                                "-c", "commit.gpgsign=false"] + arguments, timeout: 20, currentDirectory: folder)
+                                                "-c", "commit.gpgsign=false",
+                                                // git tidies up in the background after a commit, while the tests copy its folder.
+                                                "-c", "maintenance.auto=false", "-c", "gc.auto=0"] + arguments, timeout: 20, currentDirectory: folder)
         XCTAssertTrue(result.succeeded, "\(arguments) \(result.stderrText)")
         return result.stdoutText
     }

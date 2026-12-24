@@ -21,7 +21,7 @@ public final class RepositoryWatcher {
         guard sorted != paths else { return }
         stop()
         guard !sorted.isEmpty else { return }
-        real.value = sorted.map { (URL(fileURLWithPath: $0).resolvingSymlinksInPath().path, $0) }
+        real.value = sorted.map { (Self.realPath($0), $0) }
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
                                            retain: nil, release: nil, copyDescription: nil)
         let callback: FSEventStreamCallback = { _, info, _, eventPaths, _, _ in
@@ -49,6 +49,14 @@ public final class RepositoryWatcher {
         FSEventStreamInvalidate(stream)
         FSEventStreamRelease(stream)
         self.stream = nil
+    }
+
+    /// The path as macOS names it in its events. Foundation leaves `/private`
+    /// out of it, and no change in a folder there was ever told.
+    static func realPath(_ path: String) -> String {
+        guard let real = realpath(path, nil) else { return path }
+        defer { free(real) }
+        return String(cString: real)
     }
 
     /// Pure: the innermost repository each change lies in. git's own store of
