@@ -137,7 +137,7 @@ struct CaptureStudioView: View {
     /// What the bar and the keys are about.
     private var targets: [CaptureHistoryEntry] { onStage ? [stageEntry].compactMap { $0 } : chosenEntries }
 
-    private var inspectorShown: Bool { showsInspector && inspectorFits && !history.entries.isEmpty }
+    private var inspectorShown: Bool { showsInspector && !history.entries.isEmpty }
 
     private var stageKey: CaptureReadingKey? {
         studioView ? stageEntry.map(CaptureReadingKey.init) : nil
@@ -170,14 +170,11 @@ struct CaptureStudioView: View {
                     }
                 }
 #endif
-            if inspectorShown {
-                captureInspector
-                    .frame(maxHeight: .infinity)
-                    .aomPaneCard([.vertical, .trailing])
-                    .frame(width: AOMSize.inspectorIdeal)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Inspector")
-            }
+            if inspectorShown, inspectorFits { inspectorPane }
+        }
+        // 9.4 (U18): with no room beside the library it lies over it.
+        .overlay(alignment: .trailing) {
+            if inspectorShown, !inspectorFits { inspectorPane.aomElevation(.raised) }
         }
         .background {
             GeometryReader { proxy in
@@ -392,6 +389,15 @@ struct CaptureStudioView: View {
         if fits != inspectorFits { inspectorFits = fits }
     }
 
+    private var inspectorPane: some View {
+        captureInspector
+            .frame(maxHeight: .infinity)
+            .aomPaneCard([.vertical, .trailing])
+            .frame(width: AOMSize.inspectorIdeal)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Inspector")
+    }
+
     private var captureInspector: some View {
         AOMInspector {
             if !studioView, selection.chosen.count > 1 {
@@ -585,10 +591,8 @@ struct CaptureStudioView: View {
                     Label(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
                 }
                 .keyboardShortcut("i", modifiers: [.command, .option])
-                .disabled(!inspectorFits)
-                .help(!inspectorFits ? "Widen the window to show the inspector"
-                      : showsInspector ? "Hide the selected capture's details (⌥⌘I)"
-                                       : "Show the selected capture's size and file (⌥⌘I)")
+                .help(showsInspector ? "Hide the selected capture's details (⌥⌘I)"
+                                     : "Show the selected capture's size and file (⌥⌘I)")
             }
             Menu {
                 Button("Open Image…") { AnnotationEditorController.shared.chooseImageOrProject() }
