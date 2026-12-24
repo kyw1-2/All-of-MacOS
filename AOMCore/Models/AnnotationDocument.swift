@@ -287,7 +287,8 @@ public struct AnnotationDocument {
         let destination = index + offset
         guard offset != 0, objects.indices.contains(destination) else { return }
         beginChange()
-        objects = AOMReorderPlan.moved(objects, from: index, to: destination)
+        // The Quick Look extensions compile this file without `AOMReorderPlan`.
+        objects.insert(objects.remove(at: index), at: destination)
     }
 
     public var canUndo: Bool { !undoStack.isEmpty }
