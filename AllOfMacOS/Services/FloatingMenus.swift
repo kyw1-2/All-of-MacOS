@@ -120,6 +120,14 @@ final class FloatingMenuStore: ObservableObject {
 
 }
 
+/// What the open editor holds, for the question its window asks as it closes.
+struct FloatingMenuEditorDraft {
+    /// The menu's name while it has changes that aren't saved; nil without any.
+    var unsaved: () -> String?
+    /// False when it couldn't be saved; the editor then says why.
+    var save: () -> Bool
+}
+
 /// 7.27: the controller is each window's delegate, so a panel or the editor
 /// closed with its close button leaves `panels`/`editor` and drops its
 /// SwiftUI content. They used to stay in memory, timelines still ticking.
@@ -128,10 +136,34 @@ final class FloatingMenuController: NSObject, NSWindowDelegate {
     private override init() { super.init() }
     private var panels: [UUID: NSPanel] = [:]
     private var editor: NSWindow?
+    var draft: FloatingMenuEditorDraft?
+
+    /// 9.3.1: choosing another menu asked about unsaved changes, and closing
+    /// the window threw them away without a word.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender === editor, let draft, let name = draft.unsaved() else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Save changes to “\(name)”?"
+        alert.informativeText = "This menu has changes that aren't saved yet."
+        for title in AnnotationClosePrompt.buttons { alert.addButton(withTitle: title) }
+        alert.buttons[1].keyEquivalent = "d"
+        alert.buttons[1].keyEquivalentModifierMask = .command
+        alert.beginSheetModal(for: sender) { [weak sender] response in
+            MainActor.assumeIsolated {
+                let choice = AnnotationClosePrompt.choice(for: response)
+                switch choice {
+                case .save: if draft.save() { sender?.close() }
+                case .dontSave: sender?.close()
+                case .cancel: break
+                }
+            }
+        }
+        return false
+    }
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
-        if window === editor { editor = nil }
+        if window === editor { editor = nil; draft = nil }
         for (id, panel) in panels where panel === window { panels[id] = nil }
         // After this event, so SwiftUI is not torn down inside its own close.
         DispatchQueue.main.async { window.contentView = nil }

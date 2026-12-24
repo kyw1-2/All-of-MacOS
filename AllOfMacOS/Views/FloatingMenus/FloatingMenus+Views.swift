@@ -67,6 +67,9 @@ struct FloatingMenuEditor: View {
     @State private var selectedMenuID: UUID?
     @State private var json = ""
     @State private var error = ""
+    /// Why the JSON wasn't applied, said beside its buttons (9.3.1): it stood
+    /// at the top as "Couldn't save this menu", with a button that saved.
+    @State private var jsonError = ""
     @State private var pendingSelection: UUID??
     @Environment(\.undoManager) private var undoManager
     @StateObject private var toast = AOMToastModel()
@@ -87,6 +90,8 @@ struct FloatingMenuEditor: View {
         stored == nil && draft.name == store.uniqueName(FloatingMenuDefinition().name, excluding: draft.id) && draft.columns == 2 && !draft.staysOpen
             && draft.items.count == 1 && draft.items[0].title == FloatingMenuItem().title && draft.items[0].actions.isEmpty
     }
+    /// Leaving it now would lose something.
+    private var holdsUnsaved: Bool { isEdited && !isPristineNew }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -138,6 +143,11 @@ struct FloatingMenuEditor: View {
                 .frame(minWidth: AOMSize.detailMinimum + AOMSpace.x10 * 2, maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(AOMColor.canvas)
+        .onAppear {
+            FloatingMenuController.shared.draft = FloatingMenuEditorDraft(
+                unsaved: { holdsUnsaved ? (draft.name.isEmpty ? "Untitled Menu" : draft.name) : nil },
+                save: { save() })
+        }
         .aomToast(toast)
         .confirmationDialog("Save changes to “\(draft.name)”?", isPresented: Binding(
             get: { pendingSelection != nil }, set: { if !$0 { pendingSelection = nil } })) {
@@ -164,7 +174,9 @@ struct FloatingMenuEditor: View {
             store.remove(menu.id)
             if selectedMenuID == menu.id { load(store.menus.first?.id) }
         }, revert: {
-            if store.restore(menu, at: index) { load(menu.id) } else { toast.show("Another menu has its name now.", tone: .warning) }
+            guard store.restore(menu, at: index) else { toast.show("Another menu has its name now.", tone: .warning); return }
+            // It is back in the list; a draft that isn't saved stays on screen.
+            if !holdsUnsaved { load(menu.id) }
         })
     }
 
@@ -238,12 +250,19 @@ struct FloatingMenuEditor: View {
                             }
                             Button("Apply JSON") {
                                 do {
+                                    jsonError = ""
                                     guard json.utf8.count <= 1_048_576 else { throw FloatingMenuDefinition.MenuError.invalid }
                                     let imported = try JSONDecoder().decode(FloatingMenuDefinition.self, from: Data(json.utf8))
                                     try imported.validate(); draft = imported; error = ""
                                     toast.show("Applied the JSON to the draft; Save keeps it")
-                                } catch { self.error = error.localizedDescription }
+                                } catch { jsonError = error.localizedDescription }
                             }
+                            .disabled(json.isEmpty)
+                            .help(json.isEmpty ? "Paste a menu's JSON, or choose Export Draft first" : "Replace the draft with this JSON; Save keeps it")
+                        }
+                        if !jsonError.isEmpty {
+                            Text(jsonError).font(AOMFont.callout).foregroundStyle(AOMColor.dangerText)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .padding(.top, AOMSpace.x2)
@@ -349,7 +368,7 @@ struct FloatingMenuEditor: View {
     /// unsaved changes, so nothing is dropped without a word.
     private func select(_ id: UUID?, makingNew: Bool = false) {
         guard makingNew || id != selectedMenuID else { return }
-        if isEdited, !isPristineNew {
+        if holdsUnsaved {
             pendingSelection = .some(makingNew ? nil : id)
             return
         }
@@ -366,6 +385,7 @@ struct FloatingMenuEditor: View {
             selectedMenuID = nil
         }
         error = ""
+        jsonError = ""
     }
 
     private func duplicate(_ menu: FloatingMenuDefinition) {
@@ -375,9 +395,10 @@ struct FloatingMenuEditor: View {
         copy.items = menu.items.map { var item = $0; item.id = UUID(); return item }
         do {
             try store.save(copy)
-            load(copy.id)
             toast.show("Duplicated “\(menu.name)”")
-        } catch { self.error = error.localizedDescription }
+            // It asks first when the draft on screen isn't saved (9.3.1).
+            select(copy.id)
+        } catch { toast.show(error.localizedDescription, tone: .warning) }
     }
 
     @discardableResult private func save() -> Bool {
@@ -404,7 +425,7 @@ struct FloatingValueSlider: View {
             HStack {
                 Label(item.title, systemImage: item.symbol).font(AOMFont.caption)
                 Spacer()
-                Text(level.map { "\(Int(($0 * 100).rounded())) %" } ?? "—").font(AOMFont.caption).monospacedDigit()
+                Text(level.map { "\(Int(($0 * 100).rounded()))%" } ?? "—").font(AOMFont.caption).monospacedDigit()
             }
             Slider(value: Binding(get: { value }, set: { newValue in
                 value = newValue
