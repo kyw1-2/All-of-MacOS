@@ -44,4 +44,53 @@ final class AOM931Read17Tests: XCTestCase {
         let prepared = try XCTUnwrap(PaletteFuzzy.Query("ㅂㄱ"))
         XCTAssertEqual(PaletteFuzzy.score(prepared, text: apart), PaletteFuzzy.score(prepared, PaletteFuzzy.Candidate(apart)))
     }
+
+
+    // MARK: Events
+
+    private func event(_ title: String, from start: Date, hours: Double, allDay: Bool = false) -> PaletteSchedule.Event {
+        PaletteSchedule.Event(id: PaletteSchedule.occurrenceID("LECTURE", start: start), title: title, start: start,
+                              end: start.addingTimeInterval(hours * 3600), isAllDay: allDay, calendar: "School", location: nil,
+                              meetingLink: nil, calendarID: "LECTURE")
+    }
+
+    /// Two lectures of one repeating event are two rows, each with its own time.
+    func testEachOccurrenceOfARepeatingEventIsItsOwnRow() {
+        let monday = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = event("Algorithms", from: monday, hours: 1.5), second = event("Algorithms", from: monday.addingTimeInterval(2 * 86_400), hours: 1.5)
+        XCTAssertNotEqual(first.id, second.id)
+        XCTAssertEqual(first.calendarID, second.calendarID)
+        XCTAssertEqual(first.id, event("Algorithms", from: monday, hours: 1.5).id, "the same after the week is read again")
+    }
+
+    func testASearchFindsTheEventsStillToComeFirst() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let over = event("Standup today", from: now.addingTimeInterval(-7_200), hours: 0.5)
+        let on = event("standup now", from: now.addingTimeInterval(-600), hours: 1)
+        let next = event("Weekly Standup", from: now.addingTimeInterval(86_400), hours: 0.5)
+        let other = event("Lunch", from: now.addingTimeInterval(3_600), hours: 1)
+        let week = [over, on, other, next]
+        XCTAssertEqual(PaletteSchedule.matching("standup", in: week, now: now, limit: 3), [on, next, over])
+        XCTAssertEqual(PaletteSchedule.matching("standup", in: week, now: now, limit: 1), [on])
+    }
+
+    /// A trip that began on Monday is listed today while it goes on.
+    func testAnEventThatBeganEarlierIsListedToday() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 15)))
+        let today = calendar.startOfDay(for: now)
+        let trip = event("Trip", from: today.addingTimeInterval(-3 * 86_400), hours: 6 * 24, allDay: true)
+        XCTAssertEqual(PaletteSchedule.listedDay(trip, now: now, calendar: calendar), today)
+        let lecture = event("Lecture", from: today.addingTimeInterval(34 * 3600), hours: 1)
+        XCTAssertEqual(PaletteSchedule.listedDay(lecture, now: now, calendar: calendar), lecture.start)
+        let morning = event("Morning", from: today.addingTimeInterval(9 * 3600), hours: 1)
+        XCTAssertEqual(PaletteSchedule.listedDay(morning, now: now, calendar: calendar), morning.start)
+    }
+
+    /// The rows of one week teach the launcher nothing for the next.
+    func testAnEventIsNotLearnt() {
+        XCTAssertFalse(PaletteKnowledge.isLearnable("event.LECTURE|1800000000"))
+        XCTAssertTrue(PaletteKnowledge.isLearnable("schedule.screen"))
+    }
 }

@@ -43,10 +43,10 @@ public struct PaletteKnowledge: Codable, Equatable {
     private var queryOrder: [String]?
 
     /// Rows that change with the query or the moment (the calculator's
-    /// answer, fallbacks, clipboard and capture rows, the latest file) and
-    /// permission prompts teach nothing.
+    /// answer, fallbacks, clipboard and capture rows, the latest file, an event
+    /// of the week) and permission prompts teach nothing.
     public static let unlearnablePrefixes = ["calculator", "fallback.", "files.search", "files.latest", "clipboard.",
-                                      "capture.", "menu.permission", "bookmark.safari.permission"]
+                                      "capture.", "event.", "menu.permission", "bookmark.safari.permission"]
 
     public static func isLearnable(_ id: String) -> Bool {
         !unlearnablePrefixes.contains { id.hasPrefix($0) }

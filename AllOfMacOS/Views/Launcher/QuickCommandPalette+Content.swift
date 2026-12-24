@@ -513,10 +513,14 @@ extension QuickCommandPalette {
         if let link = event.meetingLink {
             secondaries.append(PaletteAction(title: "Copy Meeting Link", symbol: "link") { copyToClipboard(link.absoluteString, announce: link.absoluteString) })
         }
-        let details = "\(event.title) · \(PaletteSchedule.dayTitle(event.start, now: now)) \(timing)\(event.location.map { " · \($0)" } ?? "")"
+        let day = PaletteSchedule.dayTitle(PaletteSchedule.listedDay(event, now: now), now: now)
+        let details = "\(event.title) · \(day) \(timing)\(event.location.map { " · \($0)" } ?? "")"
         secondaries.append(PaletteAction(title: "Copy Details", symbol: "doc.on.doc") { copyToClipboard(details, announce: event.title) })
+        // 9.3.1: no day stands above a row of the root search, where
+        // tomorrow's "10:00–11:30" read as today's.
+        let when = group == nil && day != "Today" ? "\(day) \(timing)" : timing
         var row = screenRow("event.\(event.id)", event.title,
-                            [timing, event.calendar, event.location].compactMap { $0 }.filter { !$0.isEmpty }.aomMetaLine(),
+                            [when, event.calendar, event.location].compactMap { $0 }.filter { !$0.isEmpty }.aomMetaLine(),
                             icon: event.meetingLink != nil ? "video" : "calendar", group: group, section: section,
                             primary: event.meetingLink.map { link in
                                 PaletteAction(title: "Join Meeting", symbol: "video") { NSWorkspace.shared.open(link) }
@@ -546,7 +550,8 @@ extension QuickCommandPalette {
 
     func eventSearchItems() -> [PaletteItem] {
         guard schedule.access == .granted, let events = schedule.events, trimmed.count >= 2 else { return [] }
-        return events.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }.prefix(3).map { eventRow($0, group: nil) }
+        let now = Date()
+        return PaletteSchedule.matching(trimmed, in: events, now: now, limit: 3).map { eventRow($0, group: nil, now: now) }
     }
 
     func scheduleItems() -> [PaletteItem] {
@@ -565,7 +570,7 @@ extension QuickCommandPalette {
         case .granted:
             let now = Date()
             var rows = (schedule.events ?? []).filter { $0.end > now || $0.isAllDay && Calendar.current.isDate($0.start, inSameDayAs: now) }
-                .map { eventRow($0, group: PaletteSchedule.dayTitle($0.start, now: now), section: .commands, now: now) }
+                .map { eventRow($0, group: PaletteSchedule.dayTitle(PaletteSchedule.listedDay($0, now: now), now: now), section: .commands, now: now) }
             // 7.3 (7.2.1 audit B17): say when the week holds more than is listed.
             if let listed = schedule.events?.count, schedule.totalCount > listed {
                 var more = screenRow("schedule.more", "\(schedule.totalCount - listed) more events this week", "Open Calendar to see them all",

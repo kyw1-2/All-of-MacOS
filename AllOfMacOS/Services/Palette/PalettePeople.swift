@@ -27,6 +27,8 @@ final class PaletteSchedule: ObservableObject {
         let meetingLink: URL?
         /// 7.12: shown as Free (Calendar's "Show As"): it doesn't block free-time search.
         var isFree = false
+        /// What Calendar calls it, which every one of a repeating event shares.
+        var calendarID: String? = nil
     }
 
     @Published private(set) var events: [Event]?
@@ -111,12 +113,19 @@ final class PaletteSchedule: ObservableObject {
             .filter { $0.status != .canceled }
             .sorted { $0.startDate < $1.startDate }
             .map { event in
-                Event(id: event.eventIdentifier ?? UUID().uuidString, title: event.title ?? "Untitled",
+                Event(id: occurrenceID(event.eventIdentifier, start: event.startDate), title: event.title ?? "Untitled",
                       start: event.startDate, end: event.endDate, isAllDay: event.isAllDay,
                       calendar: event.calendar?.title ?? "", location: event.location.flatMap { $0.isEmpty ? nil : $0 },
                       meetingLink: meetingLink(in: [event.url?.absoluteString, event.location, event.notes]),
-                      isFree: event.availability == .free)
+                      isFree: event.availability == .free, calendarID: event.eventIdentifier)
             }
+    }
+
+    /// Pure (9.3.1): the id of this one of a repeating event. With Calendar's
+    /// own, Monday's and Wednesday's lecture were one row twice: choosing
+    /// Wednesday's opened, joined or copied Monday's.
+    nonisolated static func occurrenceID(_ identifier: String?, start: Date) -> String {
+        "\(identifier ?? UUID().uuidString)|\(Int(start.timeIntervalSince1970))"
     }
 
     private nonisolated static let meetingHosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com",
@@ -167,10 +176,24 @@ final class PaletteSchedule: ObservableObject {
         return date.formatted(.dateTime.weekday(.wide).day().month(.wide))
     }
 
+    /// Pure (9.3.1): the day an event is listed under. One that began on an
+    /// earlier day and still goes on is today's; it stood under a day gone by.
+    nonisolated static func listedDay(_ event: Event, now: Date, calendar: Calendar = .current) -> Date {
+        event.end > now ? max(event.start, calendar.startOfDay(for: now)) : event.start
+    }
+
+    /// Pure (9.3.1): the events a search finds by title, those still to come
+    /// first. The week starts at midnight, so a meeting that was over led the
+    /// ones ahead of it, and ↩ joined it.
+    nonisolated static func matching(_ query: String, in events: [Event], now: Date, limit: Int) -> [Event] {
+        let found = events.filter { $0.title.localizedCaseInsensitiveContains(query) }
+        return Array((found.filter { $0.end > now } + found.filter { $0.end <= now }).prefix(limit))
+    }
+
     /// The Calendar app on the event's day (Calendar has no public link to one event).
     static func open(_ event: Event) {
         let seconds = Int(event.start.timeIntervalSinceReferenceDate)
-        if let url = URL(string: "ical://ekevent/\(event.id)?method=show&options=more"), NSWorkspace.shared.open(url) { return }
+        if let url = URL(string: "ical://ekevent/\(event.calendarID ?? event.id)?method=show&options=more"), NSWorkspace.shared.open(url) { return }
         if let url = URL(string: "x-apple-calevent://\(seconds)") { NSWorkspace.shared.open(url) }
     }
 
