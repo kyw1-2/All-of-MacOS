@@ -40,7 +40,8 @@ final class AOM93DeleteTests: XCTestCase {
         let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AllOfMacOS")
         let files = try XCTUnwrap(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }
         // Three answers: recover, later, or to the Trash.
-        let known: Set = ["AOMDelete.swift", "ScreenRecordingService.swift"]
+        // 9.3.1: quitting with changes that aren't saved.
+        let known: Set = ["AOMDelete.swift", "ScreenRecordingService.swift", "AOMQuitQuestion.swift"]
         var own: [String] = []
         for file in files where file.pathExtension == "swift" && !known.contains(file.lastPathComponent) {
             for part in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "NSAlert()").dropFirst() {
