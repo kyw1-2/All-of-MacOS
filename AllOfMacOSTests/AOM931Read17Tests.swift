@@ -111,4 +111,45 @@ final class AOM931Read17Tests: XCTestCase {
         }
         XCTAssertNil(PaletteAppInfo.value("LSApplicationCategoryType", of: app))
     }
+
+
+    // MARK: Search Files
+
+    private func hit(_ name: String) -> PaletteFileHit {
+        PaletteFileHit(url: URL(fileURLWithPath: "/tmp/" + name, isDirectory: false), date: nil, isFolder: false)
+    }
+
+    /// Until Spotlight answers, only files that fit what is typed stay.
+    func testRowsOfTheLastFileSearchStayOnlyIfTheyFitTheNewOne() {
+        let files = [hit("Report 2025.pdf"), hit("report.key"), hit("Weekly REPORT 2.pdf"), hit("Rapport.pdf")]
+        func kept(_ next: String, after last: String) -> [String] {
+            PaletteLauncherData.stillFound(files, by: .parse(next), after: .parse(last)).map(\.name)
+        }
+        XCTAssertEqual(kept("report 2", after: "rep"), ["Report 2025.pdf", "Weekly REPORT 2.pdf"])
+        XCTAssertEqual(kept("r", after: "re"), files.map(\.name), "a shorter search finds them all")
+        XCTAssertEqual(kept("kind:pdf rep", after: "kind:pdf re"), ["Report 2025.pdf", "report.key", "Weekly REPORT 2.pdf"])
+        XCTAssertEqual(kept("rep kind:pdf", after: "rep"), [], "a name doesn't say its kind")
+        XCTAssertEqual(kept("rep in:~/Documents", after: "rep"), [])
+        XCTAssertEqual(PaletteLauncherData.stillFound([hit("보고서.hwp".decomposedStringWithCanonicalMapping)], by: .parse("보고"), after: .parse("보")).count, 1)
+    }
+
+    func testAFolderWithoutAPathIsTheOneAtHome() {
+        let home = NSHomeDirectory()
+        XCTAssertEqual(PaletteFileQuery.parse("in:Downloads kind:pdf").folderURL?.path, home + "/Downloads")
+        XCTAssertEqual(PaletteFileQuery.parse("in:~/Downloads").folderURL?.path, home + "/Downloads")
+        XCTAssertEqual(PaletteFileQuery.parse("in:/Applications").folderURL?.path, "/Applications")
+        XCTAssertNil(PaletteFileQuery.parse("report").folderURL)
+    }
+
+    /// The same folder and filter, saved again, moves up instead of standing twice.
+    func testAFolderFavoriteIsKeptOnce() throws {
+        let suite = "AOM931Read17-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let favorites = PaletteFolderFavorites(defaults: defaults)
+        favorites.add(URL(fileURLWithPath: "/tmp/one/../two", isDirectory: true), query: "pdf")
+        favorites.add(URL(fileURLWithPath: "/tmp/three", isDirectory: true), query: "")
+        favorites.add(URL(fileURLWithPath: "/tmp/one/../two", isDirectory: true), query: "pdf ")
+        XCTAssertEqual(favorites.items.map(\.name), ["two · pdf", "three"])
+    }
 }
