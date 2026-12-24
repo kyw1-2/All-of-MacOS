@@ -38,6 +38,8 @@ struct AOMAutomationRecipeCanvas: View {
     var canRun = true
     /// 7.53.7 (A25): the last run's result, said once for the whole run.
     var runSummary: String? = nil
+    /// Why it can't run, for the dimmed button's tip (9.3.1).
+    var runProblem: String? = nil
 
     var body: some View {
         if scrolls {
@@ -63,6 +65,7 @@ struct AOMAutomationRecipeCanvas: View {
                 Button(action: onRun) { Label("Run", systemImage: "play.fill") }
                     .buttonStyle(AOMSoftButtonStyle())
                     .disabled(!canRun)
+                    .help(runProblem ?? (canRun ? "Runs these steps now, for real" : "Can't run now. Point at Run above for the reason."))
             }
             .aomContentCard(radius: AOMRadius.card, padding: AOMSpace.x3)
 
@@ -116,6 +119,7 @@ struct AOMRecipeStepCard: View {
 /// A recursive body, but only the top-level step receives a card surface.
 private struct AOMRecipeStepRows: View {
     let step: AOMRecipeStepViewModel
+    private static let off = "Off"
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
@@ -130,6 +134,10 @@ private struct AOMRecipeStepRows: View {
                         .foregroundStyle(step.isEnabled ? AOMColor.text : AOMColor.textGuide)
                     if let subtitle = step.subtitle {
                         Text(subtitle).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                    }
+                    // A note took the place of the word, and grey alone said it (9.3.1).
+                    if !step.isEnabled, step.subtitle != Self.off {
+                        Text(Self.off).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     }
                     if case .failed(let reason) = step.runStatus {
                         Text(reason).font(AOMFont.callout).foregroundStyle(AOMColor.dangerText)
