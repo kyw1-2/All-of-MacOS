@@ -289,10 +289,18 @@ final class AOMCoachController: ObservableObject {
         followTimer?.invalidate(); followTimer = nil
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
-        for window in [ringWindow, notePanel as NSWindow?].compactMap({ $0 }) {
+        let windows = [ringWindow, notePanel as NSWindow?].compactMap { $0 }
+        for window in windows {
             window.parent?.removeChildWindow(window)
             window.orderOut(nil)
         }
+        // 9.3.1: they are made again for the next walk, not kept behind the
+        // window until AOM quits. The note's own button may be what ends it,
+        // so its views go once that is done.
+        ringWindow = nil
+        notePanel = nil
+        host = nil
+        if !windows.isEmpty { DispatchQueue.main.async { windows.forEach { $0.contentView = nil } } }
         step = nil
         spots = []
     }
@@ -327,6 +335,8 @@ final class AOMCoachController: ObservableObject {
             try? await Task.sleep(nanoseconds: 60_000_000)
             guard generation == presentGeneration else { return }
             place(spot, view: view)
+            // No window to show it in (9.3.1): the keys and the timer would stay for nothing.
+            guard step != nil else { end(); return }
             NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
                 .announcement: AOMCoachLayout.announcement(step: index + 1, of: spots.count, title: spot.title,
                                                           available: step?.available ?? false),

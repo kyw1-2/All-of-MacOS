@@ -198,6 +198,15 @@ final class AOM931Read27Tests: XCTestCase {
         XCTAssertTrue(AOMAISSE.errorMessage(#"{"error":{}}"#, status: 401).contains("401"))
     }
 
+    /// What Settings copies for Claude Code is JSON, and says "waiting" only of a permission.
+    func testClaudesHookWaitsOnlyForAPermission() throws {
+        let settings = try XCTUnwrap(JSONSerialization.jsonObject(with: Data("{\(AgentAlerts.claudeHooks())}".utf8)) as? [String: Any])
+        let hooks = try XCTUnwrap(settings["hooks"] as? [String: [[String: Any]]])
+        XCTAssertEqual(Set(hooks.keys), ["Notification", "UserPromptSubmit", "Stop"])
+        XCTAssertEqual(hooks["Notification"]?.first?["matcher"] as? String, "permission_prompt")
+        XCTAssertNil(hooks["Stop"]?.first?["matcher"])
+    }
+
     // MARK: Automation
 
     func testYesterdayIsADayOfTheCalendar() throws {
