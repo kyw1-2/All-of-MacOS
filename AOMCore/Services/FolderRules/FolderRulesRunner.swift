@@ -172,6 +172,24 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
         entries[key] = entry
     }
 
+    /// What these rules gave up on is tried again.
+    mutating func forgetFailures(of rules: Set<UUID>) {
+        let rules = Set(rules.map(\.uuidString))
+        for (key, entry) in entries where !entry.handled && entry.failures > 0 && rules.contains(Self.rule(of: key)) {
+            entries[key]?.failures = 0
+        }
+    }
+
+    /// The rule's part of a key.
+    private static func rule(of key: String) -> String { String(key.prefix { $0 != "|" }) }
+
+    /// Adds what was handled while this couldn't be read.
+    mutating func add(_ other: FolderRuleMemory) {
+        entries.merge(other.entries) { $1 }
+        counters.merge(other.counters) { max($0, $1) }
+        pdfAnswers.merge(other.pdfAnswers) { $1 }
+    }
+
     /// 8.19 perf: `lastSeen` only decides the 30-day retention, so a
     /// sighting within half a day of the last one leaves the entry (and the
     /// memory's equality) as it was; every pass used to dirty the memory and
@@ -189,7 +207,7 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
     public mutating func prune(now: Date, ruleIDs: Set<UUID>) {
         let live = Set(ruleIDs.map(\.uuidString))
         entries = entries.filter { key, entry in
-            guard let rule = key.split(separator: "|").first, live.contains(String(rule)) else { return false }
+            guard live.contains(Self.rule(of: key)) else { return false }
             return now.timeIntervalSince(entry.lastSeen) < Self.retention
         }
         counters = counters.filter { live.contains($0.key) }

@@ -187,6 +187,15 @@ public final class FolderRulesEngine: ObservableObject {
                                                                           queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.schedulePass(nil, after: 10) }
         })
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didMountNotification, object: nil,
+                                                                          queue: .main) { [weak self] note in
+            guard let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+            MainActor.assumeIsolated { self?.driveCame(volume.path) }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                                                queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveForQuit() }
+        })
         watcher.onChange = { [weak self] changes in
             MainActor.assumeIsolated { self?.foldersChanged(changes) }
         }
@@ -265,6 +274,29 @@ public final class FolderRulesEngine: ObservableObject {
             deferredWhilePaused = false
             schedulePass(nil, after: 1)
         }
+    }
+
+    /// 9.3.1: a drive that a rule moves or copies to is back. The rule had given
+    /// up on its files after three tries, and left them where they were for good.
+    private func driveCame(_ path: String) {
+        guard isActive else { return }
+        let inside = path.hasSuffix("/") ? path : path + "/"
+        func isThere(_ place: String) -> Bool { place == path || place.hasPrefix(inside) }
+        let rules = activeRules.filter { rule in
+            rule.actions.contains { [.move, .copy].contains($0.kind) && isThere(($0.folderPath as NSString).expandingTildeInPath) }
+        }
+        let folders = Set(rules.map(\.folderID)).union(watchedFolders.filter { isThere($0.path) }.map(\.id))
+        guard !folders.isEmpty else { return }
+        tryAgain(Set(rules.map(\.id)))
+        schedulePass(folders, after: 3)
+    }
+
+    /// What these rules gave up on is tried again in the next pass.
+    private func tryAgain(_ rules: Set<UUID>) {
+        guard !rules.isEmpty else { return }
+        readRecords()
+        let runner = runner
+        runner.queue.async { runner.tryAgain(rules) }
     }
 
     private func foldersChanged(_ changes: FolderRulesWatcher.Changes) {
@@ -672,6 +704,7 @@ public final class FolderRulesEngine: ObservableObject {
         let rules = config.rules.filter { $0.folderID == id }
         config.rules.removeAll { $0.folderID == id }
         approvals.removeAll { approval in rules.contains { $0.id == approval.ruleID } }
+        for rule in rules { stoppedRules.removeValue(forKey: rule.id) }
         folderStates.removeValue(forKey: id)
         saveConfig()
         updateActivity()
@@ -684,6 +717,8 @@ public final class FolderRulesEngine: ObservableObject {
         config.rules += rules
         saveConfig()
         updateActivity()
+        // What came meanwhile, now and not at the next change or in an hour.
+        schedulePass([folder.id], after: 1)
     }
 
     /// A new, empty-ish rule in a folder (off, with one condition and one action to edit).
@@ -733,6 +768,8 @@ public final class FolderRulesEngine: ObservableObject {
             // waits for AOM to resume; the next pass asks again.
             let prefix = rule.id.uuidString + "|"
             grants = grants.filter { !$0.key.hasPrefix(prefix) }
+            // Another folder to move to, say, for what it gave up on.
+            tryAgain([rule.id])
             if approvals.contains(where: { $0.ruleID == rule.id }) {
                 approvals.removeAll { $0.ruleID == rule.id }
                 message = FolderRulesMessage(text: "“\(rule.name)” changed, so its waiting question was withdrawn. It asks again with the new steps.",
@@ -762,6 +799,7 @@ public final class FolderRulesEngine: ObservableObject {
         config.rules.insert(rule, at: min(index, config.rules.count))
         saveConfig()
         updateActivity()
+        if rule.isEnabled { schedulePass([rule.folderID], after: 1) }
     }
 
     public func duplicate(_ id: UUID) -> FolderRule? {
@@ -797,6 +835,7 @@ public final class FolderRulesEngine: ObservableObject {
             stoppedRules.removeValue(forKey: id)
             let now = runner.environment.now()
             for key in keys { grants[key] = now }
+            tryAgain([id])
             if !config.isEnabled { config.isEnabled = true }
         } else {
             approvals.removeAll { $0.ruleID == id }
@@ -816,6 +855,8 @@ public final class FolderRulesEngine: ObservableObject {
             runner.forget(rule: id)
             Self.saveMemory(runner, store) { [weak self] problem in self?.memoryProblem = problem }
         }
+        // 9.3.1: "Check Them Again" waited for the next change in the folder.
+        if let rule = activeRules.first(where: { $0.id == id }) { schedulePass([rule.folderID], after: 0.3) }
     }
 
     // MARK: Preview, test, undo
@@ -1007,6 +1048,18 @@ public final class FolderRulesEngine: ObservableObject {
                 if failure == nil { self.schedulePass(nil, after: 0) }
             }
         }
+    }
+
+    /// AOM quits: a change of the last half second, and lines still on their way
+    /// to the disk, are written first.
+    private func saveForQuit() {
+        if let configSave {
+            configSave.cancel()
+            writeConfigNow()
+        }
+        let written = DispatchSemaphore(value: 0)
+        saveQueue.async { written.signal() }
+        _ = written.wait(timeout: .now() + 1)
     }
 
     private func saveConfig(immediately: Bool = false) {
