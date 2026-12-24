@@ -153,6 +153,8 @@ enum AOMSize {
     static let clipListRange: ClosedRange<Double> = 260...640
     static let clipListIdeal: Double = 440
     static let clipRowMin: CGFloat = 48
+    /// A way to capture in the page's bar.
+    static let captureTool: CGFloat = 40
     static let clipSwatch = CGSize(width: 96, height: 40)
     static let clipPicture = CGSize(width: 220, height: 92)
     static let detailMinimum: CGFloat = 420

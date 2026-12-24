@@ -100,7 +100,19 @@ struct CaptureStudioView: View {
     /// Library thumbnail size: 0 small, 1 medium, 2 large (Bear, Nova).
     @AppStorage(CaptureSettings.PreferenceKey.gridDensity) private var density = 1
 
-    private var gridMinimum: CGFloat { CaptureGalleryMetrics.columnMinimum[min(2, max(0, density))] }
+    /// The pictures as they are laid out now (9.4).
+    private func wall(_ entries: [CaptureHistoryEntry], _ timeline: CaptureLibraryTimeline) -> AOMPictureWall {
+        AOMPictureWall(shapes: entries.map { AOMPictureWall.shape(width: Double($0.pixelWidth), height: Double($0.pixelHeight)) },
+                       groups: timeline.groups.map(\.range), width: Double(galleryWidth),
+                       target: CaptureGalleryMetrics.lineHeight[min(2, max(0, density))], gap: Double(CaptureGalleryMetrics.gap))
+    }
+
+    /// What a list scrolls to for one of them: the line it stands in.
+    private func scrollTarget(_ id: UUID, in frame: CaptureGallerySearch.Library) -> UUID {
+        guard !showsList, let index = frame.entries.firstIndex(where: { $0.id == id }),
+              let line = wall(frame.entries, frame.timeline).line(of: index) else { return id }
+        return frame.entries[line.range.lowerBound].id
+    }
 
     /// The capture chosen by itself, only while it is one of the captures shown.
     private var selectedEntry: CaptureHistoryEntry? {
@@ -196,6 +208,7 @@ struct CaptureStudioView: View {
         .aomVisibleTask(id: fileKey) { await readInspectorSize() }
         .aomBarContext(id: barKey) { barContext }
         .aomPage("Capture")
+        .aomToolbarSubtitle(pageSummary)
         .aomObserving(observation)
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
@@ -445,28 +458,29 @@ struct CaptureStudioView: View {
     private func library(_ frame: CaptureGallerySearch.Library) -> some View {
         let focus = galleryFocused ? frame.focus(selection) : nil
         return ScrollViewReader { proxy in
-            libraryPage(frame, focus: focus)
+            libraryPage(frame, focus: focus, proxy: proxy)
                 .onChange(of: density, initial: true) { _, _ in
                     // A pointer can return from the filmstrip or change layout
                     // without a keyboard focus event. Reveal only a real choice.
                     if let id = selection.cursor, frame.entries.contains(where: { $0.id == id }) {
-                        proxy.scrollTo(id)
+                        proxy.scrollTo(scrollTarget(id, in: frame))
                     }
                 }
                 .onChange(of: focus, initial: true) { _, target in
                     guard let target, AOMFocusVisibility.shared.keyboardDriven else { return }
                     // No anchor: scroll only as far as needed to reveal the item.
-                    proxy.scrollTo(target.id)
+                    proxy.scrollTo(scrollTarget(target.id, in: frame))
                 }
         }
     }
 
     /// The capture bar and the gallery's filters stay put while the captures
     /// scroll under them (CleanShot's history, Photos' toolbar).
-    private func libraryPage(_ frame: CaptureGallerySearch.Library, focus: CaptureLibraryFocus?) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: AOMSpace.x4) {
-                pageHeader
+    private func libraryPage(_ frame: CaptureGallerySearch.Library, focus: CaptureLibraryFocus?, proxy: ScrollViewProxy) -> some View {
+        let days = showsList ? [] : AOMDayRail.days(frame.entries.map(\.capturedAt))
+        let showsRail = days.count > 2
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 if recordingService.isRecording {
                     activeRecordingBanner
                 }
@@ -500,13 +514,25 @@ struct CaptureStudioView: View {
                     // The ruler's settings come after the captures they sit beside.
                     ScreenRulerSection()
                 }
-                .padding(.horizontal, AOMSpace.pageMargin)
+                .padding(.leading, AOMSpace.pageMargin)
+                .padding(.trailing, showsRail ? AOMSpace.pageMargin + CaptureDayRail.width : AOMSpace.pageMargin)
                 // Room for the selection ring above the first row.
                 .padding(.top, CaptureGalleryMetrics.gap)
                 .padding(.bottom, AOMSpace.pageMargin)
             }
-            .scrollIndicators(.automatic)
+            .scrollIndicators(showsRail ? .hidden : .automatic)
             .aomScrollEdge()
+            .overlay(alignment: .trailing) {
+                if showsRail {
+                    CaptureDayRail(days: days) { day in
+                        guard frame.entries.indices.contains(day.first) else { return }
+                        withAnimation(reduceMotion ? nil : AOMMotion.standardCurve) {
+                            proxy.scrollTo(scrollTarget(frame.entries[day.first].id, in: frame), anchor: .top)
+                        }
+                    }
+                    .padding(.trailing, AOMSpace.x3)
+                }
+            }
             // 9.3 (U8): the keys that count here; once something is chosen the
             // bar in this place has them.
             if !frame.entries.isEmpty, selection.chosen.isEmpty, !selection.isPicking {
@@ -520,15 +546,14 @@ struct CaptureStudioView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// What the page holds, the timer and the rarer tools.
-    private var pageHeader: some View {
+    /// What the page holds, under its name in the toolbar (9.4): the timer and
+    /// the rarer tools stand with the other ways to capture.
+    private var pageSummary: String {
         let count = history.entries.count
+        guard count > 0 else { return "Pictures, text and recordings of the screen" }
         let unsaved = searchResults.count(.unsaved)
-        return AOMPageHeader("Capture", subtitle: count == 0 ? "Pictures, text and recordings of the screen"
-                             : ["\(count.formatted()) capture\(count == 1 ? "" : "s")", unsaved > 0 ? "\(unsaved.formatted()) not saved" : nil].compactMap { $0 }.joined(separator: ", ")) {
-            selfTimerMenu
-            moreMenu
-        }
+        return ["\(count.formatted()) capture\(count == 1 ? "" : "s")", unsaved > 0 ? "\(unsaved.formatted()) not saved" : nil]
+            .compactMap { $0 }.joined(separator: ", ")
     }
 
     // MARK: - Toolbar (the page's views and settings; the modes are in the bar)
@@ -658,45 +683,65 @@ struct CaptureStudioView: View {
     /// The modes with a tile of their own, in order; the rest are under More.
     static let tileIDs = ["area", "window", "fullScreen", "scrolling", "text", "record"]
 
-    /// Every way to capture as a tile that names itself and its keys: beside
-    /// its icon where six fit a row, under it in a narrow window.
+    /// Every way to capture in one bar (9.4; six cards before, a third of the
+    /// first screen with the title over them): each names itself and its keys,
+    /// beside its icon where they fit a line, under its name where they don't,
+    /// and in a narrow window the name alone stands under the icon. The timer
+    /// and the rarer tools end it.
     private var captureTiles: some View {
         let shown = Self.tileIDs.compactMap { id in tools.first { $0.id == id } }
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: AOMSpace.x3) { ForEach(shown) { tile($0, stacked: false) } }
-            HStack(spacing: AOMSpace.x2) { ForEach(shown) { tile($0, stacked: true) } }
+            toolBar(shown, .inline)
+            toolBar(shown, .double)
+            toolBar(shown, .stacked)
         }
+        .padding(AOMSpace.x1)
+        .aomCardBackground()
         .fixedSize(horizontal: false, vertical: true)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("capture.tiles", ["count": shown.count, "step": recordingSteps.first?.title ?? ""])
 #endif
     }
 
-    private func tile(_ tool: Tool, stacked: Bool) -> some View {
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: AOMSpace.x2)) : AnyLayout(HStackLayout(spacing: AOMSpace.x2 + AOMSpace.x0_5))
+    private enum ToolLook { case inline, double, stacked }
+
+    private func toolBar(_ shown: [Tool], _ look: ToolLook) -> some View {
+        HStack(spacing: AOMSpace.x0_5) {
+            ForEach(shown) { tile($0, look) }
+            Rectangle().fill(AOMColor.hairline).frame(width: 1, height: AOMSpace.x6).padding(.horizontal, AOMSpace.x1)
+                .accessibilityHidden(true)
+            selfTimerMenu
+            moreMenu.padding(.trailing, AOMSpace.x2)
+        }
+    }
+
+    private func tile(_ tool: Tool, _ look: ToolLook) -> some View {
+        let stacked = look == .stacked
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: AOMSpace.x0_5)) : AnyLayout(HStackLayout(spacing: AOMSpace.x2))
+        let words = look == .inline ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: AOMSpace.x2))
+            : AnyLayout(VStackLayout(alignment: stacked ? .center : .leading, spacing: 0))
         return Button(action: tool.action) {
             layout {
                 // Record's red is the light a camera shows, the only colour here.
                 AOMTitleMark(tool.symbol, color: tool.id == "record" ? AOMTone.recording.color : AOMColor.text)
-                    .frame(width: AOMIcon.launcherTile, height: AOMIcon.launcherTile)
-                VStack(alignment: stacked ? .center : .leading, spacing: 0) {
-                    Text(stacked ? tool.short : tool.title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
+                    .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                words {
+                    Text(stacked ? tool.short : tool.title).aomText(AOMFont.body.weight(.semibold), AOMColor.text)
                     if let step = tool.step {
                         Label(step.title, systemImage: "exclamationmark.triangle.fill").labelStyle(.titleAndIcon)
                             .aomText(stacked ? AOMFont.badge : AOMFont.callout, AOMColor.warningText)
-                    } else if !stacked {
-                        Text(tool.shortcut ?? "Click to start").aomText(AOMFont.callout, AOMColor.textGuide)
+                    } else if !stacked, let keys = tool.shortcut {
+                        Text(keys).aomText(AOMFont.callout, AOMColor.textGuide)
                     }
                 }
                 .lineLimit(1)
                 .fixedSize()
-                if !stacked { Spacer(minLength: 0) }
             }
-            .padding(.horizontal, stacked ? AOMSpace.x2 : AOMSpace.x3)
-            .padding(.vertical, AOMSpace.x3)
-            .frame(minWidth: stacked ? 88 : 142, maxWidth: .infinity)
+            .padding(.horizontal, AOMSpace.x2)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.captureTool)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.card))
+        .buttonStyle(AOMRowButtonStyle())
         .disabled(tool.disabled)
         .help(tool.help ?? (tool.shortcut.map { "\(tool.title) (\($0))" } ?? tool.title))
         .accessibilityLabel(tool.title)
@@ -933,12 +978,6 @@ struct CaptureStudioView: View {
 
     private var showsList: Bool { density == 3 }
 
-    private var columnCount: Int {
-        guard !onStage else { return 1 }
-        guard galleryWidth > 0, !showsList else { return 1 }
-        return max(1, Int((galleryWidth + CaptureGalleryMetrics.gap) / (gridMinimum + CaptureGalleryMetrics.gap)))
-    }
-
     /// Each period is a selection boundary within the current filtered view,
     /// not a command to copy, keep or remove everything from that day.
     private func periodHeading(_ group: CaptureLibraryTimeline.Group, library: CaptureGallerySearch.Library) -> some View {
@@ -1011,16 +1050,19 @@ struct CaptureStudioView: View {
                         }
                     }
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: gridMinimum,
-                                                           maximum: gridMinimum * CaptureGalleryMetrics.columnStretch),
-                                                 spacing: CaptureGalleryMetrics.gap)],
-                              spacing: CaptureGalleryMetrics.gap) {
-                        ForEach(timeline.groups) { group in
+                    let wall = wall(entries, timeline)
+                    LazyVStack(alignment: .leading, spacing: CaptureGalleryMetrics.gap) {
+                        ForEach(Array(zip(timeline.groups, wall.groups)), id: \.0.id) { group, lines in
                             Section {
-                                ForEach(entries[group.range]) { entry in
-                                    card(entry)
-                                        .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.card)
-                                        .id(entry.id)
+                                ForEach(lines) { line in
+                                    HStack(alignment: .top, spacing: CaptureGalleryMetrics.gap) {
+                                        ForEach(Array(zip(entries[line.range], line.widths)), id: \.0.id) { entry, width in
+                                            card(entry, size: CGSize(width: width, height: line.height))
+                                                .aomFocusRing(focus == .placeholder(entry.id), radius: AOMRadius.well)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .id(entries[line.range.lowerBound].id)
                                 }
                             } header: {
                                 periodHeading(group, library: library)
@@ -1112,13 +1154,14 @@ struct CaptureStudioView: View {
     }
 
     /// Both representations offer the same actions.
-    private func card(_ entry: CaptureHistoryEntry, asRow: Bool = false) -> some View {
+    private func card(_ entry: CaptureHistoryEntry, asRow: Bool = false, size: CGSize = .zero) -> some View {
         let isChosen = selection.contains(entry.id)
         // A click can come after an edit, an eviction or a query change.
         let isShown = { pageActivity.isActive && !studioView && filteredEntries.contains { $0 === entry } }
         return CaptureCard(
             entry: entry,
             asRow: asRow,
+            size: size,
             isSelected: isChosen,
             isFocused: galleryFocused,
             mark: selection.isPicking ? isChosen : isChosen && selection.chosen.count > 1 ? true : nil,
@@ -1345,7 +1388,8 @@ struct CaptureStudioView: View {
     private func target(of key: KeyEquivalent, from index: Int?, count: Int, timeline: CaptureLibraryTimeline?) -> Int {
         guard let index else { return 0 }
         if let timeline, key == .upArrow || key == .downArrow {
-            return timeline.verticalTarget(from: index, columns: columnCount, down: key == .downArrow)
+            return showsList || onStage ? timeline.verticalTarget(from: index, columns: 1, down: key == .downArrow)
+                : wall(filteredEntries, timeline).vertical(from: index, down: key == .downArrow)
         }
         let isBack = key == .upArrow || key == (layoutDirection == .rightToLeft ? .rightArrow : .leftArrow)
         return min(count - 1, max(0, index + (isBack ? -1 : 1)))
@@ -1756,6 +1800,8 @@ enum CaptureLibraryFocus: Equatable {
 private struct CaptureCard: View {
     let entry: CaptureHistoryEntry
     let asRow: Bool
+    /// The picture's place in its line; a row has none.
+    let size: CGSize
     @State private var isHovered = false
     @State private var isMenuOpen = false
     let isSelected: Bool
@@ -1764,6 +1810,7 @@ private struct CaptureCard: View {
     /// are chosen with others, and on all of them while they are being picked.
     var mark: Bool?
     var isPicking = false
+    @Environment(\.controlActiveState) private var activeState
     let onSelect: (NSEvent.ModifierFlags) -> Void
     let onDrag: () -> NSItemProvider
     let onEdit: () -> Void
@@ -1784,7 +1831,7 @@ private struct CaptureCard: View {
             .accessibilityAction(.default) { onSelect([]) }
             .accessibilityActions { AOMSpokenActions(actions) }
             // The plate of a row draws the ring itself.
-            .aomActionMenu(ring: isSelected || asRow ? nil : AOMRadius.card, isOpen: $isMenuOpen, actions)
+            .aomActionMenu(ring: isSelected || asRow ? nil : AOMRadius.well, isOpen: $isMenuOpen, actions)
             .help(details)
     }
 
@@ -1802,14 +1849,14 @@ private struct CaptureCard: View {
             if asRow {
                 listRow
             } else {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
                     picture
                     footer
                 }
-                .aomObjectCard(selected: isSelected, dimSelection: !isFocused, radius: AOMRadius.card)
+                .frame(width: size.width)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: asRow ? AOMRadius.well : AOMRadius.card, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
         // One recogniser: the first click selects at once (⌘ and ⇧ add to
         // the selection), the second annotates.
         .onTapGesture {
@@ -1879,20 +1926,27 @@ private struct CaptureCard: View {
             .accessibilityHidden(true)
     }
 
-    /// The capture on its well, the badges, and the actions over it on hover.
+    /// The capture itself, in its own proportions (9.4), the badges, and the
+    /// actions over it on hover. Only a page many screens long is cut, at its
+    /// foot, and only a very wide strip stands in a well.
     private var picture: some View {
-        ZStack {
-            // 7.66 (redesign P0): a light well, not the studio's dark mat —
-            // still apart from the card, so transparent and portrait
-            // captures keep their edges; the picture fits, never cropped.
-            AOMColor.sunken
-            CaptureThumbnailView(entry: entry, interpolation: .high)
-                .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                .padding(AOMSpace.x2)
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
+        let isStrip = entry.pixelHeight > 0 && Double(entry.pixelWidth) / Double(entry.pixelHeight) > AOMPictureWall.shapes.upperBound
+        return CaptureThumbnailView(entry: entry, interpolation: .high, contentMode: isStrip ? .fit : .fill)
+        .frame(width: size.width, height: size.height, alignment: isStrip ? .center : .top)
+        .background(AOMColor.sunken)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5) }
+        .overlay {
+            // Around the picture, as around every object that is chosen.
+            if isSelected {
+                RoundedRectangle(cornerRadius: AOMRadius.well + 3, style: .continuous)
+                    .strokeBorder(activeState == .inactive || !isFocused ? AOMColor.openTick : AOMColor.accent, lineWidth: 2)
+                    .padding(-3)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
-        .aspectRatio(CaptureGalleryMetrics.thumbnailAspect, contentMode: .fit)
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: AOMRadius.card, topTrailingRadius: AOMRadius.card,
-                                          style: .continuous))
         .overlay(alignment: .topLeading) {
             ViewThatFits(in: .horizontal) {
                 badges(compact: false)
@@ -1929,32 +1983,28 @@ private struct CaptureCard: View {
         .aomCardShadow()
     }
 
-    /// 7.46: the name, then the real metadata — kind, pixel size and when it
-    /// was taken — and the menu that mirrors the hover actions.
+    /// The name and when it was taken, on one line under the picture: the
+    /// picture says the rest. Its kind and size are in the tip, the list, the
+    /// inspector and what VoiceOver reads; the menu is at its end.
     private var footer: some View {
-        HStack(alignment: .center, spacing: AOMSpace.x2) {
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(entry.displayName)
-                    .aomText(AOMFont.pageStatus, AOMColor.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                ViewThatFits(in: .horizontal) {
-                    Text(metadataLine).fixedSize()
-                    Text(compactMetadata).fixedSize()
-                    Text(AOMRelativeTime.string(entry.capturedAt))
-                }
-                .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
+        HStack(spacing: AOMSpace.x1) {
+            Text(entry.displayName)
+                .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                 .lineLimit(1)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(metadataLine)
-                .help(metadataLine)
+                .truncationMode(.middle)
+                .layoutPriority(1)
+            ViewThatFits(in: .horizontal) {
+                Text(AOMRelativeTime.string(entry.capturedAt)).fixedSize()
+                Color.clear.frame(width: 0, height: 0)
             }
-            Spacer(minLength: AOMSpace.x1)
-            AOMActionsButton("Capture Actions", actions)
+            .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+            .accessibilityLabel(metadataLine)
+            .help(metadataLine)
+            Spacer(minLength: 0)
+            if isHovered || isMenuOpen || isSelected { AOMActionsButton("Capture Actions", actions) }
         }
-        .padding(.leading, AOMSpace.x3)
-        .padding(.trailing, AOMSpace.x1)
-        .padding(.vertical, AOMSpace.x2)
+        .frame(height: AOMIcon.hitArea)
+        .padding(.leading, AOMSpace.x0_5)
     }
 
     /// The name above may already give the kind. Keep the age intact
@@ -2043,16 +2093,11 @@ private struct CaptureHoverActionStyle: ButtonStyle {
 private enum CaptureGalleryMetrics {
     static let listWidth: CGFloat = 64
     static let listHeight: CGFloat = 40
-    /// The thumbnail column minimum at the small, medium and large sizes
-    /// (3.3.6: 128 / 164 / 240 → 160 / 220 / 320, so a 1320 pt window shows
-    /// four medium thumbnails a row at a size you can read, as Photos' medium grid).
-    static let columnMinimum: [CGFloat] = [160, 220, 320]
-    /// How far a column may grow past its minimum before another one fits.
-    static let columnStretch: CGFloat = 1.6
+    /// About how high a line of pictures is at the small, medium and large
+    /// sizes: a 1320 pt window shows four or five medium ones across.
+    static let lineHeight: [Double] = [104, 164, 248]
     /// 7.48: between the cards, so their shadows and rings have room.
     static let gap: CGFloat = AOMSpace.x3
-    /// The picture well's shape: a screen's, roughly.
-    static let thumbnailAspect: CGFloat = 16 / 10
     /// The empty gallery holds the page's middle under the bar.
     static let emptyMinHeight: CGFloat = 320
 }
