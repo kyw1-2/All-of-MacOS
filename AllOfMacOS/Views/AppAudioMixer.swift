@@ -1148,6 +1148,7 @@ private struct AppAudioMixerView: View {
                                 : filter.isEmpty ? "No app is playing audio" : "No app matches “\(filter)”",
                               systemImage: "waveform",
                               message: !service.isSupported ? "Per-app audio needs macOS 14.2 or newer."
+                                : !filter.isEmpty ? "The filter looks at every open app. Use + to add one that isn't open."
                                 : "Apps appear here while they play and for a minute after. All Apps lists every open app.")
             } else {
                 ScrollView {
@@ -1213,9 +1214,7 @@ struct MasterBoostControls: View {
                 .tint(AOMColor.accent)
                 .accessibilityLabel("Magic Boost for the output")
                 .help("Raise quiet passages without overdriving loud ones")
-                Text(service.allAppsBoostEnabled
-                     ? "Listening ahead on each output to lift quiet passages without distortion."
-                     : "Lifts quiet passages on every output without overdriving loud audio.")
+                Text(caption)
                     .aomText(AOMFont.caption, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1224,6 +1223,19 @@ struct MasterBoostControls: View {
                 .disabled(!service.allAppsBoostEnabled)
         }
         .disabled(!service.isSupported)
+    }
+
+    /// 9.3.1: a HomePod's direct stream runs each app's own boost and not the
+    /// output's, and the switch said it was at work there.
+    private var caption: String {
+        if service.airPlayProcessingActive, AirPlayDirectStream.isEnabled() {
+            return service.allAppsBoostEnabled
+                ? "On, but not for the HomePod playing now. There, turn on Magic Boost for each app."
+                : "Lifts quiet passages on this Mac's outputs. For the HomePod playing now, turn it on for each app."
+        }
+        return service.allAppsBoostEnabled
+            ? "Listening ahead on each output to lift quiet passages without distortion."
+            : "Lifts quiet passages on every output without overdriving loud audio."
     }
 }
 
@@ -1242,7 +1254,7 @@ struct EQSection: View {
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.small)
-                    .help("Applies to every app you've adjusted")
+                    .help("Applies to every app that plays, after the app's own equalizer")
                 Spacer(minLength: AOMSpace.x2)
                 AOMPopUp("Equalizer preset", selection: $service.eqPreset) {
                     ForEach(Array(AudioEQ.presets.keys.sorted()), id: \.self) { Text($0).tag($0) }
@@ -1323,7 +1335,7 @@ struct AirPlayProcessingControls: View {
             } else if service.airPlayProcessingActive {
                 Label(service.stableAirPlayDynamics && usesQueuedAirPlay
                       ? "App volume and EQ → HomePod; output-wide Magic Boost bypassed for stability"
-                      : "App volume, EQ and boost → HomePod", systemImage: "airplay.audio")
+                      : "App volume, EQ and each app's boost → HomePod", systemImage: "airplay.audio")
             } else {
                 Text(service.airPlayProcessingEnabled
                      ? "Apply app volume, EQ and boost to Mac audio sent to HomePod. Buffered playback adds latency."
