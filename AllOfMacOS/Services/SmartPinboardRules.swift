@@ -43,7 +43,7 @@ final class SmartPinboardRuleStore: ObservableObject {
         if let data = try? JSONEncoder().encode(next) { defaults.set(data, forKey: Self.defaultsKey) }
     }
 
-    static func candidate(_ entry: ClipboardEntry, isSecret: Bool) -> SmartPinboardCandidate {
+    nonisolated static func candidate(_ entry: ClipboardEntry, isSecret: Bool) -> SmartPinboardCandidate {
         SmartPinboardCandidate(kind: entry.kind, text: entry.text, sourceName: entry.sourceName,
                                sourceBundleID: entry.sourceBundleID, isSecret: isSecret)
     }
@@ -55,8 +55,11 @@ extension ClipboardStore {
         guard !rules.rules.isEmpty, let entry = entries.first(where: { $0.id == entryID }),
               entry.pinboardIDs.isEmpty else { return }
         let live = rules.rules.filter { rule in boards.contains { $0.id == rule.boardID } }
-        let candidate = SmartPinboardRuleStore.candidate(entry, isSecret: ClipboardIntelligence.shared.itemClass(entry) == .secret)
+        let candidate = SmartPinboardRuleStore.candidate(entry, isSecret: false)
         let targets = SmartPinboardEngine.boards(for: candidate, rules: live, firstMatchOnly: settings.onePinboardPerItem)
+        // 9.3.1: whether it is a secret is asked only of a copy that a rule
+        // would file. Every copy was read through for that, on the main thread.
+        guard !targets.isEmpty, ClipboardIntelligence.shared.itemClass(entry) != .secret else { return }
         for board in targets { pin(entryID: entryID, boardID: board) }
     }
 
@@ -66,18 +69,16 @@ extension ClipboardStore {
     func smartRuleMatches(_ boardRules: [SmartPinboardRule]) async -> Set<UUID> {
         guard !boardRules.isEmpty else { return [] }
         let loose = entries.filter { $0.pinboardIDs.isEmpty }
-        let candidates = loose.map { (id: $0.id, copy: SmartPinboardRuleStore.candidate($0, isSecret: false)) }
         let matched = await Task.detached(priority: .userInitiated) {
-            Set(candidates.filter { item in
-                boardRules.contains { SmartPinboardEngine.verdict($0, item.copy) == .matched }
-            }.map(\.id))
+            loose.filter { entry in
+                let copy = SmartPinboardRuleStore.candidate(entry, isSecret: false)
+                return boardRules.contains { SmartPinboardEngine.verdict($0, copy) == .matched }
+            }
         }.value
-        // Whether a copy is a secret is known here, and asked only of a match.
-        var found: Set<UUID> = []
-        for entry in loose where matched.contains(entry.id) {
-            if ClipboardIntelligence.shared.itemClass(entry) != .secret { found.insert(entry.id) }
-            if found.count % 50 == 49 { await Task.yield() }
-        }
-        return found
+        // Whether a copy is a secret is asked only of a match, and 9.3.1 also
+        // off the main thread; the answers are looked up here.
+        let intelligence = ClipboardIntelligence.shared
+        await intelligence.classifyInBackground(matched)
+        return Set(matched.filter { intelligence.itemClass($0) != .secret }.map(\.id))
     }
 }
