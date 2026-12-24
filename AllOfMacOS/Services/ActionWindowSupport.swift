@@ -210,7 +210,7 @@ final class WindowDragController {
                                     : WindowDragMath.resized(start: startFrame, pointerStart: pointerStart, pointer: now))
     }
 
-    private static func put(_ window: AXUIElement, at frame: CGRect, from start: CGRect, resizes: Bool) {
+    static func put(_ window: AXUIElement, at frame: CGRect, from start: CGRect, resizes: Bool) {
         var position = frame.origin, size = frame.size
         guard let p = AXValueCreate(.cgPoint, &position), let s = AXValueCreate(.cgSize, &size) else { return }
         guard resizes else {

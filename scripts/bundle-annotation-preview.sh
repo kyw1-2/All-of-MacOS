@@ -38,6 +38,33 @@ xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _N
   -o "$share/MacOS/AOMAnnotationShare"
 cp "$root/Extensions/AnnotationShare/Info.plist" "$share/Info.plist"
 
+# 9.4 (B1): AOM's items in Finder's right-click menu.
+finder="$contents/PlugIns/AOMFinderMenu.appex/Contents"
+mkdir -p "$finder/MacOS"
+xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
+  -module-name AOMFinderMenu -target "$(uname -m)-apple-macosx14.0" \
+  "$root/Extensions/FinderMenu/FinderMenu.swift" \
+  "$root/AOMCore/Services/Files/FinderMenuPlan.swift" \
+  -framework FinderSync -o "$finder/MacOS/AOMFinderMenu"
+cp "$root/Extensions/FinderMenu/Info.plist" "$finder/Info.plist"
+
+# 9.4 (B5): what is inside a zip or tar, in Quick Look.
+archive="$contents/PlugIns/AOMArchivePreview.appex/Contents"
+mkdir -p "$archive/MacOS"
+xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
+  -module-name AOMArchivePreview -target "$(uname -m)-apple-macosx14.0" \
+  "$root/Extensions/ArchivePreview/ArchivePreview.swift" \
+  "$root/AOMCore/Services/Files/ArchivePage.swift" \
+  "$root/AOMCore/Services/Files/ZipArchive.swift" \
+  "$root/AOMCore/Services/Files/AOMFileBytes.swift" \
+  "$root/AOMCore/Services/Files/AOMQuarantine.swift" \
+  "$root/AOMCore/Services/Core/AOMFormatters.swift" \
+  "$root/AOMCore/Services/Core/AOMPathPolicy.swift" \
+  "$root/AOMCore/Services/Jobs/AOMJobState.swift" \
+  "$root/AOMCore/Services/Agents/AgentSignal.swift" \
+  -framework QuickLookUI -o "$archive/MacOS/AOMArchivePreview"
+cp "$root/Extensions/ArchivePreview/Info.plist" "$archive/Info.plist"
+
 # Keep every extension's version aligned with its containing application,
 # then sign each once (7.3, Codex 7.2.3 report: each was signed, edited and
 # signed again).
@@ -50,6 +77,8 @@ for extension in "$contents"/PlugIns/*.appex; do
     *AOMAnnotationPreview.appex) entitlements="$root/Extensions/AnnotationPreview/Preview.entitlements" ;;
     *AOMAnnotationThumbnail.appex) entitlements="$root/Extensions/AnnotationThumbnail/Extension.entitlements" ;;
     *AOMAnnotationShare.appex) entitlements="$root/Extensions/AnnotationShare/Extension.entitlements" ;;
+    *AOMFinderMenu.appex) entitlements="$root/Extensions/FinderMenu/Extension.entitlements" ;;
+    *AOMArchivePreview.appex) entitlements="$root/Extensions/ArchivePreview/Extension.entitlements" ;;
     *) continue ;;
   esac
   codesign --force --sign "$sign_identity" --entitlements "$entitlements" "$extension"

@@ -17,7 +17,7 @@ for ARCH in $ARCHES; do
         "$ROOT/AOMCore/Services/AOMPerformance.swift" \
         "$SENSORS/SMCValue.swift" "$SENSORS/SMCTransport.swift" "$SENSORS/HardwareReader.swift" \
         "$BATTERY/BatteryCarePolicy.swift" "$BATTERY/HardwareHelperProtocol.swift" \
-        "$BATTERY/SMCWriteSession.swift" "$BATTERY/HardwareController.swift" \
+        "$BATTERY/SMCWriteSession.swift" "$BATTERY/HardwareController.swift" "$BATTERY/LidHold.swift" \
         "$ROOT/HardwareHelper/main.swift" -o "$WORK/$ARCH"
     BINARIES+=("$WORK/$ARCH")
 done

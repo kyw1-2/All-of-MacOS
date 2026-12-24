@@ -212,6 +212,8 @@ struct DormantFeature: Identifiable {
             state: plain == 0 ? "None in the preset" : "\(plain) Type Text step\(plain == 1 ? "" : "s") keep text in the preset",
             why: "A typed password belongs in the Keychain, not in preset backups", place: "Automation › the step › Move Text to Keychain",
             isOn: plain == 0, kind: .open) { AppDelegate.current?.showMainWindow(on: .gestures) })
+        // 9.4: the helpers with a switch of their own.
+        list += AOMExtra.dormant(in: defaults)
         return list
     }
 

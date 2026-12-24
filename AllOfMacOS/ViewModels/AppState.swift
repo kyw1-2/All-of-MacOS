@@ -102,7 +102,7 @@ class AppState: ObservableObject {
     let keyboardMonitor = KeyboardMonitor()
     private let trackpadMonitor = TrackpadMonitor()
     private let mouseButtonMonitor = MouseButtonMonitor()
-    private let snapZoneMonitor = CustomSnapZoneMonitor()
+    let snapZoneMonitor = CustomSnapZoneMonitor()
     private let drawingMonitor = DrawingGestureMonitor()
     private let systemTriggerMonitor = SystemTriggerMonitor()
     private let permissionWatchdog = PermissionWatchdog()

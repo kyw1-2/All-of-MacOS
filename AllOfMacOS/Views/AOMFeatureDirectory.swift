@@ -53,7 +53,7 @@ extension AOMMainTab {
 
 enum AOMFeatureSearch {
     static func matches(_ tab: AOMMainTab, query: String) -> Bool {
-        let text = "\(tab.title) \(tab.subtitle) \(tab.discoveryKeywords)"
+        let text = "\(tab.title) \(tab.subtitle) \(tab.discoveryKeywords) \(AOMExtra.findable(at: .page(tab)))"
         return query.split(whereSeparator: \.isWhitespace).allSatisfy { text.localizedStandardContains(String($0)) }
     }
     static func results(query: String, group: AOMFeatureGroup?) -> [AOMMainTab] {
@@ -84,7 +84,7 @@ extension SettingsCategory {
         }
     }
     func matchesDiscovery(_ query: String) -> Bool {
-        SettingsSearch.matches(query: query, title: title, subtitle: "Settings 설정", keywords: [discoveryKeywords])
+        SettingsSearch.matches(query: query, title: title, subtitle: "Settings 설정", keywords: [discoveryKeywords, AOMExtra.findable(at: .settings(self))])
     }
 }
 

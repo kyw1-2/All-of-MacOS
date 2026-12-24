@@ -246,6 +246,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 MenuBarScripts.shared.refresh()
                 // 8.17 (U06): the Trash watcher, only when turned on.
                 UninstallSentinelWatcher.shared.refresh()
+                // 9.4: the helpers of December 24, those that are on.
+                AOMExtras.shared.begin()
                 // 9.0-b: the island replaces the Live Strip and, unless
                 // "Separate HUD windows" is on, the transient HUD window.
                 AOMContextStore.shared.start()
@@ -608,6 +610,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 }
                 continue
             }
+            // 9.4 (B1): chosen in the Finder menu; only AOM's own extension can seal one.
+            if FinderMenuRequest.isOne(link) {
+                Task { @MainActor in FinderMenuHost.receive(link) }
+                continue
+            }
             // 8.18 (U01): a coding agent's hook. It opens no window, so it
             // isn't limited like the links that do.
             if let signal = AgentSignal.parse(link) {
@@ -711,7 +718,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     }
 
     @MainActor
-    private func openLocalDocument(_ url: URL) {
+    func openLocalDocument(_ url: URL) {
         if url.pathExtension.lowercased() == "aomannotation" {
             AnnotationEditorController.shared.openProject(at: url)
             return
@@ -767,6 +774,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     /// process. Without this, quitting while dimmed would leave the screen dark
     /// until the user changed the resolution or logged out.
     func applicationWillTerminate(_ notification: Notification) {
+        // First, while sound, displays and the helper still answer: what the helpers changed goes back.
+        MainActor.assumeIsolated { AOMExtras.shared.end() }
         MainActor.assumeIsolated { TimeTracker.shared.save() }
         MainActor.assumeIsolated { GlobalHotKeyManager.shared.stop(); DictationController.shared.stop(); SensorHistory.shared.stop(); ClipboardImageOptimizer.shared.stop() }
         MainActor.assumeIsolated { WindowDimmer.shared.stop(); MenuBarBackdrop.shared.stop(); ScratchpadStore.shared.saveNow(); ClipboardStore.shared.flushForQuit(); BluetoothBatteries.shared.stop() }

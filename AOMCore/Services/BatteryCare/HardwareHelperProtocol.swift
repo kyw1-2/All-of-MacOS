@@ -7,6 +7,9 @@ public protocol HardwareHelperProtocol {
     func configure(battery: String, fan: String, reply: @escaping (String?) -> Void)
     func renew(reply: @escaping (String?) -> Void)
     func releaseControl(reply: @escaping (String?) -> Void)
+    /// 9.4 (D3): awake with the lid closed for the next 45 seconds. Apart from the policies above.
+    func holdLid(reply: @escaping (String?) -> Void)
+    func releaseLid(reply: @escaping (String?) -> Void)
 }
 
 public enum HardwareHelperIdentity {

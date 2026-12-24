@@ -18,6 +18,8 @@ public struct BatteryTelemetry: Equatable {
     /// Why the battery is not charging while plugged in, when macOS says.
     public var notChargingReason: Int?
 
+    public init() {}
+
     /// Pure: from the registry properties.
     public static func from(_ p: [String: Any]) -> BatteryTelemetry {
         var t = BatteryTelemetry()

@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// Device controls are searched independently of applications. Match every
 /// word in the same group; never load a plug-in list just to search its name.
 enum AudioDeviceGroup: CaseIterable, Hashable {
-    case output, input, alerts, mic, headphones, effects
+    case output, input, alerts, mic, headphones, effects, quiet
 
     private var keywords: String {
         switch self {
@@ -17,6 +17,7 @@ enum AudioDeviceGroup: CaseIterable, Hashable {
         case .mic: "input microphone mute mic meetings shortcut push to talk auto mute hud menu bar 입력 마이크 음소거 단축키 회의 메뉴 막대"
         case .headphones: "output headphone eq equalizer curve autoeq preset import parametric file 헤드폰 이어폰 이퀄라이저 출력 프리셋 가져오기"
         case .effects: "output audio unit effects au plugin plug-in master chain 출력 오디오 유닛 효과 플러그인"
+        case .quiet: "volume limit loud wake headphones unplug music app itunes play key duck lower pause 음량 제한 큰 소리 뮤직 재생 키 음악 줄이기"
         }
     }
 
@@ -437,6 +438,7 @@ struct AudioWorkspaceView: View {
                         .aomText(AOMFont.callout, AOMColor.textGuide)
                 }
             }
+            if matches.contains(.quiet) { AudioQuietSections() }
         }
     }
 

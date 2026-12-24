@@ -36,7 +36,7 @@ check "hardware helper" -swift-version 5 -D AOM_HELPER \
     "$root/AOMCore/Services/AOMPerformance.swift" \
     "$sensors/SMCValue.swift" "$sensors/SMCTransport.swift" "$sensors/HardwareReader.swift" \
     "$battery/BatteryCarePolicy.swift" "$battery/HardwareHelperProtocol.swift" \
-    "$battery/SMCWriteSession.swift" "$battery/HardwareController.swift" \
+    "$battery/SMCWriteSession.swift" "$battery/HardwareController.swift" "$battery/LidHold.swift" \
     "$root/HardwareHelper/main.swift"
 
 annotation=("$root"/AOMCore/Models/Annotation*.swift
@@ -51,6 +51,14 @@ check "annotation thumbnail extension" -parse-as-library -application-extension 
 check "annotation share extension" -parse-as-library -application-extension -module-name AOMAnnotationShare \
     "$root/Extensions/AnnotationShare/ShareViewController.swift" \
     "$root/AOMCore/Services/AOMSharedImageStaging.swift"
+check "Finder menu extension" -parse-as-library -application-extension -module-name AOMFinderMenu \
+    "$root/Extensions/FinderMenu/FinderMenu.swift" "$root/AOMCore/Services/Files/FinderMenuPlan.swift"
+check "archive preview extension" -parse-as-library -application-extension -module-name AOMArchivePreview \
+    "$root/Extensions/ArchivePreview/ArchivePreview.swift" "$root/AOMCore/Services/Files/ArchivePage.swift" \
+    "$root/AOMCore/Services/Files/ZipArchive.swift" "$root/AOMCore/Services/Files/AOMFileBytes.swift" \
+    "$root/AOMCore/Services/Files/AOMQuarantine.swift" "$root/AOMCore/Services/Core/AOMFormatters.swift" \
+    "$root/AOMCore/Services/Core/AOMPathPolicy.swift" "$root/AOMCore/Services/Jobs/AOMJobState.swift" \
+    "$root/AOMCore/Services/Agents/AgentSignal.swift"
 failed=0
 for i in "${!pids[@]}"; do
     if wait "${pids[$i]}"; then

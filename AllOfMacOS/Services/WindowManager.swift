@@ -90,6 +90,9 @@ final class WindowManager: ObservableObject {
         }
     }
 
+    /// 9.4 (A2): a window that was carried is a placement to undo as well.
+    func remember(_ target: Target, was frame: CGRect) { history.append([Saved(target: target, frame: frame)]) }
+
     /// The action dispatcher can reject a tile before reaching execute().
     func discardSnapOffer() { history.invalidate() }
 

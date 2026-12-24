@@ -13,6 +13,8 @@ public enum AOMLauncher {
         // AI tools launch `AllOfMacOS --mcp` as a stdio MCP server; it only
         // bridges to the running app and never starts a second UI instance.
         if args.contains("--mcp") { ClipboardMCPBridge.run(arguments: args) }
+        // 9.4 (D1): a guard for AOM's own process, which turns the built-in screen's light on if that is killed.
+        if args.count > 1, args[1] == BuiltInDisplayOff.guardFlag { BuiltInDisplayOff.standGuard(Array(args.dropFirst(2))) }
         // A malformed preview launch must never fall back to the real preset.
         if (args.contains("--aom-ui-preview") || Bundle.main.bundleIdentifier == AOMApp.previewBundleID) && !PresetManager.isUIPreview {
             fputs("UI preview requires an isolated temporary directory.\n", stderr); exit(2)

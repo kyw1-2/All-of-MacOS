@@ -235,6 +235,7 @@ struct SystemToolsView: View {
     @ViewBuilder private func tools(_ projection: SystemToolsProjection) -> some View {
         if !searching && selectedGroup == .display {
             DisplayWorkspace(session: displaySession)
+            MonitorSections()
         }
         let pinned = projection.pinned
         let shown = projection.groups
@@ -266,6 +267,8 @@ struct SystemToolsView: View {
             // 6.11: the battery card heads Battery & Power.
             if entry.group == .power && showsDeviceCare {
                 HardwareCareCard()
+                CableCard()
+                LidAwakeSection()
                 SensorsView()
             }
             if entry.tools.isEmpty { EmptyView() }
