@@ -556,7 +556,6 @@ class AppState: ObservableObject {
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenRefresh?.cancel()
         monitorRefresh?.cancel()
-        saveCheck?.cancel()
         // A debounced save must not outlive its state: it would land later
         // and overwrite whatever another owner wrote since (seen between test
         // cases sharing the isolated preset file).
@@ -569,31 +568,6 @@ class AppState: ObservableObject {
         refreshSnapping()
         refreshMonitorsSoon()
         presetManager.scheduleSave(currentPreset)
-        sayIfNotSaved()
-    }
-
-    private var saveCheck: DispatchWorkItem?
-    private var saidSaveError: String?
-
-    /// 9.3.1: an edit that can't be written (a full disk) works until AOM quits
-    /// and is gone then. Only the log knew. Said once for each reason, a moment
-    /// after the last edit, when its write is done.
-    private func sayIfNotSaved() {
-        guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
-        saveCheck?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                let error = self.presetManager.lastPersistError
-                if let error, error != self.saidSaveError {
-                    GestureHUD.shared.show(title: "Automations Not Saved", detail: "\(error) Your changes last until AOM quits.",
-                                           kind: .failure)
-                }
-                self.saidSaveError = error
-            }
-        }
-        saveCheck = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: item)
     }
 
     func flushPendingWrites() {
