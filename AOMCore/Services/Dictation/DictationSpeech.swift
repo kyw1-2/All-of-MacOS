@@ -78,7 +78,11 @@ public final class AnalyzerDictationSpeech: DictationSpeechSession {
         guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { throw DictationError.speech }
         let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
         if let installation = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-            try await installation.downloadAndInstall()
+            // 9.3.1: on its own. Letting go of the shortcut ends the dictation
+            // but not the download, which began again with each press and was
+            // never there for someone who doesn't hold a key for minutes.
+            let download = Task { try await installation.downloadAndInstall() }
+            try await download.value
         }
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { throw DictationError.speech }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
