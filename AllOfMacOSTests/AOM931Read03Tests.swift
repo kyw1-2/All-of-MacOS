@@ -54,6 +54,22 @@ final class AOM931Read03Tests: XCTestCase {
         XCTAssertTrue(try isMissing("/Applications/No Such App \(UUID().uuidString).app/Contents/MacOS/tool"))
     }
 
+    /// Only a folder of its own, never the Trash.
+    func testFindersNotesAreNotCountedAsAnItem() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom-read03-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let notes = folder.appendingPathComponent(".DS_Store")
+        try Data([1]).write(to: notes)
+        let empty = try await MacMagicSystemToolService.shared.forceEmptyTrash(at: folder)
+        XCTAssertEqual(empty.summary, "Trash was already empty")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: notes.path))
+        try Data([1]).write(to: notes)
+        try Data([1]).write(to: folder.appendingPathComponent("a.txt"))
+        let one = try await MacMagicSystemToolService.shared.forceEmptyTrash(at: folder)
+        XCTAssertEqual(one.deleted, 1)
+    }
+
     // MARK: Keep Awake
 
     /// A rule ends it without telling the display rule that a person did.
