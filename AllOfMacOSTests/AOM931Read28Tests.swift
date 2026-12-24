@@ -229,4 +229,56 @@ final class AOM931Read28Tests: XCTestCase {
         tracker.setExcluded("com.example.player", false)
         XCTAssertEqual(tracker.excluded, ["com.example.mail"])
     }
+
+    // MARK: Automations
+
+    /// The pointer pushed against the top of a display is at the top of it.
+    func testThePointerAtTheTopIsOnItsDisplay() {
+        let main = CGRect(x: 0, y: 0, width: 1_000, height: 800), above = CGRect(x: 0, y: 800, width: 2_000, height: 1_000)
+        func place(_ x: CGFloat, _ y: CGFloat, _ displays: [CGRect]) -> [Double] {
+            let at = WorkflowBranchCondition.fraction(of: CGPoint(x: x, y: y), on: displays)
+            return [at.x, at.y]
+        }
+        XCTAssertEqual(place(500, 800, [main]), [0.5, 0])
+        XCTAssertEqual(place(500, 800, [main, above]), [0.5, 0], "not the bottom of the display above")
+        XCTAssertEqual(place(500, 800, [above, main]), [0.5, 0])
+        XCTAssertEqual(place(500, 200, [main, above]), [0.5, 0.75])
+        XCTAssertEqual(place(500, 1_800, [main, above]), [0.25, 0])
+        XCTAssertEqual(place(-5, 10, [main, above]), [-1, -1])
+    }
+
+    func testAValueComesOnlyFromAStepThatRuns() {
+        func set(_ name: String, on: Bool = true) -> TriggerAction {
+            var action = TriggerAction(actionType: .setVariable)
+            action.parameters.variableName = name
+            action.isEnabled = on
+            return action
+        }
+        let inThen = set("then"), inElse = set("else"), again = set("first"), last = set("last")
+        var branch = TriggerAction(actionType: .ifElse)
+        branch.parameters.children = [inThen]
+        branch.parameters.elseChildren = [again, inElse]
+        let steps = [set("first"), set("off", on: false), branch, last]
+        XCTAssertEqual(WorkflowValues.before(inElse.id, in: steps).map(\.name), ["first"], "Then doesn't run before Otherwise")
+        let after = WorkflowValues.before(last.id, in: steps)
+        XCTAssertEqual(Set(after.map(\.name)), ["first", "then", "else"], "one of the two has run by then")
+        XCTAssertEqual(after.first { $0.name == "first" }?.from, "Step 5 · \(ActionType.setVariable.rawValue)")
+        var off = branch
+        off.isEnabled = false
+        XCTAssertEqual(WorkflowValues.before(last.id, in: [set("first"), off, last]).map(\.name), ["first"])
+    }
+
+    // MARK: Weather
+
+    /// The night the clock is put forward has no two o'clock.
+    func testAnHourOfWeatherIsTheOneTheClockShows() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let day = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 3, day: 14, hour: 12)))
+        let rows = ["2027-03-14T00:00", "2027-03-14T14:00", "2027-03-14T23:00", "2027-03-15T00:00", "2027-03-15T01:00"].enumerated().map {
+            WeatherHour(time: $1, temperature: Double($0), code: 0, isDay: true)
+        }
+        let hours = WeatherTimeline.hours(rows, zone: calendar.timeZone, day: day, calendar: calendar)
+        XCTAssertEqual(hours.mapValues(\.temperature), [0: 0, 14: 1, 23: 2, 24: 3])
+    }
 }

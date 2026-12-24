@@ -7,13 +7,17 @@ public enum WeatherTimeline {
     /// the city's, so a city in another zone lands on the hour it is here.
     public static func hours(_ rows: [WeatherHour], zone: TimeZone, day: Date, calendar: Calendar = .current) -> [Int: WeatherHour] {
         let start = calendar.startOfDay(for: day)
+        let next = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
         var clock = Calendar(identifier: .gregorian)
         clock.timeZone = zone
         var found: [Int: WeatherHour] = [:]
         for row in rows {
             guard let date = date(row.time, calendar: clock) else { continue }
-            let hour = Int((date.timeIntervalSince(start) / 3600).rounded(.down))
-            if (0...24).contains(hour), found[hour] == nil { found[hour] = row }
+            // 9.3.1: the hour the clock shows. Hours since midnight are one off
+            // from the moment a clock is put forward or back.
+            guard date >= start, date < next.addingTimeInterval(3600) else { continue }
+            let hour = date < next ? calendar.component(.hour, from: date) : 24
+            if found[hour] == nil { found[hour] = row }
         }
         return found
     }

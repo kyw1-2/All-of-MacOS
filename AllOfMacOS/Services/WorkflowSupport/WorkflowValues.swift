@@ -31,6 +31,8 @@ enum WorkflowValues {
     }
 
     /// In the order they run; a value that is set twice is the last one's.
+    /// 9.3.1: a step that is off sets nothing, and Then sets nothing for
+    /// Otherwise: only one of the two runs.
     static func before(_ id: UUID, in actions: [TriggerAction], saved: [String] = []) -> [Value] {
         var values: [Value] = []
         var number = 0
@@ -39,11 +41,20 @@ enum WorkflowValues {
                 if action.id == id { return true }
                 number += 1
                 let from = "Step \(number) · \(action.actionType.rawValue)"
+                let before = values
                 for name in names(setBy: action) {
                     values.removeAll { $0.name == name }
                     values.append(Value(name: name, from: from))
                 }
-                if walk(action.parameters.children ?? []) || walk(action.parameters.elseChildren ?? []) { return true }
+                let start = values
+                if walk(action.parameters.children ?? []) { return true }
+                let then = values
+                values = start
+                if walk(action.parameters.elseChildren ?? []) { return true }
+                // After both, either may have run.
+                let otherwise = values.filter { !start.contains($0) }
+                values = then.filter { value in !otherwise.contains { $0.name == value.name } } + otherwise
+                if !action.isEnabled { values = before }
             }
             return false
         }
