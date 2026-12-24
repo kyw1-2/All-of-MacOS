@@ -98,6 +98,9 @@ enum ClipboardImageText {
                 while cursor < line.text.endIndex, boxes.count < limit,
                       let found = line.text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive],
                                                   range: cursor..<line.text.endIndex) {
+                    // 9.3.1: a word of only accents matches nothing, at once and
+                    // again, and filled the list with a single place.
+                    guard !found.isEmpty else { break }
                     let start = line.text.distance(from: line.text.startIndex, to: found.lowerBound)
                     let length = max(1, line.text.distance(from: found.lowerBound, to: found.upperBound))
                     boxes.append(CGRect(x: line.box.minX + line.box.width * CGFloat(start) / CGFloat(total),

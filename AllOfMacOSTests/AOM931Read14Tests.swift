@@ -67,6 +67,28 @@ final class AOM931Read14Tests: XCTestCase {
         withExtendedLifetime(idle) {}
     }
 
+    // MARK: Search
+
+    func testASearchByMeaningWithoutAModelStillFindsTheWords() {
+        let items = [clip("회의록 초안"), clip("lunch at noon"), clip("다음 회의록은 금요일")]
+        let found = ClipboardMeaningIndex.byWords("회의록", in: items[...], hidden: { _ in false })
+        XCTAssertEqual(found?.map(\.id), [items[0].id, items[2].id])
+        XCTAssertEqual(ClipboardMeaningIndex.byWords("회의록", in: items[...], hidden: { $0.id == items[0].id })?.map(\.id), [items[2].id])
+    }
+
+    /// Whichever models this Mac has, an item with the words is in the answer.
+    func testASearchByMeaningNeverLosesAnItemWithTheWords() throws {
+        let index = ClipboardMeaningIndex()
+        let far = clip("invoice invoice 4471 parking garage umbrella volcano"), korean = clip("영수증 4471")
+        XCTAssertTrue(try XCTUnwrap(index.rank("umbrella", in: [far, korean], isSecret: { _ in false })).contains { $0.id == far.id })
+        XCTAssertTrue(try XCTUnwrap(index.rank("영수증", in: [far, korean], isSecret: { _ in false })).contains { $0.id == korean.id })
+    }
+
+    func testAWordThatMatchesNothingHidesNoOtherPlace() {
+        let line = ClipboardOCRLine(text: "abc abc", box: CGRect(x: 0, y: 0, width: 1, height: 1))
+        XCTAssertEqual(ClipboardImageText.matchBoxes(in: [line], terms: ["\u{0301}", "abc"]).count, 2)
+    }
+
     // MARK: The shelf
 
     func testUndoSaysWhatCameBack() {
