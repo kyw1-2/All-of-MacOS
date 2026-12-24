@@ -1382,6 +1382,26 @@ final class TitleBarWindowSnap {
         updateMouseMonitor()
     }
 
+    /// 9.3.1: Undo put the window back to where it was before its last
+    /// placement. The history kept the place that was undone, so the window no
+    /// longer counted as snapped: dragging it by its title bar didn't give it
+    /// its old size, and the next swipe took the place in between for the
+    /// frame to go back to.
+    @MainActor
+    func windowWasPutBack(_ target: WindowManager.Target, at frame: CGRect) {
+        cancelResnap(for: target)
+        let key = Self.key(target)
+        guard let entry = history.entries[key], !WindowGeometry.close(entry.snapped, frame) else { return }
+        guard !WindowGeometry.close(entry.original, frame) else { forgetSnap(key); return }
+        let screens = WindowManager.shared.screens()
+        let options = Self.gestureOptions()
+        let place = WindowGeometry.screenIndex(for: frame, screens: screens.map(\.frame)).flatMap { index in
+            SwishSnap.place(of: frame, visible: Self.snapArea(screens[index].visible), margin: margin,
+                            grid: options.grid, almost: options.almostMaximize)
+        }
+        history.putBack(key: key, to: frame, place: place)
+    }
+
     @MainActor
     private func forgetSnap(_ key: String) {
         history.forget(key: key)

@@ -39,6 +39,14 @@ struct SwishSnapHistory {
         entries[key]?.snapped = actual
     }
 
+    /// 9.3.1: Undo put the window back to its place before the last one: that
+    /// is where it is snapped now (`place` nil: no place of the grid), and an
+    /// unsnap still restores the frame from before the chain.
+    mutating func putBack(key: String, to actual: CGRect, place: SwishSnap.Place?) {
+        entries[key]?.snapped = actual
+        entries[key]?.place = place
+    }
+
     /// The cell AOM last snapped the window to, while it still sits there.
     func cell(key: String, current: CGRect) -> CustomSnapZone.Layout? {
         place(key: key, current: current)?.layout
