@@ -259,8 +259,12 @@ struct ScratchpadView: View {
                 }
             }
         }
-        // After the last note's editor has let go of the keys.
-        .onAppear { DispatchQueue.main.async { editorFocused = true } }
+        // After the last note's editor has let go of the keys, and as a change:
+        // true again would move nothing.
+        .onAppear {
+            editorFocused = false
+            DispatchQueue.main.async { editorFocused = true }
+        }
     }
 
     private func answerList(_ answers: [ScratchpadMath.Answer]) -> some View {
