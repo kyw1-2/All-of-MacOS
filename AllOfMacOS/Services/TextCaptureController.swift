@@ -112,13 +112,13 @@ final class TextCaptureController {
     }
 
     private func present(_ outcome: Outcome, result: TextRecognitionResult, anchor: CGRect?) {
-        let characters = outcome.copiedText.count
+        let characters = TextCaptureHUDModel.characters(outcome.copiedText.count)
         let title = outcome.appended ? "Added to Clipboard" : "Text Copied"
         guard settings.showsResultHUD else {
-            GestureHUD.shared.show(title: title, detail: "\(characters) characters")
+            GestureHUD.shared.show(title: title, detail: characters)
             return
         }
-        var details = ["\(characters) characters"]
+        var details = [characters]
         if let code = result.detectedLanguage {
             details.append(Locale.current.localizedString(forLanguageCode: code) ?? code)
         }

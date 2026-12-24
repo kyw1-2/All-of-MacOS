@@ -111,6 +111,9 @@ final class ScreenRulerOverlayController {
         }
 
         installMonitors()
+        // 9.3.1: ⇧ of the shortcut (⇧⌘7) still down keeps nothing. With ⌘ let
+        // go first, a measurement nobody asked for stayed on the screen.
+        shiftDown = NSEvent.modifierFlags.contains(.shift)
         if session.options.hidesCursor {
             // The cursor can only be hidden by the active app: hide it now, or
             // as soon as the activation above lands.

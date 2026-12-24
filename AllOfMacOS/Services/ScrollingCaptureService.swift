@@ -3,6 +3,27 @@ import Foundation
 import AppKit
 import CoreGraphics
 
+/// 9.3.1: Auto Scroll puts the pointer over the area for each step, twice a
+/// second, so a hand on its way to Pause or Finish had it taken away again and
+/// again. A pointer that has left its place is let be until it rests.
+struct ScrollingCapturePointer {
+    static let rest: TimeInterval = 1.5
+    private var aim: CGPoint?
+    private var moved: (at: CGPoint, since: TimeInterval)?
+
+    /// Auto Scroll left the pointer here.
+    mutating func aimed(at point: CGPoint) { aim = point; moved = nil }
+
+    /// Whether the person has it now.
+    mutating func isTaken(_ pointer: CGPoint, at now: TimeInterval) -> Bool {
+        func near(_ point: CGPoint) -> Bool { hypot(pointer.x - point.x, pointer.y - point.y) <= 4 }
+        guard let aim, !near(aim) else { moved = nil; return false }
+        if let moved, near(moved.at) { return now - moved.since < Self.rest }
+        moved = (pointer, now)
+        return true
+    }
+}
+
 /// Interactive scrolling capture and conservative image overlap matching.
 /// The session can observe manual scrolling or generate small automatic steps.
 /// Unmatched movement is never appended; the session leaves finishing to the user.
@@ -204,6 +225,9 @@ final class ScrollingCaptureService {
         /// The first frame and the bands, small.
         private var small: [CGImage]
         private(set) var length: Int
+        /// 9.3.1: what came last didn't fit any more: this is as long as one
+        /// picture can be.
+        private(set) var isFull = false
 
         init(first: CGImage, direction: Direction) {
             self.first = first; self.direction = direction
@@ -230,7 +254,7 @@ final class ScrollingCaptureService {
             guard shift > 0, shift < edge else { return nil }
             let total = length + shift
             let other = direction == .vertical ? first.width : first.height
-            guard total <= 16384, Int64(total) * Int64(other) <= 100_000_000 else { return nil }
+            guard total <= 16384, Int64(total) * Int64(other) <= 100_000_000 else { isFull = true; return nil }
             let rect = direction == .vertical
                 ? CGRect(x: 0, y: next.height - shift, width: next.width, height: shift)
                 : CGRect(x: next.width - shift, y: 0, width: shift, height: next.height)

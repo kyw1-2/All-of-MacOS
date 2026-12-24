@@ -36,6 +36,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     private var gifFPS = 10
     /// Free space required on the save volume before a take starts.
     nonisolated static let minimumFreeBytes: Int64 = 2_000_000_000
+    /// A take that becomes a GIF stops here, in seconds.
+    private nonisolated static let longestGIF = 120.0
     private var cursorSampler: Timer?
     /// Bounded but full-length: thins itself instead of stopping at 50 min.
     /// 7.22: 60 Hz (was 20 Hz), so a fast pointer is a curve, not a polyline.
@@ -71,6 +73,12 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
 
     private override init() { super.init() }
 
+    /// A take's own files, the movie first. The journal of its pointer is
+    /// written on `sidecarQueue`.
+    nonisolated static func files(of movie: URL) -> [URL] {
+        [movie, AOMStudioCameraFrames.url(for: movie), AOMCursorTrack.sidecarURL(for: movie)]
+    }
+
     static func uniqueRecordingURL(in directory: URL, at date: Date = Date()) -> URL {
         let formatter = AOMFormatters.date("yyyy-MM-dd 'at' HH.mm.ss")
         let stem = "Screen Recording \(formatter.string(from: date))"
@@ -89,8 +97,16 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         return false
     }
 
+    /// 9.3.1: while the last take is finished (its layers are drawn, for a long
+    /// one that takes minutes) Record did nothing and didn't say why.
+    private func isFree() -> Bool {
+        guard isStopping else { return true }
+        GestureHUD.shared.show(title: "Still Finishing the Last Recording", detail: "Record again when it is saved.", kind: .busy)
+        return false
+    }
+
     func recordFullscreenUnderPointer(completion: ((Bool) -> Void)? = nil) {
-        guard !isRecording, !isStarting, !isStopping, !SelectionOverlayController.isActive, isReady() else { completion?(false); return }
+        guard !isRecording, !isStarting, isFree(), !SelectionOverlayController.isActive, isReady() else { completion?(false); return }
         Task {
             do {
                 let content = try await SCShareableContent.current
@@ -106,7 +122,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     }
 
     func promptAndStartRecording() {
-        guard !isRecording, !isStarting, !isStopping, !SelectionOverlayController.isActive, isReady() else { return }
+        guard !isRecording, !isStarting, isFree(), !SelectionOverlayController.isActive, isReady() else { return }
         SelectionOverlayController { [weak self] rect in
             guard let self, let selected = rect, selected.width >= 30, selected.height >= 30 else { return }
             Task {
@@ -315,7 +331,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             startCursorSampling()
             startClickMonitoring()
             // A picture each tick of its own clock, menus and sliders or not.
-            pipeline.start(framesPerSecond: CaptureSettings.recordingFPS); ScreenRecordingBarController.shared.show()
+            pipeline.start(framesPerSecond: CaptureSettings.recordingFPS); ScreenRecordingBarController.shared.show(for: globalRect)
             if ownApp != nil {
                 ScreenRecordingBarController.shared.showRegionBorder(globalRect)
             }
@@ -371,12 +387,24 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         let interruption = self.interruption
         let cameraWriter = cameraMovie?.writer
         cameraMovie?.video.markAsFinished()
-        if cameraWriter?.status == .writing { await cameraWriter?.finishWriting() }
+        // Without a picture there is nothing to close: neither movie has begun.
+        if cameraWriter?.status == .writing { if hasFrames { await cameraWriter?.finishWriting() } else { cameraWriter?.cancelWriting() } }
         let wantsGIF = outputGIF; let animationFPS = gifFPS
         let wantsRipples = CaptureSettings.recordingClickIndicators
-        if writer.status == .writing { await writer.finishWriting() }
+        if writer.status == .writing { if hasFrames { await writer.finishWriting() } else { writer.cancelWriting() } }
         clearSession()
-        guard hasFrames, writer.status == .completed else {
+        guard hasFrames else {
+            // 9.3.1: it ended before the first picture. The empty file was kept
+            // and offered for recovery at each launch, which could never work.
+            let reason = interruption ?? "It ended before the screen gave a picture."
+            for file in Self.files(of: url) { try? FileManager.default.removeItem(at: file) }
+            sidecarQueue.async { AOMCursorJournal.remove(for: url) }
+            RecordingRecovery.remove(url)
+            RecordingEventLog.record("empty", file: url, detail: reason)
+            GestureHUD.shared.show(title: "Nothing Was Recorded", detail: reason, kind: .failure)
+            throw CaptureError.captureFailed("Nothing was recorded. \(reason)")
+        }
+        guard writer.status == .completed else {
             // Preserve fragments and the journal for the recovery flow.
             let reason = interruption ?? writer.error?.localizedDescription ?? "The movie could not be finalized."
             RecordingEventLog.record("interrupted", file: url, detail: reason)
@@ -438,7 +466,9 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             GestureHUD.shared.show(title: "Creating GIF", detail: "The MP4 source has been saved.")
             do {
                 let duration = try await RecordingExportService.duration(for: url)
-                let gif = try await RecordingExportService.gif(source: url, start: 0, end: duration, fps: animationFPS,
+                // 9.3.1: a take stopped at the limit is a little longer, and
+                // with the main thread busy it was too long to export.
+                let gif = try await RecordingExportService.gif(source: url, start: 0, end: min(duration, Self.longestGIF), fps: animationFPS,
                     studio: defaultStyle, maxDimension: CaptureSettings.recordingGIFMaxDimension,
                     loops: CaptureSettings.recordingGIFLoops)
                 NSWorkspace.shared.activateFileViewerSelecting([gif])
@@ -483,6 +513,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         Task { @MainActor in
             for _ in 0..<80 where isStopping { try? await Task.sleep(for: .milliseconds(50)) }
             do {
+                guard !isStopping else { throw CaptureError.captureFailed("macOS is still closing the last take. Record again in a moment.") }
                 try await startRecording(globalRect: rect)
                 if isRecording { GestureHUD.shared.show(title: "Recording Restarted", detail: "") }
             } catch {
@@ -615,7 +646,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         switch news {
         case .elapsed(let seconds):
             elapsedSeconds = seconds
-            if outputGIF, seconds >= 120 { Task { _ = try? await stopRecording() } }
+            if outputGIF, Double(seconds) >= Self.longestGIF { Task { _ = try? await stopRecording() } }
         case .failed(let reason):
             // Stop and say why; the fragments stay recoverable.
             interruption = "The movie writer failed: \(reason)."
@@ -710,8 +741,10 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
 
     private func startClickMonitoring() {
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        // 9.3.1: noted as it is heard. In a task of its own it had the time and
+        // the place of the pointer a little later.
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
-            Task { @MainActor in self?.recordClick(event) }
+            MainActor.assumeIsolated { self?.recordClick(event) }
         }
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in self?.recordClick(event); return event }
         activityMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [weak self] event in
@@ -777,7 +810,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         // Every take followed it 60 times a second and threw the path away.
         guard recordsPointerPath else { return }
         let sampler = Timer(timeInterval: AOMCursorSampler.recordingSpacing, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.sampleCursor() }
+            MainActor.assumeIsolated { self?.sampleCursor() }
         }
         RunLoop.main.add(sampler, forMode: .common)
         cursorSampler = sampler
@@ -855,6 +888,10 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 do { try FileManager.default.trashItem(at: url, resultingItemURL: nil) } catch {
                     RecordingEventLog.record("discard-failed", file: url, detail: error.localizedDescription)
                     continue
+                }
+                // 9.3.1: with its camera, pointer and keys, which were left behind.
+                for file in Self.files(of: url).dropFirst() + [AOMCursorJournal.url(for: url)] where FileManager.default.fileExists(atPath: file.path) {
+                    try? FileManager.default.trashItem(at: file, resultingItemURL: nil)
                 }
                 RecordingRecovery.remove(url)
             }
