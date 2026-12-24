@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 import XCTest
-import AOMCore
+@testable import AOMCore
 @testable import AllOfMacOS
 
 /// 9.4: the helpers of December 24, without a key, a window or a sound: what
