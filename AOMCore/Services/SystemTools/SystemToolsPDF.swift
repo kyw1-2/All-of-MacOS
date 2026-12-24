@@ -133,9 +133,31 @@ public enum PDFTools {
         return result
     }
 
-    public static func write(_ document: PDFDocument, to url: URL, options: [PDFDocumentWriteOption: Any] = [:]) throws {
-        let written = options.isEmpty ? document.write(to: url) : document.write(to: url, withOptions: options)
-        guard written else { throw Failure.notWritten(url.lastPathComponent) }
+    /// `check` looks at the written file before it counts.
+    /// 9.3.1: over a file that exists, it is written beside it first. The save
+    /// panel lets the PDF itself be chosen: it was written over while its pages
+    /// were still read from it, and a copy that failed its check was removed
+    /// with nothing left of either.
+    public static func write(_ document: PDFDocument, to url: URL, options: [PDFDocumentWriteOption: Any] = [:],
+                             check: (URL) -> Bool = { _ in true }) throws {
+        let files = FileManager.default
+        func put(_ place: URL) -> Bool {
+            (options.isEmpty ? document.write(to: place) : document.write(to: place, withOptions: options)) && check(place)
+        }
+        guard files.fileExists(atPath: url.path) else {
+            guard put(url) else {
+                try? files.removeItem(at: url)
+                throw Failure.notWritten(url.lastPathComponent)
+            }
+            return
+        }
+        guard let staging = try? files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true) else {
+            throw Failure.notWritten(url.lastPathComponent)
+        }
+        defer { try? files.removeItem(at: staging) }
+        let beside = staging.appendingPathComponent(url.lastPathComponent)
+        guard put(beside) else { throw Failure.notWritten(url.lastPathComponent) }
+        do { _ = try files.replaceItemAt(url, withItemAt: beside) } catch { throw Failure.notWritten(url.lastPathComponent) }
     }
 
     /// A name next to `url` that isn't taken: "Report (pages 1-3).pdf",
@@ -389,10 +411,9 @@ public enum PDFTools {
     /// guards printing and editing changes).
     public static func protect(_ url: URL, password: String, to output: URL) throws {
         let document = try open(url)
-        try write(document, to: output, options: [.userPasswordOption: password, .ownerPasswordOption: password])
-        guard let check = PDFDocument(url: output), check.isEncrypted, check.isLocked, check.unlock(withPassword: password) else {
-            try? FileManager.default.removeItem(at: output)
-            throw Failure.notWritten(output.lastPathComponent)
+        try write(document, to: output, options: [.userPasswordOption: password, .ownerPasswordOption: password]) { written in
+            guard let copy = PDFDocument(url: written) else { return false }
+            return copy.isEncrypted && copy.isLocked && copy.unlock(withPassword: password)
         }
     }
 
@@ -404,11 +425,7 @@ public enum PDFTools {
         // Copying the pages into a new document drops the encryption
         // dictionary; writing the unlocked original could keep it.
         let plain = try self.document(with: Array(1...max(1, document.pageCount)), from: document)
-        try write(plain, to: output)
-        guard let check = PDFDocument(url: output), !check.isEncrypted else {
-            try? FileManager.default.removeItem(at: output)
-            throw Failure.notWritten(output.lastPathComponent)
-        }
+        try write(plain, to: output) { written in PDFDocument(url: written).map { !$0.isEncrypted } ?? false }
     }
 
     // MARK: Page numbers

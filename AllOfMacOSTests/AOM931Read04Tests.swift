@@ -181,4 +181,44 @@ final class AOM931Read04Tests: XCTestCase {
         XCTAssertNil(VPNModel.list(from: .init(status: 1, stdout: "\n", stderr: "failed")))
         XCTAssertNil(VPNModel.list(from: .init(status: -1, stdout: "", stderr: "")))
     }
+
+    // MARK: PDF
+
+    private func pdf(pages: Int) throws -> URL {
+        let document = PDFDocument()
+        for index in 0..<pages {
+            let image = NSImage(size: NSSize(width: 100, height: 200), flipped: false) { rect in
+                NSColor(white: CGFloat(index + 1) / 10, alpha: 1).setFill()
+                rect.fill()
+                return true
+            }
+            document.insert(try XCTUnwrap(PDFPage(image: image)), at: index)
+        }
+        let url = folder.appendingPathComponent("Report.pdf")
+        XCTAssertTrue(document.write(to: url))
+        return url
+    }
+
+    /// The save panel lets the PDF itself be chosen.
+    func testAPDFSavedOverItselfIsWhole() throws {
+        let url = try pdf(pages: 3)
+        XCTAssertEqual(try PDFTools.remove(url, pages: "2", to: url), 2)
+        XCTAssertEqual(PDFDocument(url: url)?.pageCount, 2)
+        try PDFTools.protect(url, password: "secret", to: url)
+        XCTAssertEqual(PDFDocument(url: url)?.isLocked, true)
+        try PDFTools.unprotect(url, password: "secret", to: url)
+        XCTAssertEqual(PDFDocument(url: url)?.pageCount, 2)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["Report.pdf"])
+    }
+
+    /// A copy that fails its check leaves what was there before, and nothing where there was nothing.
+    func testAFailedPDFLeavesTheOldFile() throws {
+        let url = try pdf(pages: 3)
+        let one = try PDFTools.document(with: [1], from: try PDFTools.open(url))
+        XCTAssertThrowsError(try PDFTools.write(one, to: url) { _ in false })
+        XCTAssertEqual(PDFDocument(url: url)?.pageCount, 3)
+        let fresh = folder.appendingPathComponent("New.pdf")
+        XCTAssertThrowsError(try PDFTools.write(one, to: fresh) { _ in false })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fresh.path))
+    }
 }
