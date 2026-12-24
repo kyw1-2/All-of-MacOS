@@ -46,6 +46,10 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     nonisolated static let hoursAhead = 13
     static let recentKey = "AOMWeather.recent.v1"
     static let todayKey = "AOMWeatherInToday"
+    /// 9.3.1: the city was asked for since the weather was turned on. Closing
+    /// that window without one had it come up with every start of AOM; the
+    /// icon's menu, Today and Settings all still have Choose City.
+    static let askedKey = "AOMWeather.askedCity"
 
     /// The last three cities chosen, newest first (Gemini 7.6 idea).
     @Published private(set) var recent: [WeatherCity] = []
@@ -150,7 +154,10 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
             self.item = item
         }
         updateItem()
-        if city == nil { DispatchQueue.main.async { Self.openCityPicker() } }
+        if city == nil, !UserDefaults.standard.bool(forKey: Self.askedKey) {
+            UserDefaults.standard.set(true, forKey: Self.askedKey)
+            DispatchQueue.main.async { Self.openCityPicker() }
+        }
         // Told the present state at once, so this asks for the first reading too.
         screenUse = AOMScreenUse.shared.$isInUse.removeDuplicates().sink { [weak self] inUse in
             self?.screenInUse = inUse
@@ -185,6 +192,7 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
 
     func stop() {
         running = false
+        if city == nil { UserDefaults.standard.removeObject(forKey: Self.askedKey) }
         combinedText = nil
         NotificationCenter.default.post(name: AOMCombinedStatus.didChange, object: nil)
         timer?.invalidate()
@@ -204,6 +212,9 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         recent = Self.remember(city, in: recent)
         if let data = try? JSONEncoder().encode(recent) { UserDefaults.standard.set(data, forKey: Self.recentKey) }
         reading = nil
+        triedAt = nil
+        // The last city's failure isn't this one's; a wait asked for still holds.
+        if waitUntil.map({ $0 <= Date() }) ?? true { problem = nil }
         UserDefaults.standard.removeObject(forKey: Self.readingKey)
         // The item shows the new city at once, even while a 429 wait holds the request.
         updateItem()
@@ -241,6 +252,9 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     func refresh(force: Bool = false) {
         defer { schedule() }
         guard let city else { updateItem(); return }
+        // 9.3.1: with the weather out of the menu bar, Today and the panel,
+        // nothing is asked, as its switch promises; choosing a city or a unit did.
+        guard running || showsInToday else { return }
         let now = Date()
         if let waitUntil, now < waitUntil { return }
         if !force, Self.isFresh(reading, city: city, unit: unit, now: now) { return }
@@ -535,11 +549,14 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        // 9.3.1: or AppKit turns Refresh Now back on with no city to refresh.
+        menu.autoenablesItems = false
         let card = NSMenuItem(title: "Weather details", action: nil, keyEquivalent: "")
         let summary = NSHostingView(rootView: WeatherMenuCard(city: city, reading: current, problem: problem))
         summary.frame = NSRect(x: 0, y: 0, width: WeatherMenuCard.width, height: 10)
         summary.frame.size.height = summary.fittingSize.height
         card.view = summary
+        card.isEnabled = false
         menu.addItem(card)
         menu.addItem(.separator())
         // 7.11: the menu bar's own fields, then the full editor in Settings.
