@@ -67,28 +67,30 @@ struct TextCaptureSettingsSection: View {
         }
     }
 
+    private struct LanguageRow: Identifiable { let id: String }
+
     /// The ordered languages, indented under Automatic languages while it is
     /// off, lined up with the other indented rows (rows carry no symbol).
     private var languageList: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            ForEach(Array(settings.selectedLanguages.enumerated()), id: \.element) { index, code in
+            AOMReorderStack(items: settings.selectedLanguages.map(LanguageRow.init), spacing: AOMSpace.x1,
+                            name: { TextCaptureLanguages.displayName(for: $0.id) },
+                            move: { settings.moveLanguage(settings.selectedLanguages[$0], by: $1 - $0) }) { language, index, handle in
+                let code = language.id
                 HStack(spacing: AOMSpace.x2) {
+                    handle
                     Text("\(index + 1).")
                         .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                         .frame(width: AOMIcon.row, alignment: .trailing)
                     Text(TextCaptureLanguages.displayName(for: code)).font(AOMFont.callout)
                     Text(code).font(AOMFont.badge).foregroundStyle(AOMColor.textGuide)
                     Spacer(minLength: AOMSpace.x2)
-                    Button { settings.moveLanguage(code, by: -1) } label: { Image(systemName: "chevron.up") }
-                        .disabled(index == 0).accessibilityLabel("Move \(code) up")
-                    Button { settings.moveLanguage(code, by: 1) } label: { Image(systemName: "chevron.down") }
-                        .disabled(index == settings.selectedLanguages.count - 1)
-                        .accessibilityLabel("Move \(code) down")
                     Button { settings.removeLanguage(code) } label: { Image(systemName: "minus.circle") }
                         .accessibilityLabel("Remove \(code)")
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
+                .aomActionMenu(ring: AOMRadius.well) { handle.actions(remove: "Remove") { settings.removeLanguage(code) } }
             }
             HStack(spacing: AOMSpace.x1) {
                 Menu("Add Language") {

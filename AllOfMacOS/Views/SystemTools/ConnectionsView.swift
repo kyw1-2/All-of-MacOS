@@ -10,10 +10,25 @@ struct ConnectionsView: View {
     @State private var filter = ""
     @State private var expanded: Set<Int> = []
 
+    @State private var sort = AOMColumnSort<Column>()
+
+    enum Column { case app, id, connections }
+
+    /// Kept in the order that was asked for while the list is read anew.
+    static func sorted(_ rows: [ConnectionMap.ProcessRow], by sort: AOMColumnSort<Column>) -> [ConnectionMap.ProcessRow] {
+        sort.applied(to: rows) { column, a, b in
+            switch column {
+            case .app: a.name.localizedStandardCompare(b.name)
+            case .id: a.pid.compared(to: b.pid)
+            case .connections: a.connections.count.compared(to: b.connections.count)
+            }
+        }
+    }
+
     private var shown: [ConnectionMap.ProcessRow] {
         let needle = filter.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !needle.isEmpty else { return map.processes }
-        return map.processes.filter { process in
+        guard !needle.isEmpty else { return Self.sorted(map.processes, by: sort) }
+        return Self.sorted(map.processes, by: sort).filter { process in
             process.name.lowercased().contains(needle) || process.connections.contains { $0.remoteHost.contains(needle) || $0.remotePort == needle }
         }
     }
@@ -43,7 +58,7 @@ struct ConnectionsView: View {
                         HStack { Text("New Since Watching"); Spacer(); Button("Clear") { map.clearEvents() }.buttonStyle(.borderless) }
                     }
                 }
-                Section("Open Connections") {
+                Section {
                     ForEach(shown) { process in
                         DisclosureGroup(isExpanded: Binding(get: { expanded.contains(process.pid) },
                                                             set: { if $0 { expanded.insert(process.pid) } else { expanded.remove(process.pid) } })) {
@@ -66,6 +81,14 @@ struct ConnectionsView: View {
                                     .disabled(process.pid == Int(ProcessInfo.processInfo.processIdentifier))
                             }
                         }
+                    }
+                } header: {
+                    HStack {
+                        Text("Open Connections")
+                        Spacer()
+                        AOMSortHeader($sort, [.init(column: .app, title: "App"), .init(column: .id, title: "ID"),
+                                              .init(column: .connections, title: "Connections")])
+                            .fixedSize()
                     }
                 }
             }

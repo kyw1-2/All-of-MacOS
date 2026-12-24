@@ -29,6 +29,7 @@ final class ZipExtractModel: ObservableObject {
     @Published private(set) var problem: String?
     @Published private(set) var loading = false
     @Published var query = "" { didSet { if query != oldValue { search() } } }
+    @Published var sortOrder: [KeyPathComparator<ZipArchive.Entry>] = [] { didSet { search() } }
     @Published var picked: Set<Int> = [] { didSet { if picked != oldValue { countPicks() } } }
     @Published var keepFolders = true
     @Published private(set) var extracting = false
@@ -66,7 +67,8 @@ final class ZipExtractModel: ObservableObject {
     }
 
     private func search() {
-        list.shown = Self.filter(list.files, paths: list.paths, query: query)
+        let found = Self.filter(list.files, paths: list.paths, query: query)
+        list.shown = sortOrder.isEmpty ? found : found.sorted(using: sortOrder)
         countPicks()
     }
 
@@ -91,7 +93,7 @@ final class ZipExtractModel: ObservableObject {
                 case .success(let list):
                     self.list = list
                     // Words typed while it was read.
-                    if !self.query.isEmpty { self.search() }
+                    if !self.query.isEmpty || !self.sortOrder.isEmpty { self.search() }
                 case .failure(let error): self.problem = error.localizedDescription
                 }
             }
@@ -296,7 +298,7 @@ struct ZipExtractView: View {
     }
 
     private var table: some View {
-        Table(model.list.shown) {
+        Table(model.list.shown, sortOrder: $model.sortOrder.endingInOwnOrder()) {
             TableColumn("") { entry in
                 Toggle("", isOn: Binding(get: { model.picked.contains(entry.id) }, set: { _ in model.toggle(entry) }))
                     .labelsHidden()
@@ -304,7 +306,7 @@ struct ZipExtractView: View {
                     .accessibilityLabel("Pick \(entry.name)")
             }
             .width(24)
-            TableColumn("Name") { entry in
+            TableColumn("Name", value: \.name) { entry in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(entry.name).lineLimit(1)
                         .foregroundStyle(entry.unsupported == nil ? AOMColor.text : AOMColor.textGuide)
@@ -316,11 +318,11 @@ struct ZipExtractView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityHint(entry.unsupported == nil ? "Picks or unpicks the file" : "")
             }
-            TableColumn("Folder in the Archive") { entry in
+            TableColumn("Folder in the Archive", value: \.folder) { entry in
                 Text(entry.folder.isEmpty ? "—" : entry.folder).lineLimit(1).foregroundStyle(AOMColor.textGuide)
                     .help(entry.path)
             }
-            TableColumn("Size") { entry in
+            TableColumn("Size", value: \.size) { entry in
                 Text(SystemStatus.size(entry.size)).monospacedDigit().foregroundStyle(AOMColor.textGuide)
             }
             .width(80)

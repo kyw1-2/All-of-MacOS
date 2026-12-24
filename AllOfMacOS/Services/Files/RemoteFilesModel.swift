@@ -20,7 +20,15 @@ final class RemoteFilesModel: ObservableObject {
     }
     @Published var selected: RemoteConnection.ID? { didSet { if selected != oldValue { placeChanged() } } }
     @Published var path = "/" { didSet { if path != oldValue { placeChanged() } } }
-    @Published private(set) var items: [RemoteItem] = [] { didSet { listedItems = Set(items) } }
+    @Published private(set) var items: [RemoteItem] = [] { didSet { listedItems = Set(items); arrange() } }
+    /// `items` as the list shows them.
+    private(set) var shownItems: [RemoteItem] = []
+    @Published var sort = AOMColumnSort<AOMFileColumn>() { didSet { if sort != oldValue { arrange() } } }
+    private func arrange() {
+        shownItems = AOMFileColumn.sorted(items, by: sort) {
+            AOMFileColumn.Facts(name: $0.name, isFolder: $0.isFolder, size: $0.size, modified: $0.modified)
+        }
+    }
     /// `items`, to find one in. 9.2 (re-review 11-25): each row on screen went
     /// through the whole list for its menu, with each step of a transfer.
     private var listedItems: Set<RemoteItem> = []

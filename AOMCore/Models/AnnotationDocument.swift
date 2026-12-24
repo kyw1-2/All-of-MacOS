@@ -281,12 +281,13 @@ public struct AnnotationDocument {
     }
 
     /// Moves an object up or down the z-order.
+    /// Forward by `offset` layers, or back. One step to undo however far it goes.
     public mutating func reorder(_ id: UUID, offset: Int) {
         guard let index = objects.firstIndex(where: { $0.id == id }) else { return }
         let destination = index + offset
-        guard objects.indices.contains(destination) else { return }
+        guard offset != 0, objects.indices.contains(destination) else { return }
         beginChange()
-        objects.swapAt(index, destination)
+        objects = AOMReorderPlan.moved(objects, from: index, to: destination)
     }
 
     public var canUndo: Bool { !undoStack.isEmpty }

@@ -184,10 +184,12 @@ struct FolderRulesRuleEditor: View {
 
     private func actions(_ rule: FolderRule) -> some View {
         AOMSection("Actions", footer: "Actions run in order on the matching item. If one fails, the rest wait for the next check.") {
-            ForEach(rule.actions) { action in
+            AOMReorderStack(items: rule.actions, name: \.kind.title, move: { from, to in
+                model.edit { $0.actions = AOMReorderPlan.moved($0.actions, from: from, to: to) }
+            }) { action, _, handle in
                 let binding = actionBinding(action.id, fallback: action)
                 VStack(alignment: .leading, spacing: 0) {
-                    AOMConditionRow(canRemove: rule.actions.count > 1, addLabel: "Add Action", removeLabel: "Remove Action",
+                    AOMConditionRow(handle: handle, canRemove: rule.actions.count > 1, addLabel: "Add Action", removeLabel: "Remove Action",
                                     add: { addAction(after: action.id) },
                                     remove: { model.edit { $0.actions.removeAll { $0.id == action.id } } }) {
                         FolderRuleActionSubject(action: binding)
@@ -197,9 +199,8 @@ struct FolderRulesRuleEditor: View {
                     // The action's settings under its row, at the full width of the card.
                     FolderRuleActionOptions(action: binding)
                 }
-                .contextMenu {
-                    Button("Move Up") { moveAction(action.id, by: -1) }
-                    Button("Move Down") { moveAction(action.id, by: 1) }
+                .aomActionMenu(ring: AOMRadius.well) {
+                    rule.actions.count < 2 ? [] : handle.actions(remove: "Remove Action") { model.edit { $0.actions.removeAll { $0.id == action.id } } }
                 }
             }
             if rule.actions.isEmpty {
@@ -225,15 +226,6 @@ struct FolderRulesRuleEditor: View {
             } else {
                 rule.actions.append(action)
             }
-        }
-    }
-
-    private func moveAction(_ id: UUID, by offset: Int) {
-        model.edit { rule in
-            guard let index = rule.actions.firstIndex(where: { $0.id == id }) else { return }
-            let target = index + offset
-            guard rule.actions.indices.contains(target) else { return }
-            rule.actions.swapAt(index, target)
         }
     }
 

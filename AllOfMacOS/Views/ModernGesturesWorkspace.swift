@@ -1059,7 +1059,7 @@ struct ModernGesturesWorkspace: View {
     }
 
     private func table(_ rows: [Trigger], page: Presentation, previewID: UUID?) -> some View {
-        Table(rows, selection: tableSelection(page), sortOrder: $sortOrder) {
+        Table(rows, selection: tableSelection(page), sortOrder: $sortOrder.endingInOwnOrder()) {
             TableColumn("On") { trigger in
                 Toggle(trigger.displayName, isOn: Binding(get: { trigger.isEnabled },
                                                           set: { appState.setTriggerEnabled($0, triggerID: trigger.id) }))

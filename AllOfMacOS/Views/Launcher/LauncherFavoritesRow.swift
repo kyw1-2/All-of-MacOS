@@ -60,43 +60,43 @@ private struct LauncherFavoritesManager: View {
                 Text("Removing a favorite keeps the app or command.")
                     .font(.callout).foregroundStyle(.aomGuide)
                     .fixedSize(horizontal: false, vertical: true)
-                List(entries) { entry in
-                    let reason = entry.reason(listedApps: listedApps, switches: switches)
-                    HStack(spacing: AOMSpace.x2) {
-                        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                            Text(entry.title).lineLimit(1).truncationMode(.middle)
-                            if let folder = entry.folder {
-                                Text(folder).font(.callout).foregroundStyle(.aomGuide)
-                                    .lineLimit(1).truncationMode(.middle)
+                ScrollView {
+                    AOMReorderStack(items: entries, name: \.name, move: { store.manage(entries[$0], .move(to: $1)) }) { entry, _, handle in
+                        let reason = entry.reason(listedApps: listedApps, switches: switches)
+                        HStack(spacing: AOMSpace.x2) {
+                            handle
+                            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                                Text(entry.title).lineLimit(1).truncationMode(.middle)
+                                if let folder = entry.folder {
+                                    Text(folder).font(.callout).foregroundStyle(.aomGuide)
+                                        .lineLimit(1).truncationMode(.middle)
+                                }
+                            }
+                            .help(entry.name)
+                            .accessibilityElement(children: .combine)
+                            Spacer(minLength: AOMSpace.x1)
+                            if let reason {
+                                Text(reason)
+                                    .font(.callout).foregroundStyle(.aomGuide)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .layoutPriority(1)
+                            }
+                            AOMIconButton("minus.circle", label: "Remove \(entry.name) from Favorites") {
+                                store.manage(entry, .remove)
                             }
                         }
-                        .help(entry.name)
-                        .accessibilityElement(children: .combine)
-                        Spacer(minLength: AOMSpace.x1)
-                        if let reason {
-                            Text(reason)
-                                .font(.callout).foregroundStyle(.aomGuide)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .layoutPriority(1)
-                        }
-                        AOMIconButton("arrow.up", label: "Move \(entry.name) up") {
-                            store.manage(entry, .up)
-                        }
-                        .disabled(entry.id == entries.first?.id)
-                        AOMIconButton("arrow.down", label: "Move \(entry.name) down") {
-                            store.manage(entry, .down)
-                        }
-                        .disabled(entry.id == entries.last?.id)
-                        AOMIconButton("minus.circle", label: "Remove \(entry.name) from Favorites") {
-                            store.manage(entry, .remove)
-                        }
-                    }
-                    .padding(.vertical, AOMSpace.x1)
+                        .padding(.vertical, AOMSpace.x1)
+                        .padding(.horizontal, AOMSpace.x2)
+                        .frame(minHeight: AOMSize.listRowDouble)
+                        .aomActionMenu(ring: AOMRadius.well) { handle.actions(remove: "Remove from Favorites") { store.manage(entry, .remove) } }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-                    .aomPreviewSection(LauncherFavoritesPreview.managing && entry.id == LauncherFavoritesPreview.unavailable
-                                       ? "launcher.favoriteUnavailable" : "", ["reason": reason ?? "", "count": entries.count])
+                        .aomPreviewSection(LauncherFavoritesPreview.managing && entry.id == LauncherFavoritesPreview.unavailable
+                                           ? "launcher.favoriteUnavailable" : "", ["reason": reason ?? "", "count": entries.count])
 #endif
+                    }
+                    .padding(AOMSpace.x1)
                 }
+                .scrollIndicators(.aomQuiet)
                 .aomListWell()
                 .accessibilityLabel("Saved apps and commands")
             }

@@ -620,6 +620,8 @@ struct AOMConditionGroupHeader: View {
 /// level. Remove is disabled for the last row instead of hidden, so rows
 /// never jump.
 struct AOMConditionRow<Subject: View, Value: View>: View {
+    /// For rows whose order means something.
+    var handle: AOMReorderHandle?
     var depth = 0
     var canRemove = true
     var showsDivider = true
@@ -630,10 +632,11 @@ struct AOMConditionRow<Subject: View, Value: View>: View {
     @ViewBuilder var subject: Subject
     @ViewBuilder var value: Value
 
-    init(depth: Int = 0, canRemove: Bool = true, showsDivider: Bool = true,
+    init(handle: AOMReorderHandle? = nil, depth: Int = 0, canRemove: Bool = true, showsDivider: Bool = true,
          addLabel: String = "Add Condition", removeLabel: String = "Remove Condition",
          add: @escaping () -> Void, remove: @escaping () -> Void,
          @ViewBuilder subject: () -> Subject, @ViewBuilder value: () -> Value) {
+        self.handle = handle
         self.depth = depth
         self.canRemove = canRemove
         self.showsDivider = showsDivider
@@ -647,6 +650,7 @@ struct AOMConditionRow<Subject: View, Value: View>: View {
 
     var body: some View {
         HStack(spacing: AOMSpace.x2) {
+            if let handle { handle }
             subject
                 .labelsHidden()
                 .fixedSize()

@@ -61,6 +61,9 @@ public enum FolderCompare {
         public let path: String
         public var left: Side?
         public var right: Side?
+        /// To sort by: what isn't there is less than nothing.
+        public var leftSize: Int64 { left?.size ?? -1 }
+        public var rightSize: Int64 { right?.size ?? -1 }
         public var status: Status
         public var note: String?
         /// The folder on the other side a missing item would go into.

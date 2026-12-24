@@ -140,10 +140,10 @@ struct PasteRecipeStudio: View {
                         .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
                 }
                 ScrollView {
-                    VStack(spacing: AOMSpace.x1) {
-                        ForEach(Array(recipe.wrappedValue.steps.enumerated()), id: \.element.id) { index, step in
-                            stepCard(recipe, index: index, step: step, locked: builtIn)
-                        }
+                    AOMReorderStack(items: recipe.wrappedValue.steps, spacing: AOMSpace.x1, canMove: { _ in !builtIn }, name: \.title, move: { from, to in
+                        recipe.wrappedValue.steps = AOMReorderPlan.moved(recipe.wrappedValue.steps, from: from, to: to)
+                    }) { step, index, handle in
+                        stepCard(recipe, index: index, step: step, locked: builtIn, handle: handle)
                     }
                 }
                 .scrollIndicators(.aomQuiet)
@@ -157,22 +157,18 @@ struct PasteRecipeStudio: View {
         preview.trace.first { $0.stepID == step.id }?.status
     }
 
-    private func stepCard(_ recipe: Binding<PasteRecipe>, index: Int, step: PasteRecipeStep, locked: Bool) -> some View {
-        let count = recipe.wrappedValue.steps.count
+    private func stepCard(_ recipe: Binding<PasteRecipe>, index: Int, step: PasteRecipeStep, locked: Bool, handle: AOMReorderHandle) -> some View {
         let stepBinding = Binding(get: { recipe.wrappedValue.steps.indices.contains(index) ? recipe.wrappedValue.steps[index] : step },
                                   set: { if recipe.wrappedValue.steps.indices.contains(index) { recipe.wrappedValue.steps[index] = $0 } })
         return VStack(alignment: .leading, spacing: AOMSpace.x1) {
             HStack(spacing: AOMSpace.x2) {
+                if !locked { handle }
                 Text("\(index + 1)").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
                 Toggle(step.title, isOn: stepBinding.isEnabled).toggleStyle(.checkbox).disabled(locked)
                     .accessibilityLabel("Step \(index + 1), \(step.title)")
                 Spacer()
                 if let status = status(for: step) { statusLabel(status) }
                 if !locked {
-                    AOMIconButton("chevron.up", label: "Move Up") { recipe.wrappedValue.steps.swapAt(index, index - 1) }
-                        .disabled(index == 0)
-                    AOMIconButton("chevron.down", label: "Move Down") { recipe.wrappedValue.steps.swapAt(index, index + 1) }
-                        .disabled(index == count - 1)
                     AOMIconButton("trash", label: "Remove Step") { recipe.wrappedValue.steps.remove(at: index) }
                 }
             }
@@ -195,6 +191,7 @@ struct PasteRecipeStudio: View {
         }
         .padding(AOMSpace.x2)
         .aomCard(padding: 0)
+        .aomActionMenu(ring: AOMRadius.card) { locked ? [] : handle.actions(remove: "Remove Step") { recipe.wrappedValue.steps.removeAll { $0.id == step.id } } }
         .accessibilityElement(children: .contain)
     }
 

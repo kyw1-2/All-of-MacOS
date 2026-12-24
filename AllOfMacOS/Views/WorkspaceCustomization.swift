@@ -302,7 +302,12 @@ struct WorkspaceCustomizeSheet: View {
                         }
                     }
                     AOMSection("Quick Actions", footer: "You can also drag one onto another on Today.") {
-                        ForEach(layout.order) { quickActionRow($0) }
+                        AOMReorderStack(items: layout.order, name: \.title, move: { from, to in
+                            let kind = layout.order[from], next = AOMReorderPlan.moved(layout.order, from: from, to: to)
+                            layout.change("Move Quick Action", undoManager: undoManager) {
+                                $0.move(kind, before: next.indices.contains(to + 1) ? next[to + 1] : nil)
+                            }
+                        }) { kind, _, handle in quickActionRow(kind, handle) }
                     }
                     .disabled(!layout.shows(.quickActions))
                 }
@@ -326,20 +331,14 @@ struct WorkspaceCustomizeSheet: View {
         .background(AOMColor.canvas)
     }
 
-    private func quickActionRow(_ kind: WorkspaceQuickActionKind) -> some View {
+    private func quickActionRow(_ kind: WorkspaceQuickActionKind, _ handle: AOMReorderHandle) -> some View {
         AOMSettingRow(kind.title, detail: kind.shortcut, symbol: kind.symbol) {
-            HStack(spacing: AOMSpace.x1) {
-                AOMIconButton("chevron.up", label: "Move \(kind.title) Up") {
-                    layout.change("Move Quick Action", undoManager: undoManager) { $0.move(kind, by: -1) }
-                }
-                .disabled(!layout.shows(kind) || !layout.canMove(kind, by: -1))
-                AOMIconButton("chevron.down", label: "Move \(kind.title) Down") {
-                    layout.change("Move Quick Action", undoManager: undoManager) { $0.move(kind, by: 1) }
-                }
-                .disabled(!layout.shows(kind) || !layout.canMove(kind, by: 1))
+            HStack(spacing: AOMSpace.x2) {
                 Toggle(kind.title, isOn: binding(kind.layoutID, name: "Quick Action"))
+                handle
             }
         }
+        .aomActionMenu(ring: AOMRadius.well) { handle.actions }
     }
 
     /// A switch that shows (on) or hides (off) one id, as an undoable step.

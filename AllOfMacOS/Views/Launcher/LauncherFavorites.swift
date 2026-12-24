@@ -105,16 +105,17 @@ final class LauncherFavorites: ObservableObject {
         }
     }
 
-    enum ManagementEdit { case up, down, remove }
+    /// `to`: its place among the saved ones afterwards.
+    enum ManagementEdit: Equatable { case move(to: Int), remove }
 
     @discardableResult
     func manage(_ entry: Saved, _ edit: ManagementEdit) -> Bool {
         guard entry.revision == revision, let i = ids.firstIndex(of: entry.id) else { return false }
         switch edit {
-        case .up where i > 0: ids.swapAt(i, i - 1)
-        case .down where i + 1 < ids.count: ids.swapAt(i, i + 1)
+        case .move(let to):
+            guard ids.indices.contains(to), to != i else { return false }
+            ids = AOMReorderPlan.moved(ids, from: i, to: to)
         case .remove: ids.remove(at: i)
-        default: return false
         }
         save()
         return true

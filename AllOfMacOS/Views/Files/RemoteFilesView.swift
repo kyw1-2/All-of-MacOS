@@ -158,30 +158,39 @@ struct RemoteFilesView: View {
             if let error = model.error {
                 Label(error, systemImage: "exclamationmark.triangle.fill").font(AOMFont.callout).foregroundStyle(AOMColor.dangerText)
             }
-            List(model.items) { item in
-                HStack {
-                    Image(systemName: item.isFolder ? "folder.fill" : "doc").foregroundStyle(item.isFolder ? AOMColor.accent : AOMColor.textSecondary)
-                    Text(item.name).lineLimit(1)
-                    Spacer()
-                    if !item.isFolder {
-                        Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)).font(AOMFont.caption).monospacedDigit()
+            VStack(spacing: 0) {
+                AOMSortHeader($model.sort, [.init(column: .name, title: AOMFileColumn.name.title, fills: true),
+                                            .init(column: .size, title: AOMFileColumn.size.title, width: Self.sizeWidth),
+                                            .init(column: .modified, title: AOMFileColumn.modified.title, width: Self.dateWidth)])
+                    .padding(.horizontal, AOMSpace.x4)
+                List(model.shownItems) { item in
+                    HStack(spacing: AOMSpace.x3) {
+                        Image(systemName: item.isFolder ? "folder.fill" : "doc").foregroundStyle(item.isFolder ? AOMColor.accent : AOMColor.textSecondary)
+                        Text(item.name).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(item.isFolder ? "" : ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
+                            .font(AOMFont.caption).monospacedDigit().lineLimit(1)
+                            .frame(width: Self.sizeWidth, alignment: .trailing)
+                        Text(item.modified?.formatted(date: .abbreviated, time: .shortened) ?? "")
+                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
+                            .frame(width: Self.dateWidth, alignment: .trailing)
                     }
-                    if let modified = item.modified {
-                        Text(modified.formatted(date: .abbreviated, time: .shortened)).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { item.isFolder ? model.enter(item) : model.download(item) }
+                    .accessibilityAction(named: item.isFolder ? "Open" : "Download") { item.isFolder ? model.enter(item) : model.download(item) }
+                    .contextMenu {
+                        if item.isFolder { Button("Open") { model.enter(item) } } else { Button("Download…") { model.download(item) } }
+                        Button("Delete…", role: .destructive) { pendingDelete = model.pin(item) }
+                            .disabled(model.pin(item) == nil)
                     }
                 }
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { item.isFolder ? model.enter(item) : model.download(item) }
-                .accessibilityAction(named: item.isFolder ? "Open" : "Download") { item.isFolder ? model.enter(item) : model.download(item) }
-                .contextMenu {
-                    if item.isFolder { Button("Open") { model.enter(item) } } else { Button("Download…") { model.download(item) } }
-                    Button("Delete…", role: .destructive) { pendingDelete = model.pin(item) }
-                        .disabled(model.pin(item) == nil)
-                }
+                .frame(minHeight: 200)
             }
-            .frame(minHeight: 200)
         }
     }
+
+    private static let sizeWidth: CGFloat = 72
+    private static let dateWidth: CGFloat = 152
 
     private var syncPanel: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {

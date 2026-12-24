@@ -47,6 +47,7 @@ final class FolderCompareModel: ObservableObject {
     // direction changes. The window went through every item some ten times each
     // time it was drawn.
     private(set) var shown: [FolderCompare.Item] = []
+    @Published var sortOrder: [KeyPathComparator<FolderCompare.Item>] = [] { didSet { relist() } }
     private(set) var copyable: [FolderCompare.Item] = []
     /// "3 only on the left, 12 same"
     private(set) var counts = ""
@@ -59,6 +60,7 @@ final class FolderCompareModel: ObservableObject {
         case .missing: shown = items.filter { $0.status == direction.copies }
         case .differences: shown = items.filter { $0.status != .same }
         }
+        if !sortOrder.isEmpty { shown.sort(using: sortOrder) }
         let count = items.reduce(into: [FolderCompare.Status: Int]()) { $0[$1.status, default: 0] += 1 }
         counts = FolderCompare.Status.allCases.compactMap { status in
             count[status].map { "\($0) \(status.title.lowercased())" }
@@ -222,7 +224,7 @@ struct FolderCompareView: View {
                     Text(model.counts).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                     Spacer()
                 }
-                Table(model.shown) {
+                Table(model.shown, sortOrder: $model.sortOrder.endingInOwnOrder()) {
                     TableColumn("") { item in
                         if item.canCopy && item.status == model.direction.copies {
                             Toggle("", isOn: Binding(get: { model.picked.contains(item.id) },
@@ -232,13 +234,13 @@ struct FolderCompareView: View {
                         }
                     }
                     .width(24)
-                    TableColumn("Status") { item in
+                    TableColumn("Status", value: \.status.title) { item in
                         Label(item.status.title, systemImage: symbol(item.status))
                             .foregroundStyle(color(item.status))
                             .lineLimit(1)
                     }
                     .width(min: 120, ideal: 150)
-                    TableColumn("Path") { item in
+                    TableColumn("Path", value: \.path) { item in
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.path).lineLimit(1).truncationMode(.middle).help(item.path)
                             if let note = model.notes[item.id] ?? item.note {
@@ -246,9 +248,9 @@ struct FolderCompareView: View {
                             }
                         }
                     }
-                    TableColumn("Left") { item in Text(describe(item.left)).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide) }
+                    TableColumn("Left", value: \.leftSize) { item in Text(describe(item.left)).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide) }
                         .width(min: 110, ideal: 150)
-                    TableColumn("Right") { item in Text(describe(item.right)).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide) }
+                    TableColumn("Right", value: \.rightSize) { item in Text(describe(item.right)).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide) }
                         .width(min: 110, ideal: 150)
                 }
                 // Gemini 7.5 idea (ForkLift): a row that differs opens in the tool that shows how.

@@ -116,15 +116,15 @@ extension AnnotationEditorView {
                 }
                 if !document.objects.isEmpty {
                     section("Layers") {
-                        ForEach(document.objects) { object in
+                        // The one in front is at the top, as it lies on the picture.
+                        AOMReorderStack(items: document.objects.reversed(), name: \.displayName, move: { from, to in
+                            document.reorder(document.objects[document.objects.count - 1 - from].id, offset: from - to)
+                        }) { object, _, handle in
                             HStack {
+                                handle
                                 Image(systemName: object.kind.iconName).frame(width: 16)
                                 Text(object.displayName).lineLimit(1).font(AOMFont.caption)
                                 Spacer()
-                                Button { document.reorder(object.id, offset: 1) } label: { Image(systemName: "arrow.up") }
-                                    .buttonStyle(.plain).help("Bring Forward")
-                                Button { document.reorder(object.id, offset: -1) } label: { Image(systemName: "arrow.down") }
-                                    .buttonStyle(.plain).help("Send Backward")
                                 Button { document.remove(object.id); if selectedID == object.id { selectedID = nil } }
                                     label: { Image(systemName: "trash") }
                                     .buttonStyle(.plain).help("Delete")
@@ -138,6 +138,7 @@ extension AnnotationEditorView {
                             .aomTapTarget(cornerRadius: AOMRadius.control, isSelected: selectedID == object.id) {
                                 selectTool(.move); selectedID = object.id; style = object.style
                             }
+                            .aomActionMenu(ring: AOMRadius.control) { handle.actions(remove: "Delete") { document.remove(object.id); if selectedID == object.id { selectedID = nil } } }
                         }
                     }
                 }

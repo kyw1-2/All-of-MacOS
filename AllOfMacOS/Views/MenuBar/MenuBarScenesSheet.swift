@@ -39,7 +39,11 @@ struct MenuBarScenesSheet: View {
                                 .padding(.horizontal, AOMSpace.rowInset)
                                 .padding(.vertical, AOMSpace.x2)
                         }
-                        ForEach($draft) { $scene in row($scene) }
+                        AOMReorderStack(items: draft, name: \.presetName, move: { draft = AOMReorderPlan.moved(draft, from: $0, to: $1) }) { scene, _, handle in
+                            row(Binding(get: { draft.first { $0.id == scene.id } ?? scene }, set: { value in
+                                if let index = draft.firstIndex(where: { $0.id == scene.id }) { draft[index] = value }
+                            }), handle)
+                        }
                     }
                     Menu {
                         Button("On Battery") { add(.onBattery) }
@@ -80,9 +84,10 @@ struct MenuBarScenesSheet: View {
         }
     }
 
-    private func row(_ scene: Binding<MenuBarScene>) -> some View {
+    private func row(_ scene: Binding<MenuBarScene>, _ handle: AOMReorderHandle) -> some View {
         let current = scene.wrappedValue
         return HStack(spacing: AOMSpace.x2) {
+            handle
             Toggle("On", isOn: scene.isEnabled)
                 .toggleStyle(.switch)
                 .labelsHidden()
@@ -106,13 +111,6 @@ struct MenuBarScenesSheet: View {
             .labelsHidden()
             .frame(width: 150)
             Button {
-                move(current.id, by: -1)
-            } label: { Image(systemName: "chevron.up") }
-                .buttonStyle(.borderless)
-                .disabled(draft.first?.id == current.id)
-                .help("Check This Rule Earlier")
-                .accessibilityLabel("Move Up")
-            Button {
                 draft.removeAll { $0.id == current.id }
             } label: { Image(systemName: "minus.circle") }
                 .buttonStyle(.borderless)
@@ -121,6 +119,7 @@ struct MenuBarScenesSheet: View {
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x1)
+        .aomActionMenu(ring: AOMRadius.well) { handle.actions(remove: "Remove Rule") { draft.removeAll { $0.id == current.id } } }
     }
 
     @ViewBuilder
@@ -156,11 +155,6 @@ struct MenuBarScenesSheet: View {
     private func add(_ trigger: MenuBarScene.Trigger) {
         let preset = presets.first(where: { $0.name != MenuBarPresets.applied })?.name ?? presets.first?.name ?? ""
         draft.append(MenuBarScene(presetName: preset, trigger: trigger))
-    }
-
-    private func move(_ id: UUID, by offset: Int) {
-        guard let index = draft.firstIndex(where: { $0.id == id }), draft.indices.contains(index + offset) else { return }
-        draft.swapAt(index, index + offset)
     }
 
     enum DayChoice: String, CaseIterable, Identifiable {

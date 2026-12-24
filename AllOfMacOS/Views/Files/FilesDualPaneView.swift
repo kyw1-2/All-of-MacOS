@@ -108,6 +108,7 @@ final class FilesPaneModel: ObservableObject {
     @Published var selection: Set<String> = [] { didSet { chosen = nil } }
     /// 8.17 (U08): tag chips over the list; items with any chosen tag show.
     @Published var tagFilter: [String] = [] { didSet { relist() } }
+    @Published var sort = AOMColumnSort<AOMFileColumn>() { didSet { if sort != oldValue { relist() } } }
     @Published private(set) var problem: String?
     /// 7.37 (F2): the folder is read off the main thread; true meanwhile.
     @Published private(set) var loading = false
@@ -128,8 +129,11 @@ final class FilesPaneModel: ObservableObject {
 
     private func relist() {
         chosen = nil
-        visibleItems = tagFilter.isEmpty ? items : items.filter { item in
+        let shown = tagFilter.isEmpty ? items : items.filter { item in
             item.tags.contains { tag in tagFilter.contains { FinderTags.same($0, tag) } }
+        }
+        visibleItems = AOMFileColumn.sorted(shown, by: sort) {
+            AOMFileColumn.Facts(name: $0.url.lastPathComponent, isFolder: $0.isFolder, size: $0.size, modified: $0.modified)
         }
     }
     /// Reads are numbered: only the newest one lands, so moving A → B → C
@@ -490,6 +494,8 @@ struct FilesPaneColumn: View {
                               message: "Drop files here to copy, or choose another folder.")
             case .list:
                 FilesTagFilterBar(model: model)
+                AOMSortHeader($model.sort, AOMFileColumn.allCases.map { .init(column: $0, title: $0.title) })
+                    .padding(.horizontal, AOMSpace.x3)
                 fileList
                 selectionBar
             }

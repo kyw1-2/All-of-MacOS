@@ -521,24 +521,20 @@ struct MenuBarWeatherPane: View {
                         Text("Sample values").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                 }
-                ForEach(orderedFields, id: \.self) { field in
-                    let index = weather.fields.firstIndex(of: field)
+                // Those that show, in their order; then the others, which have none.
+                AOMReorderStack(items: orderedFields.map(FieldRow.init), spacing: 8, canMove: { weather.fields.contains($0.id) },
+                                name: { $0.id.title }, move: { weather.fields = AOMReorderPlan.moved(weather.fields, from: $0, to: $1) }) { row, _, handle in
+                    let field = row.id, index = weather.fields.firstIndex(of: field)
                     HStack(spacing: 8) {
+                        handle
                         Toggle(field.title, isOn: Binding(get: { index != nil }, set: { on in
                             if on { if !weather.fields.contains(field) { weather.fields.append(field) } }
                             else { weather.fields.removeAll { $0 == field } }
                         }))
                         .toggleStyle(.checkbox)
                         Spacer()
-                        if let index {
-                            Button { move(index, by: -1) } label: { Image(systemName: "chevron.up") }
-                                .buttonStyle(.borderless).disabled(index == 0)
-                                .accessibilityLabel("Move \(field.title) up")
-                            Button { move(index, by: 1) } label: { Image(systemName: "chevron.down") }
-                                .buttonStyle(.borderless).disabled(index == weather.fields.count - 1)
-                                .accessibilityLabel("Move \(field.title) down")
-                        }
                     }
+                    .aomActionMenu(ring: AOMRadius.well) { handle.actions }
                 }
                 Text("Untick everything for the icon alone. A long line drops its last items first; the tooltip and the weather menu show all of it.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
@@ -560,11 +556,7 @@ struct MenuBarWeatherPane: View {
 
     private var previewLine: String { MenuBarWeather.line(previewReading, fields: weather.fields).text }
 
-    private func move(_ index: Int, by delta: Int) {
-        let target = index + delta
-        guard weather.fields.indices.contains(index), weather.fields.indices.contains(target) else { return }
-        weather.fields.swapAt(index, target)
-    }
+    private struct FieldRow: Identifiable { let id: MenuBarWeather.Field }
 }
 
 struct MenuBarAOMMenuPane: View {

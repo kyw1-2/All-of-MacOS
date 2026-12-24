@@ -367,25 +367,31 @@ struct RecordingExportEditor: View {
                 }
             }
             longList(clips.count) {
-                ForEach(Array(clips.enumerated()), id: \.element.id) { index, clip in
+                AOMReorderStack(items: clips, isLong: clips.count > Self.listRows, name: { Self.range($0) }, move: { from, to in
+                    clips = AOMReorderPlan.moved(clips, from: from, to: to)
+                    saveProject()
+                }) { clip, index, handle in
                     cardRow {
-                        Text("\(index + 1). \(Self.clock(clip.start)) → \(Self.clock(clip.end))")
+                        handle
+                        Text("\(index + 1). \(Self.range(clip))")
                             .font(AOMFont.body.monospacedDigit()).foregroundStyle(AOMColor.text)
                         Spacer()
-                        AOMIconButton("arrow.up", label: "Move Range Up") { clips.swapAt(index, index - 1); saveProject() }
-                            .disabled(index == 0)
-                        AOMIconButton("arrow.down", label: "Move Range Down") { clips.swapAt(index, index + 1); saveProject() }
-                            .disabled(index + 1 == clips.count)
                         // Splits where the player stands (3.3 split at the Zoom
                         // "At" value instead).
                         Button("Split at Playhead") { split(clipAt: index) }
                             .help("Split this range where the preview's playhead is")
                         AOMIconButton("trash", label: "Remove Range", role: .destructive) { clips.remove(at: index); saveProject() }
                     }
+                    .aomActionMenu(ring: AOMRadius.well) {
+                        [.choice("Split at Playhead", symbol: "scissors") { split(clipAt: index) }]
+                            + handle.actions(remove: "Remove Range") { clips.remove(at: index); saveProject() }
+                    }
                 }
             }
         }
     }
+
+    private static func range(_ clip: AOMStudioClip) -> String { "\(clock(clip.start)) → \(clock(clip.end))" }
 
     private func cutSilences() {
         let base = exportClips

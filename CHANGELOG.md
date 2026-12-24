@@ -34,6 +34,10 @@
 - Clips: the bar, the right-click menu, “…” and the ⇧⌘V shelf's cards have the same actions in the same words. The list has Copy, Pinboards and “…” at the end of a row under the pointer. Edit…, Expire, Duplicate, Show In, Share… and Rename… in the gallery were on the shelf or in the list only.
 - Clips: Space in the gallery picks; the large view is ⌘Y, on the shelf too, where Space goes on showing the card large. The bar's Copy is ⌘C, and Return still copies.
 - Clips: a title that was typed is kept when another item is chosen. It was dropped.
+- **Automations: several can be chosen and turned on or off, pinned to Today, duplicated or deleted at once,** and one Undo brings them all back. ⌘-click, ⇧-click, ⌘A and Space choose, in the list and in the table alike.
+- Automations: the bar, the right-click menu, “…” on a row and in the editor have the same actions in the same words. Run, Rename and Pin to Today were each in one of them only.
+- Files: the shelf on the page, the floating shelf and the recent files have the same actions in the same words: Share…, AirDrop…, Convert…, Compare, Extract Files… and Copy Path As were on the floating shelf only. A right-click on one of several chosen files is about all of them, and the menu says how many.
+- The floating shelf follows the rules of every list: ⇧ with an arrow or a click takes in the files on the way from where you began, and ⌘Y shows a file as Space does.
 
 ## [9.2.0] - unreleased — What the reviews of 9.1 found
 
