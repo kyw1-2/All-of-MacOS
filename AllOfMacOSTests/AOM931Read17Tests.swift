@@ -93,4 +93,22 @@ final class AOM931Read17Tests: XCTestCase {
         XCTAssertFalse(PaletteKnowledge.isLearnable("event.LECTURE|1800000000"))
         XCTAssertTrue(PaletteKnowledge.isLearnable("schedule.screen"))
     }
+
+
+    // MARK: What stays in memory
+
+    /// Read from the file as it is now, not as it was at the first look.
+    func testAnAppsVersionIsReadAgainAfterAnUpdate() throws {
+        let app = FileManager.default.temporaryDirectory.appendingPathComponent("AOM931Read17-\(UUID().uuidString).app", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: app) }
+        let contents = app.appendingPathComponent("Contents", isDirectory: true)
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        for version in ["1.0", "2.0"] {
+            try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.example.tool", "CFBundleShortVersionString": version],
+                                               format: .xml, options: 0)
+                .write(to: contents.appendingPathComponent("Info.plist"))
+            XCTAssertEqual(PaletteAppInfo.value("CFBundleShortVersionString", of: app), version)
+        }
+        XCTAssertNil(PaletteAppInfo.value("LSApplicationCategoryType", of: app))
+    }
 }

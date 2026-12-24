@@ -178,9 +178,7 @@ final class PaletteShortcutSheet {
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
               NSEvent.pressedMouseButtons == 0, !IsSecureEventInputEnabled(), AutomationGate.isOn else { return nil }
-        if let url = app.bundleURL, let bundle = Bundle(url: url),
-           let category = bundle.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String,
-           category.contains("games") { return nil }
+        if let url = app.bundleURL, PaletteAppInfo.value("LSApplicationCategoryType", of: url)?.contains("games") == true { return nil }
         return app
     }
 
@@ -206,7 +204,7 @@ final class PaletteShortcutSheet {
         let pid = app.processIdentifier
         let name = app.localizedName ?? "App"
         let bundleID = app.bundleIdentifier
-        let version = app.bundleURL.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
+        let version = app.bundleURL.flatMap { PaletteAppInfo.value("CFBundleShortVersionString", of: $0) }
         let icon = app.icon
         Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) {
