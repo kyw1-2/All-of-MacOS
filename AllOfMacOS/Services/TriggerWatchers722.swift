@@ -20,6 +20,7 @@ final class MicrophoneActivityWatcher {
     private var runningBlock: AudioObjectPropertyListenerBlock?
     private var defaultBlock: AudioObjectPropertyListenerBlock?
     private var last: Bool?
+    private var restarts: NSObjectProtocol?
 
     init(onChange: @escaping (Bool) -> Void) { self.onChange = onChange }
 
@@ -38,6 +39,17 @@ final class MicrophoneActivityWatcher {
             defaultBlock = block
         }
         attachToDefault()
+        // 9.3.1: the audio service starts again without its listeners.
+        if restarts == nil {
+            restarts = NotificationCenter.default.addObserver(forName: AudioServiceRestart.didRestart, object: nil, queue: .main) { [weak self] _ in
+                guard let self, self.defaultBlock != nil else { return }
+                let before = self.last
+                self.start()
+                // What changed meanwhile is told, not taken for the start.
+                if let before, let now = self.last, before != now { self.onChange(now) }
+            }
+            AOMMain.now { AudioServiceRestart.watch() }
+        }
     }
 
     func stop() {
@@ -50,7 +62,10 @@ final class MicrophoneActivityWatcher {
         last = nil
     }
 
-    deinit { stop() }
+    deinit {
+        stop()
+        if let restarts { NotificationCenter.default.removeObserver(restarts) }
+    }
 
     static func defaultInputDevice() -> AudioObjectID? {
         var id = AudioObjectID(kAudioObjectUnknown)

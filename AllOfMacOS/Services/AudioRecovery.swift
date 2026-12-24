@@ -174,6 +174,9 @@ enum AudioServiceRestart {
         if listener == nil { listen() }
     }
 
+    /// For those who hear of it by `didRestart`.
+    static func watch() { if listener == nil { listen() } }
+
     private static func listen() {
         let system = AudioObjectID(kAudioObjectSystemObject)
         var address = AOMCoreAudio.address(kAudioHardwarePropertyServiceRestarted)

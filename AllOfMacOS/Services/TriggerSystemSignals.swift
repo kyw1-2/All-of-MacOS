@@ -352,6 +352,7 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     private var audioListener: (AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)?
     /// The listener that counts; see `observeAudioOutput`.
     private var audioListening = 0
+    private var audioRestarts: NSObjectProtocol?
     private var fileWatchers: [String: ResilientFileWatcher] = [:]
     private var clipboardSink: AnyCancellable?
     private var pointerMonitors: [Any] = []
@@ -591,6 +592,15 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     // MARK: Audio output (CoreAudio)
 
     private func observeAudioOutput() {
+        if audioRestarts == nil {
+            // 9.3.1: the audio service starts again without its listeners, and
+            // the automation stood still until the next edit.
+            audioRestarts = NotificationCenter.default.addObserver(forName: AudioServiceRestart.didRestart, object: nil, queue: .main) { [weak self] _ in
+                guard let self, self.audioListener != nil else { return }
+                self.observeAudioOutput()
+            }
+            MainActor.assumeIsolated { AudioServiceRestart.watch() }
+        }
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)

@@ -252,6 +252,10 @@ final class MicrophonePin {
             return
         }
         guard listener == nil else { enforce(); return }
+        if !hearsRestarts {
+            hearsRestarts = true
+            AudioServiceRestart.onRestart { MicrophonePin.shared.listenAgain() }
+        }
         var address = AOMCoreAudio.address(kAudioHardwarePropertyDefaultInputDevice)
         let block: AudioObjectPropertyListenerBlock = { _, _ in
             MainActor.assumeIsolated { MicrophonePin.shared.enforce() }
@@ -260,6 +264,18 @@ final class MicrophonePin {
             listener = (address, block)
         }
         enforce()
+    }
+
+    private var hearsRestarts = false
+
+    /// The audio service started again and forgot the listener.
+    private func listenAgain() {
+        if let (address, block) = listener {
+            var address = address
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block)
+        }
+        listener = nil
+        refresh()
     }
 
     private var throttle = MicrophonePinThrottle()

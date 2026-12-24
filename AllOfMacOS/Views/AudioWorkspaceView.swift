@@ -2594,10 +2594,10 @@ private struct ApplicationAudioEffects: View {
             }
             service.setAppEQEnabled(before.eq, bundleID: bundleID)
         }
-        AOMUndo.perform("Reset Effects", undoManager: undoManager, perform: apply, revert: revert)
-        toast.show("Reset effects for \(app.name)", action: {
-            if undoManager?.canUndo == true { undoManager?.undo() } else { revert() }
-        })
+        // This reset, whatever was changed since (9.3.1): it took back the
+        // window's last change.
+        let change = AOMUndo.change("Reset Effects", undoManager: undoManager, perform: apply, revert: revert)
+        toast.show("Reset effects for \(app.name)", action: { change.undo() })
     }
 }
 
