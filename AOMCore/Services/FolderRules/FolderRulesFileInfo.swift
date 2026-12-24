@@ -222,21 +222,12 @@ public enum FolderRuleMetadata {
 
     /// Reads an extended attribute without following a symbolic link.
     public static func attribute(_ name: String, at path: String, limit: Int = 64 * 1024) -> Data? {
-        let length = getxattr(path, name, nil, 0, 0, XATTR_NOFOLLOW)
-        guard length > 0, length <= limit else { return nil }
-        var data = Data(count: length)
-        let read = data.withUnsafeMutableBytes { buffer in
-            getxattr(path, name, buffer.baseAddress, length, 0, XATTR_NOFOLLOW)
-        }
-        guard read > 0 else { return nil }
-        return data.prefix(read)
+        AOMFileAttribute.read(name, at: path, limit: limit)
     }
 
     @discardableResult
     public static func setAttribute(_ name: String, _ data: Data, at path: String) -> Bool {
-        data.withUnsafeBytes { buffer in
-            setxattr(path, name, buffer.baseAddress, data.count, 0, XATTR_NOFOLLOW) == 0
-        }
+        AOMFileAttribute.write(name, data, at: path)
     }
 }
 

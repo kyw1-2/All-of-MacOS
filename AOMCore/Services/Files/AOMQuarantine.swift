@@ -16,7 +16,7 @@ public enum AOMQuarantine {
     /// The mark `source` passes on to what is unpacked from it, nil when it
     /// has none (a local file).
     public static func mark(of source: URL) -> Data? {
-        FolderRuleMetadata.attribute(attribute, at: source.path, limit: 4_096).map(inherited)
+        AOMFileAttribute.read(attribute, at: source.path, limit: 4_096).map(inherited)
     }
 
     /// Pure: the record for what came out of a marked archive: the same
@@ -37,6 +37,6 @@ public enum AOMQuarantine {
     @discardableResult
     public static func apply(_ mark: Data?, to url: URL) -> Bool {
         guard let mark, !mark.isEmpty else { return true }
-        return FolderRuleMetadata.setAttribute(attribute, mark, at: url.path)
+        return AOMFileAttribute.write(attribute, mark, at: url.path)
     }
 }
