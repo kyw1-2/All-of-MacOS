@@ -264,17 +264,20 @@ public enum RecordingExportService {
         exporter.outputURL = target; exporter.outputFileType = .mp4
         do {
             try await complete(exporter)
-            try await mixRecordedAudio(in: target)
-            if let track = AOMCursorTrack.read(for: source) ?? AOMCursorJournal.read(for: source) { try track.write(for: target) }
-            let camera = AOMStudioCameraFrames.url(for: source)
-            if FileManager.default.fileExists(atPath: camera.path) {
-                try FileManager.default.copyItem(at: camera, to: AOMStudioCameraFrames.url(for: target))
-            }
-            return target
         } catch {
             try? FileManager.default.removeItem(at: target)
             throw error
         }
+        // 9.3.1: the film is back by here. Sound that couldn't be mixed (both
+        // tracks stay in it), or a pointer or camera file that couldn't be
+        // copied, had it deleted again and the recovery called impossible.
+        try? await mixRecordedAudio(in: target)
+        if let track = AOMCursorTrack.read(for: source) ?? AOMCursorJournal.read(for: source) { try? track.write(for: target) }
+        let camera = AOMStudioCameraFrames.url(for: source)
+        if FileManager.default.fileExists(atPath: camera.path) {
+            try? FileManager.default.copyItem(at: camera, to: AOMStudioCameraFrames.url(for: target))
+        }
+        return target
     }
 
     private static func complete(_ exporter: AVAssetExportSession) async throws {
