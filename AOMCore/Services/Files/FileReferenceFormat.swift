@@ -52,7 +52,9 @@ public enum FileReferenceFormatter {
             let name = url.lastPathComponent.isEmpty ? path : url.lastPathComponent
             let label = name.replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
-            let destination = url.isFileURL ? url.standardizedFileURL.absoluteString : url.absoluteString
+            // 9.3.1: a ")" in the address ended the link there ("Report (1).pdf").
+            let destination = (url.isFileURL ? url.standardizedFileURL.absoluteString : url.absoluteString)
+                .replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
             return "[\(label)](\(destination))"
         }
     }

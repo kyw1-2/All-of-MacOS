@@ -59,6 +59,8 @@ struct FilesInfoInspector: View {
     var sampleInfo: FilesItemInfo? = nil
     let quickLook: () -> Void
     let addToShelf: () -> Void
+    /// What was done (9.3.1: Copy Path didn't say so).
+    var say: (String) -> Void = { _ in }
     let close: () -> Void
     @State private var info: FilesItemInfo?
 
@@ -138,6 +140,7 @@ struct FilesInfoInspector: View {
                     Button("Copy Path") {
                         guard sampleInfo == nil else { return }
                         AOMPlainText.write(url.path)
+                        say(FileWords.copied(.path, count: 1))
                     }
                 }
             }

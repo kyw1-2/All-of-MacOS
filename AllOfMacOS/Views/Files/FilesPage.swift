@@ -254,7 +254,7 @@ struct FilesPage: View {
                                      selection == source, source?.url == url, destination == shelf.activeID,
                                      recentScope.reconcile(source, visible: recentShown) == source else { return }
                                FilesShelfPlacement.place([url], on: shelf, destination: destination, toast: toast)
-                           }, close: { selection = nil })
+                           }, say: { toast.show($0, tone: .neutral) }, close: { selection = nil })
             .id(url)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Selected Path Inspector")

@@ -163,4 +163,9 @@ final class AOM931Read22Tests: XCTestCase {
     func testTheNameOfQuitting() {
         XCTAssertEqual(NSApplication.willTerminateNotification.rawValue, "NSApplicationWillTerminateNotification")
     }
+
+    func testAMarkdownLinkEndsWhereItShould() {
+        XCTAssertEqual(FileReferenceFormatter.string(for: URL(fileURLWithPath: "/Users/me/Report (1).pdf"), format: .markdownLink),
+                       "[Report (1).pdf](file:///Users/me/Report%20%281%29.pdf)")
+    }
 }
