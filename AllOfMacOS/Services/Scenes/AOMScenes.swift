@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import CoreAudio
 import Foundation
 
@@ -422,11 +423,22 @@ final class SceneRunner: ObservableObject {
         guard WindowManager.shared.layouts.contains(where: { $0.name == name }) else {
             return .skipped("no layout named “\(name)” in Window Tiling")
         }
+        // 9.3.1: only what this restore says. One that never began (windows were
+        // still being moved) left the words of the last one, "Saved 5 windows.",
+        // and the scene took them for its own success.
+        var said: String?
+        let listening = WindowManager.shared.$lastLayoutResult.dropFirst().sink { said = $0 }
         let ok: Bool = await withCheckedContinuation { continuation in
             WindowManager.shared.restoreLayout(name: name) { continuation.resume(returning: $0) }
         }
-        let result = WindowManager.shared.lastLayoutResult
-        return ok ? .done(result) : (result.hasPrefix("Restored 0") || result.isEmpty ? .failed(result.isEmpty ? "the windows couldn't be moved" : result) : .done(result))
+        listening.cancel()
+        return Self.outcome(ok: ok, said: said)
+    }
+
+    /// Pure: what a restored layout means for the scene.
+    nonisolated static func outcome(ok: Bool, said: String?) -> SceneStepResult.Outcome {
+        guard let said, !said.isEmpty else { return ok ? .done(nil) : .failed("the windows couldn't be moved; try it again in a moment") }
+        return ok || !said.hasPrefix("Restored 0") ? .done(said) : .failed(said)
     }
 
     private func quit(_ app: SceneApp) async -> SceneStepResult.Outcome {
