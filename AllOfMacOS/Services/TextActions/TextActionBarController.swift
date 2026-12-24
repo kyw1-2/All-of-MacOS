@@ -205,6 +205,9 @@ final class TextActionBarController {
         guard isVisible else { return }
         model.confirmation = text
         layout()
+        // 9.3.1: VoiceOver hears it too; the bar never has the focus.
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         confirmWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated { self?.handle(.actionFinished(keepsBar: false)) }
