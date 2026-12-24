@@ -143,6 +143,7 @@ struct AudioWorkspaceView: View {
                                     ? service.nextRecentExpiry(at: now) : nil) { expiry = $0 })
         .aomPage("Audio")
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
+        .aomKeepsPage(.audio, searching: searchText + deviceSearch)
         .aomPageToolbar {
             toolbarContent
             AOMToolbarSearchItem(text: devicesShown ? $deviceSearch : $searchText,
