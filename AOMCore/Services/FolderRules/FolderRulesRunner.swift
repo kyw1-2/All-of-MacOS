@@ -16,6 +16,44 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
         public var handled: Bool
         public var failures: Int
         public var lastSeen: Date
+        /// How far a failed run came.
+        var progress: Progress? = nil
+    }
+
+    /// The steps a run had done when one failed. 9.3.1: the next try goes on
+    /// after them. It began at the first again: with a drive that wasn't
+    /// connected, "Rename, then Move" put the date on a file three times, and
+    /// "Copy, then Move" left three copies.
+    struct Progress: Codable, Equatable, Sendable {
+        var steps: Int
+        /// These steps as they were: a rule that was edited begins anew.
+        var actions: String
+        /// The item as the last of them left it.
+        var path: String
+        var identity: String
+
+        init?(_ steps: Int, of actions: [FolderRuleAction], item: URL) {
+            guard steps > 0, steps < actions.count, let identity = FolderRulesSafety.identity(item) else { return nil }
+            self.steps = steps
+            self.actions = Self.signature(actions.prefix(steps))
+            self.identity = identity
+            path = item.path
+        }
+
+        /// What to go on with: the item, or what the steps made of it. Nil:
+        /// that is gone or the steps were edited, so from the first step on.
+        func item(from url: URL, _ actions: [FolderRuleAction]) -> URL? {
+            guard steps > 0, steps < actions.count, !self.actions.isEmpty,
+                  Self.signature(actions.prefix(steps)) == self.actions else { return nil }
+            return [url, URL(fileURLWithPath: path)].first { FolderRulesSafety.identity($0) == identity }
+        }
+
+        private static func signature(_ actions: ArraySlice<FolderRuleAction>) -> String {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            guard let data = try? encoder.encode(Array(actions)) else { return "" }
+            return FolderRule.signature(ofConditions: String(decoding: data, as: UTF8.self))
+        }
     }
 
     /// A rule stops retrying an item after this many failed runs in a row
@@ -124,12 +162,13 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
         entries[key] = Entry(signature: signature, handled: true, failures: 0, lastSeen: now)
     }
 
-    mutating func markFailed(_ key: String, signature: String, now: Date) {
+    mutating func markFailed(_ key: String, signature: String, now: Date, progress: Progress? = nil) {
         var entry = entries[key].flatMap { $0.signature == signature ? $0 : nil }
             ?? Entry(signature: signature, handled: false, failures: 0, lastSeen: now)
         entry.handled = false
         entry.failures += 1
         entry.lastSeen = now
+        entry.progress = progress
         entries[key] = entry
     }
 
@@ -798,12 +837,14 @@ public final class FolderRulesRunner: @unchecked Sendable {
     private func run(_ rule: FolderRule, signature: String, info: FolderRuleFileInfo, key: String,
                      folder: FolderRuleFolder, now: Date, into output: inout FolderRulePassOutput) {
         let onProduced = limiter.isProduced(info, now: now)
-        let outcome = executor.run(rule, on: info, in: folder.url, counter: memory.counter(for: rule.id))
+        let before = memory.entries[key].flatMap { $0.signature == signature ? $0.progress : nil }
+        let outcome = executor.run(rule, on: info, in: folder.url, counter: memory.counter(for: rule.id), after: before)
+        // The number is on a file now, even if a later step failed.
+        if outcome.usedCounter { memory.advanceCounter(for: rule.id) }
         if outcome.failed {
-            memory.markFailed(key, signature: signature, now: now)
+            memory.markFailed(key, signature: signature, now: now, progress: outcome.progress)
         } else {
             memory.markHandled(key, signature: signature, now: now)
-            if outcome.usedCounter { memory.advanceCounter(for: rule.id) }
         }
         for made in outcome.produced {
             guard let produced = FolderRuleFileReader.read(made) else { continue }

@@ -69,6 +69,8 @@ public struct FolderRuleRunOutcome: Equatable {
     /// same rule never acts on them, which keeps a rule out of loops.
     public var produced: [URL] = []
     var usedCounter = false
+    /// How far it came, when `failed` after some of its steps.
+    var progress: FolderRuleMemory.Progress?
     /// Show Notification texts, posted once per pass and rule.
     public var notifications: [String] = []
     /// The step's failure, when `failed`.
@@ -159,6 +161,12 @@ public struct FolderRuleExecutor {
     /// item outside it is never touched.
     public func run(_ rule: FolderRule, on info: FolderRuleFileInfo, in folder: URL, counter: Int = 1,
                     interactive: Bool = false) -> FolderRuleRunOutcome {
+        run(rule, on: info, in: folder, counter: counter, interactive: interactive, after: nil)
+    }
+
+    /// `before`: how far the run before this one came.
+    func run(_ rule: FolderRule, on info: FolderRuleFileInfo, in folder: URL, counter: Int, interactive: Bool = false,
+             after before: FolderRuleMemory.Progress?) -> FolderRuleRunOutcome {
         let info = info.seen(by: rule)
         var outcome = FolderRuleRunOutcome(finalURL: info.url)
         guard FolderRulesSafety.isInside(info.url, folder) else {
@@ -175,7 +183,16 @@ public struct FolderRuleExecutor {
         }
         var current = info.url
         var currentInfo = info
-        for action in rule.actions {
+        var steps = 0
+        if let before, let item = before.item(from: info.url, rule.actions) {
+            steps = before.steps
+            if item != current {
+                current = item
+                currentInfo = Self.read(item, after: info)
+                outcome.finalURL = item
+            }
+        }
+        for action in rule.actions.dropFirst(steps) {
             do {
                 let step = try perform(action, item: current, info: currentInfo, counter: counter, interactive: interactive)
                 outcome.steps.append(step.record)
@@ -185,22 +202,29 @@ public struct FolderRuleExecutor {
                 guard let next = step.next else { outcome.finalURL = nil; break }
                 if next != current {
                     current = next
-                    var refreshed = FolderRuleFileReader.read(next, depth: currentInfo.depth) ?? currentInfo
-                    refreshed.url = next
-                    refreshed.name = next.lastPathComponent
-                    // 7.12 (NEW-2): a move keeps the text read for the rule's Rename.
-                    refreshed.pdf = currentInfo.pdf
-                    currentInfo = refreshed
+                    currentInfo = Self.read(next, after: currentInfo)
                 }
                 outcome.finalURL = current
+                steps += 1
             } catch {
                 let failure = FolderRuleFailure.wrapping(error, "\(action.kind.title) failed.")
                 outcome.steps.append(FolderRuleStepRecord(action: action.kind, result: .failed, summary: failure.message))
                 outcome.failed = true
+                outcome.progress = FolderRuleMemory.Progress(steps, of: rule.actions, item: current)
                 break
             }
         }
         return outcome
+    }
+
+    /// The item as a step left it.
+    private static func read(_ item: URL, after info: FolderRuleFileInfo) -> FolderRuleFileInfo {
+        var refreshed = FolderRuleFileReader.read(item, depth: info.depth) ?? info
+        refreshed.url = item
+        refreshed.name = item.lastPathComponent
+        // 7.12 (NEW-2): a move keeps the text read for the rule's Rename.
+        refreshed.pdf = info.pdf
+        return refreshed
     }
 
     public func perform(_ action: FolderRuleAction, item: URL, info: FolderRuleFileInfo, counter: Int,
@@ -287,7 +311,10 @@ public struct FolderRuleExecutor {
         if destination.path == source.path || destination.path.hasPrefix(source.path + "/") {
             throw FolderRuleFailure("“\(item.lastPathComponent)” can't go into itself.")
         }
-        if !copies, destination.path == source.deletingLastPathComponent().path {
+        // 9.3.1: a link to the folder is that folder: the item is there, and was
+        // given a number beside itself.
+        let parent = source.deletingLastPathComponent()
+        if !copies, destination.path == parent.path || destination.resolvingSymlinksInPath().path == parent.resolvingSymlinksInPath().path {
             return Step(record: FolderRuleStepRecord(action: kind, result: .skipped,
                                                      summary: "Already in \(FolderRulesSafety.display(destination))"), next: item)
         }
@@ -295,13 +322,24 @@ public struct FolderRuleExecutor {
         let target = FolderRulePatterns.uniqueURL(destination.appendingPathComponent(item.lastPathComponent)) {
             FolderRulesSafety.exists($0.path)
         }
-        if copies { try fileManager.copyItem(at: item, to: target) } else { try fileManager.moveItem(at: item, to: target) }
+        if copies { try copy(item, to: target) } else { try fileManager.moveItem(at: item, to: target) }
         let renamed = target.lastPathComponent == item.lastPathComponent ? "" : " as “\(target.lastPathComponent)”"
         let summary = "\(copies ? "Copied" : "Moved") to \(FolderRulesSafety.display(destination))\(renamed)"
         return Step(record: FolderRuleStepRecord(action: kind, result: .done, summary: summary,
                                                  undo: copies ? nil : .moveBack(current: target.path, original: item.path,
                                                                                      identity: FolderRulesSafety.identity(target))),
                     next: target, produced: copies ? target : nil)
+    }
+
+    /// 9.3.1: takes away the part of a copy that was cut off, by a full disk or
+    /// a drive that was pulled out. It stayed under the file's own name, and each
+    /// try left another.
+    private func copy(_ item: URL, to target: URL) throws {
+        do { try fileManager.copyItem(at: item, to: target) } catch {
+            // Something else took the free name in between: that isn't ours.
+            if (error as? CocoaError)?.code != .fileWriteFileExists { try? fileManager.removeItem(at: target) }
+            throw error
+        }
     }
 
     private func rename(_ item: URL, action: FolderRuleAction, context: FolderRulePatterns.Context) throws -> Step {
@@ -366,9 +404,14 @@ public struct FolderRuleExecutor {
         var undo: FolderRuleUndo?
         var summary = "Compressed to “\(zip.lastPathComponent)”"
         if trashOriginal {
-            let place = try environment.trash(item)
-            undo = .moveBack(current: place.path, original: item.path, identity: FolderRulesSafety.identity(place))
-            summary += " and moved the original to the Trash"
+            // 9.3.1: a server has no Trash. The step failed there after its work
+            // was done, and each new try left another archive beside the file.
+            if let place = try? environment.trash(item) {
+                undo = .moveBack(current: place.path, original: item.path, identity: FolderRulesSafety.identity(place))
+                summary += " and moved the original to the Trash"
+            } else {
+                summary += "; the original couldn't go to the Trash"
+            }
         }
         return Step(record: FolderRuleStepRecord(action: .compress, result: .done, summary: summary, undo: undo), next: zip, produced: zip)
     }
@@ -403,9 +446,12 @@ public struct FolderRuleExecutor {
         var undo: FolderRuleUndo?
         var summary = "Extracted “\(extracted.lastPathComponent)”"
         if trashOriginal {
-            let place = try environment.trash(item)
-            undo = .moveBack(current: place.path, original: item.path, identity: FolderRulesSafety.identity(place))
-            summary += " and moved the archive to the Trash"
+            if let place = try? environment.trash(item) {
+                undo = .moveBack(current: place.path, original: item.path, identity: FolderRulesSafety.identity(place))
+                summary += " and moved the archive to the Trash"
+            } else {
+                summary += "; the archive couldn't go to the Trash"
+            }
         }
         return Step(record: FolderRuleStepRecord(action: .extract, result: .done, summary: summary, undo: undo),
                     next: extracted, produced: extracted)
