@@ -36,7 +36,9 @@ struct MenuBarScenesSheet: View {
                     }
                     // 9.3.1: rules were saved and did nothing, and nothing said so.
                     if !modules.isOn(.menuBarHider) {
-                        AOMNotice(info: "Hiding is off", detail: "Rules are kept, and apply once you turn on hiding in Menu Bar Layout.")
+                        AOMNotice(.info, "Hiding is off", detail: "Rules are kept, and apply once it is on.") {
+                            Button("Turn On Hiding") { modules.set(.menuBarHider, on: true) }.controlSize(.small)
+                        }
                     }
                     AOMSection("Rules", footer: "Rules are checked from the top. Nothing about your network or location is read.") {
                         if draft.isEmpty {
