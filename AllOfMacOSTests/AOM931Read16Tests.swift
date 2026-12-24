@@ -47,4 +47,35 @@ final class AOM931Read16Tests: XCTestCase {
         XCTAssertEqual(found("pokemon"), ["Pokémon"])
         XCTAssertEqual(found("xyz"), [])
     }
+
+    // MARK: Bookmarks
+
+    /// Kept between two searches, let go after a while without one, and the
+    /// same when they are read again.
+    func testBookmarksAreLetGoWhenNobodySearches() throws {
+        let profile = folder.appendingPathComponent("Library/Application Support/Google/Chrome/Default", isDirectory: true)
+        try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+        try Data("""
+        {"roots": {"bookmark_bar": {"type": "folder", "name": "Bar", "children": [
+            {"type": "url", "guid": "1", "name": "One", "url": "https://one.example/a"},
+            {"type": "folder", "name": "Dev", "children": [
+                {"type": "url", "guid": "2", "name": "Two", "url": "https://two.example/"},
+                {"type": "url", "guid": "3", "name": "Three", "url": "https://three.example/"}]}]}}}
+        """.utf8).write(to: profile.appendingPathComponent("Bookmarks"))
+        let loader = PaletteBookmarkLoader()
+        loader.home = folder
+        loader.isInstalled = { $0 == "com.google.Chrome" }
+
+        let first = loader.load().bookmarks
+        XCTAssertEqual(first.map(\.title), ["One", "Two", "Three"])
+        XCTAssertEqual(first.map(\.folderPath), ["Bar", "Bar › Dev", "Bar › Dev"])
+        XCTAssertEqual(first.map(\.folder), [["Bar"], ["Bar", "Dev"], ["Bar", "Dev"]])
+        XCTAssertEqual(loader.load().bookmarks, first)
+        XCTAssertEqual(loader.keptFiles, 1)
+        loader.forget(after: 1)
+        XCTAssertEqual(loader.keptFiles, 1, "asked for again since")
+        loader.forget(after: 2)
+        XCTAssertEqual(loader.keptFiles, 0)
+        XCTAssertEqual(loader.load().bookmarks, first)
+    }
 }
