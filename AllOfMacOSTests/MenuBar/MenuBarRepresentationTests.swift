@@ -92,7 +92,9 @@ final class AOM78Tests: XCTestCase {
     }
 
     func testMB02AliasStoreSavesAndRestores() {
-        let defaults = UserDefaults(suiteName: "AOM78-\(UUID().uuidString)")!
+        let suite = "AOM78-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
         let store = AOMMenuBarAliasStore(defaults: defaults)
         store.set(AOMMenuBarAlias(name: "Meeting volume", symbol: "speaker.wave.2.fill", group: "Meeting"), for: "k")
         XCTAssertEqual(AOMMenuBarAliasStore(defaults: defaults).alias(for: "k")?.name, "Meeting volume")
@@ -134,7 +136,9 @@ final class AOM78Tests: XCTestCase {
     }
 
     func testME02SaveRefusesAStaleDraftAndRestoreClears() {
-        let defaults = UserDefaults(suiteName: "AOM78-\(UUID().uuidString)")!
+        let suite = "AOM78-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
         let store = AOMStatusMenuStore(defaults: defaults)
         var draft = store.layout
         draft.menu = [.command("qa.captureArea")]

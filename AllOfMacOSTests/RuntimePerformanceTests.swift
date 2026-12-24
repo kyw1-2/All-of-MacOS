@@ -44,18 +44,20 @@ final class RuntimePerformanceTests: XCTestCase {
     func testWindowPollerDiscardsInvalidatedResultAndAllowsNextRead() async throws {
         let poller = WindowPinSnapshotPoller<Int>()
         let finished = expectation(description: "read finished")
-        let stale = expectation(description: "stale result suppressed")
-        stale.isInverted = true
-        XCTAssertTrue(poller.request(read: { finished.fulfill(); return 1 }, apply: { _ in stale.fulfill() }))
+        XCTAssertTrue(poller.request(read: { finished.fulfill(); return 1 }, apply: { _ in XCTFail("stale result applied") }))
         XCTAssertFalse(poller.request(read: { 2 }, apply: { _ in XCTFail("overlapping read") }))
         poller.invalidate()
-        await fulfillment(of: [finished, stale], timeout: 0.2)
+        // 9.3.1: the read had 0.2 s at utility priority, too little on a busy
+        // Mac. `inFlight` ends in the same turn that would apply the result.
+        await fulfillment(of: [finished], timeout: 5)
+        for _ in 0..<500 where poller.inFlight { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(poller.inFlight)
         let applied = expectation(description: "next snapshot applied")
         XCTAssertTrue(poller.request(read: { 3 }, apply: { value in
             XCTAssertEqual(value, 3)
             applied.fulfill()
         }))
-        await fulfillment(of: [applied], timeout: 2)
+        await fulfillment(of: [applied], timeout: 5)
         XCTAssertFalse(poller.inFlight)
     }
 

@@ -409,6 +409,13 @@ final class RemoteSyncPathTests: XCTestCase {
         func list(_ path: String) async throws -> [RemoteItem] {
             await crowd.enter()
             try await Task.sleep(for: .milliseconds(30))
+            // 9.3.1: 30 ms may not be enough for four to start on a busy Mac.
+            // The first ones wait for the fourth; a fifth would have come in by now.
+            for _ in 0..<200 where path != "/chosen" {
+                let most = await crowd.most
+                if most >= simultaneousListings { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
             await crowd.leave()
             return tree[path] ?? []
         }

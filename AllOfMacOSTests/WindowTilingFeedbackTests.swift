@@ -47,10 +47,14 @@ final class WindowTilingFeedbackTests: XCTestCase {
     }
 
     func testOneDisplayExplainsWhyTheNextDisplayActionFailed() {
+        var answers = 0
         AOMTilingGeometry.apply(.nextDisplay, perform: { _, done in done(false) }) { success in
+            answers += 1
             let result = ModernWindowSnappingView.tileResult(.nextDisplay, success: success, displayCount: 1)
             XCTAssertEqual(result.tone, .warning)
             XCTAssertTrue(result.message.contains("second display"))
         }
+        // 9.3.1: without an answer nothing above was checked.
+        XCTAssertEqual(answers, 1)
     }
 }
