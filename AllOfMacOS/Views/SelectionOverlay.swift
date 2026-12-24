@@ -193,7 +193,7 @@ final class SelectionOverlayController {
         guard !state.isDragging else { return event }
         let modifiers = event.modifierFlags.intersection([.command, .option, .control])
         // ⌘R opens the aspect-ratio list (Space/Return are taken by the overlay).
-        if state.integrated, modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "r" {
+        if state.integrated, modifiers == .command, AOMKeyLetter.of(event) == "r" {
             state.toggleRatioMenu()
             return nil
         }
@@ -204,7 +204,7 @@ final class SelectionOverlayController {
             return nil
         }
         if state.integrated {
-            if let mode = IntegratedCaptureMode.forKey(event.charactersIgnoringModifiers ?? "") {
+            if let mode = IntegratedCaptureMode.forKey(AOMKeyLetter.of(event)) {
                 activate(mode)
                 return nil
             }

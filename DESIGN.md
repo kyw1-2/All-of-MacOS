@@ -442,6 +442,8 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   the last letter and before any click or key command (`AOMTypingSave`). A list that grows with a person's files is
   worked out in the background and says "Reading…" meanwhile, never that it is empty. What nobody can see rests: a page
   behind another, a covered window, a closed panel, everything while the screen is locked.
+- since 9.2 a key with a letter is compared through `AOMKeyLetter` or `KeyPress.shortcutKey`, never through
+  `charactersIgnoringModifiers` or `KeyPress.key`: with the Korean input source on, macOS says "ㅊ" for ⌘C.
 
 ## Retired rules (and why)
 

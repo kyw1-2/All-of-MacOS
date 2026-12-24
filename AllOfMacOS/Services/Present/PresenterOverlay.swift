@@ -483,7 +483,7 @@ final class PresenterCanvasView: NSView {
     override func keyDown(with event: NSEvent) {
         MainActor.assumeIsolated {
             guard let owner else { return }
-            let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+            let key = AOMKeyLetter.of(event)
             switch (event.keyCode, key) {
             case (53, _): owner.end()
             case (51, _), (117, _), (_, "c"): owner.clear()

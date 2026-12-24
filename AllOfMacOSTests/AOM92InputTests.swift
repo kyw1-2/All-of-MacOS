@@ -567,4 +567,31 @@ final class AOM92InputTests: XCTestCase {
         XCTAssertTrue(values.isNew(1, device: ObjectIdentifier(pedal), element: 3))
         XCTAssertFalse(values.isNew(0, device: ObjectIdentifier(knob), element: 3))
     }
+
+    // MARK: Letters with another alphabet on
+
+    func testALetterKeyIsTheSameWhateverInputSourceIsOn() {
+        XCTAssertEqual(AOMKeyLetter.latin("c") { "x" }, "c")
+        XCTAssertEqual(AOMKeyLetter.latin("S") { nil }, "s")
+        XCTAssertEqual(AOMKeyLetter.latin("ㅊ") { "c" }, "c")
+        XCTAssertEqual(AOMKeyLetter.latin("ㄸ") { "E" }, "e")
+        XCTAssertEqual(AOMKeyLetter.latin("ы") { "s" }, "s")
+        XCTAssertEqual(AOMKeyLetter.latin("é") { "é" }, "é", "a layout that has no other letter there")
+        XCTAssertEqual(AOMKeyLetter.latin("ㅊ") { nil }, "ㅊ")
+        // The arrows and F1 are characters of no alphabet.
+        XCTAssertEqual(AOMKeyLetter.latin("\u{F702}") { "?" }, "\u{F702}")
+        XCTAssertEqual(AOMKeyLetter.latin("\u{1B}") { "?" }, "\u{1B}")
+        XCTAssertEqual(AOMKeyLetter.latin(nil) { nil }, "")
+    }
+
+    @MainActor
+    func testAKeyOfAKoreanKeyboardIsReadAsAMenuReadsIt() throws {
+        // As macOS makes it with 2-Set Korean on.
+        for (code, korean, letter) in [(UInt16(8), "ㅊ", "c"), (14, "ㄷ", "e"), (17, "ㅅ", "t"), (1, "ㄴ", "s")] {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0,
+                                                       context: nil, characters: letter, charactersIgnoringModifiers: korean,
+                                                       isARepeat: false, keyCode: code))
+            XCTAssertEqual(AOMKeyLetter.of(event), letter)
+        }
+    }
 }

@@ -326,11 +326,7 @@ struct CaptureStudioView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($galleryFocused)
-        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return, .space, .delete, "c",
-                           "=", "+", "-", "0", "9", .escape],
-                    phases: .down) { press in
-            handleKey(press, entries: entries)
-        }
+        .onKeyPress(phases: .down) { press in handleKey(press, entries: entries) }
     }
 
     /// A pointer can step through the same filtered sequence as the keys.
@@ -1141,10 +1137,7 @@ struct CaptureStudioView: View {
             .focusable()
             .focusEffectDisabled()
             .focused($galleryFocused)
-            .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return, .space, .delete, "c", "a", .escape],
-                        phases: .down) { press in
-                handleKey(press, entries: entries, timeline: timeline)
-            }
+            .onKeyPress(phases: .down) { press in handleKey(press, entries: entries, timeline: timeline) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Captures")
         }
@@ -1506,11 +1499,11 @@ struct CaptureStudioView: View {
             }
             return .handled
         default:
-            if press.characters == "a", modifiers == .command, !studioView {
+            if press.shortcutKey == "a", modifiers == .command, !studioView {
                 selectAll()
                 return .handled
             }
-            guard press.characters == "c", modifiers == .command, let selected else { return .ignored }
+            guard press.shortcutKey == "c", modifiers == .command, let selected else { return .ignored }
             let ids = chosenIDs
             let chosen = studioView ? [selected] : live.filter { ids.contains($0.id) }
             guard studioView || chosen.count == ids.count,

@@ -111,8 +111,8 @@ extension AnnotationEditorView {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         // Object clipboard. The key monitor never sees keys while a text field
         // is being edited, so text copy/paste keeps working there.
-        if modifiers == .command, let key = event.charactersIgnoringModifiers?.lowercased() {
-            switch key {
+        if modifiers == .command {
+            switch AOMKeyLetter.of(event) {
             case "c": copyObjects(); return true
             case "v": return pasteObjects()
             case "d": duplicateObjects(); return true
@@ -124,7 +124,7 @@ extension AnnotationEditorView {
         // CleanShot single-letter tool keys (never while typing: the key
         // handler skips editable text views).
         if modifiers.isEmpty, !event.isARepeat,
-           let character = event.charactersIgnoringModifiers?.first,
+           let character = AOMKeyLetter.of(event).first,
            let item = AnnotationToolbarItem.forShortcut(character) {
             selectToolbarItem(item)
             return true

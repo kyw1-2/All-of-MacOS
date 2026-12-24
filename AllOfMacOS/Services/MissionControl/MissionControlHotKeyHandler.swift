@@ -1,3 +1,4 @@
+import AOMCore
 import Foundation
 import AppKit
 import Carbon
@@ -61,7 +62,8 @@ final class MissionControlHotKeyHandler {
 
     private func handleKey(_ event: NSEvent) -> Bool {
         let cursor = NSEvent.mouseLocation
-        guard let chars = event.charactersIgnoringModifiers?.lowercased(), !chars.isEmpty else { return false }
+        let chars = AOMKeyLetter.of(event)
+        guard !chars.isEmpty else { return false }
         let isShift = event.modifierFlags.contains(.shift)
         return act(character: chars, shift: isShift, cursor: cursor)
     }

@@ -63,7 +63,7 @@ final class ConflictPalette {
         self.panel = panel
         panel.onKey = { [weak self] event in
             guard let self, self.pick != nil else { return false }
-            switch ConflictPaletteSettings.choice(for: event.charactersIgnoringModifiers ?? "", keyCode: event.keyCode,
+            switch ConflictPaletteSettings.choice(for: AOMKeyLetter.of(event), keyCode: event.keyCode,
                                                   count: self.triggers.count) {
             case .one(let index): self.close(run: [self.triggers[index]])
             case .all: self.close(run: self.triggers)

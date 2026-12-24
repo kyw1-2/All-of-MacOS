@@ -154,7 +154,7 @@ public final class KeystrokeOverlay: ObservableObject {
         guard !IsSecureEventInputEnabled() else { clearPresentation(); return }
         guard let press = KeystrokeFormatter.press(
             keyCode: Int(event.keyCode), characters: event.characters,
-            baseCharacters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags,
+            baseCharacters: AOMKeyLetter.of(event), modifiers: event.modifierFlags,
             shortcutsOnly: shortcutsOnly) else { return }
         // A long pause starts a fresh line instead of extending the old one.
         let base = (panel?.isVisible == true && panel?.alphaValue ?? 0 > 0.5) ? entries : []

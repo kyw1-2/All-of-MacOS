@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import Carbon
 import SwiftUI
@@ -35,5 +36,16 @@ enum AOMListTypeToFilter {
               let raw = TISGetInputSourceProperty(source, kTISPropertyInputSourceType) else { return false }
         let kind = Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue()
         return CFEqual(kind, kTISTypeKeyboardLayout)
+    }
+}
+
+extension KeyPress {
+    /// The key as shortcuts are written, in lower case. With the Korean input
+    /// source on SwiftUI says "ㅊ" for ⌘C; the event it was made from knows better.
+    var shortcutKey: KeyEquivalent {
+        let said = String(key.character)
+        guard AOMKeyLetter.isForeign(said), let event = NSApp.currentEvent, event.type == .keyDown,
+              let letter = AOMKeyLetter.of(event).first else { return KeyEquivalent(said.lowercased().first ?? key.character) }
+        return KeyEquivalent(letter)
     }
 }

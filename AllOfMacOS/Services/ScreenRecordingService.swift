@@ -638,8 +638,10 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         // By default only shortcuts and navigation keys are shown, so ordinary
         // typed text is not copied into the overlay; "All Keys" opts in.
         // Password fields (Secure Input) are always excluded above.
+        // 9.2: ⌘C reads "⌘C", not "⌘ㅊ", while Korean is on.
+        let isShortcut = !event.modifierFlags.isDisjoint(with: [.command, .control, .option])
         guard let label = Self.keystrokeLabel(keyCode: event.keyCode, flags: event.modifierFlags,
-                                              characters: event.charactersIgnoringModifiers,
+                                              characters: isShortcut ? AOMKeyLetter.of(event) : event.charactersIgnoringModifiers,
                                               allKeys: CaptureSettings.recordingKeystrokesAllKeys,
                                               shortcutModifiers: Self.modifierFlags(CaptureSettings.recordingKeystrokeModifiers)) else { return }
         guard let time = recordingTime() else { return }

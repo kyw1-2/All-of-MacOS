@@ -76,7 +76,7 @@ final class ScratchpadController: NSObject, NSWindowDelegate {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
             if event.keyCode == 53 { self.hide(); return nil }
-            if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "n" {
+            if event.modifierFlags.contains(.command), AOMKeyLetter.of(event) == "n" {
                 ScratchpadStore.shared.add(); return nil
             }
             return event

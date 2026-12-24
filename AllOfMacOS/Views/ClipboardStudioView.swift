@@ -829,7 +829,6 @@ struct ClipboardStudioView: View {
                     return .handled
                 }
                 .onKeyPress(.return) { copyFromSelection() }
-                .onKeyPress(characters: .init(charactersIn: "cC")) { press in copyFromSelection(press) }
                 .onKeyPress(phases: .down) { press in filterFromCollection(press, focused: galleryFocused) }
                 .aomPageDeleteCommand { if let entry = liveEntry() { delete(entry) } }
                 .accessibilityLabel("Clipboard items")
@@ -926,7 +925,6 @@ struct ClipboardStudioView: View {
             .environment(\.defaultMinListRowHeight, AOMSize.listRowDouble)
         let interactive = styled
             .onKeyPress(.return) { copyFromSelection() }
-            .onKeyPress(characters: .init(charactersIn: "cC")) { press in copyFromSelection(press) }
             .onKeyPress(phases: .down) { press in filterFromCollection(press, focused: listFocused) }
             .onChange(of: historyGrouping) { _, _ in
                 if let id = target.selected { proxy.scrollTo(id, anchor: .center) }
@@ -1006,6 +1004,7 @@ struct ClipboardStudioView: View {
     }
 
     private func filterFromCollection(_ press: KeyPress, focused: Bool) -> KeyPress.Result {
+        if press.modifiers.contains(.command), press.shortcutKey == "c" { return copyFromSelection(press) }
         guard pageActivity.isActive, !searchFocused, renamingID == nil, previewID == nil,
               let seed = AOMListTypeToFilter.seed(press, listFocused: focused) else { return .ignored }
         if findRequest { search.query += seed } else { search.query = seed }

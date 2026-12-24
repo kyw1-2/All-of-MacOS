@@ -397,12 +397,12 @@ private final class PinnedWindow: NSPanel {
     /// ⌘T, the key that makes a click-through pin clickable again.
     fileprivate static func togglesClickThrough(_ event: NSEvent) -> Bool {
         event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command
-            && event.charactersIgnoringModifiers?.lowercased() == "t"
+            && AOMKeyLetter.of(event) == "t"
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        let key = AOMKeyLetter.of(event)
         if modifiers == .command {
             switch key {
             case "t": toggleClickThrough(); return true

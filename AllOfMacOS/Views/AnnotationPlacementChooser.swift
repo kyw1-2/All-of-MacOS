@@ -55,8 +55,13 @@ struct AnnotationPlacementChooser: View {
                     Button { chooseLayer() } label: {
                         Label("Add as Layer", systemImage: "photo.on.rectangle")
                     }
-                    .keyboardShortcut("l", modifiers: [])
-                    .help("Add the image as a layer you can move, resize and rotate")
+                    .help("Add the image as a layer you can move, resize and rotate (L)")
+                    // 9.2: a shortcut that is a letter alone is not heard while Korean is on.
+                    .background(CaptureKeyEventHandler { event in
+                        guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]), AOMKeyLetter.of(event) == "l" else { return false }
+                        chooseLayer()
+                        return true
+                    })
                 }
                 Spacer()
                 Button("Cancel") { choose(nil) }.keyboardShortcut(.cancelAction)
