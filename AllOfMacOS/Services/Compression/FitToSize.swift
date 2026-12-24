@@ -150,9 +150,9 @@ enum FitToSize {
     /// What `/System/Library/Filters/Reduce File Size.qfilter` is made of, with our numbers.
     static func filterProperties(dpi: Int, quality: Double) -> [AnyHashable: Any] {
         ["Name": "AOM Fit", "FilterType": 1, "Domains": ["Applications": true, "Printing": true],
-         "FilterData": ["ColorSettings": ["DocumentColorSettings": [
-            "CompressionQuality": quality, "ImageCompression": "ImageJPEGCompress",
-            "ImageScaleSettings": ["ImageResolution": dpi, "ImageScaleInterpolate": true, "ImageSizeMax": 0, "ImageSizeMin": 0] as [String: Any]
+         "FilterData": ["ColorSettings": ["ImageSettings": [
+            "Compression Quality": quality, "ImageCompression": "ImageJPEGCompress",
+            "ImageScaleSettings": ["ImageResolution": dpi, "ImageScaleInterpolate": true, "ImageSizeMax": 4_000, "ImageSizeMin": 0] as [String: Any]
          ] as [String: Any]]]]
     }
 

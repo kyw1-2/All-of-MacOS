@@ -145,18 +145,25 @@ final class FitToSizeTests: XCTestCase {
                 let document = try XCTUnwrap(PDFDocument(url: copy))
                 XCTAssertEqual(document.pageCount, 2)
                 let hasText = document.string?.contains("of the report") == true, isPictured = FitToSize.pictured.withValue { $0.contains(copy) }
-                print("PDF under \(target): \(size(copy)) bytes, text \(hasText), pictured \(isPictured)")
+                print("PROBE PDF under \(target): \(size(copy)) bytes, text \(hasText), pictured \(isPictured)")
                 XCTAssertNotEqual(hasText, isPictured, "it says so when the text is gone")
                 if target == 1_500_000 { XCTAssertTrue(hasText) }
             } catch let failure as FitToSize.Failure {
                 guard case .least(let least, _) = failure else { throw failure }
-                print("PDF under \(target): at least \(least)")
+                print("PROBE PDF under \(target): at least \(least)")
                 XCTAssertGreaterThan(least, target)
                 XCTAssertLessThan(target, 500_000)
             }
         }
-        if let filter = FileManager.default.contents(atPath: "/System/Library/Filters/Reduce File Size.qfilter"),
-           let read = try? PropertyListSerialization.propertyList(from: filter, format: nil) { print("FILTER \(String(describing: read).replacingOccurrences(of: "\n", with: " "))") }
+        // Ours is Apple's own filter with other numbers: the same keys.
+        let apple = try XCTUnwrap(FileManager.default.contents(atPath: "/System/Library/Filters/Reduce File Size.qfilter"))
+        let read = try XCTUnwrap(PropertyListSerialization.propertyList(from: apple, format: nil) as? [String: Any])
+        func names(_ value: Any) -> Set<String> {
+            guard let table = value as? [AnyHashable: Any] else { return [] }
+            return table.reduce(into: []) { $0.formUnion(names($1.value).union(["\($1.key)"])) }
+        }
+        print("PROBE FILTER \(names(read).sorted())")
+        XCTAssertTrue(names(FitToSize.filterProperties(dpi: 144, quality: 0.7)).isSuperset(of: ["FilterData", "ColorSettings", "ImageSettings", "Compression Quality", "ImageCompression"]))
     }
 
     /// Four seconds that move, with a tone.
@@ -172,16 +179,7 @@ final class FitToSizeTests: XCTestCase {
         XCTAssertTrue(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
         let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 48_000, channels: 2, interleaved: true))
-        // A writer takes a second of pictures only once it has the sound that
-        // goes with them: all of one before the other waited for ever.
-        func wait(for input: AVAssetWriterInput) async throws {
-            let end = Date().addingTimeInterval(20)
-            while !input.isReadyForMoreMediaData {
-                guard writer.status == .writing, Date() < end else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
-                try await Task.sleep(nanoseconds: 2_000_000)
-            }
-        }
-        func addTone(_ second: Int) async throws {
+        func addTone(_ second: Int) throws {
             let tone = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000))
             tone.frameLength = 48_000
             for at in 0..<96_000 { tone.int16ChannelData?[0][at] = Int16(8_000 * sin(Double(at / 2) * 440 * 2 * .pi / 48_000)) }
@@ -191,13 +189,10 @@ final class FitToSizeTests: XCTestCase {
                                  sampleCount: 48_000, sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &sample)
             let ready = try XCTUnwrap(sample)
             CMSampleBufferSetDataBufferFromAudioBufferList(ready, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0, bufferList: tone.audioBufferList)
-            try await wait(for: sound)
             XCTAssertTrue(sound.append(ready))
         }
         let picture = try noise(1400, 800)
-        for frame in 0..<120 {
-            if frame % 30 == 0 { try await addTone(frame / 30) }
-            try await wait(for: video)
+        func addFrame(_ frame: Int) throws {
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, try XCTUnwrap(frames.pixelBufferPool), &buffer)
             let pixels = try XCTUnwrap(buffer)
@@ -208,8 +203,25 @@ final class FitToSizeTests: XCTestCase {
             CVPixelBufferUnlockBaseAddress(pixels, [])
             XCTAssertTrue(frames.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30)))
         }
-        video.markAsFinished()
-        sound.markAsFinished()
+        // Whichever of the two is ready gets its next piece: a writer holds one
+        // back until it has the other's, and an encoder keeps frames to itself.
+        var frame = 0, second = 0
+        let end = Date().addingTimeInterval(60)
+        while frame < 120 || second < 4 {
+            guard writer.status == .writing, Date() < end else { throw writer.error ?? CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "at frame \(frame), second \(second)"]) }
+            var added = false
+            if frame < 120, video.isReadyForMoreMediaData {
+                try addFrame(frame)
+                (frame, added) = (frame + 1, true)
+                if frame == 120 { video.markAsFinished() }
+            }
+            if second < 4, sound.isReadyForMoreMediaData {
+                try addTone(second)
+                (second, added) = (second + 1, true)
+                if second == 4 { sound.markAsFinished() }
+            }
+            if !added { try await Task.sleep(nanoseconds: 2_000_000) }
+        }
         await writer.finishWriting()
         XCTAssertEqual(writer.status, .completed)
         return url
@@ -227,7 +239,7 @@ final class FitToSizeTests: XCTestCase {
             XCTAssertEqual(seconds, 4, accuracy: 0.2)
             let tracks = try await asset.load(.tracks).map(\.mediaType)
             XCTAssertEqual(Set(tracks), [.video, .audio])
-            print("FILM under \(target): \(size(copy))")
+            print("PROBE FILM under \(target): \(size(copy))")
         }
         do {
             _ = try await FitToSize.copy(of: film, under: 30_000)
