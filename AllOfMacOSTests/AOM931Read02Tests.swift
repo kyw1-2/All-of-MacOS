@@ -17,4 +17,16 @@ final class AOM931Read02Tests: XCTestCase {
         XCTAssertEqual(MenuBarStripController.selection(0, of: nil, in: ["new", "a"]), 0, "nothing chosen yet: the first")
         XCTAssertEqual(MenuBarStripController.selection(3, of: nil, in: []), 0)
     }
+
+    // MARK: World clocks
+
+    /// Four hundred time zones, by region, each once.
+    func testTimeZonesAreListedByRegion() {
+        let regions = PanelCalendar.regions(["Asia/Seoul", "GMT", "America/New_York", "America/Indiana/Knox", "Asia/Amman"])
+        XCTAssertEqual(regions.map(\.name), ["America", "Asia", "Other"])
+        XCTAssertEqual(regions.map(\.zones), [["America/Indiana/Knox", "America/New_York"], ["Asia/Amman", "Asia/Seoul"], ["GMT"]])
+        XCTAssertEqual(PanelCalendar.place("America/Argentina/Buenos_Aires"), "Buenos Aires, Argentina")
+        XCTAssertEqual(PanelCalendar.place("Asia/Seoul"), "Seoul")
+        XCTAssertEqual(PanelCalendar.place("GMT"), "GMT")
+    }
 }
