@@ -213,7 +213,13 @@ enum SelectedTextReader {
             guard SyntheticInput.key(8, flags: .maskCommand) else { finish(nil); return }
             var attempts = 0
             func poll() {
-                if pasteboard.changeCount != before { finish(pasteboard.string(forType: .string)); return }
+                if pasteboard.changeCount != before {
+                    let text = pasteboard.string(forType: .string)
+                    // 9.3.1: an app empties the clipboard before it writes. A
+                    // look in between found no text and put the old clipboard
+                    // back, and what the app then wrote stayed there.
+                    if text != nil || pasteboard.types?.isEmpty == false { finish(text); return }
+                }
                 attempts += 1
                 guard attempts < 15 else { finish(nil); return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { poll() }
@@ -758,6 +764,10 @@ enum ParityActions {
 
     static func handles(_ type: ActionType) -> Bool { handled.contains(type) }
 
+    /// The monitor input a step without one switches to: HDMI 1. A new step
+    /// showed it and failed, and it couldn't be chosen, being chosen already.
+    static let defaultDisplayInput = 0x11
+
     @MainActor private static var savedClipboard: PasteboardSnapshot?
     @MainActor private static let synthesizer = AVSpeechSynthesizer()
     @MainActor private static var sampler: NSColorSampler?
@@ -904,8 +914,9 @@ enum ParityActions {
                 }
             }
         case .setDisplayInputSource:
-            guard let number = p.displayInputCode, (0...65535).contains(number),
-                  MonitorVCP.validInputSource(UInt16(number)) else {
+            // 9.3.1: what the form shows until another one is chosen.
+            let number = p.displayInputCode ?? defaultDisplayInput
+            guard (0...65535).contains(number), MonitorVCP.validInputSource(UInt16(number)) else {
                 log("Choose a valid monitor DDC input source"); completion(false); return
             }
             let externals = DisplayControlService.displays().filter { !$0.isBuiltIn }
@@ -1201,8 +1212,9 @@ enum ParityActions {
             $0.activationPolicy == .regular && $0.processIdentifier != getpid() && (bundleID == nil || $0.bundleIdentifier == bundleID)
         }
         // Recently used apps first, so the most likely window wins a tie.
+        // 9.3.1: all of them; it was the one in front, then the order of launch.
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        apps.sort { ($0.processIdentifier == front ? 0 : 1) < ($1.processIdentifier == front ? 0 : 1) }
+        apps = byRecentUse(apps, id: \.processIdentifier, recent: [front].compactMap { $0 } + AppActivationHistory.shared.recentPIDs())
         ask({ window(titleMatching: query, of: apps) }) { found in
             guard let found else { log("No window title matches “\(query)”"); completion(false); return }
             if found.app.isHidden { found.app.unhide() }
@@ -1212,6 +1224,12 @@ enum ParityActions {
             AXUIElementSetAttributeValue(found.window, kAXMainAttribute as CFString, kCFBooleanTrue)
             completion(found.app.activate())
         }
+    }
+
+    /// Pure: `items` in the order of `recent`, then the others as they were.
+    static func byRecentUse<Item>(_ items: [Item], id: (Item) -> pid_t, recent: [pid_t]) -> [Item] {
+        let places = items.map { item in recent.firstIndex(of: id(item)) ?? Int.max }
+        return items.indices.sorted { (places[$0], $0) < (places[$1], $1) }.map { items[$0] }
     }
 
     /// The first window whose title matches, out of the Dock again.
@@ -1302,7 +1320,11 @@ enum ParityActions {
             var failed: [String] = []
             for volume in volumes {
                 do { try NSWorkspace.shared.unmountAndEjectDevice(at: volume) }
-                catch { failed.append(volume.lastPathComponent) }
+                catch {
+                    // 9.3.1: a disk with two volumes goes with the first, and
+                    // the step failed for the second, gone by then.
+                    if FileManager.default.fileExists(atPath: volume.path) { failed.append(volume.lastPathComponent) }
+                }
             }
             DispatchQueue.main.async {
                 if volumes.isEmpty { GestureHUD.shared.show(title: "No Disks to Eject", icon: "eject") }

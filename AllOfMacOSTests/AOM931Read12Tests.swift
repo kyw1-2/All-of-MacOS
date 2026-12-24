@@ -16,4 +16,19 @@ final class AOM931Read12Tests: XCTestCase {
         XCTAssertTrue(power.turned(onAC: true), "plugged in again")
         XCTAssertFalse(power.turned(onAC: true))
     }
+
+    /// Two windows with the title asked for: the one used last is meant.
+    func testAWindowIsLookedForInTheAppsUsedLast() {
+        func order(_ apps: [pid_t], _ recent: [pid_t]) -> [pid_t] { ParityActions.byRecentUse(apps, id: { $0 }, recent: recent) }
+        XCTAssertEqual(order([10, 20, 30, 40], [30, 40, 99, 30]), [30, 40, 10, 20])
+        XCTAssertEqual(order([10, 20, 30], []), [10, 20, 30], "as they were")
+        XCTAssertEqual(order([], [10]), [])
+    }
+
+    /// The form shows the first input of its list before one is chosen, and
+    /// that is what the step does.
+    func testAMonitorInputStepStartsWithTheInputItShows() {
+        XCTAssertEqual(MonitorVCP.inputSources.first?.code, UInt16(ParityActions.defaultDisplayInput))
+        XCTAssertTrue(MonitorVCP.validInputSource(UInt16(ParityActions.defaultDisplayInput)))
+    }
 }
