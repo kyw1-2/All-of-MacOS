@@ -284,7 +284,9 @@ struct ArchiveToolView: View {
             return "\(totals.files.formatted()) files · \(size)\(totals.isProtected ? " · protected" : "")"
         }
         guard !model.sources.isEmpty else { return nil }
-        return "into \(model.format.title)" + (model.newPassword.isEmpty ? "" : " · AES-256")
+        // 9.3.1: with a password typed for a ZIP, "AES-256" stood beside 7z too.
+        let protection = model.newPassword.isEmpty ? "" : model.format.supportsPassword ? " · AES-256" : " · no password possible"
+        return "into \(model.format.title)\(protection)"
     }
 
     // MARK: Open

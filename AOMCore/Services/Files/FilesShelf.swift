@@ -475,7 +475,8 @@ public enum FilesFileActions {
                 for url in urls {
                     if handle.isCancelled { throw CancellationError() }
                     let target = FilesNaming.uniqueDestination(for: url.lastPathComponent, in: staging)
-                    try FileManager.default.copyItem(at: url, to: target)
+                    // 9.3.1: Cancel is heard inside a big file from another disk too.
+                    try AOMFileCopy.item(at: url, to: target, isCancelled: { handle.isCancelled })
                 }
                 if handle.isCancelled { throw CancellationError() }
                 _ = try FilesProcess.checked("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", staging.path, working.path],
