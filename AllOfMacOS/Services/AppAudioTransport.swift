@@ -17,6 +17,9 @@ final class AppAudioTransport {
     /// `renderLock`, one thread at a time.
     let events = AudioEventRing(capacity: 64)
     private let queue: StereoPCMQueue
+    /// 9.3.1: the longest slice the queue renders; more than that was silence
+    /// already. It was as long as the queue, 0.5 MB kept for each app.
+    private static let scratchFrames = StereoPCMQueue.maximumFrames
     private let scratch: UnsafeMutablePointer<Float>
     /// 3.4.0 (HomePod crackle): capture-thread state that turns a dropout in
     /// the app's own audio into a short dip (see `AudioDropoutSoftener`), its
@@ -28,7 +31,9 @@ final class AppAudioTransport {
     private let captureGaps = AudioAtomicCounter()
     private let captureGapFrames = AudioAtomicCounter()
     private let captureClockResets = AudioAtomicCounter()
-    private static let softenerFrames = 16384
+    /// A longer packet goes through in slices (9.3.1: 16 384 until then, 128 KB
+    /// wired for each app, on local outputs too, which never use it).
+    private static let softenerFrames = 2048
     private let softenerScratch: UnsafeMutablePointer<Float>
     private let softenerScratchWired: Bool
     private let softenedDropouts = AudioAtomicCounter()
@@ -95,8 +100,8 @@ final class AppAudioTransport {
         expectsStereo = AudioAtomicCounter(requiresStereo ? 1 : 0)
         remote = AudioAtomicCounter(bufferedForAirPlay ? 1 : 0)
         queue = StereoPCMQueue(capacity: 65536, events: events)
-        scratch = .allocate(capacity: capacity * 2)
-        scratch.initialize(repeating: 0, count: capacity * 2)
+        scratch = .allocate(capacity: Self.scratchFrames * 2)
+        scratch.initialize(repeating: 0, count: Self.scratchFrames * 2)
         softenerScratch = .allocate(capacity: Self.softenerFrames * 2)
         softenerScratch.initialize(repeating: 0, count: Self.softenerFrames * 2)
         softenerScratchWired = AudioRealtimeMemory.wire(softenerScratch, count: Self.softenerFrames * 2)
@@ -293,7 +298,7 @@ final class AppAudioTransport {
         for buffer in UnsafeMutableAudioBufferListPointer(output) {
             if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) }
         }
-        guard frames > 0, frames <= capacity else { return }
+        guard frames > 0, frames <= Self.scratchFrames else { return }
         // Neither the owner nor the consumer taking over (an old output
         // after a move): silence, without touching the lock.
         // Zero means "no pending handover", not permission for a stale

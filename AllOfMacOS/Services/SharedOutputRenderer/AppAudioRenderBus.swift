@@ -63,7 +63,8 @@ final class AppAudioRenderBus {
     }
     static let removalFadeFrames = 240
     private var sources: [(id: UUID, render: Render, fade: SourceFade)] = []
-    private let capacity = 32768
+    /// 9.3.1: what a source's queue renders at most (32 768 until then).
+    private let capacity = StereoPCMQueue.maximumFrames
     private let chunk = 512
     private let scratch: UnsafeMutablePointer<Float>
     private let sum: UnsafeMutablePointer<Float>
