@@ -192,4 +192,22 @@ final class AOM931Read23Tests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: new.path))
         model.toasts.dismiss()
     }
+
+    // MARK: Tags and workspaces
+
+    func testAChosenTagThatIsGoneIsStillShown() {
+        let counts = FinderTags.counts([["Work"], ["work", "Draft"]])
+        XCTAssertEqual(FinderTags.missing(["WORK", "Paid"], among: counts), ["Paid"])
+        XCTAssertEqual(FinderTags.missing(["Work"], among: []), ["Work"], "the folder's last tag went")
+        XCTAssertEqual(FinderTags.missing([], among: counts), [])
+    }
+
+    /// Undo put the whole list from before back, over what was saved since.
+    func testADeletedWorkspaceComesBackAmongTheNewOnes() {
+        let list = ["A", "B", "C"].map { FilesWorkspace(name: $0, left: .init(path: "/"), right: .init(path: "/")) }
+        let new = FilesWorkspace(name: "New", left: .init(path: "/"), right: .init(path: "/"))
+        XCTAssertEqual(FilesWorkspaces.putBack(list[1], at: 1, in: [list[0], list[2]]).map(\.name), ["A", "B", "C"])
+        XCTAssertEqual(FilesWorkspaces.putBack(list[2], at: 2, in: [new]).map(\.name), ["New", "C"])
+        XCTAssertEqual(FilesWorkspaces.putBack(list[0], at: 0, in: list).count, 3, "once")
+    }
 }
