@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import PDFKit
 import XCTest
 @testable import AOMCore
@@ -220,5 +221,27 @@ final class AOM931Read04Tests: XCTestCase {
         let fresh = folder.appendingPathComponent("New.pdf")
         XCTAssertThrowsError(try PDFTools.write(one, to: fresh) { _ in false })
         XCTAssertFalse(FileManager.default.fileExists(atPath: fresh.path))
+    }
+
+    // MARK: This Mac
+
+    /// Folded, the chart draws nothing again; opened, it has the minute before.
+    func testAFoldedChartIsToldNothingAndMissesNothing() {
+        let monitor = SystemStatusMonitor()
+        var told = 0
+        let following = monitor.objectWillChange.sink { told += 1 }
+        defer { following.cancel() }
+        var next = monitor.snapshot
+        func read() {
+            let end = Date(timeIntervalSince1970: 1_800_000_000 + Double(next.cpuSamples.count) * 2)
+            next.cpuSamples.append(.init(start: end.addingTimeInterval(-2), end: end, percent: 10))
+            monitor.publish(next)
+        }
+        read(); read()
+        XCTAssertEqual(told, 0)
+        monitor.showsChart = true
+        XCTAssertEqual(monitor.snapshot.cpuSamples.count, 2)
+        read()
+        XCTAssertEqual(told, 1)
     }
 }

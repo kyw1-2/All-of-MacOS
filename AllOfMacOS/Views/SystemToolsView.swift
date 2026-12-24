@@ -12,7 +12,7 @@ final class SystemToolsReadings: ObservableObject {
     private(set) var running = false
 
     init(monitor: SystemStatusMonitor) { self.monitor = monitor }
-    convenience init() { self.init(monitor: SystemStatusMonitor(showsChart: true)) }
+    convenience init() { self.init(monitor: SystemStatusMonitor()) }
 
     func update(visible: Bool? = nil, showingStrip: Bool) {
         if let visible { self.visible = visible }
@@ -209,6 +209,10 @@ struct SystemToolsView: View {
             if visible { model.appear() } else { model.disappear() }
         }
         .onChange(of: showsStrip) { _, now in readings.update(showingStrip: now) }
+        // 9.3.1: with the chart folded, as it is at first, the health card and
+        // the strip were drawn again every two seconds for a line nobody saw.
+        // The readings are kept all the same: the chart opens with its minute.
+        .onChange(of: showsChart, initial: true) { _, shown in readings.monitor.showsChart = shown }
         .onDisappear { readings.update(visible: false, showingStrip: false) }
     }
 
