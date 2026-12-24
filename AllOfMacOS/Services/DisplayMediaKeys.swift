@@ -44,7 +44,8 @@ final class DisplayMediaKeys: NSObject {
         listenToRoute()
         if !followsAudioService {
             followsAudioService = true
-            // 9.3.1: a volume key no longer knew which output it was for.
+            // 9.3.1: with a restart of macOS's audio this listener is gone, and
+            // a volume key acted on the output of before it.
             AudioServiceRestart.onRestart { [weak self] in
                 guard let self, self.listener != nil else { return }
                 self.listenToRoute()
