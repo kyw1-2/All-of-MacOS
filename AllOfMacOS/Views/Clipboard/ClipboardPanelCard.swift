@@ -230,7 +230,8 @@ struct ClipboardCardView: View, Equatable {
                 .clipped()
                 .overlay(alignment: .bottom) {
                     // A solid-colour fade is far cheaper than a per-card mask.
-                    if entry.kind == .text || entry.kind == .link {
+                    // A link's words fit; the fade hid the end of its address.
+                    if entry.kind == .text {
                         LinearGradient(colors: [AOMColor.raised.opacity(0), AOMColor.raised],
                                        startPoint: .top, endPoint: .bottom)
                             .frame(height: AOMSpace.x8).allowsHitTesting(false)
