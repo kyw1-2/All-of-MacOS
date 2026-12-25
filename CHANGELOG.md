@@ -1,4 +1,4 @@
-## [9.5.3] - unreleased — Answers sooner
+## [9.5.3] - 2026-12-26 — Answers sooner
 
 Nothing looks or works differently; it takes less time.
 
