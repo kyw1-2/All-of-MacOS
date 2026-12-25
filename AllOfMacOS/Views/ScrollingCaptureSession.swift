@@ -30,6 +30,12 @@ final class ScrollingCaptureSession: ObservableObject {
     func finish() { finished = true }
     func cancel() { cancelled = true; finished = true }
 
+    /// 9.4.1: Esc threw away what had taken a minute to scroll through. With
+    /// more than two pictures there is something to keep, so it saves them;
+    /// Cancel is what throws them away.
+    func escape() { Self.escapeSaves(frames: frameCount) ? finish() : cancel() }
+    nonisolated static func escapeSaves(frames: Int) -> Bool { frames > 2 }
+
     func run() async throws -> CaptureResult {
         present()
         defer { dismiss() }
@@ -157,12 +163,12 @@ final class ScrollingCaptureSession: ObservableObject {
         border.orderFrontRegardless()
         self.border = border
         monitors.addGlobal(.keyDown) { [weak self] event in
-            if event.keyCode == 53 { self?.cancel() }
+            if event.keyCode == 53 { self?.escape() }
         }
         monitors.addLocal(.keyDown) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
             switch event.keyCode {
-            case 53: self.cancel(); return nil
+            case 53: self.escape(); return nil
             case 36: self.finish(); return nil
             case 49: self.paused.toggle(); return nil
             default: return event
@@ -244,11 +250,13 @@ private struct ScrollSessionView: View {
             }
             Toggle("Auto Scroll", isOn: $session.automatic).toggleStyle(.switch)
             HStack {
-                Button("Cancel", action: session.cancel).help("Cancel and keep nothing (Esc)")
+                Button("Cancel", action: session.cancel)
+                    .help(ScrollingCaptureSession.escapeSaves(frames: session.frameCount) ? "Cancel and keep nothing" : "Cancel and keep nothing (Esc)")
                 Spacer()
                 Button(session.paused ? "Resume" : "Pause") { session.paused.toggle() }
                     .help(session.paused ? "Resume (Space)" : "Pause (Space)")
-                Button("Finish", action: session.finish).aomPrimaryButton().help("Save what is captured (Return)")
+                Button("Finish", action: session.finish).aomPrimaryButton()
+                    .help(ScrollingCaptureSession.escapeSaves(frames: session.frameCount) ? "Save what is captured (Return or Esc)" : "Save what is captured (Return)")
             }.controlSize(.regular)
         }.padding(16).aomFloatingSurface(.bar, radius: AOMRadius.card)
     }
