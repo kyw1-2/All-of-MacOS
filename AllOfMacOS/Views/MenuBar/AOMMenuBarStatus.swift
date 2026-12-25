@@ -186,7 +186,6 @@ enum AOMMenuBarStatus {
         }
         if MenuBarTokens.isOn(.focus) { dates.append(FocusSession.shared.run.map { now.addingTimeInterval($0.remaining(at: now)) }) }
         if MenuBarTokens.isOn(.nextEvent) { dates.append(MeetingAlerts.shared.upcoming?.start) }
-        if MenuBarTokens.isOn(.agentLimits) { dates.append(AgentLimits.tightest(AgentLimitsMonitor.shared.limits, at: now)?.resets) }
         return dates.compactMap { $0 }
     }
 }
@@ -238,7 +237,7 @@ enum MenuBarTokens {
                 let minutes = max(1, Int((run.remaining(at: now) / 60).rounded(.up)))
                 return (token, run.phase.isBreak ? "Break \(minutes)m" : "Focus \(minutes)m")
             case .agentLimits:
-                return AgentLimitsMonitor.shared.text(now: now).map { (token, $0) }
+                return AgentLimitsMonitor.shared.limits.isEmpty ? nil : (token, AOMAgentRings.mark)
             case .desktop:
                 return DesktopNumber.shared.text.map { (token, $0) }
             case .nextEvent:

@@ -1527,6 +1527,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         let expiring: Int
     }
     private var statusMark: StatusMark?
+    /// The agents' rings in the title (9.5.1).
+    private var statusRings: [AgentRing] = []
 
     private func updateStatusIcon() {
         guard let button = statusItem?.button else { return }
@@ -1604,14 +1606,22 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     @MainActor private func applyStatusTitle(to button: NSStatusBarButton, live: AOMMenuBarStatus.Live?,
                                             tokens: [(MenuBarToken, String)] = [], pinned: String?, spokenReading: String?) {
         let composed = MenuBarTokenLine.compose(live: live?.text, tokens: tokens, pinned: pinned)
-        let shownTokens = tokens.filter { !composed.folded.contains($0.0) }.map(\.1)
+        let now = Date(), limits = AgentLimitsMonitor.shared.limits
+        let shown = tokens.filter { !composed.folded.contains($0.0) }
+        let shownTokens = shown.map { $0.0 == .agentLimits ? AgentLimits.summary(limits, at: now) : $0.1 }
+        let rings = shown.contains { $0.0 == .agentLimits } ? AgentLimits.rings(limits, at: now) : []
         let title = composed.text
         if title.isEmpty {
             if button.imagePosition != .imageOnly { button.imagePosition = .imageOnly }
         } else if button.imagePosition != .imageLeading {
             button.imagePosition = .imageLeading
         }
-        if button.title != title { button.title = title }
+        if button.title != title || statusRings != rings {
+            statusRings = rings
+            if rings.isEmpty { button.title = title } else {
+                button.attributedTitle = AOMAgentRings.title(title, rings: rings, font: button.font ?? .menuBarFont(ofSize: 0))
+            }
+        }
         let tips = [live?.spoken] + shownTokens.map { Optional($0) } + [spokenReading, statusExpiryTip]
         let tip = tips.compactMap { $0 }.joined(separator: " · ")
         if (button.toolTip ?? "") != tip { button.toolTip = tip.isEmpty ? nil : tip }
