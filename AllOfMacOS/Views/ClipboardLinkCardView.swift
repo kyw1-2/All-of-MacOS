@@ -44,8 +44,11 @@ struct ClipboardLinkCardContent: View {
                         .foregroundStyle(mark)
                 }
             }
-            .frame(maxWidth: .infinity).frame(height: compact ? AOMSpace.x10 + AOMSpace.x1 : side * 0.36)
+            // The tile takes what the words leave it; at a set height the
+            // card's header was pushed out.
+            .frame(maxWidth: .infinity, maxHeight: compact ? AOMSpace.x10 + AOMSpace.x1 : side * 0.36)
             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+            .layoutPriority(-1)
             Text(userTitled ? title : (card?.title ?? title))
                 .aomText(compact ? AOMFont.caption.weight(.semibold) : AOMFont.headline, AOMColor.text)
                 .lineLimit(2)
@@ -55,7 +58,6 @@ struct ClipboardLinkCardContent: View {
             Text(entry.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? entry.previewText)
                 .aomText(compact ? AOMFont.badge : AOMFont.caption, AOMColor.accent)
                 .lineLimit(card?.siteName == nil ? 2 : 1).truncationMode(.middle)
-            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task(id: loadKey) {

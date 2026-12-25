@@ -6,6 +6,7 @@
 - It also stays as long as the others. It used to be deleted after 24 hours. Give one a time yourself with Expire in its menu.
 - "Hide items that look like passwords or keys", "Delete unpinned secrets after" and the `is:secret` filter are gone from Settings and the search.
 - As before, what an app marks as confidential, as password managers do, is never recorded, the history is encrypted on this Mac, and AI tools are never given a copy that looks like a password or a key.
+- The coloured header of a file or link card in the clipboard panel is as tall as the others. The picture under it was too large and pushed its top out of the card.
 
 **Fewer surprises**
 

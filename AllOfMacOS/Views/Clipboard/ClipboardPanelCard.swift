@@ -96,7 +96,8 @@ struct ClipboardCardView: View, Equatable {
             header
             contentArea
         }
-        .frame(width: side, height: side)
+        // From the top: contents that don't fit must not push the header out.
+        .frame(width: side, height: side, alignment: .top)
         .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
         .overlay(alignment: .bottomLeading) {
             if showsQuickNumber, let quickNumber {
@@ -311,14 +312,16 @@ struct ClipboardCardView: View, Equatable {
         } else if entry.kind == .image {
             thumbnailContent
         } else if entry.kind == .file {
-            // Real Finder icons (stacked for several files), name below.
+            // Real Finder icons (stacked for several files), name below. The
+            // icon gives way to the name: at its full size it pushed the header
+            // out of the card.
             VStack(spacing: AOMSpace.x2) {
                 ZStack {
                     ForEach(Array(entry.fileURLs.prefix(3).enumerated().reversed()), id: \.offset) { offset, url in
                         Image(nsImage: AppMetadataCache.shared.fileIcon(for: url))
                             .resizable().interpolation(.high).scaledToFit()
-                            .frame(width: compact ? AOMFeatureSize.fileIcon - AOMSpace.x1 : AOMFeatureSize.fileIconLarge + AOMSpace.x3,
-                                   height: compact ? AOMFeatureSize.fileIcon - AOMSpace.x1 : AOMFeatureSize.fileIconLarge + AOMSpace.x3)
+                            .frame(maxWidth: compact ? AOMFeatureSize.fileIcon - AOMSpace.x1 : AOMFeatureSize.fileIconLarge + AOMSpace.x3,
+                                   maxHeight: compact ? AOMFeatureSize.fileIcon - AOMSpace.x1 : AOMFeatureSize.fileIconLarge + AOMSpace.x3)
                             .rotationEffect(.degrees(Double(offset) * -6))
                             .offset(x: CGFloat(offset) * 7, y: CGFloat(offset) * -3)
                     }
