@@ -47,4 +47,8 @@ final class CopyRuleStore: ObservableObject {
             defaults.set(data, forKey: Self.defaultsKey)
         }
     }
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+    func showForPreview(_ rules: [CopyRule]) { self.rules = rules }
+#endif
 }

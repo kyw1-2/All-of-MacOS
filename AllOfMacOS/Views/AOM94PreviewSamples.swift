@@ -34,6 +34,34 @@ enum AOM94PreviewSamples {
         if arguments.contains("--aom-preview-fit-size") { AOMFileToolsLauncher.fitToSize() }
         if arguments.contains("--aom-preview-snap-assist") { SnapAssist.shared.showPreviewSample(in: CGRect(x: 660, y: 60, width: 560, height: 700)) }
         if arguments.contains("--aom-preview-app-keys") { AppKeysService.shared.showPreviewSample() }
+        // 9.5
+        if arguments.contains("--aom-preview-app-updates") {
+            AOMToolWindows.shared.show("appUpdatesSample", title: "App Updates", size: NSSize(width: 620, height: 560),
+                                       minSize: NSSize(width: 520, height: 340), autosave: "AOMAppUpdatesPreview") { AppUpdatesView(model: updates) }
+        }
+        if arguments.contains("--aom-preview-copy-rules") {
+            let store = CopyRuleStore(defaults: UserDefaults(suiteName: "aom.preview.copy-rules") ?? .standard)
+            store.showForPreview(CopyRulesSheet.templates.prefix(2).map { $0.made() })
+            AOMToolWindows.shared.show("copyRulesSample", title: "Copy Rules", size: NSSize(width: 640, height: 680),
+                                       minSize: NSSize(width: 560, height: 480), autosave: "AOMCopyRulesPreview") { CopyRulesSheet(store: store) }
+        }
+        if arguments.contains("--aom-preview-new-rows") {
+            AppRest.shared.showForPreview(["Notion", "Slack"])
+            AOMToolWindows.shared.show("newRows", title: "New in 9.5", size: NSSize(width: 720, height: 980),
+                                       minSize: NSSize(width: 600, height: 500), autosave: "AOMNewRowsPreview") { AOM95Gallery() }
+        }
+    }
+
+    private static var updates: AppUpdatesModel {
+        func one(_ name: String, _ version: String, _ latest: String?, _ source: AppUpdates.Source?) -> AppUpdatesModel.Row {
+            .init(app: .init(url: URL(fileURLWithPath: "/Applications/\(name).app"), bundleID: "com.example.\(name.lowercased())", name: name,
+                             version: version, build: version, source: source),
+                  latest: latest.map { .init(version: $0) })
+        }
+        let feed = AppUpdates.Source.sparkle(URL(fileURLWithPath: "/"))
+        return AppUpdatesModel(rows: [one("Raycast", "1.99.2", "1.100.0", feed), one("KakaoTalk", "26.10.0", "26.11.1", .store),
+                                      one("IINA", "1.4.1", "1.4.1", feed), one("Keynote", "15.1", "15.1", .store),
+                                      one("Hancom Office", "12.30", nil, nil)], checkedAt: Date())
     }
 
     static let table = RecognizedTable([["교시", "월", "화", "수", "목", "금"],
@@ -70,6 +98,25 @@ enum AOM94PreviewSamples {
                 one("/dev/portfolio-site", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\nu UU x"),
                 one("/dev/notes", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -4"),
                 one("/dev/dotfiles", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0")]
+    }
+}
+
+/// 9.5: the new rows of Settings as they are when they are on.
+private struct AOM95Gallery: View {
+    private static let shown: Set<String> = ["windowReturn", "workspaces", "workspaceKeys", "fileNames", "downloadNotice", "appRest", "appRestApps", "appRestWay", "appRestDelay"]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                AOMSection("Helpers") {
+                    ForEach(SettingsCatalog.extraItems().filter { Self.shown.contains($0.id) }) { $0.content }
+                }
+                AOMSection("Mouse") { ButtonDragRow() }
+                DiskHealthCard()
+            }
+            .padding(AOMSpace.x5)
+        }
+        .background(AOMColor.canvas)
     }
 }
 

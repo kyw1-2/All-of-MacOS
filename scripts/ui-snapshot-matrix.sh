@@ -528,6 +528,12 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     on=()
     for key in AOMSoundOutputOrder AOMAppKeys AOMReopenClosed AOMStashWindows AOMFinderPastesPictures AOMWholeFileNames; do on+=("-$key" YES); done
     MIN_WINDOWS=2 shot "utilities-${mode}" --aom-preview-utilities --aom-preview-activate "${on[@]}"
+    for name in app-updates copy-rules; do
+      MIN_WINDOWS=2 shot "utility-${name}-${mode}" "--aom-preview-${name}" --aom-preview-activate
+    done
+    on=()
+    for key in windowReturn workspaces fileNames downloadNotice appRest; do on+=("-AOMExtra.$key" YES); done
+    MIN_WINDOWS=2 shot "utility-new-rows-${mode}" --aom-preview-new-rows --aom-preview-activate "${on[@]}"
   fi
   if wants clip-shelf; then
     MIN_WINDOWS=2 shot "clip-shelf-${mode}" --aom-clipboard-preview
