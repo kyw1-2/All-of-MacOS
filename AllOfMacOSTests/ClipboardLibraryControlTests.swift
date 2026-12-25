@@ -5,12 +5,11 @@ import XCTest
 
 @MainActor
 final class ClipboardLibraryControlTests: XCTestCase {
-    func testReadingTitleNamesTheEditedItemRatherThanItsTypeAndNeverUnmasksIt() {
+    func testReadingTitleNamesTheEditedItemRatherThanItsType() {
         var entry = ClipboardEntry(title: "회의 메모", text: "회의 메모", items: [])
-        XCTAssertEqual(ClipboardCardTitle.reader(entry, concealed: false), "회의 메모")
-        XCTAssertEqual(ClipboardCardTitle.reader(entry, concealed: true), ClipboardSecretDisplay.rowLabel)
+        XCTAssertEqual(ClipboardCardTitle.reader(entry), "회의 메모")
         entry.title = ""
-        XCTAssertEqual(ClipboardCardTitle.reader(entry, concealed: false), entry.kind.displayName)
+        XCTAssertEqual(ClipboardCardTitle.reader(entry), entry.kind.displayName)
     }
 
     func testMasterAndSettingsAlwaysOverridePauseAndSaving() {
@@ -115,7 +114,7 @@ final class ClipboardLibraryControlTests: XCTestCase {
             return store.entries.first { $0.id == sample.id }
         }
         XCTAssertEqual(reads, 2)
-        XCTAssertEqual(title, String(ClipboardSecretDisplay.title(sample).prefix(40)))
+        XCTAssertEqual(title, String(sample.title.prefix(40)))
         XCTAssertEqual(board.string(forType: .string), text)
         await store.flush()
     }

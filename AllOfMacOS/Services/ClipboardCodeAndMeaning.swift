@@ -85,22 +85,20 @@ enum ClipboardCodeHighlighter {
 /// Clipboard search by meaning: each text item's sentence embedding
 /// (Apple's NaturalLanguage model, Korean or English by the item's dominant
 /// language) is computed once and kept in memory; a query ranks items by
-/// cosine similarity blended with the plain text match. Items that look
-/// like a credential are never embedded. Nothing is stored or sent.
+/// cosine similarity blended with the plain text match. Nothing is
+/// stored or sent.
 ///
 /// 7.40.1: ranking runs in the search field's background task, not on the
 /// main thread (up to 5,000 items were embedded and compared there while
 /// typing); one ranking at a time, under a lock, since NLEmbedding isn't
-/// documented as thread-safe. A hidden secret isn't matched by its words
-/// here either — the words-only branch found it, which plain search hasn't
-/// done since 7.23.
+/// documented as thread-safe.
 final class ClipboardMeaningIndex: @unchecked Sendable {
     static let shared = ClipboardMeaningIndex()
 
     /// Guards the two caches; held for a whole ranking.
     private let lock = NSLock()
     /// Per item: the content revision it was read at and its vector, or nil
-    /// when it has none (too short, a credential, no model for its language).
+    /// when it has none (too short, no model for its language).
     private var vectors: [UUID: (revision: UUID, value: (language: NLLanguage, vector: [Float])?)] = [:]
     private var embeddings: [NLLanguage: NLEmbedding?] = [:]
 
@@ -128,11 +126,10 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
     }
 
     /// The item's vector, from the cache while its content is unchanged.
-    private func vector(for entry: ClipboardEntry, isSecret: (ClipboardEntry) -> Bool) -> (language: NLLanguage, vector: [Float])? {
+    private func vector(for entry: ClipboardEntry) -> (language: NLLanguage, vector: [Float])? {
         if let cached = vectors[entry.id], cached.revision == entry.contentVersion { return cached.value }
         var value: (language: NLLanguage, vector: [Float])?
-        if let text = (entry.text ?? entry.recognizedText)?.trimmingCharacters(in: .whitespacesAndNewlines), text.count >= 2,
-           !isSecret(entry) {
+        if let text = (entry.text ?? entry.recognizedText)?.trimmingCharacters(in: .whitespacesAndNewlines), text.count >= 2 {
             let language = Self.language(of: text)
             if let model = embedding(for: language), let vector = model.vector(for: String(text.prefix(1_000))) {
                 value = (language, Self.unit(vector))
@@ -199,19 +196,17 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
     static func blended(cosine: Double, lexical: Bool) -> Double { 0.6 * cosine + (lexical ? 0.4 : 0) }
 
     /// Pure (7.40.1): whether an item matches the query's words, for both
-    /// branches of `rank`. A hidden item never does, as in plain search;
-    /// `hidden` is asked only when the words are there.
-    static func matchesWords(_ entry: ClipboardEntry, _ words: String, hidden: (ClipboardEntry) -> Bool) -> Bool {
-        entry.text?.localizedCaseInsensitiveContains(words) == true && !hidden(entry)
+    /// branches of `rank`.
+    static func matchesWords(_ entry: ClipboardEntry, _ words: String) -> Bool {
+        entry.text?.localizedCaseInsensitiveContains(words) == true
     }
 
     /// Pure: the items that have the words, in their order; nil when cancelled.
-    static func byWords(_ words: String, in entries: ArraySlice<ClipboardEntry>,
-                        hidden: (ClipboardEntry) -> Bool) -> [ClipboardEntry]? {
+    static func byWords(_ words: String, in entries: ArraySlice<ClipboardEntry>) -> [ClipboardEntry]? {
         var found: [ClipboardEntry] = []
         for (offset, entry) in entries.enumerated() {
             if offset % 64 == 0, Task.isCancelled { return nil }
-            if matchesWords(entry, words, hidden: hidden) { found.append(entry) }
+            if matchesWords(entry, words) { found.append(entry) }
         }
         return found
     }
@@ -219,11 +214,8 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
     /// `entries` ranked by meaning for `query`, best first, above the
     /// threshold, and every item that has its words; nil when the task running
     /// it was cancelled. The newest
-    /// 5,000 items are compared (embedding is cached per item). `hidden`:
-    /// items whose content the search must not give away (a concealed secret).
-    func rank(_ query: String, in entries: [ClipboardEntry],
-              hidden: (ClipboardEntry) -> Bool = { _ in false },
-              isSecret: (ClipboardEntry) -> Bool = { ClipboardItemClassifier.classify($0) == .secret }) -> [ClipboardEntry]? {
+    /// 5,000 items are compared (embedding is cached per item).
+    func rank(_ query: String, in entries: [ClipboardEntry]) -> [ClipboardEntry]? {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2 else { return entries }
         lock.lock()
@@ -233,13 +225,13 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
         // 9.3.1: a Mac without a model for the language, as for Korean, found
         // nothing at all, not even the words as they were typed.
         guard let model = embedding(for: language), let wanted = model.vector(for: trimmed).map(Self.unit) else {
-            return Self.byWords(trimmed, in: compared, hidden: hidden)
+            return Self.byWords(trimmed, in: compared)
         }
         var scored: [(ClipboardEntry, Double)] = []
         for (offset, entry) in compared.enumerated() {
             if offset % 64 == 0, Task.isCancelled { return nil }
-            let lexical = Self.matchesWords(entry, trimmed, hidden: hidden)
-            guard let item = vector(for: entry, isSecret: isSecret), item.language == language else {
+            let lexical = Self.matchesWords(entry, trimmed)
+            guard let item = vector(for: entry), item.language == language else {
                 if lexical { scored.append((entry, Self.blended(cosine: 0, lexical: true))) }
                 continue
             }

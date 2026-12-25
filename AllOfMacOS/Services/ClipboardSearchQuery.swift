@@ -114,16 +114,12 @@ struct ClipboardSearchQuery {
         return false
     }
 
-    /// A hidden item's words never match (an excluded word therefore never
-    /// excludes it), so its value cannot be probed by typing. `contentHidden`
-    /// is asked at most once, and since 9.2 only of an item that has the word:
-    /// telling a secret apart costs far more than looking for a word, and it
-    /// was done for every item with every letter typed. Metadata terms and
-    /// `is:secret` still apply; `isSecret` answers that one from the verdicts
-    /// the caller already has.
+    /// `contentHidden`, asked for an AI tool: such an item's words never match
+    /// (an excluded word therefore never excludes it), so its value cannot be
+    /// probed a guess at a time. It is asked at most once, and since 9.2 only
+    /// of an item that has the word. Metadata terms still apply.
     func matches(_ entry: ClipboardEntry, boards: [ClipboardPinboard],
-                 contentHidden: ((ClipboardEntry) -> Bool)? = nil,
-                 isSecret: (ClipboardEntry) -> Bool = { ClipboardItemClassifier.classify($0) == .secret }) -> Bool {
+                 contentHidden: ((ClipboardEntry) -> Bool)? = nil) -> Bool {
         guard !terms.isEmpty else { return true }
         var hidden: Bool?
         func isHidden() -> Bool {
@@ -150,14 +146,13 @@ struct ClipboardSearchQuery {
                 switch term.value.lowercased() {
                 case "pinned": matched = !entry.pinboardIDs.isEmpty
                 case "unpinned": matched = entry.pinboardIDs.isEmpty
-                case "secret", "secrets", "hidden": matched = isSecret(entry)
                 default: matched = false
                 }
             // 8.17 (U02): tag:receipt (same tag, any case; "#" optional), note:refund, has:note, has:tag.
             case "tag":
                 matched = entry.tagList.contains { ClipboardTags.same($0, term.value) }
             case "note":
-                // A hidden secret's note is hidden with it.
+                // The note is hidden with it.
                 matched = entry.note?.localizedStandardContains(term.value) == true && !isHidden()
             case "has":
                 switch term.value.lowercased() {
@@ -204,8 +199,7 @@ extension ClipboardSearchQuery {
             switch field {
             case "type": complete = kind(named: value) != nil
             case "before", "after", "on": complete = date(from: value) != nil
-            // 7.27: the secret filter the matcher knows is a chip too.
-            case "is": complete = ["pinned", "unpinned", "secret", "secrets", "hidden"].contains(value.lowercased())
+            case "is": complete = ["pinned", "unpinned"].contains(value.lowercased())
             case "has": complete = ["note", "notes", "tag", "tags"].contains(value.lowercased())
             case "from", "app", "board", "pinboard", "tag", "note": complete = pieces[1].contains("\"") ? (pieces[1].filter { $0 == "\"" }.count >= 2 && pieces[1].hasSuffix("\"")) : (query.last?.isWhitespace == true || index < parsed.count - 1)
             default: complete = false

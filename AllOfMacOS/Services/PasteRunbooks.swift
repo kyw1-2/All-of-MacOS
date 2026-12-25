@@ -56,40 +56,32 @@ struct PasteRunbook: Codable, Identifiable, Equatable {
 }
 
 /// What a runbook was made from: the Paste Stack's items in paste order.
-/// Secrets are left out unless the person asks for them, and the sheet says
-/// how many were left out.
 struct PasteRunbookDraft: Identifiable, Equatable {
     struct Source: Equatable {
         let entryID: UUID
         let text: String?
         let kind: String
-        let isSecret: Bool
     }
 
     let id = UUID()
     var name: String
     var note = ""
     var steps: [PasteRunbook.Step]
-    /// Secret items in the stack that are not steps.
-    var leftOutSecrets: Int
     /// Saving over an existing runbook keeps its identity.
     var replacing: UUID?
 
-    static func make(from sources: [Source], name: String, includeSecrets: Bool = false) -> PasteRunbookDraft {
+    static func make(from sources: [Source], name: String) -> PasteRunbookDraft {
         var steps: [PasteRunbook.Step] = []
-        var leftOut = 0
         for source in sources {
-            if source.isSecret && !includeSecrets { leftOut += 1; continue }
             guard steps.count < PasteRunbook.maximumSteps else { break }
             steps.append(.init(label: PasteRunbook.defaultLabel(text: source.text, kind: source.kind, position: steps.count),
                                text: source.text, entryID: source.text == nil ? source.entryID : nil))
         }
-        return PasteRunbookDraft(name: name, steps: steps, leftOutSecrets: leftOut)
+        return PasteRunbookDraft(name: name, steps: steps)
     }
 
     static func editing(_ runbook: PasteRunbook) -> PasteRunbookDraft {
-        PasteRunbookDraft(name: runbook.name, note: runbook.note, steps: runbook.steps, leftOutSecrets: 0,
-                          replacing: runbook.id)
+        PasteRunbookDraft(name: runbook.name, note: runbook.note, steps: runbook.steps, replacing: runbook.id)
     }
 }
 
@@ -280,8 +272,7 @@ extension ClipboardPanelController {
         state.stackOrder.rows(in: store.entries).map { row in
             let entry = row.entry
             let isText = !entry.hasImageRepresentation && entry.fileURLs.isEmpty
-            return .init(entryID: entry.id, text: isText ? entry.text : nil, kind: entry.kind.displayName,
-                         isSecret: ClipboardIntelligence.shared.itemClass(entry) == .secret)
+            return .init(entryID: entry.id, text: isText ? entry.text : nil, kind: entry.kind.displayName)
         }
     }
 

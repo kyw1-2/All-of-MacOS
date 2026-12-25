@@ -390,7 +390,7 @@ struct PasteRecipeAppRules: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Text("Apply by Itself").font(AOMFont.headline)
-            Text("Pasting from the clipboard panel into one of these apps runs its recipe first. Secrets and Paste Once items always paste as they are, and Paste As › Original skips the recipe once.")
+            Text("Pasting from the clipboard panel into one of these apps runs its recipe first. Paste Once items always paste as they are, and Paste As › Original skips the recipe once.")
                 .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
             if store.library.appRules.isEmpty {

@@ -19,9 +19,6 @@ final class ClipboardPanelState: ObservableObject {
         let restored = parts.compactMap { $0 }.joined(separator: " and ")
         return restored.isEmpty ? "Nothing to restore." : "Restored \(restored)."
     }
-    /// 7.22: secret items the user revealed in this panel session. Cleared
-    /// when the panel closes, so nothing stays revealed by accident.
-    @Published var revealedSecrets = Set<UUID>()
 
     /// The menu's checkmark: Paste Once or Never; a timed expiry has none.
     nonisolated static func lifetime(of entry: ClipboardEntry) -> ClipboardStore.Lifetime? {
@@ -272,7 +269,6 @@ final class ClipboardPanelState: ObservableObject {
     private struct ResultsKey: Equatable {
         let store: ObjectIdentifier, revision: Int, query: String, kind: ClipboardEntry.Kind?
         let source: String?, board: UUID?, recentDays: Int, day: Date, suggested: [UUID]
-        let concealSecrets: Bool, revealedSecrets: Set<UUID>
     }
     private var resultsCache: (key: ResultsKey, page: ClipboardResultSnapshot)?
     var displayedIDs: [UUID] { isSearchPending ? [] : (resultsCache?.page.ids ?? []) }
@@ -317,8 +313,7 @@ final class ClipboardPanelState: ObservableObject {
                    source: source, board: scopeBoard(in: store), recentDays: recentDays,
                    // 9.3.1: suggestions lead the history, never a search: one that
                    // the shelf opened with was thrown away and run again for them.
-                   day: Calendar.current.startOfDay(for: Date()), suggested: query.isEmpty ? suggestedIDs : [],
-                   concealSecrets: ClipboardPreferences.shared.concealSecrets, revealedSecrets: revealedSecrets)
+                   day: Calendar.current.startOfDay(for: Date()), suggested: query.isEmpty ? suggestedIDs : [])
     }
 
     /// 7.22: the words after a leading "~" (or "의미:"/"meaning:"), when the query
@@ -403,17 +398,6 @@ final class ClipboardPanelState: ObservableObject {
             pendingSearchKey = key
             let snapshot = store.visibleEntries(revealing: key.board), boards = store.boards
             let range = Self.dateRange(for: recentDays)
-            // 7.23 (7.22 open item): a hidden secret is not found by typing
-            // part of its value — the card stayed hidden but still showed up
-            // as a match, which told an onlooker the text was there. It is
-            // still found by app, type, pinboard, date or `is:secret`.
-            // 7.40.1: the same rule for a search by meaning. 9.2: asked of the
-            // verdicts already made, not worked out again for every letter.
-            let classOf = ClipboardIntelligence.shared.verdictLookup()
-            let isSecret: @Sendable (ClipboardEntry) -> Bool = { classOf($0) == .secret }
-            let hidden: @Sendable (ClipboardEntry) -> Bool = { entry in
-                key.concealSecrets && !key.revealedSecrets.contains(entry.id) && isSecret(entry)
-            }
             let inFilters: @Sendable (ClipboardEntry) -> Bool = { entry in
                 (key.kind == nil || entry.kind == key.kind) &&
                 (key.source == nil || entry.sourceBundleID == key.source || entry.sourceName == key.source) &&
@@ -429,7 +413,7 @@ final class ClipboardPanelState: ObservableObject {
                 searchTask = Task.detached(priority: .userInitiated) { [weak self, weak store] in
                     let scope = ClipboardStore.ordered(snapshot.filter(inFilters), board: key.board, boards: boards)
                     guard !Task.isCancelled,
-                          let ranked = ClipboardMeaningIndex.shared.rank(meaning, in: scope, hidden: hidden, isSecret: isSecret),
+                          let ranked = ClipboardMeaningIndex.shared.rank(meaning, in: scope),
                           !Task.isCancelled else { return }
                     await MainActor.run { self?.finishSearch(key, ranked, store: store) }
                 }
@@ -440,7 +424,7 @@ final class ClipboardPanelState: ObservableObject {
                 var matches: [ClipboardEntry] = []
                 for entry in snapshot {
                     guard !Task.isCancelled else { return }
-                    if inFilters(entry) && search.matches(entry, boards: boards, contentHidden: hidden, isSecret: isSecret) {
+                    if inFilters(entry) && search.matches(entry, boards: boards) {
                         matches.append(entry)
                     }
                 }

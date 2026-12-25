@@ -124,25 +124,24 @@ final class LauncherActionContextTests: XCTestCase {
         XCTAssertEqual(ticket.route.text, "")
         XCTAssertNotEqual(ticket.route.title, clip.title)
         XCTAssertEqual(ticket.route.clipboardEntry, clip.id)
-        let open = try XCTUnwrap(ticket.resolve(clip, now: now, concealed: { _ in false }))
+        let open = try XCTUnwrap(ticket.resolve(clip, now: now))
         XCTAssertEqual(open.text, clip.text)
         XCTAssertEqual(open.clipboardEntry, clip.id)
         // A click before expiry followed by a dismissal ending at expiry.
-        XCTAssertNil(ticket.resolve(clip, now: expiry, concealed: { _ in false }))
-        XCTAssertNil(ticket.resolve(clip, now: now, concealed: { _ in true }))
-        XCTAssertNil(ticket.resolve(nil, now: now, concealed: { _ in false }))
+        XCTAssertNil(ticket.resolve(clip, now: expiry))
+        XCTAssertNil(ticket.resolve(nil, now: now))
         var changed = clip
         changed.burnAfterPaste = true
-        XCTAssertNil(ticket.resolve(changed, now: now, concealed: { _ in false }))
+        XCTAssertNil(ticket.resolve(changed, now: now))
         changed = clip
         changed.expiresAt = nil
-        XCTAssertNil(ticket.resolve(changed, now: now, concealed: { _ in false }))
+        XCTAssertNil(ticket.resolve(changed, now: now))
         changed = clip
         changed.contentRevision = UUID()
-        XCTAssertNil(ticket.resolve(changed, now: now, concealed: { _ in false }))
+        XCTAssertNil(ticket.resolve(changed, now: now))
     }
 
-    func testStackTransferKeepsPrivacyAndCannotRequeueItself() throws {
+    func testStackTransferCannotRequeueItself() throws {
         let clip = ClipboardEntry(title: "Example", text: "Sample text", items: [])
         var row = item([], id: "stack.fixture", title: clip.title)
         row.sourceIntent = .clipboard(ClipboardLibraryIntent(clip), shareable: false)
@@ -151,9 +150,8 @@ final class LauncherActionContextTests: XCTestCase {
         row.sourceIntent = .clipboard(ClipboardLibraryIntent(clip), shareable: true)
         let ticket = try XCTUnwrap(LauncherClipboardSend(row))
         XCTAssertEqual(ticket.route.clipboardEntry, clip.id)
-        let current = try XCTUnwrap(ticket.resolve(clip, concealed: { _ in false }))
+        let current = try XCTUnwrap(ticket.resolve(clip))
         XCTAssertNil(current.clipboardEntry)
-        XCTAssertNil(ticket.resolve(clip, concealed: { _ in true }))
     }
 
     func testDelayedCaptureCopyRechecksIdentityWhereverItStands() throws {

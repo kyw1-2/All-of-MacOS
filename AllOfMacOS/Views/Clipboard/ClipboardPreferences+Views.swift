@@ -130,10 +130,9 @@ struct ClipboardPrivateLinkPreview: NSViewRepresentable {
 
 struct ClipboardCardDrag: ViewModifier {
     let entry: ClipboardEntry
-    let concealed: Bool
     let provider: () -> NSItemProvider
     @ViewBuilder func body(content: Content) -> some View {
-        if concealed || (entry.expiresAt != nil && entry.hasExpired(at: Date())) { content }
+        if entry.expiresAt != nil && entry.hasExpired(at: Date()) { content }
         else if let files = ClipboardFileDrag(entry) { content.background(ClipboardNativeDragView(files: files)) }
         else { content.onDrag(provider) }
     }
@@ -198,7 +197,7 @@ struct ClipboardDetachedPreview: View {
                         }
                 }
                 Button("Copy", action: copy)
-                Button("Edit") { ClipboardPanelController.shared.editEntry(current, isShown: true) }
+                Button("Edit") { ClipboardPanelController.shared.editEntry(current) }
                     .disabled(current.kind == .file)
                     .help(current.kind == .file ? "A file is edited in its own app" : "Edit this item")
             }

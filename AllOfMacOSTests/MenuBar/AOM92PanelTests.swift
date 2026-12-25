@@ -7,30 +7,27 @@ import XCTest
 /// lost of 8.18 — the last three copies, Retry, and "Actions per row".
 @MainActor
 final class AOM92PanelTests: XCTestCase {
-    func testTheLastThreeCopiesLeaveOutExpiredOnesAndHideASecret() {
+    func testTheLastThreeCopiesLeaveOutExpiredOnes() {
         let now = Date(timeIntervalSinceReferenceDate: 50)
         var entries = (0..<8).map { ClipboardEntry(title: "Item \($0)", items: []) }
         entries[0].expiresAt = now
         entries[2].expiresAt = now.addingTimeInterval(-10)
-        let rows = AOMMenuBarPanelClips.rows(entries, now: now) { $0.id == entries[1].id }
-        XCTAssertEqual(rows.map { $0.0.id }, [1, 3, 4].map { entries[$0].id })
-        XCTAssertEqual(rows.map { $0.1.concealed }, [true, false, false])
+        XCTAssertEqual(AOMMenuBarPanelClips.rows(entries, now: now).map(\.id), [1, 3, 4].map { entries[$0].id })
     }
 
     /// A row pastes what the person saw, or nothing.
     func testARowNeverPastesAnItemThatChangedUnderIt() {
         let now = Date(timeIntervalSinceReferenceDate: 50)
-        var original = ClipboardEntry(title: "hidden payload", items: [])
+        var original = ClipboardEntry(title: "payload", items: [])
         original.expiresAt = now.addingTimeInterval(10)
-        let row = AOMPanelClipTarget(intent: ClipboardLibraryIntent(original), concealed: false)
-        XCTAssertNotNil(row.resolve(original, now: now) { _ in false })
-        XCTAssertNil(row.resolve(original, now: now) { _ in true }, "it became a secret")
-        XCTAssertNil(row.resolve(nil, now: now) { _ in false })
-        XCTAssertNil(row.resolve(original, now: now.addingTimeInterval(10)) { _ in false }, "it expired")
+        let row = ClipboardLibraryIntent(original)
+        XCTAssertNotNil(row.resolve(original, now: now))
+        XCTAssertNil(row.resolve(nil, now: now))
+        XCTAssertNil(row.resolve(original, now: now.addingTimeInterval(10)), "it expired")
         var edited = original, once = original
         edited.contentRevision = UUID()
         once.burnAfterPaste = true
-        for changed in [edited, once] { XCTAssertNil(row.resolve(changed, now: now) { _ in false }) }
+        for changed in [edited, once] { XCTAssertNil(row.resolve(changed, now: now)) }
     }
 
     func testAPasteBelongsToThePanelItCameFrom() {

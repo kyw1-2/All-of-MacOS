@@ -38,10 +38,9 @@ final class AOM92ClipboardSearchTests: XCTestCase {
         XCTAssertFalse(ClipboardSearchQuery("-sk-test").matches(entry, boards: [], contentHidden: { _ in false }))
     }
 
-    func testIsSecretIsAnsweredByTheVerdictTheCallerHas() {
-        let entry = clip("lunch at noon")
-        XCTAssertTrue(ClipboardSearchQuery("is:secret").matches(entry, boards: [], isSecret: { _ in true }))
-        XCTAssertTrue(ClipboardSearchQuery("-is:secret").matches(entry, boards: [], isSecret: { _ in false }))
+    /// 9.4.1: nothing in the clipboard is told apart as a secret, so there is no filter for it.
+    func testThereIsNoFilterForSecrets() {
+        XCTAssertEqual(ClipboardSearchQuery.filterTokens(in: "is:pinned is:secret is:hidden "), ["is:pinned"])
     }
 
     func testASearchTakesTheVerdictsAlongAndKeepsTheOnesItMakes() async throws {

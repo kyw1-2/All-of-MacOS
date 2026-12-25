@@ -155,8 +155,7 @@ private struct AOMSidebarClipTile: View {
 
     private var shown: ClipboardEntry? {
         guard let id = clip.value.last,
-              let entry = ClipboardStore.shared.visibleEntries().first(where: { $0.id == id }),
-              !ClipboardSecretDisplay.conceals(entry) else { return nil }
+              let entry = ClipboardStore.shared.visibleEntries().first(where: { $0.id == id }) else { return nil }
         return entry
     }
 }

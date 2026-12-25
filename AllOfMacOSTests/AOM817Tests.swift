@@ -230,18 +230,20 @@ final class AOM817Tests: XCTestCase {
         XCTAssertEqual(back.all.count, 7, "the six built-ins are always there")
     }
 
-    func testAutoRecipeSkipsSecretsImagesAndPasteOnce() {
+    func testAutoRecipeSkipsImagesAndPasteOnce() {
         let store = PasteRecipeStore(fileURL: nil)
         let recipe = PasteRecipe(name: "Upper", steps: [PasteRecipeStep(.uppercase)])
         var library = PasteRecipeLibrary(recipes: [recipe])
         library.setRule(bundleID: "com.example.editor", appName: "Editor", recipeID: recipe.id)
         store.replaceLibrary(library)
         let text = ClipboardEntry(title: "a", text: "a", kind: .text, items: [])
-        XCTAssertEqual(store.autoRewrite(for: "com.example.editor", entries: [text], isSecret: { _ in false }), .recipe(recipe))
-        XCTAssertNil(store.autoRewrite(for: "com.example.editor", entries: [text], isSecret: { _ in true }))
-        XCTAssertNil(store.autoRewrite(for: "com.example.other", entries: [text], isSecret: { _ in false }))
+        XCTAssertEqual(store.autoRewrite(for: "com.example.editor", entries: [text]), .recipe(recipe))
+        var once = text
+        once.burnAfterPaste = true
+        XCTAssertNil(store.autoRewrite(for: "com.example.editor", entries: [once]))
+        XCTAssertNil(store.autoRewrite(for: "com.example.other", entries: [text]))
         let image = ClipboardEntry(title: "img", kind: .image, items: [])
-        XCTAssertNil(store.autoRewrite(for: "com.example.editor", entries: [image], isSecret: { _ in false }))
+        XCTAssertNil(store.autoRewrite(for: "com.example.editor", entries: [image]))
     }
 
     func testPasteAsWritesTheRecipeAndLeavesTheItemAlone() throws {

@@ -177,7 +177,6 @@ extension QuickCommandPalette {
             object(PaletteAIChat.shared, .chat),
             PaletteCurrencyRates.shared.$rates.dropFirst().map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
             PaletteCurrencyRates.shared.$failed.dropFirst().map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
-            ClipboardPreferences.shared.$concealSecrets.dropFirst().removeDuplicates().map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
             PaletteUninstallFlow.recentDidChange.map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
             // 7.37 (F3): installed apps join the rows when a scan lands.
             note(PaletteApplications.didRefresh), note(AOMAIConfig.didChange), note(.NSProcessInfoPowerStateDidChange, .power),

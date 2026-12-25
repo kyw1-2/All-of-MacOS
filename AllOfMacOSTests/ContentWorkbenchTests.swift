@@ -5,12 +5,11 @@ import AOMCore
 
 @MainActor
 final class ContentWorkbenchTests: XCTestCase {
-    func testNoHiddenMetadataOrSecondImageDecode() {
+    func testNoSecondImageDecode() {
         for kind in ClipboardEntry.Kind.allCases {
-            XCTAssertFalse(ClipboardReadingPlan.requestsSummary(kind: kind, concealed: true, detailsVisible: true))
-            XCTAssertEqual(ClipboardReadingPlan.requestsSummary(kind: kind, concealed: false, detailsVisible: false),
+            XCTAssertEqual(ClipboardReadingPlan.requestsSummary(kind: kind, detailsVisible: false),
                            kind == .text)
-            XCTAssertEqual(ClipboardReadingPlan.requestsSummary(kind: kind, concealed: false, detailsVisible: true),
+            XCTAssertEqual(ClipboardReadingPlan.requestsSummary(kind: kind, detailsVisible: true),
                            kind != .image)
         }
     }
@@ -19,13 +18,11 @@ final class ContentWorkbenchTests: XCTestCase {
         let short = ClipboardCardSnippet.immediateCount(String(repeating: "é", count: 256))
         XCTAssertEqual(short, 256)
         XCTAssertNil(ClipboardCardSnippet.immediateCount(String(repeating: "é", count: 257)))
-        XCTAssertFalse(ClipboardReadingPlan.requestsSummary(kind: .text, concealed: false, detailsVisible: false,
+        XCTAssertFalse(ClipboardReadingPlan.requestsSummary(kind: .text, detailsVisible: false,
                                                              immediateCount: short))
-        XCTAssertTrue(ClipboardReadingPlan.requestsSummary(kind: .text, concealed: false, detailsVisible: true,
+        XCTAssertTrue(ClipboardReadingPlan.requestsSummary(kind: .text, detailsVisible: true,
                                                             immediateCount: short))
-        XCTAssertFalse(ClipboardReadingPlan.requestsSummary(kind: .text, concealed: true, detailsVisible: true,
-                                                             immediateCount: short))
-        XCTAssertTrue(ClipboardReadingPlan.requestsSummary(kind: .text, concealed: false, detailsVisible: false))
+        XCTAssertTrue(ClipboardReadingPlan.requestsSummary(kind: .text, detailsVisible: false))
     }
 
     func testRecentSelectionNeverChangesSourceByPathAlone() {

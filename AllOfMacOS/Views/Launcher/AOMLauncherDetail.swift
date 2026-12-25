@@ -15,13 +15,9 @@ struct AOMLauncherClipDetail: View {
     @State private var imageUnavailable = false
 
     var body: some View {
-        let concealed = ClipboardSecretDisplay.conceals(entry)
-        return ScrollView { AOMOverlayScrollers {
+        ScrollView { AOMOverlayScrollers {
             VStack(spacing: AOMSpace.x3) {
-                if concealed {
-                    Label(ClipboardSecretDisplay.rowLabel, systemImage: "lock.fill")
-                        .aomText(AOMFont.headline, AOMCraftColor.ink)
-                } else if let image = thumbnail?.image {
+                if let image = thumbnail?.image {
                     Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFit()
                         .frame(maxWidth: .infinity, maxHeight: 210)
                     if let ocr = entry.recognizedText, !ocr.isEmpty {
@@ -39,21 +35,18 @@ struct AOMLauncherClipDetail: View {
                     fact("Type", entry.kind.displayName)
                     fact("From", entry.sourceName ?? "Unknown app")
                     fact("Copied", AOMRelativeTime.string(entry.lastCopiedAt))
-                    if !concealed {
-                        if let thumbnail, thumbnail.image != nil { fact("Dimensions", thumbnail.dimensions) }
-                        if let characterCount { fact("Length", "\(characterCount.formatted()) characters") }
-                        if entry.kind == .link, let text = entry.text { fact("Address", URL(string: text)?.host ?? text) }
-                        if entry.kind == .file { fact("Items", "\(entry.fileURLs.count)") }
-                    }
+                    if let thumbnail, thumbnail.image != nil { fact("Dimensions", thumbnail.dimensions) }
+                    if let characterCount { fact("Length", "\(characterCount.formatted()) characters") }
+                    if entry.kind == .link, let text = entry.text { fact("Address", URL(string: text)?.host ?? text) }
+                    if entry.kind == .file { fact("Items", "\(entry.fileURLs.count)") }
                 }
             }
             .padding(AOMSpace.x4)
             .frame(maxWidth: .infinity)
         }}
         .scrollBounceBehavior(.basedOnSize)
-        .task(id: concealed ? nil : entry.contentVersion) {
+        .task(id: entry.contentVersion) {
             imageUnavailable = false
-            guard !concealed else { thumbnail = nil; characterCount = nil; return }
             let snapshot = entry
             if snapshot.kind == .text, snapshot.text != nil {
                 if let count = ClipboardCardSnippet.immediateCount(snapshot.text) {

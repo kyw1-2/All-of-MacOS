@@ -130,7 +130,7 @@ final class ClipboardLibraryInteractionTests: XCTestCase {
         XCTAssertEqual(ClipboardBoardCursor.libraryLayout(width: 0).columns, 1)
     }
 
-    func testListEmphasisIsLiteralAndNeverRevealsAConcealedTitle() {
+    func testListEmphasisIsLiteral() {
         let terms = ClipboardCardTitle.highlightTerms(#"from:Mail board:"Project Notes" -skip "회의 메모" cafe"#)
         XCTAssertEqual(terms, ["회의 메모", "cafe"])
         XCTAssertEqual(ClipboardCardTitle.highlightTerms("~ trip ideas"), [])
@@ -138,16 +138,6 @@ final class ClipboardLibraryInteractionTests: XCTestCase {
         let label = ClipboardCardTitle.list(entry, matching: terms)
         XCTAssertEqual(String(label.characters), "Café 회의 메모")
         XCTAssertTrue(label.runs.contains { $0.inlinePresentationIntent == .stronglyEmphasized })
-
-        let preferences = ClipboardPreferences.shared
-        let old = preferences.concealSecrets
-        preferences.concealSecrets = true
-        defer { preferences.concealSecrets = old }
-        let sample = "deploy token ghp_" + String(repeating: "a1", count: 12)
-        let secret = ClipboardEntry(title: sample, text: sample, items: [])
-        let concealed = ClipboardCardTitle.list(secret, matching: ["deploy"])
-        XCTAssertEqual(String(concealed.characters), ClipboardSecretDisplay.rowLabel)
-        XCTAssertFalse(concealed.runs.contains { $0.inlinePresentationIntent != nil })
     }
 
     func testChangingFiltersCancelsDeferredSelectionEvenIfTheQueryReturns() async throws {

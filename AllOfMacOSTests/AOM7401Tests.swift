@@ -49,63 +49,27 @@ final class AOM7401Tests: XCTestCase {
         XCTAssertEqual(Set(try fm.contentsOfDirectory(atPath: folder.path)), ["2026-11-30.json", "projects.json"])
     }
 
-    // MARK: Clipboard — a hidden secret, by meaning too
+    // MARK: Clipboard — a copy that looks like a key is found as any other (9.4.1)
 
-    private func secretEntry() -> ClipboardEntry {
-        ClipboardEntry(title: "Deploy token", text: "deploy token ghp_" + String(repeating: "a1", count: 12), items: [])
-    }
-
-    func testAHiddenSecretDoesntMatchByItsWords() {
-        let secret = secretEntry()
-        XCTAssertTrue(ClipboardMeaningIndex.matchesWords(secret, "deploy", hidden: { _ in false }))
-        XCTAssertFalse(ClipboardMeaningIndex.matchesWords(secret, "deploy", hidden: { _ in true }))
-        var asked = 0
-        XCTAssertFalse(ClipboardMeaningIndex.matchesWords(secret, "invoice", hidden: { _ in asked += 1; return true }))
-        XCTAssertEqual(asked, 0, "hidden is asked only when the words are there")
-    }
-
-    func testASearchByMeaningLeavesAHiddenSecretOut() throws {
-        let secret = secretEntry()
-        let plain = ClipboardEntry(title: "Deploy notes", text: "deploy notes for the friday release", items: [])
-        let ranked = try XCTUnwrap(ClipboardMeaningIndex.shared.rank("deploy", in: [secret, plain], hidden: { $0.id == secret.id }))
-        XCTAssertFalse(ranked.contains { $0.id == secret.id }, "found by the words-only branch before 7.40.1")
-        // Where the system has the sentence model, the same secret shown is found by its words.
-        let open = try XCTUnwrap(ClipboardMeaningIndex.shared.rank("deploy", in: [secret, plain], hidden: { _ in false }))
-        if open.contains(where: { $0.id == plain.id }) {
-            XCTAssertTrue(open.contains { $0.id == secret.id })
-        }
-    }
-
-    func testHidingARevealedSecretInvalidatesTheCurrentSearch() async throws {
-        let preferences = ClipboardPreferences.shared
-        let previous = preferences.concealSecrets
-        preferences.concealSecrets = true
-        defer { preferences.concealSecrets = previous }
-
+    func testACopyThatLooksLikeAKeyIsFoundByItsWords() async throws {
         let store = ClipboardStore()
         await store.ready()
-        let sample = try XCTUnwrap(secretEntry().text)
-        let secret = try XCTUnwrap(store.createTextItem(sample))
-        XCTAssertEqual(ClipboardItemClassifier.classify(secret), .secret)
+        let sample = "deploy token ghp_" + String(repeating: "a1", count: 12)
+        let key = try XCTUnwrap(store.createTextItem(sample))
+        XCTAssertEqual(ClipboardItemClassifier.classify(key), .secret)
+        XCTAssertTrue(ClipboardMeaningIndex.matchesWords(key, "deploy"))
+        XCTAssertFalse(ClipboardMeaningIndex.matchesWords(key, "invoice"))
+        XCTAssertTrue(store.filtered(query: "deploy").contains { $0.id == key.id })
         let state = ClipboardPanelState()
         state.query = "deploy"
-        state.revealedSecrets.insert(secret.id)
-
-        func results() async throws -> [ClipboardEntry] {
-            let deadline = ContinuousClock.now + .seconds(5)
-            while true {
-                let entries = state.displayedResults(in: store)
-                if !state.isSearchPending { return entries }
-                if ContinuousClock.now >= deadline { throw POSIXError(.ETIMEDOUT) }
-                try await Task.sleep(for: .milliseconds(20))
-            }
+        let deadline = ContinuousClock.now + .seconds(5)
+        var found = state.displayedResults(in: store)
+        while state.isSearchPending {
+            if ContinuousClock.now >= deadline { throw POSIXError(.ETIMEDOUT) }
+            try await Task.sleep(for: .milliseconds(20))
+            found = state.displayedResults(in: store)
         }
-
-        let revealed = try await results()
-        XCTAssertTrue(revealed.contains { $0.id == secret.id })
-        state.revealedSecrets.remove(secret.id)
-        let hidden = try await results()
-        XCTAssertFalse(hidden.contains { $0.id == secret.id })
+        XCTAssertTrue(found.contains { $0.id == key.id })
     }
 
     // MARK: Menu bar layout — find an icon by its app

@@ -34,11 +34,6 @@ public final class ClipboardPreferences: ObservableObject {
     public static let linkCardsKey = "AOMClipboardLinkCards"
     @Published public var showInScreenCapture: Bool { didSet { defaults.set(showInScreenCapture, forKey: "AOMClipboardShowInScreenCapture"); NotificationCenter.default.post(name: Self.changed, object: nil) } }
     @Published public var compact: Bool { didSet { defaults.set(compact, forKey: "AOMClipboardCompact"); NotificationCenter.default.post(name: Self.changed, object: nil) } }
-    /// 7.22: cards, the stack and the launcher blur items that look like a
-    /// credential until they are revealed. On by default. Covers shoulder-
-    /// surfing and screen sharing, not other software on the Mac.
-    @Published public var concealSecrets: Bool { didSet { defaults.set(concealSecrets, forKey: Self.concealSecretsKey); NotificationCenter.default.post(name: Self.changed, object: nil) } }
-    public static let concealSecretsKey = "AOMClipboardConcealSecrets"
     public static let changed = Notification.Name("AOMClipboardPresentationChanged")
     private var settingsObserver: NSObjectProtocol?
     public init(defaults: UserDefaults = .standard) {
@@ -49,7 +44,6 @@ public final class ClipboardPreferences: ObservableObject {
         linkCards = defaults.bool(forKey: Self.linkCardsKey)
         showInScreenCapture = defaults.object(forKey: "AOMClipboardShowInScreenCapture") as? Bool ?? true
         compact = defaults.bool(forKey: "AOMClipboardCompact")
-        concealSecrets = defaults.object(forKey: Self.concealSecretsKey) as? Bool ?? true
         if quickModifier == .shift { quickModifier = .command }
         if plainModifier == .command || plainModifier == quickModifier { plainModifier = .shift }
         // 3.4.0 audit: Reset Preferences and Restore Backup change these keys
@@ -76,8 +70,6 @@ public final class ClipboardPreferences: ObservableObject {
         if showInScreenCapture != shows { showInScreenCapture = shows }
         let isCompact = defaults.bool(forKey: "AOMClipboardCompact")
         if compact != isCompact { compact = isCompact }
-        let conceals = defaults.object(forKey: Self.concealSecretsKey) as? Bool ?? true
-        if concealSecrets != conceals { concealSecrets = conceals }
     }
     public func isPlain(_ flags: NSEvent.ModifierFlags) -> Bool { flags.contains(plainModifier.flags) }
     public func isQuick(_ flags: NSEvent.ModifierFlags) -> Bool {

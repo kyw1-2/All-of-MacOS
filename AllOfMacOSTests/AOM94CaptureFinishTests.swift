@@ -128,7 +128,7 @@ final class AOM94ClipTimeLeftTests: XCTestCase {
         let entry = try await copy("only for an hour", into: store, board)
         store.setLifetime(.hour, entryIDs: [entry.id])
         let set = try XCTUnwrap(store.entries.first)
-        XCTAssertEqual(ClipboardCardView.lifetimeSuffix(set, leaves: store.leaves(set), now: time.addingTimeInterval(56 * 60)), " · 4 min left")
+        XCTAssertEqual(ClipboardCardView.lifetimeSuffix(set, leaves: set.expiresAt, now: time.addingTimeInterval(56 * 60)), " · 4 min left")
         time += 3_700
         store.poll()
         XCTAssertTrue(store.entries.isEmpty)
@@ -146,14 +146,15 @@ final class AOM94ClipTimeLeftTests: XCTestCase {
         XCTAssertEqual(board.string(forType: .string), "something else")
     }
 
-    func testASecretSaysWhenItGoes() async throws {
+    /// 9.4.1: nothing goes by itself that nobody set a time for.
+    func testACopyThatLooksLikeAKeyStays() async throws {
         let (store, board) = await store()
         // Made up here: the shape of a key, not one.
         let entry = try await copy("ghp_" + String(repeating: "aB3dE6", count: 6), into: store, board)
-        XCTAssertNil(store.leaves(entry), "not worked out for this")
         XCTAssertEqual(ClipboardIntelligence.shared.itemClass(entry), .secret)
-        XCTAssertEqual(store.leaves(entry), entry.lastCopiedAt.addingTimeInterval(Double(store.settings.secretLifetimeHours) * 3_600))
-        store.settings.secretLifetimeHours = 0
-        XCTAssertNil(store.leaves(entry), "kept as long as the rest")
+        XCTAssertEqual(ClipboardCardView.lifetimeSuffix(entry, leaves: entry.expiresAt, now: time), "")
+        time += 48 * 3_600
+        store.poll()
+        XCTAssertEqual(store.entries.map(\.id), [entry.id])
     }
 }

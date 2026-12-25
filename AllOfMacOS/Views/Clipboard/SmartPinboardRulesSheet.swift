@@ -4,7 +4,7 @@ import SwiftUI
 /// 8.15 (feature spec C02): a pinboard's Smart Rules. Pastebot's Smart
 /// Pastebins, Maclip's smart boards and PasteMemo's rules all pair a few
 /// conditions (kind, app, text, pattern, link host, length) with All/Any;
-/// AOM pins new copies that match and never files a secret.
+/// AOM pins new copies that match.
 struct SmartPinboardRulesSheet: View {
     let board: ClipboardPinboard
     @ObservedObject var store: ClipboardStore
@@ -54,7 +54,7 @@ struct SmartPinboardRulesSheet: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text("Smart Rules for “\(board.name)”")
                     .aomText(AOMFont.title, AOMColor.text)
-                Text("New copies that match are pinned here; secrets never are.")
+                Text("New copies that match are pinned here.")
                     .aomText(AOMFont.callout, AOMColor.textGuide)
             }
             Spacer(minLength: 0)

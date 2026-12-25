@@ -117,7 +117,7 @@ struct AOMMadeRow: View {
         case .clip:
             if let entry = clip(mark) {
                 AOMMadeTile(time: time, detail: entry.sourceName ?? entry.kind.displayName,
-                            help: "Copy again: \(ClipboardSecretDisplay.title(entry))") { take(mark) } face: { AOMClipFace(entry: entry) }
+                            help: "Copy again: \(entry.title)") { take(mark) } face: { AOMClipFace(entry: entry) }
             }
         }
     }
@@ -177,27 +177,18 @@ private struct AOMMadeTile<Face: View>: View {
 
 /// A copied item drawn as what it is (9.4): a colour fills the space, a
 /// picture is the picture, words are the words, code keeps its columns, a link
-/// is its page's name over its site. A hidden one is a lock.
+/// is its page's name over its site.
 struct AOMClipFace: View {
     let entry: ClipboardEntry
     var lines = 5
 
     var body: some View {
-        if ClipboardSecretDisplay.conceals(entry) {
-            VStack(spacing: AOMSpace.x1) {
-                Image(systemName: "lock.fill").font(AOMFont.title)
-                Text(ClipboardSecretDisplay.rowLabel).font(AOMFont.callout)
-            }
-            .foregroundStyle(AOMColor.textGuide)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            switch entry.kind {
-            case .color: color
-            case .image: AOMClipPicture(entry: entry)
-            case .link: named(entry.title, AOMClipWords.site(entry.text) ?? "Link", symbol: "link")
-            case .file: file
-            case .text: words
-            }
+        switch entry.kind {
+        case .color: color
+        case .image: AOMClipPicture(entry: entry)
+        case .link: named(entry.title, AOMClipWords.site(entry.text) ?? "Link", symbol: "link")
+        case .file: file
+        case .text: words
         }
     }
 

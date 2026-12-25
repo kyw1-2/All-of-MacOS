@@ -368,7 +368,7 @@ final class AOM92LauncherTests: XCTestCase {
         let cache = PaletteResultsCache()
         let clips = (0..<4).map { ClipboardEntry(title: "Clip \($0)", items: []) }
         func key(_ revision: Int = 1, minute: Int = 5, title: String = "Copy") -> PaletteResultsCache.ClipKey {
-            .init(revision: revision, concealsSecrets: true, minute: minute, pasteTitle: title, target: nil)
+            .init(revision: revision, minute: minute, pasteTitle: title, target: nil)
         }
         var made: [String] = []
         func rows(_ entries: [ClipboardEntry], _ key: PaletteResultsCache.ClipKey) -> [String] {

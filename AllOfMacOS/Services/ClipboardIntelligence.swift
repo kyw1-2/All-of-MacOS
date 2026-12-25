@@ -751,9 +751,9 @@ final class ClipboardIntelligence {
     /// back from its encrypted blob is what made the launch trim take the
     /// main thread for 20 s and more on a 600-item history.
     ///
-    /// 9.1: a few at a time, and looked up again between: at launch the sweep
-    /// for old secrets and the newest entries' prewarm were given many of the
-    /// same items, and each read, decrypted and scanned them.
+    /// 9.1: a few at a time, and looked up again between: two callers at
+    /// launch were given many of the same items, and each read, decrypted and
+    /// scanned them.
     func classifyInBackground(_ entries: [ClipboardEntry]) async {
         let classify = classifier
         var rest = entries[...]

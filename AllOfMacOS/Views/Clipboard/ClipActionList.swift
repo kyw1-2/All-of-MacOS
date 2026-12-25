@@ -11,10 +11,6 @@ struct ClipSelectionSnapshot: Equatable {
     /// For the bar: the name of one, how many there are of several.
     let title: String
     let details: [String]
-    /// One of them is a secret that isn't shown.
-    let isConcealed: Bool
-    /// The one is a secret, shown or not.
-    let isSecret: Bool
     /// Each is text or a link.
     let areWords: Bool
     let haveFiles: Bool
@@ -35,15 +31,12 @@ struct ClipSelectionSnapshot: Equatable {
     var isSingle: Bool { clips.count == 1 }
     var ids: Set<UUID> { Set(clips.map(\.id)) }
 
-    /// `revealed`: the secrets that the shelf shows for now.
     @MainActor
-    init?(_ entries: [ClipboardEntry], revealed: Set<UUID> = [], now: Date = Date()) {
+    init?(_ entries: [ClipboardEntry], now: Date = Date()) {
         guard let first = entries.first else { return nil }
         let isSingle = entries.count == 1
         clips = entries.map(ClipboardLibraryIntent.init)
         kind = isSingle ? first.kind : nil
-        isConcealed = entries.contains { ClipboardSecretDisplay.conceals($0, revealed: revealed) }
-        isSecret = isSingle && ClipboardSecretDisplay.isSecret(first)
         areWords = entries.allSatisfy { $0.kind == .text || $0.kind == .link }
         haveFiles = entries.allSatisfy { !$0.fileURLs.isEmpty }
         canBeCard = isSingle && first.text != nil && !first.hasImageRepresentation && first.fileURLs.isEmpty
@@ -55,7 +48,7 @@ struct ClipSelectionSnapshot: Equatable {
         let shared = ClipboardPanelState.lifetime(of: first)
         lifetime = entries.allSatisfy { ClipboardPanelState.lifetime(of: $0) == shared } ? shared : nil
         if isSingle {
-            let name = ClipboardSecretDisplay.title(first).trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = first.title.trimmingCharacters(in: .whitespacesAndNewlines)
             title = name.isEmpty ? "Selected item" : String(name.prefix(60))
             details = [Self.leaves(first, now: now), first.kind.displayName].compactMap { $0 }
         } else {
@@ -153,8 +146,6 @@ struct ClipActionList {
         /// Takes it into a selection of several, or out of it.
         var choose: (@MainActor (ClipboardEntry) -> Void)?
         var removeBackground: (@MainActor (ClipboardEntry) -> Void)?
-        /// Shows a secret for now, or hides it again.
-        var reveal: (@MainActor (ClipboardEntry, Bool) -> Void)?
         let newPinboard: @MainActor ([ClipboardEntry]) -> Void
         let delete: @MainActor ([ClipboardEntry]) -> Void
         let say: @MainActor (String, AOMTone, Undo?) -> Void
@@ -176,7 +167,6 @@ struct ClipActionList {
     func actions(only verbs: Set<AOMVerb>) -> [AOMBarAction] { AOMBarAction.list(only: verbs) { action($0) } }
 
     private func action(_ verb: AOMVerb) -> AOMBarAction? {
-        let isOpen = !clips.isConcealed
         switch verb {
         case .paste:
             return page.paste.map { paste in all(verb, page.pasteTitle, key: .init(.return, modifiers: [])) { paste($0, .full) } }
@@ -185,7 +175,7 @@ struct ClipActionList {
             guard let paste = page.paste, !clips.isSingle || clips.areWords || clips.canBeCard || clips.haveFiles else { return nil }
             return all(verb, key: .init(.return, modifiers: ClipboardPreferences.shared.plainModifier.eventModifiers)) { paste($0, .plain) }
         case .pasteAs:
-            guard let paste = page.paste, !clips.isSingle || clips.areWords && isOpen else { return nil }
+            guard let paste = page.paste, !clips.isSingle || clips.areWords else { return nil }
             return choices(verb, recipes { paste($0, .rewritten($1)) }
                 + [line("Original", id: "original", startsGroup: true, help: "As it is, without the recipe set for this app") { paste($0, .original) }])
         case .copy:
@@ -201,13 +191,13 @@ struct ClipActionList {
                 shelf.showStack(startCollecting: false)
             }
         case .edit:
-            return isOpen && clips.kind != .image && clips.kind != .file ? one(verb) { page.edit($0) } : nil
+            return clips.kind != .image && clips.kind != .file ? one(verb) { page.edit($0) } : nil
         case .annotate:
-            return isOpen && clips.kind == .image ? one(verb) { page.edit($0) } : nil
+            return clips.kind == .image ? one(verb) { page.edit($0) } : nil
         case .share:
-            return isOpen ? all(verb) { page.share($0.flatMap(Self.shared)) } : nil
+            return all(verb) { page.share($0.flatMap(Self.shared)) }
         case .quickLook:
-            return isOpen ? page.look.flatMap { look in one(verb, key: page.lookKey) { look($0) } } : nil
+            return page.look.flatMap { look in one(verb, key: page.lookKey) { look($0) } }
         case .showIn:
             guard clips.isSingle, let show = page.show else { return nil }
             return choices(verb, page.places.map { place in
@@ -216,20 +206,20 @@ struct ClipActionList {
                 }
             })
         case .openLink:
-            guard isOpen, clips.kind == .link || clips.haveFiles else { return nil }
+            guard clips.kind == .link || clips.haveFiles else { return nil }
             return one(verb, clips.kind == .link ? nil : AOMVerb.open.title) { page.open($0) }
         case .showInFinder:
-            return isOpen && clips.haveFiles ? all(verb) { entries in
+            return clips.haveFiles ? all(verb) { entries in
                 if !PresetManager.isUIPreview { NSWorkspace.shared.activateFileViewerSelecting(entries.flatMap(\.fileURLs)) }
             } : nil
         case .pinboards:
             return choices(verb, pinboards)
         case .pinAsCard:
-            return isOpen && clips.canBeCard ? one(verb) { ReferenceCardController.shared.pin(entry: $0) } : nil
+            return clips.canBeCard ? one(verb) { ReferenceCardController.shared.pin(entry: $0) } : nil
         case .tags:
-            return isOpen ? choices(verb, tags) : nil
+            return choices(verb, tags)
         case .clearNote:
-            guard isOpen, clips.hasNote else { return nil }
+            guard clips.hasNote else { return nil }
             return all(verb) { entries in
                 let before = store.clearNotes(entries.map(\.id))
                 page.say(before.count == 1 ? "Note cleared" : "\(before.count) notes cleared", .success, Undo { store.restoreNotes(before) })
@@ -245,16 +235,10 @@ struct ClipActionList {
                     page.say(ClipboardPanelState.lifetimeStatus(lifetime, count: entries.count), .success, nil)
                 }
             })
-        case .showSecret:
-            guard clips.isSecret, let reveal = page.reveal else { return nil }
-            // Nothing is hidden while Settings don't ask for it.
-            guard clips.isConcealed || ClipboardPreferences.shared.concealSecrets else { return nil }
-            let shows = clips.isConcealed
-            return one(verb, shows ? nil : "Hide Secret") { reveal($0, shows) }
         case .choose:
             return page.choose.flatMap { choose in one(verb, isPicked ? "Deselect" : nil) { choose($0) } }
         case .extractText:
-            guard isOpen, clips.kind == .image else { return nil }
+            guard clips.kind == .image else { return nil }
             var extract = one(verb, help: clips.hasImageText ? "Copy the words in the picture" : "No words were found in the picture") { entry in
                 do {
                     try store.copyRecognizedText(entryID: entry.id)
@@ -264,11 +248,11 @@ struct ClipActionList {
             extract?.isEnabled = clips.hasImageText
             return extract
         case .removeBackground:
-            guard isOpen, clips.kind == .image, let remove = page.removeBackground else { return nil }
+            guard clips.kind == .image, let remove = page.removeBackground else { return nil }
             return one(verb) { remove($0) }
         case .copyAs:
             // The shelf rewrites what it pastes.
-            guard isOpen, clips.areWords, page.paste == nil else { return nil }
+            guard clips.areWords, page.paste == nil else { return nil }
             return choices(verb, recipes { page.copy($0, .rewritten($1)) })
         case .delete:
             return all(verb, clips.isSingle ? nil : ClipWords.delete(clips.count)) { page.delete($0) }

@@ -416,7 +416,6 @@ final class PaletteResultsCache: ObservableObject {
     struct ClipKey: Equatable {
         /// `ClipboardStore.revision`.
         let revision: Int
-        let concealsSecrets: Bool
         /// "2 minutes ago".
         let minute: Int
         let pasteTitle: String

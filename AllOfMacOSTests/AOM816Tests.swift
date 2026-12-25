@@ -9,24 +9,19 @@ import XCTest
 final class AOM816Tests: XCTestCase {
     // MARK: Paste Runbooks (N06)
 
-    private func source(_ text: String?, kind: String = "Text", secret: Bool = false) -> PasteRunbookDraft.Source {
-        .init(entryID: UUID(), text: text, kind: kind, isSecret: secret)
+    private func source(_ text: String?, kind: String = "Text") -> PasteRunbookDraft.Source {
+        .init(entryID: UUID(), text: text, kind: kind)
     }
 
-    func testDraftLeavesSecretsOutAndLabelsSteps() {
-        let draft = PasteRunbookDraft.make(from: [source("INV-2026-0042\nsecond line"), source("hunter2", secret: true),
-                                                  source(nil, kind: "Image")], name: "Receipt intake")
+    func testDraftLabelsSteps() {
+        let draft = PasteRunbookDraft.make(from: [source("INV-2026-0042\nsecond line"), source(nil, kind: "Image")], name: "Receipt intake")
         XCTAssertEqual(draft.steps.count, 2)
-        XCTAssertEqual(draft.leftOutSecrets, 1)
         XCTAssertEqual(draft.steps[0].label, "INV-2026-0042")
         XCTAssertEqual(draft.steps[0].text, "INV-2026-0042\nsecond line")
         XCTAssertNil(draft.steps[0].entryID, "a text step keeps its text, not a history reference")
         XCTAssertNil(draft.steps[1].text)
         XCTAssertNotNil(draft.steps[1].entryID, "a picture step points at its history item")
         XCTAssertEqual(draft.steps[1].label, "Step 2 · Image")
-        let withSecrets = PasteRunbookDraft.make(from: [source("hunter2", secret: true)], name: "x", includeSecrets: true)
-        XCTAssertEqual(withSecrets.steps.count, 1)
-        XCTAssertEqual(withSecrets.leftOutSecrets, 0)
     }
 
     func testDefaultLabelIsShortenedAndNamesAreFresh() {
@@ -76,9 +71,9 @@ final class AOM816Tests: XCTestCase {
 
     func testStoreSavesEditsAndDeletesOnlyTemplates() {
         let store = PasteRunbookStore(fileURL: nil)
-        XCTAssertNil(store.save(PasteRunbookDraft(name: "  ", steps: [.init(label: "a", text: "a")], leftOutSecrets: 0)))
-        XCTAssertNil(store.save(PasteRunbookDraft(name: "Empty", steps: [], leftOutSecrets: 0)))
-        let saved = store.save(PasteRunbookDraft(name: "New hire", steps: [.init(label: " ", text: "x")], leftOutSecrets: 0))
+        XCTAssertNil(store.save(PasteRunbookDraft(name: "  ", steps: [.init(label: "a", text: "a")])))
+        XCTAssertNil(store.save(PasteRunbookDraft(name: "Empty", steps: [])))
+        let saved = store.save(PasteRunbookDraft(name: "New hire", steps: [.init(label: " ", text: "x")]))
         XCTAssertEqual(saved?.steps.first?.label, "Step 1", "a blank label gets a number")
         var edit = PasteRunbookDraft.editing(saved!)
         edit.name = "New hire v2"
@@ -98,7 +93,7 @@ final class AOM816Tests: XCTestCase {
         let file = folder.appendingPathComponent("runbooks-v1.encrypted")
         let plain = try JSONEncoder().encode([PasteRunbook(name: "Kept", note: "", steps: [.init(label: "a", text: "1")])])
         try plain.write(to: file)
-        let draft = PasteRunbookDraft(name: "New", steps: [.init(label: "b", text: "2")], leftOutSecrets: 0)
+        let draft = PasteRunbookDraft(name: "New", steps: [.init(label: "b", text: "2")])
 
         var locked = true
         let store = PasteRunbookStore(fileURL: file) { data in

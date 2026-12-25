@@ -80,7 +80,6 @@ final class ClipboardPanelController {
     }
 
     func detachPreview(_ entry: ClipboardEntry) {
-        guard mayDisplayContent(entry) else { return }
         state.preview = nil
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 480), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         window.title = entry.title
@@ -315,18 +314,7 @@ final class ClipboardPanelController {
         if panel?.firstResponder is NSTextView { _ = panel?.makeFirstResponder(nil) }
     }
 
-    /// Keyboard and menu actions must not expand a locked card into an
-    /// unredacted preview, browser, or editor. Copy and paste stay explicit.
-    private func mayDisplayContent(_ entry: ClipboardEntry) -> Bool {
-        guard !ClipboardSecretDisplay.conceals(entry, revealed: state.revealedSecrets) else {
-            state.status = "Choose Show Secret on this item to reveal its contents."
-            return false
-        }
-        return true
-    }
-
     func openPreview(_ entry: ClipboardEntry) {
-        guard mayDisplayContent(entry) else { return }
         previewNavigationGeneration += 1
         state.searchFieldActive = false
         state.select(entry.id, in: state.displayedResults(in: store))
@@ -530,7 +518,6 @@ final class ClipboardPanelController {
         state.clearSelection()
         state.setCommandHeld(false)
         if !state.suggestedIDs.isEmpty { state.suggestedIDs = [] }
-        if !state.revealedSecrets.isEmpty { state.revealedSecrets = [] }
         // Releases deferred work: copy-time reordering and image OCR results.
         store.defersBackgroundUpdates = false
         releaseLater()
@@ -591,10 +578,6 @@ final class ClipboardPanelController {
         if ids.isEmpty, let first = shown.first { state.selectNeighbor(at: 0, in: store); ids = [first.id] }
         let entries = ids.compactMap { id in store.entries.first { $0.id == id } }
         guard let last = entries.last else { return }
-        guard !entries.contains(where: { ClipboardSecretDisplay.conceals($0, revealed: state.revealedSecrets) }) else {
-            state.status = "Show the secret first to paste it as something else."
-            return
-        }
         let texts = entries.compactMap(\.text), saved = PasteRecipeStore.shared
         let own = saved.recipes.filter { $0.isEnabled && saved.problem(in: $0) == nil }
         convertTask?.cancel()
@@ -651,13 +634,12 @@ final class ClipboardPanelController {
         let canPaste = store.settings.pasteDirectly && target.map { !$0.isTerminated } == true && AXIsProcessTrusted()
         let versionAtRequest = dismissalGeneration
         // 8.17 (U01): an app with a recipe of its own gets it, unless a recipe,
-        // plain text or Original was asked for. Never a secret or Paste Once item.
+        // plain text or Original was asked for. Never a Paste Once item.
         var recipe = recipe
         var autoApplied: String?
         if recipe == nil, !plainText, autoRecipe, stackRequest == nil {
             let entries = ids.compactMap { id in store.entries.first { $0.id == id } }
-            if let auto = PasteRecipeStore.shared.autoRewrite(for: target?.bundleIdentifier, entries: entries,
-                                                              isSecret: { ClipboardIntelligence.shared.itemClass($0) == .secret || $0.pastesOnce }) {
+            if let auto = PasteRecipeStore.shared.autoRewrite(for: target?.bundleIdentifier, entries: entries) {
                 recipe = auto
                 autoApplied = auto.title
             }
@@ -748,14 +730,11 @@ final class ClipboardPanelController {
             guard let self, self.state.renameRequestID == item.id else { return }
             self.state.renameRequestID = nil
             guard let current = self.store.entries.first(where: { $0.id == item.id }) else { return }
-            let title = ClipboardSecretDisplay.conceals(current) ? "" : current.title
-            self.state.editor = .init(operation: .renameEntry(item.id), title: "Rename Item", text: title)
+            self.state.editor = .init(operation: .renameEntry(item.id), title: "Rename Item", text: current.title)
         }
     }
 
-    /// `isShown`: what it holds is on screen already, in the detached preview.
-    func editEntry(_ item: ClipboardEntry, isShown: Bool = false) {
-        guard isShown || mayDisplayContent(item) else { return }
+    func editEntry(_ item: ClipboardEntry) {
         guard let editor = ClipEditing(item, in: store) else {
             // Nothing opens over a shelf that isn't there.
             if isVisible { openPreview(item) }
@@ -778,7 +757,7 @@ final class ClipboardPanelController {
     func actionList(_ ids: [UUID]) -> ClipActionList? {
         let find: @MainActor (UUID) -> ClipboardEntry? = { [store] id in store.entries.first { $0.id == id } }
         let entries = ids.compactMap(find)
-        guard let clips = ClipSelectionSnapshot(entries, revealed: state.revealedSecrets) else { return nil }
+        guard let clips = ClipSelectionSnapshot(entries) else { return nil }
         let places: [ClipActionList.Place] = entries.count > 1 ? [] : ClipboardPanelState.showInTargets(for: entries[0], viewing: state.board,
                                                                                searching: state.isSearching,
                                                                                boards: store.boards).compactMap { id in
@@ -804,9 +783,6 @@ final class ClipboardPanelController {
                 open: { [weak self] in self?.openExternally($0) },
                 rename: { [weak self] in self?.requestRename($0) },
                 removeBackground: { [weak self] in self?.removeBackground($0) },
-                reveal: { [weak self] entry, shows in
-                    if shows { self?.state.revealedSecrets.insert(entry.id) } else { self?.state.revealedSecrets.remove(entry.id) }
-                },
                 newPinboard: { [weak self] entries in
                     self?.state.editor = .init(operation: .newBoard, title: "New Pinboard", text: "", pins: Set(entries.map(\.id)))
                 },
@@ -981,7 +957,7 @@ final class ClipboardPanelController {
 
     /// ⌘O: open a link in the browser or a file in its default app.
     func openExternally(_ entry: ClipboardEntry) {
-        guard !PresetManager.isUIPreview, mayDisplayContent(entry) else { return }
+        guard !PresetManager.isUIPreview else { return }
         if !entry.fileURLs.isEmpty {
             hide()
             for url in entry.fileURLs.prefix(10) { NSWorkspace.shared.open(url) }

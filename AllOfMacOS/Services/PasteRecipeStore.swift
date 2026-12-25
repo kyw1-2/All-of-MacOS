@@ -119,10 +119,10 @@ final class PasteRecipeStore: ObservableObject {
     }
 
     /// The recipe the panel applies by itself when pasting into `bundleID`.
-    /// Never for an image, a file or a secret: those paste as they are.
-    func autoRewrite(for bundleID: String?, entries: [ClipboardEntry], isSecret: (ClipboardEntry) -> Bool) -> ClipboardRewrite? {
+    /// Never for an image, a file or a Paste Once item: those paste as they are.
+    func autoRewrite(for bundleID: String?, entries: [ClipboardEntry]) -> ClipboardRewrite? {
         guard let recipe = library.autoRecipe(for: bundleID), !entries.isEmpty,
-              entries.allSatisfy({ ($0.kind == .text || $0.kind == .link) && $0.text != nil && $0.fileURLs.isEmpty && !isSecret($0) })
+              entries.allSatisfy({ ($0.kind == .text || $0.kind == .link) && $0.text != nil && $0.fileURLs.isEmpty && !$0.pastesOnce })
         else { return nil }
         return .recipe(recipe)
     }

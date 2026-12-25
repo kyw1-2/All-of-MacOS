@@ -6,18 +6,6 @@ import SwiftUI
 // Paste), and so is Retry when the history's storage is locked. 9.0's new
 // panel had left both out without saying so.
 
-/// An actionable row binds to the revision and privacy state the person saw.
-/// It keeps neither the payload nor a plaintext title.
-struct AOMPanelClipTarget {
-    let intent: ClipboardLibraryIntent
-    let concealed: Bool
-
-    func resolve(_ entry: ClipboardEntry?, now: Date = Date(), conceals: (ClipboardEntry) -> Bool) -> ClipboardEntry? {
-        guard let live = intent.resolve(entry, now: now), conceals(live) == concealed else { return nil }
-        return live
-    }
-}
-
 /// Puts a copy back on the clipboard and pastes it into the app that was in
 /// front when the panel opened. The nonactivating panel gives up the keys
 /// before preparing a paste; neither a newer panel nor a different app may
@@ -26,16 +14,9 @@ struct AOMPanelClipTarget {
 enum AOMMenuBarPanelClips {
     static let limit = 3
 
-    /// The newest copies that haven't expired; a secret keeps its place and
-    /// shows as one.
-    static func rows(_ entries: [ClipboardEntry], now: Date = Date(),
-                     conceals: (ClipboardEntry) -> Bool) -> [(ClipboardEntry, AOMPanelClipTarget)] {
-        var result: [(ClipboardEntry, AOMPanelClipTarget)] = []
-        for entry in entries where !entry.hasExpired(at: now) {
-            result.append((entry, AOMPanelClipTarget(intent: ClipboardLibraryIntent(entry), concealed: conceals(entry))))
-            if result.count == limit { break }
-        }
-        return result
+    /// The newest copies that haven't expired.
+    static func rows(_ entries: [ClipboardEntry], now: Date = Date()) -> [ClipboardEntry] {
+        Array(entries.lazy.filter { !$0.hasExpired(at: now) }.prefix(limit))
     }
 
     static func symbol(_ kind: ClipboardEntry.Kind) -> String {
@@ -66,13 +47,11 @@ enum AOMMenuBarPanelClips {
 
     /// `closingPanel`: a click on the row. Without it the panel stays, and
     /// the copy only goes to the clipboard.
-    static func paste(_ clip: AOMPanelClipTarget, copyOnly: Bool, closingPanel: Bool = false) {
+    static func paste(_ clip: ClipboardLibraryIntent, copyOnly: Bool, closingPanel: Bool = false) {
         let panel = AOMStatusPanelController.shared
         let store = ClipboardStore.shared
         let foreground = NSWorkspace.shared.frontmostApplication
-        let liveEntry = {
-            clip.resolve(store.entries.first(where: { $0.id == clip.intent.id })) { ClipboardSecretDisplay.conceals($0) }
-        }
+        let liveEntry = { clip.resolve(store.entries.first { $0.id == clip.id }) }
         guard liveEntry() != nil,
               let request = panel.beginClipboardRequest(closingPanel: closingPanel) else { return }
         let target = request.target
@@ -90,7 +69,7 @@ enum AOMMenuBarPanelClips {
                 && target.map { ClipboardStackPasteMonitor.isFrontmost($0) } == true
             let version: Int
             do {
-                version = try await clip.intent.writeVersion(to: store,
+                version = try await clip.writeVersion(to: store,
                     plainText: canPaste && store.settings.pastesPlainText(into: target?.bundleIdentifier),
                     playSound: false, current: current)
             } catch is CancellationError {
@@ -135,18 +114,16 @@ struct AOMPanelClipsCard: View {
     @ObservedObject var model: AOMMenuBarPanelModel
     let actions: AOMMenuBarPanelActions
     @ObservedObject private var clipboard = ClipboardStore.shared
-    // The lock label follows the privacy setting at once.
-    @ObservedObject private var preferences = ClipboardPreferences.shared
 
     var body: some View {
         let state = AOMPanelClipboardState.current(model, clipboard)
         let clips = clipboard.paused || !clipboard.settings.enabled ? []
-            : AOMMenuBarPanelClips.rows(clipboard.visibleEntries()) { ClipboardSecretDisplay.conceals($0) }
+            : AOMMenuBarPanelClips.rows(clipboard.visibleEntries())
         Group {
             if state.hasProblem || !clips.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     if state.hasProblem { problem(state) }
-                    ForEach(clips, id: \.0.id) { entry, clip in row(entry, clip) }
+                    ForEach(clips) { row($0) }
                 }
                 .padding(AOMSpace.x2)
                 .aomPanelTile()
@@ -183,13 +160,14 @@ struct AOMPanelClipsCard: View {
         .frame(minHeight: AOMSize.rowDetail)
     }
 
-    private func row(_ entry: ClipboardEntry, _ clip: AOMPanelClipTarget) -> some View {
-        let title = clip.concealed ? ClipboardSecretDisplay.rowLabel : entry.title.replacingOccurrences(of: "\n", with: " ")
+    private func row(_ entry: ClipboardEntry) -> some View {
+        let clip = ClipboardLibraryIntent(entry)
+        let title = entry.title.replacingOccurrences(of: "\n", with: " ")
         return Button {
             AOMMenuBarPanelClips.paste(clip, copyOnly: NSEvent.modifierFlags.contains(.option), closingPanel: true)
         } label: {
             HStack(spacing: AOMSpace.x2) {
-                AOMRowIcon(symbol: clip.concealed ? "lock.fill" : AOMMenuBarPanelClips.symbol(entry.kind))
+                AOMRowIcon(symbol: AOMMenuBarPanelClips.symbol(entry.kind))
                 Text(title).aomText(AOMFont.body, AOMColor.text)
                 Spacer(minLength: AOMSpace.x2)
                 Text(AOMMenuBarPanelClips.ago(entry.lastCopiedAt)).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide).fixedSize()

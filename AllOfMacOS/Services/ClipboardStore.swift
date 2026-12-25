@@ -38,10 +38,6 @@ final class ClipboardStore: ObservableObject {
         /// decode (a missing key must never reset the whole struct).
         var searchAllLists: Bool?
         var singlePinboard: Bool?
-        /// 7.22: unpinned items that look like a credential leave history
-        /// after this many hours (0 keeps them as long as other history).
-        /// Optional so older settings decode; nil means 24 hours.
-        var secretLifetime: Int?
         /// 8.0.2 (Ghidra, Pure Paste 0002300 row 86 checks the frontmost
         /// bundle ID against a list before converting): apps that always get
         /// plain text. Optional so older settings decode.
@@ -62,10 +58,6 @@ final class ClipboardStore: ObservableObject {
                 return true
             }
             return explicitPlainText ?? plainText
-        }
-        var secretLifetimeHours: Int {
-            get { min(24 * 30, max(0, secretLifetime ?? 24)) }
-            set { secretLifetime = min(24 * 30, max(0, newValue)) }
         }
 
         /// Paste: a search from a pinboard looks through every list, not only
@@ -658,8 +650,7 @@ final class ClipboardStore: ObservableObject {
         track(task)
     }
 
-    /// 9.3.1: whether a new copy is a secret, and what kind of text it is, is
-    /// worked out now and off the main thread, not by the first card or search
+    /// 9.3.1: what kind of text a new copy is, is worked out now and off the main thread, not by the first card or search
     /// that comes to it: that reads through the whole text, however long.
     private func tellApart(_ id: UUID) {
         guard !isolated, let entry = entries.first(where: { $0.id == id }) else { return }
@@ -710,18 +701,13 @@ final class ClipboardStore: ObservableObject {
             return Self.withoutLocked(entries, locked: hiddenBoards)
         }
         let search = ClipboardSearchQuery(query, boards: boards)
-        // 7.23: hidden secrets are not found by their words (see ClipboardSearchQuery.matches).
-        // 8.19 perf: the cached verdict (keyed by `verdictKey`), not a full
-        // secret scan of every entry per keystroke on the main thread.
-        let conceal: ((ClipboardEntry) -> Bool)? = ClipboardPreferences.shared.concealSecrets
-            ? { ClipboardIntelligence.shared.itemClass($0) == .secret } : nil
         let matched = entries.filter { entry in
             (kind == nil || entry.kind == kind) &&
             (source == nil || entry.sourceBundleID == source || entry.sourceName == source) &&
             (board == nil || entry.pinboardIDs.contains(board!)) &&
             entry.pinboardIDs.isDisjoint(with: hiddenBoards) &&
             (since == nil || entry.lastCopiedAt >= since!) &&
-            search.matches(entry, boards: boards, contentHidden: conceal, isSecret: { ClipboardSecretDisplay.isSecret($0) })
+            search.matches(entry, boards: boards)
         }
         return Self.ordered(matched, board: board, boards: boards)
     }
@@ -1443,22 +1429,15 @@ final class ClipboardStore: ObservableObject {
     /// The unpinned items that `limits` removes, oldest-copied last: first
     /// everything past the age limit, then the oldest of the rest until both
     /// the item and storage limits hold. Pinned items are never included.
-    nonisolated static func removalPlan(_ entries: [ClipboardEntry], limits: Settings, now: Date,
-                                        isSecret: ((ClipboardEntry) -> Bool)? = nil) -> [UUID] {
+    nonisolated static func removalPlan(_ entries: [ClipboardEntry], limits: Settings, now: Date) -> [UUID] {
         var removed: [UUID] = []
         var kept: [ClipboardEntry] = []
         let cutoff = limits.retentionDays > 0 ? now.addingTimeInterval(-Double(limits.retentionDays) * 86_400) : nil
-        let secretCutoff = limits.secretLifetimeHours > 0 ? now.addingTimeInterval(-Double(limits.secretLifetimeHours) * 3_600) : nil
         // 7.22: an item's own expiry applies even on a pinboard — the user set it.
         for entry in entries where !entry.pinboardIDs.isEmpty && entry.hasExpired(at: now) { removed.append(entry.id) }
         for entry in entries where entry.pinboardIDs.isEmpty {
             if entry.hasExpired(at: now) { removed.append(entry.id); continue }
             if let cutoff, entry.lastCopiedAt < cutoff { removed.append(entry.id); continue }
-            // Only items old enough are classified, so the minute timer does
-            // not scan the whole history.
-            if let secretCutoff, let isSecret, entry.lastCopiedAt < secretCutoff, isSecret(entry) {
-                removed.append(entry.id); continue
-            }
             kept.append(entry)
         }
         var bytes = kept.reduce(0) { $0 + $1.byteCount }
@@ -1696,14 +1675,6 @@ final class ClipboardStore: ObservableObject {
         onClipboard = nil
     }
 
-    /// When an item goes by itself: the time set for it, or the one for
-    /// secrets. A verdict that isn't there yet is not worked out here.
-    func leaves(_ entry: ClipboardEntry) -> Date? {
-        guard entry.pinboardIDs.isEmpty, settings.secretLifetimeHours > 0, ClipboardIntelligence.shared.cachedClass(entry) == .secret else { return entry.expiresAt }
-        let asSecret = entry.lastCopiedAt.addingTimeInterval(Double(settings.secretLifetimeHours) * 3_600)
-        return entry.expiresAt.map { min($0, asSecret) } ?? asSecret
-    }
-
     enum Lifetime: String, CaseIterable, Identifiable {
         case hour, tomorrow, week, pasteOnce, never
         var title: String {
@@ -1814,44 +1785,19 @@ final class ClipboardStore: ObservableObject {
     /// Explicit user actions (unpinning, deleting a pinboard) collect what
     /// they push out so it can go to Undo Delete; periodic expiry does not.
     @discardableResult
-    private func trim(collectingRemoved: Bool = false, afterSweep: Bool = false) -> [ClipboardEntry] {
+    private func trim(collectingRemoved: Bool = false) -> [ClipboardEntry] {
         // Retention limits cover history only. Pinboards are explicit durable
         // collections and are never silently evicted to make room for history.
-        let intelligence = ClipboardIntelligence.shared
-        // 9.2: only verdicts already made count, and an old item without one
-        // is classified in the background, as at launch (7.42.1); the trim
-        // after that judges it. This one runs every minute, and used to read,
-        // decrypt and scan such items on the main thread. An action that
-        // answers with what it pushed out can't wait, and after a sweep only
-        // what changed during it is left.
-        let classifies = secretSweep == nil && (collectingRemoved || afterSweep)
-        var unknown = false
-        let isSecret = { (entry: ClipboardEntry) -> Bool in
-            if let known = intelligence.cachedClass(entry) { return known == .secret }
-            guard classifies else { unknown = true; return false }
-            return intelligence.itemClass(entry) == .secret
-        }
-        let limits = settings.bounded
-        // The item and storage limits wait for the sweep, so they never push
-        // out an item a secret's removal would have kept.
-        var waiting = limits
-        waiting.maxEntries = .max
-        waiting.maxBytes = .max
-        var plan = Self.removalPlan(entries, limits: secretSweep == nil ? limits : waiting, now: now(), isSecret: isSecret)
-        if unknown, secretSweep == nil {
-            startSecretSweep()
-            if secretSweep != nil { plan = Self.removalPlan(entries, limits: waiting, now: now(), isSecret: isSecret) }
-        }
+        let plan = Self.removalPlan(entries, limits: settings.bounded, now: now())
         // Mutating the published array re-renders an open panel, so only
         // touch it when something actually leaves.
         guard !plan.isEmpty else { return [] }
         let removed = Set(plan)
         let leaving = collectingRemoved ? entries.filter { removed.contains($0.id) } : []
-        // 7.22: expiry and the secret lifetime remove items the history
-        // limits would have kept, so those go to Undo Delete.
+        // 7.22: expiry removes items the history limits would have kept, so
+        // those go to Undo Delete.
         if !collectingRemoved {
-            let early = entries.filter { removed.contains($0.id)
-                && ($0.expiresAt != nil || isSecret($0)) }
+            let early = entries.filter { removed.contains($0.id) && $0.expiresAt != nil }
             if !early.isEmpty {
                 rememberDeletion(early)
                 clearClipboard(of: early)
@@ -2361,50 +2307,10 @@ final class ClipboardStore: ObservableObject {
             handleStorageFailure(error)
         }
         isLoading = false
-        startSecretSweep()
         trim()
         if pendingSave { scheduleSave() }
         scheduleImageIndexing()
     }
-
-    /// 7.42.1 (7.42.0 startup report, P0): the launch sweep. The secret
-    /// lifetime needs a verdict for every unpinned item older than it, and
-    /// making one reads, decrypts and scans the item's text; on a 622-item
-    /// history that held the main thread 24.6 s after the window appeared.
-    /// The old items are classified in the background instead, and the trim
-    /// that follows runs on the history as it is then, so an item copied,
-    /// edited or pinned during the sweep is judged as it is now. 9.2: a later
-    /// trim that finds old items without a verdict starts one too.
-    private var secretSweep: Task<Void, Never>?
-
-    private func startSecretSweep() {
-        secretSweep?.cancel()
-        secretSweep = nil
-        let limits = settings.bounded
-        guard limits.secretLifetimeHours > 0 else { return }
-        let date = now()
-        let secretCutoff = date.addingTimeInterval(-Double(limits.secretLifetimeHours) * 3_600)
-        let ageCutoff = limits.retentionDays > 0 ? date.addingTimeInterval(-Double(limits.retentionDays) * 86_400) : nil
-        let intelligence = ClipboardIntelligence.shared
-        // Items the expiry or the age limit removes anyway need no verdict.
-        let candidates = entries.filter { entry in
-            entry.pinboardIDs.isEmpty && entry.lastCopiedAt < secretCutoff && !entry.hasExpired(at: date)
-                && !(ageCutoff.map { entry.lastCopiedAt < $0 } ?? false) && intelligence.cachedClass(entry) == nil
-        }
-        guard !candidates.isEmpty else { return }
-        secretSweep = Task { [weak self] in
-            await intelligence.classifyInBackground(candidates)
-            guard !Task.isCancelled, let self else { return }
-            self.secretSweep = nil
-            self.trim(afterSweep: true)
-        }
-    }
-
-    /// Whether a sweep is still classifying old items (tests).
-    var isSweepingSecrets: Bool { secretSweep != nil }
-
-    /// Waits for the sweep and the trim after it (tests).
-    func finishSecretSweep() async { await secretSweep?.value }
 
     /// Classifies a failed archive read. A locked or temporarily unavailable
     /// login Keychain is transient: reading can succeed later, so the existing

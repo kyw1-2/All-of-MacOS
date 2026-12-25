@@ -116,9 +116,8 @@ extension QuickCommandPalette {
 
     // MARK: Compare clipboard texts (#2)
 
-    /// Only visible text can enter Compare or the Send To menu.
+    /// Only text can enter Compare or the Send To menu.
     func clipText(_ entry: ClipboardEntry) -> String? {
-        guard !ClipboardSecretDisplay.conceals(entry) else { return nil }
         guard entry.kind == .text || entry.kind == .link else { return nil }
         return entry.text
     }
@@ -130,21 +129,20 @@ extension QuickCommandPalette {
         let visible = clipboardStore.visibleEntries()
         guard let first = visible.first(where: { $0.id == id }),
               !first.hasExpired(at: now), clipText(first) != nil else {
-            return [screenRow("clipcompare.gone", "That copy isn’t available", "Choose another visible text copy.",
+            return [screenRow("clipcompare.gone", "That copy isn’t available", "Choose another text copy.",
                               icon: "exclamationmark.triangle", group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() })]
         }
         let search = isSearching ? ClipboardSearchQuery(trimmed) : nil
         let boards = clipboardStore.boards
         let others = visible.lazy.filter { $0.id != id && !$0.hasExpired(at: now) && self.clipText($0) != nil }
-            .filter { search?.matches($0, boards: boards, contentHidden: { ClipboardSecretDisplay.conceals($0) },
-                                      isSecret: { ClipboardSecretDisplay.isSecret($0) }) ?? true }.prefix(200)
+            .filter { search?.matches($0, boards: boards) ?? true }.prefix(200)
         return others.map { entry in
             // 7.13 (GPT F04): the older copy goes on the left once, here;
             // the route keeps that order so Swap Sides really swaps.
             let pair = first.lastCopiedAt <= entry.lastCopiedAt ? (id, entry.id) : (entry.id, id)
-            return screenRow("clipcompare.\(entry.id.uuidString)", ClipboardSecretDisplay.title(entry),
+            return screenRow("clipcompare.\(entry.id.uuidString)", entry.title,
                       [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine(),
-                      icon: entry.kind.symbol, group: "Compare “\(ClipboardSecretDisplay.title(first).prefix(40))” with", section: .clipboard,
+                      icon: entry.kind.symbol, group: "Compare “\(first.title.prefix(40))” with", section: .clipboard,
                       primary: PaletteAction(title: "Compare", symbol: "arrow.left.arrow.right.square", effect: .push(.clipboardDiff(pair.0, pair.1))) {})
         }
     }

@@ -422,7 +422,7 @@ extension QuickCommandPalette {
             actions.append(PaletteAction(title: "Remove from Stack", symbol: "minus.circle", effect: .stay) {
                 state.editStack(.remove, at: position, expected: order)
             })
-            var row = screenRow(current.paletteID, ClipboardSecretDisplay.title(entry),
+            var row = screenRow(current.paletteID, entry.title,
                                 index == 0 ? "Next in queue" : "Make next without pasting",
                                 icon: entry.kind.symbol, group: "Queued · \(queue.count)", section: .clipboard,
                                 primary: primary, secondaries: actions, accessory: "\(index + 1)")

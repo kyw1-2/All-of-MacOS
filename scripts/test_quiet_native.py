@@ -32,7 +32,7 @@ MARK_FILES = {
     "AllOfMacOS/Services/Palette/PaletteEmoji.swift", "AOMCore/Services/Palette/PaletteSymbols.swift",
     "AOMCore/Services/Palette/AOMCalculatorParser.swift", "AOMCore/Services/TextCaptureLayout.swift",
     "AOMCore/Services/Clipboard/ClipboardRecipes.swift", "AllOfMacOS/Services/AI/AOMAI.swift",
-    "AllOfMacOS/Views/Clipboard/ClipboardConcealedContent.swift", "AllOfMacOS/Views/Clipboard/PasteRecipeStudio.swift",
+    "AllOfMacOS/Views/Clipboard/PasteRecipeStudio.swift",
     "AllOfMacOS/Views/Automation/AOMWorkbenchPreviewData.swift", "AllOfMacOS/Views/Launcher/AOMLauncherAI.swift",
     "AOMCore/Services/Clipboard/PasteRecipes.swift", "AOMCore/Services/ClipboardSecretScanner.swift",
     "AOMCore/Services/SystemTools/HomebrewCommands.swift",

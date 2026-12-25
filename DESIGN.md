@@ -460,8 +460,7 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   first; an action reached only by double-click is an accessibility action too.
 - since 7.40.1: an action on a listed server row runs on the server and folder it was listed
   from, and a question about one is withdrawn when they change; a destructive step with no undo asks (a dialog,
-  or a second click in a floating panel); both clipboard searches hide a concealed secret's value alike, and a toast or activity line names it by the lock label; a side
-  of PDF Compare never ends blank.
+  or a second click in a floating panel); a side of PDF Compare never ends blank.
 - since 7.42: the launcher shows the ⌘ number the View menu uses, in sidebar order; a filter that matches nothing is
   `ContentUnavailableView.search`, and ⌘F reaches a pane's filter; General stays a short pane (window gestures and
   typing have their own); a dialog's button names what runs ("Split",
@@ -548,8 +547,9 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
 - since 9.4 a selection ends where it was made (`CaptureFinish`): the All-In-One bar has Copy, Save, Annotate and Pin at its end,
   with ↩ on the one the settings name, and an arrow, a box or a cover can be drawn on the selection with 1, 2 and 3.
   The letters choose what is captured. A picture whose marks can't be drawn opens in the editor; it never goes out without.
-- since 9.4 what goes by itself says when, also when nobody set it: a secret clip has its time left on the card, and with
-  the clip goes its copy on the system clipboard. ⌥↩ on the shelf lists only the recipes that change the clip.
+- since 9.4 what goes by itself says when, and with a clip goes its copy on the system clipboard. ⌥↩ on the shelf lists
+  only the recipes that change the clip. Since 9.4.1 a copy that looks like a password or a key is shown, found and kept
+  as any other; it is only never given to AI tools.
 - since 9.4 what has a time is moved on a timeline (`RecordingTimeline`), not typed: a low band with the whole recording, a high
   one with the part around the playhead. What would be cut is painted before it is cut, the player shows the frame under
   the hand, and a limit says why it holds. ⌘Z takes back one drag or one press at a time, whatever it changed.

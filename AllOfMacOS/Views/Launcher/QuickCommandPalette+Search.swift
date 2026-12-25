@@ -855,7 +855,7 @@ extension QuickCommandPalette {
         clipboardStore.visibleEntries().prefix(limit).map { entry in
             let intent = ClipboardLibraryIntent(entry)
             var item = PaletteItem(
-                id: "clipboard.\(entry.id.uuidString)", title: ClipboardSecretDisplay.title(entry),
+                id: "clipboard.\(entry.id.uuidString)", title: entry.title,
                 subtitle: [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine(),
                 icon: entry.kind.symbol, section: .clipboard,
                 primary: PaletteAction(title: "Copy", symbol: "doc.on.doc") {
@@ -876,7 +876,7 @@ extension QuickCommandPalette {
     /// nothing on disk to preview. 9.2: Quick Look sees whether the file is
     /// still there; up to 300 rows asked the disk with every letter.
     static func previewFile(_ entry: ClipboardEntry) -> URL? {
-        guard entry.kind == .file, !ClipboardSecretDisplay.conceals(entry) else { return nil }
+        guard entry.kind == .file else { return nil }
         return entry.fileURLs.first
     }
 

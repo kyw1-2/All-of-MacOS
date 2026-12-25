@@ -72,11 +72,11 @@ enum ClipboardEmptyContent: Equatable {
 }
 
 /// Images already have dimensions from the thumbnail. Never decode another
-/// 1,200-pixel copy just to build a label. Hidden content is not summarized.
+/// 1,200-pixel copy just to build a label.
 enum ClipboardReadingPlan {
-    static func requestsSummary(kind: ClipboardEntry.Kind, concealed: Bool, detailsVisible: Bool,
+    static func requestsSummary(kind: ClipboardEntry.Kind, detailsVisible: Bool,
                                 immediateCount: Int? = nil) -> Bool {
-        !concealed && kind != .image && (detailsVisible || (kind == .text && immediateCount == nil))
+        kind != .image && (detailsVisible || (kind == .text && immediateCount == nil))
     }
 }
 
@@ -121,7 +121,7 @@ struct ClipboardLibraryIntent: Equatable {
                current: @MainActor () -> ClipboardEntry?) async throws -> String {
         var title = ""
         _ = try await Self.commit([self], to: store, plainText: plainText, recipe: recipe, playSound: playSound, current: { _ in current() }) { live in
-            title = String(ClipboardSecretDisplay.title(live[0]).prefix(40))
+            title = String(live[0].title.prefix(40))
         }
         return title
     }
@@ -133,7 +133,7 @@ struct ClipboardLibraryIntent: Equatable {
                       playSound: Bool = true, current: @MainActor (UUID) -> ClipboardEntry?) async throws -> String {
         var title = ""
         _ = try await commit(clips, to: store, plainText: plainText, recipe: recipe, playSound: playSound, current: current) { live in
-            title = live.count == 1 ? "“\(ClipboardSecretDisplay.title(live[0]).prefix(40))”" : ClipWords.items(live.count)
+            title = live.count == 1 ? "“\(live[0].title.prefix(40))”" : ClipWords.items(live.count)
         }
         return title
     }
@@ -184,7 +184,6 @@ struct ClipboardStudioView: View {
     /// Observed through `observation` (survey 09-1): a copy made while the page
     /// is hidden or the window is closed filters no list until it is seen again.
     private let store = ClipboardStore.shared
-    private let preferences = ClipboardPreferences.shared
     @StateObject private var observation = AOMPageObservation([ClipboardStore.shared.aomChanges, ClipboardPreferences.shared.aomChanges,
                                                                   PasteRecipeStore.shared.aomChanges])
     @StateObject private var engine = ClipboardLibraryEngine()
@@ -471,7 +470,6 @@ struct ClipboardStudioView: View {
                         emptyLibrary(state)
                     } else {
                         library(snapshot)
-                            .id(preferences.concealSecrets)
                     }
                 } else {
                     AOMDelayedProgress {
@@ -534,10 +532,6 @@ struct ClipboardStudioView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
             if pageActivity.isActive { calendarDay = Date() }
-        }
-        .onChange(of: preferences.concealSecrets) { _, _ in
-            previewID = nil
-            cancelRename()
         }
         .aomSheet(item: $smartRulesBoard) { board in
             SmartPinboardRulesSheet(board: board, store: store)
@@ -910,7 +904,7 @@ struct ClipboardStudioView: View {
     }
 
     private func edit(_ entry: ClipboardEntry) {
-        guard !PresetManager.isUIPreview, !ClipboardSecretDisplay.conceals(entry) else { return }
+        guard !PresetManager.isUIPreview else { return }
         guard let editor = ClipEditing(entry, in: store) else {
             toast.show("Couldn't read this item to edit it. Copy it again.", tone: .danger)
             return
@@ -919,7 +913,7 @@ struct ClipboardStudioView: View {
     }
 
     private func open(_ entry: ClipboardEntry) {
-        guard !PresetManager.isUIPreview, !ClipboardSecretDisplay.conceals(entry) else { return }
+        guard !PresetManager.isUIPreview else { return }
         if let url = ClipActionList.link(entry) { NSWorkspace.shared.open(url) }
         else { for url in entry.fileURLs.prefix(10) { NSWorkspace.shared.open(url) } }
     }
@@ -1023,7 +1017,6 @@ struct ClipboardStudioView: View {
         let preview = several ? nil : snapshot.preview(selected: selection.single, fallback: fallback)
         let previewID = selection.chosen.isEmpty ? preview?.id : nil
         let clips = several ? ClipSelectionSnapshot(chosenEntries) : nil
-        let concealed = preview.map { ClipboardSecretDisplay.conceals($0) } ?? false
         let terms = ClipboardCardTitle.highlightTerms(search.query)
         // AOMListDetail draws plain columns and protects the detail's
         // minimum width by temporarily narrowing the list.
@@ -1033,18 +1026,18 @@ struct ClipboardStudioView: View {
                              onArrangementChange: { inspectorBeside = $0.showsInspectorBeside }) {
             clipboardListColumn(entries, sections: sections, terms: terms, previewID: previewID)
         } detail: {
-            clipboardListDetail(preview, concealed: concealed, several: several, clips)
+            clipboardListDetail(preview, several: several, clips)
         } inspector: {
-            if showsInspector && inspectorBeside { inspector(preview, hidden: concealed, clips).aomPaneCard([.vertical, .trailing]) }
+            if showsInspector && inspectorBeside { inspector(preview, clips).aomPaneCard([.vertical, .trailing]) }
         }
         .aomListDetailSelection(selection.isPicking ? nil : selection.single)
     }
 
-    private func clipboardListDetail(_ preview: ClipboardEntry?, concealed: Bool, several: Bool,
+    private func clipboardListDetail(_ preview: ClipboardEntry?, several: Bool,
                                      _ clips: ClipSelectionSnapshot?) -> some View {
         Group {
             if let preview {
-                detailPane(preview, hidden: concealed)
+                detailPane(preview)
             } else if several {
                 // What can be done to them is in the bar below.
                 AOMEmptyState(clips.map { "\(ClipWords.items($0.count)) selected" } ?? "Select items", systemImage: "checkmark.circle",
@@ -1310,32 +1303,32 @@ struct ClipboardStudioView: View {
 
     /// Like a document reader, actions stay with the item's name while
     /// long copied text scrolls. Media get a well, prose gets the page.
-    private func detailPane(_ entry: ClipboardEntry, hidden: Bool) -> some View {
+    private func detailPane(_ entry: ClipboardEntry) -> some View {
         let beside = showsInspector && inspectorBeside
         let detailsVisible = beside || expandedDetails
         // Default previews need only a character count. The shared snippet
         // helper bounds this work to 512 UTF-8 bytes on the first render.
-        let immediate = !hidden && !detailsVisible && entry.kind == .text
+        let immediate = !detailsVisible && entry.kind == .text
             ? ClipboardCardSnippet.immediateCount(entry.text) : nil
         let cached = detailContent?.version == entry.contentVersion ? detailContent : nil
         let wantsSummary = cached == nil && ClipboardReadingPlan.requestsSummary(
-            kind: entry.kind, concealed: hidden, detailsVisible: detailsVisible, immediateCount: immediate)
+            kind: entry.kind, detailsVisible: detailsVisible, immediateCount: immediate)
         return VStack(spacing: 0) {
-            detailHeader(entry, hidden: hidden)
+            detailHeader(entry)
                 .padding(.horizontal, AOMSpace.x5)
                 .padding(.vertical, AOMSpace.x4)
             AOMDivider().padding(.horizontal, AOMSpace.x5)
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.x4) {
-                    if !hidden, entry.kind == .color, let ink = entry.text.flatMap({ ClipboardColorEditor.color($0) }) {
+                    if entry.kind == .color, let ink = entry.text.flatMap({ ClipboardColorEditor.color($0) }) {
                         ClipColorDetail(ink: ink, written: entry.text ?? "") { toast.show("Copied \($0)") }
                             .onDrag { liveEntry(entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
                     } else {
-                        readingSurface(entry, hidden: hidden)
+                        readingSurface(entry)
                     }
                     // 8.17 (U02): the item's own note and tags.
-                    ClipNotesTagsEditor(store: store, entry: entry, hidden: hidden)
-                    if !hidden, !entry.fileURLs.isEmpty {
+                    ClipNotesTagsEditor(store: store, entry: entry)
+                    if !entry.fileURLs.isEmpty {
                         Button("Show in Finder", systemImage: "folder") {
                             perform(.showInFinder, on: entry)
                         }
@@ -1344,12 +1337,12 @@ struct ClipboardStudioView: View {
                     if !beside {
                         DisclosureGroup(isExpanded: $expandedDetails) {
                             if expandedDetails {
-                                ForEach(details(entry, hidden: hidden)) { row in detailRow(row.label, row.value) }
+                                ForEach(details(entry)) { row in detailRow(row.label, row.value) }
                             }
                         } label: {
                             HStack(spacing: AOMSpace.x2) {
                                 Text("Details")
-                                if !hidden, !expandedDetails, entry.kind == .text,
+                                if !expandedDetails, entry.kind == .text,
                                    let count = immediate ?? cached?.count {
                                     Text(ClipboardPreviewCache.counted(count, "character"))
                                         .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
@@ -1380,26 +1373,25 @@ struct ClipboardStudioView: View {
     }
 
     private func liveReadableEntry(matching shown: ClipboardEntry) -> ClipboardEntry? {
-        guard let current = liveEntry(shown.id), current.contentVersion == shown.contentVersion,
-              !ClipboardSecretDisplay.conceals(current) else { return nil }
+        guard let current = liveEntry(shown.id), current.contentVersion == shown.contentVersion else { return nil }
         return current
     }
 
-    private func readingSurface(_ entry: ClipboardEntry, hidden: Bool) -> some View {
+    private func readingSurface(_ entry: ClipboardEntry) -> some View {
         let media = entry.kind == .image || entry.kind == .color
-        let well = media || entry.kind == .file || hidden
+        let well = media || entry.kind == .file
         // Prose has no well round it, so no corners to clip its first letter.
         let shape = RoundedRectangle(cornerRadius: well ? AOMRadius.card : 0, style: .continuous)
         return ClipboardStudioCard.Preview(entry: entry, large: true, onOpenLink: {
             perform(.openLink, on: entry)
         }, onImageSummary: { size in
-            guard !hidden, liveReadableEntry(matching: entry) != nil else { return }
+            guard liveReadableEntry(matching: entry) != nil else { return }
             detailContent = (entry.contentVersion, size, nil)
-        }, concealed: hidden)
+        })
         .frame(maxWidth: .infinity, minHeight: media ? AOMSize.tileMin : AOMSize.textPreviewMinHeight,
                alignment: well ? .center : .topLeading)
-        // Prose reads straight off the card; a picture, a file or a hidden
-        // item sits in a well.
+        // Prose reads straight off the card; a picture or a file sits
+        // in a well.
         .padding(media || !well ? 0 : AOMSpace.x4)
         .background { if well { shape.fill(AOMColor.sunken) } }
         .clipShape(shape)
@@ -1414,18 +1406,17 @@ struct ClipboardStudioView: View {
         var id: String { label }
     }
 
-    private func details(_ entry: ClipboardEntry, hidden: Bool) -> [DetailRow] {
+    private func details(_ entry: ClipboardEntry) -> [DetailRow] {
         [DetailRow(label: "Kind", value: entry.kind.displayName),
          DetailRow(label: "From", value: entry.sourceName ?? "Unknown app"),
          DetailRow(label: "Copied", value: entry.lastCopiedAt.formatted(date: .abbreviated, time: .shortened)),
-         DetailRow(label: "Contents", value: hidden ? "Hidden" :
-            (detailContent?.version == entry.contentVersion ? detailContent?.summary ?? "…" : "…")),
+         DetailRow(label: "Contents", value: detailContent?.version == entry.contentVersion ? detailContent?.summary ?? "…" : "…"),
          DetailRow(label: "Pinboards", value: pinboardNames(entry) ?? "None")]
     }
 
     /// The trailing inspector: the selected item's details as aligned
     /// label/value rows (AOMInspectorRow), nothing when no item is selected.
-    @ViewBuilder private func inspector(_ entry: ClipboardEntry?, hidden: Bool, _ clips: ClipSelectionSnapshot?) -> some View {
+    @ViewBuilder private func inspector(_ entry: ClipboardEntry?, _ clips: ClipSelectionSnapshot?) -> some View {
         AOMInspector {
             if let clips {
                 AOMInspectorSection("Details", showsDivider: false) {
@@ -1436,7 +1427,7 @@ struct ClipboardStudioView: View {
                 }
             } else if let entry {
                 AOMInspectorSection("Details", showsDivider: false) {
-                    ForEach(details(entry, hidden: hidden)) { row in
+                    ForEach(details(entry)) { row in
                         AOMInspectorRow(row.label) {
                             Text(row.value).monospacedDigit().textSelection(.enabled)
                         }
@@ -1472,8 +1463,8 @@ struct ClipboardStudioView: View {
         return names.isEmpty ? nil : names.formatted(.list(type: .and))
     }
 
-    private func detailHeader(_ entry: ClipboardEntry, hidden: Bool) -> some View {
-        let title = ClipboardCardTitle.reader(entry, concealed: hidden)
+    private func detailHeader(_ entry: ClipboardEntry) -> some View {
+        let title = ClipboardCardTitle.reader(entry)
         let unavailable = liveEntry(entry.id)?.contentVersion != entry.contentVersion
         let kind = title == entry.kind.displayName ? nil : entry.kind.displayName
         return HStack(alignment: .center, spacing: AOMSpace.x3) {
@@ -1543,7 +1534,7 @@ struct ClipboardStudioView: View {
                 AOMIconButton("square.stack", label: "Add to Paste Stack") { perform(.addToStack, on: entry) }
                 .help("Add to Paste Stack without starting collection")
                 .disabled(unavailable)
-            } else if !hidden {
+            } else {
                 Menu {
                     AOMActionLines(actions: own(entry, [.pinboards]).first?.choices ?? [])
                 } label: {
@@ -1565,8 +1556,7 @@ struct ClipboardStudioView: View {
     private func beginRename(_ entry: ClipboardEntry) {
         let item = ClipboardLibraryIntent(entry)
         guard let live = item.resolve(liveEntry(entry.id)), live.title == entry.title else { return }
-        // A secret's title can be the secret itself.
-        let title = ClipboardSecretDisplay.conceals(live) ? "" : live.title
+        let title = live.title
         guard !gridLayout else {
             cardName = title
             renamingCard = item
@@ -1589,7 +1579,7 @@ struct ClipboardStudioView: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let entry, !trimmed.isEmpty, trimmed != entry.title else { return }
         store.rename(entryID: entry.id, title: trimmed)
-        toast.show(ClipboardSecretDisplay.conceals(entry) ? "Renamed hidden item" : "Renamed to “\(trimmed.prefix(40))”")
+        toast.show("Renamed to “\(trimmed.prefix(40))”")
     }
 
     private func cancelRename() {
@@ -1606,7 +1596,7 @@ struct ClipboardStudioView: View {
         let entry = renaming.resolve(liveEntry(id))
         let typed = renameText, original = renameOriginal
         cancelRename()
-        guard let entry, (ClipboardSecretDisplay.conceals(entry) ? "" : entry.title) == original else { return }
+        guard let entry, entry.title == original else { return }
         rename(entry, to: typed)
     }
 
@@ -1627,14 +1617,13 @@ struct ClipboardStudioView: View {
         AOMUndo.perform(ClipWords.delete(ids.count), undoManager: undoManager, perform: {
             receipt = store.deleteRecordingReceipt(entryIDs: ids)
         }, revert: revert)
-        // 7.40.1: toasts name a hidden secret by the lock label, not its value.
-        toast.show("Deleted " + (ids.count == 1 ? "“\(ClipboardSecretDisplay.title(first).prefix(40))”" : ClipWords.items(ids.count)), action: revert)
+        toast.show("Deleted " + (ids.count == 1 ? "“\(first.title.prefix(40))”" : ClipWords.items(ids.count)), action: revert)
     }
 
     private func libraryCard(_ entry: ClipboardEntry, side: CGFloat) -> some View {
         let isChosen = selection.contains(entry.id)
         return ClipboardStudioCard(entry: entry, age: AOMRelativeTime.string(entry.lastCopiedAt), cardSide: side,
-            concealed: ClipboardSecretDisplay.conceals(entry), query: search.query,
+            query: search.query,
             isSelected: isChosen, keyboardHere: galleryFocused, boards: store.boards,
             mark: selection.isPicking ? isChosen : isChosen && selection.chosen.count > 1 ? true : nil,
             isPicking: selection.isPicking, isAtCursor: selection.isPicking && selection.cursor == entry.id,
@@ -1665,11 +1654,10 @@ struct ClipboardStudioView: View {
     }
 
     /// The library never hands a preview to the shelf's paste controller.
-    /// Its existing local preview keeps hidden content behind an explicit Show.
     private func quickPreview(_ entry: ClipboardEntry) -> some View {
         VStack(spacing: AOMSpace.x3) {
             HStack {
-                Text(ClipboardSecretDisplay.title(entry))
+                Text(entry.title)
                     .font(AOMFont.headline).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Button("Close") { previewID = nil }
@@ -1859,7 +1847,7 @@ struct ClipboardStudioView: View {
                     showingNewTextSheet = false
                     if let entry = store.createTextItem(text) {
                         selection = AOMListSelection(entry.id)
-                        toast.show("Added “\(ClipboardSecretDisplay.title(entry).prefix(40))”")
+                        toast.show("Added “\(entry.title.prefix(40))”")
                     } else {
                         // Nothing else keeps one out: it is kept in memory
                         // while the history can't be saved.
@@ -2018,7 +2006,6 @@ private struct ClipboardStudioCard: View, Equatable {
     let entry: ClipboardEntry
     let age: String
     let cardSide: CGFloat
-    let concealed: Bool
     let query: String
     @State private var isHovered = false
     /// The menu of a right-click, or one of the footer's lists, is open.
@@ -2046,7 +2033,7 @@ private struct ClipboardStudioCard: View, Equatable {
     /// copy, or one pin, drew every card on the page again.
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.entry.looksLike(rhs.entry) && lhs.age == rhs.age &&
-        lhs.cardSide == rhs.cardSide && lhs.query == rhs.query && lhs.concealed == rhs.concealed &&
+        lhs.cardSide == rhs.cardSide && lhs.query == rhs.query &&
         lhs.isSelected == rhs.isSelected && (!lhs.isSelected || lhs.keyboardHere == rhs.keyboardHere) &&
         lhs.mark == rhs.mark && lhs.isPicking == rhs.isPicking && lhs.isAtCursor == rhs.isAtCursor &&
         lhs.boards.elementsEqual(rhs.boards) { $0.id == $1.id && $0.name == $1.name && $0.color == $1.color }
@@ -2066,9 +2053,7 @@ private struct ClipboardStudioCard: View, Equatable {
 
     /// The quiet line under the content: what the item is, in numbers or words.
     @ViewBuilder private var metadata: some View {
-        if concealed {
-            Text("Hidden")
-        } else if let note = entry.note, entry.hasNote {
+        if let note = entry.note, entry.hasNote {
             // 8.17 (U02): a note's first line, 60 characters at most; the whole note in help and VoiceOver.
             Label(String((note.split(separator: "\n").first.map(String.init) ?? note).prefix(60)), systemImage: "note.text")
                 .help(note)
@@ -2105,7 +2090,7 @@ private struct ClipboardStudioCard: View, Equatable {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerStrip
-            Preview(entry: entry, concealed: concealed, query: query)
+            Preview(entry: entry, query: query)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(entry.kind == .image ? AOMColor.sunken : AOMColor.object)
                 .clipped()
@@ -2127,7 +2112,7 @@ private struct ClipboardStudioCard: View, Equatable {
         .onHover { isHovered = $0 }
         .aomAnimation(.quick, value: isHovered)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(entry.kind.displayName): \(concealed ? ClipboardSecretDisplay.rowLabel : entry.title)")
+        .accessibilityLabel("\(entry.kind.displayName): \(entry.title)")
         .accessibilityActions { AOMSpokenActions(actions) }
     }
 
@@ -2135,7 +2120,7 @@ private struct ClipboardStudioCard: View, Equatable {
     /// title and the time — not a band of the app's colour, which repeated
     /// one hue across a board of one app's clips.
     private var headerStrip: some View {
-        let title = ClipboardCardTitle.header(entry, concealed: concealed)
+        let title = ClipboardCardTitle.header(entry)
         let origin = [entry.sourceName, age].compactMap { $0 }.aomMetaLine()
         return HStack(spacing: AOMSpace.x2) {
             Group {
@@ -2170,7 +2155,7 @@ private struct ClipboardStudioCard: View, Equatable {
                 AOMRowActions(target: "Clip", symbols: own(ClipActionList.row), isOpen: $isListOpen, actions: actions)
                 Spacer(minLength: 0)
             } else {
-                Image(systemName: concealed ? "lock" : entry.kind.symbol)
+                Image(systemName: entry.kind.symbol)
                     .imageScale(.small)
                     .accessibilityHidden(true)
                 metadata
@@ -2216,7 +2201,6 @@ extension ClipboardStudioCard {
         var large = false
         var onOpenLink: (() -> Void)? = nil
         var onImageSummary: ((String) -> Void)? = nil
-        var concealed: Bool? = nil
         var query = ""
         @Environment(\.aomPageActivity) private var pageActivity
         @State private var decoded: (revision: UUID, thumbnail: ClipboardThumbnailCache.Preview)?
@@ -2226,9 +2210,8 @@ extension ClipboardStudioCard {
 
         var body: some View {
             if entry.kind == .image {
-                let blocked = (concealed ?? ClipboardSecretDisplay.conceals(entry)) && revealedVersion != entry.contentVersion
-                content.aomVisibleTask(id: blocked ? nil : entry.contentVersion) {
-                    guard thumbnail == nil, !blocked else { return }
+                content.aomVisibleTask(id: entry.contentVersion) {
+                    guard thumbnail == nil else { return }
                     let snapshot = entry
                     let result = await ClipboardThumbnailCache.shared.preview(of: snapshot)
                     guard !Task.isCancelled, pageActivity.isActive else { return }
@@ -2238,19 +2221,6 @@ extension ClipboardStudioCard {
                 }
             } else {
                 content
-            }
-        }
-
-        /// 7.22: the item revealed in this preview; a different item is
-        /// concealed again.
-        @State private var revealedVersion: UUID?
-
-        @ViewBuilder private var content: some View {
-            if revealedVersion != entry.contentVersion, concealed ?? ClipboardSecretDisplay.conceals(entry) {
-                ClipboardConcealedContent(compact: !large, length: entry.text?.prefix(24).count) { revealedVersion = entry.contentVersion }
-                    .padding(large ? 0 : AOMSpace.x3)
-            } else {
-                kindContent
             }
         }
 
@@ -2264,7 +2234,7 @@ extension ClipboardStudioCard {
             return snippet.isCode ? Text(snippet.colored) : Text(verbatim: snippet.text)
         }
 
-        @ViewBuilder private var kindContent: some View {
+        @ViewBuilder private var content: some View {
             switch entry.kind {
             case .color:
                 let hex = entry.text ?? "#000000"
@@ -2422,7 +2392,7 @@ final class ClipboardSnippet {
 @MainActor
 enum ClipboardStudioDrag {
     static func provider(for entry: ClipboardEntry) -> NSItemProvider {
-        guard !ClipboardSecretDisplay.conceals(entry), !entry.hasExpired(at: Date()) else { return NSItemProvider() }
+        guard !entry.hasExpired(at: Date()) else { return NSItemProvider() }
         let provider = externalProvider(for: entry)
         let id = entry.id
         // Private identity supplements the original public drag representation.
@@ -2434,7 +2404,7 @@ enum ClipboardStudioDrag {
     }
 
     static func canPin(_ entry: ClipboardEntry, to board: UUID, now: Date = Date()) -> Bool {
-        !entry.pinboardIDs.contains(board) && !entry.hasExpired(at: now) && !ClipboardSecretDisplay.conceals(entry)
+        !entry.pinboardIDs.contains(board) && !entry.hasExpired(at: now)
     }
 
     private static func externalProvider(for entry: ClipboardEntry) -> NSItemProvider {

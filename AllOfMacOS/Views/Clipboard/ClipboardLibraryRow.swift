@@ -57,7 +57,7 @@ struct ClipboardLibraryRow: View {
         .frame(minHeight: compactRows ? AOMSize.rowStandard : AOMSize.clipRowMin)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
-        .help(ClipboardSecretDisplay.title(entry))
+        .help(entry.title)
         .simultaneousGesture(TapGesture(count: 2).onEnded { if !isPicking { onCopy() } })
         .onDrag(onDrag)
         .overlay {
@@ -106,16 +106,12 @@ private struct ClipboardRowFace: View {
     let mark: Bool?
 
     var body: some View {
-        if ClipboardSecretDisplay.conceals(entry) {
-            beside(symbol("lock.fill")) { line(title, AOMFont.headline, true) }
-        } else {
-            switch entry.kind {
-            case .text: words
-            case .link: link
-            case .color: color
-            case .image: picture
-            case .file: file
-            }
+        switch entry.kind {
+        case .text: words
+        case .link: link
+        case .color: color
+        case .image: picture
+        case .file: file
         }
     }
 

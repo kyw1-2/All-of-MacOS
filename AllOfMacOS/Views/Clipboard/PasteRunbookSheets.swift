@@ -44,8 +44,7 @@ struct PasteRunbooksMenu: View {
     }
 }
 
-/// Names a runbook and its steps. Step text is never shown for a secret
-/// (secrets are left out unless the stack only had secrets left in).
+/// Names a runbook and its steps.
 struct PasteRunbookEditor: View {
     @State var draft: PasteRunbookDraft
     let done: (PasteRunbook?) -> Void
@@ -101,10 +100,6 @@ struct PasteRunbookEditor: View {
                                     }
                             }
                         }
-                    }
-                    if draft.leftOutSecrets > 0 {
-                        AOMNotice(info: draft.leftOutSecrets == 1 ? "1 secret was left out" : "\(draft.leftOutSecrets) secrets were left out",
-                                  detail: "Runbooks keep their text. Passwords and keys stay in the history only.")
                     }
                 }
                 .padding(AOMSpace.x5)

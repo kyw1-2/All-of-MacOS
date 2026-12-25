@@ -25,9 +25,6 @@ struct ClipboardCardView: View, Equatable {
     let boards: [ClipboardPinboard]
     /// Both link-card switches are on: link cards may look pages up.
     let linkCards: Bool
-    /// 7.22: the item looks like a credential and is not revealed: its text
-    /// is replaced by a lock until Show (or ⌥-click) reveals it.
-    let concealed: Bool
     // Action targets only; deliberately not observed.
     let store: ClipboardStore
     let state: ClipboardPanelState
@@ -61,13 +58,12 @@ struct ClipboardCardView: View, Equatable {
     var mark: Color { AppMetadataCache.shared.markColor(for: entry.sourceBundleID, name: entry.sourceName) }
     @Environment(\.colorScheme) private var scheme
     @Environment(\.aomContrast) private var contrast
-    private var headerTitle: String { ClipboardCardTitle.header(entry, concealed: concealed) }
+    private var headerTitle: String { ClipboardCardTitle.header(entry) }
     var appIcon: NSImage? {
         AppMetadataCache.shared.icon(for: entry.sourceBundleID)
     }
 
-    /// 7.22: " · paste once" or " · 42 min left" after the time. `leaves`: also
-    /// that of a secret, which nobody has set (9.4).
+    /// 7.22: " · paste once" or " · 42 min left" after the time.
     nonisolated static func lifetimeSuffix(_ entry: ClipboardEntry, leaves: Date?, now: Date) -> String {
         if entry.pastesOnce { return " · paste once" }
         guard let expiry = leaves else { return "" }
@@ -92,8 +88,7 @@ struct ClipboardCardView: View, Equatable {
 
     /// The label the card always had (a localized key, as before).
     private var accessibilityText: LocalizedStringKey {
-        concealed ? "Hidden secret item, \(entry.sourceName ?? "Unknown app")"
-            : "\(entry.kind.displayName): \(entry.title), \(entry.sourceName ?? "Unknown app")"
+        "\(entry.kind.displayName): \(entry.title), \(entry.sourceName ?? "Unknown app")"
     }
 
     /// Header over content, with the quick number, rings, clicks, previews and menu.
@@ -142,8 +137,8 @@ struct ClipboardCardView: View, Equatable {
             if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { pasteByDoubleClick() } else { selectCard() }
         }
         .onHover { isHovered = $0 }
-        .task(id: concealed ? nil : entry.contentVersion) {
-            if !concealed, entry.kind == .text, entry.text != nil, ClipboardCardSnippet.immediateCount(entry.text) == nil {
+        .task(id: entry.contentVersion) {
+            if entry.kind == .text, entry.text != nil, ClipboardCardSnippet.immediateCount(entry.text) == nil {
                 // Grapheme counting is linear for native non-ASCII strings.
                 // A large Korean clip must not block the key/scroll loop.
                 let count = await ClipboardPreviewCache.shared.characterCount(of: entry)
@@ -208,7 +203,7 @@ struct ClipboardCardView: View, Equatable {
             // "16 minutes ago", refreshed while the shelf is open.
             TimelineView(.everyMinute) { context in
                 Text(ClipboardRelativeDate.string(entry.lastCopiedAt, now: context.date)
-                     + Self.lifetimeSuffix(entry, leaves: store.leaves(entry), now: context.date))
+                     + Self.lifetimeSuffix(entry, leaves: entry.expiresAt, now: context.date))
                     .font(compact ? AOMFont.caption : AOMFont.callout).lineLimit(1)
             }
         }
@@ -222,7 +217,7 @@ struct ClipboardCardView: View, Equatable {
             previewContent
                 .overlay(alignment: .bottomLeading) {
                     let search = ClipboardSearchQuery(searchQuery)
-                    if !concealed, let ocr = entry.recognizedText, !searchQuery.isEmpty,
+                    if let ocr = entry.recognizedText, !searchQuery.isEmpty,
                        search.highlightValues.contains(where: { ocr.localizedStandardContains($0) }) {
                         Text(search.highlighted(ocr, limit: 220))
                             .font(AOMFont.caption).lineLimit(3).padding(AOMSpace.x1 + AOMSpace.x0_5)
@@ -272,7 +267,7 @@ struct ClipboardCardView: View, Equatable {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
-        .modifier(ClipboardCardDrag(entry: entry, concealed: concealed, provider: { dragProvider(entry) }))
+        .modifier(ClipboardCardDrag(entry: entry, provider: { dragProvider(entry) }))
         .onDrop(of: [PasteClipboardDrag.entryType], isTargeted: nil) { providers in
             guard let board = state.board, let provider = providers.first else { return false }
             state.spring.drop()
@@ -285,7 +280,6 @@ struct ClipboardCardView: View, Equatable {
     }
 
     private var metadataLabel: String {
-        if concealed { return "Hidden" }
         if entry.kind == .image { return imagePreview?.dimensions ?? "Image" }
         if entry.kind == .file {
             return entry.fileURLs.count == 1 ? Self.abbreviatedPath(entry.fileURLs[0]) : "\(entry.fileURLs.count) files"
@@ -299,11 +293,7 @@ struct ClipboardCardView: View, Equatable {
 
     @ViewBuilder
     private var previewContent: some View {
-        if concealed {
-            ClipboardConcealedContent(compact: compact || side < 150, length: entry.text?.prefix(24).count) {
-                state.revealedSecrets.insert(entry.id)
-            }
-        } else if compact && side < 150 {
+        if compact && side < 150 {
             if entry.kind == .color, let hex = entry.text {
                 RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
                     .fill(Color(hex: hex) ?? .clear)
@@ -429,8 +419,7 @@ struct ClipboardCardView: View, Equatable {
     }
 
     func beginTitleEdit() {
-        // Renaming must not reveal an automatic title derived from the secret.
-        editedTitle = concealed ? "" : entry.title
+        editedTitle = entry.title
         isEditingTitle = true
         state.editingTitleID = entry.id
         titleFocused = true
@@ -463,7 +452,6 @@ struct ClipboardCardView: View, Equatable {
     }
 
     private func dragProvider(_ entry: ClipboardEntry) -> NSItemProvider {
-        guard !ClipboardSecretDisplay.conceals(entry, revealed: state.revealedSecrets) else { return NSItemProvider() }
         let provider: NSItemProvider
         if let image = Self.imageRepresentation(entry) {
             // Hand over the stored bytes; decoding a large image with NSImage

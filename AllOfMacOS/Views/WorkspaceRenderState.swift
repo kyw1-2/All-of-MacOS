@@ -37,7 +37,7 @@ extension WorkspaceValueProjection {
 /// paused (7.53); 9.0 stopped reading the rest of the history for charts the
 /// page no longer has.
 struct WorkspaceClipboardSummary: Equatable {
-    /// Hold only the masked label and the identity needed to recheck an
+    /// Hold only the label and the identity needed to recheck an
     /// explicit action, never the copied payload or its decrypted data.
     struct Item: Equatable {
         let intent: ClipboardLibraryIntent
@@ -48,7 +48,7 @@ struct WorkspaceClipboardSummary: Equatable {
 
         @MainActor init(_ entry: ClipboardEntry) {
             intent = ClipboardLibraryIntent(entry)
-            title = String(ClipboardSecretDisplay.title(entry).prefix(48))
+            title = String(entry.title.prefix(48))
             sourceName = entry.sourceName
             lastCopiedAt = entry.lastCopiedAt
         }
@@ -182,23 +182,17 @@ struct WorkspaceStoreStatus: Equatable {
 }
 
 extension ClipboardStore {
-    /// What an overview may show, after each change to the items, to what is
-    /// masked and to which pinboards are locked. `$entries` sends the new items
+    /// What an overview may show, after each change to the items and to which
+    /// pinboards are locked. `$entries` sends the new items
     /// before they are stored: read those.
     var overviewChanges: AnyPublisher<[ClipboardEntry], Never> {
-        // The notification follows didSet, so the shared masking policy
-        // sees the new value. A theme or density change needs no new scan.
-        let masks = NotificationCenter.default.publisher(for: ClipboardPreferences.changed)
-            .map { _ in ClipboardPreferences.shared.concealSecrets }
-            .prepend(ClipboardPreferences.shared.concealSecrets)
-            .removeDuplicates().dropFirst().map { [unowned self] _ in visibleEntries() }
         // 8.9 (R-242): items in a locked pinboard stay off the overview.
         let locks = $boards.dropFirst().map { [unowned self] boards in
             ClipboardStore.withoutLocked(entries, locked: Set(boards.filter { $0.isLocked == true }.map(\.id)))
         }
         return $entries.dropFirst()
             .map { [unowned self] in ClipboardStore.withoutLocked($0, locked: lockedBoardIDs) }
-            .merge(with: masks, locks)
+            .merge(with: locks)
             .eraseToAnyPublisher()
     }
 }

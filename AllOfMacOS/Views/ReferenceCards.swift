@@ -204,12 +204,8 @@ final class ReferenceCardController {
 
     static func shouldCollapse(count: Int) -> Bool { count > maximumOpen }
 
-    /// Pins a clipboard item as a card. A secret is refused.
+    /// Pins a clipboard item as a card.
     func pin(entry: ClipboardEntry) {
-        if ClipboardIntelligence.shared.itemClass(entry) == .secret {
-            GestureHUD.shared.show(title: "Secrets Are Not Pinned", detail: "Copy it from the history when you need it")
-            return
-        }
         let code = ClipboardIntelligence.shared.itemClass(entry) == .code
         guard let text = entry.text, let content = PinnedContent.classify(text, looksLikeCode: code) else {
             GestureHUD.shared.show(title: "Nothing to Pin", detail: "Only text, links, code and colors become cards")

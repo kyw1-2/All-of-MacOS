@@ -202,7 +202,7 @@ enum ClipboardMCPHandler {
                 if let board, !entry.pinboardIDs.contains(board) { return false }
                 if let after, entry.lastCopiedAt < after { return false }
                 if let before, entry.lastCopiedAt >= before { return false }
-                guard search.matches(entry, boards: boards, contentHidden: isSecret, isSecret: isSecret) else { return false }
+                guard search.matches(entry, boards: boards, contentHidden: isSecret) else { return false }
                 return !(asksForContent && isSecret(entry))
             }
             return ClipboardStore.ordered(found, board: board, boards: boards)

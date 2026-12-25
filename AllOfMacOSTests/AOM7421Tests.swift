@@ -7,36 +7,25 @@ import XCTest
 /// batch, U01 to U04.
 @MainActor
 final class AOM7421Tests: XCTestCase {
-    // MARK: P0 — the launch sweep
+    // MARK: P0 — the launch
 
-    func testTheLaunchTrimClassifiesOldItemsOffTheMainThread() async throws {
+    /// 9.4.1: a launch asks for no verdict of old items any more, and a copy
+    /// that looks like a key is still there two days later.
+    func testALaunchKeepsOldCopiesWhateverTheyLookLike() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AOM7421-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let launch = Date()
         let writer = ClipboardStore(directory: directory, now: { launch.addingTimeInterval(-48 * 3_600) })
         await writer.ready()
-        let secret = try XCTUnwrap(writer.createTextItem("deploy token ghp_" + String(repeating: "a1", count: 12)))
+        let key = try XCTUnwrap(writer.createTextItem("deploy token ghp_" + String(repeating: "a1", count: 12)))
         let plain = try XCTUnwrap(writer.createTextItem("meeting notes for Thursday"))
         await writer.flush()
 
-        // As after a relaunch: no verdicts yet, and the classifier is held
-        // until the test has looked at the store.
-        let intelligence = ClipboardIntelligence.shared
-        intelligence.forgetClasses()
-        let original = intelligence.classifier
-        let gate = DispatchSemaphore(value: 0)
-        intelligence.classifier = { entry in gate.wait(); gate.signal(); return original(entry) }
-        defer { intelligence.classifier = original }
-
         let store = ClipboardStore(directory: directory, now: { launch })
         await store.ready()
-        XCTAssertTrue(store.isSweepingSecrets, "the old items are classified in the background")
-        XCTAssertEqual(Set(store.entries.map(\.id)), [secret.id, plain.id], "the load returned before any verdict")
-        gate.signal()
-        await store.finishSecretSweep()
-        XCTAssertFalse(store.isSweepingSecrets)
-        XCTAssertEqual(store.entries.map(\.id), [plain.id], "the 48-hour-old secret leaves once its verdict is in")
+        store.poll()
+        XCTAssertEqual(Set(store.entries.map(\.id)), [key.id, plain.id])
     }
 
     // MARK: U04 — Settings' sidebar names fit

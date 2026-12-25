@@ -9,8 +9,8 @@ final class AOM815Tests: XCTestCase {
     // MARK: Smart Rules (C02)
 
     private func clip(_ text: String?, kind: ClipboardEntry.Kind = .text, app: String? = nil,
-                      bundle: String? = nil, secret: Bool = false) -> SmartPinboardCandidate {
-        SmartPinboardCandidate(kind: kind, text: text, sourceName: app, sourceBundleID: bundle, isSecret: secret)
+                      bundle: String? = nil) -> SmartPinboardCandidate {
+        SmartPinboardCandidate(kind: kind, text: text, sourceName: app, sourceBundleID: bundle)
     }
 
     private func rule(_ conditions: [SmartPinboardCondition], all: Bool = true, on: Bool = true,
@@ -88,10 +88,7 @@ final class AOM815Tests: XCTestCase {
         XCTAssertNil(SmartPinboardEngine.problem(in: email))
     }
 
-    func testSecretsAndOffRulesNeverFile() {
-        let any = rule([.init(.kind, "text")])
-        XCTAssertEqual(SmartPinboardEngine.verdict(any, clip("sk-123", secret: true)), .secret)
-        XCTAssertEqual(SmartPinboardEngine.boards(for: clip("sk-123", secret: true), rules: [any], firstMatchOnly: false), [])
+    func testOffRulesNeverFile() {
         XCTAssertEqual(SmartPinboardEngine.verdict(rule([.init(.kind, "text")], on: false), clip("x")), .off)
     }
 

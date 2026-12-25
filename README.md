@@ -16,7 +16,7 @@
 ## Why AOM
 
 - **One app instead of many.** Launcher, clipboard manager, screenshot and recording tool, window snapping, gesture automation, audio mixer, menu bar hider and file utilities share one window, one settings search and one set of shortcuts, so they never fight over the same keys.
-- **Private by default.** Clipboard history is encrypted with AES-GCM and a Keychain key, detected secrets are hidden and skipped by search, Ask AI sends nothing until you submit and only the context you attach, and the MCP server listens on a local socket, never on the network.
+- **Private by default.** Clipboard history is encrypted with AES-GCM and a Keychain key, what a password manager marks as confidential is never recorded, Ask AI sends nothing until you submit and only the context you attach, and the MCP server listens on a local socket, never on the network.
 - **Keyboard first.** The main pages have `⌘` numbers, the launcher (`⌥Space`) reaches commands, files, tabs and settings, and shortcut recorders refuse keys that would break typing.
 - **It says what really happened.** Actions recheck their target before they run (the clip you saw, the window you picked, the output you chose), refusals explain themselves, and destructive steps end in a review you confirm.
 
@@ -48,7 +48,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
 | **Automation & Workflows** | Trackpad, keyboard, mouse, drawing, MIDI, watchers, UI/image actions, scripts | Turn repeated steps into one gesture or key | `⌘2` |
 | **Window Tiling & Scenes** | Title-bar gestures, Drag-to-Snap zones, pinning, switcher, Scenes | Tidy windows in one move, restore whole setups | `⌘3` / `⌃⇥` |
 | **Capture & Studio** | Screenshots, scrolling, OCR, ruler, MP4/GIF studio, annotation | Capture, explain and share without another app | `⌘4` / `⇧⌘3–7` |
-| **Clipboard History** | Encrypted history, pinboards, secret masking, `~` semantic search, diff | Never lose a copy; find it by meaning | `⌘5` / `⇧⌘V` |
+| **Clipboard History** | Encrypted history, pinboards, `~` semantic search, diff | Never lose a copy; find it by meaning | `⌘5` / `⇧⌘V` |
 | **Audio & Headphone EQ** | Per-app volume (`0–400%`), balance, 10-band EQ + AutoEQ, AUv2, AirPlay routing | Each app at the level and output you want | `⌘6` |
 | **System Tools** | Toggles, displays, battery limit, uninstaller, storage map, network, Homebrew, VPN | Maintenance tasks in one searchable place | `⌘7` |
 | **Activity** | Trigger counts, recognition rates, time-bucket charts, event log | See which automations you actually use | `⌘8` |
@@ -67,7 +67,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
 
 - **Workspace (`⌘1`) & App-Wide Appearance**: Leads with recent work, explicit commands and live destinations beside the launcher field and a status menu (Pause, All Tools, Insights), with permission attention banners, three customizable Quick Actions in your order, and favorite sidebar pinning (sidebar customization has Undo). The main window uses the native macOS sidebar. Supports System, Light, and Dark appearance across the main window and all floating panels, with configurable Translucent Window glass levels (`Subtle`, `Balanced`, `Clear`).
 - **Menu Bar Pocket Panel (`360 pt`)**:
-  - Immediate live search across AOM commands, hidden menu bar icons (`↩` reveals & opens its menu), and non-secret clipboard entries.
+  - Immediate live search across AOM commands, hidden menu bar icons (`↩` reveals & opens its menu), and clipboard entries.
   - One-tap `Focus` and `Keep Awake 1 h` chips (switching cleanly to live session rows with timers/Stop controls when running).
   - Embedded Sound strip (output device picker, Mute toggle, volume slider, App Audio switch), Battery Care row (Limit / Hold Here / Discharge / Top Up), tool rows with switches (`Save Copies`, `Drag to Snap`, `On-screen feedback`, Drop Shelf) whose choices slide in, Recent Copies with destination-aware pasting (`⌥`-click copies), and one row of quick-action keys.
 - **Command Launcher (`⌥Space` / `⌘K`) & Ask AI (`⇥`)**:
@@ -133,13 +133,13 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
 
 ## 5. Encrypted Clipboard (`⇧⌘V`) & Text Actions (`⌘5`)
 
-**What you get:** everything you copied is kept, encrypted, and findable by text, by meaning or by app; secrets stay hidden, and selected text gets a toolbar of actions.
+**What you get:** everything you copied is kept, encrypted, and findable by text, by meaning or by app, and selected text gets a toolbar of actions.
 
 - **Encrypted Clipboard History (`⇧⌘V`)**:
   - **Library**: Opens as a list with the selected item beside it, each row led by its source app's icon, in **Pinned**, **Today** and **Archive** sections that filter as you type; Gallery shows the same items as cards. Send To, Paste Once and collection actions act on the clip you see at the moment you confirm.
   - AES-GCM + Keychain encrypted storage in Application Support, colored **Pinboards**, `Paste Stack` (`⇧⌘C`) sequential pasting, and Smart Paste Delivery (relinquishes focus → activates destination → checks `changeCount` → `⌘V`).
-  - **Secret Protection & Expiry**: Detects API keys, tokens, private keys, and passwords (hidden behind a lock icon and skipped in free-text search; `⌥`-click or Show reveals temporarily). Items can auto-expire (`1 Hour`, `Tomorrow`, `In a Week`, or `After Pasting Once`).
-  - **Search, OCR & Diff**: Full image OCR indexing, **Compare With…** side-by-side text diff, local semantic `~` search, and structured operators (`type:`, `from:`, `board:`, `is:pinned|secret`, `after:|before:|on:`, `"phrase"`, `-exclude`).
+  - **Confidential Copies & Expiry**: What an app marks as confidential, as password managers do, is never recorded. Items can auto-expire (`1 Hour`, `Tomorrow`, `In a Week`, or `After Pasting Once`).
+  - **Search, OCR & Diff**: Full image OCR indexing, **Compare With…** side-by-side text diff, local semantic `~` search, and structured operators (`type:`, `from:`, `board:`, `is:pinned|unpinned`, `after:|before:|on:`, `"phrase"`, `-exclude`).
 - **Text Actions & Click Hints (`⇧⌘Space`)**:
   - Floating selection bar triggered on drag, double/triple-click, or shift-arrow selection: Copy, Cut, Paste, Web/GitHub Search, Open Link, New Email, Look Up, Translate, Calculate, Word Count, Speak, Pin, Custom AI Prompts, and Korean/English layout fix (`dkssud ↔ 안녕`, including optional real-time Space-bar fix outside terminals/editors).
   - **Click Hints (`⇧⌘Space`)**: Displays keyboard labels over clickable macOS UI controls via Accessibility.
@@ -287,7 +287,7 @@ External `aom://trigger` links always ask for explicit consent (`Run Once` / `Al
 
 ### Local MCP Server (`AllOfMacOS --mcp`)
 All of MacOS can expose a local stdio MCP server (`AllOfMacOS --mcp`) over an authenticated Unix-domain socket (`~/Library/Application Support/AllOfMacOS/mcp.sock`, mode `0600`, per-client SHA-256 tokens, never listening on the network):
-- **Clipboard MCP**: `search`, `read_item`, `create_item`, `update_item`, `delete_item`, `copy_to_clipboard`, `list_pinboards`, `create_pinboard`, `rename_pinboard`, `delete_pinboard`, `add_item_to_pinboard`, `remove_item_from_pinboard`, `get_suggestions` (detected secrets are excluded from free-text search).
+- **Clipboard MCP**: `search`, `read_item`, `create_item`, `update_item`, `delete_item`, `copy_to_clipboard`, `list_pinboards`, `create_pinboard`, `rename_pinboard`, `delete_pinboard`, `add_item_to_pinboard`, `remove_item_from_pinboard`, `get_suggestions` (copies that look like passwords or keys are never given to it).
 - **Automation & Audio MCP** *(per-client opt-in scope)*: `automation_catalog`, `automation_list_triggers`, `automation_save_named_trigger`, `automation_run_named_trigger`, `automation_list_menus`, `automation_save_menu`, `automation_show_menu`, `automation_hide_menus`, `automation_list_audio_apps`, `automation_set_app_volume`, `automation_set_app_mute`, `automation_route_app_audio`.
 
 ---

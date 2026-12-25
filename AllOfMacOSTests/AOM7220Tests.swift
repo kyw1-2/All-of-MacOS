@@ -28,24 +28,16 @@ final class AOM7220ClipboardTests: XCTestCase {
         XCTAssertEqual(plan, [timed.id, pinned.id])
     }
 
-    func testSecretLifetimeRemovesOnlyOldUnpinnedSecrets() {
+    /// 9.4.1: how long a copy stays has nothing to do with what it looks like,
+    /// and settings saved with the old lifetime still open.
+    func testACopyThatLooksLikeAKeyStaysAsLongAsTheRest() throws {
         let now = Date(timeIntervalSince1970: 2_000_000_000)
-        let old = entry("sk-old", copied: now.addingTimeInterval(-25 * 3_600))
-        let recent = entry("sk-new", copied: now.addingTimeInterval(-3_600))
-        let pinned = entry("sk-pin", copied: now.addingTimeInterval(-48 * 3_600), pinned: true)
-        let plain = entry("notes", copied: now.addingTimeInterval(-48 * 3_600))
-        let isSecret: (ClipboardEntry) -> Bool = { $0.text?.hasPrefix("sk-") == true }
-        let plan = Set(ClipboardStore.removalPlan([old, recent, pinned, plain], limits: .init(), now: now, isSecret: isSecret))
-        XCTAssertEqual(plan, [old.id], "default lifetime is 24 hours, pinned and plain items stay")
-        var off = ClipboardStore.Settings()
-        off.secretLifetimeHours = 0
-        XCTAssertTrue(ClipboardStore.removalPlan([old], limits: off, now: now, isSecret: isSecret).isEmpty)
-    }
-
-    func testOlderSettingsDecodeWithDefaultSecretLifetime() throws {
-        let data = Data(#"{"enabled":true,"pasteDirectly":true,"plainText":false,"retentionDays":30,"ignoredApps":[],"maxEntries":1000,"maxBytes":1024}"#.utf8)
+        let key = entry("ghp_" + String(repeating: "a1", count: 18), copied: now.addingTimeInterval(-48 * 3_600))
+        XCTAssertEqual(ClipboardStore.removalPlan([key], limits: .init(), now: now), [])
+        let data = Data(#"{"enabled":true,"pasteDirectly":true,"plainText":false,"retentionDays":30,"ignoredApps":[],"maxEntries":1000,"maxBytes":1024,"secretLifetime":1}"#.utf8)
         let settings = try JSONDecoder().decode(ClipboardStore.Settings.self, from: data)
-        XCTAssertEqual(settings.secretLifetimeHours, 24)
+        XCTAssertEqual(settings.retentionDays, 30)
+        XCTAssertEqual(ClipboardStore.removalPlan([key], limits: settings, now: now), [])
     }
 
     func testOlderEntriesDecodeWithoutLifetime() throws {
@@ -66,12 +58,6 @@ final class AOM7220ClipboardTests: XCTestCase {
         XCTAssertEqual(calendar.dateComponents([.day, .hour], from: tomorrow), DateComponents(day: 28, hour: 9))
         XCTAssertNil(ClipboardStore.Lifetime.pasteOnce.expiry(from: now))
         XCTAssertNil(ClipboardStore.Lifetime.never.expiry(from: now))
-    }
-
-    func testConcealedMaskNeverCarriesCharacters() {
-        let mask = ClipboardConcealedContent.mask(length: 40, compact: false)
-        XCTAssertEqual(mask.replacingOccurrences(of: " ", with: ""), String(repeating: "•", count: 24))
-        XCTAssertEqual(ClipboardConcealedContent.mask(length: 3, compact: true).filter { $0 == "•" }.count, 8)
     }
 
     func testLifetimeSuffix() {

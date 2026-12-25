@@ -43,7 +43,7 @@ final class WorkspaceRecentTargetTests: XCTestCase {
         let now = Date()
         var clip = ClipboardEntry(title: String(repeating: "메모 ", count: 26), createdAt: now, items: [])
         let shown = try XCTUnwrap(WorkspaceClipboardSummary([clip], now: now).head.first)
-        XCTAssertEqual(shown.title, String(ClipboardSecretDisplay.title(clip).prefix(48)))
+        XCTAssertEqual(shown.title, String(clip.title.prefix(48)))
         XCTAssertLessThanOrEqual(shown.title.count, 48)
         XCTAssertNotNil(shown.candidate(in: [clip], limit: 1))
         clip.lastCopiedAt.addTimeInterval(5)

@@ -2,9 +2,9 @@ import Foundation
 
 // 8.15 (feature spec C02, Pastebot's Smart Pastebins): rules that pin a new
 // copy to a pinboard. The engine is pure: it reads a copy's kind, text and
-// source, never stores or changes them, and never files a copy its caller
-// marks as secret. Rewritten from the spec's reference engine with tighter
-// limits on patterns (length and text size) so a rule cannot stall copying.
+// source, and never stores or changes them. Rewritten from the spec's
+// reference engine with tighter limits on patterns (length and text size) so
+// a rule cannot stall copying.
 
 /// One test a copy must pass. A flat value so an editor can bind to it.
 public struct SmartPinboardCondition: Codable, Equatable, Hashable, Identifiable, Sendable {
@@ -66,20 +66,17 @@ public struct SmartPinboardCandidate: Equatable, Sendable {
     public var text: String?
     public var sourceName: String?
     public var sourceBundleID: String?
-    public var isSecret: Bool
 
-    public init(kind: ClipboardEntry.Kind, text: String?, sourceName: String?, sourceBundleID: String?,
-                isSecret: Bool) {
+    public init(kind: ClipboardEntry.Kind, text: String?, sourceName: String?, sourceBundleID: String?) {
         self.kind = kind
         self.text = text
         self.sourceName = sourceName
         self.sourceBundleID = sourceBundleID
-        self.isSecret = isSecret
     }
 }
 
 public enum SmartPinboardVerdict: Equatable, Sendable {
-    case matched, noMatch, off, secret, invalidPattern, riskyPattern, tooLarge, empty
+    case matched, noMatch, off, invalidPattern, riskyPattern, tooLarge, empty
 
     /// A short reason for the rule editor. Never contains the copy's text.
     public var reason: String {
@@ -87,7 +84,6 @@ public enum SmartPinboardVerdict: Equatable, Sendable {
         case .matched: return "Matches"
         case .noMatch: return "Doesn’t match"
         case .off: return "Rule is off"
-        case .secret: return "Secret copies are never filed"
         case .invalidPattern: return "The pattern isn’t valid"
         case .riskyPattern: return "The pattern repeats a repeat and could take forever"
         case .tooLarge: return "Too long to check against a pattern"
@@ -106,7 +102,6 @@ public enum SmartPinboardEngine {
     /// pinboard per item) only the first matching rule counts.
     public static func boards(for candidate: SmartPinboardCandidate, rules: [SmartPinboardRule],
                               firstMatchOnly: Bool) -> [UUID] {
-        guard !candidate.isSecret else { return [] }
         var boards: [UUID] = []
         for rule in rules where verdict(rule, candidate) == .matched && !boards.contains(rule.boardID) {
             boards.append(rule.boardID)
@@ -117,7 +112,6 @@ public enum SmartPinboardEngine {
 
     public static func verdict(_ rule: SmartPinboardRule, _ candidate: SmartPinboardCandidate) -> SmartPinboardVerdict {
         guard rule.isEnabled else { return .off }
-        guard !candidate.isSecret else { return .secret }
         guard !rule.conditions.isEmpty else { return .empty }
         var anyMatched = false
         for condition in rule.conditions {

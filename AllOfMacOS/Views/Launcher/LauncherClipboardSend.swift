@@ -21,13 +21,12 @@ struct LauncherClipboardSend: Equatable {
 
     @MainActor
     func resolve(in store: ClipboardStore) -> PaletteSendPayload? {
-        resolve(store.entries.first { $0.id == intent.id }, concealed: { ClipboardSecretDisplay.conceals($0) })
+        resolve(store.entries.first { $0.id == intent.id })
     }
 
-    func resolve(_ current: ClipboardEntry?, now: Date = Date(),
-                 concealed: (ClipboardEntry) -> Bool) -> PaletteSendPayload? {
+    func resolve(_ current: ClipboardEntry?, now: Date = Date()) -> PaletteSendPayload? {
         guard let entry = intent.resolve(current, now: now),
-              entry.kind == .text || entry.kind == .link, !concealed(entry),
+              entry.kind == .text || entry.kind == .link,
               let text = entry.text, !text.isEmpty else { return nil }
         return PaletteSendPayload(text: text, title: entry.title, clipboardEntry: canQueue ? entry.id : nil)
     }

@@ -9,25 +9,22 @@ import SwiftUI
 // MARK: - Card header (page and shelf)
 
 /// A card's title: the name the person gave it, else what it is ("Text",
-/// "Link", "File", "3 Files"), as Paste's header. A hidden secret shows the
-/// lock label, never a title derived from its value.
+/// "Link", "File", "3 Files"), as Paste's header.
 @MainActor
 enum ClipboardCardTitle {
     /// Emphasise only positive, literal words in the *displayed* row label.
     /// Parse once per list, not once for every clip. A semantic search has
-    /// no literal match to promise; a concealed value never reaches this path.
+    /// no literal match to promise.
     static func highlightTerms(_ query: String) -> [String] {
         guard !query.isEmpty, !ClipboardPanelState.asksForMeaning(query) else { return [] }
         return ClipboardSearchQuery(query).highlightValues
     }
 
     static func list(_ entry: ClipboardEntry, matching terms: [String]) -> AttributedString {
-        let title = ClipboardSecretDisplay.title(entry)
-        return ClipboardSecretDisplay.conceals(entry) ? AttributedString(title) : marking(title, terms)
+        marking(entry.title, terms)
     }
 
-    /// `words` with the first of each term set strong; for a value that is
-    /// shown, never for a concealed one.
+    /// `words` with the first of each term set strong.
     static func marking(_ words: String, _ terms: [String]) -> AttributedString {
         var result = AttributedString(words)
         for word in terms {
@@ -41,13 +38,11 @@ enum ClipboardCardTitle {
 
     /// The reader has an editable title, unlike a gallery card's type banner.
     /// Pair the same label as the selected row with its rename affordance.
-    static func reader(_ entry: ClipboardEntry, concealed: Bool) -> String {
-        if concealed { return ClipboardSecretDisplay.rowLabel }
-        return entry.title.isEmpty ? entry.kind.displayName : entry.title
+    static func reader(_ entry: ClipboardEntry) -> String {
+        entry.title.isEmpty ? entry.kind.displayName : entry.title
     }
 
-    static func header(_ entry: ClipboardEntry, concealed: Bool) -> String {
-        if concealed { return ClipboardSecretDisplay.rowLabel }
+    static func header(_ entry: ClipboardEntry) -> String {
         if let text = entry.text {
             return entry.title == ClipboardCardText.automaticTitle(text) ? entry.kind.displayName : entry.title
         }

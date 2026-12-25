@@ -130,7 +130,7 @@ struct ClipboardStackView: View {
 
     /// 8.16 (N06): the step that is next, large, with its hint under it.
     private func runbookStep(_ run: PasteRunbookRun, next entry: ClipboardEntry, left: Int) -> some View {
-        let label = run.label(for: entry.id, left: left) ?? ClipboardSecretDisplay.title(entry)
+        let label = run.label(for: entry.id, left: left) ?? entry.title
         return VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
             Text("Next step").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             Text(label)
@@ -193,9 +193,7 @@ struct ClipboardStackView: View {
         let canSkip = ordinal + 1 < count
         return HStack(spacing: AOMSpace.x2) {
             Group {
-                if ClipboardSecretDisplay.conceals(entry) {
-                    Image(systemName: "lock.fill").foregroundStyle(AOMColor.textGuide)
-                } else if entry.hasImageRepresentation {
+                if entry.hasImageRepresentation {
                     // Metadata only here; the row never reads full image data.
                     ClipboardStackThumbnail(entry: entry)
                 } else if let url = entry.fileURLs.first {
@@ -210,7 +208,7 @@ struct ClipboardStackView: View {
             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(ClipboardSecretDisplay.rowText(entry))
+                Text(entry.previewText.isEmpty ? entry.title : entry.previewText)
                     .font(ordinal == 0 ? AOMFont.callout.weight(.semibold) : AOMFont.callout)
                     .foregroundStyle(AOMColor.text).lineLimit(1)
                 HStack(spacing: AOMSpace.x1) {
@@ -260,8 +258,7 @@ struct ClipboardStackView: View {
 
     /// 9.3.1: more of the item than its one line has room for.
     private func rowHelp(_ entry: ClipboardEntry, canSkip: Bool) -> String {
-        let text = ClipboardSecretDisplay.conceals(entry) ? ClipboardSecretDisplay.rowLabel : String(entry.previewText.prefix(300))
-        return text + "\n" + (canSkip ? "Double-click to move to the end" : "Last in the queue")
+        String(entry.previewText.prefix(300)) + "\n" + (canSkip ? "Double-click to move to the end" : "Last in the queue")
     }
 
     @ViewBuilder

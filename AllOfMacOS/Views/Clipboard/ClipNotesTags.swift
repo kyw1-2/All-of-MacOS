@@ -3,12 +3,10 @@ import AppKit
 import SwiftUI
 
 /// 8.17 (utility spec v2, U02): an item's own note and tags, under its
-/// preview on the Clipboard page. The item's content never changes. A
-/// hidden secret keeps its note hidden until it is shown.
+/// preview on the Clipboard page. The item's content never changes.
 struct ClipNotesTagsEditor: View {
     @ObservedObject var store: ClipboardStore
     let entry: ClipboardEntry
-    let hidden: Bool
 
     @State private var noteDraft = ""
     @State private var editingNote = false
@@ -24,13 +22,8 @@ struct ClipNotesTagsEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            if hidden {
-                Label("Show the secret to see or change its note and tags.", systemImage: "lock")
-                    .aomText(AOMFont.callout, AOMColor.textGuide)
-            } else {
-                tagsRow
-                noteArea
-            }
+            tagsRow
+            noteArea
         }
         .onChange(of: entry.id) { _, _ in editingNote = false; tagInput = "" }
         .onDisappear(perform: keepNote)

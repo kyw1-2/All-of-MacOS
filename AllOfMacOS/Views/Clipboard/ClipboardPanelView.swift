@@ -870,8 +870,6 @@ struct ClipboardPanelView: View {
                     let suggested = Set(state.suggestedIDs)
                     let boards = store.boards
                     let linkCards = preferences.networkPreviews && preferences.linkCards
-                    let conceals = preferences.concealSecrets
-                    let revealed = state.revealedSecrets
                     ScrollViewReader { proxy in
                         ScrollView(.horizontal) {
                             LazyHStack(spacing: spacing) {
@@ -889,8 +887,6 @@ struct ClipboardPanelView: View {
                                                       isSuggested: suggested.contains(entry.id),
                                                       boards: boards,
                                                       linkCards: linkCards,
-                                                      concealed: conceals && !revealed.contains(entry.id)
-                                                        && ClipboardIntelligence.shared.itemClass(entry) == .secret,
                                                       store: store, state: state, controller: controller)
                                         .equatable()
                                         .id(entry.id)
