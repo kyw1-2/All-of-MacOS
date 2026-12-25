@@ -38,8 +38,7 @@ BINARY_NAME="AllOfMacOS"
 # Info.plist and icon come first, and the helper tools (ScriptRunner XPC, the
 # hardware helper, the WebP codec, the three annotation extensions) build in the
 # background while the app compiles. They took about 100 s after the app's
-# build; the app's whole-module optimisation runs on one core of the runner's
-# three, so they now finish inside it.
+# build and now finish inside it.
 echo "==> Assembling app bundle at $APP"
 rm -rf "$APP"
 mkdir -p "$MACOS"
@@ -82,11 +81,25 @@ SIDE_PID=$!
 
 echo "==> swift build (release; limited parallelism)"
 SCRATCH="${ALLOFMACOS_SCRATCH_PATH:-$PWD/.build}"
+# 9.5.2: the app is compiled file by file, on every core, instead of as one
+# whole on one of them: 813 s against 2,057 s (docs/design-9.5.2-build.md).
+# Only SwiftPM's own engine can do that, and Xcode 27 calls it deprecated: a
+# toolchain without it builds as before, and so does a run with the release's
+# compiler cache, which is written for the other engine's files.
+engine=()
+compile_mode="as one whole"
+if [ "${ALLOFMACOS_COMPILE:-files}" = files ] && [ "${ALLOFMACOS_RELEASE_CACHE:-disabled}" = disabled ] \
+    && [[ "$(swift build --help 2>/dev/null)" == *" native "* ]]; then
+    engine=(--build-system native)
+    export AOM_COMPILE_BY_FILE=1
+    compile_mode="file by file"
+fi
+echo "==> The app is compiled $compile_mode"
 compile_release() {
-    swift build -c release --scratch-path "$SCRATCH" -j "${ALLOFMACOS_BUILD_JOBS:-2}" || return $?
+    swift build ${engine[@]+"${engine[@]}"} -c release --scratch-path "$SCRATCH" -j "${ALLOFMACOS_BUILD_JOBS:-2}" || return $?
     # The cache excludes the executable. Even an apparently successful
     # incremental build must actually recreate a nonempty linked product.
-    BIN="$(swift build -c release --scratch-path "$SCRATCH" --show-bin-path)/AllOfMacOS" || return $?
+    BIN="$(swift build ${engine[@]+"${engine[@]}"} -c release --scratch-path "$SCRATCH" --show-bin-path)/AllOfMacOS" || return $?
     if [ ! -s "$BIN" ] || [ ! -x "$BIN" ]; then
         echo "SwiftPM did not produce a release executable" >&2
         return 1
@@ -113,7 +126,7 @@ if [ "$status" -ne 0 ]; then
         *) exit "$status" ;;
     esac
 else
-    checkpoint "SwiftPM (release, including link)" "$swift_start"
+    checkpoint "SwiftPM ($compile_mode, including link)" "$swift_start"
 fi
 
 wait_start=$SECONDS

@@ -1,6 +1,11 @@
 // swift-tools-version:5.9
 import PackageDescription
 
+// 9.5.2: as one whole, the app's 816 files are optimised by one compiler on one of the runner's three cores,
+// 21 to 32 minutes of a release. File by file they are spread over all of them (docs/design-9.5.2-build.md).
+// Only build-and-sign.sh asks for it: Swift Build, the default engine, can't build a package that way.
+let compiledByFile = Context.environment["AOM_COMPILE_BY_FILE"] == "1"
+
 let package = Package(
     name: "AllOfMacOS",
     platforms: [.macOS(.v14)],
@@ -36,7 +41,9 @@ let package = Package(
             name: "AllOfMacOS",
             dependencies: ["AOMCore", "AOMMenuBarNative"],
             path: "AllOfMacOS",
-            exclude: ["App/Info.plist", "App/AllOfMacOS.sdef", "AllOfMacOS.entitlements", "Assets.xcassets"]
+            exclude: ["App/Info.plist", "App/AllOfMacOS.sdef", "AllOfMacOS.entitlements", "Assets.xcassets"],
+            swiftSettings: compiledByFile
+                ? [.unsafeFlags(["-no-whole-module-optimization", "-enable-batch-mode"], .when(configuration: .release))] : []
         ),
         .executableTarget(
             name: "AOMMain",

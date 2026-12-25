@@ -81,8 +81,11 @@ jobs:
     timeout-minutes: 55
     env:
       # This job never runs on PRs. Keep a separate tree and key family from
-      # tests, benchmarks and unsigned packages. Repository kill switch: off.
-      USE_RELEASE_CACHE: ${{ vars.AOM_RELEASE_CACHE != 'off' && !inputs.cold_build }}
+      # tests, benchmarks and unsigned packages. 9.5.2: off unless the
+      # repository variable says "on". Any change to AOMCore empties it, and
+      # the last five releases all changed AOMCore: it was never used, and it
+      # only fits the app compiled as one whole (docs/design-9.5.2-build.md).
+      USE_RELEASE_CACHE: ${{ vars.AOM_RELEASE_CACHE == 'on' && !inputs.cold_build }}
       ALLOFMACOS_SCRATCH_PATH: ${{ github.workspace }}/build/ci-signed-spm
     outputs:
       tag: ${{ steps.package.outputs.tag }}
@@ -251,7 +254,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Whole-module optimisation codegen uses this many threads.
+          # The app's files are compiled on this many cores.
           ALLOFMACOS_BUILD_JOBS="$(sysctl -n hw.ncpu)" bash ./build-and-sign.sh
 
       - name: Verify app and XPC signatures
