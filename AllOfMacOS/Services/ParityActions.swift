@@ -1301,7 +1301,9 @@ enum ParityActions {
                 log("Two accessible windows are needed"); completion(false); return
             }
             let halves = WindowGeometry.sideBySide(in: displays[index].visible)
-            manager.applyPlacements([(picked[0].target, halves.left), (picked[1].target, halves.right)]) { moved, _ in completion(moved == 2) }
+            let margin = TitleBarWindowSnap.margin()
+            manager.applyPlacements([(picked[0].target, WindowGeometry.inset(halves.left, margin: margin)),
+                                     (picked[1].target, WindowGeometry.inset(halves.right, margin: margin))]) { moved, _ in completion(moved == 2) }
         }
     }
 

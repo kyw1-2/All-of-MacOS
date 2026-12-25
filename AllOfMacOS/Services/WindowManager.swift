@@ -694,7 +694,7 @@ final class WindowManager: ObservableObject {
         default: chosenIndex = index
         }
         let visible = (type == .customSnapWindow || type == .moveResizeWindow) ? displays[chosenIndex].visible : displays[index].visible
-        let desired: CGRect
+        var desired: CGRect
         switch type {
         case .customSnapWindow:
             guard let normalized = WindowGeometry.normalizedRect(x: parameters.snapX ?? 0,
@@ -779,6 +779,8 @@ final class WindowManager: ObservableObject {
             return
         default: completion(false); return
         }
+        // 9.4.1: the Margin of Window Tiling was kept by swipes on a title bar only.
+        if Self.keepsMargin(type) { desired = WindowGeometry.inset(desired, margin: TitleBarWindowSnap.margin()) }
         if type != .restoreWindowSize { keepOriginal(of: target, at: current) }
         let undoFrame = referenceFrame ?? current
         // Grid cells anchor inside the display they were computed for; a
@@ -968,6 +970,12 @@ final class WindowManager: ObservableObject {
         .snapWindowTopLeftSixth, .snapWindowTopCenterSixth, .snapWindowTopRightSixth,
         .snapWindowBottomLeftSixth, .snapWindowBottomCenterSixth, .snapWindowBottomRightSixth
     ]
+
+    /// Pure: whether a command puts the window into a cell with the Margin kept
+    /// round it. A zone somebody drew is taken as it was drawn.
+    nonisolated static func keepsMargin(_ type: ActionType) -> Bool {
+        type == .moveWindowNextMonitorAndMaximize || type != .customSnapWindow && anchoredTypes.contains(type)
+    }
 
     /// Commit for the trackpad title-bar snap. It uses the same staged,
     /// AXEnhancedUserInterface-safe write as the tiling actions (Swish writes

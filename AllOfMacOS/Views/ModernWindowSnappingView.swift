@@ -590,10 +590,14 @@ struct ModernWindowSnappingView: View {
                     Toggle("Almost maximize", isOn: $trackpadSnapAlmost)
                 }
                 .help("Swipe up to fill the screen with a small gap; again to maximize")
-                AOMSettingRow("Margin") {
-                    pointSlider(value: $trackpadSnapMargin, range: TitleBarWindowSnap.marginRange, step: 1, label: "Margin")
-                }
-                .help("The gap kept around every snapped window, in points.")
+            }
+            .dependentSetting(on: trackpadSnapOn)
+            // 9.4.1: shortcuts and commands keep it too, so it can be set without the swipes.
+            AOMSettingRow("Margin") {
+                pointSlider(value: $trackpadSnapMargin, range: TitleBarWindowSnap.marginRange, step: 1, label: "Margin")
+            }
+            .help("The gap kept around every window that a swipe, a shortcut or a command tiles, in points. A zone you drew stays as you drew it.")
+            Group {
                 AOMSettingRow("Stage Manager offset") {
                     pointSlider(value: $stageManagerOffset, range: TitleBarWindowSnap.stageManagerOffsetRange, step: 10,
                                 label: "Stage Manager offset")

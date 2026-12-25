@@ -39,6 +39,12 @@ public enum WindowGeometry {
                height: visible.height * normalized.height)
     }
 
+    /// A tiled window with the Margin of Window Tiling kept round it.
+    public static func inset(_ cell: CGRect, margin: CGFloat) -> CGRect {
+        guard margin > 0, cell.width > 2 * margin, cell.height > 2 * margin else { return cell }
+        return cell.insetBy(dx: margin, dy: margin)
+    }
+
     public static func windowActuallyMoved(from before: CGRect, to after: CGRect) -> Bool {
         abs(before.width - after.width) <= 4 && abs(before.height - after.height) <= 4 &&
         abs(before.minX - after.minX) + abs(before.minY - after.minY) >= 6
