@@ -650,8 +650,9 @@ final class ClipboardStore: ObservableObject {
         track(task)
     }
 
-    /// 9.3.1: what kind of text a new copy is, is worked out now and off the main thread, not by the first card or search
-    /// that comes to it: that reads through the whole text, however long.
+    /// 9.3.1: what kind of text a new copy is, is worked out now and off the
+    /// main thread, not by the first card or search that comes to it: that
+    /// reads through the whole text, however long.
     private func tellApart(_ id: UUID) {
         guard !isolated, let entry = entries.first(where: { $0.id == id }) else { return }
         ClipboardIntelligence.shared.prewarmClasses([entry], limit: 1)

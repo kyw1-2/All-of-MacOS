@@ -52,7 +52,6 @@ struct ClipboardCardView: View, Equatable {
             && lhs.quickNumber == rhs.quickNumber && lhs.showsQuickNumber == rhs.showsQuickNumber
             && lhs.searchActive == rhs.searchActive && lhs.searchQuery == rhs.searchQuery && lhs.isPreviewing == rhs.isPreviewing
             && lhs.isSuggested == rhs.isSuggested && lhs.boards == rhs.boards && lhs.linkCards == rhs.linkCards
-            && lhs.concealed == rhs.concealed
     }
 
     var mark: Color { AppMetadataCache.shared.markColor(for: entry.sourceBundleID, name: entry.sourceName) }
