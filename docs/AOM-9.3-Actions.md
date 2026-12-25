@@ -46,7 +46,6 @@ there, and `AOM93ActionTableTests` holds this table to it. "On the screen" is a 
 | Rename… | ⌘R |  | Clips, Automations |
 | Duplicate |  |  | Clips, Automations |
 | Expire |  |  | Clips |
-| Show Secret |  |  | Clips |
 | Reopen in Quick Access |  |  | Captures |
 | Select |  | Space, ⌘-click, ⇧-click, ⇧ with an arrow, ⌘A | Captures, Clips, Automations |
 | Extract Text |  |  | Clips, On the screen |

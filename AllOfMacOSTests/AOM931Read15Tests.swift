@@ -202,7 +202,8 @@ final class AOM931Read15Tests: XCTestCase {
         XCTAssertNil(SmartPinboardEngine.gap(in: rule([.init(.app, "Figma"), .init(.minLength, "5"), .init(.pattern, "")])))
     }
 
-    func testOnlyACopyThatARuleWouldFileIsAskedAbout() async throws {
+    /// 9.4.1: a rule files a copy whatever it looks like, and asks for no verdict.
+    func testARuleFilesWhatMatches() async throws {
         let suite = "AOM931Read15Tests"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -219,11 +220,12 @@ final class AOM931Read15Tests: XCTestCase {
         defer { intelligence.classifier = original }
         let other = try XCTUnwrap(store.createTextItem("lunch at noon"))
         let invoice = try XCTUnwrap(store.createTextItem("invoice 42"))
-        store.fileBySmartRules(other.id, rules: rules)
-        store.fileBySmartRules(invoice.id, rules: rules)
-        XCTAssertFalse(asked.value.contains(other.id))
-        XCTAssertTrue(asked.value.contains(invoice.id))
-        XCTAssertEqual(store.entries.filter { $0.pinboardIDs == [board] }.map(\.id), [invoice.id])
+        // Made up here: the shape of a key, not one.
+        let key = try XCTUnwrap(store.createTextItem("invoice ghp_" + String(repeating: "aB3dE6", count: 6)))
+        let filed = [other, invoice, key]
+        filed.forEach { store.fileBySmartRules($0.id, rules: rules) }
+        XCTAssertTrue(Set(asked.value).isDisjoint(with: filed.map(\.id)))
+        XCTAssertEqual(Set(store.entries.filter { $0.pinboardIDs == [board] }.map(\.id)), [invoice.id, key.id])
     }
 
     // MARK: Words
