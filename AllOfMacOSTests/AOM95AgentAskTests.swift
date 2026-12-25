@@ -135,26 +135,31 @@ final class AOM95AgentAskTests: XCTestCase {
         XCTAssertEqual(next.map(\.id), ["claude.300", "codex.43200"])
     }
 
-    func testARingForEachLimit() {
-        let rows = AOMAgentUsage.rows([limit(.codex, 300, 0), limit(.codex, 10_080, 35, resets: -5), limit(.antigravity, 300, 92, group: "Gemini"),
-                                       limit(.antigravity, 300, 100, group: "Claude and GPT")],
-                                      troubles: [.claude: .signedOut], present: [.claude, .codex, .antigravity], now: now)
-        XCTAssertEqual(rows.map(\.title), ["Claude Code", "Codex", "Antigravity", "Antigravity"])
-        XCTAssertEqual(rows[0].rings.map(\.percent), [nil])
-        XCTAssertEqual(rows[0].detail, "No plan signed in in Terminal")
-        XCTAssertEqual(rows[1].rings.map(\.percent), [0, nil], "a round that ended says nothing of the next")
-        XCTAssertEqual(rows[1].rings.map(\.left), ["1:40", nil])
-        XCTAssertEqual(rows[2].detail, "Gemini")
-        XCTAssertEqual(rows[2].rings.map(\.tint), [.orange])
-        XCTAssertEqual(rows[3].rings.map(\.tint), [.red])
-        XCTAssertTrue(rows[3].isWarning)
-        XCTAssertEqual(rows[1].spoken, "Codex, 5h 0% used 1:40 left, 7d not known")
+    /// 9.5.1: one line, a ring for each agent and its percentages beside it.
+    func testOneCellForEachAgent() {
+        let cells = AOMAgentUsage.cells([limit(.codex, 300, 0), limit(.codex, 10_080, 35, resets: -5), limit(.antigravity, 300, 92, group: "Gemini"),
+                                         limit(.antigravity, 300, 100, group: "Claude and GPT"), limit(.antigravity, 10_080, 41, group: "Gemini")],
+                                        troubles: [.claude: .signedOut], present: [.claude, .codex, .antigravity], now: now)
+        XCTAssertEqual(cells.map(\.agent), [.claude, .codex, .antigravity])
+        XCTAssertEqual(cells.map(\.word), ["Set Up", nil, nil])
+        XCTAssertEqual(cells.map(\.percent), [0, 0, 100], "the ring is the menu bar's")
+        XCTAssertEqual(cells[0].help, "Claude Code\nConnect the Claude app in Settings")
+        XCTAssertEqual(cells[1].lines.map(\.title), ["5h", "7d"])
+        XCTAssertEqual(cells[1].lines.map(\.percent), [0, nil], "a round that ended says nothing of the next")
+        XCTAssertEqual(cells[1].lines.map(\.isLead), [true, false])
+        XCTAssertEqual(cells[2].lines.map(\.percent), [100, 41], "the fullest of its models")
+        XCTAssertEqual(cells[2].lines.map(\.isTight), [true, false])
+        XCTAssertTrue(cells[2].help.contains("Gemini 5-hour limit: 92% used"), cells[2].help)
+        XCTAssertTrue(cells[2].help.contains("Claude and GPT 5-hour limit: Limit reached"), cells[2].help)
+        XCTAssertEqual(Set(CodingAgent.allCases.map(\.tint)).count, 3)
     }
 
-    func testAnAgentThatIsNotHereHasNoRow() {
-        XCTAssertTrue(AOMAgentUsage.rows([], troubles: [.antigravity: .missing], present: [], now: now).isEmpty)
-        let rows = AOMAgentUsage.rows([], troubles: [.antigravity: .missing], present: [.antigravity], now: now)
-        XCTAssertEqual(rows.map(\.detail), ["Needs the agy command"])
+    func testAnAgentThatIsNotHereHasNoCell() {
+        XCTAssertTrue(AOMAgentUsage.cells([], troubles: [.antigravity: .missing], present: [], now: now).isEmpty)
+        let cells = AOMAgentUsage.cells([], troubles: [.antigravity: .missing], present: [.antigravity], now: now)
+        XCTAssertEqual(cells.map(\.word), ["Set Up"])
+        XCTAssertEqual(cells.map(\.help), ["Antigravity\nNeeds the agy command"])
+        XCTAssertEqual(AOMAgentUsage.cells([], troubles: [:], present: [.codex], now: now).map(\.word), ["Asking…"])
     }
 
     func testTheOwnerOfALimit() {

@@ -1,0 +1,158 @@
+import XCTest
+@testable import AOMCore
+@testable import AllOfMacOS
+
+/// 9.5.1: the limits from Claude's desktop app, and a ring for each agent in
+/// the menu bar.
+final class AOM951AgentRingsTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private var millis: Int { Int(now.timeIntervalSince1970) * 1000 }
+
+    private func limit(_ agent: CodingAgent, _ minutes: Int, _ used: Double, resets: Double? = 100, seen: Double = 0, group: String? = nil) -> AgentLimit {
+        AgentLimit(agent: agent, minutes: minutes, used: used, resets: resets.map { now.addingTimeInterval($0 * 60) }, seen: now.addingTimeInterval(seen * 60), group: group)
+    }
+
+    // MARK: Claude's app
+
+    func testTheLastReadingOfTheAppsHistory() {
+        let text = #"{"version":2,"samples":[{"t":\#(millis - 60_000),"org":"x","u":{"fh":41.5,"sd":6,"so":80}},{"t":\#(millis - 900_000),"org":"x","u":{"fh":12,"sd":5}},{"t":\#(millis + 9_000_000),"org":"x","u":{"fh":99,"sd":99}}]}"#
+        let limits = AgentLimits.claudeHistory(Data(text.utf8), now: now)
+        XCTAssertEqual(limits.map(\.id), ["claude.300", "claude.10080"])
+        XCTAssertEqual(limits.map(\.used), [41.5, 6])
+        XCTAssertEqual(limits.map(\.seen), Array(repeating: now.addingTimeInterval(-60), count: 2))
+        XCTAssertEqual(limits.map(\.resets), [nil, nil])
+        let first = #"{"version":1,"samples":[{"t":\#(millis),"fh":7,"sd":null}]}"#
+        XCTAssertEqual(AgentLimits.claudeHistory(Data(first.utf8), now: now).map(\.percent), [7], "the form it had before")
+        for text in ["", "[]", "{}", #"{"samples":[]}"#, #"{"samples":[{"t":"soon","u":{"fh":1}}]}"#] {
+            XCTAssertTrue(AgentLimits.claudeHistory(Data(text.utf8), now: now).isEmpty, text)
+        }
+    }
+
+    func testWhatTheExtensionWrote() {
+        let text = #"{"version":1,"seen":\#(millis),"limits":[{"kind":"five_hour","percentUsed":15,"resetsAt":"2027-01-15T10:20:00.000Z"},{"kind":"seven_day","percentUsed":29.4},{"kind":"spend_limit","percentUsed":3}]}"#
+        let limits = AgentLimits.claudeExtension(Data(text.utf8), now: now)
+        XCTAssertEqual(limits.map(\.id), ["claude.300", "claude.10080"])
+        XCTAssertEqual(limits.map(\.percent), [15, 29])
+        XCTAssertNotNil(limits[0].resets)
+        XCTAssertNil(limits[1].resets)
+        XCTAssertTrue(AgentLimits.claudeExtension(Data("{}".utf8), now: now).isEmpty, "as AOM lays it out")
+    }
+
+    /// The history has no word of a reset, which doesn't undo one that was told.
+    func testAKnownResetHolds() {
+        let known = [limit(.claude, 300, 15, resets: 60, seen: -20)]
+        let next = AgentLimits.merged(known, [limit(.claude, 300, 22, resets: nil)])
+        XCTAssertEqual(next.map(\.used), [22])
+        XCTAssertEqual(next.map(\.resets), known.map(\.resets))
+        XCTAssertNil(AgentLimits.merged([limit(.claude, 300, 90, resets: -5, seen: -20)], [limit(.claude, 300, 2, resets: nil)])[0].resets, "that round is over")
+        XCTAssertEqual(AgentLimits.merged(known, [limit(.claude, 300, 3, resets: nil, seen: -600)]).map(\.used), [15], "an older word is none")
+    }
+
+    // MARK: The extension
+
+    private func home() throws -> URL {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("aom-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".claude/skills/other"), withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: home) }
+        return home
+    }
+
+    func testConnectingAndTakingItAway() throws {
+        let home = try home(), folder = ClaudeAppLink.folder(home: home), target = home.appendingPathComponent("a \"b\"/claude-app.json")
+        XCTAssertTrue(ClaudeAppLink.isPossible(home: home))
+        ClaudeAppLink.begin(home: home, target: target)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path), "nothing while it isn't connected")
+
+        try ClaudeAppLink.connect(home: home, target: target)
+        XCTAssertTrue(ClaudeAppLink.isConnected(home: home))
+        ClaudeAppLink.begin(home: home, target: target)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: target.path))
+        let manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent(".claude-plugin/plugin.json"))) as? [String: Any]
+        XCTAssertEqual(manifest?["name"] as? String, folder.lastPathComponent)
+        let hooks = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("hooks/hooks.json"))) as? [String: Any]
+        XCTAssertEqual(hooks?["modules"] as? [String], ["./register.ts"])
+        let module = try String(contentsOf: folder.appendingPathComponent("hooks/register.ts"), encoding: .utf8)
+        XCTAssertTrue(module.contains(#"a \"b\"/claude-app.json""#), "its path is quoted")
+
+        // One from an earlier version is brought up to date.
+        try "old".write(to: folder.appendingPathComponent("hooks/register.ts"), atomically: true, encoding: .utf8)
+        ClaudeAppLink.begin(home: home, target: target)
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("hooks/register.ts"), encoding: .utf8), module)
+
+        ClaudeAppLink.end(target: target)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+        try ClaudeAppLink.disconnect(home: home)
+        XCTAssertFalse(ClaudeAppLink.isConnected(home: home))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: home.appendingPathComponent(".claude/skills").path), ["other"])
+    }
+
+    /// What somebody else put into its folder stays.
+    func testDisconnectingLeavesOtherFiles() throws {
+        let home = try home(), folder = ClaudeAppLink.folder(home: home)
+        try ClaudeAppLink.connect(home: home, target: home.appendingPathComponent("x.json"))
+        try "mine".write(to: folder.appendingPathComponent("hooks/notes.txt"), atomically: true, encoding: .utf8)
+        try ClaudeAppLink.disconnect(home: home)
+        XCTAssertFalse(ClaudeAppLink.isConnected(home: home))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("hooks").path), ["notes.txt"])
+    }
+
+    // MARK: The rings
+
+    func testARingForEachAgent() {
+        let limits = AgentLimits.merged([], [limit(.antigravity, 300, 92, group: "Gemini"), limit(.antigravity, 300, 7, group: "Claude and GPT"),
+                                             limit(.claude, 300, 15), limit(.claude, 10_080, 29.6), limit(.codex, 300, 80, resets: -5)])
+        XCTAssertEqual(AgentLimits.rings(limits, at: now), [.init(agent: .claude, percent: 29), .init(agent: .codex, percent: 0), .init(agent: .antigravity, percent: 92)])
+        XCTAssertTrue(AgentLimits.rings([], at: now).isEmpty)
+        XCTAssertEqual(AgentLimits.rings([limit(.claude, 10_080, 29, seen: -400)], at: now).map(\.isOld), [true])
+        XCTAssertEqual(AgentLimits.summary(limits, at: now), "Claude Code 5h 15%, 7d 29% · Codex 5h new · Antigravity Gemini 5h 92% · Antigravity Claude and GPT 5h 7%")
+    }
+
+    @MainActor func testTheRingsStandInTheTitle() throws {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        let rings = [AgentRing(agent: .claude, percent: 29), AgentRing(agent: .codex, percent: 0)]
+        let composed = MenuBarTokenLine.compose(live: "REC 04m", tokens: [(.agentLimits, AOMAgentRings.mark)], pinned: "3°").text
+        let title = AOMAgentRings.title(composed, rings: rings, font: font)
+        XCTAssertEqual(title.string, " REC 04m | \u{FFFC} | 3°")
+        let attachment = try XCTUnwrap(title.attribute(.attachment, at: (title.string as NSString).range(of: "\u{FFFC}").location, effectiveRange: nil) as? NSTextAttachment)
+        XCTAssertEqual(attachment.bounds.size, CGSize(width: 32, height: 14))
+        XCTAssertEqual(attachment.image?.isTemplate, false)
+        XCTAssertNil(AOMAgentRings.title(" 3°", rings: rings, font: font).attribute(.attachment, at: 0, effectiveRange: nil))
+    }
+
+    /// As full as it is used, from the top and clockwise, in the agent's colour.
+    @MainActor func testHowARingFills() throws {
+        func pixels(_ percent: Int) throws -> NSBitmapImageRep {
+            let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 140, pixelsHigh: 140, bitsPerSample: 8, samplesPerPixel: 4,
+                                                     hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            AOMAgentRings.image([.init(agent: .claude, percent: percent)]).draw(in: NSRect(x: 0, y: 0, width: 140, height: 140))
+            return rep
+        }
+        func alpha(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
+        let quarter = try pixels(29)
+        XCTAssertGreaterThan(alpha(quarter, 125, 70), 0.9, "three o'clock is past")
+        XCTAssertLessThan(alpha(quarter, 15, 70), 0.5, "nine o'clock is still to come")
+        XCTAssertGreaterThan(alpha(quarter, 15, 70), 0.1, "its track is seen")
+        XCTAssertLessThan(alpha(quarter, 70, 70), 0.1)
+        XCTAssertLessThan(alpha(try pixels(0), 125, 70), 0.5)
+        XCTAssertGreaterThan(alpha(try pixels(100), 70, 70), 0.9, "at the limit its middle fills")
+        let color = try XCTUnwrap(quarter.colorAt(x: 125, y: 70))
+        XCTAssertGreaterThan(color.redComponent, color.blueComponent + 0.2)
+        XCTAssertEqual(Set(CodingAgent.allCases.map(\.tint)).count, CodingAgent.allCases.count)
+    }
+
+    /// WCAG's 3:1 for what isn't text, on a light menu bar and on a dark one.
+    func testTheColoursAreSeenOnBoth() {
+        for agent in CodingAgent.allCases {
+            let parts = [agent.tint.bottom >> 16 & 0xFF, agent.tint.bottom >> 8 & 0xFF, agent.tint.bottom & 0xFF].map { part -> Double in
+                let value = Double(part) / 255
+                return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            let light = 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+            XCTAssertGreaterThanOrEqual(1.05 / (light + 0.05), 3, agent.name)
+            XCTAssertGreaterThanOrEqual((light + 0.05) / 0.05, 3, agent.name)
+        }
+    }
+}

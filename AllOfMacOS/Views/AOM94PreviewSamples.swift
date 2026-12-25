@@ -45,6 +45,11 @@ enum AOM94PreviewSamples {
             AOMToolWindows.shared.show("copyRulesSample", title: "Copy Rules", size: NSSize(width: 640, height: 680),
                                        minSize: NSSize(width: 560, height: 480), autosave: "AOMCopyRulesPreview") { CopyRulesSheet(store: store) }
         }
+        // 9.5.1
+        if arguments.contains("--aom-preview-agent-rings") {
+            AOMToolWindows.shared.show("agentRings", title: "Agent Limits", size: NSSize(width: 720, height: 720),
+                                       minSize: NSSize(width: 600, height: 500), autosave: "AOMAgentRingsPreview") { AOMAgentRingsGallery() }
+        }
         if arguments.contains("--aom-preview-new-rows") {
             AppRest.shared.showForPreview(["Notion", "Slack"])
             AOMToolWindows.shared.show("newRows", title: "New in 9.5", size: NSSize(width: 720, height: 980),
@@ -113,6 +118,75 @@ private struct AOM95Gallery: View {
                 }
                 AOMSection("Mouse") { ButtonDragRow() }
                 DiskHealthCard()
+            }
+            .padding(AOMSpace.x5)
+        }
+        .background(AOMColor.canvas)
+    }
+}
+
+/// The menu bar's rings on a light and a dark menu bar, large as well, with
+/// the card and the rows they belong to.
+private struct AOMAgentRingsGallery: View {
+    private struct Title: NSViewRepresentable {
+        let rings: [AgentRing]
+        let appearance: NSAppearance.Name
+
+        func makeNSView(context: Context) -> NSButton {
+            let button = NSButton(title: "", target: nil, action: nil)
+            button.isBordered = false
+            button.appearance = NSAppearance(named: appearance)
+            button.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+            button.image = AOMMenuBarIcon.image(.active, expiring: 0)
+            button.imagePosition = .imageLeading
+            button.attributedTitle = AOMAgentRings.title(" REC 04m | \(AOMAgentRings.mark) | 3°", rings: rings, font: button.font ?? .menuBarFont(ofSize: 0))
+            return button
+        }
+        func updateNSView(_ button: NSButton, context: Context) {}
+    }
+
+    private static let samples: [[AgentRing]] = [
+        [.init(agent: .claude, percent: 29), .init(agent: .codex, percent: 0), .init(agent: .antigravity, percent: 62)],
+        [.init(agent: .claude, percent: 92), .init(agent: .codex, percent: 100), .init(agent: .antigravity, percent: 3)],
+        [.init(agent: .claude, percent: 50, isOld: true), .init(agent: .codex, percent: 75)],
+    ]
+
+    /// One at its limit, one hardly used, one that still has to be set up.
+    private static var uneven: [AOMAgentUsage.Cell] {
+        let now = Date()
+        func limit(_ agent: CodingAgent, _ minutes: Int, _ used: Double) -> AgentLimit {
+            AgentLimit(agent: agent, minutes: minutes, used: used, resets: now.addingTimeInterval(3_000), seen: now)
+        }
+        return AOMAgentUsage.cells([limit(.claude, 300, 100), limit(.claude, 10_080, 64), limit(.codex, 300, 3), limit(.codex, 10_080, 0)],
+                                   troubles: [.antigravity: .missing], present: [.antigravity], now: now)
+    }
+
+    private func bar(_ scheme: ColorScheme) -> some View {
+        HStack(spacing: AOMSpace.x5) {
+            ForEach(Self.samples.indices, id: \.self) {
+                Title(rings: Self.samples[$0], appearance: scheme == .dark ? .darkAqua : .aqua).fixedSize()
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 30)
+        .background(scheme == .dark ? Color.black : Color.white)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                VStack(spacing: 0) { bar(.light); bar(.dark) }
+                HStack(spacing: AOMSpace.x5) {
+                    ForEach(Self.samples.indices, id: \.self) {
+                        Image(nsImage: AOMAgentRings.image(Self.samples[$0])).resizable().scaledToFit().frame(height: 56)
+                    }
+                }
+                HStack(alignment: .top, spacing: AOMSpace.x4) {
+                    AOMAgentUsageCard(close: {}, resized: {})
+                    AOMAgentUsageLine(cells: Self.uneven, open: {}, refresh: {})
+                }
+                AOMSection("Agent Limits") {
+                    ForEach(SettingsCatalog.extraItems().filter { $0.id.hasPrefix("agentLimits") }) { $0.content }
+                }
             }
             .padding(AOMSpace.x5)
         }

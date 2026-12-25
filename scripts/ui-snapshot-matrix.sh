@@ -534,6 +534,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     on=()
     for key in windowReturn workspaces fileNames downloadNotice appRest; do on+=("-AOMExtra.$key" YES); done
     MIN_WINDOWS=2 shot "utility-new-rows-${mode}" --aom-preview-new-rows --aom-preview-activate "${on[@]}"
+    MIN_WINDOWS=2 shot "utility-agent-rings-${mode}" --aom-preview-agent-rings --aom-preview-activate -AOMExtra.agentLimits YES
   fi
   if wants clip-shelf; then
     MIN_WINDOWS=2 shot "clip-shelf-${mode}" --aom-clipboard-preview
