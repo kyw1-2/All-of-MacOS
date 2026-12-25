@@ -798,6 +798,10 @@ extension QuickCommandPalette {
             AppAudioMixerService.shared.showPanel()
         }
         let recorded = SoundRecorder.shared.source
+        command("system.ssd", "SSD Health", "Life left, the amount written, temperature · SSD 수명과 쓰기량", "internaldrive",
+                keywords: "disk smart nvme tbw wear written terabytes drive health ssd 수명 상태 쓰기량 디스크 건강 저장장치") {
+            AOMSetupRoute.systemTools.open(part: .disk)
+        }
         command("audio.record", "Record the Mac’s Sound", recorded.map { "Stops recording the sound of \($0.name) · 소리 녹음 끝내기" } ?? "All that is played, into a file; no microphone · 맥 소리 녹음",
                 recorded == nil ? "record.circle" : "stop.circle.fill", keywords: "record system audio sound file m4a audio hijack 소리 녹음 시스템 사운드 저장") {
             SoundRecorder.shared.toggle(.mac)

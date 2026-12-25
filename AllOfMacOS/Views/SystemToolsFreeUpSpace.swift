@@ -189,6 +189,7 @@ struct StartupDiskSheet: View {
                     }
                 }
             }
+            DiskHealthCard()
         }
         .padding(AOMSpace.x4)
         .frame(width: 460)

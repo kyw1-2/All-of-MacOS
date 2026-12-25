@@ -265,7 +265,8 @@ struct SystemToolsView: View {
             HardwareCareCard()
             CableCard()
             LidAwakeSection()
-        case .cpu, .memory, .disk, .network: EmptyView()
+        case .disk: DiskHealthCard()
+        case .cpu, .memory, .network: EmptyView()
         }
         if !switches.isEmpty { toggleGrid(switches) }
         grid(tools.filter { $0.group != .toggles })
