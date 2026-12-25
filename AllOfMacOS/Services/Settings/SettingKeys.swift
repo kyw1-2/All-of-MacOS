@@ -27,6 +27,9 @@ enum SettingKeys {
         "connectionAlerts": [.flag(ConnectionMap.watchKey), .flag(BluetoothBatteries.hudKey), .flag(BluetoothBatteries.lowKey)],
         "finderPictures": [.flag(EverydaySettings.finderPicturesKey)],
         "wholeFileNames": [.flag(EverydaySettings.wholeNamesKey)],
+        "appRestApps": [.any(AppRest.apps.key)],
+        "appRestWay": [.text(AppRest.wayKey, AppRest.Way.slow.rawValue, AppRest.Way.allCases.map { ($0.title, $0.rawValue) })],
+        "appRestDelay": [.number(AppRest.delayKey, Double(AppRest.usualDelay))],
         // Menu Bar
         "showMenuBarIcon": [.flag("showMenuBarIcon", true), .text(AOMMenuBarStatus.pinnedKey, AOMMenuBarStatus.Pinned.none.rawValue), .flag(MenuBarWeather.combinedKey)],
         "menuBarBackground": [.flag(MenuBarBackdrop.enabledKey, true), .text(MenuBarBackdrop.strengthKey, "medium")],

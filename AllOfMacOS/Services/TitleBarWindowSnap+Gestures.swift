@@ -393,7 +393,7 @@ extension TitleBarWindowSnap {
 
     /// The app's focused window, asked with a bounded wait.
     private static func focusedWindow(of pid: pid_t) -> WindowManager.Target? {
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
         guard let window = AOMAX.element(app, kAXFocusedWindowAttribute) else { return nil }
         return WindowManager.Target(window: window, pid: pid)

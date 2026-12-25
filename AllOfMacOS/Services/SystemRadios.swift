@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import ApplicationServices
 import CoreWLAN
@@ -198,7 +199,7 @@ enum NotificationDismisser {
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else {
             return .success(0)
         }
-        let root = AXUIElementCreateApplication(app.processIdentifier)
+        let root = AOMAX.app(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 1)
         var closed = 0
         var last: AXUIElement?

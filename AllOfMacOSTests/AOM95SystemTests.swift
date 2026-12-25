@@ -216,3 +216,125 @@ final class AOM95LateScheduleTests: XCTestCase {
         func stop() {}
     }
 }
+
+/// 9.5: apps that rest while another one is in front.
+final class AOM95AppRestTests: XCTestCase {
+    private func may(_ id: String?, front: Bool = false, heard: Bool = false, paused: Bool = false) -> Bool {
+        AppRest.mayRest(id, chosen: ["com.tinyspeck.slackmacgap", "com.apple.finder", "com.kyw.allofmacos"], isFront: front, isHeard: heard, isPaused: paused)
+    }
+
+    func testOnlyAChosenAppBehindRests() {
+        XCTAssertTrue(may("com.tinyspeck.SlackMacGap"))
+        XCTAssertFalse(may("com.tinyspeck.slackmacgap", front: true))
+        XCTAssertFalse(may("com.tinyspeck.slackmacgap", heard: true), "it plays or records")
+        XCTAssertFalse(may("com.tinyspeck.slackmacgap", paused: true))
+        XCTAssertFalse(may("com.apple.TextEdit"))
+        XCTAssertFalse(may("com.apple.finder"), "never, also when it is on the list")
+        XCTAssertFalse(may(nil))
+    }
+
+    func testItsHelpersRestWithItAndNobodyElse() {
+        // 10 is the app, 11 to 13 its helpers, 20 an app it opened, 30 AOM.
+        let parents: [pid_t: pid_t] = [10: 1, 11: 10, 12: 11, 13: 1, 14: 1, 20: 10, 21: 20, 30: 1, 31: 30, 1: 0]
+        let family = AppRest.family(of: 10, others: [20, 30], parents: parents, responsible: { [13: 10, 14: 20, 31: 10][$0] })
+        XCTAssertEqual(family, [10, 11, 12, 13])
+    }
+
+    func testTheGuardWakesEachInItsOwnWay() {
+        XCTAssertNil(AppRest.waking([:]))
+        XCTAssertEqual(AppRest.waking([5: .init(pids: [5, 6], isStopped: true)]), "kill -CONT 6 5")
+        XCTAssertEqual(AppRest.waking([5: .init(pids: [5, 6], isStopped: true), 8: .init(pids: [8, 9], isStopped: false)]),
+                       "kill -CONT 6 5; for p in 8 9; do /usr/sbin/taskpolicy -B -p $p; done")
+    }
+
+    private func status(_ pid: pid_t) -> UInt32? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size ? info.pbi_status : nil
+    }
+
+    private func waits(for state: UInt32, _ pid: pid_t) -> Bool {
+        for _ in 0..<100 {
+            if status(pid) == state { return true }
+            usleep(20_000)
+        }
+        return false
+    }
+
+    /// With a program of the test's own.
+    func testAStoppedProgramIsUpWhenItIsAsked() throws {
+        let program = Process()
+        program.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        program.arguments = ["60"]
+        try program.run()
+        let pid = program.processIdentifier, stopped = UInt32(SSTOP)
+        defer { kill(pid, SIGKILL); AppRest.resting.withValue { $0[pid] = nil } }
+        let rest = AppRest.Rest(pids: [pid], isStopped: true)
+        AppRest.apply(rest)
+        XCTAssertTrue(waits(for: stopped, pid))
+        AppRest.touch(pid)
+        XCTAssertEqual(status(pid), stopped, "one AOM didn't stop is left alone")
+        AppRest.resting.withValue { $0[pid] = rest }
+        AppRest.touch(pid)
+        XCTAssertNotEqual(status(pid), stopped)
+        XCTAssertNotNil(AppRest.resting.value[pid]?.upUntil, "for a moment")
+        // What the guard runs when AOM was killed.
+        AppRest.apply(rest)
+        XCTAssertTrue(waits(for: stopped, pid))
+        let shell = try Process.run(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", XCTUnwrap(AppRest.waking([pid: rest]))])
+        shell.waitUntilExit()
+        XCTAssertNotEqual(status(pid), stopped)
+        let slow = AppRest.Rest(pids: [pid], isStopped: false)
+        AppRest.apply(slow)
+        XCTAssertEqual(getpriority(PRIO_DARWIN_PROCESS, id_t(pid)), 1, "in the background class")
+        AppRest.lift(slow)
+        XCTAssertEqual(getpriority(PRIO_DARWIN_PROCESS, id_t(pid)), 0)
+    }
+
+    func testItsSettingsAreKept() {
+        for key in [AppRest.apps.key, AppRest.wayKey, AppRest.delayKey, AOMExtra.appRest.key] { XCTAssertTrue(PresetManager.isBackedUpSetting(key), key) }
+        XCTAssertEqual(AppRest.delays.map(AppRestNowRow.words), ["Right Away", "30 Seconds", "1 Minute", "5 Minutes"])
+    }
+}
+
+/// 9.5: what an SSD says about itself.
+final class AOM95DiskHealthTests: XCTestCase {
+    private func log(_ change: (inout [UInt8]) -> Void = { _ in }) -> [UInt8] {
+        var log = [UInt8](repeating: 0, count: 512)
+        // 322 K, spare 100 of 99, 6 % used, 151,800,949 thousand blocks written.
+        (log[1], log[2], log[3], log[4], log[5]) = (0x42, 0x01, 100, 99, 6)
+        for (byte, value) in withUnsafeBytes(of: UInt64(151_800_949).littleEndian, Array.init).enumerated() { log[48 + byte] = value }
+        (log[112], log[113]) = (0xA1, 0x02)
+        change(&log)
+        return log
+    }
+
+    private func health(_ change: (inout [UInt8]) -> Void = { _ in }) -> DiskHealth? { DiskHealth(log: log(change), id: "disk0", name: "Built-in SSD", isInternal: true) }
+
+    func testTheLogIsRead() throws {
+        let disk = try XCTUnwrap(health())
+        XCTAssertEqual(disk.celsius, 49)
+        XCTAssertEqual(disk.lifeLeft, 94)
+        XCTAssertEqual(disk.bytesWritten, 77_722_085_888_000)
+        XCTAssertEqual(disk.timesOn, 673)
+        XCTAssertEqual(disk.verdict, .good)
+        XCTAssertEqual(DiskHealthCard.amount(disk.bytesWritten), AOMFormatters.fileSize(77_722_085_888_000))
+    }
+
+    func testAnEmptyAnswerIsNoHealth() {
+        XCTAssertNil(DiskHealth(log: [UInt8](repeating: 0, count: 512), id: "", name: "", isInternal: false))
+        XCTAssertNil(DiskHealth(log: [1, 2, 3], id: "", name: "", isInternal: false))
+        XCTAssertNil(health { $0[1] = 0; $0[2] = 0 }?.celsius, "no temperature is not −273 °C")
+    }
+
+    func testTheWorstIsSaidFirst() {
+        func isReplace(_ disk: DiskHealth?) -> Bool { if case .replace = disk?.verdict { return true }; return false }
+        func isWatch(_ disk: DiskHealth?) -> Bool { if case .watch = disk?.verdict { return true }; return false }
+        XCTAssertTrue(isReplace(health { $0[0] = 0x04; $0[160] = 2 }))
+        XCTAssertTrue(isReplace(health { $0[3] = 5; $0[4] = 10 }), "less spare than the disk wants")
+        XCTAssertTrue(isWatch(health { $0[160] = 1 }))
+        XCTAssertTrue(isWatch(health { $0[5] = 85 }))
+        XCTAssertEqual(health { $0[5] = 130 }?.lifeLeft, 0)
+        XCTAssertTrue(isWatch(health { $0[5] = 130 }), "it still works")
+    }
+}

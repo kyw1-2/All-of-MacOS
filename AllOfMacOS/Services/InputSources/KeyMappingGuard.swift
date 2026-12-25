@@ -5,7 +5,7 @@ import Foundation
 /// the process, and a Caps Lock that switched input sources would be a dead
 /// key until AOM is opened again. A shell waits on a pipe that only AOM holds:
 /// the pipe closing without a word means AOM is gone. Runs only while the key
-/// is AOM's.
+/// is AOM's. 9.5: apps that rest (`AppRest`) have one of their own, which wakes them.
 final class KeyMappingGuard {
     static let shared = KeyMappingGuard()
     private let lock = NSLock()
@@ -17,10 +17,12 @@ final class KeyMappingGuard {
     static let script = "trap '' TERM HUP INT; if read -r word; then exit 0; fi; exec \"$@\""
 
     /// `json` is the mapping without AOM's keys, as hidutil takes it; nil stands down.
-    func protect(_ json: String?, command: [String] = ["/usr/bin/hidutil", "property", "--set"]) {
+    /// False when it couldn't be started.
+    @discardableResult
+    func protect(_ json: String?, command: [String] = ["/usr/bin/hidutil", "property", "--set"]) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard json != self.json || (json != nil && process?.isRunning != true) else { return }
+        guard json != self.json || (json != nil && process?.isRunning != true) else { return true }
         if let pipe {
             // "done": the mapping was given back, or another guard has it.
             try? pipe.fileHandleForWriting.write(contentsOf: Data("done\n".utf8))
@@ -29,7 +31,7 @@ final class KeyMappingGuard {
         process = nil
         pipe = nil
         self.json = json
-        guard let json else { return }
+        guard let json else { return true }
         let task = Process(), input = Pipe()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
         task.arguments = ["-c", Self.script, "aom-key-guard"] + command + [json]
@@ -43,9 +45,10 @@ final class KeyMappingGuard {
         do { try task.run() } catch {
             self.json = nil
             GestureLog.shared.logFromAnyThread("Key guard did not start: \(error.localizedDescription)", level: .error)
-            return
+            return false
         }
         process = task
         pipe = input
+        return true
     }
 }

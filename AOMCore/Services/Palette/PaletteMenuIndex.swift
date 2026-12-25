@@ -195,7 +195,7 @@ public enum PaletteMenuReader {
     /// The top-level menus of `pid` without the Apple menu, or nil when the
     /// app has no readable menu bar.
     public static func read(pid: pid_t, budget: TimeInterval = 1.5, maximumItems: Int = 2000) -> [PaletteMenuNode]? {
-        let application = AXUIElementCreateApplication(pid)
+        let application = AOMAX.app(pid)
         let limit = AXDeadline(perRequest: 0.3, budget: budget)
         guard limit.allow(application), let menuBar = AOMAX.element(application, kAXMenuBarAttribute),
               limit.allow(menuBar), let barItems = children(menuBar) else { return nil }

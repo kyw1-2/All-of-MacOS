@@ -112,7 +112,7 @@ final class PaletteUninstallFlow: ObservableObject {
         let target = PaletteAppControl.installedKey(app)
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
             .filter { !$0.isTerminated && !Self.isOtherCopy(location: Self.location(of: $0), target: target) }
-        running.forEach { $0.terminate() }
+        running.forEach { $0.askToQuit() }
         phase = .quitting(shown)
         let ticket = generation
         waitForQuit(running, name: shown, ticket: ticket, triesLeft: 20)

@@ -214,7 +214,7 @@ enum AXMenuSearch {
     static func item(pid: pid_t, path: [Set<String>?], budget: TimeInterval = 0.6) -> AXUIElement? {
         guard pid > 0, let head = path.first, head != nil || path.count > 1 else { return nil }
         let deadline = AXDeadline(perRequest: 0.25, budget: budget)
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         guard let bar = SwishTabAX.element(SwishTabAX.copy(app, kAXMenuBarAttribute, deadline)) else { return nil }
         let tops = SwishTabAX.children(bar, deadline, limit: 40)
         let candidates: [AXUIElement]
@@ -441,7 +441,7 @@ enum SwishTabs {
         }
 
         let selected = SwishTabAX.isSelected(tab, deadline)
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         let focused = SwishTabAX.element(SwishTabAX.copy(app, kAXFocusedWindowAttribute, deadline))
         let windowFocused = focused.map { CFEqual($0, window) } ?? false
         let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
@@ -594,7 +594,7 @@ enum SwishTabs {
         defer { AXUIElementSetMessagingTimeout(tab, 0) }
         guard SwishTabAX.isSelected(tab, deadline) else { return false }
         let tabWindow = SwishTabAX.element(SwishTabAX.copy(tab, kAXWindowAttribute, deadline))
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         let front = SwishTabAX.multiple(app, [kAXFocusedWindowAttribute, kAXMainWindowAttribute], deadline)
         return windowInFront(focused: SwishTabAX.element(front[0]), main: SwishTabAX.element(front[1]),
                              window: window, tabWindow: tabWindow, same: { CFEqual($0, $1) })
@@ -621,7 +621,7 @@ enum SwishTabs {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             MainActor.assumeIsolated {
                 let deadline = AXDeadline(perRequest: 0.25, budget: 0.25)
-                let app = AXUIElementCreateApplication(pid)
+                let app = AOMAX.app(pid)
                 if let focused = SwishTabAX.element(SwishTabAX.copy(app, kAXFocusedWindowAttribute, deadline)),
                    !CFEqual(focused, old),
                    SwishTabAX.string(SwishTabAX.copy(focused, kAXSubroleAttribute, deadline)) == kAXStandardWindowSubrole {

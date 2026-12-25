@@ -252,7 +252,7 @@ enum ClipboardDestinationReader {
     static func read(pid: pid_t?, bundleID: String?, appName: String?, isolated: Bool) -> ClipboardDestinationContext {
         var context = ClipboardDestinationContext(bundleID: bundleID, appName: appName)
         guard let pid, !isolated else { return context }
-        let element = AXUIElementCreateApplication(pid)
+        let element = AOMAX.app(pid)
         AXUIElementSetMessagingTimeout(element, 0.15)
         if let window: AXUIElement = attribute(element, kAXFocusedWindowAttribute) {
             context.windowTitle = attribute(window, kAXTitleAttribute)

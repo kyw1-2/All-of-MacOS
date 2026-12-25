@@ -6,6 +6,16 @@ import Foundation
 /// 7.27: typed Accessibility reads with an answer limit. A dozen files kept
 /// their own copy of "copy attribute, check CFGetTypeID, force-cast".
 public enum AOMAX {
+    /// 9.5: called before an app is asked anything. One that rests
+    /// (`AppRest`) has to be up to answer. Set once, at launch.
+    nonisolated(unsafe) public static var willAsk: @Sendable (pid_t) -> Void = { _ in }
+
+    /// The app as Accessibility knows it: the only place it is made.
+    public static func app(_ pid: pid_t) -> AXUIElement {
+        willAsk(pid)
+        return AXUIElementCreateApplication(pid)
+    }
+
     public static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
@@ -24,9 +34,9 @@ public enum AOMAX {
     /// short answer limit. 9.2: for finding it too. macOS was asked for it
     /// system-wide, and waited its own seconds for an app that hangs.
     public static func focusedElement(timeout: Float, pid: pid_t? = nil) -> AXUIElement? {
-        guard let app = pid.map(AXUIElementCreateApplication)
+        guard let app = pid.map({ app($0) })
                 ?? element(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute)
-                ?? (NSWorkspace.shared.frontmostApplication?.processIdentifier).map(AXUIElementCreateApplication) else { return nil }
+                ?? (NSWorkspace.shared.frontmostApplication?.processIdentifier).map({ app($0) }) else { return nil }
         AXUIElementSetMessagingTimeout(app, timeout)
         guard let element = element(app, kAXFocusedUIElementAttribute) else { return nil }
         AXUIElementSetMessagingTimeout(element, timeout)
@@ -71,7 +81,7 @@ public enum AOMAX {
 
     /// The app's focused window, asked with a short answer limit.
     public static func focusedWindow(pid: pid_t, timeout: Float = 0.1) -> AXUIElement? {
-        let app = AXUIElementCreateApplication(pid)
+        let app = self.app(pid)
         AXUIElementSetMessagingTimeout(app, timeout)
         return element(app, kAXFocusedWindowAttribute)
     }

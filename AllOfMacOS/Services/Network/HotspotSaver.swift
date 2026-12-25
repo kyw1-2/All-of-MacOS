@@ -186,7 +186,7 @@ final class HotspotSaver: ObservableObject {
     private func launched(_ app: NSRunningApplication?) {
         guard isCostly, keepsClosed, let app, let bundleID = app.bundleIdentifier,
               HotspotSaverLogic.keepsClosed(bundleID, listed: apps) else { return }
-        guard app.terminate() else { return }
+        guard app.askToQuit() else { return }
         if !paused.contains(bundleID) { paused.append(bundleID) }
         // 9.3.1: `.explicit`, here and below: as completions, which the default
         // feedback leaves out, neither this nor the budget's two warnings showed.
@@ -199,7 +199,7 @@ final class HotspotSaver: ObservableObject {
         for bundleID in apps {
             for app in running where app.bundleIdentifier == bundleID && !app.isTerminated {
                 // 7.27: once per app, however many processes it has.
-                if app.terminate(), !quit.contains(bundleID) { quit.append(bundleID) }
+                if app.askToQuit(), !quit.contains(bundleID) { quit.append(bundleID) }
             }
         }
         paused = quit

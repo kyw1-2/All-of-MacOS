@@ -127,7 +127,7 @@ enum PaletteAppControl {
     static func quit(_ app: URL, name: String) {
         let targets = instances(of: app).filter { !isProtected($0.bundleIdentifier) }
         guard !targets.isEmpty else { notRunning(name); return }
-        targets.forEach { $0.terminate() }
+        targets.forEach { $0.askToQuit() }
         GestureHUD.shared.show(title: "Quitting \(name)", detail: "It can still ask to save your work.")
     }
 

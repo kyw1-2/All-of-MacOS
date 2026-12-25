@@ -98,7 +98,7 @@ struct WaitProbe {
         let pid = app.processIdentifier, name = app.bundleIdentifier ?? "\(pid)"
         // AOM's own windows belong to the main thread.
         if pid == getpid() { return DispatchQueue.main.sync { "\(name)|\(NSApp.keyWindow?.title ?? "")" } }
-        let element = AXUIElementCreateApplication(pid)
+        let element = AOMAX.app(pid)
         AXUIElementSetMessagingTimeout(element, 0.25)
         var window: CFTypeRef?, title: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &window) != .cannotComplete else { return nil }

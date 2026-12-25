@@ -24,7 +24,7 @@ final class WindowNews {
         guard AXObserverCreate(pid, heard, &made) == .success, let made else { return nil }
         observer = made
         self.told = told
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         for element in [app, window] { AXUIElementSetMessagingTimeout(element, 0.05) }
         let listener = Unmanaged.passUnretained(self).toOpaque()
         let names = onlyWhenItCloses ? [kAXUIElementDestroyedNotification] : Self.ofTheWindow

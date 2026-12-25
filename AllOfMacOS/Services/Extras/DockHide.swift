@@ -86,7 +86,7 @@ final class DockHide: AOMExtraService {
         if way == .hide { app.hide(); return }
         let pid = app.processIdentifier
         DispatchQueue.global(qos: .userInitiated).async {
-            let element = AXUIElementCreateApplication(pid)
+            let element = AOMAX.app(pid)
             let limit = AXDeadline(perRequest: 0.25, budget: 1)
             guard limit.allow(element), let windows = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { return }
             let open = windows.filter { limit.allow($0) && AOMAX.windowFacts($0).map { !$0.isMinimized && $0.isStandard } == true }

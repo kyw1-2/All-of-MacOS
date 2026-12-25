@@ -155,7 +155,7 @@ enum ScrollToTop {
     @MainActor static func scrollFocusedWindow(of pid: pid_t, pointerX: CGFloat?, budget: TimeInterval = 0.4) -> Outcome {
         guard pid != ProcessInfo.processInfo.processIdentifier else { return .failed }
         let limit = AXDeadline(perRequest: 0.2, budget: budget)
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         guard limit.allow(app),
               let window = AX.element(app, kAXFocusedWindowAttribute) ?? (limit.allow(app) ? AX.element(app, kAXMainWindowAttribute) : nil)
         else { return .failed }

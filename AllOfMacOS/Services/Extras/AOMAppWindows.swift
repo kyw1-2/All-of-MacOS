@@ -33,7 +33,7 @@ enum AOMAppWindows {
 
     /// Off the main thread.
     static func hasWindow(pid: pid_t) -> Bool {
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         AXUIElementSetMessagingTimeout(app, 0.5)
         var value: CFTypeRef?
         let told: Told

@@ -86,8 +86,8 @@ extension AppAudioEngine {
         return nil
     }
 
-    private typealias ResponsiblePID = @convention(c) (pid_t) -> pid_t
-    private static let responsiblePID: ResponsiblePID? = {
+    typealias ResponsiblePID = @convention(c) (pid_t) -> pid_t
+    static let responsiblePID: ResponsiblePID? = {
         // Optional system SPI. Its absence falls back to ancestry and bundle
         // identity; never guess that every WebKit helper belongs to Safari.
         guard let handle = dlopen(nil, RTLD_LAZY) else { return nil }

@@ -296,7 +296,7 @@ public enum PaletteLinkResolver {
 
     /// The focused (or main) window's AXDocument, titled by the window.
     public static func documentLink(pid: pid_t) -> PaletteLink? {
-        let application = AXUIElementCreateApplication(pid)
+        let application = AOMAX.app(pid)
         AXUIElementSetMessagingTimeout(application, 0.4)
         guard let window = AOMAX.element(application, kAXFocusedWindowAttribute) ?? AOMAX.element(application, kAXMainWindowAttribute) else {
             return nil

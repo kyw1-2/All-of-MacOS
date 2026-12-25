@@ -55,7 +55,7 @@ final class FocusLiveSystem: FocusSystem {
 
     func terminate(pid: pid_t) -> Bool {
         guard !isolated, let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return false }
-        return app.terminate()
+        return app.askToQuit()
     }
 
     func isRunning(pid: pid_t) -> Bool {

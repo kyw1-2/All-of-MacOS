@@ -580,7 +580,7 @@ enum MacroGeometry {
         // The timeout goes on the app's element: on the system-wide element
         // it would change every Accessibility call in AOM (AXUIElement.h,
         // see AXDeadline).
-        let app = AXUIElementCreateApplication(owner)
+        let app = AOMAX.app(owner)
         AXUIElementSetMessagingTimeout(app, 0.1)
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success, let hit else { return target }
@@ -637,7 +637,7 @@ enum MacroGeometry {
     /// The front app's focused window, for window-relative replays.
     static func frontWindowFrame() -> CGRect? {
         guard AXIsProcessTrusted(), let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         AXUIElementSetMessagingTimeout(app, 0.2)
         return AOMAX.element(app, kAXFocusedWindowAttribute).flatMap(AOMAX.frame(of:))
     }

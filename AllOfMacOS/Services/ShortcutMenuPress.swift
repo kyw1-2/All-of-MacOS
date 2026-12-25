@@ -90,7 +90,7 @@ enum ShortcutMenuPress {
               let front = NSWorkspace.shared.frontmostApplication,
               front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
               expectedPID == nil || expectedPID == front.processIdentifier else { return false }
-        let app = AXUIElementCreateApplication(front.processIdentifier)
+        let app = AOMAX.app(front.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 0.08)
         let deadline = ProcessInfo.processInfo.systemUptime + 0.35
         guard let focused = element(attribute(app, kAXFocusedUIElementAttribute)) else { return false }

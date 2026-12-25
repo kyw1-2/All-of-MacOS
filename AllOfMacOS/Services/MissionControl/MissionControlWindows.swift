@@ -114,7 +114,7 @@ enum MissionControlWindows {
         defer { AOMPerformance.end("MissionControl.probe", interval) }
         let limit = AXDeadline(perRequest: 0.1, budget: budget)
         for pid in ownerPIDs() {
-            let app = AXUIElementCreateApplication(pid)
+            let app = AOMAX.app(pid)
             guard limit.allow(app) else { return nil }
             let roots = AX.children(app).filter { element in
                 guard limit.allow(element), let id = AX.string(element, "AXIdentifier") else { return false }
@@ -140,7 +140,7 @@ enum MissionControlWindows {
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         let limit = AXDeadline(perRequest: 0.1, budget: 0.25)
         for pid in ownerPIDs() {
-            let app = AXUIElementCreateApplication(pid)
+            let app = AOMAX.app(pid)
             var hit: AXUIElement?
             guard limit.allow(app),
                   AXUIElementCopyElementAtPosition(app, Float(point.x), Float(top - point.y), &hit) == .success,
@@ -184,7 +184,7 @@ enum MissionControlWindows {
         var elements: [AXUIElement] = []
         for app in apps {
             guard !limit.isSpent else { break }
-            let element = AXUIElementCreateApplication(app.processIdentifier)
+            let element = AOMAX.app(app.processIdentifier)
             guard limit.allow(element), let windows = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { continue }
             for (index, window) in windows.prefix(64).enumerated() {
                 guard limit.allow(window), AX.isStandardWindow(window), limit.allow(window) else { continue }
@@ -213,7 +213,7 @@ enum MissionControlWindows {
     @MainActor static func closeAllWindows(of pid: pid_t, budget: TimeInterval = 1) -> Int {
         guard pid != ProcessInfo.processInfo.processIdentifier else { return 0 }
         let limit = AXDeadline(perRequest: 0.3, budget: budget)
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         guard limit.allow(app), let windows = AOMAX.attribute(app, kAXWindowsAttribute) as? [AXUIElement] else { return 0 }
         var closed = 0
         for window in windows where limit.allow(window) && AX.isStandardWindow(window) {

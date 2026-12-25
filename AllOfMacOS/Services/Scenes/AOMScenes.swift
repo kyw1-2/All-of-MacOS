@@ -497,7 +497,7 @@ final class SceneRunner: ObservableObject {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID)
         guard !running.isEmpty else { return .already }
         // A polite quit: the app may ask to save, and that is left to the person.
-        running.forEach { _ = $0.terminate() }
+        running.forEach { _ = $0.askToQuit() }
         for _ in 0..<15 {
             try? await Task.sleep(for: .milliseconds(200))
             if running.allSatisfy(\.isTerminated) { return .done(nil) }

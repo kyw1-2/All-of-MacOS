@@ -10,7 +10,7 @@ enum NetworkTools {
     /// and reported.
     static func quit(pid: pid_t) throws {
         if let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy != .prohibited {
-            guard app.terminate() else { throw SystemToolError.invalidInput("\(app.localizedName ?? "The app") didn't accept the quit request.") }
+            guard app.askToQuit() else { throw SystemToolError.invalidInput("\(app.localizedName ?? "The app") didn't accept the quit request.") }
             return
         }
         guard kill(pid, SIGTERM) == 0 else {

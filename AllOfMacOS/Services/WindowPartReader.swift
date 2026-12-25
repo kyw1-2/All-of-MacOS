@@ -38,7 +38,7 @@ final class WindowPartReader {
         // AOM's own windows answer on the main thread, under this overlay.
         guard pid != ProcessInfo.processInfo.processIdentifier else { answered(window, [], nil); return }
         Self.queue.async {
-            let app = AXUIElementCreateApplication(pid)
+            let app = AOMAX.app(pid)
             AXUIElementSetMessagingTimeout(app, 0.25)
             // Electron and Chromium build theirs when asked.
             let close = isFirst ? ClickHintsScanner.enableAccessibility(app) : nil

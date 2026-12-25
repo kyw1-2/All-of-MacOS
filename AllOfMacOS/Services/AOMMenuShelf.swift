@@ -194,7 +194,7 @@ enum AOMMenuShelfProbe {
 
     /// The extras bar's direct children.
     private static func roots(pid: pid_t, truncated: inout Bool) -> [AXUIElement] {
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         AXUIElementSetMessagingTimeout(app, 0.12)
         // AXExtrasMenuBar works for normal status items and Apple menu extras.
         if let bar = scanned(app, "AXExtrasMenuBar" as CFString, truncated: &truncated),

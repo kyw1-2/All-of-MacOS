@@ -194,7 +194,7 @@ public enum ClickHintsScanner {
     /// Reads the app (call off the main thread).
     public static func scan(_ request: Request, dockPID: pid_t?) -> Result {
         let started = ProcessInfo.processInfo.systemUptime
-        let app = AXUIElementCreateApplication(request.pid)
+        let app = AOMAX.app(request.pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
 
         var restore: (() -> Void)?
@@ -231,7 +231,7 @@ public enum ClickHintsScanner {
             visited += collection.visited
         }
         if request.includesDock, !everywhere.isNull, let dockPID {
-            let dock = AXUIElementCreateApplication(dockPID)
+            let dock = AOMAX.app(dockPID)
             AXUIElementSetMessagingTimeout(dock, 0.15)
             let reader = ClickHintsLiveReader(budget: request.extrasBudget)
             let collection = ClickHintsCollector.collect(root: dock, reader: reader, window: everywhere,

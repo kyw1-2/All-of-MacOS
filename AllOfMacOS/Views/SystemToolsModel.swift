@@ -1104,7 +1104,7 @@ final class SystemToolsModel: ObservableObject {
             guard let bundle = app.bundleURL else { self.fail(.relaunchApp, "Can't Relaunch", "\(name) has no app bundle to reopen."); return }
             guard !self.running.contains(.relaunchApp) else { return }
             self.running.insert(.relaunchApp)
-            app.terminate()
+            app.askToQuit()
             self.reopen(app, bundle: bundle, name: name, triesLeft: 20)
         })
     }

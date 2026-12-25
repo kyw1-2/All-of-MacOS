@@ -167,7 +167,7 @@ final class MacMagicSystemToolService {
     func restartFinder() async -> Bool {
         let apps = NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == "com.apple.finder" }
         for app in apps {
-            app.terminate()
+            app.askToQuit()
         }
         if await Self.openFinder(after: apps, seconds: 8) { return true }
         // It may still quit when it is done.

@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import ApplicationServices
 
@@ -21,7 +22,7 @@ enum AccessibilityAutomation {
         guard !selector.title.isEmpty || !selector.identifier.isEmpty else { completion(false); return }
         let pid = target.processIdentifier
         DispatchQueue.global(qos: .userInitiated).async {
-            let app = AXUIElementCreateApplication(pid)
+            let app = AOMAX.app(pid)
             AXUIElementSetMessagingTimeout(app, 0.2)
             var queue: [(AXUIElement, Int)] = [(app, 0)]
             var offset = 0

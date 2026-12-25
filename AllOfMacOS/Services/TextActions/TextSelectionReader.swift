@@ -244,7 +244,7 @@ enum TextSelectionReader {
     private static func look(at pid: pid_t, pointer: CGPoint?, primaryHeight: CGFloat, timeout: Float,
                              dragAnchor: TextSelectionAnchor?, isPress: Bool = false, stale: AOMCancelFlag?) -> Look {
         dispatchPrecondition(condition: .notOnQueue(.main))
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         AXUIElementSetMessagingTimeout(app, timeout)
         let memo = TextSelectionMemo<TextSelectionElement>(context: { readContext(of: $0.element, timeout: timeout) },
                                                            selection: { readSelection(of: $0.element, metadata: $1) })

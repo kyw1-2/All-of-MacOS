@@ -1686,7 +1686,7 @@ final class TitleBarWindowSnap {
     private static func isDragHandle(at point: CGPoint, of target: WindowManager.Target) -> Bool {
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         guard DockLookup.windowUnder(CGPoint(x: point.x, y: top - point.y))?.pid == target.pid else { return false }
-        let app = AXUIElementCreateApplication(target.pid)
+        let app = AOMAX.app(target.pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success,

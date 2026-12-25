@@ -187,7 +187,7 @@ final class ConnectionMap: ObservableObject {
         }
         let ok: Bool
         if let app = NSRunningApplication(processIdentifier: pid_t(pid)) {
-            ok = app.terminate()
+            ok = app.askToQuit()
         } else {
             ok = kill(pid_t(pid), SIGTERM) == 0
         }

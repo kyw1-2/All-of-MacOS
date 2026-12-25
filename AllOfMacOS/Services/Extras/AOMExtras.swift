@@ -21,6 +21,8 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     case windowReturn, workspaces
     // 9.5: files
     case fileNames, downloadNotice
+    // 9.5: the Mac
+    case appRest
 
     var id: String { rawValue }
     var key: String { "AOMExtra.\(rawValue)" }
@@ -53,7 +55,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
                                     .dockHide, .lastWindowQuit, .dockPreviews, .finderMenu, .cableReport, .archivePreview,
                                     .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber,
                                     .agentLimits, .hangulDocuments, .serverWatch,
-                                    .windowReturn, .workspaces, .fileNames, .downloadNotice]
+                                    .windowReturn, .workspaces, .fileNames, .downloadNotice, .appRest]
 
     /// The names and words of the helpers at one place, for a search.
     static func findable(at place: Place) -> String {
@@ -158,6 +160,10 @@ enum AOMExtra: String, CaseIterable, Identifiable {
             Words(title: "Tell me when a download is done", detail: "With a button to open it or put it on the shelf",
                   symbol: "arrow.down.circle", place: .settings(.general), path: "Settings › General",
                   keywords: ["download", "finished", "browser", "shelf", "다운로드", "받기", "완료", "알림", "선반"])
+        case .appRest:
+            Words(title: "Let apps rest in the background", detail: "The ones you choose, while another app is in front",
+                  symbol: "moon.zzz", place: .settings(.general), path: "Settings › General",
+                  keywords: ["cpu", "battery", "app tamer", "suspend", "pause app", "throttle", "slow", "freeze", "heat", "배터리", "백그라운드", "앱 멈추기", "쉬게", "발열", "느리게"])
         case .workspaces:
             Words(title: "Workspaces", detail: "Groups of windows that a number brings up at once, without the slide",
                   symbol: "square.stack.3d.up", place: .settings(.windows), path: "Settings › Windows",
@@ -220,6 +226,7 @@ final class AOMExtras {
         case .workspaces: Workspaces.shared
         case .fileNames: FileNames.shared
         case .downloadNotice: DownloadNotice.shared
+        case .appRest: AppRest.shared
         default: nil
         }
     }

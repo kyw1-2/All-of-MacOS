@@ -242,7 +242,7 @@ enum SwitcherWindowReader {
     static func app(pid: pid_t, name: String, bundleID: String?, isHidden: Bool, readWindowMenu: Bool,
                     limit: AXDeadline) -> SwitcherApp {
         var app = SwitcherApp(pid: pid, name: name, bundleID: bundleID, isHidden: isHidden, axWindows: [], windowMenu: [])
-        let element = AXUIElementCreateApplication(pid)
+        let element = AOMAX.app(pid)
         guard limit.allow(element) else { return app }
         // 9.2 (re-review 07-8): one request a window, not five.
         if let windows = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] {

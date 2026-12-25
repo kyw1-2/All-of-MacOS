@@ -609,7 +609,7 @@ final class AudioOutputService {
             }
             var matched = false
             if let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first {
-                let root = AXUIElementCreateApplication(app.processIdentifier)
+                let root = AOMAX.app(app.processIdentifier)
                 AXUIElementSetMessagingTimeout(root, 0.5)
                 let windows = self.attribute(root, kAXWindowsAttribute) as? [AXUIElement] ?? []
                 for window in windows {

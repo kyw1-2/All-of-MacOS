@@ -58,7 +58,7 @@ extension SystemToolsModel {
         let name = running.first?.localizedName ?? app.deletingPathExtension().lastPathComponent
         guard confirm("Quit \(name) First?", "\(name) is open. AOM asks it to quit the normal way (it can still ask to save), then shows what would move to the Trash.",
                       button: "Quit and Review", destructive: false) else { return }
-        running.forEach { $0.terminate() }
+        running.forEach { $0.askToQuit() }
         self.running.insert(.uninstall)
         waitForQuit(running, app: app, name: name, triesLeft: 20)
     }

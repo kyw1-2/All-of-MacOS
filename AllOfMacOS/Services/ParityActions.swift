@@ -264,7 +264,7 @@ enum MenuPath {
     static func choose(_ path: String, pid: pid_t, budget: TimeInterval = 2) -> String? {
         let parts = components(path)
         guard !parts.isEmpty else { return "The menu path is empty." }
-        let limit = AXDeadline(perRequest: 0.5, budget: budget), app = AXUIElementCreateApplication(pid)
+        let limit = AXDeadline(perRequest: 0.5, budget: budget), app = AOMAX.app(pid)
         func children(_ element: AXUIElement) -> [AXUIElement] { limit.allow(element) ? AX.children(element) : [] }
         guard limit.allow(app), let bar = AOMAX.element(app, kAXMenuBarAttribute) else {
             return "The app has no accessible menu bar."
@@ -305,7 +305,7 @@ enum AX {
         return names as? [String] ?? []
     }
     static func windows(pid: pid_t, within limit: AXDeadline) -> [AXUIElement] {
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         return limit.allow(app) ? AOMAX.attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? [] : []
     }
     static func isStandardWindow(_ window: AXUIElement) -> Bool {
@@ -735,7 +735,7 @@ enum DisplayInputTargeting {
     /// multiple external outputs. It never activates an app or changes focus.
     static func focusedWindowScreenID(screens: [Screen], primaryHeight: CGFloat) -> CGDirectDisplayID? {
         guard AXIsProcessTrusted(), let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         AXUIElementSetMessagingTimeout(app, 0.15)
         guard let element = AOMAX.element(app, kAXFocusedWindowAttribute) else { return nil }
         AXUIElementSetMessagingTimeout(element, 0.15)
@@ -874,7 +874,7 @@ enum ParityActions {
                   app.bundleIdentifier != "com.apple.finder" || action.actionType == .hideAppUnderCursor else {
                 log("No app window under the pointer"); completion(false); return
             }
-            completion(action.actionType == .quitAppUnderCursor ? app.terminate() : app.hide())
+            completion(action.actionType == .quitAppUnderCursor ? app.askToQuit() : app.hide())
 
         // Windows
         case .activateWindowByTitle:
@@ -1179,7 +1179,7 @@ enum ParityActions {
 
     /// Whether what lies at `point` showed its menu, or the thing around it.
     private static func menuShown(at point: CGPoint, by pid: pid_t) -> Bool {
-        let limit = AXDeadline(perRequest: 0.25, budget: 0.6), app = AXUIElementCreateApplication(pid)
+        let limit = AXDeadline(perRequest: 0.25, budget: 0.6), app = AOMAX.app(pid)
         var hit: AXUIElement?
         guard limit.allow(app), AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success,
               var current = hit else { return false }

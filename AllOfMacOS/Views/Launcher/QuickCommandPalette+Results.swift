@@ -221,7 +221,7 @@ extension QuickCommandPalette {
             return
         }
         guard !PaletteAppControl.isProtected(app.bundleIdentifier) else { return }
-        if app.terminate() {
+        if app.askToQuit() {
             screens.markQuitting(entry.pid)
             screens.show("Asked \(entry.name) to quit — it can still ask to save")
         } else {
@@ -239,7 +239,7 @@ extension QuickCommandPalette {
             var asked = 0
             for entry in entries {
                 guard let app = PaletteKillApps.resolve(entry), !PaletteAppControl.isProtected(app.bundleIdentifier) else { continue }
-                if app.terminate() { asked += 1; screens.markQuitting(entry.pid) }
+                if app.askToQuit() { asked += 1; screens.markQuitting(entry.pid) }
             }
             screens.show("Asked \(asked) app\(asked == 1 ? "" : "s") to quit")
         })

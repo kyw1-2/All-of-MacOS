@@ -26,7 +26,7 @@ final class ClosedThingsWatcher: ObservableObject {
             guard AXObserverCreate(running.processIdentifier, heard, &made) == .success, let made else { return nil }
             pid = running.processIdentifier
             self.app = app
-            element = AXUIElementCreateApplication(pid)
+            element = AOMAX.app(pid)
             observer = made
         }
         deinit { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes) }

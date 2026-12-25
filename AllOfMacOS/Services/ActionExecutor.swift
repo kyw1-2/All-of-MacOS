@@ -828,7 +828,7 @@ class ActionExecutor {
                     || $0.bundleURL?.path == raw
             }
             switch type {
-            case .quitApplication: apps.forEach { $0.terminate() }; completion(!apps.isEmpty)
+            case .quitApplication: apps.forEach { $0.askToQuit() }; completion(!apps.isEmpty)
             case .hideApplication: apps.forEach { $0.hide() }; completion(!apps.isEmpty)
             default:
                 if let app = apps.first {

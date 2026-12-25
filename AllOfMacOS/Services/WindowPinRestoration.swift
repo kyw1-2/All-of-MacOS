@@ -97,7 +97,7 @@ enum WindowPinRestoration {
                 forget(entry.windowID, defaults: defaults); continue
             }
             var value: CFTypeRef?
-            let axApp = AXUIElementCreateApplication(entry.pid)
+            let axApp = AOMAX.app(entry.pid)
             AXUIElementSetMessagingTimeout(axApp, 0.25)
             guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &value) == .success,
                   let windows = value as? [AXUIElement] else { continue }

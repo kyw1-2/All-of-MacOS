@@ -1468,7 +1468,7 @@ final class TrackpadUtilityGestures: ObservableObject {
                 return
             }
         }
-        guard app.terminate() else {
+        guard app.askToQuit() else {
             report("Could Not Ask \(name) to Quit", "macOS did not deliver the quit request. Nothing was closed.")
             return
         }

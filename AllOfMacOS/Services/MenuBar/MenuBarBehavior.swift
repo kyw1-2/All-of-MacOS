@@ -224,7 +224,7 @@ enum MenuBarAppMenus {
         guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication else { return fallback }
         let now = ProcessInfo.processInfo.systemUptime
         if let cache, cache.pid == app.processIdentifier, cache.screen == screen.frame.minX, now - cache.at < 5 { return cache.maxX }
-        let element = AXUIElementCreateApplication(app.processIdentifier)
+        let element = AOMAX.app(app.processIdentifier)
         AXUIElementSetMessagingTimeout(element, 0.25)
         // Each element has a limit of its own (9.2): the app's doesn't cover them.
         guard let bar = AOMAX.element(element, kAXMenuBarAttribute), AXUIElementSetMessagingTimeout(bar, 0.25) == .success,

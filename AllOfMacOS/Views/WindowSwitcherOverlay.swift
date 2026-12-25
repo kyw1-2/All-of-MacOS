@@ -429,7 +429,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     private func quitSelectedApp() {
         guard let item = selectedItem, let app = NSRunningApplication(processIdentifier: item.pid),
               item.pid != ProcessInfo.processInfo.processIdentifier else { return }
-        if !app.terminate() { note = "\(item.appName) didn't quit." }
+        if !app.askToQuit() { note = "\(item.appName) didn't quit." }
     }
 
     private func toggleGrouping() {

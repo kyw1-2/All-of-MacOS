@@ -148,7 +148,7 @@ public final class FilesDialogTracker: @unchecked Sendable {
         guard enabled, pid > 0, pid != getpid(), AXIsProcessTrusted() else { return }
         var created: AXObserver?
         guard AXObserverCreate(pid, filesAXObserverCallback, &created) == .success, let created else { return }
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         AXUIElementSetMessagingTimeout(app, 0.3)
         for name in Self.appNotifications { _ = AXObserverAddNotification(created, app, name as CFString, nil) }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .commonModes)

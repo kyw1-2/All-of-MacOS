@@ -316,7 +316,7 @@ final class WindowPinningService: NSObject, ObservableObject {
     /// title match; identical overlapping windows are rejected rather than guessed.
     func accessibilityTarget(for window: SCWindow) -> WindowManager.Target? {
         guard let pid = window.owningApplication?.processID else { return nil }
-        let app = AXUIElementCreateApplication(pid)
+        let app = AOMAX.app(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
         guard let windows = AOMAX.attribute(app, kAXWindowsAttribute) as? [AXUIElement] else { return nil }
         let targets = windows.map { WindowManager.Target(window: $0, pid: pid) }

@@ -299,7 +299,7 @@ class PresetManager {
             "AOMInUseAlerts.camera", "AOMInUseAlerts.microphone", "AOMInUseAlerts.quiet", "AOMDesktopNumber.instant",
             "AOMAgentLimits.alerts", "AOMServerWatch.alerts",
             // 9.5
-            Workspaces.keysKey, PresenterOverlay.keysTooKey, CopyRuleStore.defaultsKey
+            Workspaces.keysKey, PresenterOverlay.keysTooKey, CopyRuleStore.defaultsKey, "AOMAppRest.apps", AppRest.wayKey, AppRest.delayKey
         ]
         // Add per-gesture swipe velocity keys
         for gesture in TrackpadGesture.allCases {

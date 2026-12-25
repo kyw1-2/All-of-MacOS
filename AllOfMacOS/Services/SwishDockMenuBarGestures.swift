@@ -681,7 +681,7 @@ final class SystemGestureDesktop: GestureDesktop {
         let limit = AXDeadline(perRequest: timeout, budget: enumerationBudget)
         let found = AOMLocked([Int: [(AXUIElement, CGRect?)]]())
         DispatchQueue.concurrentPerform(iterations: apps.count) { index in
-            let element = AXUIElementCreateApplication(apps[index])
+            let element = AOMAX.app(apps[index])
             guard limit.allow(element), let list = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { return }
             let windows = list.compactMap { window -> (AXUIElement, CGRect?)? in
                 guard limit.allow(window), let facts = AOMAX.windowFacts(window), facts.isStandard, wanted(facts) else { return nil }
@@ -749,7 +749,7 @@ final class SystemGestureDesktop: GestureDesktop {
         guard app(pid) != nil else { return [] }
         // Bounded per request and in all (3.3.2 review), like `visibleWindows`.
         let limit = AXDeadline(perRequest: timeout, budget: enumerationBudget)
-        let element = AXUIElementCreateApplication(pid)
+        let element = AOMAX.app(pid)
         guard limit.allow(element), let list = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { return [] }
         var result: [GestureWindow] = []
         for window in list {
@@ -763,7 +763,7 @@ final class SystemGestureDesktop: GestureDesktop {
 
     func focusedWindow(of pid: pid_t) -> GestureWindow? {
         guard app(pid) != nil else { return nil }
-        let element = AXUIElementCreateApplication(pid)
+        let element = AOMAX.app(pid)
         AXUIElementSetMessagingTimeout(element, timeout)
         guard let window = AX.element(element, kAXFocusedWindowAttribute) ?? AX.element(element, kAXMainWindowAttribute) else {
             return nil
@@ -891,7 +891,7 @@ enum DockLookup {
     static func item(at point: CGPoint, dockPID: pid_t, budget: TimeInterval = 0.4) -> DockItemMatcher.Item? {
         guard dockPID > 0 else { return nil }
         let limit = AXDeadline(perRequest: 0.25, budget: budget)
-        let dock = AXUIElementCreateApplication(dockPID)
+        let dock = AOMAX.app(dockPID)
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         var hit: AXUIElement?
         guard limit.allow(dock),

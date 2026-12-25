@@ -4,7 +4,7 @@ import SwiftUI
 // 9.4: the rows of the helpers that live in Settings.
 
 extension SettingsCatalog {
-    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + fileItems() + dockItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
+    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + fileItems() + appRestItems() + dockItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
 
     /// The helpers' rows of a pane that is a page of its own.
     static func helperItems(on category: SettingsCategory) -> [SettingItem] { extraItems().filter { $0.category == category } }
@@ -62,6 +62,34 @@ extension SettingsCatalog {
     private static func fileItems() -> [SettingItem] {
         [switchRow(.fileNames, group: "Files", help: "The names of all files are listed once, which takes under a minute, and then kept up to date while you search. The list is a file on this Mac, takes about 30 MB there and no memory otherwise. Other disks and the files of macOS itself aren’t in it. It needs Full Disk Access. Without it, and with conditions such as kind:pdf, Spotlight looks."),
          switchRow(.downloadNotice, group: "Files", help: "When a browser or another app finishes a file in Downloads. A press opens it; the second button puts it on the Drop Shelf.")]
+    }
+
+    /// 9.5
+    private static func appRestItems() -> [SettingItem] {
+        let group = "Apps in the Background", words = AOMExtra.appRest.keywords
+        return [
+            switchRow(.appRest, group: group, help: "Slowed down, an app gets what the others leave of the processor, the disk and the network. Stopped, it does nothing at all: no messages, no downloads, and a window in view stands still until you click it. Either way it is back at once when you go to it, and it isn’t touched while it plays or records sound. AOM wakes them all when it quits, and before sleep."),
+            row("appRestApps", .general, group, "Apps that rest", "Browsers, chat and design apps are the usual ones", words) {
+                AOMExtraOptions(.appRest) { AOMExtraAppsRow("Apps that rest", empty: "None chosen yet", list: AppRest.apps) }
+            },
+            row("appRestWay", .general, group, "What they do", "Stop is for apps you don’t wait for", words) {
+                AOMExtraOptions(.appRest) {
+                    AOMSettingRow("What they do", detail: "Stop is for apps you don’t wait for", indent: true) {
+                        HubChoicePicker(title: "What they do", selection: aomSettingString(AppRest.wayKey, AppRest.Way.slow.rawValue),
+                                        options: AppRest.Way.allCases.map { ($0.title, $0.rawValue) })
+                    }
+                }
+            },
+            row("appRestDelay", .general, group, "After you leave them", "How long they go on as before", words) {
+                AOMExtraOptions(.appRest) {
+                    AOMSettingRow("After you leave them", detail: "How long they go on as before", indent: true) {
+                        HubChoicePicker(title: "After you leave them", selection: aomSettingInt(AppRest.delayKey, AppRest.usualDelay),
+                                        options: AppRest.delays.map { (AppRestNowRow.words($0), $0) })
+                    }
+                    AppRestNowRow()
+                }
+            }
+        ]
     }
 
     /// 9.5

@@ -36,7 +36,7 @@ struct PointerNavigationTarget {
     /// the front app. Reject a different window occupying the same point, too.
     static func resolve(at point: CGPoint, expected: Owner) -> PointerNavigationTarget? {
         guard AXIsProcessTrusted(), let owner = Self.owner(at: point), expected.accepts(owner) else { return nil }
-        let app = AXUIElementCreateApplication(owner.pid)
+        let app = AOMAX.app(owner.pid)
         AXUIElementSetMessagingTimeout(app, 0.1)
         var windowPID: pid_t = 0
         guard let window = windowElement(in: app, at: point),
@@ -98,7 +98,7 @@ struct PointerNavigationTarget {
     /// Only call on a worker queue. Unknown or unavailable focus fails closed.
     func isFocused() -> Bool {
         Self.focusMatches(pid: pid, frontPID: { NSWorkspace.shared.frontmostApplication?.processIdentifier }) {
-            let app = AXUIElementCreateApplication(pid)
+            let app = AOMAX.app(pid)
             AXUIElementSetMessagingTimeout(app, 0.08)
             guard let focused = AOMAX.element(app, kAXFocusedWindowAttribute) else { return false }
             return CFEqual(window, focused)

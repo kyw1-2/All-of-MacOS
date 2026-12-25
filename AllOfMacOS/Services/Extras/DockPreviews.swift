@@ -243,7 +243,7 @@ private final class DockWatch {
 
     init?(pointed: @escaping (DockItemMatcher.Item?, CGRect) -> Void, gone: @escaping () -> Void) {
         guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier else { return nil }
-        let app = AXUIElementCreateApplication(dock)
+        let app = AOMAX.app(dock)
         AXUIElementSetMessagingTimeout(app, 0.25)
         guard let list = (AOMAX.attribute(app, kAXChildrenAttribute) as? [AXUIElement])?.first(where: { AOMAX.string($0, kAXRoleAttribute) == kAXListRole as String }) else { return nil }
         AXUIElementSetMessagingTimeout(list, 0.1)

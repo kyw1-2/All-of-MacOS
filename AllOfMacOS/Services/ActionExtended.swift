@@ -582,7 +582,7 @@ enum MenuBarExtras {
         let limit = AXDeadline(perRequest: 0.25, budget: 0.6)
         for bundleID in hosts {
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { continue }
-            let root = AXUIElementCreateApplication(app.processIdentifier)
+            let root = AOMAX.app(app.processIdentifier)
             guard limit.allow(root), let bar = AOMAX.element(root, "AXExtrasMenuBar"),
                   limit.allow(bar), let list = AOMAX.attribute(bar, kAXChildrenAttribute) as? [AXUIElement] else { continue }
             for child in list where limit.allow(child) {

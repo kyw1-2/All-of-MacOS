@@ -165,7 +165,7 @@ final class WindowManager: ObservableObject {
             DispatchQueue.concurrentPerform(iterations: apps.count) { index in
                 let app = apps[index]
                 guard owners?.contains(app.pid) ?? true else { return }
-                let element = AXUIElementCreateApplication(app.pid)
+                let element = AOMAX.app(app.pid)
                 guard limit.allow(element), let list = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { return }
                 let windows = list.compactMap { window -> OpenWindow? in
                     // The limit holds for what is read here, not for a later write.
@@ -492,7 +492,7 @@ final class WindowManager: ObservableObject {
         guard owner > 0 else { return nil }
         let limit = AXDeadline(perRequest: min(timeout, 0.25), budget: budget)
         let top = AOMScreenCoords.primaryHeight
-        let app = AXUIElementCreateApplication(owner)
+        let app = AOMAX.app(owner)
         var hit: AXUIElement?
         guard limit.allow(app),
               AXUIElementCopyElementAtPosition(app, Float(point.x), Float(top - point.y), &hit) == .success,
@@ -573,7 +573,7 @@ final class WindowManager: ObservableObject {
         guard owner > 0, owner != ProcessInfo.processInfo.processIdentifier,
               bounds.width > 0, bounds.height > 0 else { return nil }
         let limit = AXDeadline(perRequest: 0.25, budget: budget)
-        let app = AXUIElementCreateApplication(owner)
+        let app = AOMAX.app(owner)
         guard limit.allow(app) else { return nil }
         guard let windows = AOMAX.attribute(app, kAXWindowsAttribute) as? [AXUIElement] else { return nil }
         let attributes = [kAXPositionAttribute, kAXSizeAttribute] as CFArray
@@ -849,7 +849,7 @@ final class WindowManager: ObservableObject {
         // AppKit's enhanced accessibility mode can animate each AX frame write.
         // Suspend it only for this operation and restore the exact prior value
         // before notifying callers, so assistive tools retain their setting.
-        let application = AXUIElementCreateApplication(target.pid)
+        let application = AOMAX.app(target.pid)
         AXUIElementSetMessagingTimeout(application, 1)
         let enhancedKey = "AXEnhancedUserInterface" as CFString
         var enhanced: CFTypeRef?
