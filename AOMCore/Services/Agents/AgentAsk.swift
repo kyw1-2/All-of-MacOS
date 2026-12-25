@@ -217,7 +217,7 @@ public struct AntigravityTalk: AgentTalk {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("#") { isQuota = line.lowercased().contains("quota"); continue }
             guard isQuota else { continue }
-            let words = line.drop { "-*• ".contains($0) }.replacingOccurrences(of: "*", with: "")
+            let words = line.drop { "-*\u{2022} ".contains($0) }.replacingOccurrences(of: "*", with: "")
             guard let colon = words.range(of: ": ") else {
                 group = words.isEmpty ? group : words.replacingOccurrences(of: " models", with: "", options: [.caseInsensitive, .backwards, .anchored])
                 continue
