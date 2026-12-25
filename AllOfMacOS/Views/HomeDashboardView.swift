@@ -400,7 +400,9 @@ struct AOMHomeView: View {
         return AOMTodayActionTile(title: trigger.displayName, symbol: trigger.actions.first?.actionType.iconName ?? "bolt.fill",
                                   tint: AOMModule.automation.hue, active: command.canRun,
                                   note: command.shortcut ?? (command.canRun ? "Run" : "Open to edit"),
-                                  state: runStates[trigger.id] ?? .idle, help: command.label) {
+                                  state: runStates[trigger.id] ?? .idle,
+                                  // A long name takes the line the keys stand on: they are here as well.
+                                  help: [command.label, command.shortcut].compactMap { $0 }.joined(separator: ", ")) {
             if command.canRun { run(trigger) } else { open(trigger) }
         }
         .contextMenu {

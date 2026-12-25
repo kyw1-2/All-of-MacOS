@@ -507,6 +507,18 @@ struct AOMTodayActionTile: View {
     let action: () -> Void
 
     private var failed: Bool { if case .failed = state { return true }; return false }
+    private var words: String { state == .running ? "Running" : failed ? "Last run failed" : note }
+
+    private func name(lines: Int) -> some View {
+        Text(title).aomText(AOMFont.headline, AOMColor.text).lineLimit(lines).multilineTextAlignment(.leading)
+    }
+
+    private var nameAndNote: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            name(lines: 1)
+            Text(words).aomText(AOMFont.callout, failed ? AOMColor.dangerText : AOMColor.textGuide).lineLimit(1)
+        }
+    }
 
     var body: some View {
         Button(action: action) {
@@ -521,15 +533,12 @@ struct AOMTodayActionTile: View {
                     }
                 }
                 .frame(width: AOMIcon.tileBadge)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title).aomText(AOMFont.headline, AOMColor.text)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(state == .running ? "Running" : failed ? "Last run failed" : note)
-                        .aomText(AOMFont.callout, failed ? AOMColor.dangerText : AOMColor.textGuide)
+                // A name too long for one line takes the second line as well: with
+                // the note under it, three lines touched the button's edges.
+                ViewThatFits(in: .horizontal) {
+                    nameAndNote
+                    if state == .running || failed { nameAndNote } else { name(lines: 2) }
                 }
-                .lineLimit(1)
             }
             .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
             .frame(maxWidth: .infinity, minHeight: AOMSize.actionRow, alignment: .leading)
@@ -537,7 +546,7 @@ struct AOMTodayActionTile: View {
         .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.well))
         .help(help)
         .accessibilityLabel(title)
-        .accessibilityValue(state == .running ? "Running" : failed ? "Last run failed" : note)
+        .accessibilityValue(words)
     }
 }
 
