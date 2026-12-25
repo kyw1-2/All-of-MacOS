@@ -104,6 +104,16 @@ final class AOM951AgentRingsTests: XCTestCase {
         XCTAssertEqual(AgentLimitsMonitor.retryDelay(age: 120, trouble: .silent), 120)
     }
 
+    func testUsageTableKeepsWeeklyZeroInItsOwnColumn() throws {
+        let cells = AOMAgentUsage.cells([limit(.codex, 10_080, 0)], troubles: [.claude: .signedOut],
+                                        present: [.claude, .codex], now: now)
+        let codex = try XCTUnwrap(cells.first { $0.agent == .codex })
+        XCTAssertEqual(codex.percentage(for: 300), "—")
+        XCTAssertEqual(codex.percentage(for: 10_080), "0%")
+        XCTAssertNil(codex.word)
+        XCTAssertEqual(cells.first { $0.agent == .claude }?.word, "Sign In")
+    }
+
     func testARealZeroIsDifferentFromNoReading() {
         let rings = AgentLimits.rings([limit(.codex, 300, 0)], at: now, waiting: [.claude, .codex, .antigravity])
         XCTAssertEqual(rings, [.init(agent: .claude, percent: nil), .init(agent: .codex, percent: 0), .init(agent: .antigravity, percent: nil)])

@@ -176,6 +176,7 @@ struct AOMNowPage: View {
                 start("doc.on.clipboard", "Clipboard", after: AOMMenuBarPanelStyle.panelDelay) { ClipboardPanelController.shared.toggle() }
                 start("timer", "Timer", after: AOMMenuBarPanelStyle.panelDelay) { actions.openLauncher("timer ") }
             }
+            .aomPanelTile()
             AOMPanelClipsCard(model: model, actions: actions)
             if showsMonth {
                 PanelCalendarCard(resized: { DispatchQueue.main.async { actions.resized() } }) { open(.home) }
@@ -198,16 +199,14 @@ struct AOMNowPage: View {
             actions.close()
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: run)
         } label: {
-            VStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                AOMTitleMark(symbol, color: AOMColor.text).frame(height: AOMIcon.hitArea)
-                Text(title).aomText(AOMFont.callout.weight(.medium), AOMColor.text).lineLimit(1).minimumScaleFactor(0.85)
+            VStack(spacing: AOMSpace.x1) {
+                Image(systemName: symbol).aomText(AOMFont.headline, AOMColor.text)
+                Text(title).aomText(AOMFont.callout.weight(.medium), AOMColor.text).lineLimit(1)
             }
-            .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
-            .frame(maxWidth: .infinity)
-            .aomPanelTile()
+            .frame(maxWidth: .infinity, minHeight: AOMSize.actionRow)
             .contentShape(Rectangle())
         }
-        .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
+        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
         .accessibilityLabel(title)
     }
 

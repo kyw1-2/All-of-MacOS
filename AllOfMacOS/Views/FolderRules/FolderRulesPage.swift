@@ -110,7 +110,7 @@ struct FolderRulesPage: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 if FolderRulesPageSamples.enabled {
-                    AOMPageHeader("Folder Rules", subtitle: "\(model.config.rules.count) sample rules to look at. No folders are watched.")
+                    AOMPageHeader("Folder Rules", subtitle: "\(model.config.rules.count) sample rules · Read-only · No folders watched")
                 } else {
                     FolderRulesHeader(engine: engine)
                     FolderRulesNotices(model: model, engine: engine)

@@ -17,10 +17,14 @@ struct SystemHealthCard: View {
         let health = AOMPanelStatus.health(monitor), plan = AOMMacPlan.now(monitor, care)
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x3) {
-                DisclosureGroup("System Overview", isExpanded: $expanded) {
-                    EmptyView()
+                Button {
+                    expanded.toggle()
+                } label: {
+                    Label("System Overview", systemImage: expanded ? "chevron.down" : "chevron.right")
+                        .aomText(AOMFont.headline, AOMColor.text)
                 }
-                .fixedSize()
+                .buttonStyle(.plain)
+                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 let days = Int(monitor.uptime / 86_400)
                 if days > 0 {
                     Text(days == 1 ? "Uptime 1 day" : "Uptime \(days) days").aomText(AOMFont.callout, AOMColor.textGuide)

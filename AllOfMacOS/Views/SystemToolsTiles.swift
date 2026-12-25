@@ -133,8 +133,7 @@ struct SystemToolTile: View {
     }
 }
 
-/// A compact switch tile (Control Center's): the round glyph fills with its
-/// colour while the setting is on, and the live value sits beside the name.
+/// Items with a confirmed on/off state expose a native switch.
 struct SystemToggleTile: View {
     let info: SystemToolInfo
     let state: SystemToolState?
@@ -142,7 +141,6 @@ struct SystemToggleTile: View {
     let isFavorite: Bool
     let run: () -> Void
     let toggleFavorite: () -> Void
-
 
     private var isOn: Bool { state?.tone == .success }
 

@@ -257,7 +257,7 @@ struct MenuBarControlPage: View {
                              hiddenOwners: ((layout.lanes[.hidden] ?? []) + (layout.lanes[.alwaysHidden] ?? [])).map(\.item.ownerBundleID))
     }
 
-    private var summary: String {
+    private var summary: String? {
         guard modules.isOn(.menuBarHider) || layout.isSample else {
             return "Turn on hiding to apply the Hidden and Always Hidden placements. Panel controls and status readings work independently."
         }
@@ -269,6 +269,7 @@ struct MenuBarControlPage: View {
         guard layout.isSample || layout.lastScanComplete else {
             return layout.scanNotice ?? "Some icons may be missing. Read Icons Again retries the scan."
         }
+        if tab == .layout { return nil }
         let lanes = layout.lanes
         let hidden = (lanes[.hidden] ?? []).count, always = (lanes[.alwaysHidden] ?? []).count
         return MenuBarHeadline.revealHint(hidden: hidden, always: always)

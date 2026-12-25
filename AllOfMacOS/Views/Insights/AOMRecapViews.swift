@@ -74,8 +74,7 @@ struct AOMRecapPoster: View {
             HStack(alignment: .bottom, spacing: AOMSpace.x8) {
                 words
                 Spacer(minLength: 0)
-                // Clear of the button in the corner.
-                bars.frame(width: AOMSize.recapBars.width).padding(.top, save == nil || exporting ? 0 : AOMSpace.x7)
+                bars.frame(width: AOMSize.recapBars.width)
             }
             VStack(alignment: .leading, spacing: AOMSpace.x5) {
                 words

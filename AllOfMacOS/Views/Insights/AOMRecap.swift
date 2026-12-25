@@ -40,7 +40,7 @@ struct AOMRecap: Equatable {
 
     struct Figure: Equatable, Identifiable {
         var id: String { title }
-        var isDuration: Bool { title == "Focus minutes" }
+        var isDuration = false
         var displayValue: String {
             guard isDuration else { return value.formatted() }
             if value < 60 { return "\(value)m" }
@@ -110,7 +110,7 @@ struct AOMRecap: Equatable {
         let madeNow = count(made, in: thisWeek)
         let figures = [
             Figure(title: "Automation runs", value: runsNow, previous: comparesRuns ? count(runs, in: lastWeek) : nil),
-            Figure(title: "Focus minutes", value: minutes(in: thisWeek), previous: firstWeek ? nil : minutes(in: lastWeek)),
+            Figure(isDuration: true, title: "Focus minutes", value: minutes(in: thisWeek), previous: firstWeek ? nil : minutes(in: lastWeek)),
             Figure(title: "Captures and copies", value: madeNow, previous: firstWeek ? nil : count(made, in: lastWeek))
         ]
         let total = runsNow + madeNow
@@ -138,7 +138,7 @@ struct AOMRecap: Equatable {
             sentence: total == 0 ? "A quiet day for AOM" : "In 24 hours AOM worked \(times(total))",
             figures: [
                 Figure(title: "Automation runs", value: ran, previous: comparesRuns ? count(runs, before, start) : nil, before: Span.day.before),
-                Figure(title: "Focus minutes", value: minutes(start, now), previous: isNew ? nil : minutes(before, start), before: Span.day.before),
+                Figure(isDuration: true, title: "Focus minutes", value: minutes(start, now), previous: isNew ? nil : minutes(before, start), before: Span.day.before),
                 Figure(title: "Captures and copies", value: madeNow, previous: isNew ? nil : count(made, before, start), before: Span.day.before)
             ],
             days: (0..<8).map { part in
@@ -165,7 +165,7 @@ struct AOMRecap: Equatable {
         }
         return AOMRecap(sentence: total == 0 ? "AOM's first week starts here" : "So far AOM worked \(times(total))",
                         figures: [Figure(title: "Automation runs", value: max(ran, runs.count), previous: nil),
-                                  Figure(title: "Focus minutes", value: focus.reduce(0) { $0 + $1.minutes }, previous: nil),
+                                  Figure(isDuration: true, title: "Focus minutes", value: focus.reduce(0) { $0 + $1.minutes }, previous: nil),
                                   Figure(title: "Captures and copies", value: past.count, previous: nil)],
                         days: days, isFirstWeek: false, total: total, span: .all)
     }

@@ -35,7 +35,7 @@ struct FocusSessionSection: View {
         }
         let week = FocusWeek.summary(notes.rounds, now: Date())
         if !week.notes.isEmpty {
-            AOMSection("Notes This Week", detail: "\(week.sessions) round\(week.sessions == 1 ? "" : "s") · \(FocusDurationFormat.short(TimeInterval(week.minutes * 60)))") {
+            AOMSection("Notes This Week") {
                 ForEach(week.notes.prefix(5)) { note in
                     AOMSettingRow(note.text, detail: "\(note.ended.formatted(date: .abbreviated, time: .shortened)) · \(note.minutes) min") { EmptyView() }
                 }

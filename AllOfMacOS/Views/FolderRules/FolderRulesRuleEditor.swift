@@ -59,10 +59,12 @@ struct FolderRulesRuleEditor: View {
                 // for and what it does, in two lines — with the items it
                 // matches right under it; editing is a button, not a tab.
                 VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                    ruleTitle(rule)
-                        .onChange(of: rule.id, initial: true) { _, id in
-                            if !rule.problems.isEmpty { model.editingNewRule = id }
-                        }
+                    if !FolderRulesPageSamples.enabled {
+                        ruleTitle(rule)
+                            .onChange(of: rule.id, initial: true) { _, id in
+                                if !rule.problems.isEmpty { model.editingNewRule = id }
+                            }
+                    }
                     if editing(rule) {
                         AOMSettingRow("Name", showsDivider: false) {
                             TextField("Rule name", text: model.binding(\.name, fallback: rule.name))
@@ -70,6 +72,11 @@ struct FolderRulesRuleEditor: View {
                                 .accessibilityLabel("Rule name")
                         }
                         .aomCard(padding: 0)
+                    } else if FolderRulesPageSamples.enabled {
+                        Text(AutomationSentence.text(FolderRuleSentence.parts(rule, folder: model.config.folder(rule.folderID)?.name)))
+                            .aomText(AOMFont.body, AOMColor.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, AOMSpace.rowInset)
                     } else {
                         AutomationSentenceView(parts: FolderRuleSentence.parts(rule, folder: model.config.folder(rule.folderID)?.name),
                                                stepHelp: "Change this", open: { id in
@@ -938,9 +945,11 @@ struct FolderRulesResultTable: View {
         let currentPicks = FolderRulesPreviewFreshness.canRun(
             picked: tally?.pickedReady ?? 0, loading: model.previewLoading, stale: stale)
         return AOMSection("Preview", detail: tally?.summary) {
-            Button("Refresh", systemImage: "arrow.clockwise") { model.refreshPreview() }
-                .help("Checks the folder without changing its contents")
-                .disabled(model.previewLoading)
+            if !FolderRulesPageSamples.enabled {
+                Button("Refresh", systemImage: "arrow.clockwise") { model.refreshPreview() }
+                    .help("Checks the folder without changing its contents")
+                    .disabled(model.previewLoading)
+            }
         } content: {
             if model.previewLoading {
                 ProgressView("Checking the folder…")
@@ -1051,7 +1060,7 @@ struct FolderRulesResultTable: View {
                     .padding(.horizontal, AOMSpace.rowInset)
                     .padding(.top, AOMSpace.x2)
             }
-        } else if tally.ready > 0 {
+        } else if tally.ready > 0 && !FolderRulesPageSamples.enabled {
             selectionBar(tally.ready, currentPicks: currentPicks)
             let other = FolderRulesPreviewPage.offPageCount(model.pickedPreviewItems, visible: items)
             if other > 0 && tally.pickedReady > 0 {

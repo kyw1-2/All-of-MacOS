@@ -264,8 +264,17 @@ struct AOMLiveDesk: View {
             }
             .menuStyle(AOMSoftMenuStyle())
             .fixedSize()
+            Button("Save Layout", systemImage: "plus", action: keep)
+                .help("Save the positions of all windows")
         }
         .fixedSize()
+    }
+
+    private func keep() {
+        let name = "Layout \(Date().formatted(.dateTime.month(.abbreviated).day().hour().minute()))"
+        WindowManager.shared.saveLayout(name: name) { done in
+            say(done ? "Kept as “\(name)”" : "Couldn't read the windows. Try again.", done ? .success : .warning, nil)
+        }
     }
 
     private func place(_ window: AOMDesk.Window, _ layout: CustomSnapZone.Layout) {
@@ -428,9 +437,7 @@ private struct AOMDeskWindow: View {
 
 // MARK: - Layouts kept
 
-/// The layouts the person kept, each as the desk it was, and the one button
-/// that keeps this one. A press puts the windows back; the names, a preview of
-/// what would move and Delete are in Saved Windows, as before.
+/// Only saved layouts have previews. Save lives beside the window controls.
 struct AOMDeskLayouts: View {
     let say: (String, AOMTone, (() -> Void)?) -> Void
     let manage: () -> Void
@@ -438,42 +445,29 @@ struct AOMDeskLayouts: View {
     @State private var layouts = WindowManager.shared.layouts
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: AOMSpace.x3) {
-                Button(action: keep) {
-                    VStack(spacing: AOMSpace.x1) {
-                        Image(systemName: "plus").font(AOMFont.section)
-                        Text("Keep This Layout").font(AOMFont.callout.weight(.medium))
-                    }
-                    .foregroundStyle(AOMColor.text)
-                    .frame(width: AOMSize.deskCover.width, height: AOMSize.deskCover.height)
-                }
-                .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.well))
-                .help("Keeps where every window is, to put them back with one press")
-                ForEach(layouts) { layout in
-                    Button { restore(layout) } label: { AOMDeskCover(layout: layout) }
-                        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.well))
-                        .help("Put \(layout.windows.count) windows back as in “\(layout.name)”")
-                        .contextMenu {
-                            Button("Put Windows Back") { restore(layout) }
-                            Button("Manage Saved Windows…", action: manage)
+        Group {
+            if !layouts.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: AOMSpace.x3) {
+                        ForEach(layouts) { layout in
+                            Button { restore(layout) } label: { AOMDeskCover(layout: layout) }
+                                .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.well))
+                                .help("Put \(layout.windows.count) windows back as in “\(layout.name)”")
+                                .contextMenu {
+                                    Button("Put Windows Back") { restore(layout) }
+                                    Button("Manage Saved Windows…", action: manage)
+                                }
                         }
+                        AOMIconButton("ellipsis", label: "Manage Saved Windows…", action: manage)
+                    }
+                    .padding(AOMSpace.x0_5)
                 }
-                if !layouts.isEmpty { AOMIconButton("ellipsis", label: "Manage Saved Windows…", action: manage) }
+                .scrollIndicators(.never)
             }
-            .padding(AOMSpace.x0_5)
         }
-        .scrollIndicators(.never)
         .onReceive(WindowManager.shared.$layouts) { layouts = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Kept layouts")
-    }
-
-    private func keep() {
-        let name = "Layout \(Date().formatted(.dateTime.month(.abbreviated).day().hour().minute()))"
-        WindowManager.shared.saveLayout(name: name) { done in
-            say(done ? "Kept as “\(name)”" : "Couldn't read the windows. Try again.", done ? .success : .warning, nil)
-        }
     }
 
     private func restore(_ layout: SavedWindowLayout) {

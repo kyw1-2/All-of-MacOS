@@ -72,7 +72,7 @@ struct AudioWorkspaceView: View {
     /// a saved choice, and falls back to the table when fewer than three fit.
     @AppStorage("AOMAudioChannels") private var prefersChannels = false
     /// 9.4 (U15): sound lines, the list or the channels. Empty until one is
-    /// chosen: the lines, or the channels for someone who had chosen those.
+    /// chosen. A saved layout takes priority over the default for the mixer.
     @AppStorage("AOMAudioLayout") private var savedLayout = ""
     @State private var availableWidth: CGFloat = 0
 
@@ -89,7 +89,9 @@ struct AudioWorkspaceView: View {
     private var layout: AudioMixerLayout {
         if Self.previewFlags.contains("--aom-preview-audio-channels") { return .channels }
         if !Self.previewFlags.isDisjoint(with: ["--aom-preview-compact-audio", "--aom-preview-audio-effects"]) { return .rows }
-        return AudioMixerLayout(rawValue: savedLayout) ?? (prefersChannels ? .channels : .lines)
+        if let choice = AudioMixerLayout(rawValue: savedLayout) { return choice }
+        if prefersChannels { return .channels }
+        return service.soundEnabled ? .lines : .rows
     }
 
     private var layoutSelection: Binding<AudioMixerLayout> {

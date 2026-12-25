@@ -11,7 +11,7 @@ final class AOM952ScreensTests: XCTestCase {
                                   made: [], firstSeen: nil, now: now)
         XCTAssertEqual(recap.total, 30)
         XCTAssertEqual(AOMRecapPoster.figures(recap, isLow: true).first(where: \.isDuration)?.displayValue, "30m")
-        XCTAssertEqual(AOMRecap.Figure(title: "Focus minutes", value: 515, previous: nil).displayValue, "8h 35m")
+        XCTAssertEqual(AOMRecap.Figure(isDuration: true, title: "Focus minutes", value: 515, previous: nil).displayValue, "8h 35m")
     }
 
     func testALowRecapTellsTheTotalOnce() {

@@ -1,11 +1,7 @@
 import AOMCore
 import SwiftUI
 
-// 9.4: how the Mac is doing, on Today from the start (the owner: Today "holds
-// no information"). Five instruments on one plate, each a figure over a row of
-// ticks — the day's ruler in small. A share fills its ticks, a history is as
-// high as it was, the network goes up and down from a line. Every one has
-// something to show on any Mac, also on a new one.
+// Charts share the live readings and expand in place on demand.
 
 /// This Mac on one line: processor, memory, free storage, battery and network.
 /// Read only while the page is on screen. A press opens System Tools.

@@ -126,6 +126,11 @@ enum AOMAgentUsage {
         /// All its limits, with their times.
         let help: String
         var id: String { agent.rawValue }
+
+        func percentage(for minutes: Int) -> String {
+            guard let value = lines.first(where: { $0.id == minutes })?.percent else { return "—" }
+            return "\(value)%"
+        }
     }
 
     /// One for each agent. Where it counts its models apart, the fullest
@@ -195,7 +200,7 @@ struct AOMAgentUsageCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
-                AOMAgentMark(agent: cell.agent).frame(width: AOMSize.usageRingIcon, height: AOMSize.usageRingIcon)
+                AOMAgentMark(agent: cell.agent).frame(width: AOMSize.usageAppIcon, height: AOMSize.usageAppIcon)
                 Text(cell.agent.name).aomText(AOMFont.body, AOMColor.text)
                 Spacer(minLength: 0)
                 if let word = cell.word {
@@ -203,7 +208,7 @@ struct AOMAgentUsageCell: View {
                 } else {
                     ForEach([300, 10_080], id: \.self) { minutes in
                         let line = cell.lines.first { $0.id == minutes }
-                        Text(line?.percent.map { "\($0)%" } ?? "—")
+                        Text(cell.percentage(for: minutes))
                             .aomText(AOMFont.body.weight(line?.isTight == true ? .bold : .medium).monospacedDigit(),
                                      line?.isTight == true ? AOMColor.warningText : AOMColor.text)
                             .frame(width: AOMSize.usageFigures, alignment: .trailing)

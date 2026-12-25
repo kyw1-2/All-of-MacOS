@@ -221,10 +221,8 @@ enum AOMSize {
     static let madeTile = CGSize(width: 148, height: 96)
     static let ringSmall: CGFloat = 52
     static let ringCard: CGFloat = 108
-    /// An agent's ring in the menu bar panel, its app's icon inside, and the
-    /// width of the figures beside it (9.5.1).
-    static let usageRing: CGFloat = 36
-    static let usageRingIcon: CGFloat = 20
+    /// An app icon and the width of each numeric column on Today and Now.
+    static let usageAppIcon: CGFloat = 20
     static let usageFigures: CGFloat = 54
     /// An agent's ring in the menu bar itself (9.5.1).
     static let menuRing: CGFloat = 18

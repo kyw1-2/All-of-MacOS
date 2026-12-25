@@ -572,8 +572,7 @@ struct CaptureStudioView: View {
         let count = history.entries.count
         guard count > 0 else { return "Pictures, text and recordings of the screen" }
         let unsaved = searchResults.count(.unsaved)
-        return ["\(count.formatted()) capture\(count == 1 ? "" : "s")", unsaved > 0 ? "\(unsaved.formatted()) not saved" : nil]
-            .compactMap { $0 }.joined(separator: ", ")
+        return unsaved > 0 ? "\(unsaved.formatted()) unsaved" : ""
     }
 
     // MARK: - Toolbar (the page's views and settings; the modes are in the bar)

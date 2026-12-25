@@ -43,8 +43,8 @@ macOS 27. Nothing here invents a style; it picks the parts of theirs that suit a
    action or an answer its outline symbol in grey.
    *A mark is a symbol* (9.0-s; N006, N002): never a character typed into a string (✓, ✗, ⚠, •, ❚❚). A chosen row ends
    with a checkmark symbol and the word ("Current", "Added", "In Use"); VoiceOver reads the word.
-3. **One hero a page.** One region may be larger or stronger than the rest — Today's sky, Recap's poster in one flat
-   colour — and everything round it stays white. It carries information, not only colour.
+3. **One primary task per page.** Keep the relevant action or record in view at minimum window size.
+   Recap reserves its large colour field for the exported image.
 4. **Round shapes for amounts.** A share of something is a ring in one colour (`AOMRing`), a figure is SF Rounded with
    tabular digits and rolls when it changes (`numericText`). Meters, Focus, timers and 2FA codes all use the same ring.
 5. **Glass is the system's.** Sidebar, toolbar and floating panels take the system's glass and AOM adds no wash,
@@ -77,14 +77,11 @@ words as well.
   today, the last copy's time, what plays, free space). A warning takes the value's place. They follow events, never
   a clock faster than half a minute, and ask no tool to work. View › Show Content in Sidebar turns them off.
 - *Today* (9.4) says what AOM is doing and what can be done next, in the order it is looked for, and has something real
-  in every part on a new Mac without a calendar. First one sentence (`AOMTodayHeadline`): what stops AOM, else who waits
-  for the person, else the task that runs, else the event within the hour, else what the day has come to, else "AOM is on
-  and ready"; the date under it and the weather as one small button at its end. Then *This Mac* (`AOMTodayMacStrip`):
-  processor, memory, storage, battery, network, each a figure over a row of ticks — a share fills them, a history is as
-  high as it was, the network goes up and down from a line — read only while the page shows. Then the quick actions in one
-  row. Then two lists: *What AOM Did* (`AOMTodayWorkCard`; the same work is one line with how often, the week's on a day
-  without any, three things to begin with when there is nothing) beside *Now and Next* (what stops AOM with its one filled
-  button, what waits, what is on with its Stop, the next three things, and under them what can be started). Then the day:
+  in every part on a new Mac without a calendar. A pending request and its action share the date and weather row.
+  Multiple requests have their own rows directly under it. Quick actions and *This Mac* share a surface.
+  The CPU, memory, free space, battery and network readings expand to show their charts and update only while visible.
+  *Recent Activity* lists work and counts beside agent usage, the next events and actions to start a session.
+  A clear schedule leaves room for those actions. The rest of the day follows below.
   *Made Today*, the last things made as themselves (`AOMMadeRow`; a press takes one back), over a ruler from 06 to 24
   (`AOMDayRulerView`) with the plan, the apps the day went to, and a capture as its picture, a copy as a mark. The ruler's
   line can be held: drag it, or use ← and →, ⇧ for an hour, Return for the first thing made, Esc for now. It moves only by
@@ -93,9 +90,10 @@ words as well.
   Reading order, Tab order and screen order are one. The weather is the menu bar weather's city; with none chosen one
   small link offers it and nothing is asked of the network. A kind of thing has one colour wherever it is
   drawn (`AOMTint.Day`: class, event, Focus, recording, automation, D-day, agent), and its name is always beside it.
-- *Recap* opens on the rose poster: one sentence, three large figures each against your own last week in words,
-  seven day columns, Save as Image with no app names or window titles; then the week as a grid of dots, hour by
-  day, whose dot narrows the log. Under seven days it says "first week" and compares nothing. Never against other
+- *Recap* opens with activity counts, focus duration and a compact chart. Save as Image exports the rose poster
+  without app names or window titles. The event log follows the collapsed Runs by Hour section. Expanding it
+  reveals the heatmap and its table. Focus duration is independent of the activity count. Compare only with
+  the person's own history, never with other
   people or an average. 9.4: one period in the toolbar, which every number on the page follows (24 hours against the
   day before, seven days against last week, all time against nothing). A dot's area is its count, an hour without runs
   has none, one in which the Mac slept or AOM was closed is hatched, and the legend is up to four dots beside each other
@@ -115,12 +113,10 @@ words as well.
   borders and the arrows move one by 10 pt, with ⌘ by 1. Edges snap within 8 pt to halves, thirds, quarters and each
   other; ⌘ held lets go. *Edges*, *My Zones* and *Both* turn zones on and off and take none out. On the line where two
   drop areas meet, a dragged window takes both zones.
-- *Files* opens on the shelf, then its four tools as tiles, then Recent and Favorites side by side.
-- *System Tools* opens on the Mac itself (`AOMMacDrawing`, 430 pt): a laptop, an iMac or a desktop with the figure of each
-  part where the part sits, its level in the plate. A click shows that part's tools under it, a second one all tools
-  again. Only what needs the person is orange, with a triangle; a figure nobody has to act on is a figure, not a warning.
-  Beside it the Mac in one sentence ("Up for 16 days. A restart would help, the rest is fine.") and the button that
-  settles each thing; the score and how it is worked out open from the sentence. The fans' curve opens from the fans, on
+- *Files* opens on the shelf, then Recent and Favorites side by side. The four common tools follow in one group.
+- *System Tools* keeps warnings above the tools. The overview expands to show the Mac and the health score.
+  Only confirmed binary settings get a switch. A device picker or unknown reading remains a labelled action.
+  A click on a component shows its tools. The fans' curve opens from the fans, on
   the graph the equalizer uses, saved as a point is let go and never under the fan's own slowest speed.
 - *Lists, details and inspectors* are cards of their own on the page (`aomPaneCard`), 12 pt clear of the
   window's edges, and a list's headers scroll with it. No full-height column with a line beside it; the resizer is a handle that shows under the pointer.
@@ -162,9 +158,8 @@ words as well.
   cards in a row start level; cards in a row share its height.
 - *Tool windows* (2FA Codes, Convert Media, Color Studio, QR, Mirror, Shortcuts): rows you can click anywhere,
   a picture or a tile at the left, the result at the right, and the outcome said where you clicked ("Copied").
-- *Automation* (9.4): an automation opens as one sentence in 24 pt (`AutomationSentence`): what starts it, where, and
-  what it does. Each word that can be changed stands on a quiet tint and opens what it names; the rest is quiet ink. More
-  than five steps end in "and 3 more steps". The controls, the steps and the recipe stay under it. A step's switch shows
+- *Automation* opens with its input, scope and editing controls above the steps. Full Sentence reveals the
+  interactive wording and its Copy Sentence command. No interactive words are clipped when it is closed. A step's switch shows
   under the pointer, on the chosen step and wherever a step is off. *Last Runs* (`AutomationRunsSection`) tells how things
   were first and then what came of it ("Safari was in front, on battery. No step's conditions were met."), over a grid of
   the last 25 times by step. A run that didn't begin (another app, paused, still running) is there too, the same one
@@ -556,16 +551,11 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
 - since 9.4 a state has a named fill (`AOMFill`: rest, raised, pressed, chosen, on a page, on dark and in the accent) and a
   named dimming (`AOMDim`); a screen writes no opacity for one. Rows are 28, 36 or 44 high. A list takes its rows from
   `aomListRow`, which follows View › List Rows (Comfortable or Compact); what is pressed in a row stays 24 high.
-- since 9.5.1 the limits of the coding agents are one line in the panel (`AOMAgentUsageCard`): a ring for each agent, its
-  app's icon inside, and the percentages of its five hours and its week in small type beside it. The ring shows the limit
-  with the least left, whose figure is the bolder one. No name is written; the tooltip has it, with every limit and time.
-  An agent that can't answer has a word (Set Up, Sign In) in the place of its figures, and the press goes all the way:
-  AOM gets the command, opens the maker's sign-in in the browser and waits. Its ring is dotted: no reading isn't zero.
-- since 9.5.1 the same rings stand beside AOM's icon (`AOMAgentRings`), 18 pt, the app's own icon inside and no figures. They and the panel's are
-  the only place where a ring's colour is a name and not a state: `AOMTint.claude`, `.codex` and `.antigravity`, 3:1 on a
-  light and a dark menu bar, always in this order. The icon tells the agents apart without the colours.
-- since 9.5.2 a page lower than 680 pt (`AOMSize.lowPage`) shows less of what only introduces it: Recap's poster is half as
-  high, a sentence of more than two lines folds. What the page is for stays whole.
+- Today and Now use the same agent usage table. Each app has a name and aligned five-hour and seven-day
+  columns. Show a reported zero as 0%, an absent window as a dash, and any additional period with its label.
+  An unread app shows its setup or sign-in action when available. Keep all readings and times in help.
+  The 18 pt menu bar rings keep their individual app icons and a dotted outline for a missing reading.
+- In short windows Recap scales down its chart. Automation keeps the optional sentence folded at all heights.
 - since 9.5.2 a toolbar's add button is a button with its own name, and what else can be added is in a menu beside it with
   a name of its own (`AOMToolbarMoreMenu`). A split button had one name for both.
 - since 9.5.2 what is only kept, because its tool is off, is drawn thin and dotted and says so; it can still be changed.

@@ -2,15 +2,8 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-/// The home. 9.4 (the owner: "there is no information on it, it is a weather
-/// page"): it says what AOM is doing and what the person can do next, with
-/// what this Mac has to tell, from top to bottom in the order it is looked
-/// for — one sentence, how the Mac is doing, what can be started, what AOM did
-/// beside what is next, and the day with what was made in it. All of it has
-/// something to show on a new Mac without a calendar. The weather is one small
-/// button in the headline. Every card but the two lists' first can be turned
-/// off, and more turned on, in Customize Today. Reading order, Tab order and
-/// screen order are the same.
+/// A pending request and its action belong together above the shortcuts.
+/// The activity log and agenda follow in reading order.
 struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     let fit: AOMTodayLayout
     /// From Customize Today.
