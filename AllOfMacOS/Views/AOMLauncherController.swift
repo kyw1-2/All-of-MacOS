@@ -395,68 +395,88 @@ final class AOMLauncherController: NSObject, NSWindowDelegate {
         let inputOwner = invocationApp?.processIdentifier ?? ProcessInfo.processInfo.processIdentifier
         let giveBack = restoringFocus && then == nil && invocationApp == nil ? focusReturn : nil
         focusReturn = nil
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.08
-            panel.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                // Reopened during the fade: the new panel stays, and the
-                // action meant for the app behind it is dropped (7.69,
-                // Ghidra spec #2) — it would land in the launcher instead.
-                guard self?.presentation == ticket else { return }
-                let settleMainWindow = AOMOverlayActivation.beginLauncherWindowTransition()
-                defer { settleMainWindow() }
-                // 9.0-t: the app the keys go back to comes forward first. With
-                // AOM still active, AppKit would hand them to its next window,
-                // the main one, and raise it.
-                if let target, !target.isTerminated,
-                   Self.shouldActivateOnDismiss(target: target.processIdentifier,
-                                                front: NSWorkspace.shared.frontmostApplication?.processIdentifier,
-                                                own: ProcessInfo.processInfo.processIdentifier, runningAction: then != nil) {
-                    if NSApp.isActive { NSApp.yieldActivation(to: target) }
-                    target.activate(options: [])
-                }
-                panel.orderOut(nil)
-                // 7.37 (C3): Esc, a click outside or an action ends the
-                // showing here; during the fade another surface still hides
-                // the panel at once.
-                self?.overlay.release()
-                panel.alphaValue = 1
-                // 7.11: a plain close keeps the palette for a while (Raycast);
-                // after an action, or once the time is up, it is torn down
-                // and its Spotlight queries and menu reads stop.
-                if then == nil, let self { self.keep(panel, ticket: ticket) } else {
-                    panel.contentView = nil
-                    self?.startFresh = false
-                    self?.keptUntil = 0
-                }
-                self?.hiding = false
+        let finish: @MainActor () -> Void = { [weak self] in
+            // Reopened during the fade: the new panel stays, and the
+            // action meant for the app behind it is dropped (7.69,
+            // Ghidra spec #2) — it would land in the launcher instead.
+            guard self?.presentation == ticket else { return }
+            let settleMainWindow = AOMOverlayActivation.beginLauncherWindowTransition()
+            defer { settleMainWindow() }
+            // 9.0-t: the app the keys go back to comes forward first. With
+            // AOM still active, AppKit would hand them to its next window,
+            // the main one, and raise it.
+            if let target, !target.isTerminated,
+               Self.shouldActivateOnDismiss(target: target.processIdentifier,
+                                            front: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                                            own: ProcessInfo.processInfo.processIdentifier, runningAction: then != nil) {
+                if NSApp.isActive { NSApp.yieldActivation(to: target) }
+                target.activate(options: [])
+            }
+            panel.orderOut(nil)
+            // 7.37 (C3): Esc, a click outside or an action ends the
+            // showing here; during the fade another surface still hides
+            // the panel at once.
+            self?.overlay.release()
+            panel.alphaValue = 1
+            // 7.11: a plain close keeps the palette for a while (Raycast);
+            // after an action, or once the time is up, it is torn down
+            // and its Spotlight queries and menu reads stop.
+            if then == nil, let self { self.keep(panel, ticket: ticket) } else {
+                panel.contentView = nil
+                self?.startFresh = false
+                self?.keptUntil = 0
+            }
+            self?.hiding = false
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-                if PresetManager.isUIPreview { AOMLauncherPreviewReplay.shared.didDismiss(panel, ticket: ticket) }
+            if PresetManager.isUIPreview { AOMLauncherPreviewReplay.shared.didDismiss(panel, ticket: ticket) }
 #endif
-                // 8.11 (UX-03): opened inside AOM — the field, row or
-                // control that had the keyboard gets it back, with its caret.
-                giveBack?.restore()
-                if restoresInput {
-                    // After the app has the keyboard again: switching while the
-                    // panel still resigns can change only the menu bar's flag.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
-                        guard self?.presentation == ticket else { return }
-                        if NSWorkspace.shared.frontmostApplication?.processIdentifier == inputOwner {
-                            PaletteInputSource.restore()
-                        } else {
-                            PaletteInputSource.forget(toApp: true)
-                        }
-                    }
-                }
-                if let then {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + (target == nil ? 0 : 0.06)) { [weak self] in
-                        guard self?.presentation == ticket else { return }
-                        then()
+            // 8.11 (UX-03): opened inside AOM — the field, row or
+            // control that had the keyboard gets it back, with its caret.
+            giveBack?.restore()
+            if restoresInput {
+                // After the app has the keyboard again: switching while the
+                // panel still resigns can change only the menu bar's flag.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+                    guard self?.presentation == ticket else { return }
+                    if NSWorkspace.shared.frontmostApplication?.processIdentifier == inputOwner {
+                        PaletteInputSource.restore()
+                    } else {
+                        PaletteInputSource.forget(toApp: true)
                     }
                 }
             }
-        })
+            if let then { self?.run(then, in: target, ticket: ticket) }
+        }
+        // 9.5.3: a chosen row is waited for, so the launcher is gone with the
+        // key. It faded for 0.08 s first and the row waited 0.06 s more.
+        guard then == nil else {
+            panel.alphaValue = 0
+            // Not in the key's own event: what is torn down may be handling it.
+            DispatchQueue.main.async { MainActor.assumeIsolated { finish() } }
+            return
+        }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.08
+            panel.animator().alphaValue = 0
+        }, completionHandler: { MainActor.assumeIsolated { finish() } })
+    }
+
+    /// Runs a chosen row once the panel is off the screen and the app it is
+    /// meant for is in front.
+    private func run(_ action: @escaping () -> Void, in target: NSRunningApplication?, ticket: Int, waited: TimeInterval = 0) {
+        guard presentation == ticket else { return }
+        guard let wait = Self.settleWait(isInFront: target.map { ClipboardStackPasteMonitor.isFrontmost($0) } ?? true, waited: waited) else { return action() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            MainActor.assumeIsolated { self?.run(action, in: target, ticket: ticket, waited: waited + wait) }
+        }
+    }
+
+    /// Pure: how long a chosen row waits on, nil when it can run. Two frames,
+    /// in which macOS takes the panel off the screen and gives the keyboard
+    /// back; more only while its app isn't in front yet, 0.06 s at most.
+    nonisolated static func settleWait(isInFront: Bool, waited: TimeInterval) -> TimeInterval? {
+        if waited < 0.03 { return 0.034 }
+        return isInFront || waited >= 0.058 ? nil : 0.013
     }
 
     static func shouldActivateOnDismiss(target: pid_t, front: pid_t?, own: pid_t, runningAction: Bool) -> Bool {

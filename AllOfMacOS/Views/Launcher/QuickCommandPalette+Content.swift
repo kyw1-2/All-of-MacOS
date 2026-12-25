@@ -139,7 +139,8 @@ extension QuickCommandPalette {
             GestureHUD.shared.show(title: "Snippet Not Inserted", detail: "Its text has a mistake. Fix it in Automation.")
             return
         }
-        let delay = host == .launcher ? 0.15 : 0
+        // The launcher has already waited for the app to have the keys (9.5.3).
+        let delay = host == .launcher ? 0.03 : 0
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             let front = NSWorkspace.shared.frontmostApplication
             if let targetPID, front?.processIdentifier != targetPID {

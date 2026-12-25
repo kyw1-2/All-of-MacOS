@@ -127,9 +127,16 @@ final class PaletteSession: ObservableObject {
     func choose(_ item: PaletteMenuItem) {
         guard let snapshot = menuSnapshot, let target else { return }
         guard !PresetManager.isUIPreview else { return }
-        NSRunningApplication(processIdentifier: target.pid)?.activate(options: [])
+        let app = NSRunningApplication(processIdentifier: target.pid)
+        app?.activate(options: [])
         Task.detached(priority: .userInitiated) {
-            try? await Task.sleep(nanoseconds: 180_000_000)
+            // 9.5.3: until the app is in front and has its window back, not
+            // 0.18 s each time. The launcher leaves it in front as a rule.
+            try? await Task.sleep(for: .milliseconds(50))
+            for _ in 0..<13 {
+                guard let app, await !ClipboardStackPasteMonitor.isFrontmost(app) else { break }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
             let result = PaletteMenuIndex.shared.press(item, in: snapshot)
             guard result != .success else { return }
             await MainActor.run {
