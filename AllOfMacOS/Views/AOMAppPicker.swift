@@ -304,7 +304,7 @@ struct AOMAppsField: View {
                     if !title.isEmpty { Text(title).font(AOMFont.body).foregroundStyle(AOMColor.text) }
                     Text(Self.line(bundleIDs.count, empty: empty)).aomText(AOMFont.caption, AOMColor.textGuide)
                 }
-                Spacer(minLength: AOMSpace.x3)
+                Spacer(minLength: 0)
                 AOMAddAppButton(excluded: Set(bundleIDs)) { add($0) }
             }
             ForEach(bundleIDs, id: \.self) { id in
@@ -336,6 +336,8 @@ struct AOMAddAppButton: View {
 
     var body: some View {
         Button(title) { if !PresetManager.isUIPreview { isPicking = true } }
+            // In a narrow row it read "Add A…".
+            .fixedSize()
             .popover(isPresented: $isPicking, arrowEdge: .bottom) {
                 AOMAppPicker(excluded: excluded, picksSeveral: true) { if let ids = $0 { add(ids) } }
             }
