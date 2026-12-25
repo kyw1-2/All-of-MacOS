@@ -29,6 +29,9 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.5.3
+        Item(version: "9.5.3", symbol: "bolt", title: "Answers Sooner",
+             detail: "What you choose in the launcher runs as the launcher goes away. A clipboard search keeps up with your typing in a long history."),
         // 9.5.2
         Item(version: "9.5.2", symbol: "link", title: "Connect the Coding Agents Here",
              detail: "Set Up gets Google’s command for Antigravity and opens its sign-in. Sign In does the same for Claude and Codex. Nothing to type in Terminal.",
