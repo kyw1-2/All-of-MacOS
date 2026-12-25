@@ -227,8 +227,9 @@ enum AOMSize {
     static let usageRingIcon: CGFloat = 20
     static let usageFigures: CGFloat = 54
     /// An agent's ring in the menu bar itself (9.5.1).
-    static let menuRing: CGFloat = 14
-    static let menuRingLine: CGFloat = 3
+    static let menuRing: CGFloat = 18
+    static let menuRingLine: CGFloat = 2
+    static let menuRingIcon: CGFloat = 13
     static let menuRingGap: CGFloat = 4
     static let ringToday: CGFloat = 132
     static let ringHealth: CGFloat = 124

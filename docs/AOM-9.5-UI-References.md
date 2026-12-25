@@ -30,8 +30,8 @@ week beside it in small type.
 | --- | --- | --- |
 | [Mixdog](https://github.com/tribgames/mixdog) | An agent is its maker's mark with one small figure, no name | The app's own icon stands in the ring, and no name is written |
 | [ration](https://github.com/IZZY-Agency/ration) | One ring for each account, filled in the maker's colour | The menu bar: one ring for each agent, in its colour |
-| [AICreditsBar](https://github.com/sueun-dev/AICreditsBar) | The maker's mark in a thin ring | The same in the panel, with a wider line |
-| [OpenTokenMonitor](https://github.com/Hitheshkaranth/OpenTokenMonitor) | A mark in two rings, five hours and week | Not taken: at 14 pt two rings run together; the figures say both |
+| [AICreditsBar](https://github.com/sueun-dev/AICreditsBar) | The maker's mark in a thin ring | The app's own icon in a ring, in the menu bar and in the panel |
+| [OpenTokenMonitor](https://github.com/Hitheshkaranth/OpenTokenMonitor) | A mark in two rings, five hours and week | Not taken: at 18 pt two rings run together; the figures say both |
 | [AITokenBar](https://github.com/serefkaynak/AITokenBar) | Nested rings and two percentages | The two percentages beside the ring |
 | [Dockspace](https://getdock.space/claude-code-usage-limits) | Claude, Codex and Antigravity in one tile, a ring each | One tile, one line |
 | [ai-usage-barometer](https://github.com/taka-avantgarde/ai-usage-barometer) | Three agents in one menu bar item, always five hours before the week | The order of the figures, and the same order of the agents everywhere |
@@ -42,10 +42,10 @@ week beside it in small type.
 | [GlassUsage](https://github.com/bubb4rd/GlassUsage) | The pointer names every ring | The tooltip has every limit with its time |
 | [ClaudeBar](https://github.com/tddworks/ClaudeBar) | The tightest limit of each agent as a ring | The ring shows the limit with the least left; its figure is the bolder one |
 | [pi-usage](https://github.com/cad0p/pi-usage) | Claude in `#D97757` | The orange |
-| [ai-usage (vercel)](https://ai-usage-gamma.vercel.app/) | From the maker's colour to amber to red | Not taken: orange is Claude's here. Near the limit the figure is in the warning colour, and a full ring fills its middle |
-| [Bjango, menu bar extras](https://bjango.com/articles/designingmenubarextras/) | Sizes in the menu bar | 14 pt rings beside a 16 pt icon |
-| [Twenty, ProgressRing](https://docs.twenty.com/ui/primitives/feedback/progress-ring) | 14 and 16 px rings, clockwise from the top | The size and the start. 3 pt instead of 2, to be seen in colour |
-| [Apple, Gauges](https://developer.apple.com/design/human-interface-guidelines/gauges) and [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility.md) | A meaning is never in a colour alone | Fixed order, icon in the panel, words in the tooltip and for VoiceOver |
+| [ai-usage (vercel)](https://ai-usage-gamma.vercel.app/) | From the maker's colour to amber to red | Not taken: orange is Claude's here. Near the limit the figure is in the warning colour |
+| [Bjango, menu bar extras](https://bjango.com/articles/designingmenubarextras/) | Sizes in the menu bar | 18 pt rings with a 13 pt icon, in a bar of 24 pt |
+| [Twenty, ProgressRing](https://docs.twenty.com/ui/primitives/feedback/progress-ring) | 14 and 16 px rings, clockwise from the top | 2 pt, clockwise from the top. 18 px, so the icon inside is still known |
+| [Apple, Gauges](https://developer.apple.com/design/human-interface-guidelines/gauges) and [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility.md) | A meaning is never in a colour alone | Fixed order, the app's icon in each ring, words in the tooltip and for VoiceOver |
 
 The others that were read for it, for layout, colour and size only:
 

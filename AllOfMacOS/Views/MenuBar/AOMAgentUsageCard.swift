@@ -172,7 +172,7 @@ private struct AOMAgentUsageCell: View {
 /// plain symbol in the agent's colour.
 struct AOMAgentMark: View {
     let agent: CodingAgent
-    @MainActor private static var icons: [CodingAgent: NSImage] = [:]
+    @MainActor static var icons: [CodingAgent: NSImage] = [:]
 
     var body: some View {
         if let icon = Self.icon(agent) {
@@ -182,7 +182,7 @@ struct AOMAgentMark: View {
         }
     }
 
-    @MainActor private static func icon(_ agent: CodingAgent) -> NSImage? {
+    @MainActor static func icon(_ agent: CodingAgent) -> NSImage? {
         if let known = icons[agent] { return known }
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: agent.appID) else { return nil }
         let icon = NSWorkspace.shared.icon(forFile: app.path)

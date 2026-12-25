@@ -560,9 +560,9 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   app's icon inside, and the percentages of its five hours and its week in small type beside it. The ring shows the limit
   with the least left, whose figure is the bolder one. No name is written; the tooltip has it, with every limit and time.
   An agent that can't answer has a word (Set Up) in the place of its figures.
-- since 9.5.1 the same rings stand beside AOM's icon (`AOMAgentRings`), 14 pt and without figures. They and the panel's are
+- since 9.5.1 the same rings stand beside AOM's icon (`AOMAgentRings`), 18 pt, the app's own icon inside and no figures. They and the panel's are
   the only place where a ring's colour is a name and not a state: `AOMTint.claude`, `.codex` and `.antigravity`, 3:1 on a
-  light and a dark menu bar, always in this order. A full ring fills its middle, so it reads without its colour.
+  light and a dark menu bar, always in this order. The icon tells the agents apart without the colours.
 - since 9.4 an inspector that has no room beside its page lies over it (raised). Its button is never off for want of width.
 - since 9.4 words that are read at a glance, on the island and in a HUD, are one step larger in Korean (`AOMFont.glance`).
 - since 9.3 choosing is one set of rules (`AOMListSelection`). An arrow moves, and with ⇧ takes in what it passes. A

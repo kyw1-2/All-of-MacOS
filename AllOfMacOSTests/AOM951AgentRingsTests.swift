@@ -114,31 +114,36 @@ final class AOM951AgentRingsTests: XCTestCase {
         let title = AOMAgentRings.title(composed, rings: rings, font: font)
         XCTAssertEqual(title.string, " REC 04m | \u{FFFC} | 3°")
         let attachment = try XCTUnwrap(title.attribute(.attachment, at: (title.string as NSString).range(of: "\u{FFFC}").location, effectiveRange: nil) as? NSTextAttachment)
-        XCTAssertEqual(attachment.bounds.size, CGSize(width: 32, height: 14))
+        XCTAssertEqual(attachment.bounds.size, CGSize(width: 40, height: 18))
         XCTAssertEqual(attachment.image?.isTemplate, false)
         XCTAssertNil(AOMAgentRings.title(" 3°", rings: rings, font: font).attribute(.attachment, at: 0, effectiveRange: nil))
     }
 
     /// As full as it is used, from the top and clockwise, in the agent's colour.
     @MainActor func testHowARingFills() throws {
-        func pixels(_ percent: Int) throws -> NSBitmapImageRep {
+        func pixels(_ percent: Int, icon: NSImage? = nil) throws -> NSBitmapImageRep {
             let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 140, pixelsHigh: 140, bitsPerSample: 8, samplesPerPixel: 4,
                                                      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
             NSGraphicsContext.saveGraphicsState()
             defer { NSGraphicsContext.restoreGraphicsState() }
             NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-            AOMAgentRings.image([.init(agent: .claude, percent: percent)]).draw(in: NSRect(x: 0, y: 0, width: 140, height: 140))
+            AOMAgentRings.image([.init(agent: .claude, percent: percent)], icon: { _ in icon }).draw(in: NSRect(x: 0, y: 0, width: 140, height: 140))
             return rep
         }
         func alpha(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
         let quarter = try pixels(29)
-        XCTAssertGreaterThan(alpha(quarter, 125, 70), 0.9, "three o'clock is past")
-        XCTAssertLessThan(alpha(quarter, 15, 70), 0.5, "nine o'clock is still to come")
-        XCTAssertGreaterThan(alpha(quarter, 15, 70), 0.1, "its track is seen")
+        XCTAssertGreaterThan(alpha(quarter, 132, 70), 0.9, "three o'clock is past")
+        XCTAssertLessThan(alpha(quarter, 8, 70), 0.5, "nine o'clock is still to come")
+        XCTAssertGreaterThan(alpha(quarter, 8, 70), 0.1, "its track is seen")
         XCTAssertLessThan(alpha(quarter, 70, 70), 0.1)
-        XCTAssertLessThan(alpha(try pixels(0), 125, 70), 0.5)
+        XCTAssertLessThan(alpha(try pixels(0), 132, 70), 0.5)
         XCTAssertGreaterThan(alpha(try pixels(100), 70, 70), 0.9, "at the limit its middle fills")
-        let color = try XCTUnwrap(quarter.colorAt(x: 125, y: 70))
+        // The app's own icon stands in it as it is, and leaves the ring free.
+        let blue = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { NSColor.blue.setFill(); $0.fill(); return true }
+        let full = try pixels(100, icon: blue)
+        XCTAssertGreaterThan(try XCTUnwrap(full.colorAt(x: 70, y: 70)).blueComponent, 0.9)
+        XCTAssertGreaterThan(try XCTUnwrap(full.colorAt(x: 132, y: 70)).redComponent, 0.7)
+        let color = try XCTUnwrap(quarter.colorAt(x: 132, y: 70))
         XCTAssertGreaterThan(color.redComponent, color.blueComponent + 0.2)
         XCTAssertEqual(Set(CodingAgent.allCases.map(\.tint)).count, CodingAgent.allCases.count)
     }

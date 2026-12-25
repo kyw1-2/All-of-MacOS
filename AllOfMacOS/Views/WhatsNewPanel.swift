@@ -31,7 +31,7 @@ enum WhatsNew {
     static let items: [Item] = [
         // 9.5.1
         Item(version: "9.5.1", symbol: "circle.circle", title: "A Ring for Each Agent",
-             detail: "Small rings beside AOM’s icon fill as Claude, Codex and Antigravity are used, each in its own colour. In the panel they are one line, with the five hours and the week beside them.",
+             detail: "Claude, Codex and Antigravity stand beside AOM’s icon, each app’s own icon in a ring that fills as it is used. In the panel they are one line, with the five hours and the week beside them.",
              note: "New"),
         Item(version: "9.5.1", symbol: "link", title: "Claude’s Desktop App Tells Its Limits",
              detail: "Press Connect in Settings › AI, and the app hands AOM its percentages while you work in it. No sign-in in Terminal.",

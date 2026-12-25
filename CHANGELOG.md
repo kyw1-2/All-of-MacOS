@@ -1,6 +1,6 @@
 ## [9.5.1] - 2026-12-25 — A ring for each agent, and Claude's app
 
-- **Menu bar**: each coding agent has a small ring beside AOM's icon, in its own colour and as full as its limit is used. Claude is orange, Codex green, Antigravity blue. At the limit the ring's middle fills too. The pointer on it says every figure.
+- **Menu bar**: each coding agent has its app's own icon beside AOM's, in a small ring that is as full as its limit is used. Claude's ring is orange, Codex's green, Antigravity's blue. The pointer on it says every figure.
 - **Panel**: the limits are one line now. Three rings with the apps' icons, and beside each its percentage of the five hours and of the week.
 - **Claude's desktop app**: press Connect in Settings › AI › Agent Limits, and the app tells its percentages while you work in it. No sign-in in Terminal is needed. AOM puts a small extension into Claude Code's folder and changes none of its settings; Disconnect takes it away.
 - Without Connect, AOM shows the percentages Claude's app noted last, with their age.
