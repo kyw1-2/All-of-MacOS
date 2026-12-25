@@ -11,15 +11,44 @@ import Vision
 
 // MARK: - Microphone in use
 
+/// Pure: what the readings of a microphone's use amount to. In use is told at
+/// once, no longer in use only when it stayed so.
+///
+/// 9.4.1: AirPods put in during a call end the old microphone's use and begin
+/// their own a moment later. That was told as the call's end and a new call,
+/// and what runs at either ran twice.
+struct MicrophoneUse {
+    enum Step: Equatable { case nothing, tell(Bool), wait }
+    /// What was told last; at first the reading everything starts from.
+    private(set) var told: Bool?
+
+    mutating func read(_ inUse: Bool) -> Step {
+        guard let told, told != inUse else { self.told = inUse; return .nothing }
+        guard inUse else { return .wait }
+        self.told = true
+        return .tell(true)
+    }
+
+    /// The reading after the wait: true when the end is to be told.
+    mutating func waited(_ inUse: Bool) -> Bool {
+        guard told == true, !inUse else { return false }
+        told = false
+        return true
+    }
+}
+
 /// Watches the default input device's "running somewhere" flag. It reports
 /// changes only: the reading when the watcher starts is the baseline. When
 /// the default input changes (AirPods connect) the listener moves with it.
 final class MicrophoneActivityWatcher {
+    /// How long the microphone is unused before that is the end of its use.
+    static let rest: TimeInterval = 1
     private let onChange: (Bool) -> Void
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var running: AOMPropertyListener?
     private var chosen: AOMPropertyListener?
-    private var last: Bool?
+    private var use = MicrophoneUse()
+    private var ending: DispatchWorkItem?
     private var restarts: NSObjectProtocol?
 
     init(onChange: @escaping (Bool) -> Void) { self.onChange = onChange }
@@ -39,10 +68,11 @@ final class MicrophoneActivityWatcher {
         if restarts == nil {
             restarts = NotificationCenter.default.addObserver(forName: AudioServiceRestart.didRestart, object: nil, queue: .main) { [weak self] _ in
                 guard let self, self.chosen != nil else { return }
-                let before = self.last
+                let before = self.use
                 self.start()
                 // What changed meanwhile is told, not taken for the start.
-                if let before, let now = self.last, before != now { self.onChange(now) }
+                self.use = before
+                self.report()
             }
             AOMMain.now { AudioServiceRestart.watch() }
         }
@@ -52,7 +82,9 @@ final class MicrophoneActivityWatcher {
         detach()
         chosen?.remove()
         chosen = nil
-        last = nil
+        ending?.cancel()
+        ending = nil
+        use = MicrophoneUse()
     }
 
     deinit {
@@ -95,11 +127,25 @@ final class MicrophoneActivityWatcher {
         device = AudioObjectID(kAudioObjectUnknown)
     }
 
+    private var isInUse: Bool { device != kAudioObjectUnknown && Self.isRunning(device) }
+
     private func report() {
-        let now = device == kAudioObjectUnknown ? false : Self.isRunning(device)
-        defer { last = now }
-        guard let last, last != now else { return }
-        onChange(now)
+        let step = use.read(isInUse)
+        if step == .wait, ending != nil { return }
+        ending?.cancel()
+        ending = nil
+        switch step {
+        case .nothing: break
+        case .tell(let inUse): onChange(inUse)
+        case .wait:
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.ending = nil
+                if self.use.waited(self.isInUse) { self.onChange(false) }
+            }
+            ending = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.rest, execute: work)
+        }
     }
 }
 
