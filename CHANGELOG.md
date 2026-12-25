@@ -52,7 +52,7 @@ Nothing was taken out. These do something other than before:
 - The capture history (⇧⌘6) opens at its start again once it has been closed for five minutes. It and the clipboard (⇧⌘V) can take a moment longer that first time, as their windows gave their memory back.
 - From 6 pm the weather says "Rain all evening".
 - A shape drawn in the gesture editor is recognized on the screen now. One drawn before has to be drawn again.
-- Claude Code: "Waiting for approval" goes away at once when the hook is copied again (Settings › Menu Bar › Claude Code › Copy Hook).
+- Claude Code: once the hook is copied again (Settings › Menu Bar › Claude Code › Copy Hook), an agent that is done no longer turns to "Waiting for approval" a minute later. After you approve, the words stay until that turn ends.
 - If ⌥⇧⌘D was ever pressed, "Hide desktop icons while capturing" may be on: the key switched that instead of the icons.
 - An app's volume and its keys go by ear, as the main volume does: the same step sounds the same at any height.
 
