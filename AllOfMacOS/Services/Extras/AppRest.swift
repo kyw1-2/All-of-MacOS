@@ -7,7 +7,7 @@ extension NSRunningApplication {
     /// Quits it. One that rests has to be up to be asked.
     @discardableResult
     func askToQuit() -> Bool {
-        AppRest.touch(processIdentifier)
+        AppRest.release(processIdentifier)
         return terminate()
     }
 }
@@ -59,6 +59,7 @@ final class AppRest: ObservableObject, AOMExtraService {
     private var heard: Set<pid_t> = []
     private var sound: AOMSoundWatch?
     private let clicks = EventMonitorBag()
+    private var isRunning = false
     private var isListening = false
     private var isPlanning = false
     private var lastDragLook: TimeInterval = 0
@@ -71,6 +72,7 @@ final class AppRest: ObservableObject, AOMExtraService {
     // MARK: On and off
 
     func start() {
+        isRunning = true
         AOMAX.willAsk = { AppRest.touch($0) }
         let center = NSWorkspace.shared.notificationCenter
         func hear(_ name: Notification.Name, _ work: @escaping @MainActor (AppRest, pid_t?) -> Void) {
@@ -100,6 +102,7 @@ final class AppRest: ObservableObject, AOMExtraService {
     }
 
     func stop() {
+        isRunning = false
         AOMAX.willAsk = { _ in }
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
         observers = []
@@ -139,7 +142,7 @@ final class AppRest: ObservableObject, AOMExtraService {
     }
 
     private func isChosen(_ pid: pid_t) -> Bool {
-        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return false }
+        guard isRunning, let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return false }
         return Self.mayRest(app.bundleIdentifier, chosen: Self.apps.ids(), isFront: app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                             isHeard: heard.contains(pid), isPaused: !AutomationGate.isOn)
     }
@@ -251,7 +254,7 @@ final class AppRest: ObservableObject, AOMExtraService {
             let new = Self.family(of: pid, others: [getpid()], parents: FocusSystemProbes.parentMap(), responsible: { AppAudioEngine.responsiblePID?($0) })
             // It may be down again already.
             guard Self.resting.value[pid] == nil else { return }
-            for child in new where !rest.pids.contains(child) { setpriority(PRIO_DARWIN_PROCESS, id_t(child), 0) }
+            for child in new where !rest.pids.contains(child) && Self.resting.value[child] == nil { setpriority(PRIO_DARWIN_PROCESS, id_t(child), 0) }
         }
     }
 
@@ -268,6 +271,13 @@ final class AppRest: ObservableObject, AOMExtraService {
         guard let woken, woken.isFirst else { return }
         lift(woken.rest)
         AOMMain.async { shared.layDownAgain(pid, at: until) }
+    }
+
+    /// Wakes an app that is asked to quit, and leaves it up: it may have to save first.
+    nonisolated static func release(_ pid: pid_t) {
+        guard resting.value[pid] != nil else { return }
+        touch(pid)
+        AOMMain.async { shared.wake(pid) }
     }
 
     private func layDownAgain(_ pid: pid_t, at date: Date) {

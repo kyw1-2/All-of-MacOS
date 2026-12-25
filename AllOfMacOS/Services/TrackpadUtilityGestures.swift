@@ -1467,7 +1467,7 @@ final class TrackpadUtilityGestures: ObservableObject {
                 GestureLog.shared.logFromAnyThread("Quit not requested: \(name) is AOM itself or paused", level: .error)
                 return
             }
-            AppRest.touch(running.processIdentifier)
+            AppRest.release(running.processIdentifier)
         }
         guard app.terminate() else {
             report("Could Not Ask \(name) to Quit", "macOS did not deliver the quit request. Nothing was closed.")
