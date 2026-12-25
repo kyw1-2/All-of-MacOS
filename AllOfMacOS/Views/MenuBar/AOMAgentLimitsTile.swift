@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The limits of the coding agents on the Tools page (9.4, feature 1): the
 /// tightest one on a small tile, a bar for each on the large one. The monitor
-/// tells of a change by itself, so the tile reads nothing.
+/// tells of a change by itself; the agents are asked as the tile appears (9.5).
 struct AOMAgentLimitsTileHost: View {
     let spec: AOMTileSpec
     let editing: Bool
@@ -21,6 +21,7 @@ struct AOMAgentLimitsTileHost: View {
     var body: some View {
         AOMTileView(spec: spec, state: PresetManager.isUIPreview ? Self.state(Self.sample, isOn: true) : Self.state(monitor.limits, isOn: isOn),
                     editing: editing, resize: resize, remove: remove, actions: actions)
+            .onAppear { if !PresetManager.isUIPreview { monitor.ask() } }
     }
 
     static func state(_ limits: [AgentLimit], isOn: Bool, now: Date = Date()) -> AOMTileState {
@@ -31,12 +32,12 @@ struct AOMAgentLimitsTileHost: View {
                                 needsStep: true, reason: "Off", run: run)
         }
         return AOMTileState(title: "Agent Limits",
-                            subtitle: tight.map { "\($0.agent.name) \($0.short)" + ($0.resets.map { ", resets \(AgentLimitsMonitor.clock($0, now: now))" } ?? "") }
+                            subtitle: tight.map { "\($0.brief) \($0.short)" + ($0.resets.map { ", resets \(AgentLimitsMonitor.clock($0, now: now))" } ?? "") }
                                 ?? "Known after the next answer",
                             symbol: AOMExtra.agentLimits.symbol, fraction: tight.map { min(1, $0.used / 100) },
                             value: tight.map { "\($0.percent)%" },
                             bars: limits.filter { !$0.isOver(at: now) }.sorted { $0.used > $1.used }.prefix(4).map {
-                                .init(id: $0.id, title: "\($0.agent.name) \($0.short)", value: "\($0.percent)%",
+                                .init(id: $0.id, title: "\($0.brief) \($0.short)", value: "\($0.percent)%",
                                       fraction: min(1, $0.used / 100), isHigh: $0.used >= 90)
                             }, run: run)
     }

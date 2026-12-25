@@ -221,6 +221,8 @@ enum AOMSize {
     static let madeTile = CGSize(width: 148, height: 96)
     static let ringSmall: CGFloat = 52
     static let ringCard: CGFloat = 108
+    /// A limit's ring in the menu bar panel, with its percentage inside (9.5).
+    static let usageRing: CGFloat = 44
     static let ringToday: CGFloat = 132
     static let ringHealth: CGFloat = 124
     static let focusRing: CGFloat = 232

@@ -2,12 +2,19 @@ import Foundation
 
 /// 9.4 (new feature 1): what is left of a coding agent's usage limits. Claude
 /// Code tells its status line, Codex writes it into its session's record, and
-/// both write down when a limit was reached. Read here and nowhere else: no
-/// token, no cookie, no question to a server.
+/// both write down when a limit was reached. 9.5: what they write while they
+/// work is no word for a round nobody worked in, so they are asked as well
+/// (`AgentAsk`), and Antigravity with them. No token and no cookie is read.
 public enum CodingAgent: String, Codable, CaseIterable, Sendable {
-    case claude, codex
+    case claude, codex, antigravity
 
-    public var name: String { self == .claude ? "Claude Code" : "Codex" }
+    public var name: String {
+        switch self {
+        case .claude: "Claude Code"
+        case .codex: "Codex"
+        case .antigravity: "Antigravity"
+        }
+    }
 }
 
 /// One limit as its agent last told it.
@@ -20,12 +27,19 @@ public struct AgentLimit: Codable, Equatable, Sendable, Identifiable {
     public var used: Double
     public var resets: Date?
     public var seen: Date
+    /// The models it is for, where an agent counts them apart: "Gemini",
+    /// "Claude and GPT".
+    public var group: String?
 
-    public init(agent: CodingAgent, minutes: Int, used: Double, resets: Date?, seen: Date) {
-        (self.agent, self.minutes, self.used, self.resets, self.seen) = (agent, minutes, used, resets, seen)
+    public init(agent: CodingAgent, minutes: Int, used: Double, resets: Date?, seen: Date, group: String? = nil) {
+        (self.agent, self.minutes, self.used, self.resets, self.seen, self.group) = (agent, minutes, used, resets, seen, group)
     }
 
-    public var id: String { "\(agent.rawValue).\(minutes)" }
+    public var id: String { [agent.rawValue, group, String(minutes)].compactMap { $0 }.joined(separator: ".") }
+    /// Where there is little room: "Gemini", "Codex".
+    public var brief: String { group ?? agent.name }
+    /// "Antigravity Gemini", or the agent's name alone.
+    public var owner: String { [agent.name, group].compactMap { $0 }.joined(separator: " ") }
 
     /// "5h", "7d".
     public var short: String { minutes % 1440 == 0 ? "\(minutes / 1440)d" : minutes >= 60 ? "\(minutes / 60)h" : "\(minutes)m" }
@@ -34,6 +48,7 @@ public struct AgentLimit: Codable, Equatable, Sendable, Identifiable {
         switch minutes {
         case 10_080: "weekly limit"
         case 1440: "daily limit"
+        case 40_320...44_640: "monthly limit"
         case _ where minutes % 1440 == 0: "\(minutes / 1440)-day limit"
         case _ where minutes >= 60: "\(minutes / 60)-hour limit"
         default: "\(minutes)-minute limit"
@@ -65,7 +80,25 @@ public enum AgentLimits {
     public static func merged(_ known: [AgentLimit], _ new: [AgentLimit]) -> [AgentLimit] {
         var byID = Dictionary(known.map { ($0.id, $0) }, uniquingKeysWith: { $0.seen >= $1.seen ? $0 : $1 })
         for limit in new where byID[limit.id].map({ $0.seen <= limit.seen }) ?? true { byID[limit.id] = limit }
-        return byID.values.sorted { ($0.agent.rawValue, $0.minutes) < ($1.agent.rawValue, $1.minutes) }
+        return byID.values.sorted(by: inOrder)
+    }
+
+    /// The agents in the order they are shown, and of each the shorter limit first.
+    private static func inOrder(_ one: AgentLimit, _ other: AgentLimit) -> Bool {
+        func place(_ limit: AgentLimit) -> (Int, Int, String) {
+            let agent = CodingAgent.allCases.firstIndex(of: limit.agent) ?? 0
+            // Antigravity's own models before the others it offers.
+            let group = limit.group == nil ? 0 : limit.group == "Gemini" ? 1 : 2
+            return (agent * 10 + group, limit.minutes, limit.group ?? "")
+        }
+        return place(one) < place(other)
+    }
+
+    /// An agent that was asked named all its limits. One it didn't name is
+    /// gone: a plan that ended, whose five hours stood there as begun anew.
+    public static func answered(_ known: [AgentLimit], by agent: CodingAgent, _ new: [AgentLimit]) -> [AgentLimit] {
+        let named = Set(new.map(\.id))
+        return merged(known.filter { $0.agent != agent || named.contains($0.id) }, new)
     }
 
     /// The one that ends first: of those that run, the most used.
@@ -75,12 +108,12 @@ public enum AgentLimits {
 
     // MARK: What the agents write
 
-    private static func number(_ value: Any?) -> Double? {
+    static func number(_ value: Any?) -> Double? {
         guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite else { return nil }
         return number.doubleValue
     }
 
-    private static func date(_ value: Any?) -> Date? {
+    static func date(_ value: Any?) -> Date? {
         number(value).flatMap { $0 > 1_000_000_000 && $0 < 10_000_000_000 ? Date(timeIntervalSince1970: $0) : nil }
     }
 
@@ -123,7 +156,7 @@ public enum AgentLimits {
         }
     }
 
-    private static func time(_ text: String) -> Date? {
+    static func time(_ text: String) -> Date? {
         (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date(text, strategy: .iso8601))
     }
 

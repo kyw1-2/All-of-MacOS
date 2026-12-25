@@ -111,11 +111,11 @@ extension SettingsCatalog {
     private static func agentLimitItems() -> [SettingItem] {
         let group = "Agent Limits", words = AOMExtra.agentLimits.keywords
         return [
-            switchRow(.agentLimits, group: group, help: "Read from what the two write on this Mac: Codex’s own record of a session, and the status line of Claude Code. No account is asked and no sign-in is used. The limit with the least left stands beside AOM’s icon."),
+            switchRow(.agentLimits, group: group, help: "AOM asks each agent’s own command, which asks its maker with the sign-in it has. AOM reads no password or token, and no model runs. They are asked as AOM starts, as you open the menu bar panel or this page, and as a limit begins anew. The limit with the least left stands beside AOM’s icon, and all of them are in the panel."),
             row("agentLimitsNow", .ai, group, "Used so far", "Each limit, when it begins anew, and when it runs out at this pace", words) {
                 AOMExtraOptions(.agentLimits) { AgentLimitsRows() }
             },
-            row("agentLimitsStatusLine", .ai, group, "Claude Code’s status line", "Its percentages come from here", words + ["statusline", "상태 줄"]) {
+            row("agentLimitsStatusLine", .ai, group, "Claude Code’s status line", "Tells the percentages while you work in Terminal", words + ["statusline", "상태 줄"]) {
                 AOMExtraOptions(.agentLimits) { AgentStatusLineRow() }
             },
             row("agentLimitsAlerts", .ai, group, "Say when little is left", "At 70% and 90%, at the limit, and when it begins anew", words) {

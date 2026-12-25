@@ -25,7 +25,7 @@ public enum MenuBarToken: String, CaseIterable, Codable, Identifiable {
     public var detail: String {
         switch self {
         case .focus: "Time left while a session runs"
-        case .agentLimits: "The Claude Code or Codex limit with the least left"
+        case .agentLimits: "The coding agent’s limit with the least left"
         case .desktop: "The number and name of the one you are on"
         case .nextEvent: "Today's next event and how soon"
         case .dday: "Dates pinned from the launcher"

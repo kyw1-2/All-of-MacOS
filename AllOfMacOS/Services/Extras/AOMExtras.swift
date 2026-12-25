@@ -130,9 +130,9 @@ enum AOMExtra: String, CaseIterable, Identifiable {
                   symbol: "rectangle.split.3x1", place: .page(.menuBar), path: "Menu Bar › AOM Menu",
                   keywords: ["space", "spaces", "mission control", "whichspace", "데스크탑", "번호", "스페이스"])
         case .agentLimits:
-            Words(title: "Agent limits", detail: "What is left of Claude Code's and Codex's usage limits",
+            Words(title: "Agent limits", detail: "What is used of Claude Code’s, Codex’s and Antigravity’s limits",
                   symbol: "gauge.with.dots.needle.67percent", place: .settings(.ai), path: "Settings › AI",
-                  keywords: ["claude code", "codex", "usage", "rate limit", "quota", "한도", "사용량", "에이전트", "남은"])
+                  keywords: ["claude code", "codex", "antigravity", "gemini", "usage", "rate limit", "quota", "한도", "사용량", "에이전트", "남은", "안티그래비티", "제미나이"])
         case .hangulDocuments:
             Words(title: "HWP to Text", detail: "Copies a Hangul document as Markdown, tables included",
                   symbol: "doc.richtext", place: .page(.files), path: "Files › Tools",

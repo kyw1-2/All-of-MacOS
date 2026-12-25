@@ -173,6 +173,7 @@ struct AOMNowPage: View {
                 start("doc.on.clipboard", "Clipboard", after: AOMMenuBarPanelStyle.panelDelay) { ClipboardPanelController.shared.toggle() }
                 start("timer", "Timer", after: AOMMenuBarPanelStyle.panelDelay) { actions.openLauncher("timer ") }
             }
+            AOMAgentUsageCard(close: actions.close) { DispatchQueue.main.async { actions.resized() } }
             AOMPanelClipsCard(model: model, actions: actions)
             if showsMonth {
                 PanelCalendarCard(resized: { DispatchQueue.main.async { actions.resized() } }) { open(.home) }

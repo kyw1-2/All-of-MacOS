@@ -161,7 +161,7 @@ final class AOMIslandController: ObservableObject {
         }
         for limit in AgentLimitsMonitor.shared.stopped(now: now) {
             let back = limit.resets.map { AgentLimitsMonitor.clock($0, now: now) } ?? ""
-            list.append(AOMLiveActivity(id: "limit." + limit.id, kind: .agentLimit, symbol: AOMExtra.agentLimits.symbol, leading: limit.agent.name,
+            list.append(AOMLiveActivity(id: "limit." + limit.id, kind: .agentLimit, symbol: AOMExtra.agentLimits.symbol, leading: limit.owner,
                                         trailing: back, detail: "At its \(limit.name)" + (back.isEmpty ? "" : AOMMeta.separator + "Back at \(back)"),
                                         actions: [.init(id: "dismiss", title: "Dismiss")], since: limit.seen))
         }

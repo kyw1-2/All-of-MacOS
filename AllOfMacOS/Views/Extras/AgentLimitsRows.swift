@@ -16,16 +16,22 @@ struct AgentLimitsRows: View {
                     AOMSettingRow(agent.name, detail: limits.isEmpty ? nothing(agent) : pace(limits, now: time.date), indent: true) {
                         VStack(alignment: .trailing, spacing: AOMSpace.x2) {
                             ForEach(limits) { bar($0, now: time.date) }
+                            if agent == .antigravity, limits.isEmpty, isOn, monitor.troubles[agent] != nil {
+                                Button("How to Set Up") { AOMAgentCommandGuide.open() }.controlSize(.small)
+                                    .help("The Antigravity app itself tells other apps nothing. Google’s agy command does, once you signed in with it.")
+                            }
                         }
                     }
                 }
             }
         }
+        .onAppear { monitor.ask() }
     }
 
     private func nothing(_ agent: CodingAgent) -> String {
         guard isOn else { return "Off" }
-        return agent == .claude ? "Not known yet; its status line says it" : "Not known yet; it says so with its next answer"
+        guard let trouble = monitor.troubles[agent] else { return monitor.present.contains(agent) ? "Asking…" : "Not on this Mac" }
+        return AgentLimitsMonitor.words(trouble, of: agent)
     }
 
     /// Only what goes on being used at the present pace.
@@ -42,7 +48,7 @@ struct AgentLimitsRows: View {
         let isOver = limit.isOver(at: now), words = AgentLimitsMonitor.words(limit, now: now)
         return VStack(alignment: .leading, spacing: AOMSpace.x1) {
             HStack(spacing: AOMSpace.x2) {
-                Text(AgentLimitsMonitor.title(limit))
+                Text([limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst)
                 Spacer(minLength: AOMSpace.x2)
                 Text(words).foregroundStyle(limit.isReached && !isOver ? AOMColor.warningText : AOMColor.textGuide).monospacedDigit()
             }
@@ -55,9 +61,15 @@ struct AgentLimitsRows: View {
         .frame(width: AOMSize.agentLimitBar)
         .opacity(limit.isOld(at: now) || isOver ? 0.7 : 1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(limit.agent.name), \(limit.name)")
+        .accessibilityLabel("\(limit.owner), \(limit.name)")
         .accessibilityValue(words)
     }
+}
+
+/// Google's own page on installing `agy`.
+enum AOMAgentCommandGuide {
+    static let page = "https://antigravity.google/docs/install?tab=cli"
+    @MainActor static func open() { URL(string: page).map { _ = NSWorkspace.shared.open($0) } }
 }
 
 /// `aom` as a word in the terminal, for people and for agents.
@@ -88,7 +100,7 @@ struct AgentStatusLineRow: View {
         let isSetUp = AgentLimitsCommand.isSetUp(present)
         AOMSettingRow("Claude Code’s status line", detail: isSetUp ? "Set up" : present == nil ? "Add to ~/.claude/settings.json" : "Replaces the one there, which goes on showing",
                       indent: true,
-                      help: "Claude Code tells its limits to its status line only, in the terminal. In its desktop app there is none, and AOM learns only of a limit that was reached. AOM keeps the two percentages and their times, and nothing else of what the line is handed.") {
+                      help: "Claude Code tells its status line the percentages after each answer. Without it AOM asks Claude Code itself, which knows them once you signed in to your plan in Terminal; the desktop app’s sign-in doesn’t count. AOM keeps the two percentages and their times, and nothing else of what the line is handed.") {
             Button(copied ? "Copied" : "Copy Setting") {
                 let board = NSPasteboard.general
                 board.clearContents()
