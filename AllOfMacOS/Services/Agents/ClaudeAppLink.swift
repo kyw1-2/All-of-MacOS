@@ -9,6 +9,25 @@ enum ClaudeAppLink {
     static var file: URL { AOMSupportDirectory.file("Agents/claude-app.json") }
     static let history = "/Library/Application Support/Claude/plan-usage-history.json"
 
+    /// Where Claude Code keeps a sign-in made from AOM, apart from the one in
+    /// Terminal (9.5.2). The mark is there once somebody signed in.
+    static var signInFolder: URL { AOMSupportDirectory.file("Agents/claude") }
+    static var signInMark: URL { signInFolder.appendingPathComponent("signed-in") }
+
+    /// The `claude` the desktop app brings for its Code tab, the newest one.
+    static func command(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String? {
+        let folder = home.appendingPathComponent("Library/Application Support/Claude/claude-code", isDirectory: true), manager = FileManager.default
+        func inside(_ folder: URL) -> [URL] { ((try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []) }
+        let versions = inside(folder).filter { $0.lastPathComponent.first?.isNumber == true }
+            .sorted { $0.lastPathComponent.compare($1.lastPathComponent, options: .numeric) == .orderedDescending }
+        return versions.lazy.flatMap { [$0] + inside($0) }
+            .map { $0.appendingPathComponent("claude.app/Contents/MacOS/claude").path }
+            .first(where: manager.isExecutableFile)
+    }
+
+    /// Anthropic's, as Apple knows it.
+    static let team = "Q6L2SF6YDW"
+
     static func folder(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
         home.appendingPathComponent(".claude/skills/\(ClaudeExtension.name)", isDirectory: true)
     }

@@ -4,7 +4,8 @@ import AppKit
 /// 9.4 (new feature 1): keeps what the coding agents say of their limits.
 /// It wakes when one of them writes, and once when a limit begins anew. 9.5:
 /// it asks them too, as AOM starts, as a view of the limits opens and as a
-/// limit begins anew; never by the clock.
+/// limit begins anew. 9.5.2: also as an agent's app comes to the front, while
+/// somebody works in it, and as the Mac wakes.
 @MainActor
 final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     static let shared = AgentLimitsMonitor()
@@ -16,7 +17,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     @Published private(set) var paces: [String: [AgentLimits.Sample]] = [:]
     /// Why an agent that was asked told nothing.
     @Published private(set) var troubles: [CodingAgent: AgentTrouble] = [:]
-    /// The agents this Mac has, in whatever form.
+    /// The agents this Mac has, as an app or as a command.
     @Published private(set) var present: Set<CodingAgent> = []
     private var asked: [CodingAgent: Date] = [:]
     @Published private(set) var asking: Set<CodingAgent> = []
@@ -107,26 +108,27 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                 let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
                 MainActor.assumeIsolated {
                     guard let agent = CodingAgent.allCases.first(where: { $0.appID == id }) else { return }
-                    self?.ask(ifOlderThan: 0, [agent])
+                    self?.ask(ifOlderThan: 120, [agent])
                 }
             },
             center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
                 let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
                 MainActor.assumeIsolated {
                     guard let agent = CodingAgent.allCases.first(where: { $0.appID == id }) else { return }
-                    self?.ask(ifOlderThan: 120, [agent])
+                    self?.ask(ifOlderThan: 600, [agent])
                 }
             },
             center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.ask() }
+                // The network is back a little after the Mac.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { MainActor.assumeIsolated { self?.ask(ifOlderThan: 600) } }
             }
         ]
-        let watcher = RepositoryWatcher(latency: 1) { paths in
+        let watcher = RepositoryWatcher(latency: 2) { paths in
             if paths.contains(ClaudeAppLink.file.path) {
                 DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.updateClaudeLink() } }
             }
-            if paths.contains(where: { $0.contains(Reader.antigravity) }) {
-                DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.worked(.antigravity) } }
+            for (agent, folder) in [(CodingAgent.antigravity, Reader.antigravity), (.claude, "/.claude/projects/")] where paths.contains(where: { $0.contains(folder) }) {
+                DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.worked(agent) } }
             }
             reader.queue.async {
                 let found = Set(paths).flatMap(reader.read)
@@ -220,7 +222,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         }
         let before = present, failures = troubles
         defer { if before != present || failures != troubles { changed() } }
-        let now = Date(), environment = PaletteAgentSession.environment.merging(["AGY_CLI_DISABLE_AUTO_UPDATE": "true"]) { $1 }
+        let now = Date(), environment = PaletteAgentSession.environment
         for agent in agents where !asking.contains(agent) {
             let wait = Self.retryDelay(age: age, trouble: troubles[agent])
             guard now.timeIntervalSince(asked[agent] ?? .distantPast) >= wait else { continue }
@@ -232,7 +234,6 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                 continue
             }
             present.insert(agent)
-            troubles[agent] = nil
             asking.insert(agent)
             askQueue.async {
                 let answer = Self.question(agent, to: commands, environment: environment)
@@ -241,9 +242,11 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         }
     }
 
-    /// An agent that writes no figures down was at work.
+    /// An agent that writes no figures down was at work. Where Claude Code
+    /// itself tells AOM, the last word is young and it isn't asked.
     private func worked(_ agent: CodingAgent) {
-        ask(ifOlderThan: 120, [agent])
+        let last = limits.filter { $0.agent == agent }.map(\.seen).max() ?? .distantPast
+        if troubles[agent] == nil, Date().timeIntervalSince(last) > 600 { ask(ifOlderThan: 600, [agent]) }
     }
 
     private func heard(_ answer: AgentAnswer, from agent: CodingAgent) {
@@ -258,12 +261,14 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             troubles[agent] = trouble
             changed()
         }
+        AgentSetUp.shared.heard(answer, from: agent)
     }
 
     /// The person's own launcher first, as in the launcher's AI.
     nonisolated static func commands(of agent: CodingAgent, home: String = FileManager.default.homeDirectoryForCurrentUser.path) -> [String] {
         switch agent {
-        case .claude: PaletteAIProvider.claude.candidates
+        // 9.5.2: and the one Claude's desktop app brings.
+        case .claude: PaletteAIProvider.claude.candidates + [ClaudeAppLink.command()].compactMap { $0 }
         case .codex: PaletteAIProvider.codex.candidates
         case .antigravity: ["\(home)/.local/bin/agy", "/opt/homebrew/bin/agy", "/usr/local/bin/agy", "\(home)/.gemini/bin/agy"]
         }
@@ -287,13 +292,36 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         var answer = AgentAnswer.trouble(.missing)
         for command in commands.prefix(3) {
             switch agent {
-            case .claude: answer = AgentAsk.hold(ClaudeTalk(), with: command, ClaudeTalk.arguments, environment: environment, folder: folder)
+            case .claude: answer = claude(command, environment: environment, folder: folder)
             case .codex: answer = AgentAsk.hold(CodexTalk(), with: command, CodexTalk.arguments, environment: environment, folder: folder)
-            case .antigravity: answer = AgentAsk.hold(AntigravityTalk(folder: folder.path), with: command, AntigravityTalk.arguments, environment: environment, folder: folder)
+            case .antigravity: answer = antigravity(command, environment: AgentSignIn.environment(environment, for: agent), folder: folder)
             }
             if case .limits = answer { break }
         }
         return answer
+    }
+
+    /// First with the sign-in made from AOM, where there is one.
+    nonisolated private static func claude(_ command: String, environment: [String: String], folder: URL) -> AgentAnswer {
+        if command.contains("/claude.app/"), !AOMCodeSignature.isStillValid(URL(fileURLWithPath: command).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent(),
+                                                                           check: { AOMCodeSignature.isValid($0, team: ClaudeAppLink.team) }) { return .trouble(.missing) }
+        if FileManager.default.fileExists(atPath: ClaudeAppLink.signInMark.path) {
+            let own = AgentSignIn.environment(environment, for: .claude, claudeFolder: ClaudeAppLink.signInFolder)
+            let answer = AgentAsk.hold(ClaudeTalk(), with: command, ClaudeTalk.arguments, environment: own, folder: folder)
+            if case .limits = answer { return answer }
+        }
+        return AgentAsk.hold(ClaudeTalk(), with: command, ClaudeTalk.arguments, environment: environment, folder: folder)
+    }
+
+    nonisolated private static func antigravity(_ command: String, environment: [String: String], folder: URL) -> AgentAnswer {
+        func run(_ arguments: [String]) -> AOMProcessRunner.Result {
+            AOMProcessRunner.run(command, arguments, timeout: 40, environment: environment, currentDirectory: folder)
+        }
+        let told = run(AntigravityUsage.arguments)
+        if told.launchError != nil { return .trouble(.missing) }
+        if let answer = AntigravityUsage.answer(told.stdout, error: told.stderrText, at: Date()) { return answer }
+        let isSignedIn = run(AntigravityUsage.signedInArguments)
+        return .trouble(isSignedIn.status == 1 ? .signedOut : .silent)
     }
 
     // MARK: What was told
@@ -308,7 +336,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         limits = next
         var told = UserDefaults.standard.decoded([String: AgentLimits.Told].self, forKey: Self.toldKey) ?? [:]
         let before = told
-        for limit in next {
+        for limit in next where !limit.isStale(at: now) {
             guard let step = AgentLimits.step(for: limit, told: &told, now: now) else { continue }
             if alerts { say(step, of: limit) }
         }
@@ -344,7 +372,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     private func waitForRenewal() {
         renewal?.invalidate()
         let now = Date()
-        let changes = limits.flatMap { [$0.validUntil, $0.seen.addingTimeInterval(600)] }
+        let changes = limits.flatMap { [$0.validUntil, $0.staleAt] }
         guard let next = changes.filter({ $0 > now }).min() else { renewal = nil; return }
         let timer = Timer(fire: next.addingTimeInterval(1), interval: 0, repeats: false) { _ in
             MainActor.assumeIsolated { AgentLimitsMonitor.shared.renewed(since: now) }
@@ -366,9 +394,12 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         }
         waitForRenewal()
         changed()
-        // What is used of the new round, before anybody works in it.
-        let expired = limits.filter { $0.isOver(at: now) && $0.validUntil > scheduled }
-        if !expired.isEmpty { ask(ifOlderThan: 0, Array(Set(expired.map(\.agent)))) }
+        // What is used of the new round, before anybody works in it, and what is
+        // used now where the last word is a round old. One that can't tell isn't
+        // asked for that.
+        let due = limits.filter { limit in [limit.validUntil, limit.staleAt].contains { $0 > scheduled && $0 <= now } }
+        let agents = Set(due.map(\.agent)).filter { troubles[$0] == nil }
+        if !agents.isEmpty { ask(ifOlderThan: 0, Array(agents)) }
     }
 
     private func changed() {
@@ -379,10 +410,13 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     // MARK: Shown elsewhere
 
     /// Beside AOM's icon.
-    func rings(now: Date) -> [AgentRing] { AgentLimits.rings(limits, at: now, present: present) }
+    func rings(now: Date) -> [AgentRing] {
+        // One without limits would stand there empty for good.
+        AgentLimits.rings(limits, at: now, waiting: present.filter { troubles[$0] != AgentTrouble.none })
+    }
 
     func cells(now: Date) -> [AOMAgentUsage.Cell] {
-        AOMAgentUsage.cells(limits, troubles: troubles, present: present, now: now, waitingForClaude: waitingForClaude)
+        AOMAgentUsage.cells(limits, troubles: troubles, present: present, steps: AgentSetUp.shared.steps, now: now)
     }
 
     func statusHelp(now: Date) -> String {
@@ -411,17 +445,12 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         limit.isOld(at: now) && !limit.isOver(at: now) ? "as of \(AOMRelativeTime.string(limit.seen, now: now))" : nil
     }
 
-    var waitingForClaude: Bool {
-        claudeInstalled && !claudeReceived && (troubles[.claude] == .missing || troubles[.claude] == .signedOut)
-    }
-
     /// Why an agent shows nothing, and what would help.
     nonisolated static func words(_ trouble: AgentTrouble, of agent: CodingAgent) -> String {
-        let command = agent == .claude ? "claude" : agent == .codex ? "codex" : "agy"
         switch trouble {
-        case .missing: return agent == .claude ? "Connect the Claude app in Settings" : "Needs the \(command) command"
-        case .old: return "Update the \(command) command"
-        case .signedOut: return agent == .claude ? "Connect the Claude app in Settings" : "Sign in with \(command) in Terminal"
+        case .missing: return agent == .claude ? "Open the Code tab in Claude once" : agent == .codex ? "Needs the codex command" : "Needs Google’s agy command"
+        case .old: return "Its command is too old to be asked"
+        case .signedOut: return "Sign in to see its limits"
         case .none: return "Tells no limits"
         case .silent: return "Didn’t answer"
         }

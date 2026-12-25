@@ -10,6 +10,7 @@ struct AOMAgentUsageCard: View {
     let close: () -> Void
     let resized: () -> Void
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
+    @ObservedObject private var setUp = AgentSetUp.shared
     @AppStorage private var isOn: Bool
 
     init(close: @escaping () -> Void, resized: @escaping () -> Void) {
@@ -18,17 +19,15 @@ struct AOMAgentUsageCard: View {
     }
 
     var body: some View {
-        TimelineView(.everyMinute) { time in
-            content(now: time.date)
-        }
+        TimelineView(.everyMinute) { time in content(now: time.date) }
     }
 
     private func content(now: Date) -> some View {
-        let isPreview = PresetManager.isUIPreview
-        let cells = isPreview ? AOMAgentUsage.cells(AOMAgentUsage.sample(now), troubles: [:], present: [], now: now)
-            : isOn ? monitor.cells(now: now) : []
+        let isPreview = PresetManager.isUIPreview, limits = isPreview ? AOMAgentUsage.sample(now) : monitor.limits
+        let cells = isPreview ? AOMAgentUsage.cells(limits, troubles: [:], present: [], now: now) : isOn ? monitor.cells(now: now) : []
+        let note = cells.isEmpty ? nil : AOMAgentUsage.note(limits, now: now)
         return VStack(spacing: 0) {
-            if !cells.isEmpty { AOMAgentUsageLine(cells: cells, open: open, refresh: { monitor.ask(ifOlderThan: 0) }) }
+            if !cells.isEmpty { AOMAgentUsageLine(cells: cells, note: note, open: open, refresh: { monitor.ask(ifOlderThan: 0) }) }
         }
         // It may come once the panel is open.
         .onAppear {
@@ -36,6 +35,7 @@ struct AOMAgentUsageCard: View {
             if !isPreview { monitor.ask() }
         }
         .onChange(of: cells.isEmpty) { _, _ in DispatchQueue.main.async(execute: resized) }
+        .onChange(of: note == nil) { _, _ in DispatchQueue.main.async(execute: resized) }
     }
 
     private func open() {
@@ -47,19 +47,21 @@ struct AOMAgentUsageCard: View {
 /// The agents side by side.
 struct AOMAgentUsageLine: View {
     let cells: [AOMAgentUsage.Cell]
+    var note: String?
     let open: () -> Void
     let refresh: () -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(cells) { cell in
-                Button(action: open) { AOMAgentUsageCell(cell: cell) }
-                    .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
-                    .help(cell.help)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(cell.agent.name) limits")
-                    .accessibilityValue(cell.help)
-                    .accessibilityAddTraits(.isButton)
+        VStack(spacing: AOMSpace.x2) {
+            HStack(spacing: 0) {
+                ForEach(cells) { cell in
+                    AOMAgentUsageButton(cell: cell, style: AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale), open: open)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            if let note {
+                Text(note).aomText(AOMFont.caption, AOMColor.warningText).lineLimit(2).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.vertical, AOMSpace.x3)
@@ -69,6 +71,23 @@ struct AOMAgentUsageLine: View {
             [.settings("Agent Limits", at: AOMSettingsLink.agentLimits),
              AOMBarAction(id: "agentLimits.ask", title: "Refresh", identity: .neutral("arrow.clockwise"), run: refresh)]
         }
+    }
+}
+
+/// One agent to press: what helps it where it tells nothing, else the settings.
+struct AOMAgentUsageButton<Style: ButtonStyle>: View {
+    let cell: AOMAgentUsage.Cell
+    let style: Style
+    let open: () -> Void
+
+    var body: some View {
+        Button { if cell.canSetUp { AgentSetUp.shared.begin(cell.agent) } else { open() } } label: { AOMAgentUsageCell(cell: cell) }
+            .buttonStyle(style)
+            .help(cell.help)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(cell.canSetUp ? "\(cell.word ?? "Set Up"), \(cell.agent.name)" : "\(cell.agent.name) limits")
+            .accessibilityValue(cell.help)
+            .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -83,17 +102,19 @@ enum AOMAgentUsage {
         let percent: Int?
         /// The one the ring shows.
         let isLead: Bool
-        let isOld: Bool
         var isTight: Bool { (percent ?? 0) >= 90 }
     }
 
     struct Cell: Identifiable, Equatable {
         let agent: CodingAgent
-        /// Of the limit with the least left, as in the menu bar.
-        let percent: Int
+        /// Of the limit with the least left, as in the menu bar. nil: nobody
+        /// told it lately, and the ring is dotted.
+        let percent: Int?
         let lines: [Line]
         /// In place of the lines, when an agent told nothing.
         let word: String?
+        /// A press does what the word says.
+        let canSetUp: Bool
         /// All its limits, with their times.
         let help: String
         var id: String { agent.rawValue }
@@ -101,47 +122,52 @@ enum AOMAgentUsage {
 
     /// One for each agent. Where it counts its models apart, the fullest
     /// stands for each length; the others are in the help.
-    static func cells(_ limits: [AgentLimit], troubles: [CodingAgent: AgentTrouble], present: Set<CodingAgent>, now: Date, waitingForClaude: Bool = false) -> [Cell] {
+    static func cells(_ limits: [AgentLimit], troubles: [CodingAgent: AgentTrouble], present: Set<CodingAgent>,
+                      steps: [CodingAgent: AgentSetUp.Step] = [:], now: Date) -> [Cell] {
         CodingAgent.allCases.compactMap { agent in
-            let own = limits.filter { $0.agent == agent }
-            guard !own.isEmpty else {
-                guard present.contains(agent) else { return nil }
-                if agent == .claude && waitingForClaude {
-                    return Cell(agent: agent, percent: 0, lines: [], word: "Waiting",
-                                help: "Claude Code\nWaiting for the first reply in a new Code conversation")
-                }
-                let trouble = troubles[agent]
-                return Cell(agent: agent, percent: 0, lines: [], word: trouble.map(word) ?? "Asking…",
-                            help: [agent.name, trouble.map { AgentLimitsMonitor.words($0, of: agent) }].compactMap { $0 }.joined(separator: "\n"))
-            }
-            let lead = AgentLimits.tightest(own, at: now)
-            let lines = Set(own.map(\.minutes)).sorted().compactMap { minutes -> Line? in
-                let these = own.filter { $0.minutes == minutes }
-                guard let shown = AgentLimits.tightest(these, at: now) ?? these.first else { return nil }
-                return Line(id: minutes, title: shown.short, percent: shown.isOver(at: now) ? nil : shown.percent, isLead: lead?.minutes == minutes,
-                            isOld: !shown.isOver(at: now) && shown.isOld(at: now))
-            }
-            let all = own.map { limit in
+            let own = limits.filter { $0.agent == agent }, trouble = troubles[agent]
+            guard !own.isEmpty || present.contains(agent) else { return nil }
+            let known = own.map { limit in
                 let name = [limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst
                 return [name + ": " + AgentLimitsMonitor.words(limit, now: now), AgentLimitsMonitor.age(limit, now: now)].compactMap { $0 }.joined(separator: ", ")
             }
-            var note: [String] = []
-            if agent == .claude && waitingForClaude {
-                note = ["Waiting for a reply in a new Code conversation"]
-            } else if lead == nil || lead?.isOld(at: now) == true, let trouble = troubles[agent], agent != .claude {
-                note = [AgentLimitsMonitor.words(trouble, of: agent)]
+            let fresh = own.filter { !$0.isStale(at: now) }
+            guard let lead = AgentLimits.tightest(fresh, at: now) else {
+                let why = steps[agent].map(AgentSetUp.words) ?? trouble.map { AgentLimitsMonitor.words($0, of: agent) }
+                return Cell(agent: agent, percent: nil, lines: [], word: steps[agent].map(word) ?? trouble.map(word) ?? "Asking…",
+                            canSetUp: steps[agent] == nil && AgentSetUp.title(trouble, of: agent) != nil,
+                            help: ([agent.name, why].compactMap { $0 } + known).joined(separator: "\n"))
             }
-            return Cell(agent: agent, percent: lead?.percent ?? 0, lines: lines, word: nil, help: ([agent.name] + all + note).joined(separator: "\n"))
+            let lines = Set(fresh.map(\.minutes)).sorted().compactMap { minutes -> Line? in
+                let these = fresh.filter { $0.minutes == minutes }
+                guard let shown = AgentLimits.tightest(these, at: now) ?? these.first else { return nil }
+                return Line(id: minutes, title: shown.short, percent: shown.isOver(at: now) ? nil : shown.percent, isLead: lead.minutes == minutes)
+            }
+            return Cell(agent: agent, percent: lead.percent, lines: lines, word: nil, canSetUp: false, help: ([agent.name] + known).joined(separator: "\n"))
         }
+    }
+
+    /// Only once little is left: which limit it is, and when it begins anew.
+    static func note(_ limits: [AgentLimit], now: Date) -> String? {
+        guard let limit = AgentLimits.tightest(limits.filter { !$0.isStale(at: now) }, at: now), limit.percent >= 90, let resets = limit.resets else { return nil }
+        return "\(limit.owner) \(limit.name) resets \(AgentLimitsMonitor.clock(resets, now: now))"
     }
 
     /// Short enough for its place beside a ring.
     static func word(_ trouble: AgentTrouble) -> String {
         switch trouble {
-        case .missing, .signedOut: "Set Up"
+        case .missing: "Set Up"
+        case .signedOut: "Sign In"
         case .old: "Update"
         case .none: "No limits"
-        case .silent: "Timeout"
+        case .silent: "No answer"
+        }
+    }
+
+    static func word(_ step: AgentSetUp.Step) -> String {
+        switch step {
+        case .getting(let part): part.map { "Get \(Int($0 * 100))%" } ?? "Getting…"
+        case .browser: "Browser…"
         }
     }
 
@@ -161,26 +187,17 @@ struct AOMAgentUsageCell: View {
     var body: some View {
         HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
             ZStack {
-                if cell.lines.contains(where: { $0.percent != nil }) {
-                    if cell.percent == 0 {
-                        Circle().strokeBorder(cell.agent.tint.bottomColor, lineWidth: 2)
-                    } else {
-                        AOMRing(fraction: Double(cell.percent) / 100, tint: cell.agent.tint, lineWidth: 4)
-                    }
+                if let percent = cell.percent {
+                    AOMRing(fraction: Double(percent) / 100, tint: cell.agent.tint, lineWidth: 4)
                 } else {
-                    Circle().strokeBorder(cell.agent.tint.bottomColor, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
+                    // Dots: there is no reading, which isn't 0 %.
+                    Circle().inset(by: 1).stroke(cell.agent.tint.bottomColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 4]))
                 }
                 AOMAgentMark(agent: cell.agent).frame(width: AOMSize.usageRingIcon, height: AOMSize.usageRingIcon)
             }
             .frame(width: AOMSize.usageRing, height: AOMSize.usageRing)
-            .overlay(alignment: .bottomTrailing) {
-                if cell.lines.contains(where: { $0.isOld }) {
-                    Image(systemName: "clock.fill").font(AOMFont.caption).foregroundStyle(AOMColor.text)
-                        .background(Circle().fill(AOMColor.canvas))
-                }
-            }
             VStack(alignment: .leading, spacing: 1) {
-                if let word = cell.word { Text(word).aomText(AOMFont.caption, AOMColor.textGuide) }
+                if let word = cell.word { Text(word).aomText(AOMFont.caption.weight(cell.canSetUp ? .semibold : .regular), cell.canSetUp ? AOMColor.accent : AOMColor.textGuide) }
                 ForEach(cell.lines) { line in
                     HStack(spacing: AOMSpace.x1) {
                         Text(line.title).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
@@ -194,7 +211,6 @@ struct AOMAgentUsageCell: View {
             // The rings stand still while the figures change.
             .frame(width: AOMSize.usageFigures, alignment: .leading)
         }
-        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
     }
 }

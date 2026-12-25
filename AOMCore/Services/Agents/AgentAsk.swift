@@ -2,7 +2,7 @@ import Foundation
 
 /// 9.5: asks the coding agents themselves what is left of their limits, each
 /// the way its maker lets other programs ask: Codex over its app server, Claude
-/// Code with a control request, Antigravity over ACP. The agent signs in as it
+/// Code with a control request, Antigravity with `agy usage`. The agent signs in as it
 /// always does. AOM reads no token, and no model answers, so asking uses
 /// nothing up and begins no round of a limit.
 public enum AgentTrouble: String, Equatable, Sendable {
@@ -137,113 +137,42 @@ public struct ClaudeTalk: AgentTalk {
 
 // MARK: Antigravity
 
-/// `agy acp`, the Agent Client Protocol server of Antigravity's command. From
-/// 1.5.31 it offers `/usage`, which it answers without a model. A version that
-/// doesn't offer it would hand the word to a model and use the limit up, so it
-/// is sent only once it was offered.
-public struct AntigravityTalk: AgentTalk {
-    public private(set) var answer: AgentAnswer?
-    private let now: Date
-    /// An empty folder of AOM's: the agent looks at no work of anybody's.
-    private let folder: String
-    private var session: String?
-    private var offers: Bool?
-    private var hasAsked = false
-    private var text = ""
+/// `agy usage --json`, what Antigravity's command says of its limits. It opens
+/// no conversation and asks no model. 9.5.2: until then it was asked over ACP,
+/// which made a conversation for each question and told the times in words.
+public enum AntigravityUsage {
+    public static let arguments = ["usage", "--json"]
+    /// Ends with 0 when somebody is signed in, and with 1 when nobody is.
+    public static let signedInArguments = ["login", "--status"]
 
-    public init(folder: String, now: Date = Date()) { (self.folder, self.now) = (folder, now) }
-
-    public static let arguments = ["acp", "--log-file", "/dev/null"]
-    static let first = [1, 5, 31]
-    public var opening: [Data] {
-        [AgentLine.request(0, "initialize", ["protocolVersion": 1, "clientCapabilities": [String: Any](), "clientInfo": AgentLine.client])]
-    }
-
-    public mutating func hear(_ message: [String: Any]) -> [Data] {
-        if let method = message["method"] as? String {
-            guard method == "session/update", let params = message["params"] as? [String: Any], let update = params["update"] as? [String: Any] else { return [] }
-            return hear(update: update)
+    /// What it printed, or why it told nothing. nil: ask whether it is signed in.
+    public static func answer(_ output: Data, error: String, at now: Date) -> AgentAnswer? {
+        if let all = (try? JSONSerialization.jsonObject(with: output)) as? [String: Any],
+           let data = (all["command"] as? [String: Any])?["data"] as? [String: Any], let groups = data["groups"] as? [[String: Any]] {
+            return .of(groups.flatMap { limits($0, at: now) })
         }
-        guard let id = (message["id"] as? NSNumber)?.intValue else { return [] }
-        if let trouble = AgentLine.trouble(message["error"]) { answer = .trouble(trouble); return [] }
-        let result = message["result"] as? [String: Any] ?? [:]
-        switch id {
-        case 0:
-            if let version = (result["agentInfo"] as? [String: Any])?["version"] as? String, Self.isOld(version) { answer = .trouble(.old); return [] }
-            return [AgentLine.request(1, "session/new", ["cwd": folder, "mcpServers": [Any]()])]
-        case 1:
-            session = result["sessionId"] as? String
-            if session == nil { answer = .trouble(.silent) }
-            return ask()
-        case 2:
-            answer = .of(Self.limits(text, at: now))
-            return []
-        default: return []
+        let words = (error + " " + String(decoding: output.prefix(2_000), as: UTF8.self)).lowercased()
+        if words.contains("no quota") { return .trouble(.none) }
+        if words.contains("unknown flag") || words.contains("not defined") || words.contains("unknown command") { return .trouble(.old) }
+        return words.contains("sign in") || words.contains("signed in") || words.contains("log in") || words.contains("authenticat") ? .trouble(.signedOut) : nil
+    }
+
+    /// Each group of models has limits of its own. One that is off, or counted
+    /// in something else, has no share and is left out.
+    static func limits(_ group: [String: Any], at now: Date) -> [AgentLimit] {
+        let name = (group["name"] as? String ?? "").replacingOccurrences(of: " models", with: "", options: [.caseInsensitive, .backwards, .anchored])
+        return (group["buckets"] as? [[String: Any]] ?? []).compactMap { bucket in
+            guard bucket["disabled"] as? Bool != true, let left = AgentLimits.number(bucket["remaining_fraction"]), (0...1).contains(left),
+                  let minutes = ["window", "id", "name"].lazy.compactMap({ minutes(bucket[$0] as? String ?? "") }).first else { return nil }
+            return AgentLimit(agent: .antigravity, minutes: minutes, used: 100 - left * 100, resets: (bucket["reset_time"] as? String).flatMap(AgentLimits.time),
+                              seen: now, group: name.isEmpty ? nil : name)
         }
-    }
-
-    private mutating func hear(update: [String: Any]) -> [Data] {
-        switch update["sessionUpdate"] as? String {
-        case "available_commands_update":
-            offers = (update["availableCommands"] as? [[String: Any]] ?? []).contains { $0["name"] as? String == "usage" }
-            return ask()
-        case "agent_message_chunk" where hasAsked:
-            text += (update["content"] as? [String: Any])?["text"] as? String ?? ""
-        default: break
-        }
-        return []
-    }
-
-    /// The commands may be told before the session has its name, or after.
-    private mutating func ask() -> [Data] {
-        guard let session, let offers, !hasAsked, answer == nil else { return [] }
-        guard offers else { answer = .trouble(.old); return [] }
-        hasAsked = true
-        return [AgentLine.request(2, "session/prompt", ["sessionId": session, "prompt": [["type": "text", "text": "/usage"]]])]
-    }
-
-    static func isOld(_ version: String) -> Bool {
-        let parts = version.split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 }
-        guard parts.count >= 2 else { return false }
-        return parts.lexicographicallyPrecedes(first)
-    }
-
-    /// What `/usage` says: under "Quota", each group of models with its limits,
-    /// "Weekly Limit Remaining: 75% (resets 2027-02-01 12:00 UTC)". A limit
-    /// that is off, or told as a count, has no percent and is left out.
-    static func limits(_ text: String, at now: Date) -> [AgentLimit] {
-        var found: [AgentLimit] = [], group: String?, isQuota = false
-        for raw in text.split(whereSeparator: \.isNewline) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("#") { isQuota = line.lowercased().contains("quota"); continue }
-            guard isQuota else { continue }
-            let words = line.drop { "-*\u{2022} ".contains($0) }.replacingOccurrences(of: "*", with: "")
-            guard let colon = words.range(of: ": ") else {
-                group = words.isEmpty ? group : words.replacingOccurrences(of: " models", with: "", options: [.caseInsensitive, .backwards, .anchored])
-                continue
-            }
-            let rest = words[colon.upperBound...]
-            guard let minutes = minutes(String(words[..<colon.lowerBound])), let sign = rest.firstIndex(of: "%"),
-                  let left = Double(rest[..<sign].trimmingCharacters(in: .whitespaces)), (0...100).contains(left) else { continue }
-            found.append(AgentLimit(agent: .antigravity, minutes: minutes, used: 100 - left, resets: resets(String(rest)), seen: now, group: group))
-        }
-        return found
     }
 
     private static func minutes(_ name: String) -> Int? {
         let name = name.lowercased()
-        if name.contains("five hour") || name.contains("5-hour") || name.contains("5 hour") { return 300 }
-        return name.contains("daily") ? 1440 : name.contains("weekly") ? 10_080 : name.contains("monthly") ? 43_200 : nil
-    }
-
-    private static func resets(_ text: String) -> Date? {
-        guard let word = text.range(of: "resets ") else { return nil }
-        let told = text[word.upperBound...].prefix { $0 != ")" }.trimmingCharacters(in: .whitespaces)
-        let form = DateFormatter()
-        form.locale = Locale(identifier: "en_US_POSIX")
-        form.timeZone = TimeZone(identifier: "UTC")
-        form.dateFormat = "yyyy-MM-dd HH:mm 'UTC'"
-        return form.date(from: told) ?? AgentLimits.time(told)
+        if ["5h", "5-h", "5 h", "five", "session"].contains(where: name.contains) { return 300 }
+        return name.contains("daily") ? 1440 : name.contains("week") ? 10_080 : name.contains("month") ? 43_200 : nil
     }
 }
 

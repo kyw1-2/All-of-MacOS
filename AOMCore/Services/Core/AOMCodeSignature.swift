@@ -10,6 +10,17 @@ public enum AOMCodeSignature {
         return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures), nil) == errSecSuccess
     }
 
+    /// Intact, and signed by the maker with this team at Apple: what AOM
+    /// fetches, and what it finds in another app's folder.
+    public static func isValid(_ url: URL, team: String) -> Bool {
+        var code: SecStaticCode?, rule: SecRequirement?
+        guard team.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }),
+              SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
+              SecRequirementCreateWithString("anchor apple generic and certificate leaf[subject.OU] = \"\(team)\"" as CFString, [], &rule) == errSecSuccess
+        else { return false }
+        return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures), rule) == errSecSuccess
+    }
+
     /// `isValid`, remembered for an hour while the app's executable, its
     /// Info.plist and the list its signature seals are the files they were.
     /// The check hashes every resource of an app: seconds for a large one,

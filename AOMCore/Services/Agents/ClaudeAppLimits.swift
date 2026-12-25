@@ -104,25 +104,20 @@ public enum ClaudeExtension {
 /// One small ring in the menu bar for each agent.
 public struct AgentRing: Equatable, Sendable {
     public var agent: CodingAgent
-    /// Of the limit with the least left.
-    public var percent: Int
-    /// Nobody said anything of it for a whole round.
-    public var isOld: Bool
-    /// A broken outline means no current reading. Zero has a continuous track.
-    public var hasReading = true
+    /// Of the limit with the least left. nil: nobody told it lately, which
+    /// isn't 0 %.
+    public var percent: Int?
 
-    public init(agent: CodingAgent, percent: Int, isOld: Bool = false) { (self.agent, self.percent, self.isOld) = (agent, percent, isOld) }
+    public init(agent: CodingAgent, percent: Int?) { (self.agent, self.percent) = (agent, percent) }
 }
 
 public extension AgentLimits {
-    static func rings(_ all: [AgentLimit], at now: Date, present: Set<CodingAgent> = []) -> [AgentRing] {
+    /// The agents that told something, and those `waiting` to, in their order.
+    static func rings(_ all: [AgentLimit], at now: Date, waiting: Set<CodingAgent> = []) -> [AgentRing] {
         CodingAgent.allCases.compactMap { agent in
             let own = all.filter { $0.agent == agent }
-            guard !own.isEmpty || present.contains(agent) else { return nil }
-            let current = tightest(own, at: now)
-            var ring = AgentRing(agent: agent, percent: current?.percent ?? 0, isOld: current?.isOld(at: now) ?? false)
-            ring.hasReading = current != nil
-            return ring
+            guard !own.isEmpty || waiting.contains(agent) else { return nil }
+            return AgentRing(agent: agent, percent: tightest(own.filter { !$0.isStale(at: now) }, at: now)?.percent)
         }
     }
 

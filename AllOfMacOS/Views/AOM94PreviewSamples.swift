@@ -152,7 +152,7 @@ private struct AOMAgentRingsGallery: View {
     private static let samples: [[AgentRing]] = [
         [.init(agent: .claude, percent: 29), .init(agent: .codex, percent: 0), .init(agent: .antigravity, percent: 62)],
         [.init(agent: .claude, percent: 92), .init(agent: .codex, percent: 100), .init(agent: .antigravity, percent: 3)],
-        [.init(agent: .claude, percent: 50, isOld: true), .init(agent: .codex, percent: 75)],
+        [.init(agent: .claude, percent: nil), .init(agent: .codex, percent: 75), .init(agent: .antigravity, percent: nil)],
     ]
 
     /// One at its limit, one hardly used, one that still has to be set up.
@@ -163,6 +163,13 @@ private struct AOMAgentRingsGallery: View {
         }
         return AOMAgentUsage.cells([limit(.claude, 300, 100), limit(.claude, 10_080, 64), limit(.codex, 300, 3), limit(.codex, 10_080, 0)],
                                    troubles: [.antigravity: .missing], present: [.antigravity], now: now)
+    }
+
+    /// Two that have to be signed in, and one whose browser page is open.
+    private static var unread: [AOMAgentUsage.Cell] {
+        AOMAgentUsage.cells([AgentLimit(agent: .claude, minutes: 10_080, used: 0, resets: nil, seen: Date().addingTimeInterval(-50_000))],
+                            troubles: [.claude: .signedOut, .codex: .silent, .antigravity: .signedOut], present: Set(CodingAgent.allCases),
+                            steps: [.antigravity: .browser(nil)], now: Date())
     }
 
     private func bar(_ scheme: ColorScheme) -> some View {
@@ -186,7 +193,10 @@ private struct AOMAgentRingsGallery: View {
                 }
                 HStack(alignment: .top, spacing: AOMSpace.x4) {
                     AOMAgentUsageCard(close: {}, resized: {})
-                    AOMAgentUsageLine(cells: Self.uneven, open: {}, refresh: {})
+                    VStack(spacing: AOMSpace.x4) {
+                        AOMAgentUsageLine(cells: Self.uneven, open: {}, refresh: {})
+                        AOMAgentUsageLine(cells: Self.unread, open: {}, refresh: {})
+                    }
                 }
                 AOMSection("Agent Limits") {
                     ForEach(SettingsCatalog.extraItems().filter { $0.id.hasPrefix("agentLimits") }) { $0.content }

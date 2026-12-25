@@ -62,48 +62,29 @@ final class AOM95AgentAskTests: XCTestCase {
 
     // MARK: Antigravity
 
-    private let usage = "### Session\\n- Context: 0 / 1048576 tokens (0%)\\n- Total tokens: 0\\n\\n### Quota\\n- **Gemini Models**\\n  - Weekly Limit Remaining: 75% (resets 2027-02-01 12:00 UTC)\\n  - Five Hour Limit Remaining: 20% (resets 2027-01-15 12:00 UTC)\\n- **Claude and GPT models**\\n  - Weekly Limit Remaining: 100%\\n  - Five Hour Limit Remaining: disabled"
-    private let offer = #"{"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"plan"},{"name":"usage"}]}}}"#
-
-    func testAntigravityOverACP() {
-        for commandsFirst in [false, true] {
-            var talk = AntigravityTalk(folder: "/tmp/empty", now: now)
-            XCTAssertEqual(methods(talk.opening), ["initialize"])
-            XCTAssertEqual(methods(talk.hear(object(#"{"id":0,"result":{"agentInfo":{"name":"Antigravity ACP Server","version":"1.6.4"}}}"#))), ["session/new"])
-            let session = #"{"id":1,"result":{"sessionId":"s"}}"#
-            XCTAssertTrue(talk.hear(object(commandsFirst ? offer : session)).isEmpty)
-            let asked = talk.hear(object(commandsFirst ? session : offer))
-            XCTAssertEqual(methods(asked), ["session/prompt"])
-            XCTAssertTrue(asked.first.map { String(decoding: $0, as: UTF8.self).contains(#""text":"/usage""#) } ?? false)
-            XCTAssertTrue(talk.hear(object(offer)).isEmpty, "asked once")
-            let half = usage.index(usage.startIndex, offsetBy: 150)
-            for part in [usage[..<half], usage[half...]] {
-                _ = talk.hear(object(#"{"method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":""# + part + #""}}}}"#))
-            }
-            XCTAssertNil(talk.answer)
-            _ = talk.hear(object(#"{"id":2,"result":{"stopReason":"end_turn"}}"#))
-            guard case .limits(let limits)? = talk.answer else { return XCTFail("\(String(describing: talk.answer))") }
-            XCTAssertEqual(limits.map { "\($0.group ?? "") \($0.short) \($0.percent)" }, ["Gemini 7d 25", "Gemini 5h 80", "Claude and GPT 7d 0"])
-            XCTAssertEqual(limits[0].resets, ISO8601DateFormatter().date(from: "2027-02-01T12:00:00Z"))
-            XCTAssertNil(limits[2].resets, "a round that hasn't begun")
-        }
+    private func usage(_ buckets: String, group: String = "Gemini Models") -> Data {
+        Data(#"{"conversation_id":"","status":"SUCCESS","response":"","command":{"name":"usage","data":{"groups":[{"name":"\#(group)","buckets":[\#(buckets)]}]}}}"#.utf8)
     }
 
-    /// Handed to a model, the word would use up what is asked for.
-    func testAnAntigravityThatDoesNotOfferUsageIsNotAsked() {
-        var old = AntigravityTalk(folder: "/tmp/empty", now: now)
-        XCTAssertTrue(old.hear(object(#"{"id":0,"result":{"agentInfo":{"version":"1.5.30"}}}"#)).isEmpty)
-        XCTAssertEqual(old.answer, .trouble(.old))
-        var other = AntigravityTalk(folder: "/tmp/empty", now: now)
-        _ = other.hear(object(#"{"id":0,"result":{}}"#))
-        _ = other.hear(object(#"{"id":1,"result":{"sessionId":"s"}}"#))
-        XCTAssertTrue(other.hear(object(offer.replacingOccurrences(of: "usage\"}", with: "learn\"}"))).isEmpty)
-        XCTAssertEqual(other.answer, .trouble(.old))
-        var out = AntigravityTalk(folder: "/tmp/empty", now: now)
-        _ = out.hear(object(#"{"id":0,"result":{}}"#))
-        _ = out.hear(object(#"{"id":1,"error":{"code":-32000,"message":"Authentication required"}}"#))
-        XCTAssertEqual(out.answer, .trouble(.signedOut))
-        XCTAssertEqual(["1.5.31", "1.6.0", "2.0", "1.5.9", "0.9"].map(AntigravityTalk.isOld), [false, false, false, true, true])
+    /// 9.5.2: `agy usage --json`, as 1.6.4 answers. Its words name the times in
+    /// the Mac's own zone, which AOM took for none.
+    func testAntigravityTellsItsUsage() {
+        let answer = AntigravityUsage.answer(usage(#"{"id":"gemini-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.28208640217781067,"reset_time":"2027-01-01T09:26:55Z"},{"id":"gemini-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":1},{"id":"x","window":"daily"},{"id":"y","window":"monthly","remaining_fraction":0.5,"disabled":true}"#), error: "", at: now)
+        guard case .limits(let limits)? = answer else { return XCTFail("\(String(describing: answer))") }
+        XCTAssertEqual(limits.map { "\($0.group ?? "") \($0.short) \($0.percent)" }, ["Gemini 7d 71", "Gemini 5h 0"])
+        XCTAssertEqual(limits[0].resets, ISO8601DateFormatter().date(from: "2027-01-01T09:26:55Z"))
+        XCTAssertNil(limits[1].resets, "a round that hasn't begun")
+        XCTAssertEqual(AntigravityUsage.answer(usage(#"{"name":"Five Hour Limit Remaining","remaining_fraction":0.25}"#, group: "Claude and GPT models"), error: "", at: now),
+                       .limits([AgentLimit(agent: .antigravity, minutes: 300, used: 75, resets: nil, seen: now, group: "Claude and GPT")]))
+    }
+
+    func testAnAntigravityThatTellsNothing() {
+        func answer(_ error: String) -> AgentAnswer? { AntigravityUsage.answer(Data(), error: error, at: now) }
+        XCTAssertEqual(answer("Error: no quota summary is available for this account"), .trouble(.none), "signed in through Google Cloud")
+        XCTAssertEqual(answer("Error: unknown flag: --json"), .trouble(.old))
+        XCTAssertEqual(answer("Error: not signed in. Run agy login"), .trouble(.signedOut))
+        XCTAssertNil(answer("something else"), "then it is asked whether it is signed in")
+        XCTAssertEqual(AntigravityUsage.answer(usage(""), error: "", at: now), .trouble(.none))
     }
 
     // MARK: Holding one
@@ -141,9 +122,10 @@ final class AOM95AgentAskTests: XCTestCase {
                                          limit(.antigravity, 300, 100, group: "Claude and GPT"), limit(.antigravity, 10_080, 41, group: "Gemini")],
                                         troubles: [.claude: .signedOut], present: [.claude, .codex, .antigravity], now: now)
         XCTAssertEqual(cells.map(\.agent), [.claude, .codex, .antigravity])
-        XCTAssertEqual(cells.map(\.word), ["Set Up", nil, nil])
-        XCTAssertEqual(cells.map(\.percent), [0, 0, 100], "the ring is the menu bar's")
-        XCTAssertEqual(cells[0].help, "Claude Code\nConnect the Claude app in Settings")
+        XCTAssertEqual(cells.map(\.word), ["Sign In", nil, nil])
+        XCTAssertEqual(cells.map(\.canSetUp), [true, false, false])
+        XCTAssertEqual(cells.map(\.percent), [nil, 0, 100], "the ring is the menu bar's")
+        XCTAssertEqual(cells[0].help, "Claude Code\nSign in to see its limits")
         XCTAssertEqual(cells[1].lines.map(\.title), ["5h", "7d"])
         XCTAssertEqual(cells[1].lines.map(\.percent), [0, nil], "a round that ended says nothing of the next")
         XCTAssertEqual(cells[1].lines.map(\.isLead), [true, false])
@@ -158,7 +140,7 @@ final class AOM95AgentAskTests: XCTestCase {
         XCTAssertTrue(AOMAgentUsage.cells([], troubles: [.antigravity: .missing], present: [], now: now).isEmpty)
         let cells = AOMAgentUsage.cells([], troubles: [.antigravity: .missing], present: [.antigravity], now: now)
         XCTAssertEqual(cells.map(\.word), ["Set Up"])
-        XCTAssertEqual(cells.map(\.help), ["Antigravity\nNeeds the agy command"])
+        XCTAssertEqual(cells.map(\.help), ["Antigravity\nNeeds Google’s agy command"])
         XCTAssertEqual(AOMAgentUsage.cells([], troubles: [:], present: [.codex], now: now).map(\.word), ["Asking…"])
     }
 

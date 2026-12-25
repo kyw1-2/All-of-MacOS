@@ -57,11 +57,17 @@ public struct AgentLimit: Codable, Equatable, Sendable, Identifiable {
 
     public var percent: Int { Int(min(100, max(0, used)).rounded(.down)) }
     public var isReached: Bool { used >= 100 }
-    /// It has begun anew since, and how much of it is used nobody has said.
+    /// When it begins anew, as far as is known.
     public var validUntil: Date { resets ?? seen.addingTimeInterval(Double(minutes) * 60) }
+    /// It has begun anew since, and how much of it is used nobody has said.
     public func isOver(at now: Date) -> Bool { validUntil <= now }
     /// Ten minutes on, it is said how old a value is.
     public func isOld(at now: Date) -> Bool { now.timeIntervalSince(seen) > 600 }
+    /// From then on it says nothing of now, and no figure is shown for it: a
+    /// whole round later. What Claude's app noted, which has no time of a
+    /// reset, is out of date sooner: the app looks a few times a day.
+    public var staleAt: Date { seen.addingTimeInterval(agent == .claude && resets == nil ? 3600 : 5 * 3600) }
+    public func isStale(at now: Date) -> Bool { staleAt <= now }
 
     /// "1:40", "2d": until it begins anew.
     public func timeLeft(at now: Date) -> String? {

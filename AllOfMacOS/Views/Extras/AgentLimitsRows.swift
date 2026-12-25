@@ -1,9 +1,11 @@
 import AOMCore
 import SwiftUI
 
-/// 9.4 (new feature 1), in Settings › AI: a bar for each limit.
+/// 9.4 (new feature 1), in Settings › AI: a bar for each limit. 9.5.2: and
+/// beside an agent that tells nothing, the button that sets it up.
 struct AgentLimitsRows: View {
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
+    @ObservedObject private var setUp = AgentSetUp.shared
     @AppStorage private var isOn: Bool
 
     init() { _isOn = AppStorage(wrappedValue: false, AOMExtra.agentLimits.key) }
@@ -13,43 +15,40 @@ struct AgentLimitsRows: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(CodingAgent.allCases, id: \.self) { agent in
                     let limits = monitor.limits.filter { $0.agent == agent }
-                    AOMSettingRow(agent.name, detail: limits.isEmpty ? nothing(agent) : pace(limits, now: time.date), indent: true) {
+                    AOMSettingRow(agent.name, detail: detail(agent, limits, now: time.date), indent: true) {
                         VStack(alignment: .trailing, spacing: AOMSpace.x2) {
                             ForEach(limits) { bar($0, now: time.date) }
-                            if agent == .antigravity, limits.isEmpty, isOn, monitor.present.contains(agent), monitor.troubles[agent] != nil {
-                                Button("How to Set Up") { AOMAgentCommandGuide.open() }.controlSize(.small)
-                                    .help("AOM asks Google’s agy command for your limits. Sign in once with agy, then press Refresh.")
-                            }
+                            if isOn { AgentSetUpButtons(agent: agent, trouble: hasReading(limits, now: time.date) ? nil : monitor.troubles[agent], step: setUp.steps[agent]) }
                         }
                     }
                 }
                 if isOn {
                     HStack {
                         Spacer()
-                        Button(monitor.asking.isEmpty ? "Refresh" : "Checking…") { monitor.ask(ifOlderThan: 0) }
+                        Button(monitor.asking.isEmpty ? "Refresh" : "Asking…") { monitor.ask(ifOlderThan: 0) }
                             .disabled(!monitor.asking.isEmpty)
                             .controlSize(.small)
-                    }.padding(.vertical, AOMSpace.x1)
+                    }
+                    .padding(.vertical, AOMSpace.x1)
                 }
             }
         }
         .onAppear { monitor.ask() }
     }
 
-    private func nothing(_ agent: CodingAgent) -> String {
+    private func hasReading(_ limits: [AgentLimit], now: Date) -> Bool { AgentLimits.tightest(limits.filter { !$0.isStale(at: now) }, at: now) != nil }
+
+    private func detail(_ agent: CodingAgent, _ limits: [AgentLimit], now: Date) -> String? {
         guard isOn else { return "Off" }
-        if agent == .claude && monitor.waitingForClaude { return "Waiting for a reply in a new Code conversation" }
+        if let step = setUp.steps[agent] { return AgentSetUp.words(step) }
+        if hasReading(limits, now: now) { return pace(limits, now: now) }
+        if let problem = setUp.problems[agent] { return problem }
         guard let trouble = monitor.troubles[agent] else { return monitor.present.contains(agent) ? "Asking…" : "Not on this Mac" }
-        if agent == .antigravity, trouble == .missing { return "App detected. Set up Google’s agy command to read limits" }
-        if agent == .claude, trouble == .missing, !ClaudeAppLink.isPossible() { return "Open the Code tab in Claude to set up usage" }
         return AgentLimitsMonitor.words(trouble, of: agent)
     }
 
     /// Only what goes on being used at the present pace.
     private func pace(_ limits: [AgentLimit], now: Date) -> String? {
-        if let first = limits.first, limits.allSatisfy({ $0.isOver(at: now) }), monitor.troubles[first.agent] != nil {
-            return nothing(first.agent)
-        }
         for limit in limits where !limit.isOver(at: now) {
             if let end = AgentLimits.runsOut(monitor.paces[limit.id] ?? [], resets: limit.resets, now: now) {
                 return "At this pace the \(limit.name) is reached at \(AgentLimitsMonitor.clock(end, now: now))"
@@ -79,6 +78,37 @@ struct AgentLimitsRows: View {
     }
 }
 
+/// What helps an agent that tells nothing: one button, and while its sign-in is
+/// open in the browser, the page again and a way out.
+struct AgentSetUpButtons: View {
+    let agent: CodingAgent
+    let trouble: AgentTrouble?
+    let step: AgentSetUp.Step?
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x2) {
+            if let step {
+                if case .browser(let page?) = step { Button("Open Page Again") { NSWorkspace.shared.open(page) } }
+                Button("Cancel") { AgentSetUp.shared.cancel(agent) }
+            } else if let title = AgentSetUp.title(trouble, of: agent) {
+                Button(title) { AgentSetUp.shared.begin(agent) }.accessibilityLabel("\(title), \(agent.name)").help(help)
+            } else if agent == .claude, FileManager.default.fileExists(atPath: ClaudeAppLink.signInMark.path) {
+                Button("Sign Out") { AgentSetUp.shared.signOutOfClaude() }
+                    .help("Ends the sign-in made here. The Claude app and Claude Code in Terminal stay signed in.")
+            }
+        }
+        .controlSize(.small)
+    }
+
+    private var help: String {
+        switch agent {
+        case .claude: "Opens Claude’s sign-in in your browser. Claude Code keeps it in your keychain, apart from the one in Terminal, and AOM asks it for your limits. AOM sees no password and no token."
+        case .codex: "Opens ChatGPT’s sign-in in your browser. Codex keeps it, and AOM asks Codex for your limits. AOM sees no password and no token."
+        case .antigravity: "Gets Google’s agy command from its makers’ page on GitHub if it isn’t here (about 115 MB), makes sure Google signed it, puts it into ~/.local/bin, and opens Google’s sign-in in your browser. Google Cloud isn’t needed. AOM sees no password and no token."
+        }
+    }
+}
+
 /// Installing the extension and receiving a reading are separate steps.
 struct ClaudeAppRow: View {
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
@@ -93,7 +123,7 @@ struct ClaudeAppRow: View {
         AOMSettingRow("Claude’s desktop app",
                       detail: trouble ?? linkDetail,
                       indent: true,
-                      help: "Connect puts a small extension into ~/.claude/skills/\(ClaudeExtension.name). Claude Code loads it in the app’s Code tab and in Terminal, and after an answer it writes your plan’s two percentages, and when each begins anew, into a file for AOM. It reads nothing else and sends nothing. None of Claude Code’s settings change, and Disconnect takes it away. Without it AOM reads the percentages the app noted last, which can be hours old.") {
+                      help: "Connect puts a small extension into ~/.claude/skills/\(ClaudeExtension.name). Claude Code loads it in the app’s Code tab and in Terminal, and after an answer it writes your plan’s two percentages, and when each begins anew, into a file for AOM. It reads nothing else and sends nothing. None of Claude Code’s settings change, and Disconnect takes it away. Signed in above, AOM asks Claude Code itself and doesn’t need it.") {
             Button(isConnected ? "Disconnect" : "Connect") { change() }
                 .controlSize(.small)
                 .disabled(!isConnected && !ClaudeAppLink.isPossible())
@@ -108,12 +138,6 @@ struct ClaudeAppRow: View {
         } catch { trouble = error.localizedDescription }
         monitor.updateClaudeLink()
     }
-}
-
-/// Google's own page on installing `agy`.
-enum AOMAgentCommandGuide {
-    static let page = "https://antigravity.google/docs/getting-started/?app=antigravity&tab=cli"
-    @MainActor static func open() { URL(string: page).map { _ = NSWorkspace.shared.open($0) } }
 }
 
 /// `aom` as a word in the terminal, for people and for agents.

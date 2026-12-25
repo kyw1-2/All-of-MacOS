@@ -293,9 +293,10 @@ struct AOMTodayLayout: Equatable {
 private struct AOMTodayAgentLine: View {
     let now: Date
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
+    @ObservedObject private var setUp = AgentSetUp.shared
 
     var body: some View {
-        let cells = monitor.cells(now: now)
+        let cells = PresetManager.isUIPreview ? AOMAgentUsage.cells(AOMAgentUsage.sample(now), troubles: [:], present: [], now: now) : monitor.cells(now: now)
         if !cells.isEmpty {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 Text("Agent Limits").aomText(AOMFont.headline, AOMColor.text)
@@ -309,12 +310,7 @@ private struct AOMTodayAgentLine: View {
 
     private func readings(_ cells: [AOMAgentUsage.Cell]) -> some View {
         ForEach(cells) { cell in
-            Button { AOMSettingsLink.open(AOMSettingsLink.agentLimits) } label: {
-                AOMAgentUsageCell(cell: cell)
-            }
-            .buttonStyle(.plain)
-            .help(cell.help)
-            .accessibilityLabel(cell.help)
+            AOMAgentUsageButton(cell: cell, style: .plain) { AOMSettingsLink.open(AOMSettingsLink.agentLimits) }
         }
     }
 }

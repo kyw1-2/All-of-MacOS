@@ -105,23 +105,23 @@ final class AOM951AgentRingsTests: XCTestCase {
     }
 
     func testARealZeroIsDifferentFromNoReading() {
-        let valid = limit(.codex, 300, 0)
-        let rings = AgentLimits.rings([valid], at: now, present: [.claude, .codex, .antigravity])
-        XCTAssertEqual(rings.map(\.agent), [.claude, .codex, .antigravity])
-        XCTAssertEqual(rings.map(\.hasReading), [false, true, false])
-        let old = limit(.claude, 300, 3, resets: nil, seen: -780)
-        XCTAssertEqual(old.validUntil, now.addingTimeInterval(-480 * 60))
-        XCTAssertEqual(AgentLimitsMonitor.words(old, now: now), "Reading expired")
-        let week = limit(.claude, 10_080, 0, resets: nil, seen: -780)
-        let cells = AOMAgentUsage.cells([old, week], troubles: [:], present: [], now: now)
-        XCTAssertEqual(cells.first?.lines.map(\.percent), [nil, 0])
-        XCTAssertEqual(cells.first?.lines.map(\.isOld), [false, true])
+        let rings = AgentLimits.rings([limit(.codex, 300, 0)], at: now, waiting: [.claude, .codex, .antigravity])
+        XCTAssertEqual(rings, [.init(agent: .claude, percent: nil), .init(agent: .codex, percent: 0), .init(agent: .antigravity, percent: nil)])
     }
 
-    func testClaudeWaitsForTheFirstReply() {
-        let cells = AOMAgentUsage.cells([], troubles: [.claude: .missing], present: [.claude], now: now, waitingForClaude: true)
-        XCTAssertEqual(cells.map(\.word), ["Waiting"])
-        XCTAssertFalse(cells[0].help.contains("Connect"))
+    /// 9.5.2: a Mac whose app noted 3 % and 0 % in the morning showed "New" and
+    /// 0 % at night.
+    func testAnOldNoteOfClaudesAppIsNoFigure() {
+        let old = [limit(.claude, 300, 3, resets: nil, seen: -780), limit(.claude, 10_080, 0, resets: nil, seen: -780)]
+        XCTAssertEqual(AgentLimits.rings(old, at: now), [.init(agent: .claude, percent: nil)])
+        let cell = AOMAgentUsage.cells(old, troubles: [.claude: .signedOut], present: [.claude], now: now)[0]
+        XCTAssertEqual([cell.word, cell.lines.isEmpty ? "" : "lines"], ["Sign In", ""])
+        XCTAssertTrue(cell.canSetUp)
+        XCTAssertTrue(cell.help.contains("Weekly limit: 0% used, as of"), cell.help)
+        XCTAssertEqual(AgentLimitsMonitor.words(old[0], now: now), "Reading expired")
+        XCTAssertFalse(limit(.claude, 300, 3, resets: nil, seen: -50).isStale(at: now))
+        XCTAssertTrue(limit(.claude, 300, 3, resets: nil, seen: -61).isStale(at: now), "the app looks a few times a day")
+        XCTAssertFalse(limit(.codex, 10_080, 3, seen: -61).isStale(at: now), "nobody worked in it since")
     }
 
     // MARK: The rings
@@ -140,12 +140,9 @@ final class AOM951AgentRingsTests: XCTestCase {
     func testARingForEachAgent() {
         let limits = AgentLimits.merged([], [limit(.antigravity, 300, 92, group: "Gemini"), limit(.antigravity, 300, 7, group: "Claude and GPT"),
                                              limit(.claude, 300, 15), limit(.claude, 10_080, 29.6), limit(.codex, 300, 80, resets: -5)])
-        let rings = AgentLimits.rings(limits, at: now)
-        XCTAssertEqual(rings.map(\.agent), [.claude, .codex, .antigravity])
-        XCTAssertEqual(rings.map(\.percent), [29, 0, 92])
-        XCTAssertEqual(rings.map(\.hasReading), [true, false, true])
+        XCTAssertEqual(AgentLimits.rings(limits, at: now), [.init(agent: .claude, percent: 29), .init(agent: .codex, percent: nil), .init(agent: .antigravity, percent: 92)])
         XCTAssertTrue(AgentLimits.rings([], at: now).isEmpty)
-        XCTAssertEqual(AgentLimits.rings([limit(.claude, 10_080, 29, seen: -400)], at: now).map(\.isOld), [true])
+        XCTAssertEqual(AgentLimits.rings([limit(.claude, 10_080, 29, seen: -400)], at: now), [.init(agent: .claude, percent: nil)])
         XCTAssertEqual(AgentLimits.summary(limits, at: now), "Claude Code 5h 15%, 7d 29% · Codex 5h new · Antigravity Gemini 5h 92% · Antigravity Claude and GPT 5h 7%")
     }
 
@@ -163,7 +160,7 @@ final class AOM951AgentRingsTests: XCTestCase {
 
     /// As full as it is used, from the top and clockwise, in the agent's colour.
     @MainActor func testHowARingFills() throws {
-        func pixels(_ percent: Int, icon: NSImage? = nil) throws -> NSBitmapImageRep {
+        func pixels(_ percent: Int?, icon: NSImage? = nil) throws -> NSBitmapImageRep {
             let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 140, pixelsHigh: 140, bitsPerSample: 8, samplesPerPixel: 4,
                                                      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
             NSGraphicsContext.saveGraphicsState()
@@ -179,9 +176,15 @@ final class AOM951AgentRingsTests: XCTestCase {
         XCTAssertGreaterThan(alpha(quarter, 8, 70), 0.1, "its track is seen")
         XCTAssertLessThan(alpha(quarter, 70, 70), 0.1)
         let zero = try pixels(0)
-        XCTAssertGreaterThan(alpha(zero, 132, 70), 0.9, "zero has a visible outline")
-        XCTAssertLessThan(alpha(zero, 126, 70), 0.5, "zero is thinner than a full ring")
-        XCTAssertGreaterThan(alpha(quarter, 126, 70), 0.9)
+        XCTAssertGreaterThan(alpha(zero, 132, 70), 0.6, "zero has a visible outline")
+        XCTAssertLessThan(alpha(zero, 132, 70), 0.9, "and isn't taken for a full ring")
+        // Without a reading: dots, with nothing between them.
+        let none = try pixels(nil), circle = (0..<360).map { angle -> CGFloat in
+            let turn = Double(angle) * .pi / 180
+            return alpha(none, Int(70 + 62 * cos(turn)), Int(70 + 62 * sin(turn)))
+        }
+        XCTAssertGreaterThan(circle.max() ?? 0, 0.9)
+        XCTAssertLessThan(circle.min() ?? 1, 0.1)
         XCTAssertGreaterThan(alpha(try pixels(100), 70, 70), 0.9, "at the limit its middle fills")
         // The app's own icon stands in it as it is, and leaves the ring free.
         let blue = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { NSColor.blue.setFill(); $0.fill(); return true }

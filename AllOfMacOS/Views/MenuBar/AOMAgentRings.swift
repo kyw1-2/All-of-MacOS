@@ -58,28 +58,32 @@ enum AOMAgentRings {
 
     private static func draw(_ ring: AgentRing, icon: NSImage?, in frame: CGRect) {
         let width = AOMSize.menuRingLine, color = NSColor(ring.agent.tint.bottomColor)
-        let track = NSBezierPath(ovalIn: frame.insetBy(dx: width / 2, dy: width / 2))
-        // With no progress arc a real zero needs a visible, thinner outline.
-        // Missing readings use separated dots, old values use long dashes.
-        let zero = ring.hasReading && ring.percent == 0
-        track.lineWidth = zero ? width / 2 : width
-        if !ring.hasReading { track.setLineDash([2, 2], count: 2, phase: 0) }
-        else if ring.isOld { track.setLineDash([6, 1.5], count: 2, phase: 0) }
-        color.withAlphaComponent(ring.hasReading && !zero ? 0.38 : 1).setStroke()
-        track.stroke()
         if let icon {
             let inset = (frame.width - AOMSize.menuRingIcon) / 2
             icon.draw(in: frame.insetBy(dx: inset, dy: inset), from: .zero, operation: .sourceOver, fraction: 1)
         }
-        guard ring.percent > 0 else { return }
-        let share = CGFloat(min(100, ring.percent)) / 100, arc = NSBezierPath()
+        let track = NSBezierPath(ovalIn: frame.insetBy(dx: width / 2, dy: width / 2))
+        guard let percent = ring.percent else {
+            // Dots: there is no reading, which isn't 0 %.
+            track.lineWidth = width
+            track.lineCapStyle = .round
+            track.setLineDash([0.1, 3.9], count: 2, phase: 0)
+            color.setStroke()
+            track.stroke()
+            return
+        }
+        track.lineWidth = percent == 0 ? width * 0.75 : width
+        // Without an arc beside it the track alone says 0 %.
+        color.withAlphaComponent(percent == 0 ? 0.75 : 0.38).setStroke()
+        track.stroke()
+        guard percent > 0 else { return }
+        let share = CGFloat(min(100, percent)) / 100, arc = NSBezierPath()
         arc.appendArc(withCenter: CGPoint(x: frame.midX, y: frame.midY), radius: (frame.width - width) / 2,
                       startAngle: 90, endAngle: 90 - 360 * share, clockwise: true)
-        if ring.isOld { arc.setLineDash([6, 1.5], count: 2, phase: 0) }
         arc.lineWidth = width
         color.setStroke()
         arc.stroke()
-        guard icon == nil, ring.percent >= 100 else { return }
+        guard icon == nil, percent >= 100 else { return }
         color.setFill()
         NSBezierPath(ovalIn: frame.insetBy(dx: width + 1.5, dy: width + 1.5)).fill()
     }
