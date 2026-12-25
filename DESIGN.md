@@ -556,8 +556,13 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
 - since 9.4 a state has a named fill (`AOMFill`: rest, raised, pressed, chosen, on a page, on dark and in the accent) and a
   named dimming (`AOMDim`); a screen writes no opacity for one. Rows are 28, 36 or 44 high. A list takes its rows from
   `aomListRow`, which follows View › List Rows (Comfortable or Compact); what is pressed in a row stays 24 high.
-- since 9.5 the limits of the coding agents are rings in the panel (`AOMAgentUsageCard`), one for each limit, with the
-  percentage used inside and the period under it. An agent that can't answer says why in one line, in the place of its rings.
+- since 9.5.1 the limits of the coding agents are one line in the panel (`AOMAgentUsageCard`): a ring for each agent, its
+  app's icon inside, and the percentages of its five hours and its week in small type beside it. The ring shows the limit
+  with the least left, whose figure is the bolder one. No name is written; the tooltip has it, with every limit and time.
+  An agent that can't answer has a word (Set Up) in the place of its figures.
+- since 9.5.1 the same rings stand beside AOM's icon (`AOMAgentRings`), 14 pt and without figures. They and the panel's are
+  the only place where a ring's colour is a name and not a state: `AOMTint.claude`, `.codex` and `.antigravity`, 3:1 on a
+  light and a dark menu bar, always in this order. A full ring fills its middle, so it reads without its colour.
 - since 9.4 an inspector that has no room beside its page lies over it (raised). Its button is never off for want of width.
 - since 9.4 words that are read at a glance, on the island and in a HUD, are one step larger in Korean (`AOMFont.glance`).
 - since 9.3 choosing is one set of rules (`AOMListSelection`). An arrow moves, and with ⇧ takes in what it passes. A
