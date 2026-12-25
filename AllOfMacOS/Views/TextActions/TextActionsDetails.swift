@@ -89,6 +89,10 @@ struct TextActionsBarDetail: View {
             AOMPageHeader("Selection Bar", subtitle: "Actions over the text you select in any app",
                           status: AOMStatus(settings.isOn ? "On" : "Off", tone: settings.isOn ? .success : .neutral),
                           help: "Select text in any app and a bar appears above it: copy, search, translate, look up, calculate and more. It never takes the keyboard, and it stays out of password fields and the apps you exclude.") {
+                if !settings.isOn {
+                    Text("While off, your choices are only kept").aomText(AOMFont.callout, AOMColor.textGuide)
+                        .lineLimit(2).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                }
                 Toggle("Text Actions", isOn: $settings.isOn)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -97,12 +101,6 @@ struct TextActionsBarDetail: View {
             }
             if let stage { stage }
             presentationControls
-            if !settings.isOn {
-                Text("Your layout is saved. Turn on the bar to use it in other apps.")
-                    .aomText(AOMFont.callout, AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, AOMSpace.rowInset)
-            }
             TextActionsStatusNotices(isOn: settings.isOn)
             // 7.67 (redesign P1): under the preview only what changes the bar
             // — its place, its names and, while it is on, when it shows; the
@@ -252,7 +250,6 @@ struct TextActionDetail: View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
             AOMPageHeader(id.title, subtitle: id.detail, identity: false) {
                 Toggle(id.title, isOn: isOn)
-                    .disabled(!settings.isOn)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .help(settings.isOn(id) ? "Leave \(id.title) off the bar" : "Put \(id.title) on the bar")

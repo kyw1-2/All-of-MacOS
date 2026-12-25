@@ -116,15 +116,13 @@ struct TextActionsPage: View {
                     AOMListRow(action.id.title, dimmed: !action.isOn) {
                         AOMIconTile(action.id.symbol, tint: action.id.tint, active: action.isOn)
                     } trailing: {
+                        // 9.5.2: also while the bar is off; the choice is kept for it.
                         Toggle(action.id.title, isOn: switchBinding(action.id))
-                            .disabled(!settings.isOn)
                             .labelsHidden()
                             .toggleStyle(.switch)
                             .controlSize(.small)
                             .accessibilityLabel("Include \(action.id.title) on the Selection Bar")
-                            .help(settings.isOn
-                                  ? (action.isOn ? "Leave \(action.id.title) off the bar" : "Put \(action.id.title) on the bar")
-                                  : "Turn on the Selection Bar to change which actions it shows.")
+                            .help(action.isOn ? "Leave \(action.id.title) off the bar" : "Put \(action.id.title) on the bar")
                         Image(systemName: "line.3.horizontal")
                             .foregroundStyle(AOMColor.textSecondary)
                             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
@@ -156,7 +154,7 @@ struct TextActionsPage: View {
                     .listRowSeparator(.hidden)
                     .aomRowPlate(selection == .action(action.id))
                     .contextMenu {
-                        Button(action.isOn ? "Turn Off" : "Turn On") { setAction(action.id, isOn: !action.isOn) }.disabled(!settings.isOn)
+                        Button(action.isOn ? "Turn Off" : "Turn On") { setAction(action.id, isOn: !action.isOn) }
                         Button("Move Up") { move(action.id, by: -1) }.disabled(!canMove(action.id, by: -1))
                         Button("Move Down") { move(action.id, by: 1) }.disabled(!canMove(action.id, by: 1))
                     }

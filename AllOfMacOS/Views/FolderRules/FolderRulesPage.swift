@@ -189,9 +189,11 @@ struct FolderRulesPage: View {
     }
 
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            Menu {
-                Button("Blank Rule") { model.newRule() }
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("New Rule", systemImage: "plus") { model.newRule() }
+                .help("New Rule in the selected folder")
+                .disabled(FolderRulesPageSamples.enabled)
+            AOMToolbarMoreMenu("Templates and Folders") {
                 Section("Templates") {
                     ForEach(FolderRuleTemplates.all) { template in
                         Button(template.title) { model.add(template) }
@@ -200,12 +202,7 @@ struct FolderRulesPage: View {
                 Divider()
                 Button("Add Folder…") { model.addFolder() }
                 Button("Install Disk Image…") { FolderRulesModule.installDiskImage() }
-            } label: {
-                Label("New Rule", systemImage: "plus")
-            } primaryAction: {
-                model.newRule()
             }
-            .help("New Rule in the selected folder; the menu adds a template or a folder")
             .disabled(FolderRulesPageSamples.enabled)
         }
         ToolbarItem(placement: .automatic) {
@@ -676,8 +673,10 @@ enum FolderRulesText {
     static func summary(_ rule: FolderRule) -> String {
         let condition = rule.conditions.first.map(sentence) ?? "No conditions"
         let more = rule.conditions.count > 1 ? " +\(rule.conditions.count - 1)" : ""
-        let action = rule.actions.first.map { $0.kind.title } ?? "No actions"
-        return "\(condition)\(more) → \(action)"
+        // 9.5.2: what comes of it and where it goes lead; at the end they were cut.
+        let action = rule.actions.first.map(\.stepTitle) ?? "No actions"
+        let steps = rule.actions.count > 1 ? " +\(rule.actions.count - 1)" : ""
+        return "\(action)\(steps) · \(condition)\(more)"
     }
 
     static func sentence(_ condition: FolderRuleCondition) -> String {

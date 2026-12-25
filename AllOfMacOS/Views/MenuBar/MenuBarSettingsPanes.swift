@@ -829,6 +829,13 @@ struct MenuBarTokensSection: View {
             ForEach(MenuBarToken.allCases) { token in
                 AOMToggleRow(token.title, detail: detail(token), symbol: token.symbol,
                              isOn: Binding(get: { tokens.contains(token) }, set: { MenuBarTokens.set(token, on: $0); reload() }))
+                if token == .agentLimits, tokens.contains(.agentLimits) {
+                    AOMSettingRow("Connections", detail: Self.connections(), indent: true) {
+                        Button("Manage…") { AOMSettingsLink.open(AOMSettingsLink.agentLimits) }
+                            .controlSize(.small)
+                            .accessibilityLabel("Manage the Agent Limits connections")
+                    }
+                }
                 if token == .desktop {
                     AOMExtraOptions(.desktopNumber) {
                         AOMSettingRow("Go there without the slide", detail: "An experiment; macOS’s own way takes over where it fails", indent: true) {
@@ -848,11 +855,20 @@ struct MenuBarTokensSection: View {
         .onReceive(NotificationCenter.default.publisher(for: AOMCombinedStatus.didChange)) { _ in reload() }
     }
 
+    /// Which of the agents tell their limits, and which need a sign-in.
+    private static func connections() -> String {
+        let monitor = AgentLimitsMonitor.shared, cells = monitor.cells(now: Date())
+        guard AOMExtras.isOn(.agentLimits) else { return "Agent Limits is off in Settings › AI" }
+        let read = cells.filter { $0.percent != nil }.map(\.agent.name), waiting = cells.filter(\.canSetUp).map(\.agent.name)
+        let parts = [read.isEmpty ? nil : "\(read.formatted()) connected", waiting.isEmpty ? nil : "\(waiting.formatted()) to set up"].compactMap { $0 }
+        return parts.isEmpty ? "Claude Code, Codex and Antigravity" : parts.joined(separator: "; ")
+    }
+
     private func detail(_ token: MenuBarToken) -> String {
         switch token {
         case .nextEvent: AOMModuleSwitches.shared.isOn(.meetingAlerts) ? token.detail : "\(token.detail); needs Meeting Alerts on"
         case .dday: pins.isEmpty ? "Pin one from the launcher: type “d-day 2027-01-01”, then ⌘K" : token.detail
-        case .agentLimits: tokens.contains(.agentLimits) ? "Set up in Settings › AI" : token.detail
+        case .agentLimits: token.detail
         case .desktop: tokens.contains(.desktop) ? "Right-click AOM’s icon for the others" : token.detail
         case .focus: token.detail
         }

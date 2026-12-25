@@ -1747,17 +1747,16 @@ struct ClipboardStudioView: View {
             .aomCoachAnchor("clipboard.runbooks")
             .aomCoachAnchor("clipboard.tags")
         }
-        ToolbarItem(placement: .primaryAction) {
-            Menu {
-                Button("New Text Item…") { newText = ""; showingNewTextSheet = true }
-                Button("New Pinboard…") { presentNewBoard() }
-            } label: {
-                Label("New", systemImage: "plus")
-            } primaryAction: {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("New Text Item…", systemImage: "plus") {
                 newText = ""
                 showingNewTextSheet = true
             }
-            .help("Create a text item or pinboard")
+            .help("New text item")
+            AOMToolbarMoreMenu("More to Add") {
+                Button("New Text Item…") { newText = ""; showingNewTextSheet = true }
+                Button("New Pinboard…") { presentNewBoard() }
+            }
         }
     }
 

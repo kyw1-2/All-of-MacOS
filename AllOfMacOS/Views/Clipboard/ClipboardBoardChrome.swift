@@ -481,8 +481,14 @@ struct ClipboardFilterMenus: View {
         let active = (kind == nil ? 0 : 1) + (source == nil ? 0 : 1) + (recentDays == 0 ? 0 : 1)
         return HStack(spacing: AOMSpace.x2) {
             typeFilter
-            applicationFilter
-            dateFilter
+            // Before anything is cut off, the two share one menu.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AOMSpace.x2) {
+                    applicationFilter
+                    dateFilter
+                }
+                bothFilters
+            }
             if active > 1 {
                 Button("Clear", action: onClear)
                     .buttonStyle(.plain)
@@ -516,35 +522,52 @@ struct ClipboardFilterMenus: View {
     }
 
     private var applicationFilter: some View {
-        let app = source.flatMap { filter in sources.first { $0.filterValue == filter } }
-        let title = app?.name ?? source.map { AOMAppDisplayName.name($0) }
-        return facet("App", value: title, symbol: "app", help: "Filter by the app it was copied from",
+        facet("App", value: applicationTitle, symbol: "app", help: "Filter by the app it was copied from",
                      remove: { source = nil }) {
-            Picker("App", selection: $source) {
-                Text("Any App").tag(String?.none)
-                // The last copy from this app may have been removed, or the
-                // source tally may still be in flight. Keep a real selection.
-                if let source, let title, app == nil {
-                    Text(title).tag(Optional(source))
-                }
-                ForEach(sources) { item in
-                    Text(item.name).tag(Optional(item.filterValue))
-                }
-            }
-            .pickerStyle(.inline)
+            applicationPicker.pickerStyle(.inline)
         }
     }
 
     private var dateFilter: some View {
         facet("Date", value: recentDays == 0 ? nil : ClipboardPanelState.dateFilterTitle(recentDays),
               symbol: "calendar", help: "Filter by when it was copied", remove: { recentDays = 0 }) {
-            Picker("Date", selection: $recentDays) {
-                Text("Any Time").tag(0)
-                ForEach(ClipboardPanelState.dateFilters, id: \.code) { filter in
-                    Text(filter.title).tag(filter.code)
-                }
+            datePicker.pickerStyle(.inline)
+        }
+    }
+
+    private var bothFilters: some View {
+        let day = recentDays == 0 ? nil : ClipboardPanelState.dateFilterTitle(recentDays)
+        let chosen = [applicationTitle, day].compactMap { $0 }
+        return facet("App and Date", value: chosen.isEmpty ? nil : chosen.joined(separator: ", "), symbol: "line.3.horizontal.decrease",
+                     help: "Filter by the app it was copied from and by when", remove: { source = nil; recentDays = 0 }) {
+            applicationPicker.pickerStyle(.menu)
+            datePicker.pickerStyle(.menu)
+        }
+    }
+
+    private var application: ClipboardStore.AppSource? { source.flatMap { filter in sources.first { $0.filterValue == filter } } }
+    private var applicationTitle: String? { application?.name ?? source.map { AOMAppDisplayName.name($0) } }
+
+    private var applicationPicker: some View {
+        Picker("App", selection: $source) {
+            Text("Any App").tag(String?.none)
+            // The last copy from this app may have been removed, or the
+            // source tally may still be in flight. Keep a real selection.
+            if let source, let title = applicationTitle, application == nil {
+                Text(title).tag(Optional(source))
             }
-            .pickerStyle(.inline)
+            ForEach(sources) { item in
+                Text(item.name).tag(Optional(item.filterValue))
+            }
+        }
+    }
+
+    private var datePicker: some View {
+        Picker("Date", selection: $recentDays) {
+            Text("Any Time").tag(0)
+            ForEach(ClipboardPanelState.dateFilters, id: \.code) { filter in
+                Text(filter.title).tag(filter.code)
+            }
         }
     }
 

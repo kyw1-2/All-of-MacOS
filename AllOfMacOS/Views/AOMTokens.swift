@@ -284,6 +284,12 @@ enum AOMSize {
     /// 9.0-h: the poster's seven day bars, the heatmap's hour cell and row
     /// label, and the width a saved poster image is drawn at.
     static let recapBars = CGSize(width: 380, height: 116)
+    /// In a low window.
+    static let recapBarsLow: CGFloat = 60
+    /// A page lower than this shows less of what only introduces it.
+    static let lowPage: CGFloat = 680
+    /// A line of a sentence (`AOMFont.sentence`).
+    static let sentenceLine: CGFloat = 30
     static let recapHeatCell: CGFloat = 22
     static let recapHeatLabel: CGFloat = 76
     static let recapExportWidth: CGFloat = 760

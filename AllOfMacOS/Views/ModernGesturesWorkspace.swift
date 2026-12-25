@@ -64,6 +64,8 @@ struct ModernGesturesWorkspace: View {
     ])
     /// Narrow windows: whether the editor replaces the list.
     @State private var compactShowsEditor = false
+    /// The page is low: a long sentence folds to two lines.
+    @State private var isLow = false
     /// Workbench 2 (D02, D03): the arrangement, from the shared resolver with
     /// the measured width and 20 pt of hysteresis.
     @State private var arrangement: AOMWorkbenchArrangement = .listDetail
@@ -398,6 +400,7 @@ struct ModernGesturesWorkspace: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .onAppear { updateArrangement(geometry.size.width, page) }
+            .onChange(of: geometry.size.height < AOMSize.lowPage, initial: true) { isLow = $1 }
             .onChange(of: geometry.size.width) { _, width in updateArrangement(width, page) }
             // The table needs more room than the list (420 vs 300 pt).
             .onChange(of: viewMode) { _, _ in updateArrangement(geometry.size.width, page) }
@@ -499,17 +502,14 @@ struct ModernGesturesWorkspace: View {
             }
             .help("Automation inspector, actions and presets")
         }
-        ToolbarItem(placement: .primaryAction) {
-            Menu {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("New Automation", systemImage: "plus") { presentAddTrigger(selectedDeviceCategory) }
+                .help("New Automation (⌘N)")
+            AOMToolbarMoreMenu("New Automation by Input") {
                 ForEach(TriggerCategory.inputCategories) { category in
                     Button { presentAddTrigger(category) } label: { Label(category.rawValue, systemImage: category.iconName) }
                 }
-            } label: {
-                Label("New Automation", systemImage: "plus")
-            } primaryAction: {
-                presentAddTrigger(selectedDeviceCategory)
             }
-            .help("New Automation (⌘N)")
         }
     }
 
@@ -1471,10 +1471,13 @@ struct ModernGesturesWorkspace: View {
         let input = draft(trigger).showsInput
         let peers = inputs.others(trigger)
         return VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            AutomationSentenceView(parts: AutomationSentence.parts(trigger, scope: recipeScope(trigger).aomInSentence),
-                                   editInput: { toggleInput(trigger, input, to: true) },
-                                   open: { openStep($0, of: trigger) },
-                                   scopes: { appScopePicker(trigger).pickerStyle(.inline) })
+            AOMFoldedSentence(isLow: isLow) {
+                AutomationSentenceView(parts: AutomationSentence.parts(trigger, scope: recipeScope(trigger).aomInSentence),
+                                       editInput: { toggleInput(trigger, input, to: true) },
+                                       open: { openStep($0, of: trigger) },
+                                       scopes: { appScopePicker(trigger).pickerStyle(.inline) })
+            }
+            .id(trigger.id)
             whenControls(trigger, input: input)
             if !peers.isEmpty { sharedInputs(peers) }
             if input.wrappedValue, trigger.input.category != .normalMouse {

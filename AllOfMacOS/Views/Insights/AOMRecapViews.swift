@@ -12,6 +12,8 @@ struct AOMRecapPoster: View {
     let recap: AOMRecap
     /// Drawn for a saved image: no button, nothing from other apps.
     var exporting = false
+    /// In a low window: the run list under it stays in sight.
+    var isLow = false
     var save: (() -> Void)?
     @Environment(\.aomContrast) private var contrast
 
@@ -29,7 +31,7 @@ struct AOMRecapPoster: View {
             }
         }
         .foregroundStyle(.white)
-        .padding(AOMSpace.x6)
+        .padding(isLow ? AOMSpace.x4 : AOMSpace.x6)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background {
             RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous)
@@ -60,10 +62,10 @@ struct AOMRecapPoster: View {
     }
 
     private var words: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x6) {
+        VStack(alignment: .leading, spacing: isLow ? AOMSpace.x3 : AOMSpace.x6) {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Text(recap.sentence)
-                    .font(AOMFont.greeting)
+                    .font(isLow ? AOMFont.sentence.weight(.bold) : AOMFont.greeting)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -71,9 +73,9 @@ struct AOMRecapPoster: View {
             }
             .padding(.trailing, AOMSpace.x10)
             HStack(alignment: .top, spacing: AOMSpace.x7) {
-                ForEach(recap.figures) { figure in
+                ForEach(Self.figures(recap, isLow: isLow)) { figure in
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(figure.value.formatted()).font(AOMFont.recapNumber).contentTransition(.numericText())
+                        Text(figure.value.formatted()).font(isLow ? AOMFont.sentence.weight(.bold) : AOMFont.recapNumber).contentTransition(.numericText())
                         Text(figure.title).font(AOMFont.body.weight(.medium))
                         if let change = figure.change { Text(change).font(AOMFont.callout) }
                     }
@@ -85,8 +87,14 @@ struct AOMRecapPoster: View {
         }
     }
 
+    /// In a low window the total isn't told twice: the sentence has it.
+    static func figures(_ recap: AOMRecap, isLow: Bool) -> [AOMRecap.Figure] {
+        isLow && recap.total > 0 ? recap.figures.filter { $0.value != recap.total } : recap.figures
+    }
+
     private var bars: some View {
         let busiest = max(recap.days.map(\.count).max() ?? 0, 1)
+        let tall = isLow ? AOMSize.recapBarsLow : AOMSize.recapBars.height
         return HStack(alignment: .bottom, spacing: AOMSpace.x2) {
             ForEach(Array(recap.days.enumerated()), id: \.element.id) { index, day in
                 let isLast = index == recap.days.count - 1
@@ -95,7 +103,7 @@ struct AOMRecapPoster: View {
                     RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                         .fill(.white.opacity(isLast ? 1 : day.count > 0 ? 0.62 : 0.22))
                         .frame(maxWidth: AOMSize.recapColumnMax)
-                        .frame(height: max(AOMSpace.x1, AOMSize.recapBars.height * CGFloat(day.count) / CGFloat(busiest)))
+                        .frame(height: max(AOMSpace.x1, tall * CGFloat(day.count) / CGFloat(busiest)))
                     Text(recap.span.barTitle(day.start, isLast: isLast))
                         .font(AOMFont.callout.weight(isLast ? .bold : .regular))
                         .fixedSize()
@@ -103,7 +111,7 @@ struct AOMRecapPoster: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .frame(height: AOMSize.recapBars.height + AOMSpace.x12, alignment: .bottom)
+        .frame(height: tall + AOMSpace.x12, alignment: .bottom)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(recap.span.barsTitle)
         .accessibilityValue(recap.days.map { "\(recap.span.barTitle($0.start, isLast: false)) \($0.count)" }

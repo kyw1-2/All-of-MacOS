@@ -19,6 +19,9 @@ struct AOMLiveDesk: View {
     @State private var held: Held?
     @State private var width: CGFloat = 0
     @FocusState private var focused: Bool
+    /// The place under the pointer, or the one the keys are on.
+    @State private var pointed: CustomSnapZone.Layout?
+    @FocusState private var keyed: CustomSnapZone.Layout?
     @Environment(\.aomReduceMotion) private var reduceMotion
 
     /// A window in the hand.
@@ -63,6 +66,10 @@ struct AOMLiveDesk: View {
                     ForEach(desk.windows) { window in drawn(window, on: stage) }
                     if let held, let display = held.display, let landing = held.landing, let index = desk.displays.firstIndex(where: { $0.id == display }) {
                         plate(landing, in: placed[index].visibleFrame)
+                    } else if held == nil, let layout = keyed ?? pointed, let window = chosen, let home = desk.display(of: window),
+                              let index = desk.displays.firstIndex(where: { $0.id == home.id }) {
+                        // Where a press of the button would put it.
+                        plate(.init(name: layout.rawValue, area: Self.area(layout)), in: placed[index].visibleFrame)
                     }
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
@@ -194,6 +201,11 @@ struct AOMLiveDesk: View {
         return CGRect(x: zone.targetX, y: zone.targetY, width: zone.targetWidth, height: zone.targetHeight)
     }
 
+    /// What the keys do to the window chosen.
+    static func keys(displays: Int) -> String {
+        displays > 1 ? "Arrow keys place it, ⌥ and an arrow changes the display" : "Arrow keys place it, Return brings it forward"
+    }
+
     /// The named place a window stands in now.
     private func place(of window: AOMDesk.Window) -> CustomSnapZone.Layout? {
         guard let display = desk.display(of: window) else { return nil }
@@ -220,6 +232,7 @@ struct AOMLiveDesk: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(window.title.isEmpty ? window.app : window.title).aomText(AOMFont.headline, AOMColor.text).truncationMode(.middle)
                 Text("\(window.app), \(Int(window.frame.width)) × \(Int(window.frame.height))").aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                Text(Self.keys(displays: desk.displays.count)).aomText(AOMFont.callout, AOMColor.textGuide)
             }
             .lineLimit(1)
         }
@@ -233,6 +246,10 @@ struct AOMLiveDesk: View {
                     AOMLayoutDiagram(layout: layout, highlighted: now == layout).frame(width: 36, height: 24).padding(AOMSpace.x1)
                 }
                 .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
+                .focused($keyed, equals: layout)
+                .onHover { inside in
+                    if inside { pointed = layout } else if pointed == layout { pointed = nil }
+                }
                 .help(layout.rawValue)
                 .accessibilityLabel(layout.rawValue)
                 .accessibilityAddTraits(.aomSelected(now == layout, base: .isButton))

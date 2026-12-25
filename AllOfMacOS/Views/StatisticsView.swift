@@ -263,7 +263,7 @@ struct StatisticsView: View {
             let hasLog = !series.buckets.isEmpty || (hasInputs && !logRunsOnly) || heatHour != nil
             ScrollViewReader { reader in
                 gesturesContent(snapshot, layout: layout, now: now, width: geometry.size.width,
-                                hasInputs: hasInputs, hasLog: hasLog) {
+                                isLow: geometry.size.height < AOMSize.lowPage, hasInputs: hasInputs, hasLog: hasLog) {
                     // 9.3.1: they open at the foot of the page, out of sight
                     // of the button that asks for them.
                     showsTotals = true
@@ -288,7 +288,7 @@ struct StatisticsView: View {
     }
 
     private func gesturesContent(_ snapshot: ActivityProjection.Snapshot, layout: Layout, now: Date,
-                                 width: CGFloat, hasInputs: Bool, hasLog: Bool, showNumbers: @escaping () -> Void) -> some View {
+                                 width: CGFloat, isLow: Bool, hasInputs: Bool, hasLog: Bool, showNumbers: @escaping () -> Void) -> some View {
         let figures = snapshot.figures
         let series = snapshot.series
         let week = recapSource.week(period.span, now: now)
@@ -297,7 +297,7 @@ struct StatisticsView: View {
             // 9.0-h (spec §7): this week's poster, then what ran hour by
             // hour, then the log of the chosen hour or period. The period
             // chart, totals and most-used inputs fold below.
-            AOMRecapPoster(recap: recap) {
+            AOMRecapPoster(recap: recap, isLow: isLow) {
                 AOMRecapPoster.saveImage(recap, scheme: colorScheme) { saved in
                     toast.show(saved ? "Saved the poster" : "Couldn't save the poster")
                 }

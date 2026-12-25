@@ -61,6 +61,13 @@ struct AudioSoundLinesPlan: Equatable {
         cards = cards.filter(\.isLarge) + cards.filter { !$0.isLarge }
     }
 
+    /// Where an app's sound goes, in words. `isKept`: only the choice, no sound goes there now.
+    static func words(_ route: AudioWorkspaceDirectory.Route, system: String?, isKept: Bool) -> String {
+        guard !route.missing else { return "Its output isn't connected" }
+        let name = route.uid == nil ? system ?? "the Mac's output" : route.label
+        return isKept ? "Kept: \(name)" : "To \(name)"
+    }
+
     /// The card one further up or down, for ⌥↑ and ⌥↓.
     func neighbour(of app: AppAudioState, by step: Int) -> Card? {
         guard let end = ends[app.id], var index = cards.firstIndex(where: { $0.uid == end }) else { return nil }
@@ -73,6 +80,13 @@ struct AudioSoundLinesPlan: Equatable {
 enum AudioSoundLineShape {
     /// How thick it is: what is sent, not what is played.
     static func width(volume: Double) -> CGFloat { 1.5 + CGFloat(min(AOMVolumeScale.shown(volume), 1)) * 3.5 }
+
+    /// The chosen line stands out. One that is only kept (mixing is off, or
+    /// the app isn't playing) is thin and dotted: no sound goes along it.
+    static func stroke(volume: Double, isKept: Bool, isSelected: Bool) -> StrokeStyle {
+        let own = isKept ? 1.5 : width(volume: volume)
+        return StrokeStyle(lineWidth: own + (isSelected ? 1 : 0), lineCap: .round, lineJoin: .round, dash: isKept ? [1, 5] : [])
+    }
 
     private static func curve(_ from: CGPoint, _ to: CGPoint, _ t: CGFloat) -> CGPoint {
         let middle = (from.x + to.x) / 2, u = 1 - t
@@ -232,15 +246,16 @@ struct AudioSoundLines: View {
             Canvas { context, _ in
                 for app in plan.lines {
                     guard let line = ends[app.id] else { continue }
-                    draw(app, line, isBack: pointed.map { $0 != plan.ends[app.id] } ?? false, at: time.date, in: context)
+                    draw(app, line, isBack: pointed.map { $0 != plan.ends[app.id] } ?? false, at: time.date, in: context,
+                         isOther: selected != nil && selected != app.bundleID && plan.lines.contains { $0.bundleID == selected })
                 }
             }
         }
     }
 
-    private func draw(_ app: AppAudioState, _ line: Line, isBack: Bool, at time: Date, in context: GraphicsContext) {
+    private func draw(_ app: AppAudioState, _ line: Line, isBack: Bool, at time: Date, in context: GraphicsContext, isOther: Bool) {
         let mix = display(app), volume = Double(min(max(app.gain, 0), 1)) * Double(app.overdrive)
-        let isOn = mix.effectMode == .applied && !app.muted
+        let isOn = mix.effectMode == .applied && !app.muted, isSelected = selected == app.bundleID
         // A preview has no sound: one frame of it, the same each time.
         let level = !mix.showsMeter || reduceMotion ? 0 : PresetManager.isUIPreview ? 0.62 : Double(service.meters.reading(for: app).level)
         let phase = PresetManager.isUIPreview ? 1 : time.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60) * 9
@@ -248,8 +263,8 @@ struct AudioSoundLines: View {
         if app.muted { path = AudioSoundLineShape.broken(path) }
         let color = isOn && mix.showsPlayback ? AOMColor.accent : isOn ? AOMColor.strongLine : AOMColor.openTick
         var context = context
-        context.opacity = isBack ? 0.25 : 1
-        context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: AudioSoundLineShape.width(volume: volume), lineCap: .round, lineJoin: .round))
+        context.opacity = isBack ? 0.25 : isOther ? 0.6 : 1
+        context.stroke(path, with: .color(color), style: AudioSoundLineShape.stroke(volume: volume, isKept: mix.effectMode != .applied, isSelected: isSelected))
     }
 
     // MARK: Another output
@@ -386,8 +401,16 @@ private struct AudioSoundLineRow: View {
                     .accessibilityValue(mix.volumeValue("\(AOMVolumeScale.percent(volume))%, \(AOMVolumeScale.decibels(volume))"))
                     .accessibilityHint("Option and an up or down arrow send it to another output. Now \(outputs.route(for: app).detail).")
                     .anchorPreference(key: AudioSoundLineAnchors.self, value: .bounds) { .init(lines: [app.id: $0]) }
-                if service.soundEnabled, mix.status != .applied || until != nil || app.muted {
-                    AudioAppStatusLabel(app: app, mix: mix, timedMute: until != nil)
+                HStack(spacing: AOMSpace.x2) {
+                    if service.soundEnabled, mix.status != .applied || until != nil || app.muted {
+                        AudioAppStatusLabel(app: app, mix: mix, timedMute: until != nil).fixedSize()
+                    }
+                    // The chosen one has the menu for it instead.
+                    if !isSelected {
+                        let directory = outputs.directory
+                        Text(AudioSoundLinesPlan.words(outputs.route(for: app), system: directory.current.map { directory.name($0) }, isKept: mix.effectMode != .applied))
+                            .aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
+                    }
                 }
                 if isSelected { more(mix) }
             }

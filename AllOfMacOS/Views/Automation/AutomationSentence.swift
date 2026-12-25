@@ -205,6 +205,38 @@ struct AutomationSentenceView<Scopes: View>: View {
     }
 }
 
+/// 9.5.2: in a low window a long sentence leaves its place to the steps: two
+/// lines of it, and the rest with one press.
+struct AOMFoldedSentence<Content: View>: View {
+    let isLow: Bool
+    @ViewBuilder let content: Content
+    @State private var full: CGFloat = 0
+    @State private var isOpen = false
+    @Environment(\.aomReduceMotion) private var reduceMotion
+
+    static var twoLines: CGFloat { AOMSize.sentenceLine * 2 + AOMSpace.x2 }
+
+    var body: some View {
+        let isLong = isLow && full > Self.twoLines + AOMSpace.x2
+        HStack(alignment: .bottom, spacing: AOMSpace.x2) {
+            content
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { full = $0 }
+                .frame(maxWidth: .infinity, maxHeight: isLong && !isOpen ? Self.twoLines : nil, alignment: .topLeading)
+                .clipped()
+            // Its room is kept, so that showing it breaks no line anew.
+            if isLow {
+                AOMIconButton(isOpen ? "chevron.up" : "chevron.down", label: isOpen ? "Show Two Lines" : "Show the Whole Sentence") {
+                    withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { isOpen.toggle() }
+                }
+                .opacity(isLong ? 1 : 0)
+                .disabled(!isLong)
+                .accessibilityHidden(!isLong)
+            }
+        }
+    }
+}
+
 /// A word of a sentence that can be clicked: a quiet tint, no border.
 struct AOMWordButtonStyle: ButtonStyle {
     @State private var isPointed = false

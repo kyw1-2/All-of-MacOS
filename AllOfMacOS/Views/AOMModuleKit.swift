@@ -132,6 +132,23 @@ struct AOMIconMenu<Content: View>: View {
     }
 }
 
+/// What a toolbar's button adds besides its usual thing, right beside it.
+/// 9.5.2: both were one split button, whose halves VoiceOver called "add" and
+/// nothing.
+struct AOMToolbarMoreMenu<Content: View>: View {
+    let title: String
+    let content: Content
+
+    init(_ title: String, @ViewBuilder content: () -> Content) { (self.title, self.content) = (title, content()) }
+
+    var body: some View {
+        Menu { content } label: { Label(title, systemImage: "chevron.down") }
+            .menuIndicator(.hidden)
+            .help(title)
+            .accessibilityLabel(title)
+    }
+}
+
 /// 8.4 (HIG Buttons: a custom button always shows its press): the icon
 /// button had a hover wash only; a press now deepens it and dips the button.
 private struct AOMIconButtonStyle: ButtonStyle {

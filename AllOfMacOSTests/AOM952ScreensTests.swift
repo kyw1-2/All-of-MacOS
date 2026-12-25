@@ -1,0 +1,49 @@
+@testable import AllOfMacOS
+@testable import AOMCore
+import SwiftUI
+import XCTest
+
+/// 9.5.2: what the screens say in low windows and while a thing is only kept.
+final class AOM952ScreensTests: XCTestCase {
+    func testALowRecapTellsTheTotalOnce() {
+        func recap(_ total: Int) -> AOMRecap {
+            AOMRecap(sentence: "", figures: [.init(title: "Automations", value: total, previous: nil), .init(title: "Captures", value: 3, previous: nil)],
+                     days: [], isFirstWeek: false, total: total)
+        }
+        XCTAssertEqual(AOMRecapPoster.figures(recap(41), isLow: true).map(\.title), ["Captures"])
+        XCTAssertEqual(AOMRecapPoster.figures(recap(41), isLow: false).count, 2, "a high window keeps all of them")
+        XCTAssertEqual(AOMRecapPoster.figures(recap(0), isLow: true).count, 2, "nothing yet: the sentence has no number")
+    }
+
+    func testAFolderRuleSaysFirstWhereThingsGo() {
+        let move = FolderRuleAction(kind: .move, folderPath: "/Sample/Invoices"), tag = FolderRuleAction(kind: .addTags, tags: ["Paid"])
+        let name = FolderRuleCondition(attribute: .name, values: ["invoice"])
+        let one = FolderRulesText.summary(FolderRule(folderID: UUID(), name: "", conditions: [name], actions: [move]))
+        XCTAssertTrue(one.hasPrefix(move.stepTitle + " · "), one)
+        let more = FolderRulesText.summary(FolderRule(folderID: UUID(), name: "", conditions: [name, name, name], actions: [move, tag]))
+        XCTAssertTrue(more.hasPrefix(move.stepTitle + " +1 · ") && more.hasSuffix(" +2"), more)
+        XCTAssertEqual(FolderRulesText.summary(FolderRule(folderID: UUID(), name: "", conditions: [], actions: [])), "No actions · No conditions")
+    }
+
+    func testALineNamesItsOutput() {
+        func route(_ uid: String?, _ label: String, missing: Bool = false) -> AudioWorkspaceDirectory.Route { .init(uid: uid, label: label, detail: "", missing: missing) }
+        XCTAssertEqual(AudioSoundLinesPlan.words(route("a", "Headphones"), system: "Speakers", isKept: false), "To Headphones")
+        XCTAssertEqual(AudioSoundLinesPlan.words(route(nil, "System"), system: "Speakers", isKept: true), "Kept: Speakers")
+        XCTAssertEqual(AudioSoundLinesPlan.words(route(nil, "System"), system: nil, isKept: false), "To the Mac's output")
+        XCTAssertEqual(AudioSoundLinesPlan.words(route("b", "Missing", missing: true), system: "Speakers", isKept: false), "Its output isn't connected")
+    }
+
+    func testAKeptLineIsDottedAndTheChosenOneWider() {
+        let kept = AudioSoundLineShape.stroke(volume: 1, isKept: true, isSelected: false)
+        let plain = AudioSoundLineShape.stroke(volume: 1, isKept: false, isSelected: false)
+        XCTAssertFalse(kept.dash.isEmpty)
+        XCTAssertTrue(plain.dash.isEmpty)
+        XCTAssertLessThan(kept.lineWidth, plain.lineWidth)
+        XCTAssertGreaterThan(AudioSoundLineShape.stroke(volume: 1, isKept: false, isSelected: true).lineWidth, plain.lineWidth)
+    }
+
+    func testTheDeskSaysWhatItsKeysDo() {
+        XCTAssertTrue(AOMLiveDesk.keys(displays: 1).contains("Return"))
+        XCTAssertTrue(AOMLiveDesk.keys(displays: 2).contains("changes the display"))
+    }
+}
