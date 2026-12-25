@@ -126,6 +126,17 @@ final class AOM951AgentRingsTests: XCTestCase {
 
     // MARK: The rings
 
+    @MainActor func testAttachmentUsesItsRenderedWidth() {
+        XCTAssertEqual(AOMAgentRings.width(count: 0), 0)
+        XCTAssertEqual(AOMAgentRings.width(count: 3), 62)
+        let tokens: [(MenuBarToken, String)] = [(.agentLimits, AOMAgentRings.mark), (.dday, "D-3")]
+        let composed = MenuBarTokenLine.compose(live: nil, tokens: tokens, pinned: nil, budget: 66) { value in
+            value.replacingOccurrences(of: AOMAgentRings.mark, with: String(repeating: "x", count: 62)).count
+        }
+        XCTAssertEqual(composed.folded, [.dday])
+        XCTAssertEqual(composed.text, " " + AOMAgentRings.mark)
+    }
+
     func testARingForEachAgent() {
         let limits = AgentLimits.merged([], [limit(.antigravity, 300, 92, group: "Gemini"), limit(.antigravity, 300, 7, group: "Claude and GPT"),
                                              limit(.claude, 300, 15), limit(.claude, 10_080, 29.6), limit(.codex, 300, 80, resets: -5)])

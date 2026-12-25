@@ -1605,11 +1605,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
 
     @MainActor private func applyStatusTitle(to button: NSStatusBarButton, live: AOMMenuBarStatus.Live?,
                                             tokens: [(MenuBarToken, String)] = [], pinned: String?, spokenReading: String?) {
-        let composed = MenuBarTokenLine.compose(live: live?.text, tokens: tokens, pinned: pinned)
         let now = Date(), monitor = AgentLimitsMonitor.shared
+        let available = tokens.contains { $0.0 == .agentLimits } ? monitor.rings(now: now) : []
+        let font = button.font ?? .menuBarFont(ofSize: 0)
+        let composed = AOMAgentRings.compose(live: live?.text, tokens: tokens, pinned: pinned,
+                                             count: available.count, font: font)
         let shown = tokens.filter { !composed.folded.contains($0.0) }
         let shownTokens = shown.map { $0.0 == .agentLimits ? monitor.statusHelp(now: now) : $0.1 }
-        let rings = shown.contains { $0.0 == .agentLimits } ? monitor.rings(now: now) : []
+        let rings = shown.contains { $0.0 == .agentLimits } ? available : []
         let title = composed.text
         if title.isEmpty {
             if button.imagePosition != .imageOnly { button.imagePosition = .imageOnly }
@@ -1619,7 +1622,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         if button.title != title || statusRings != rings {
             statusRings = rings
             if rings.isEmpty { button.title = title } else {
-                button.attributedTitle = AOMAgentRings.title(title, rings: rings, font: button.font ?? .menuBarFont(ofSize: 0))
+                button.attributedTitle = AOMAgentRings.title(title, rings: rings, font: font)
             }
         }
         let tips = [live?.spoken] + shownTokens.map { Optional($0) } + [spokenReading, statusExpiryTip]

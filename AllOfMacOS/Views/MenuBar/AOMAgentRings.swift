@@ -8,6 +8,26 @@ enum AOMAgentRings {
     /// Stands in the title where the rings go.
     static let mark = "\u{FFFC}"
 
+    static func width(count: Int) -> CGFloat {
+        CGFloat(count) * AOMSize.menuRing + CGFloat(max(0, count - 1)) * AOMSize.menuRingGap
+    }
+
+    /// Keep the existing 34-character allowance, expressed in font points when
+    /// the title includes an attachment. A ring is wider than its placeholder.
+    @MainActor static func compose(live: String?, tokens: [(MenuBarToken, String)], pinned: String?,
+                                   count: Int, font: NSFont) -> (text: String, folded: [MenuBarToken]) {
+        guard count > 0 else { return MenuBarTokenLine.compose(live: live, tokens: tokens, pinned: pinned) }
+        func points(_ text: String) -> CGFloat {
+            (text as NSString).size(withAttributes: [.font: font]).width
+        }
+        let budget = Int(points(String(repeating: "0", count: MenuBarTokenLine.budget)))
+        return MenuBarTokenLine.compose(live: live, tokens: tokens, pinned: pinned, budget: budget) { text in
+            let parts = text.components(separatedBy: mark)
+            let letters = parts.reduce(CGFloat.zero) { $0 + points($1) }
+            return Int(ceil(letters + CGFloat(parts.count - 1) * width(count: count)))
+        }
+    }
+
     /// The title with the rings in it. The words keep the menu bar's colour.
     @MainActor static func title(_ text: String, rings: [AgentRing], font: NSFont) -> NSAttributedString {
         let title = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
@@ -27,7 +47,7 @@ enum AOMAgentRings {
     @MainActor static func image(_ rings: [AgentRing], icon: @MainActor (CodingAgent) -> NSImage? = AOMAgentMark.icon) -> NSImage {
         let icons = rings.map { icon($0.agent) }
         let side = AOMSize.menuRing, step = side + AOMSize.menuRingGap
-        let size = NSSize(width: CGFloat(rings.count) * step - AOMSize.menuRingGap, height: side)
+        let size = NSSize(width: width(count: rings.count), height: side)
         let image = NSImage(size: size, flipped: false) { _ in
             for (index, ring) in rings.enumerated() { draw(ring, icon: icons[index], in: CGRect(x: CGFloat(index) * step, y: 0, width: side, height: side)) }
             return true

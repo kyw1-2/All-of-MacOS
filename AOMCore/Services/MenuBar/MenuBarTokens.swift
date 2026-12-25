@@ -65,13 +65,13 @@ public enum MenuBarTokenLine {
     /// Joins the live text, the tokens that fit and the pinned value with
     /// " | ". Tokens fold lowest priority first.
     public static func compose(live: String?, tokens: [(MenuBarToken, String)], pinned: String?,
-                               budget: Int = budget) -> (text: String, folded: [MenuBarToken]) {
+                               budget: Int = budget, measure: (String) -> Int = { $0.count }) -> (text: String, folded: [MenuBarToken]) {
         let fixed = [live, pinned].compactMap { $0 }.filter { !$0.isEmpty }
         var kept = tokens.filter { !$0.1.isEmpty }
         var folded: [MenuBarToken] = []
         func length(_ tokens: [(MenuBarToken, String)]) -> Int {
             let parts = fixed + tokens.map(\.1)
-            return parts.reduce(0) { $0 + $1.count } + max(0, parts.count - 1) * 3
+            return measure(parts.joined(separator: " | "))
         }
         while !kept.isEmpty, length(kept) > budget {
             let worst = kept.indices.max { kept[$0].0.priority < kept[$1].0.priority }!
