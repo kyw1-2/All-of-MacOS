@@ -16,12 +16,20 @@ struct AgentLimitsRows: View {
                     AOMSettingRow(agent.name, detail: limits.isEmpty ? nothing(agent) : pace(limits, now: time.date), indent: true) {
                         VStack(alignment: .trailing, spacing: AOMSpace.x2) {
                             ForEach(limits) { bar($0, now: time.date) }
-                            if agent == .antigravity, limits.isEmpty, isOn, monitor.troubles[agent] != nil {
+                            if agent == .antigravity, limits.isEmpty, isOn, monitor.present.contains(agent), monitor.troubles[agent] != nil {
                                 Button("How to Set Up") { AOMAgentCommandGuide.open() }.controlSize(.small)
-                                    .help("The Antigravity app tells other apps nothing, and Google’s terms forbid using its sign-in. Google’s agy command tells it, once you signed in with it.")
+                                    .help("AOM asks Google’s agy command for your limits. Sign in once with agy, then press Refresh.")
                             }
                         }
                     }
+                }
+                if isOn {
+                    HStack {
+                        Spacer()
+                        Button(monitor.asking.isEmpty ? "Refresh" : "Checking…") { monitor.ask(ifOlderThan: 0) }
+                            .disabled(!monitor.asking.isEmpty)
+                            .controlSize(.small)
+                    }.padding(.vertical, AOMSpace.x1)
                 }
             }
         }
@@ -30,12 +38,18 @@ struct AgentLimitsRows: View {
 
     private func nothing(_ agent: CodingAgent) -> String {
         guard isOn else { return "Off" }
+        if agent == .claude && monitor.waitingForClaude { return "Waiting for a reply in a new Code conversation" }
         guard let trouble = monitor.troubles[agent] else { return monitor.present.contains(agent) ? "Asking…" : "Not on this Mac" }
+        if agent == .antigravity, trouble == .missing { return "App detected. Set up Google’s agy command to read limits" }
+        if agent == .claude, trouble == .missing, !ClaudeAppLink.isPossible() { return "Open the Code tab in Claude to set up usage" }
         return AgentLimitsMonitor.words(trouble, of: agent)
     }
 
     /// Only what goes on being used at the present pace.
     private func pace(_ limits: [AgentLimit], now: Date) -> String? {
+        if let first = limits.first, limits.allSatisfy({ $0.isOver(at: now) }), monitor.troubles[first.agent] != nil {
+            return nothing(first.agent)
+        }
         for limit in limits where !limit.isOver(at: now) {
             if let end = AgentLimits.runsOut(monitor.paces[limit.id] ?? [], resets: limit.resets, now: now) {
                 return "At this pace the \(limit.name) is reached at \(AgentLimitsMonitor.clock(end, now: now))"
@@ -59,28 +73,32 @@ struct AgentLimitsRows: View {
                 .labelsHidden()
         }
         .frame(width: AOMSize.agentLimitBar)
-        .opacity(limit.isOld(at: now) || isOver ? 0.7 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(limit.owner), \(limit.name)")
-        .accessibilityValue(words)
+        .accessibilityValue([words, AgentLimitsMonitor.age(limit, now: now)].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
-/// 9.5.1: one press, and Claude's desktop app tells its percentages.
+/// Installing the extension and receiving a reading are separate steps.
 struct ClaudeAppRow: View {
-    @State private var isConnected = ClaudeAppLink.isConnected()
+    @ObservedObject private var monitor = AgentLimitsMonitor.shared
+    private var isConnected: Bool { monitor.claudeInstalled }
+    private var linkDetail: String {
+        if !isConnected { return "Connect to update usage after replies in new Code conversations" }
+        return monitor.claudeReceived ? "Usage received from Claude Code" : "Installed. Waiting for a reply in a new Code conversation"
+    }
     @State private var trouble: String?
 
     var body: some View {
         AOMSettingRow("Claude’s desktop app",
-                      detail: trouble ?? (isConnected ? "Connected, for conversations you open from now on" : "Tells the percentages while you work in the app"),
+                      detail: trouble ?? linkDetail,
                       indent: true,
                       help: "Connect puts a small extension into ~/.claude/skills/\(ClaudeExtension.name). Claude Code loads it in the app’s Code tab and in Terminal, and after an answer it writes your plan’s two percentages, and when each begins anew, into a file for AOM. It reads nothing else and sends nothing. None of Claude Code’s settings change, and Disconnect takes it away. Without it AOM reads the percentages the app noted last, which can be hours old.") {
             Button(isConnected ? "Disconnect" : "Connect") { change() }
                 .controlSize(.small)
                 .disabled(!isConnected && !ClaudeAppLink.isPossible())
         }
-        .onAppear { isConnected = ClaudeAppLink.isConnected() }
+        .onAppear { monitor.updateClaudeLink() }
     }
 
     private func change() {
@@ -88,13 +106,13 @@ struct ClaudeAppRow: View {
             if isConnected { try ClaudeAppLink.disconnect(); ClaudeAppLink.end() } else { try ClaudeAppLink.connect(); ClaudeAppLink.begin() }
             trouble = nil
         } catch { trouble = error.localizedDescription }
-        isConnected = ClaudeAppLink.isConnected()
+        monitor.updateClaudeLink()
     }
 }
 
 /// Google's own page on installing `agy`.
 enum AOMAgentCommandGuide {
-    static let page = "https://antigravity.google/docs/install?tab=cli"
+    static let page = "https://antigravity.google/docs/getting-started/?app=antigravity&tab=cli"
     @MainActor static func open() { URL(string: page).map { _ = NSWorkspace.shared.open($0) } }
 }
 

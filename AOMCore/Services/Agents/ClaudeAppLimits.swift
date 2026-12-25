@@ -108,18 +108,21 @@ public struct AgentRing: Equatable, Sendable {
     public var percent: Int
     /// Nobody said anything of it for a whole round.
     public var isOld: Bool
+    /// A broken outline means no current reading. Zero has a continuous track.
+    public var hasReading = true
 
     public init(agent: CodingAgent, percent: Int, isOld: Bool = false) { (self.agent, self.percent, self.isOld) = (agent, percent, isOld) }
 }
 
 public extension AgentLimits {
-    /// The agents that told something, in their order. A limit that began anew
-    /// counts as empty: what is used of it nobody has said yet.
-    static func rings(_ all: [AgentLimit], at now: Date) -> [AgentRing] {
+    static func rings(_ all: [AgentLimit], at now: Date, present: Set<CodingAgent> = []) -> [AgentRing] {
         CodingAgent.allCases.compactMap { agent in
             let own = all.filter { $0.agent == agent }
-            guard let seen = own.map(\.seen).max() else { return nil }
-            return AgentRing(agent: agent, percent: tightest(own, at: now)?.percent ?? 0, isOld: now.timeIntervalSince(seen) > 5 * 3600)
+            guard !own.isEmpty || present.contains(agent) else { return nil }
+            let current = tightest(own, at: now)
+            var ring = AgentRing(agent: agent, percent: current?.percent ?? 0, isOld: current?.isOld(at: now) ?? false)
+            ring.hasReading = current != nil
+            return ring
         }
     }
 

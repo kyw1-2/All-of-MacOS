@@ -1606,10 +1606,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
     @MainActor private func applyStatusTitle(to button: NSStatusBarButton, live: AOMMenuBarStatus.Live?,
                                             tokens: [(MenuBarToken, String)] = [], pinned: String?, spokenReading: String?) {
         let composed = MenuBarTokenLine.compose(live: live?.text, tokens: tokens, pinned: pinned)
-        let now = Date(), limits = AgentLimitsMonitor.shared.limits
+        let now = Date(), monitor = AgentLimitsMonitor.shared
         let shown = tokens.filter { !composed.folded.contains($0.0) }
-        let shownTokens = shown.map { $0.0 == .agentLimits ? AgentLimits.summary(limits, at: now) : $0.1 }
-        let rings = shown.contains { $0.0 == .agentLimits } ? AgentLimits.rings(limits, at: now) : []
+        let shownTokens = shown.map { $0.0 == .agentLimits ? monitor.statusHelp(now: now) : $0.1 }
+        let rings = shown.contains { $0.0 == .agentLimits } ? monitor.rings(now: now) : []
         let title = composed.text
         if title.isEmpty {
             if button.imagePosition != .imageOnly { button.imagePosition = .imageOnly }

@@ -19,13 +19,19 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     /// The agents this Mac has, in whatever form.
     @Published private(set) var present: Set<CodingAgent> = []
     private var asked: [CodingAgent: Date] = [:]
-    private var asking: Set<CodingAgent> = []
+    @Published private(set) var asking: Set<CodingAgent> = []
     /// One after the other: an agent takes some hundred megabytes while it answers.
     private let askQueue = DispatchQueue(label: "com.kyw.allofmacos.agent-ask", qos: .utility)
     /// Reached limits whose line on the island was put away, until they begin anew.
     private var dismissed: [String: Date] = [:]
     private var watcher: RepositoryWatcher?
     private var renewal: Timer?
+    private var historyWatcher: ResilientFileWatcher?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    @Published private(set) var claudeInstalled = false
+    @Published private(set) var claudeReceived = false {
+        didSet { if oldValue != claudeReceived { changed() } }
+    }
     private var isOn = false
 
     private var alerts: Bool { UserDefaults.standard.object(forKey: Self.alertsKey) as? Bool ?? true }
@@ -47,7 +53,6 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         private var historyDate: Date?
 
         /// On `queue`: what Claude's app wrote down itself, when that is new.
-        /// Its folder changes all the time, so it isn't watched.
         func history() -> [AgentLimit] {
             let path = home.path + ClaudeAppLink.history
             guard let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date, date != historyDate,
@@ -64,7 +69,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             if path.hasSuffix("/" + AgentLimitsCommand.file.lastPathComponent) { return AgentLimitsCommand.stored(in: AgentLimitsCommand.file) ?? [] }
             guard path.hasSuffix(".jsonl") else { return [] }
             if path.contains("/.codex/sessions/") {
-                return tail.lines(of: path, with: "\"rate_limits\"").last.map(AgentLimits.codexRecord) ?? []
+                return AgentLimits.latestCodex(tail.lines(of: path, with: "\"rate_limits\""))
             }
             return tail.lines(of: path, with: "\"quotaLimits\"").suffix(3).compactMap(AgentLimits.claudeRecord)
         }
@@ -95,18 +100,42 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         let reader = reader
         try? FileManager.default.createDirectory(at: AgentLimitsCommand.file.deletingLastPathComponent(), withIntermediateDirectories: true)
         ClaudeAppLink.begin()
-        let watcher = RepositoryWatcher(latency: 5) { paths in
+        updateClaudeLink()
+        let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers = [
+            center.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] note in
+                let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+                MainActor.assumeIsolated {
+                    guard let agent = CodingAgent.allCases.first(where: { $0.appID == id }) else { return }
+                    self?.ask(ifOlderThan: 0, [agent])
+                }
+            },
+            center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+                let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+                MainActor.assumeIsolated {
+                    guard let agent = CodingAgent.allCases.first(where: { $0.appID == id }) else { return }
+                    self?.ask(ifOlderThan: 120, [agent])
+                }
+            },
+            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.ask() }
+            }
+        ]
+        let watcher = RepositoryWatcher(latency: 1) { paths in
+            if paths.contains(ClaudeAppLink.file.path) {
+                DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.updateClaudeLink() } }
+            }
             if paths.contains(where: { $0.contains(Reader.antigravity) }) {
                 DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.worked(.antigravity) } }
             }
             reader.queue.async {
-                let found = Set(paths).flatMap(reader.read) + reader.history()
+                let found = Set(paths).flatMap(reader.read)
                 guard !found.isEmpty else { return }
                 DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.found(found) } }
             }
         }
         self.watcher = watcher
-        watcher.watch(reader.folders.filter { FileManager.default.fileExists(atPath: $0) })
+        watchSources()
         reader.queue.async {
             let found = reader.first()
             DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.found(found); AgentLimitsMonitor.shared.ask() } }
@@ -118,6 +147,12 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         isOn = false
         // Switched off, not only ended with AOM: what was told last is of use as it starts again.
         if !AOMExtras.isOn(.agentLimits) { ClaudeAppLink.end() }
+        for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        workspaceObservers.removeAll()
+        historyWatcher?.stop()
+        historyWatcher = nil
+        claudeReceived = false
+        claudeInstalled = false
         watcher?.stop()
         watcher = nil
         renewal?.invalidate()
@@ -127,30 +162,77 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         changed()
     }
 
+    /// An installed extension hasn't necessarily run in a conversation.
+    func updateClaudeLink() {
+        guard isOn else { return }
+        let installed = ClaudeAppLink.isConnected()
+        if installed != claudeInstalled {
+            claudeInstalled = installed
+            changed()
+        }
+        guard claudeInstalled else { claudeReceived = false; return }
+        let reader = reader
+        reader.queue.async {
+            let received = !reader.read(ClaudeAppLink.file.path).isEmpty
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.isOn, self.claudeInstalled else { return }
+                self.claudeReceived = received
+            }
+        }
+    }
+
+    /// Re-arm session directories that appeared after AOM launched.
+    private func watchSources() {
+        watcher?.watch(reader.folders.filter { FileManager.default.fileExists(atPath: $0) })
+        guard historyWatcher == nil, Self.isHere(.claude) else { return }
+        let reader = reader
+        historyWatcher = ResilientFileWatcher(path: reader.home.path + ClaudeAppLink.history) {
+            reader.queue.async {
+                let found = reader.history()
+                guard !found.isEmpty else { return }
+                DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.found(found) } }
+            }
+        }
+        historyWatcher?.start()
+    }
+
     // MARK: Asking
+
+    nonisolated static func retryDelay(age: TimeInterval, trouble: AgentTrouble?) -> TimeInterval {
+        guard age > 0, let trouble, trouble != .silent else { return age }
+        return max(age, 600)
+    }
 
     /// Asks the agents on this Mac what is left, but not one that was asked
     /// less than `age` ago.
     func ask(ifOlderThan age: TimeInterval = 120, _ agents: [CodingAgent] = CodingAgent.allCases) {
         guard isOn else { return }
+        watchSources()
         let reader = reader
         reader.queue.async {
-            let found = reader.history()
+            var found = reader.history()
+            if age == 0 {
+                found += reader.read(ClaudeAppLink.file.path)
+                found += reader.read(AgentLimitsCommand.file.path)
+            }
             guard !found.isEmpty else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.found(found) } }
         }
+        let before = present, failures = troubles
+        defer { if before != present || failures != troubles { changed() } }
         let now = Date(), environment = PaletteAgentSession.environment.merging(["AGY_CLI_DISABLE_AUTO_UPDATE": "true"]) { $1 }
         for agent in agents where !asking.contains(agent) {
-            // One that can't tell is no quicker to learn it.
-            let wait = troubles[agent].map { $0 == .silent ? age : max(age, 600) } ?? age
+            let wait = Self.retryDelay(age: age, trouble: troubles[agent])
             guard now.timeIntervalSince(asked[agent] ?? .distantPast) >= wait else { continue }
             let commands = Self.commands(of: agent).filter(FileManager.default.isExecutableFile)
             guard !commands.isEmpty else {
                 if Self.isHere(agent) { present.insert(agent) } else { present.remove(agent) }
-                troubles[agent] = .missing
+                troubles[agent] = present.contains(agent) ? .missing : nil
+                asked[agent] = nil
                 continue
             }
             present.insert(agent)
+            troubles[agent] = nil
             asking.insert(agent)
             askQueue.async {
                 let answer = Self.question(agent, to: commands, environment: environment)
@@ -161,7 +243,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
 
     /// An agent that writes no figures down was at work.
     private func worked(_ agent: CodingAgent) {
-        if troubles[agent] == nil { ask(ifOlderThan: 900, [agent]) }
+        ask(ifOlderThan: 120, [agent])
     }
 
     private func heard(_ answer: AgentAnswer, from agent: CodingAgent) {
@@ -172,7 +254,9 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         case .limits(let new):
             troubles[agent] = nil
             found(new, next: AgentLimits.answered(limits, by: agent, new))
-        case .trouble(let trouble): troubles[agent] = trouble
+        case .trouble(let trouble):
+            troubles[agent] = trouble
+            changed()
         }
     }
 
@@ -187,11 +271,12 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
 
     /// Without its command an agent may still be here, as an app.
     private static func isHere(_ agent: CodingAgent) -> Bool {
+        if NSWorkspace.shared.urlForApplication(withBundleIdentifier: agent.appID) != nil { return true }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         switch agent {
         case .claude: return FileManager.default.fileExists(atPath: home + "/.claude/projects")
         case .codex: return FileManager.default.fileExists(atPath: home + "/.codex/sessions")
-        case .antigravity: return NSWorkspace.shared.urlForApplication(withBundleIdentifier: agent.appID) != nil
+        case .antigravity: return false
         }
     }
 
@@ -234,8 +319,11 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
 
     private func sample(_ limit: AgentLimit, now: Date) {
         var samples = (paces[limit.id] ?? []).filter { now.timeIntervalSince($0.at) <= 1800 }
-        if let last = samples.last, limit.used < last.used { samples = [] }
-        if samples.last.map({ limit.seen > $0.at }) ?? true { samples.append(.init(at: limit.seen, used: limit.used)) }
+        if let last = samples.last {
+            guard limit.seen > last.at else { return }
+            if limit.used < last.used { samples = [] }
+        }
+        samples.append(.init(at: limit.seen, used: limit.used))
         paces[limit.id] = samples
     }
 
@@ -256,19 +344,20 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     private func waitForRenewal() {
         renewal?.invalidate()
         let now = Date()
-        guard let next = limits.compactMap(\.resets).filter({ $0 > now }).min() else { renewal = nil; return }
+        let changes = limits.flatMap { [$0.validUntil, $0.seen.addingTimeInterval(600)] }
+        guard let next = changes.filter({ $0 > now }).min() else { renewal = nil; return }
         let timer = Timer(fire: next.addingTimeInterval(1), interval: 0, repeats: false) { _ in
-            MainActor.assumeIsolated { AgentLimitsMonitor.shared.renewed() }
+            MainActor.assumeIsolated { AgentLimitsMonitor.shared.renewed(since: now) }
         }
         RunLoop.main.add(timer, forMode: .common)
         renewal = timer
     }
 
-    private func renewed() {
+    private func renewed(since scheduled: Date) {
         let now = Date()
         var told = UserDefaults.standard.decoded([String: AgentLimits.Told].self, forKey: Self.toldKey) ?? [:]
         // Only one that had nearly run out is news.
-        let ready = limits.filter { $0.isOver(at: now) && (told[$0.id]?.step ?? 0) >= 90 }
+        let ready = limits.filter { $0.resets != nil && $0.isOver(at: now) && (told[$0.id]?.step ?? 0) >= 90 }
         for limit in limits where limit.isOver(at: now) { told[limit.id] = nil; paces[limit.id] = nil; dismissed[limit.id] = nil }
         UserDefaults.standard.setEncoded(told, forKey: Self.toldKey)
         // The weekly limit may be the one that holds it back.
@@ -278,7 +367,8 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         waitForRenewal()
         changed()
         // What is used of the new round, before anybody works in it.
-        ask(ifOlderThan: 0, Array(Set(limits.filter { $0.isOver(at: now) }.map(\.agent))))
+        let expired = limits.filter { $0.isOver(at: now) && $0.validUntil > scheduled }
+        if !expired.isEmpty { ask(ifOlderThan: 0, Array(Set(expired.map(\.agent)))) }
     }
 
     private func changed() {
@@ -289,7 +379,15 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     // MARK: Shown elsewhere
 
     /// Beside AOM's icon.
-    func rings(now: Date) -> [AgentRing] { AgentLimits.rings(limits, at: now) }
+    func rings(now: Date) -> [AgentRing] { AgentLimits.rings(limits, at: now, present: present) }
+
+    func cells(now: Date) -> [AOMAgentUsage.Cell] {
+        AOMAgentUsage.cells(limits, troubles: troubles, present: present, now: now, waitingForClaude: waitingForClaude)
+    }
+
+    func statusHelp(now: Date) -> String {
+        cells(now: now).map(\.help).joined(separator: "\n\n")
+    }
 
     /// The agents that stand still, for the island.
     func stopped(now: Date) -> [AgentLimit] {
@@ -303,7 +401,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
 
     /// "62%, resets 4:10 PM", "New since 4:10 PM".
     nonisolated static func words(_ limit: AgentLimit, now: Date) -> String {
-        if limit.isOver(at: now) { return limit.resets.map { "New since \(clock($0, now: now))" } ?? "New" }
+        if limit.isOver(at: now) { return limit.resets.map { "New since \(clock($0, now: now))" } ?? "Reading expired" }
         let state = limit.isReached ? "Limit reached" : "\(limit.percent)% used"
         return [state, limit.resets.map { "resets \(clock($0, now: now))" }].compactMap { $0 }.joined(separator: ", ")
     }
@@ -311,6 +409,10 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     /// "as of 12 min. ago", once a value is old.
     nonisolated static func age(_ limit: AgentLimit, now: Date) -> String? {
         limit.isOld(at: now) && !limit.isOver(at: now) ? "as of \(AOMRelativeTime.string(limit.seen, now: now))" : nil
+    }
+
+    var waitingForClaude: Bool {
+        claudeInstalled && !claudeReceived && (troubles[.claude] == .missing || troubles[.claude] == .signedOut)
     }
 
     /// Why an agent shows nothing, and what would help.

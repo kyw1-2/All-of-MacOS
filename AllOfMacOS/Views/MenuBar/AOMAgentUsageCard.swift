@@ -18,10 +18,16 @@ struct AOMAgentUsageCard: View {
     }
 
     var body: some View {
-        let now = Date(), isPreview = PresetManager.isUIPreview
+        TimelineView(.everyMinute) { time in
+            content(now: time.date)
+        }
+    }
+
+    private func content(now: Date) -> some View {
+        let isPreview = PresetManager.isUIPreview
         let cells = isPreview ? AOMAgentUsage.cells(AOMAgentUsage.sample(now), troubles: [:], present: [], now: now)
-            : isOn ? AOMAgentUsage.cells(monitor.limits, troubles: monitor.troubles, present: monitor.present, now: now) : []
-        Group {
+            : isOn ? monitor.cells(now: now) : []
+        return VStack(spacing: 0) {
             if !cells.isEmpty { AOMAgentUsageLine(cells: cells, open: open, refresh: { monitor.ask(ifOlderThan: 0) }) }
         }
         // It may come once the panel is open.
@@ -49,7 +55,6 @@ struct AOMAgentUsageLine: View {
             ForEach(cells) { cell in
                 Button(action: open) { AOMAgentUsageCell(cell: cell) }
                     .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
-                    .focusable(false)
                     .help(cell.help)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(cell.agent.name) limits")
@@ -78,6 +83,7 @@ enum AOMAgentUsage {
         let percent: Int?
         /// The one the ring shows.
         let isLead: Bool
+        let isOld: Bool
         var isTight: Bool { (percent ?? 0) >= 90 }
     }
 
@@ -95,11 +101,15 @@ enum AOMAgentUsage {
 
     /// One for each agent. Where it counts its models apart, the fullest
     /// stands for each length; the others are in the help.
-    static func cells(_ limits: [AgentLimit], troubles: [CodingAgent: AgentTrouble], present: Set<CodingAgent>, now: Date) -> [Cell] {
+    static func cells(_ limits: [AgentLimit], troubles: [CodingAgent: AgentTrouble], present: Set<CodingAgent>, now: Date, waitingForClaude: Bool = false) -> [Cell] {
         CodingAgent.allCases.compactMap { agent in
             let own = limits.filter { $0.agent == agent }
             guard !own.isEmpty else {
                 guard present.contains(agent) else { return nil }
+                if agent == .claude && waitingForClaude {
+                    return Cell(agent: agent, percent: 0, lines: [], word: "Waiting",
+                                help: "Claude Code\nWaiting for the first reply in a new Code conversation")
+                }
                 let trouble = troubles[agent]
                 return Cell(agent: agent, percent: 0, lines: [], word: trouble.map(word) ?? "Asking…",
                             help: [agent.name, trouble.map { AgentLimitsMonitor.words($0, of: agent) }].compactMap { $0 }.joined(separator: "\n"))
@@ -108,13 +118,20 @@ enum AOMAgentUsage {
             let lines = Set(own.map(\.minutes)).sorted().compactMap { minutes -> Line? in
                 let these = own.filter { $0.minutes == minutes }
                 guard let shown = AgentLimits.tightest(these, at: now) ?? these.first else { return nil }
-                return Line(id: minutes, title: shown.short, percent: shown.isOver(at: now) ? nil : shown.percent, isLead: lead?.minutes == minutes)
+                return Line(id: minutes, title: shown.short, percent: shown.isOver(at: now) ? nil : shown.percent, isLead: lead?.minutes == minutes,
+                            isOld: !shown.isOver(at: now) && shown.isOld(at: now))
             }
             let all = own.map { limit in
                 let name = [limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst
                 return [name + ": " + AgentLimitsMonitor.words(limit, now: now), AgentLimitsMonitor.age(limit, now: now)].compactMap { $0 }.joined(separator: ", ")
             }
-            return Cell(agent: agent, percent: lead?.percent ?? 0, lines: lines, word: nil, help: ([agent.name] + all).joined(separator: "\n"))
+            var note: [String] = []
+            if agent == .claude && waitingForClaude {
+                note = ["Waiting for a reply in a new Code conversation"]
+            } else if lead == nil || lead?.isOld(at: now) == true, let trouble = troubles[agent], agent != .claude {
+                note = [AgentLimitsMonitor.words(trouble, of: agent)]
+            }
+            return Cell(agent: agent, percent: lead?.percent ?? 0, lines: lines, word: nil, help: ([agent.name] + all + note).joined(separator: "\n"))
         }
     }
 
@@ -124,7 +141,7 @@ enum AOMAgentUsage {
         case .missing, .signedOut: "Set Up"
         case .old: "Update"
         case .none: "No limits"
-        case .silent: "No answer"
+        case .silent: "Timeout"
         }
     }
 
@@ -138,16 +155,26 @@ enum AOMAgentUsage {
     }
 }
 
-private struct AOMAgentUsageCell: View {
+struct AOMAgentUsageCell: View {
     let cell: AOMAgentUsage.Cell
 
     var body: some View {
         HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
             ZStack {
-                AOMRing(fraction: Double(cell.percent) / 100, tint: cell.agent.tint, lineWidth: 4)
+                if cell.lines.contains(where: { $0.percent != nil }) {
+                    AOMRing(fraction: Double(cell.percent) / 100, tint: cell.agent.tint, lineWidth: 4)
+                } else {
+                    Circle().strokeBorder(cell.agent.tint.bottomColor, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
+                }
                 AOMAgentMark(agent: cell.agent).frame(width: AOMSize.usageRingIcon, height: AOMSize.usageRingIcon)
             }
             .frame(width: AOMSize.usageRing, height: AOMSize.usageRing)
+            .overlay(alignment: .bottomTrailing) {
+                if cell.lines.contains(where: { $0.isOld }) {
+                    Image(systemName: "clock.fill").font(AOMFont.caption).foregroundStyle(AOMColor.text)
+                        .background(Circle().fill(AOMColor.canvas))
+                }
+            }
             VStack(alignment: .leading, spacing: 1) {
                 if let word = cell.word { Text(word).aomText(AOMFont.caption, AOMColor.textGuide) }
                 ForEach(cell.lines) { line in

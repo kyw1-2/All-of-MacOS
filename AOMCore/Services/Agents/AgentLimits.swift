@@ -58,7 +58,8 @@ public struct AgentLimit: Codable, Equatable, Sendable, Identifiable {
     public var percent: Int { Int(min(100, max(0, used)).rounded(.down)) }
     public var isReached: Bool { used >= 100 }
     /// It has begun anew since, and how much of it is used nobody has said.
-    public func isOver(at now: Date) -> Bool { (resets ?? seen.addingTimeInterval(Double(minutes) * 60)) <= now }
+    public var validUntil: Date { resets ?? seen.addingTimeInterval(Double(minutes) * 60) }
+    public func isOver(at now: Date) -> Bool { validUntil <= now }
     /// Ten minutes on, it is said how old a value is.
     public func isOld(at now: Date) -> Bool { now.timeIntervalSince(seen) > 600 }
 
@@ -143,6 +144,16 @@ public enum AgentLimits {
         let minutes = kind.hasPrefix("five_hour") ? 300 : kind.hasPrefix("seven_day") ? 10_080 : 0
         guard minutes > 0, let resets = date(limit["resetsAt"]) else { return nil }
         return AgentLimit(agent: .claude, minutes: minutes, used: 100, resets: resets, seen: seen)
+    }
+
+    /// A write may end in a null snapshot or a model-specific row. Keep the
+    /// last account measurement in the batch, even then.
+    public static func latestCodex(_ lines: [Data]) -> [AgentLimit] {
+        for line in lines.reversed() {
+            let values = codexRecord(line)
+            if !values.isEmpty { return values }
+        }
+        return []
     }
 
     /// One line of a Codex session's record: `token_count` has the limits.

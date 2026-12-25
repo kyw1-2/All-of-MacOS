@@ -32,6 +32,9 @@ final class AOM94AgentLimitsTests: XCTestCase {
             Data(#"{"timestamp":"2026-12-15T03:38:35.587Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"\#(id)","primary":{"used_percent":15.0,"window_minutes":\#(first),"resets_at":1797318010},"secondary":{"used_percent":66.0,"window_minutes":\#(second),"resets_at":1797718060}}}}"#.utf8)
         }
         XCTAssertEqual(AgentLimits.codexRecord(line(300, 10_080)).map(\.short), ["5h", "7d"])
+        let batch = [line(300, 10_080), line(300, 10_080, id: "other"), Data(#"{"rate_limits":null}"#.utf8)]
+        XCTAssertEqual(AgentLimits.latestCodex(batch).map(\.short), ["5h", "7d"])
+        XCTAssertTrue(AgentLimits.latestCodex(Array(batch.dropFirst())).isEmpty)
         XCTAssertEqual(AgentLimits.codexRecord(line(10_080, 300)).map(\.short), ["7d", "5h"])
         XCTAssertTrue(AgentLimits.codexRecord(line(300, 10_080, id: "codex_other_model")).isEmpty)
         XCTAssertTrue(AgentLimits.codexRecord(Data(#"{"timestamp":"2026-12-15T03:38:35.587Z","payload":{"type":"token_count","rate_limits":null}}"#.utf8)).isEmpty)

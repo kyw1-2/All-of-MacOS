@@ -96,12 +96,43 @@ final class AOM951AgentRingsTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("hooks").path), ["notes.txt"])
     }
 
+    func testExplicitRefreshSkipsBackoff() {
+        for issue: AgentTrouble in [.missing, .old, .signedOut, .none, .silent] {
+            XCTAssertEqual(AgentLimitsMonitor.retryDelay(age: 0, trouble: issue), 0)
+        }
+        XCTAssertEqual(AgentLimitsMonitor.retryDelay(age: 120, trouble: .signedOut), 600)
+        XCTAssertEqual(AgentLimitsMonitor.retryDelay(age: 120, trouble: .silent), 120)
+    }
+
+    func testARealZeroIsDifferentFromNoReading() {
+        let valid = limit(.codex, 300, 0)
+        let rings = AgentLimits.rings([valid], at: now, present: [.claude, .codex, .antigravity])
+        XCTAssertEqual(rings.map(\.agent), [.claude, .codex, .antigravity])
+        XCTAssertEqual(rings.map(\.hasReading), [false, true, false])
+        let old = limit(.claude, 300, 3, resets: nil, seen: -780)
+        XCTAssertEqual(old.validUntil, now.addingTimeInterval(-480 * 60))
+        XCTAssertEqual(AgentLimitsMonitor.words(old, now: now), "Reading expired")
+        let week = limit(.claude, 10_080, 0, resets: nil, seen: -780)
+        let cells = AOMAgentUsage.cells([old, week], troubles: [:], present: [], now: now)
+        XCTAssertEqual(cells.first?.lines.map(\.percent), [nil, 0])
+        XCTAssertEqual(cells.first?.lines.map(\.isOld), [false, true])
+    }
+
+    func testClaudeWaitsForTheFirstReply() {
+        let cells = AOMAgentUsage.cells([], troubles: [.claude: .missing], present: [.claude], now: now, waitingForClaude: true)
+        XCTAssertEqual(cells.map(\.word), ["Waiting"])
+        XCTAssertFalse(cells[0].help.contains("Connect"))
+    }
+
     // MARK: The rings
 
     func testARingForEachAgent() {
         let limits = AgentLimits.merged([], [limit(.antigravity, 300, 92, group: "Gemini"), limit(.antigravity, 300, 7, group: "Claude and GPT"),
                                              limit(.claude, 300, 15), limit(.claude, 10_080, 29.6), limit(.codex, 300, 80, resets: -5)])
-        XCTAssertEqual(AgentLimits.rings(limits, at: now), [.init(agent: .claude, percent: 29), .init(agent: .codex, percent: 0), .init(agent: .antigravity, percent: 92)])
+        let rings = AgentLimits.rings(limits, at: now)
+        XCTAssertEqual(rings.map(\.agent), [.claude, .codex, .antigravity])
+        XCTAssertEqual(rings.map(\.percent), [29, 0, 92])
+        XCTAssertEqual(rings.map(\.hasReading), [true, false, true])
         XCTAssertTrue(AgentLimits.rings([], at: now).isEmpty)
         XCTAssertEqual(AgentLimits.rings([limit(.claude, 10_080, 29, seen: -400)], at: now).map(\.isOld), [true])
         XCTAssertEqual(AgentLimits.summary(limits, at: now), "Claude Code 5h 15%, 7d 29% · Codex 5h new · Antigravity Gemini 5h 92% · Antigravity Claude and GPT 5h 7%")

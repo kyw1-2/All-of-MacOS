@@ -237,7 +237,8 @@ enum MenuBarTokens {
                 let minutes = max(1, Int((run.remaining(at: now) / 60).rounded(.up)))
                 return (token, run.phase.isBreak ? "Break \(minutes)m" : "Focus \(minutes)m")
             case .agentLimits:
-                return AgentLimitsMonitor.shared.limits.isEmpty ? nil : (token, AOMAgentRings.mark)
+                let monitor = AgentLimitsMonitor.shared
+                return monitor.limits.isEmpty && monitor.present.isEmpty ? nil : (token, AOMAgentRings.mark)
             case .desktop:
                 return DesktopNumber.shared.text.map { (token, $0) }
             case .nextEvent:

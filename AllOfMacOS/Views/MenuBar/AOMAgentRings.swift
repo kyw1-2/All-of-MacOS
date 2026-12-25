@@ -13,15 +13,17 @@ enum AOMAgentRings {
         let title = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
         let place = (text as NSString).range(of: mark)
         guard place.location != NSNotFound, !rings.isEmpty else { return title }
-        let image = image(rings), attachment = NSTextAttachment()
+        let image = image(rings) { agent in
+            AOMAgentMark.icon(agent) ?? NSImage(systemSymbolName: agent.symbol, accessibilityDescription: agent.name)
+        }
+        let attachment = NSTextAttachment()
         attachment.image = image
         attachment.bounds = CGRect(x: 0, y: (font.capHeight - image.size.height).rounded() / 2, width: image.size.width, height: image.size.height)
         title.replaceCharacters(in: place, with: NSAttributedString(attachment: attachment))
         return title
     }
 
-    /// Not a template: an app's icon has its colours. Without the app the ring
-    /// is empty, and its middle fills at the limit.
+    /// Use the icon’s own colours. A missing icon falls back to the panel symbol.
     @MainActor static func image(_ rings: [AgentRing], icon: @MainActor (CodingAgent) -> NSImage? = AOMAgentMark.icon) -> NSImage {
         let icons = rings.map { icon($0.agent) }
         let side = AOMSize.menuRing, step = side + AOMSize.menuRingGap
@@ -35,19 +37,22 @@ enum AOMAgentRings {
     }
 
     private static func draw(_ ring: AgentRing, icon: NSImage?, in frame: CGRect) {
-        let width = AOMSize.menuRingLine, color = NSColor(ring.agent.tint.bottomColor).withAlphaComponent(ring.isOld ? 0.5 : 1)
+        let width = AOMSize.menuRingLine, color = NSColor(ring.agent.tint.bottomColor)
         let track = NSBezierPath(ovalIn: frame.insetBy(dx: width / 2, dy: width / 2))
         track.lineWidth = width
-        color.withAlphaComponent(color.alphaComponent * 0.3).setStroke()
+        if !ring.hasReading { track.setLineDash([2, 2], count: 2, phase: 0) }
+        else if ring.isOld { track.setLineDash([3, 1.5], count: 2, phase: 0) }
+        color.withAlphaComponent(ring.hasReading ? 0.38 : 1).setStroke()
         track.stroke()
         if let icon {
             let inset = (frame.width - AOMSize.menuRingIcon) / 2
-            icon.draw(in: frame.insetBy(dx: inset, dy: inset), from: .zero, operation: .sourceOver, fraction: ring.isOld ? 0.5 : 1)
+            icon.draw(in: frame.insetBy(dx: inset, dy: inset), from: .zero, operation: .sourceOver, fraction: 1)
         }
         guard ring.percent > 0 else { return }
         let share = CGFloat(min(100, ring.percent)) / 100, arc = NSBezierPath()
         arc.appendArc(withCenter: CGPoint(x: frame.midX, y: frame.midY), radius: (frame.width - width) / 2,
                       startAngle: 90, endAngle: 90 - 360 * share, clockwise: true)
+        if ring.isOld { arc.setLineDash([3, 1.5], count: 2, phase: 0) }
         arc.lineWidth = width
         color.setStroke()
         arc.stroke()

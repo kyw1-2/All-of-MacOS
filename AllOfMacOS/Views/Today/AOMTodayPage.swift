@@ -172,6 +172,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 .accessibilityElement(children: .combine)
             }
             Spacer(minLength: 0)
+            AOMTodayAgentLine(now: clock)
             offers
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -284,5 +285,36 @@ struct AOMTodayLayout: Equatable {
         listsSideBySide = width >= AOMSize.todayTwoColumns
         cardsSideBySide = width >= AOMSize.todayPair
         actionColumns = AOMTodayActionGrid.columns(width: width)
+    }
+}
+
+/// An overview only. Today already has a minute clock. Showing the readings
+/// never launches a command and never starts another watcher.
+private struct AOMTodayAgentLine: View {
+    let now: Date
+    @ObservedObject private var monitor = AgentLimitsMonitor.shared
+
+    var body: some View {
+        let cells = monitor.cells(now: now)
+        if !cells.isEmpty {
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                Text("Agent Limits").aomText(AOMFont.headline, AOMColor.text)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AOMSpace.x2) { readings(cells) }.fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: AOMSpace.x2) { readings(cells) }
+                }
+            }
+        }
+    }
+
+    private func readings(_ cells: [AOMAgentUsage.Cell]) -> some View {
+        ForEach(cells) { cell in
+            Button { AOMSettingsLink.open(AOMSettingsLink.agentLimits) } label: {
+                AOMAgentUsageCell(cell: cell)
+            }
+            .buttonStyle(.plain)
+            .help(cell.help)
+            .accessibilityLabel(cell.help)
+        }
     }
 }

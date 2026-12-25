@@ -157,7 +157,7 @@ extension SettingsCatalog {
     private static func agentLimitItems() -> [SettingItem] {
         let group = "Agent Limits", words = AOMExtra.agentLimits.keywords
         return [
-            switchRow(.agentLimits, group: group, help: "AOM asks each agent’s own command, which asks its maker with the sign-in it has. AOM reads no password or token, and no model runs. They are asked as AOM starts, as you open the menu bar panel or this page, and as a limit begins anew. Beside AOM’s icon each agent has a small ring in its own colour, as full as its limit with the least left; all the limits are in the panel."),
+            switchRow(.agentLimits, group: group, help: "AOM checks available commands and local usage records. The ring shows the most used limit. A broken outline means a reading is unavailable or old. Hover for details. To update Claude after replies, connect the desktop app below. AOM reads no password or token."),
             row("agentLimitsNow", .ai, group, "Used so far", "Each limit, when it begins anew, and when it runs out at this pace", words) {
                 AOMExtraOptions(.agentLimits) { AgentLimitsRows() }
             },
