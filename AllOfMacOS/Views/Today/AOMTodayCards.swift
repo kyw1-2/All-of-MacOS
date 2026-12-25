@@ -266,7 +266,7 @@ struct AOMTodayWorkCard: View {
     var body: some View {
         let tasks = Array(jobs.listed.prefix(Self.jobLimit))
         let shown = Array(work.lines.prefix(Self.limit - tasks.count * 2))
-        AOMBentoCard(work.lines.isEmpty ? "What AOM Can Do" : work.isToday ? "What AOM Did Today" : "What AOM Did This Week", trailing: {
+        AOMBentoCard(work.lines.isEmpty ? "What AOM Can Do" : work.isToday ? "Recent Activity" : "This Week", trailing: {
             AOMCardOpenButton("Open Recap") { openPage(.insights) }
         }) {
             if !tasks.isEmpty { VStack(spacing: AOMSpace.x3) { ForEach(tasks) { AOMJobRow(job: $0) } } }
@@ -543,7 +543,7 @@ struct AOMTodayActionTile: View {
             .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
             .frame(maxWidth: .infinity, minHeight: AOMSize.actionRow, alignment: .leading)
         }
-        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.well))
+        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.well, dips: true))
         .help(help)
         .accessibilityLabel(title)
         .accessibilityValue(words)

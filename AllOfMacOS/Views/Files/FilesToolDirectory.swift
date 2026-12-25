@@ -23,6 +23,8 @@ struct FilesToolDirectory: View {
                 GridRow { ForEach(Self.tools.dropFirst(2), id: \.tool) { tile($0) } }
             }
         }
+        .padding(AOMSpace.x1)
+        .aomCardBackground()
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("File tools")
@@ -31,17 +33,14 @@ struct FilesToolDirectory: View {
     private func tile(_ entry: Entry) -> some View {
         Button { model.run(entry.tool) } label: {
             HStack(spacing: AOMSpace.x3) {
-                AOMIconTile(entry.symbol, tint: entry.tint, size: AOMIcon.actionTile)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(entry.title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text).lineLimit(1)
-                    Text(entry.summary).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(2).multilineTextAlignment(.leading)
-                }
+                Image(systemName: entry.symbol).foregroundStyle(AOMColor.textGuide)
+                Text(entry.title).aomText(AOMFont.body, AOMColor.text).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(AOMSpace.x3)
             .frame(minWidth: AOMFeatureSize.fileTool, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.card))
+        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
         .help(entry.summary)
         .accessibilityLabel("Open \(entry.title)")
         .accessibilityHint(entry.summary)

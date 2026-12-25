@@ -40,6 +40,12 @@ struct AOMRecap: Equatable {
 
     struct Figure: Equatable, Identifiable {
         var id: String { title }
+        var isDuration: Bool { title == "Focus minutes" }
+        var displayValue: String {
+            guard isDuration else { return value.formatted() }
+            if value < 60 { return "\(value)m" }
+            return value % 60 == 0 ? "\(value / 60)h" : "\(value / 60)h \(value % 60)m"
+        }
         let title: String
         let value: Int
         /// Last week's value; nil in the first week, when there is none, and

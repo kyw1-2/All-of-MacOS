@@ -129,7 +129,6 @@ struct FilesPage: View {
             // Stage a file, or open the folder where the work already is.
             FilesShelfSection(settings: settings, shelf: shelf, toast: toast, openShortcutSettings: openShortcutSettings,
                               quickLook: quickLook)
-            FilesToolDirectory(model: tools)
             // The tiles' own gap, so their edges line up.
             FilesAdaptiveColumns(minimumColumnWidth: 316, spacing: AOMSpace.x3) {
                 FilesRecentSection(recent: recent, scope: recentBinding, files: recentFiles,
@@ -137,6 +136,7 @@ struct FilesPage: View {
                                    selection: selection, onSelect: { selection = $0 })
                 favoritesSection
             }
+            FilesToolDirectory(model: tools)
             FilesServersSection()
             InFinderSection()
             DisclosureGroup(isExpanded: $showsOptions) {

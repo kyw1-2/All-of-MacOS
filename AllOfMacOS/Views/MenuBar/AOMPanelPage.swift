@@ -154,7 +154,10 @@ struct AOMNowPage: View {
         let board = AOMTodayBoard.shown(day.filter { $0.status != .past }, limit: AOMTodayBoard.panelLimit)
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             AOMPanelEntryField(submit: actions.openLauncher)
-            AOMSkyTile(now: now, nowHour: source.nowHour(now)) { open(.home) }
+            AOMAgentUsageCard(close: actions.close) { DispatchQueue.main.async { actions.resized() } }
+            AOMSkyTile(now: now, nowHour: source.nowHour(now), resized: {
+                DispatchQueue.main.async { actions.resized() }
+            }) { open(.home) }
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 if board.rows.isEmpty {
                     Text(AOMTodayBoard.nothingLeft(day)).aomText(AOMFont.body, AOMColor.textGuide)
@@ -173,7 +176,6 @@ struct AOMNowPage: View {
                 start("doc.on.clipboard", "Clipboard", after: AOMMenuBarPanelStyle.panelDelay) { ClipboardPanelController.shared.toggle() }
                 start("timer", "Timer", after: AOMMenuBarPanelStyle.panelDelay) { actions.openLauncher("timer ") }
             }
-            AOMAgentUsageCard(close: actions.close) { DispatchQueue.main.async { actions.resized() } }
             AOMPanelClipsCard(model: model, actions: actions)
             if showsMonth {
                 PanelCalendarCard(resized: { DispatchQueue.main.async { actions.resized() } }) { open(.home) }

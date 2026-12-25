@@ -218,7 +218,7 @@ struct ClipboardStudioView: View {
     @AOMStoredWidth("AOMClipboardItemsWidth") private var listWidth: Double = AOMSize.clipListIdeal
     /// Workbench 2 (D15, D09): the selected item's details in a trailing
     /// inspector when the window has room; in the detail otherwise.
-    @AppStorage("AOMClipboardInspector") private var showsInspector = true
+    @AppStorage("AOMClipboardInspector") private var showsInspector = false
     @State private var inspectorBeside = false
     /// D16: the pinboard and type the library was narrowed to, kept across
     /// the page being rebuilt (LRU eviction, relaunch). The search text isn't.

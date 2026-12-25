@@ -114,13 +114,13 @@ struct ClaudeAppRow: View {
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
     private var isConnected: Bool { monitor.claudeInstalled }
     private var linkDetail: String {
-        if !isConnected { return "Connect to update usage after replies in new Code conversations" }
-        return monitor.claudeReceived ? "Usage received from Claude Code" : "Installed. Waiting for a reply in a new Code conversation"
+        if !isConnected { return "Optional · Update after each reply in Claude Code" }
+        return monitor.claudeReceived ? "Usage received from Claude Code" : "Connected · Updates after the next reply in a new Code conversation"
     }
     @State private var trouble: String?
 
     var body: some View {
-        AOMSettingRow("Claude’s desktop app",
+        AOMSettingRow("Claude desktop updates",
                       detail: trouble ?? linkDetail,
                       indent: true,
                       help: "Connect puts a small extension into ~/.claude/skills/\(ClaudeExtension.name). Claude Code loads it in the app’s Code tab and in Terminal, and after an answer it writes your plan’s two percentages, and when each begins anew, into a file for AOM. It reads nothing else and sends nothing. None of Claude Code’s settings change, and Disconnect takes it away. Signed in above, AOM asks Claude Code itself and doesn’t need it.") {

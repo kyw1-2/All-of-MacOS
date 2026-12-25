@@ -90,8 +90,6 @@ struct SystemToolsView: View {
     @Environment(\.aomPageActivity) private var pageActivity
 
     private static let tileMinimumWidth: CGFloat = 228
-    // 206 pt each at 1320 × 860 with the default sidebar: keep four across.
-    private static let toggleMinimumWidth: CGFloat = 200
     /// 7.53.8 (A50): one normalized query decides searching, the cards and
     /// the category list — spaces or a line break alone are not a search.
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -408,14 +406,15 @@ struct SystemToolsView: View {
     }
 
     private func toggleGrid(_ tools: [SystemToolInfo]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.toggleMinimumWidth), spacing: AOMSpace.x3)],
-                  alignment: .leading, spacing: AOMSpace.x3) {
+        VStack(spacing: 0) {
             ForEach(tools) { info in
+                if info.id != tools.first?.id { Divider().padding(.leading, AOMSpace.rowInset) }
                 SystemToggleTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
                                  isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },
                                  toggleFavorite: { model.toggleFavorite(info.id) })
             }
         }
+        .aomCardBackground()
     }
 
     /// Tweaks read as Settings rows: a switch, and the value beside pickers.

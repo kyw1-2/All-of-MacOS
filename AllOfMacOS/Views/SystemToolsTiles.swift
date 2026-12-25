@@ -143,8 +143,6 @@ struct SystemToggleTile: View {
     let run: () -> Void
     let toggleFavorite: () -> Void
 
-    static let height: CGFloat = 64
-    private static let glyph: CGFloat = 36
 
     private var isOn: Bool { state?.tone == .success }
 
@@ -173,47 +171,29 @@ struct SystemToggleTile: View {
             SystemToolFavoriteButton(title: info.title, selected: isFavorite, action: toggleFavorite)
                 .padding(.trailing, AOMSpace.x1)
         }
-        .aomCardBackground(radius: AOMRadius.card)
-        // The button's fill reaches the edge of the card.
-        .aomCardOutline()
         .accessibilityElement(children: .contain)
     }
 
     private var primaryAction: some View {
-        Button(action: run) {
-            HStack(spacing: AOMSpace.x3) {
-                ZStack {
-                    // On is the accent here as on every switch.
-                    Circle().fill(isOn && !isRunning ? AOMColor.accent : AOMColor.sunken)
-                    if isRunning {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: info.symbol)
-                            .font(AOMFont.headline)
-                            .symbolRenderingMode(.monochrome)
-                            .foregroundStyle(isOn ? AOMColor.onAccent(AOMColor.accent) : AOMColor.textSecondary)
+        Group {
+            if Self.exposesToggle(info.id, state: state) {
+                Toggle(isOn: Binding(get: { isOn }, set: { if $0 != isOn { run() } })) {
+                    rowLabel
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            } else {
+                Button(action: run) {
+                    HStack {
+                        rowLabel
+                        Image(systemName: "chevron.right").foregroundStyle(AOMColor.textGuide)
                     }
                 }
-                .frame(width: Self.glyph, height: Self.glyph)
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(info.title)
-                        .aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
-                        .lineLimit(2)
-                    Text(stateLine)
-                        .aomText(AOMFont.callout, isOn && !isRunning ? AOMColor.successText : AOMColor.textGuide)
-                        .lineLimit(2)
-                        .truncationMode(.tail)
-                        .help(stateLine)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+                .buttonStyle(SystemTileButtonStyle())
             }
-            .padding(.leading, AOMSpace.rowInset)
-            .padding(.vertical, AOMSpace.x1)
-            .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
         }
-        .buttonStyle(SystemTileButtonStyle(radius: AOMRadius.card))
+        .padding(.horizontal, AOMSpace.x3)
+        .frame(minHeight: AOMSize.rowDetail)
         .disabled(isRunning)
         .help(info.help)
         .contextMenu {
@@ -223,8 +203,21 @@ struct SystemToggleTile: View {
         .accessibilityLabel(info.title)
         .accessibilityValue(stateLine)
         .accessibilityHint(info.help)
-        .accessibilityAddTraits(.aomIf(Self.exposesToggle(info.id, state: state), .isToggle))
         .accessibilityAction(named: isFavorite ? "Remove from Favorites" : "Add to Favorites", toggleFavorite)
+    }
+
+    private var rowLabel: some View {
+        HStack(spacing: AOMSpace.x3) {
+            Image(systemName: info.symbol).frame(width: AOMIcon.tileBadge).accessibilityHidden(true)
+            Text(info.title).aomText(AOMFont.body, AOMColor.text)
+            Spacer(minLength: 0)
+            if isRunning {
+                ProgressView().controlSize(.small)
+            } else if !Self.exposesToggle(info.id, state: state) {
+                Text(stateLine).aomText(AOMFont.callout, AOMColor.textGuide)
+            }
+        }
+        .contentShape(Rectangle())
     }
 }
 

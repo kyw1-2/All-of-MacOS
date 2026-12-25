@@ -22,17 +22,18 @@ struct AOMTodayMacStrip: View {
     /// had all five drawn again each time.
     @State private var network = NetworkThroughput()
     @State private var isVisible = false
+    @State private var expanded = false
 
     /// The sensors and the battery are asked less often than the processor.
     private static let sensorsEvery = 10.0
 
     var body: some View {
         let cells = AOMMacInstrument.all(monitor, care, network)
-        Group {
+        HStack(spacing: 0) {
             if inOneRow {
                 HStack(spacing: 0) {
                     ForEach(Array(cells.enumerated()), id: \.element.id) { index, cell in
-                        if index > 0 { AOMDivider(axis: .vertical).padding(.vertical, AOMSpace.x3) }
+                        if index > 0 { AOMDivider(axis: .vertical).padding(.vertical, AOMSpace.x2) }
                         button(cell)
                     }
                 }
@@ -42,9 +43,10 @@ struct AOMTodayMacStrip: View {
                     ForEach(cells) { button($0) }
                 }
             }
+            AOMIconButton(expanded ? "chevron.up" : "chevron.down", label: expanded ? "Hide System Charts" : "Show System Charts") {
+                expanded.toggle()
+            }
         }
-        .padding(AOMSpace.x1)
-        .aomCardBackground()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("This Mac")
         .aomOnPageVisibilityChange { visible in
@@ -67,9 +69,9 @@ struct AOMTodayMacStrip: View {
 
     @ViewBuilder private func button(_ cell: AOMMacInstrument) -> some View {
         if cell.id == AOMMacInstrument.networkID, !PresetManager.isUIPreview {
-            AOMNetworkInstrument(network: network, name: AOMMacInstrument.networkName(monitor), openPage: openPage)
+            AOMNetworkInstrument(network: network, name: AOMMacInstrument.networkName(monitor), expanded: expanded, openPage: openPage)
         } else {
-            AOMMacInstrumentButton(cell: cell, openPage: openPage).equatable()
+            AOMMacInstrumentButton(cell: cell, expanded: expanded, openPage: openPage).equatable()
         }
     }
 }
@@ -78,22 +80,24 @@ struct AOMTodayMacStrip: View {
 private struct AOMNetworkInstrument: View {
     @ObservedObject var network: NetworkThroughput
     let name: String?
+    let expanded: Bool
     let openPage: () -> Void
 
     var body: some View {
-        AOMMacInstrumentButton(cell: .network(network.samples, name: name), openPage: openPage).equatable()
+        AOMMacInstrumentButton(cell: .network(network.samples, name: name), expanded: expanded, openPage: openPage).equatable()
     }
 }
 
 /// One instrument to press. It is drawn again only for another reading.
 private struct AOMMacInstrumentButton: View, Equatable {
     let cell: AOMMacInstrument
+    let expanded: Bool
     let openPage: () -> Void
 
-    static func == (one: Self, other: Self) -> Bool { one.cell == other.cell }
+    static func == (one: Self, other: Self) -> Bool { one.cell == other.cell && one.expanded == other.expanded }
 
     var body: some View {
-        Button(action: openPage) { AOMMacInstrumentView(cell: cell) }
+        Button(action: openPage) { AOMMacInstrumentView(cell: cell, expanded: expanded) }
             .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.well, dips: true))
             .help("\(cell.help). Open System Tools")
             .accessibilityElement(children: .ignore)
@@ -213,6 +217,7 @@ extension AOMMacInstrument {
 
 private struct AOMMacInstrumentView: View {
     let cell: AOMMacInstrument
+    let expanded: Bool
     /// As high as any reading, and it never changes.
     private static let blank = AOMMacInstrument(id: "", title: "0", figure: "0", note: "0", ticks: .share(0, limit: nil), help: "", spoken: "")
 
@@ -223,7 +228,21 @@ private struct AOMMacInstrumentView: View {
         face(Self.blank).hidden().overlay { face(cell) }.contentShape(Rectangle())
     }
 
-    private func face(_ cell: AOMMacInstrument) -> some View {
+    @ViewBuilder private func face(_ cell: AOMMacInstrument) -> some View {
+        if expanded {
+            chart(cell)
+        } else {
+            HStack(spacing: AOMSpace.x2) {
+                Text(cell.title == "Storage" ? "Free" : cell.title).aomText(AOMFont.callout, AOMColor.textGuide)
+                Text(cell.figure).aomText(AOMFont.headline.monospacedDigit(), cell.isHigh ? AOMColor.warningText : AOMColor.text)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard)
+        }
+    }
+
+    private func chart(_ cell: AOMMacInstrument) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
             HStack(spacing: AOMSpace.x1) {
                 Text(cell.title).aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)

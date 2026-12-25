@@ -3,11 +3,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 9.0: Recap's poster — the page's one hero. One sentence, three big numbers
-/// each against your own last week, and the seven days as columns (9.4: or
-/// whichever period the page shows), in white on
-/// Recap's rose (Fitness and Apple Music's Replay tell a week this way).
-/// Second pass: the first was a grey box, half of it empty.
+/// The app shows its figures beside the chart. The coloured poster is
+/// reserved for the exported PNG, without app names or window titles.
 struct AOMRecapPoster: View {
     let recap: AOMRecap
     /// Drawn for a saved image: no button, nothing from other apps.
@@ -18,6 +15,61 @@ struct AOMRecapPoster: View {
     @Environment(\.aomContrast) private var contrast
 
     var body: some View {
+        Group {
+            if exporting {
+                poster
+            } else {
+                VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                    HStack {
+                        Text("Activity").aomText(AOMFont.cardTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
+                        if recap.figures.filter({ !$0.isDuration && $0.value > 0 }).count > 1 {
+                            Text("\(recap.total.formatted()) runs, captures and copies").aomText(AOMFont.callout, AOMColor.textGuide)
+                        }
+                        Spacer()
+                        if let save {
+                            Button("Save as Image…", systemImage: "square.and.arrow.down", action: save)
+                                .help("Save a poster without app names or window titles")
+                        }
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: AOMSpace.x6) {
+                            metrics.fixedSize()
+                            Spacer(minLength: 0)
+                            bars.frame(width: AOMSize.recapBars.width)
+                        }
+                        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                            metrics
+                            bars
+                        }
+                    }
+                }
+                .padding(.horizontal, AOMSpace.x4)
+                .padding(.vertical, AOMSpace.x3)
+                .aomCardBackground()
+            }
+        }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("recap.poster", [
+            "figures": recap.figures.count, "days": recap.days.count, "firstWeek": recap.isFirstWeek,
+            "compared": recap.figures.allSatisfy { $0.change != nil }, "total": recap.total
+        ])
+#endif
+    }
+
+    private var metrics: some View {
+        HStack(alignment: .top, spacing: AOMSpace.x6) {
+            ForEach(recap.figures) { figure in
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                    Text(figure.isDuration ? "Focus" : figure.title).aomText(AOMFont.body, AOMColor.textGuide)
+                    Text(figure.displayValue).aomText(AOMFont.display, AOMColor.text)
+                    if let change = figure.change { Text(change).aomText(AOMFont.callout, AOMColor.textGuide) }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private var poster: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .bottom, spacing: AOMSpace.x8) {
                 words
@@ -38,27 +90,6 @@ struct AOMRecapPoster: View {
                 .fill(AOMTint.color(AOMTint.poster))
                 .aomCardShadow(!exporting)
         }
-        .overlay(alignment: .topTrailing) {
-            if let save, !exporting {
-                Button(action: save) {
-                    Label("Save as Image", systemImage: "square.and.arrow.down").labelStyle(.iconOnly)
-                        .font(AOMFont.section)
-                        .foregroundStyle(.white)
-                        .frame(width: AOMSpace.x8, height: AOMSpace.x8)
-                        .background(.black.opacity(0.22), in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(LauncherChipPressStyle())
-                .help("Save the poster as a PNG; it has no app names or window titles")
-                .padding(AOMSpace.x4)
-            }
-        }
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("recap.poster", [
-            "figures": recap.figures.count, "days": recap.days.count, "firstWeek": recap.isFirstWeek,
-            "compared": recap.figures.allSatisfy { $0.change != nil }, "total": recap.total
-        ])
-#endif
     }
 
     private var words: some View {
@@ -89,19 +120,20 @@ struct AOMRecapPoster: View {
 
     /// In a low window the total isn't told twice: the sentence has it.
     static func figures(_ recap: AOMRecap, isLow: Bool) -> [AOMRecap.Figure] {
-        isLow && recap.total > 0 ? recap.figures.filter { $0.value != recap.total } : recap.figures
+        isLow && recap.total > 0 ? recap.figures.filter { $0.isDuration || $0.value != recap.total } : recap.figures
     }
 
     private var bars: some View {
         let busiest = max(recap.days.map(\.count).max() ?? 0, 1)
-        let tall = isLow ? AOMSize.recapBarsLow : AOMSize.recapBars.height
+        let tall = exporting ? AOMSize.recapBars.height : isLow ? AOMSpace.x10 : AOMSize.recapBarsLow
         return HStack(alignment: .bottom, spacing: AOMSpace.x2) {
             ForEach(Array(recap.days.enumerated()), id: \.element.id) { index, day in
                 let isLast = index == recap.days.count - 1
                 VStack(spacing: AOMSpace.x1) {
                     Text(day.count > 0 ? day.count.formatted() : " ").font(AOMFont.callout.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
-                    RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
-                        .fill(.white.opacity(isLast ? 1 : day.count > 0 ? 0.62 : 0.22))
+                    RoundedRectangle(cornerRadius: exporting ? AOMRadius.well : AOMRadius.control, style: .continuous)
+                        .fill(exporting ? Color.white.opacity(isLast ? 1 : day.count > 0 ? 0.62 : 0.22)
+                              : isLast ? AOMColor.accent : AOMColor.textGuide.opacity(contrast == .increased ? 1 : 0.55))
                         .frame(maxWidth: AOMSize.recapColumnMax)
                         .frame(height: max(AOMSpace.x1, tall * CGFloat(day.count) / CGFloat(busiest)))
                     Text(recap.span.barTitle(day.start, isLast: isLast))
@@ -111,6 +143,7 @@ struct AOMRecapPoster: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .foregroundStyle(exporting ? Color.white : AOMColor.text)
         .frame(height: tall + AOMSpace.x12, alignment: .bottom)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(recap.span.barsTitle)

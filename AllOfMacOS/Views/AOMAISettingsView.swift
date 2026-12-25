@@ -256,8 +256,8 @@ private struct AOMAIProviderSettingsRow: View {
             return AOMAIKeychain.key(for: provider).map { "Key saved (\(AOMAIKeychain.masked($0))) · \(Self.count(models.count))" } ?? "No API key"
         case .localProxy: return ready ? "Answering at \(savedURL)" : "Nothing at \(savedURL)"
         case .ollama: return ready ? "\(models.count) local model\(models.count == 1 ? "" : "s")" : "Not running, or no models fetched"
-        case .claudeCode: return PaletteAIProvider.claude.executable.map { "Installed — \($0)" } ?? "Claude command not found for Ask AI"
-        case .codex: return PaletteAIProvider.codex.executable.map { "Installed — \($0)" } ?? "Not installed"
+        case .claudeCode: return PaletteAIProvider.claude.executable.map { "Installed — \($0)" } ?? "Ask AI requires the Claude CLI. Usage tracking works separately."
+        case .codex: return PaletteAIProvider.codex.executable.map { "Installed — \($0)" } ?? "Ask AI requires the Codex CLI. Usage tracking works separately."
         case .deepSeekHarness: return AOMDeepSeekHarness.appURL.map { "Installed — \($0.path) · \(AOMDeepSeekHarness.version)" } ?? "Not installed"
         }
     }

@@ -1,9 +1,7 @@
 import AOMCore
 import SwiftUI
 
-/// The head of System Tools: the Mac drawn with the figure of each part
-/// (9.4), and beside it how it is in one sentence with the button that
-/// settles it. A click on the sentence shows how the score is worked out.
+/// Keep warnings visible while the hardware diagram is closed.
 struct SystemHealthCard: View {
     @ObservedObject var monitor: SystemStatusMonitor
     @ObservedObject private var care = HardwareCareModel.shared
@@ -12,10 +10,56 @@ struct SystemHealthCard: View {
     let choose: (AOMMacPart) -> Void
     let resolve: (AOMMacHealth.Area) -> Void
     @State private var showsScore = ProcessInfo.processInfo.arguments.contains("--aom-preview-mac-score") && PresetManager.isUIPreview
+    @State private var expanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let health = AOMPanelStatus.health(monitor), plan = AOMMacPlan.now(monitor, care)
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack(spacing: AOMSpace.x3) {
+                DisclosureGroup("System Overview", isExpanded: $expanded) {
+                    EmptyView()
+                }
+                .fixedSize()
+                let days = Int(monitor.uptime / 86_400)
+                if days > 0 {
+                    Text(days == 1 ? "Uptime 1 day" : "Uptime \(days) days").aomText(AOMFont.callout, AOMColor.textGuide)
+                }
+                Spacer()
+                Button(showsChart ? "Hide Chart" : "Show Chart") {
+                    withAnimation(reduceMotion ? nil : AOMMotion.standard) { showsChart.toggle() }
+                }
+            }
+            if expanded || showsScore || chosen != nil {
+                diagram(plan, health)
+            } else {
+                ForEach(health.findings.filter { $0.area != .uptime }) { finding in
+                    HStack {
+                        Text(finding.title).aomText(AOMFont.body, AOMColor.warningText)
+                        Spacer()
+                        if let action = action(finding.area) {
+                            Button(action.title) { resolve(finding.area) }.help(action.help)
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear { if showsScore || chosen != nil { expanded = true } }
+        .onChange(of: chosen) { _, part in if part != nil { expanded = true } }
+        .onChange(of: expanded) { _, shown in
+            if !shown {
+                showsScore = false
+                if let chosen { choose(chosen) }
+            }
+        }
+        .aomOnPageVisibilityChange { visible in if visible { care.appear() } else { care.disappear() } }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("tools.health", ["score": health.score, "findings": health.findings.count, "parts": plan.meters.count,
+                                            "care": plan.care.count, "part": chosen?.rawValue ?? "", "showsScore": showsScore])
+#endif
+    }
+
+    private func diagram(_ plan: AOMMacPlan, _ health: AOMMacHealth) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: AOMSpace.x8) {
                 AOMMacDrawing(plan: plan, chosen: chosen, choose: choose)
@@ -29,18 +73,13 @@ struct SystemHealthCard: View {
                 AOMMacDrawing(plan: plan, chosen: chosen, choose: choose)
             }
         }
-        .aomOnPageVisibilityChange { visible in if visible { care.appear() } else { care.disappear() } }
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("tools.health", ["score": health.score, "findings": health.findings.count, "parts": plan.meters.count,
-                                            "care": plan.care.count, "part": chosen?.rawValue ?? "", "showsScore": showsScore])
-#endif
     }
 
     private func words(_ health: AOMMacHealth) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
             Button { withAnimation(reduceMotion ? nil : AOMMotion.standard) { showsScore.toggle() } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-                    Text(health.sentence).aomText(AOMFont.focus, AOMColor.text)
+                    Text("Mac Health · \(health.score)/100").aomText(AOMFont.section, AOMColor.text)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Image(systemName: "chevron.right").aomText(AOMFont.callout.weight(.bold), AOMColor.textGuide)
                         .rotationEffect(.degrees(showsScore ? 90 : 0)).accessibilityHidden(true)
@@ -65,10 +104,6 @@ struct SystemHealthCard: View {
                         Button(action.title) { resolve(finding.area) }.help(action.help)
                     }
                 }
-                Button(showsChart ? "Hide Chart" : "Show Chart") {
-                    withAnimation(reduceMotion ? nil : AOMMotion.standard) { showsChart.toggle() }
-                }
-                .help("The processor's last minute, the memory or the startup disk, with its processes")
             }
             .buttonStyle(AOMSoftButtonStyle())
         }
@@ -93,7 +128,7 @@ struct SystemHealthCard: View {
         case .memory: ("See What Uses Memory…", "The apps by their memory")
         case .heat: ("See What Is Busy…", "The apps by their share of the processor")
         case .battery: ("Battery", "Its health and how it is charged")
-        case .uptime: ("Restart…", "macOS asks before anything quits")
+        case .uptime: nil
         }
     }
 }

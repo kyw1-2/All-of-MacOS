@@ -159,6 +159,8 @@ struct AOMSkyNow {
 struct AOMSkyTile: View {
     let now: Date
     let nowHour: Double
+    let resized: () -> Void
+    @State private var expanded = false
     let open: () -> Void
     @ObservedObject private var weather = MenuBarWeather.shared
 
@@ -168,20 +170,31 @@ struct AOMSkyTile: View {
         let moment = AOMSkyNow(weather, at: now, hour: nowHour)
         if let reading = moment.reading {
             let hours = AOMSkyNow.ahead(reading, in: weather.city, at: now)
-            Button(action: open) {
-                VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                    HStack(spacing: AOMSpace.x3) {
-                        WeatherGlyph(code: reading.code, isDay: reading.isDay, size: AOMDisplaySize.glyph)
-                        Text(AOMSkyNow.degrees(reading.temperature)).font(AOMFont.greeting)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(MenuBarWeather.describe(code: reading.code)).font(AOMFont.headline.weight(.semibold))
-                            Text(WeatherTimeline.outlook(moment.hours, now: nowHour, code: reading.code) ?? AOMSkyNow.range(reading))
-                                .font(AOMFont.callout.monospacedDigit())
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                HStack(spacing: AOMSpace.x2) {
+                    Button(action: open) {
+                        HStack(spacing: AOMSpace.x2) {
+                            WeatherGlyph(code: reading.code, isDay: reading.isDay, size: AOMDisplaySize.hourGlyph)
+                            Text(AOMSkyNow.degrees(reading.temperature)).aomText(AOMFont.headline, AOMColor.text)
+                            Text(MenuBarWeather.describe(code: reading.code)).aomText(AOMFont.body, AOMColor.text)
+                            Spacer(minLength: 0)
+                            if let city = weather.city { Text(city.name).aomText(AOMFont.callout, AOMColor.textGuide).layoutPriority(-1) }
                         }
-                        Spacer(minLength: 0)
-                        if let city = weather.city { Text(city.name).font(AOMFont.callout).lineLimit(1).layoutPriority(-1) }
+                        .lineLimit(1)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .help("Open Today (weather from Open-Meteo)")
                     if hours.count > 1 {
+                        AOMIconButton(expanded ? "chevron.up" : "chevron.down", label: expanded ? "Hide Hourly Forecast" : "Show Hourly Forecast") {
+                            expanded.toggle()
+                        }
+                    }
+                }
+                if expanded && hours.count > 1 {
+                    VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                        Text(WeatherTimeline.outlook(moment.hours, now: nowHour, code: reading.code) ?? AOMSkyNow.range(reading))
+                            .font(AOMFont.callout.monospacedDigit())
                         HStack(spacing: 0) {
                             ForEach(Array(hours.prefix(Self.ahead).enumerated()), id: \.offset) { index, hour in
                                 VStack(spacing: AOMSpace.x0_5) {
@@ -195,17 +208,15 @@ struct AOMSkyTile: View {
                             }
                         }
                     }
+                    .environment(\.colorScheme, .dark)
+                    .foregroundStyle(.white)
+                    .padding(AOMSpace.x3)
+                    .background { AOMSkyBackdrop(sky: moment.sky) }
+                    .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                 }
-                .environment(\.colorScheme, .dark)
-                .foregroundStyle(.white)
-                .padding(AOMSpace.x3)
-                .background { AOMSkyBackdrop(sky: moment.sky) }
-                .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
-                .contentShape(Rectangle())
             }
-            .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
-            .help("Open Today (weather from Open-Meteo)")
-            .accessibilityElement(children: .combine)
+            .padding(.horizontal, AOMSpace.x3)
+            .onChange(of: expanded && hours.count > 1) { _, _ in resized() }
         }
     }
 }

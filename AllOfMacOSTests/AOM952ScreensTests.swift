@@ -5,6 +5,15 @@ import XCTest
 
 /// 9.5.2: what the screens say in low windows and while a thing is only kept.
 final class AOM952ScreensTests: XCTestCase {
+    func testFocusMinutesAreIndependentOfTheRunTotal() {
+        let now = Date()
+        let recap = AOMRecap.make(runs: Array(repeating: now, count: 30), focus: [(now, 30)],
+                                  made: [], firstSeen: nil, now: now)
+        XCTAssertEqual(recap.total, 30)
+        XCTAssertEqual(AOMRecapPoster.figures(recap, isLow: true).first(where: \.isDuration)?.displayValue, "30m")
+        XCTAssertEqual(AOMRecap.Figure(title: "Focus minutes", value: 515, previous: nil).displayValue, "8h 35m")
+    }
+
     func testALowRecapTellsTheTotalOnce() {
         func recap(_ total: Int) -> AOMRecap {
             AOMRecap(sentence: "", figures: [.init(title: "Automations", value: total, previous: nil), .init(title: "Captures", value: 3, previous: nil)],

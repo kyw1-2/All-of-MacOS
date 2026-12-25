@@ -29,6 +29,7 @@ struct StatisticsView: View {
     /// D30: the event log shows runs only, or every input.
     @AppStorage("AOMInsightsLogRunsOnly") private var logRunsOnly = true
     /// 7.36 (spec §08): the totals and most-used inputs fold under the log.
+    @State private var showsHours = false
     @AppStorage("AOMInsightsShowsTotals") private var showsTotals = false
     @StateObject private var toast = AOMToastModel()
     /// 7.25: gestures (the page until now) or where the time went.
@@ -294,15 +295,17 @@ struct StatisticsView: View {
         let week = recapSource.week(period.span, now: now)
         let recap = week.recap
         return AOMPage {
-            // 9.0-h (spec §7): this week's poster, then what ran hour by
-            // hour, then the log of the chosen hour or period. The period
-            // chart, totals and most-used inputs fold below.
             AOMRecapPoster(recap: recap, isLow: isLow) {
                 AOMRecapPoster.saveImage(recap, scheme: colorScheme) { saved in
                     toast.show(saved ? "Saved the poster" : "Couldn't save the poster")
                 }
             }
-            whatRanSection(week.heat, now: now)
+            DisclosureGroup("Runs by Hour", isExpanded: $showsHours) {
+                if showsHours { whatRanSection(week.heat, now: now) }
+            }
+            .onChange(of: showsHours) { _, expanded in
+                if !expanded { heatHour = nil }
+            }
             if series.buckets.isEmpty, heatHour == nil {
                 if logRunsOnly || !hasInputs { noRuns(figures, hasInputs: hasInputs, showNumbers: showNumbers) }
             }

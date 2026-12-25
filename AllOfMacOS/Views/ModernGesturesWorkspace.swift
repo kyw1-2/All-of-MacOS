@@ -65,7 +65,6 @@ struct ModernGesturesWorkspace: View {
     /// Narrow windows: whether the editor replaces the list.
     @State private var compactShowsEditor = false
     /// The page is low: a long sentence folds to two lines.
-    @State private var isLow = false
     /// Workbench 2 (D02, D03): the arrangement, from the shared resolver with
     /// the measured width and 20 pt of hysteresis.
     @State private var arrangement: AOMWorkbenchArrangement = .listDetail
@@ -400,7 +399,6 @@ struct ModernGesturesWorkspace: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .onAppear { updateArrangement(geometry.size.width, page) }
-            .onChange(of: geometry.size.height < AOMSize.lowPage, initial: true) { isLow = $1 }
             .onChange(of: geometry.size.width) { _, width in updateArrangement(width, page) }
             // The table needs more room than the list (420 vs 300 pt).
             .onChange(of: viewMode) { _, _ in updateArrangement(geometry.size.width, page) }
@@ -1263,7 +1261,7 @@ struct ModernGesturesWorkspace: View {
                     .padding(.top, AOMSpace.x2)
                 }
                 ScrollView {
-                    VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    VStack(alignment: .leading, spacing: AOMSpace.x4) {
                         editorHeader(current, visible: visible, inputs: page.inputs).id("header")
                         editorStatus(current).id("status")
                         whenSection(current, inputs: page.inputs).id("when")
@@ -1328,11 +1326,10 @@ struct ModernGesturesWorkspace: View {
         }
     }
 
-    /// "Every app · Ran 3 min ago".
-    private func editorSubtitle(_ trigger: Trigger, inputs: AutomationInputIndex) -> String {
+    private func editorSubtitle(_ trigger: Trigger, inputs: AutomationInputIndex) -> String? {
         let last = GestureStatistics.shared.lastRun(of: trigger.id, input: trigger.input.displayName,
                                                     sharedInput: inputs.sharedNames.contains(trigger.input.displayName))
-        return [recipeScope(trigger), AOMAutomationRun.text(last)].compactMap { $0 }.aomMetaLine()
+        return AOMAutomationRun.text(last)
     }
 
     @ViewBuilder private func editorName(_ trigger: Trigger, visible: Bool, inputs: AutomationInputIndex) -> some View {
@@ -1387,7 +1384,9 @@ struct ModernGesturesWorkspace: View {
                 .buttonStyle(.plain)
                 .help("Rename automation")
                 .accessibilityLabel("Rename \(trigger.displayName)")
-                Text(editorSubtitle(trigger, inputs: inputs)).aomText(AOMFont.body, AOMColor.textGuide).lineLimit(1)
+                if let last = editorSubtitle(trigger, inputs: inputs) {
+                    Text(last).aomText(AOMFont.body, AOMColor.textGuide).lineLimit(1)
+                }
             }
         }
     }
@@ -1471,23 +1470,42 @@ struct ModernGesturesWorkspace: View {
         let input = draft(trigger).showsInput
         let peers = inputs.others(trigger)
         return VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            AOMFoldedSentence(isLow: isLow) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AOMSpace.x3) {
+                    inputLabel(trigger)
+                    Spacer(minLength: 0)
+                    whenControls(trigger, input: input)
+                }
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    inputLabel(trigger)
+                    whenControls(trigger, input: input)
+                }
+            }
+            DisclosureGroup("Full Sentence") {
                 AutomationSentenceView(parts: AutomationSentence.parts(trigger, scope: recipeScope(trigger).aomInSentence),
                                        editInput: { toggleInput(trigger, input, to: true) },
                                        open: { openStep($0, of: trigger) },
                                        scopes: { appScopePicker(trigger).pickerStyle(.inline) })
             }
             .id(trigger.id)
-            whenControls(trigger, input: input)
             if !peers.isEmpty { sharedInputs(peers) }
             if input.wrappedValue, trigger.input.category != .normalMouse {
                 TriggerConfigView(trigger: trigger, part: .input)
                     .id(trigger.id)
             }
         }
-        .padding(AOMSpace.x4)
+        .padding(.horizontal, AOMSpace.x3)
+        .padding(.vertical, AOMSpace.x2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .aomCardBackground()
+    }
+
+    private func inputLabel(_ trigger: Trigger) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            Text("When").aomText(AOMFont.body, AOMColor.textGuide)
+            Text(trigger.input.displayName).aomText(AOMFont.headline, AOMColor.text)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func toggleInput(_ trigger: Trigger, _ input: Binding<Bool>, to shown: Bool? = nil) {
