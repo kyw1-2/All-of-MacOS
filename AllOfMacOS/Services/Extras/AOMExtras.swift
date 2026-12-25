@@ -17,6 +17,8 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     case duckMusic, inUseAlerts, desktopNumber
     // The three from the new-feature spec
     case agentLimits, hangulDocuments, serverWatch
+    // 9.5: windows and displays
+    case windowReturn, workspaces
 
     var id: String { rawValue }
     var key: String { "AOMExtra.\(rawValue)" }
@@ -48,7 +50,8 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     static let built: [AOMExtra] = [.windowGrab, .holdToQuit, .volumeLimit, .musicGuard, .finderCut,
                                     .dockHide, .lastWindowQuit, .dockPreviews, .finderMenu, .cableReport, .archivePreview,
                                     .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber,
-                                    .agentLimits, .hangulDocuments, .serverWatch]
+                                    .agentLimits, .hangulDocuments, .serverWatch,
+                                    .windowReturn, .workspaces]
 
     /// The names and words of the helpers at one place, for a search.
     static func findable(at place: Place) -> String {
@@ -141,6 +144,14 @@ enum AOMExtra: String, CaseIterable, Identifiable {
             Words(title: "Server watch", detail: "Load, memory, disk and services of the servers in Files",
                   symbol: "server.rack", place: .page(.files), path: "Files › Servers",
                   keywords: ["ssh", "linux", "uptime", "disk full", "systemd", "서버", "상태", "부하", "디스크", "서비스"])
+        case .windowReturn:
+            Words(title: "Put windows back on a monitor", detail: "Plugged in again or after sleep, each window goes to the place it had there",
+                  symbol: "macwindow.badge.plus", place: .settings(.windows), path: "Settings › Windows",
+                  keywords: ["monitor", "display", "reconnect", "unplug", "wake", "restore windows", "모니터", "다시 연결", "창 되돌리기", "제자리", "외장"])
+        case .workspaces:
+            Words(title: "Workspaces", detail: "Groups of windows that a number brings up at once, without the slide",
+                  symbol: "square.stack.3d.up", place: .settings(.windows), path: "Settings › Windows",
+                  keywords: ["virtual desktop", "spaces", "aerospace", "tiling", "groups", "작업 공간", "가상 데스크탑", "창 묶음", "워크스페이스"])
         }
     }
 }
@@ -195,6 +206,8 @@ final class AOMExtras {
         case .desktopNumber: DesktopNumber.shared
         case .agentLimits: AgentLimitsMonitor.shared
         case .serverWatch: ServerWatch.shared
+        case .windowReturn: WindowReturn()
+        case .workspaces: Workspaces.shared
         default: nil
         }
     }

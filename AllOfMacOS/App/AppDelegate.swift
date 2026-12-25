@@ -698,17 +698,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             SystemToolsRequests.shared.requestFreeUpSpace()
         case .keystrokes(let mode):
             let overlay = KeystrokeOverlay.shared
-            let target: Bool? = switch mode {
+            PresenterOverlay.shared.showKeys(switch mode {
             case .toggle: overlay.isActive ? nil : overlay.shortcutsOnly
             case .all: false
             case .shortcuts: true
             case .off: nil
-            }
-            overlay.stop()
-            if let shortcutsOnly = target, !overlay.start(shortcutsOnly: shortcutsOnly) {
-                GestureHUD.shared.show(title: "Keystrokes Not Shown",
-                                       detail: AOMPermission.accessibility.recoveryHint)
-            }
+            })
         case .restoreRecentlyClosed: CaptureCoordinator.shared.restoreRecentlyClosedOverlay()
         case .openSettings: openSettings()
         case .pin: CaptureActions.pinLastCapture()
@@ -1127,6 +1122,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         engine.toolTip = enabled ? "Pause every gesture and shortcut" : "Resume automation"
         menu.addItem(engine)
         if let desktops = MainActor.assumeIsolated({ DesktopNumber.menuItem() }) { menu.addItem(desktops) }
+        if let workspaces = MainActor.assumeIsolated({ Workspaces.menuItem() }) { menu.addItem(workspaces) }
         if let limits = MainActor.assumeIsolated({ AgentLimitsMonitor.shared.menuItem() }) { menu.addItem(limits) }
         menu.addItem(.separator())
 

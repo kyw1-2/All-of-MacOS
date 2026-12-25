@@ -56,6 +56,9 @@ final class WindowStash: ObservableObject {
 
     private static func same(_ a: WindowManager.Target, _ b: WindowManager.Target) -> Bool { a.pid == b.pid && CFEqual(a.window, b.window) }
 
+    /// It waits at an edge now.
+    func holds(_ target: WindowManager.Target) -> Bool { items.contains { Self.same($0.target, target) } }
+
     private func stash(_ target: WindowManager.Target, _ frame: CGRect) {
         let app = NSRunningApplication(processIdentifier: target.pid), name = app?.localizedName ?? "The window"
         let screens = WindowManager.shared.screens()

@@ -181,7 +181,9 @@ final class WindowManager: ObservableObject {
             let windows = found.value
             DispatchQueue.main.async {
                 if holdsPlacing { self.layoutBusy = false }
-                told(Array(apps.indices.flatMap { windows[$0] ?? [] }.prefix(100)))
+                // 9.5: those of another workspace wait behind a corner, and that is no place to keep.
+                let here = apps.indices.flatMap { windows[$0] ?? [] }.filter { window in MainActor.assumeIsolated { !Workspaces.shared.holds(window.target) } }
+                told(Array(here.prefix(100)))
             }
         }
     }

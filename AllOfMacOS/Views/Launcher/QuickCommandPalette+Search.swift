@@ -541,6 +541,18 @@ extension QuickCommandPalette {
                 keywords: "presentify highlight pointer cursor ring present 커서 강조 발표") { PresenterOverlay.shared.togglePointer(.highlight) }
         command("present.magnifier", "Magnifier Lens", "The screen under the pointer, twice as large · 돋보기", "plus.magnifyingglass",
                 keywords: "presentify magnifier magnify zoom lens loupe pointer present 돋보기 확대 렌즈 발표") { PresenterOverlay.shared.togglePointer(.magnifier) }
+        command("present.keys", KeystrokeOverlay.shared.isActive ? "Hide Pressed Keys" : "Show Pressed Keys", "Large at the bottom of the screen, for whoever watches · 누른 키 표시", "keyboard",
+                keywords: "keycastr keystrokes keys pressed shortcut present screen share 키 표시 누른 키 단축키 발표 화면 공유") { PresenterOverlay.shared.toggleKeys() }
+        if AOMExtras.isOn(.workspaces) {
+            let spaces = Workspaces.shared
+            for number in WorkspacePlan.listed(occupied: Set(spaces.away.keys), current: spaces.current) where number != spaces.current {
+                let apps = spaces.apps(in: number)
+                command("workspace.\(number)", "Workspace \(number)", apps.isEmpty ? "Empty · 작업 공간" : apps.joined(separator: ", "), "\(number).square",
+                        keywords: "workspace virtual desktop windows group 작업 공간 창 묶음") { spaces.go(to: number) }
+                command("workspace.send.\(number)", "Send Window to Workspace \(number)", "The window in front goes, you stay · 창 보내기", "\(number).square.fill",
+                        keywords: "workspace move send window group 작업 공간 창 보내기") { spaces.sendFront(to: number) }
+            }
+        }
         command("scratchpad", "Scratchpad", "Notes at the screen edge; a line ending in = adds up · 스크래치패드", "note.text",
                 keywords: "sidenotes scratch scratchpad notes jot sticky memo calculator 메모 스크래치 노트 계산") { ScratchpadController.shared.toggle() }
         // 8.18 (spec UI 3, R02): the saved plan, a pause and the next round.

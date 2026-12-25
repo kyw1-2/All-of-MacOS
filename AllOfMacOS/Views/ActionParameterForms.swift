@@ -26,7 +26,7 @@ struct ActionParameterForm: View {
         case .moveResizeWindow: return .moveResize
         case .zoomWindow, .closeWindow, .toggleFullscreenWindow: return .windowTarget
         case .startMovingWindow, .toggleMovingWindow, .startResizingWindow, .toggleResizingWindow: return .windowDrag
-        case .switchToDesktop, .moveWindowToDesktop: return .desktop
+        case .switchToDesktop, .moveWindowToDesktop, .goToWorkspace, .sendWindowToWorkspace: return .desktop
         case .switchSpaceLeft, .switchSpaceRight, .moveWindowToPreviousSpace, .moveWindowToNextSpace, .appExpose, .showDesktop: return .spaceShortcut
         case .customClick: return .customClick
         case .scrollCustom: return .scroll
@@ -63,7 +63,7 @@ struct ActionParameterForm: View {
              .startScreenSaver, .sleepDisplay, .toggleHiddenFiles, .openNotificationCenter, .openControlCenter,
              .toggleMuteMicrophone, .startDictation, .startAOMDictation, .stopAOMDictation, .compressFiles, .emptyTrash, .logOut,
              .toggleWindowDimming, .toggleScreenDrawing, .toggleSpotlightPointer, .toggleHighlightPointer, .toggleMagnifierPointer,
-             .clearScreenDrawing,
+             .clearScreenDrawing, .togglePressedKeys,
              .toggleScratchpad, .newScratchNoteFromClipboard, .showTwoFactorCodes, .linkCurrentItem, .showLinkedItems,
              .showBluetoothBatteries, .showNetworkConnections, .openArchives, .convertMedia, .compareFiles:
             return .info
@@ -100,8 +100,9 @@ struct ActionParameterForm: View {
             windowTimeout
             footnote("Starts on the window under the pointer. A click, the matching Stop action, or the timeout ends it.")
         case .desktop:
-            Stepper(value: intBinding(\.desktopNumber, default: 1), in: 1...9) { Text("Desktop \(p.desktopNumber ?? 1)") }
-                .accessibilityLabel("Desktop number")
+            let place = [.goToWorkspace, .sendWindowToWorkspace].contains(action.actionType) ? "Workspace" : "Desktop"
+            Stepper(value: intBinding(\.desktopNumber, default: 1), in: 1...9) { Text("\(place) \(p.desktopNumber ?? 1)") }
+                .accessibilityLabel("\(place) number")
             hotKeyStatus
         case .spaceShortcut: hotKeyStatus
         case .customClick: customClick

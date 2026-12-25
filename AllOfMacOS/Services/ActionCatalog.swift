@@ -13,6 +13,7 @@ extension ActionType {
         switch self {
         case .moveResizeWindow: return "Unit, anchor, X/Y, width/height, display, window"
         case .switchToDesktop, .moveWindowToDesktop: return "Desktop number 1–9"
+        case .goToWorkspace, .sendWindowToWorkspace: return "Workspace number 1–9"
         case .customClick: return "Button, click count, modifiers"
         case .scrollCustom: return "Direction, amount, unit, duration"
         case .moveMouseRelative: return "Δx, Δy in points"
@@ -116,7 +117,7 @@ extension ActionType {
             p.moveResizeWidth = 60; p.moveResizeHeight = 60; p.windowTarget = "focused"
         case .zoomWindow, .closeWindow, .toggleFullscreenWindow: p.windowTarget = "focused"
         case .startMovingWindow, .toggleMovingWindow, .startResizingWindow, .toggleResizingWindow: p.windowDragTimeoutSeconds = 60
-        case .switchToDesktop, .moveWindowToDesktop: p.desktopNumber = 1
+        case .switchToDesktop, .moveWindowToDesktop, .goToWorkspace, .sendWindowToWorkspace: p.desktopNumber = 1
         case .customClick: p.clickButton = 0; p.clickCount = 1
         case .scrollCustom: p.scrollDirection = "down"; p.scrollAmount = 3; p.scrollUnit = "lines"; p.scrollDurationMs = 0
         case .moveMouseRelative: p.mouseDeltaX = 50; p.mouseDeltaY = 0
@@ -204,6 +205,8 @@ enum ActionParameterValidation {
             if let t = p.windowDragTimeoutSeconds, !t.isFinite || !(1...600).contains(t) { return "Safety timeout must be 1–600 seconds." }
         case .switchToDesktop, .moveWindowToDesktop:
             if let n = p.desktopNumber, !(1...9).contains(n) { return "Desktop number must be 1–9." }
+        case .goToWorkspace, .sendWindowToWorkspace:
+            if let n = p.desktopNumber, !(1...9).contains(n) { return "Workspace number must be 1–9." }
         case .customClick:
             if let b = p.clickButton, !(0...31).contains(b) { return "Mouse button must be 0–31." }
             if let c = p.clickCount, !(1...3).contains(c) { return "Click count must be 1–3." }

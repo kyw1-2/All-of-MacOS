@@ -9,24 +9,29 @@ enum Actions728 {
         .linkCurrentItem, .showLinkedItems, .showBluetoothBatteries, .showNetworkConnections,
         // 7.29
         .openArchives, .convertMedia, .compareFiles,
+        // 9.5
+        .togglePressedKeys, .goToWorkspace, .sendWindowToWorkspace,
     ]
 
     static func handles(_ type: ActionType) -> Bool { handled.contains(type) }
 
     static func perform(_ action: TriggerAction, completion: @escaping (Bool) -> Void) {
-        let type = action.actionType
-        let work = { MainActor.assumeIsolated { completion(run(type)) } }
+        let type = action.actionType, number = action.parameters.desktopNumber ?? 1
+        let work = { MainActor.assumeIsolated { completion(run(type, number: number)) } }
         if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
 
     @MainActor
-    static func run(_ type: ActionType) -> Bool {
+    static func run(_ type: ActionType, number: Int = 1) -> Bool {
         switch type {
         case .toggleWindowDimming: WindowDimmer.shared.toggle()
         case .toggleScreenDrawing: PresenterOverlay.shared.toggleDrawing()
         case .toggleSpotlightPointer: PresenterOverlay.shared.togglePointer(.spotlight)
         case .toggleHighlightPointer: PresenterOverlay.shared.togglePointer(.highlight)
         case .toggleMagnifierPointer: PresenterOverlay.shared.togglePointer(.magnifier)
+        case .togglePressedKeys: PresenterOverlay.shared.toggleKeys()
+        case .goToWorkspace: return Workspaces.shared.go(to: number)
+        case .sendWindowToWorkspace: return Workspaces.shared.sendFront(to: number)
         case .clearScreenDrawing: PresenterOverlay.shared.clear()
         case .toggleScratchpad: ScratchpadController.shared.toggle()
         case .newScratchNoteFromClipboard: ScratchpadController.shared.newFromClipboard()

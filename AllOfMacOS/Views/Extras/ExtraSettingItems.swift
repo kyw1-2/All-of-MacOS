@@ -4,7 +4,7 @@ import SwiftUI
 // 9.4: the rows of the helpers that live in Settings.
 
 extension SettingsCatalog {
-    static func extraItems() -> [SettingItem] { windowGrabItems() + dockItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
+    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + dockItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
 
     /// The helpers' rows of a pane that is a page of its own.
     static func helperItems(on category: SettingsCategory) -> [SettingItem] { extraItems().filter { $0.category == category } }
@@ -55,6 +55,18 @@ extension SettingsCatalog {
                     AOMExtraAppsRow("Apps left alone", empty: "No apps left alone", list: WindowGrab.spared)
                 }
             },
+        ]
+    }
+
+    /// 9.5
+    private static func workspaceItems() -> [SettingItem] {
+        let group = "Workspaces and Monitors", words = AOMExtra.workspaces.keywords
+        return [
+            switchRow(.workspaces, group: group, help: "Every window belongs to the workspace it was opened in. The windows of the others wait behind a corner of the screen, so nothing slides. Turned off, and when AOM quits, all of them are back where they were. Windows in full screen or on another desktop of macOS stay out of it."),
+            row("workspaceKeys", .windows, group, "Keys", "With ⇧ as well, the window in front goes there and you stay", words) {
+                AOMExtraOptions(.workspaces) { WorkspaceKeysRow() }
+            },
+            switchRow(.windowReturn, group: group, help: "Only a window that macOS pushed to another display is moved. One you moved yourself, or that macOS put back, stays. Undo Last Window Placement takes it back. It knows the places of this session: after an app was quit, its windows open where the app wants."),
         ]
     }
 

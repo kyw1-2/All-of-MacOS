@@ -96,6 +96,7 @@ enum ActionSummary {
             let size = [p.moveResizeWidth, p.moveResizeHeight].compactMap { $0 }.map { whole($0) + unit }.joined(separator: " × ")
             return "\(ActionParameterForm.anchorTitle(p.moveResizeAnchor ?? "topLeft"))\(size.isEmpty ? "" : " · " + size)"
         case .switchToDesktop, .moveWindowToDesktop: return "Desktop \(p.desktopNumber ?? 1)"
+        case .goToWorkspace, .sendWindowToWorkspace: return "Workspace \(p.desktopNumber ?? 1)"
         case .customClick: return "button \((p.clickButton ?? 0) + 1) × \(p.clickCount ?? 1)"
         case .scrollCustom: return "\(p.scrollDirection ?? "down") \((p.scrollAmount ?? 3).magnitude) \(p.scrollUnit ?? "lines")"
         case .moveMouseRelative: return "Δ \(whole(p.mouseDeltaX ?? 0)), \(whole(p.mouseDeltaY ?? 0))"

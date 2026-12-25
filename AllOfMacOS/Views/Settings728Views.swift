@@ -46,6 +46,9 @@ struct PresenterSettingsView: View {
     @AppStorage(PresenterOverlay.fadeKey) private var fade = 0.0
     @AppStorage(PresenterOverlay.spotlightRadiusKey) private var radius = 140.0
     @AppStorage(PresenterOverlay.dimOthersKey) private var dimOthers = false
+    @AppStorage(PresenterOverlay.keysTooKey) private var keysToo = false
+    @AppStorage(KeystrokeOverlay.shortcutsOnlyKey) private var shortcutsOnly = false
+    @ObservedObject private var keys = KeystrokeOverlay.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -62,11 +65,15 @@ struct PresenterSettingsView: View {
                     .accessibilityValue("\(Int(radius)) points")
             }
             Toggle("Spotlight darkens the other displays too", isOn: $dimOthers)
+            Toggle("Show the keys I press while I present", isOn: $keysToo)
+                .help("While you draw or a pointer effect is on. Never in a password field, and nothing is stored.")
+            Toggle("Only shortcuts, not what I type", isOn: $shortcutsOnly)
             HStack {
                 Button("Draw on Screen") { PresenterOverlay.shared.toggleDrawing() }
                 Button("Spotlight") { PresenterOverlay.shared.togglePointer(.spotlight) }
                 Button("Highlight Pointer") { PresenterOverlay.shared.togglePointer(.highlight) }
                 Button("Magnifier") { PresenterOverlay.shared.togglePointer(.magnifier) }
+                Button(keys.isActive ? "Hide My Keys" : "Show My Keys") { PresenterOverlay.shared.toggleKeys() }
             }
             AOMFootnote("Keys while drawing: 1–5 color, Z undo, Esc ends", detail: "While drawing: 1–5 color, [ and ] width, Z undo, Delete clear, W whiteboard, Shift for a straight line, Esc ends. Give each a shortcut in Automation.")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)

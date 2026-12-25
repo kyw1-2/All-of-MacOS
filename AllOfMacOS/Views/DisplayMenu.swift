@@ -60,6 +60,16 @@ enum DisplayMenu {
             submenu.addItem(.separator())
         }
 
+        if target == nil, multipleDisplays {
+            let all = AOMAllBrightness.shared
+            all.read()
+            if all.count > 1, let level = all.level {
+                let item = NSMenuItem()
+                item.view = BrightnessControlView(title: "All Displays", hardware: true, value: level) { all.set($0) }
+                submenu.addItem(item)
+                submenu.addItem(.separator())
+            }
+        }
         for (index, display) in displays.enumerated() {
             if index > 0 { submenu.addItem(.separator()) }
             submenu.addItem(displayHeader(display, multiple: multipleDisplays))

@@ -11,7 +11,7 @@ enum AOMTileSettings: Equatable {
 
     @MainActor static func of(_ tile: String) -> AOMTileSettings {
         switch tile {
-        case "keepAwake", "warmth": .page(.tools)
+        case "keepAwake", "warmth", "brightness": .page(.tools)
         case "volume", "appAudio", "micMute": .page(.audio)
         case "snap": .page(.snapping)
         case "shelf": .page(.files)

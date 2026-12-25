@@ -222,7 +222,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     }
 
     /// "4:10 PM", or with its day when that isn't today.
-    static func clock(_ date: Date, now: Date = Date()) -> String {
+    nonisolated static func clock(_ date: Date, now: Date = Date()) -> String {
         Calendar.current.isDate(date, inSameDayAs: now) ? date.formatted(date: .omitted, time: .shortened)
             : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
     }
@@ -277,19 +277,19 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     }
 
     /// "62%, resets 4:10 PM", "New since 4:10 PM".
-    static func words(_ limit: AgentLimit, now: Date) -> String {
+    nonisolated static func words(_ limit: AgentLimit, now: Date) -> String {
         if limit.isOver(at: now) { return limit.resets.map { "New since \(clock($0, now: now))" } ?? "New" }
         let state = limit.isReached ? "Limit reached" : "\(limit.percent)% used"
         return [state, limit.resets.map { "resets \(clock($0, now: now))" }].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// "as of 12 min. ago", once a value is old.
-    static func age(_ limit: AgentLimit, now: Date) -> String? {
+    nonisolated static func age(_ limit: AgentLimit, now: Date) -> String? {
         limit.isOld(at: now) && !limit.isOver(at: now) ? "as of \(AOMRelativeTime.string(limit.seen, now: now))" : nil
     }
 
     /// Why an agent shows nothing, and what would help.
-    static func words(_ trouble: AgentTrouble, of agent: CodingAgent) -> String {
+    nonisolated static func words(_ trouble: AgentTrouble, of agent: CodingAgent) -> String {
         let command = agent == .claude ? "claude" : agent == .codex ? "codex" : "agy"
         switch trouble {
         case .missing: return "Needs the \(command) command"

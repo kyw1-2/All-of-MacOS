@@ -7,10 +7,16 @@ struct MonitorSections: View {
     private struct Monitor: Identifiable, Equatable { let id: String; let name: String }
     @State private var monitors: [Monitor] = []
     @State private var curves: [String: MatchBrightness.Curve] = [:]
+    @ObservedObject private var all = AOMAllBrightness.shared
 
     var body: some View {
         AOMSection("MacBook and Monitors",
                    help: "A monitor that you make brighter or darker yourself keeps that distance from then on. It takes its first level from the two sliders.") {
+            if all.count > 1, let level = all.level {
+                AOMSettingRow("All displays", detail: "Brighter or darker together, each by its share", symbol: "sun.max") {
+                    AOMRowSlider("Brightness of all displays", value: Binding(get: { level }, set: { all.set($0) }), in: 0...1) { AOMRowSlider.percent($0) }
+                }
+            }
             AOMExtraSwitchRow(.matchBrightness)
             AOMExtraOptions(.matchBrightness) {
                 if monitors.isEmpty {
@@ -58,6 +64,7 @@ struct MonitorSections: View {
     }
 
     private func read() {
+        all.read()
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         if PresetManager.isUIPreview {
             monitors = [Monitor(id: "sample", name: "Studio Display")]

@@ -93,6 +93,30 @@ final class PresenterOverlay {
         settle()
     }
 
+    // 9.5: the keys that are pressed, at the bottom of the display. They were
+    // there for a link alone.
+
+    static let keysTooKey = "AOMPresenterShowsKeys"
+    /// Shown by the drawing or the pointer, and gone with them.
+    private var broughtKeys = false
+
+    /// `shortcutsOnly` nil: no keys.
+    func showKeys(_ shortcutsOnly: Bool?) {
+        broughtKeys = false
+        KeystrokeOverlay.shared.stop()
+        if let shortcutsOnly, !KeystrokeOverlay.shared.start(shortcutsOnly: shortcutsOnly) {
+            GestureHUD.shared.show(title: "Keystrokes Not Shown", detail: AOMPermission.accessibility.recoveryHint)
+        }
+    }
+
+    func toggleKeys() {
+        let keys = KeystrokeOverlay.shared
+        showKeys(keys.isActive ? nil : keys.shortcutsOnly)
+        if keys.isActive {
+            AOMExtraNotice.say("Showing Your Keys", keys.shortcutsOnly ? "Shortcuts only" : "Never in a password field", symbol: "keyboard", key: "pressedKeys")
+        }
+    }
+
     func clear() {
         views.forEach { $0.removeStrokes() }
         settle()
@@ -124,6 +148,11 @@ final class PresenterOverlay {
     private func ensurePanels() {
         guard panels.isEmpty else { return }
         fitPanels()
+        // A recording that shows the keys puts them into the movie itself.
+        if UserDefaults.standard.bool(forKey: Self.keysTooKey), !KeystrokeOverlay.shared.isActive, !PresetManager.isUIPreview, !PresetManager.isRunningTests,
+           !(ScreenRecordingService.shared.isRecording && CaptureSettings.recordingKeystrokeOverlay) {
+            broughtKeys = KeystrokeOverlay.shared.start(shortcutsOnly: KeystrokeOverlay.shared.shortcutsOnly)
+        }
         if escapeMonitor == nil {
             escapeMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
                 guard event.keyCode == 53 else { return }
@@ -194,6 +223,7 @@ final class PresenterOverlay {
     }
 
     private func tearDown() {
+        if broughtKeys { showKeys(nil) }
         followPointer(false)
         fades?.invalidate(); fades = nil
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }

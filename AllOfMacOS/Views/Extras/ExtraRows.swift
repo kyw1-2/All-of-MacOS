@@ -142,3 +142,16 @@ extension AOMExtra {
         }
     }
 }
+
+/// 9.5: which keys go to a workspace, and how many another app has.
+struct WorkspaceKeysRow: View {
+    @ObservedObject private var workspaces = Workspaces.shared
+
+    var body: some View {
+        AOMSettingRow("Keys", detail: workspaces.refusedKeys > 0 ? "\(workspaces.refusedKeys) of 18 belong to another app; choose others" : "With ⇧ as well, the window in front goes there and you stay",
+                      indent: true) {
+            HubChoicePicker(title: "Keys", selection: aomSettingString(Workspaces.keysKey, Workspaces.Keys.controlOption.rawValue),
+                            options: Workspaces.Keys.allCases.map { ($0.title, $0.rawValue) })
+        }
+    }
+}

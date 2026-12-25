@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Combine
 
 /// What the panel beside a dialog shows.
@@ -158,7 +159,7 @@ public final class FilesDialogHelper {
                 model.busy = false
                 attached = nil
                 panel?.detach()
-                FilesDialogHotKeys.shared.unregister()
+                AOMDigitHotKeys.dialog.unregister()
                 loadTask?.cancel()
                 model.status = nil
                 onChange?()
@@ -377,9 +378,9 @@ public final class FilesDialogHelper {
     }
 
     private func registerHotKeys() {
-        guard settings.favoriteShortcuts, !model.favorites.isEmpty else { FilesDialogHotKeys.shared.unregister(); return }
-        FilesDialogHotKeys.shared.onPress = { index in FilesDialogHelper.shared.jumpToFavorite(index) }
-        FilesDialogHotKeys.shared.register(count: model.favorites.count)
+        guard settings.favoriteShortcuts, !model.favorites.isEmpty else { AOMDigitHotKeys.dialog.unregister(); return }
+        AOMDigitHotKeys.dialog.onPress = { _, index in FilesDialogHelper.shared.jumpToFavorite(index) }
+        AOMDigitHotKeys.dialog.register(count: model.favorites.count, modifiers: [cmdKey | optionKey])
     }
 
     // MARK: Panel menu

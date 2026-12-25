@@ -354,7 +354,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     /// Test seam: activates the chosen target. The default un-minimizes,
     /// unhides or switches Space as needed, then raises the window.
     var activateTarget: (@MainActor (Item) -> Void) = { item in
-        guard !PresetManager.isUIPreview else { return }
+        guard !PresetManager.isUIPreview, !Workspaces.shared.reveal(item.axWindow, pid: item.pid) else { return }
         let entry = SwitcherEntry(windowID: item.id, pid: item.pid, appName: item.appName, bundleID: item.bundleID,
                                   title: item.title, state: item.state, axWindow: item.axWindow,
                                   windowMenuItem: item.windowMenuItem, frame: .zero)

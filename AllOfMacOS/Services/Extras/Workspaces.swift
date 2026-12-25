@@ -1,0 +1,387 @@
+import AOMCore
+import AppKit
+import ApplicationServices
+
+/// 9.5: nine workspaces on the desktop that shows: each holds some windows,
+/// and a key shows those of another one at once, without the slide between
+/// macOS's Spaces. The windows of the others wait behind a corner of the
+/// display. Every window goes back to its place when this is turned off or AOM
+/// quits, and at the next start if AOM crashed. Without it nothing runs.
+@MainActor
+final class Workspaces: ObservableObject, AOMExtraService {
+    static let shared = Workspaces()
+    static let keysKey = "AOMWorkspaces.keys"
+    private static let savedKey = "AOMWorkspaces.parked"
+
+    /// What is held with the digits. With ⇧ as well the window in front goes there.
+    enum Keys: String, CaseIterable {
+        case controlOption, optionCommand, controlCommand, none
+
+        var title: String {
+            switch self {
+            case .controlOption: "⌃⌥ and 1–9"
+            case .optionCommand: "⌥⌘ and 1–9"
+            case .controlCommand: "⌃⌘ and 1–9"
+            case .none: "No keys"
+            }
+        }
+
+        /// Carbon's `controlKey`, `optionKey` and `cmdKey`.
+        var flags: Int? {
+            switch self {
+            case .controlOption: 0x1800
+            case .optionCommand: 0x0900
+            case .controlCommand: 0x1100
+            case .none: nil
+            }
+        }
+
+        static func chosen(_ defaults: UserDefaults = .standard) -> Keys { defaults.string(forKey: keysKey).flatMap(Keys.init) ?? .controlOption }
+    }
+
+    struct Item: Identifiable {
+        let id = UUID()
+        let target: WindowManager.Target
+        let bundleID: String
+        let appName: String
+        /// Where it was, and where it waits.
+        let home: CGRect
+        var parked: CGRect
+    }
+
+    @Published private(set) var current = 1
+    @Published private(set) var away: [Int: [Item]] = [:]
+    @Published private(set) var refusedKeys = 0
+    /// The window that had the keys as each one was left.
+    private var last: [Int: WindowManager.Target] = [:]
+    private var isOn = false
+    private var isMoving = false
+    /// Chosen while windows were still on their way.
+    private var next: Int?
+    private var keys: Keys?
+    /// An app comes to the front with a workspace, which is no wish to go elsewhere.
+    private var deaf = Date.distantPast
+    private var displays: [CGRect] = []
+    private var settling: DispatchWorkItem?
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private let queue = DispatchQueue(label: "com.kyw.allofmacos.workspaces", qos: .userInteractive, attributes: .concurrent)
+
+    // MARK: On and off
+
+    func start() {
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview, !isOn else { return }
+        isOn = true
+        recover()
+        displays = WindowManager.shared.screens().map(\.frame)
+        let workspace = NSWorkspace.shared.notificationCenter
+        func on(_ center: NotificationCenter, _ name: Notification.Name, _ act: @escaping @MainActor (Workspaces, Notification) -> Void) {
+            observers.append((center, center.addObserver(forName: name, object: nil, queue: .main) { note in MainActor.assumeIsolated { act(.shared, note) } }))
+        }
+        on(workspace, NSWorkspace.didActivateApplicationNotification) { all, note in
+            (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication).map(all.activated)
+        }
+        on(workspace, NSWorkspace.didTerminateApplicationNotification) { all, note in
+            guard let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier else { return }
+            all.away = all.away.mapValues { $0.filter { $0.target.pid != pid } }.filter { !$0.value.isEmpty }
+            all.save()
+        }
+        on(.default, NSApplication.didChangeScreenParametersNotification) { all, _ in all.displaysChanged() }
+        settingsChanged()
+    }
+
+    func stop() {
+        guard isOn else { return }
+        isOn = false
+        observers.forEach { $0.0.removeObserver($0.1) }
+        observers = []
+        settling?.cancel()
+        AOMDigitHotKeys.workspaces.unregister()
+        keys = nil
+        // After a move under way.
+        queue.sync(flags: .barrier) {}
+        for item in away.values.joined() { Self.write(Self.home(of: item).origin, to: item.target.window, within: 0.3) }
+        (current, away, last, next, isMoving, refusedKeys) = (1, [:], [:], nil, false, 0)
+        save()
+    }
+
+    func settingsChanged() {
+        let chosen = Keys.chosen()
+        guard isOn, chosen != keys else { return }
+        keys = chosen
+        guard let flags = chosen.flags else {
+            AOMDigitHotKeys.workspaces.unregister()
+            refusedKeys = 0
+            return
+        }
+        AOMDigitHotKeys.workspaces.onPress = { set, index in set == 0 ? Workspaces.shared.go(to: index + 1) : Workspaces.shared.sendFront(to: index + 1) }
+        // Carbon's `shiftKey`.
+        refusedKeys = AOMDigitHotKeys.workspaces.register(count: WorkspacePlan.count, modifiers: [flags, flags | 0x0200])
+    }
+
+    // MARK: Going and sending
+
+    @discardableResult
+    func go(to number: Int) -> Bool {
+        guard isOn, (1...WorkspacePlan.count).contains(number) else { return false }
+        guard AXIsProcessTrusted() else {
+            AOMExtraNotice.warn("Workspaces Can’t Move Windows", AOMPermission.accessibility.recoveryHint, key: "workspaces")
+            return false
+        }
+        guard number != current else { return true }
+        guard !isMoving else { next = number; return true }
+        isMoving = true
+        WindowManager.shared.readWindows(holdsPlacing: false) { [self] windows in
+            guard isOn, let windows else { isMoving = false; return }
+            let from = current, comes = away[number] ?? []
+            let front = WindowManager.shared.captureTarget()
+            last[from] = front.flatMap { front in windows.first { Self.same($0.target, front) }?.target }
+            let leaves = parkable(windows.filter { !WindowStash.shared.holds($0.target) })
+            deaf = Date().addingTimeInterval(0.6)
+            current = number
+            // What comes is there before what goes has gone: no bare desktop in between.
+            move(comes.map { ($0, Self.home(of: $0)) }) { [self] _ in
+                away[number] = nil
+                raise(number, among: comes)
+                move(leaves.map { ($0, $0.parked) }) { [self] landed in
+                    // Some apps keep their windows on the display; those are in every workspace.
+                    let gone = zip(leaves, landed).compactMap { item, frame -> Item? in
+                        guard let frame, abs(frame.minX - item.parked.minX) < 40, abs(frame.minY - item.parked.minY) < 60 else {
+                            queue.async { Self.write(item.home.origin, to: item.target.window, within: 0.3) }
+                            return nil
+                        }
+                        var item = item
+                        item.parked = frame
+                        return item
+                    }
+                    if isOn { away[from] = gone.isEmpty ? nil : gone }
+                    arrived()
+                }
+            }
+        }
+        return true
+    }
+
+    /// The window in front goes to another workspace; this one stays.
+    @discardableResult
+    func sendFront(to number: Int) -> Bool {
+        guard isOn, !isMoving, number != current, (1...WorkspacePlan.count).contains(number),
+              let front = WindowManager.shared.captureTarget() else { return false }
+        isMoving = true
+        WindowManager.shared.readWindows(holdsPlacing: false) { [self] windows in
+            let item = parkable((windows ?? []).filter { Self.same($0.target, front) })
+            guard isOn, let one = item.first else {
+                isMoving = false
+                AOMExtraNotice.say("Can’t Send This Window", "It has to be an ordinary one", symbol: AOMExtra.workspaces.symbol, key: "workspaces")
+                return
+            }
+            deaf = Date().addingTimeInterval(0.6)
+            move([(one, one.parked)]) { [self] landed in
+                if let frame = landed.first ?? nil, abs(frame.minX - one.parked.minX) < 40, isOn {
+                    var one = one
+                    one.parked = frame
+                    away[number, default: []].append(one)
+                    last[number] = one.target
+                    giveKeysToTheNext()
+                    AOMExtraNotice.say("To Workspace \(number)", one.appName, symbol: "\(number).square", key: "workspaces")
+                } else {
+                    queue.async { Self.write(one.home.origin, to: one.target.window, within: 0.3) }
+                }
+                isMoving = false
+                save()
+            }
+        }
+        return true
+    }
+
+    private func arrived() {
+        isMoving = false
+        save()
+        let apps = apps(in: current)
+        AOMExtraNotice.say("Workspace \(current)", apps.isEmpty ? "Empty" : apps.prefix(3).joined(separator: ", "), symbol: "\(current).square", key: "workspaces", for: 1)
+        if let number = next {
+            next = nil
+            go(to: number)
+        }
+    }
+
+    /// The items for windows that go behind the corner.
+    private func parkable(_ windows: [WindowManager.OpenWindow]) -> [Item] {
+        let displays = WindowManager.shared.screens().map(\.frame)
+        return windows.compactMap { window in
+            guard let point = WorkspacePlan.parking(for: window.frame, displays: displays) else { return nil }
+            return Item(target: window.target, bundleID: window.bundleID, appName: NSRunningApplication(processIdentifier: window.target.pid)?.localizedName ?? window.bundleID,
+                        home: window.frame, parked: CGRect(origin: point, size: window.frame.size))
+        }
+    }
+
+    /// The keys go with the eye.
+    private func raise(_ number: Int, among items: [Item]) {
+        let front = last[number].flatMap { last in items.first { Self.same($0.target, last) } } ?? items.first
+        guard let front else {
+            // What is typed next is not for a window that nobody sees.
+            NSRunningApplication.runningApplications(withBundleIdentifier: FilesFinder.bundleID).first?.activate(options: [])
+            return
+        }
+        _ = AXUIElementPerformAction(front.target.window, kAXRaiseAction as CFString)
+        NSRunningApplication(processIdentifier: front.target.pid)?.activate(options: [])
+    }
+
+    private func giveKeysToTheNext() {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let next = SwitcherWindowReader.serverWindows().first { $0.isOnScreen && $0.layer == 0 && $0.alpha > 0 && $0.pid != own && !isParked($0.pid, at: $0.frame) }
+        next.flatMap { NSRunningApplication(processIdentifier: $0.pid) }?.activate(options: [])
+    }
+
+    /// An app chosen in the Dock or with ⌘⇥ whose window waits elsewhere.
+    private func activated(_ app: NSRunningApplication) {
+        guard Date() > deaf, !isMoving, away.values.contains(where: { $0.contains { $0.target.pid == app.processIdentifier } }) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [self] in
+            guard isOn, !isMoving, NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
+                  let front = WindowManager.shared.captureTarget(pid: app.processIdentifier),
+                  let number = away.first(where: { $0.value.contains { Self.same($0.target, front) } })?.key else { return }
+            last[number] = front
+            go(to: number)
+        }
+    }
+
+    private static func same(_ a: WindowManager.Target, _ b: WindowManager.Target) -> Bool { a.pid == b.pid && CFEqual(a.window, b.window) }
+
+    func holds(_ target: WindowManager.Target) -> Bool { away.values.contains { $0.contains { Self.same($0.target, target) } } }
+
+    /// A window chosen in the switcher: true when it waited elsewhere and its
+    /// workspace comes with it.
+    func reveal(_ window: AXUIElement?, pid: pid_t) -> Bool {
+        guard isOn, let window, let found = away.first(where: { $0.value.contains { $0.target.pid == pid && CFEqual($0.target.window, window) } }) else { return false }
+        last[found.key] = found.value.first { CFEqual($0.target.window, window) }?.target
+        return go(to: found.key)
+    }
+
+    /// Of a window the window server tells of.
+    func isParked(_ pid: pid_t, at frame: CGRect) -> Bool {
+        !away.isEmpty && away.values.contains { $0.contains { $0.target.pid == pid && SwitcherWindowList.close($0.parked, frame, tolerance: 12) } }
+    }
+
+    // MARK: Moving
+
+    /// Each app's windows one after the other, the apps side by side, by
+    /// position alone. Tells where each landed.
+    private func move(_ items: [(Item, CGRect)], then done: @escaping @MainActor ([CGRect?]) -> Void) {
+        guard !items.isEmpty else { done([]); return }
+        let group = DispatchGroup(), landed = AOMLocked([CGRect?](repeating: nil, count: items.count))
+        for places in Dictionary(grouping: items.indices, by: { items[$0].0.target.pid }).values {
+            queue.async(group: group) {
+                for index in places {
+                    let window = items[index].0.target.window
+                    guard Self.write(items[index].1.origin, to: window, within: 0.3) else { continue }
+                    let frame = AOMAX.windowFacts(window)?.frame
+                    landed.withValue { $0[index] = frame }
+                }
+            }
+        }
+        group.notify(queue: .main) { MainActor.assumeIsolated { done(landed.value) } }
+    }
+
+    @discardableResult
+    nonisolated private static func write(_ point: CGPoint, to window: AXUIElement, within patience: Float) -> Bool {
+        var point = point
+        guard let value = AXValueCreate(.cgPoint, &point) else { return false }
+        AXUIElementSetMessagingTimeout(window, patience)
+        return AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success
+    }
+
+    /// Where it was; on a display that is gone, the middle of the first one.
+    private static func home(of item: Item) -> CGRect {
+        let screens = WindowManager.shared.screens()
+        guard !screens.contains(where: { $0.frame.intersects(item.home.insetBy(dx: 40, dy: 40)) }), let first = screens.first?.visible else { return item.home }
+        return WindowGeometry.moved(item.home, into: first, maximize: false)
+    }
+
+    /// The corner may be in the middle of the desktop now.
+    private func displaysChanged() {
+        settling?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isOn, !self.isMoving else { return }
+                let now = WindowManager.shared.screens().map(\.frame)
+                guard now != self.displays else { return }
+                self.displays = now
+                let all = self.away.flatMap { number, items in items.map { (number, $0) } }
+                let moves = all.compactMap { number, item -> (Int, Item)? in
+                    guard let point = WorkspacePlan.parking(for: item.home, displays: now) else { return nil }
+                    var item = item
+                    item.parked.origin = point
+                    return (number, item)
+                }
+                self.isMoving = true
+                self.move(moves.map { ($0.1, $0.1.parked) }) { _ in
+                    self.away = Dictionary(grouping: moves, by: \.0).mapValues { $0.map(\.1) }
+                    self.isMoving = false
+                    self.save()
+                }
+            }
+        }
+        settling = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
+
+    // MARK: Told
+
+    /// The apps with a window in it, the one in front first.
+    func apps(in number: Int) -> [String] {
+        var seen = Set<String>()
+        if number != current { return (away[number] ?? []).map(\.appName).filter { seen.insert($0).inserted } }
+        let own = ProcessInfo.processInfo.processIdentifier
+        return SwitcherWindowReader.serverWindows()
+            .filter { $0.isOnScreen && $0.layer == 0 && $0.alpha > 0 && $0.pid != own && $0.frame.width > 80 && !isParked($0.pid, at: $0.frame) }
+            .compactMap { NSRunningApplication(processIdentifier: $0.pid)?.localizedName }.filter { seen.insert($0).inserted }
+    }
+
+    /// For the menu of AOM's icon; nil while it is off.
+    static func menuItem() -> NSMenuItem? {
+        guard shared.isOn else { return nil }
+        let item = NSMenuItem(title: "Workspaces", action: nil, keyEquivalent: "")
+        item.image = NSImage(systemSymbolName: AOMExtra.workspaces.symbol, accessibilityDescription: nil)
+        let menu = NSMenu(title: "Workspaces")
+        for number in WorkspacePlan.listed(occupied: Set(shared.away.keys), current: shared.current) {
+            let apps = shared.apps(in: number)
+            let row = SystemToolMenuItem(title: "Workspace \(number)" + (apps.isEmpty ? "" : " · " + MenuBarTokenLine.cut(apps.joined(separator: ", "), to: 40))) {
+                MainActor.assumeIsolated { _ = Workspaces.shared.go(to: number) }
+            }
+            row.state = number == shared.current ? .on : .off
+            menu.addItem(row)
+        }
+        item.submenu = menu
+        return item
+    }
+
+    // MARK: After a crash
+
+    private struct Saved: Codable {
+        let pid: pid_t
+        let bundleID: String
+        let parked: CGRect
+        let home: CGRect
+    }
+
+    private func save() {
+        let saved = away.values.joined().map { Saved(pid: $0.target.pid, bundleID: $0.bundleID, parked: $0.parked, home: $0.home) }
+        guard !saved.isEmpty else { UserDefaults.standard.removeObject(forKey: Self.savedKey); return }
+        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey)
+    }
+
+    /// Windows that an AOM that crashed left behind the corner.
+    func recover() {
+        guard let data = UserDefaults.standard.data(forKey: Self.savedKey) else { return }
+        UserDefaults.standard.removeObject(forKey: Self.savedKey)
+        let saved = ((try? JSONDecoder().decode([Saved].self, from: data)) ?? []).filter {
+            NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier == $0.bundleID
+        }
+        guard !saved.isEmpty else { return }
+        WindowManager.shared.readWindows(holdsPlacing: false) { windows in
+            for one in saved {
+                guard let window = windows?.first(where: { $0.target.pid == one.pid && SwitcherWindowList.close($0.frame, one.parked, tolerance: 12) }) else { continue }
+                Self.write(one.home.origin, to: window.target.window, within: 0.3)
+            }
+        }
+    }
+}

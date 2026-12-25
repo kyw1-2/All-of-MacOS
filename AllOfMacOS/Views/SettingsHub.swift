@@ -928,7 +928,7 @@ enum SettingsCatalog {
             item("dictation", .input, "Dictation", "Speak into the focused field using on-device recognition", ["voice", "microphone", "받아쓰기"], made(DictationSettingsView())),
             // 7.28 (DeepSeek roadmap-16): dimming, presenting, the scratchpad, connections.
             item("windowDim", .general, "Dim behind the front window", "Everything but the window you're in gets darker", ["hazeover", "dim", "focus", "창 딤", "어둡게", "집중"], made(WindowDimSettingsView())),
-            item("presenter", .general, "Presenting", "Draw on screen, spotlight or highlight the pointer", ["presentify", "draw", "annotate", "spotlight", "pointer", "발표", "필기", "스포트라이트"], made(PresenterSettingsView())),
+            item("presenter", .general, "Presenting", "Draw on screen, spotlight or highlight the pointer", ["presentify", "draw", "annotate", "spotlight", "pointer", "발표", "필기", "스포트라이트", "keystrokes", "keys", "누른 키"], made(PresenterSettingsView())),
             item("scratchpad", .general, "Scratchpad", "Notes at the edge of the screen", ["sidenotes", "notes", "memo", "scratch", "메모", "스크래치"], made(ScratchpadSettingsView())),
             item("soundOutputOrder", .general, SoundOutputOrderRow.title, SoundOutputOrderRow.detail, ["sound", "audio", "output", "speaker", "airpods", "headphones", "소리", "출력", "스피커", "에어팟", "이어폰", "우선순위", "순서", "모니터"], made(SoundOutputOrderRow())),
             item("connectionAlerts", .general, "Connections and devices", "New-connection alerts, Bluetooth batteries, 2FA codes and linked items", ["little snitch", "firewall", "airbuddy", "battery", "2fa", "totp", "hookmark", "방화벽", "배터리", "인증"], made(ConnectionAlertsSettingsView())),

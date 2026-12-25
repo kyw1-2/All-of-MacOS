@@ -411,6 +411,8 @@ struct AOMToolsPage: View {
         let menu = { lines(spec) }
         if spec.id == "volume" {
             AOMVolumeTileHost(spec: spec, editing: editing, resize: resize, remove: remove, actions: menu)
+        } else if spec.id == "brightness" {
+            AOMBrightnessTileHost(spec: spec, editing: editing, resize: resize, remove: remove, actions: menu)
         } else if spec.id == "memory" {
             AOMMemoryTileHost(spec: spec, editing: editing, open: showMemory, resize: resize, remove: remove, actions: menu)
         } else if spec.id == "agentLimits" {
@@ -539,6 +541,9 @@ struct AOMToolsPage: View {
         case "volume":
             // Its name in Edit Controls; the tile follows the output itself.
             return AOMVolumeTileHost.state(AudioOutputReadback())
+        case "brightness":
+            // Its name in Edit Controls; the tile reads the displays itself.
+            return AOMBrightnessTileHost.state("All displays", count: 0, isKnown: true)
         case "keepAwake":
             // Under the round key there is room for a figure, not for "until 3:45 PM".
             return AOMTileState(title: "Awake", subtitle: model.keepAwakeWords ?? "Off", symbol: "cup.and.saucer.fill",
@@ -642,13 +647,16 @@ struct AOMTileView: View {
     let actions: () -> [AOMBarAction]
 
     private var on: Bool { state.isOn == true }
-    /// The volume has a slider of its own where there is room for one.
-    private var slides: Bool { spec.id == "volume" && spec.size != .unit }
+    /// The volume and the brightness have a slider where there is room for one.
+    private var slides: Bool { ["volume", "brightness"].contains(spec.id) && spec.size != .unit }
 
     var body: some View {
         Group {
             if slides {
-                AOMVolumeTile(large: spec.size == .large).allowsHitTesting(!editing)
+                Group {
+                    if spec.id == "volume" { AOMVolumeTile(large: spec.size == .large) } else { AOMBrightnessTile(large: spec.size == .large) }
+                }
+                .allowsHitTesting(!editing)
             } else if editing {
                 face.contentShape(RoundedRectangle(cornerRadius: AOMMenuBarPanelStyle.tileRadius, style: .continuous))
                     .help("Drag to move")

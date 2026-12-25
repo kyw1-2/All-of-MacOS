@@ -97,7 +97,7 @@ public enum AOMTileGroup: String, CaseIterable, Sendable {
 
     public var tiles: [String] {
         switch self {
-        case .mac: ["memory", "keepAwake", "warmth", "agentLimits", "cleaning"]
+        case .mac: ["memory", "keepAwake", "brightness", "warmth", "agentLimits", "cleaning"]
         case .sound: ["volume", "appAudio", "micMute"]
         case .capture: ["captureArea", "recording", "color", "mirror"]
         case .keeping: ["clipboard", "saveCopies", "shelf"]
