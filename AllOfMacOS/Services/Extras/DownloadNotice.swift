@@ -113,7 +113,7 @@ final class DownloadNotice: AOMExtraService {
 
         func watch(_ folder: String?) {
             queue.async { (self.folder, self.said) = (folder, [:]) }
-            if !watcher.watch(folder.map { [$0] } ?? []) { GestureLog.shared.log("Downloads: the folder can't be watched", level: .error) }
+            if !watcher.watch(folder.map { [$0] } ?? []) { GestureLog.shared.logFromAnyThread("Downloads: the folder can't be watched", level: .error) }
         }
 
         private func found(_ paths: [String]) {
