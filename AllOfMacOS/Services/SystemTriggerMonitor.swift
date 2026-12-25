@@ -39,6 +39,43 @@ struct ScheduleMemory {
         return true
     }
 
+    /// 9.5: since when the time of one that runs late is watched: when it was
+    /// made or changed, or last ran. Kept on disk, for the time AOM isn't open.
+    struct Seen: Codable, Equatable {
+        var time: String
+        var since: Date
+    }
+    var seen: [UUID: Seen] = [:]
+
+    /// The automations registered now that run late. A new or changed one
+    /// counts from now, so one for 09:00 that is made at 10:00 missed nothing.
+    mutating func follow(late: [UUID: SystemTriggerKind], now: Date) {
+        seen = seen.filter { late[$0.key] != nil }
+        for (id, kind) in late {
+            let time = Self.time(kind)
+            if seen[id]?.time != time || seen[id].map({ $0.since > now }) == true { seen[id] = Seen(time: time, since: now) }
+        }
+    }
+
+    mutating func ran(_ id: UUID, now: Date) { seen[id]?.since = now }
+
+    /// The time that passed unseen before this minute. It is told of once,
+    /// however many there were.
+    mutating func missed(_ id: UUID, _ kind: SystemTriggerKind, now: Date, calendar: Calendar = .current) -> Date? {
+        guard let since = seen[id]?.since, let due = next(id, kind, after: since, calendar: calendar),
+              let minute = calendar.dateInterval(of: .minute, for: now)?.start, due < minute else { return nil }
+        seen[id]?.since = now
+        return due
+    }
+
+    private static func time(_ kind: SystemTriggerKind) -> String {
+        switch kind {
+        case .daily(let hour, let minute): return "\(hour):\(minute)"
+        case .weekly(let days, let hour, let minute): return days.sorted().map(String.init).joined(separator: ",") + " \(hour):\(minute)"
+        default: return ""
+        }
+    }
+
     /// When an automation is due next, nil for one that isn't about the time.
     func next(_ id: UUID, _ kind: SystemTriggerKind, after now: Date, calendar: Calendar = .current) -> Date? {
         func time(_ hour: Int, _ minute: Int, on weekday: Int? = nil, after date: Date) -> Date? {
@@ -75,6 +112,17 @@ struct ScheduleMemory {
     }
 }
 
+extension SystemTriggerKind {
+    /// 9.5: at a time of day, which can be missed. One that runs every so many
+    /// minutes goes on after waking anyway.
+    var isAtATime: Bool {
+        switch self {
+        case .daily, .weekly: return true
+        default: return false
+        }
+    }
+}
+
 /// Whether the Mac went from the power adapter to its battery, or back. 9.3.1:
 /// macOS sends the same notice for every percent and each new estimate of the
 /// time left, and "Switched to battery" and "Power connected" ran again for
@@ -105,6 +153,8 @@ final class SystemTriggerMonitor {
         let actions: [TriggerAction]
         let appBundleID: String?
         let activationGroupID: UUID?
+        /// 9.5: a missed time is made up for.
+        let runsLate: Bool
         /// Set when this entry drives a continuous value instead of firing.
         var valueBinding: ContinuousValueBinding? = nil
     }
@@ -127,12 +177,20 @@ final class SystemTriggerMonitor {
     /// The dwell a wake is planned for already.
     private var hoverWake: TimeInterval?
 
+    static let seenKey = "AOMScheduleSeen"
+    /// After waking or opening AOM: the network and the screens are back then.
+    static let lateDelay: TimeInterval = 5
+    private let defaults: UserDefaults
+    private var hasReadSeen = false
+    private var savedSeen: [UUID: ScheduleMemory.Seen] = [:]
+
     init(provider: SystemSignalProvider = LiveSystemSignalProvider(),
+         defaults: UserDefaults = .standard,
          screenFrames: @escaping () -> [CGRect] = { AOMScreenCoords.screenFrames },
          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          scheduler: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
              DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work) }) {
-        self.provider = provider; self.screenFrames = screenFrames
+        self.provider = provider; self.defaults = defaults; self.screenFrames = screenFrames
         self.clock = clock; self.scheduler = scheduler
     }
 
@@ -159,6 +217,7 @@ final class SystemTriggerMonitor {
                          actions: trigger.actions,
                          appBundleID: trigger.appBundleID,
                          activationGroupID: trigger.activationGroupID,
+                         runsLate: trigger.runsWhenMissed && kind.isAtATime,
                          valueBinding: trigger.valueBinding)
         }
         // Before the first tick, which would count from itself otherwise.
@@ -168,6 +227,13 @@ final class SystemTriggerMonitor {
             default: return nil
             }
         }, uniquingKeysWith: { first, _ in first }), now: Date())
+        if !hasReadSeen {
+            hasReadSeen = true
+            schedule.seen = defaults.data(forKey: Self.seenKey).flatMap { try? JSONDecoder().decode([UUID: ScheduleMemory.Seen].self, from: $0) } ?? [:]
+            savedSeen = schedule.seen
+        }
+        schedule.follow(late: Dictionary(entries.filter(\.runsLate).map { ($0.id, $0.kind) }, uniquingKeysWith: { first, _ in first }), now: Date())
+        saveSeen()
         followSchedule()
         guard !entries.isEmpty else { return }
 
@@ -347,11 +413,13 @@ final class SystemTriggerMonitor {
         for entry in entries {
             switch entry.kind {
             case .daily(let h, let m):
-                guard h == hour, m == minute, schedule.runs(entry.id, at: dayStamp * 1440 + minuteStamp) else { continue }
+                guard h == hour, m == minute, schedule.runs(entry.id, at: dayStamp * 1440 + minuteStamp) else { makeUp(entry, now: now); continue }
+                schedule.ran(entry.id, now: now)
                 fire(entry, reason: "daily \(String(format: "%02d:%02d", h, m))")
 
             case .weekly(let days, let h, let m):
-                guard days.contains(weekday), h == hour, m == minute, schedule.runs(entry.id, at: dayStamp * 1440 + minuteStamp) else { continue }
+                guard days.contains(weekday), h == hour, m == minute, schedule.runs(entry.id, at: dayStamp * 1440 + minuteStamp) else { makeUp(entry, now: now); continue }
+                schedule.ran(entry.id, now: now)
                 fire(entry, reason: "weekly")
 
             case .everyMinutes(let interval), .everyMinutesInWindow(let interval, _):
@@ -363,6 +431,23 @@ final class SystemTriggerMonitor {
                 continue
             }
         }
+        saveSeen()
+    }
+
+    /// 9.5: runs an automation whose time passed while nobody looked.
+    private func makeUp(_ entry: Entry, now: Date) {
+        guard entry.runsLate, let due = schedule.missed(entry.id, entry.kind, now: now) else { return }
+        scheduler(Self.lateDelay) { [weak self] in
+            guard let self, let entry = self.entries.first(where: { $0.id == entry.id && $0.kind == entry.kind }) else { return }
+            self.fire(entry, reason: "late, it was due \(due.formatted(date: .abbreviated, time: .shortened))")
+        }
+    }
+
+    private func saveSeen() {
+        guard schedule.seen != savedSeen else { return }
+        savedSeen = schedule.seen
+        if savedSeen.isEmpty { defaults.removeObject(forKey: Self.seenKey) }
+        else if let data = try? JSONEncoder().encode(savedSeen) { defaults.set(data, forKey: Self.seenKey) }
     }
 
     // MARK: - Event triggers

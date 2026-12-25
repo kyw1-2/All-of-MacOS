@@ -336,6 +336,9 @@ struct Trigger: Identifiable, Codable, Hashable {
     var maxHoldMs: Int = 0
     /// Trackpad "Long Touch": how long the fingers must rest, in ms (BTT 0.1–5 s, default 0.5 s).
     var longTouchDurationMs: Int = 500
+    /// 9.5: a daily or weekly time that passed while the Mac slept or AOM
+    /// wasn't open is made up for, once.
+    var runsWhenMissed = false
     /// Display-only color tag; the engine never reads it. Free-form name or hex.
     var colorLabel: String?
     /// Display-only grouping folder name; the engine never reads it.
@@ -399,7 +402,7 @@ struct Trigger: Identifiable, Codable, Hashable {
     enum CodingKeys: String, CodingKey {
         case id, name, input, actions, isFavorite, isEnabled, appBundleID, activationGroupID, order, suppressClick, hapticFeedback, requiredModifiers, executionPolicy, keyboardPhase, repeatWhileHeld, holdDelayMs, holdIntervalMs, sequenceMaxGapMs, sequenceOrderRelevant, sequenceHoldMs, drawingSamples, drawingCertainty, drawingIgnoreDirection
         case notes, delayBeforeTriggeringMs, minHoldMs, maxHoldMs, colorLabel, folder, longTouchDurationMs
-        case pressCount
+        case pressCount, runsWhenMissed
         case savedBinding = "valueBinding"
     }
 
@@ -434,6 +437,7 @@ struct Trigger: Identifiable, Codable, Hashable {
         minHoldMs = max(0, try container.decodeIfPresent(Int.self, forKey: .minHoldMs) ?? 0)
         maxHoldMs = max(0, try container.decodeIfPresent(Int.self, forKey: .maxHoldMs) ?? 0)
         longTouchDurationMs = min(max(try container.decodeIfPresent(Int.self, forKey: .longTouchDurationMs) ?? 500, 100), 5000)
+        runsWhenMissed = try container.decodeIfPresent(Bool.self, forKey: .runsWhenMissed) ?? false
         colorLabel = try container.decodeIfPresent(String.self, forKey: .colorLabel)
         folder = try container.decodeIfPresent(String.self, forKey: .folder)
         // Absent or null means ordinary actions. An unreadable binding never does.

@@ -194,6 +194,11 @@ final class ClipboardStore: ObservableObject {
     private(set) var revision = 0
     /// A completed capture transaction, including a repeated copy of an existing item.
     var onCapture: ((UUID) -> Void)?
+    /// 9.5: see `applyCopyRules`.
+    var copyRules = CopyRuleStore.shared
+    private var copyRuleRuns = false
+    /// Copies up to this one were made by a rule's automation.
+    private var copyRulesPassed = -1
     @Published private(set) var boards: [ClipboardPinboard] = [] { didSet { revision &+= 1 } }
     @Published private(set) var isLoading = true
     @Published private(set) var canUndoDeletion = false
@@ -623,31 +628,93 @@ final class ClipboardStore: ObservableObject {
                 return (entry, entry.payloadDigest)
             }
             guard generation == captureGeneration, settings.enabled, !paused else { return }
-            let capturedID: UUID
-            if let index = Self.deduplicationIndex(in: entries, digests: digests, digest: digest, excluding: entry.id) {
-                var updated = entries
-                var existing = updated.remove(at: index)
-                existing.lastCopiedAt = entry.lastCopiedAt
-                existing.sourceName = entry.sourceName
-                existing.sourceBundleID = entry.sourceBundleID
-                updated.insert(existing, at: 0)
-                entries = updated
-                capturedID = existing.id
-            } else {
-                capturedID = entry.id
-                entries.insert(entry, at: 0)
-                digests[entry.id] = digest
-            }
+            let capturedID = place(entry, digest: digest)
             trim()
             // 8.15 (C02): Smart Rules pin a new copy before anyone hears of it.
             fileBySmartRules(capturedID)
             scheduleSave()
             if pasteboard.changeCount == count { onClipboard = ([capturedID], count) }
-            if entries.contains(where: { $0.id == capturedID }) { onCapture?(capturedID) }
+            let told = await applyCopyRules(to: capturedID, change: count)
+            if entries.contains(where: { $0.id == told }) { onCapture?(told) }
             scheduleImageIndexing()
             tellApart(capturedID)
         }
         track(task)
+    }
+
+    /// Puts a copy at the top, or the same one that is there already.
+    private func place(_ entry: ClipboardEntry, digest: String) -> UUID {
+        guard let index = Self.deduplicationIndex(in: entries, digests: digests, digest: digest, excluding: entry.id) else {
+            entries.insert(entry, at: 0)
+            digests[entry.id] = digest
+            return entry.id
+        }
+        var updated = entries
+        var existing = updated.remove(at: index)
+        existing.lastCopiedAt = entry.lastCopiedAt
+        existing.sourceName = entry.sourceName
+        existing.sourceBundleID = entry.sourceBundleID
+        updated.insert(existing, at: 0)
+        entries = updated
+        return existing.id
+    }
+
+    /// 9.5: the first Copy Rule that is for a new copy rewrites its text on the
+    /// clipboard, and hands it to an automation. The copy as it was made stays
+    /// in the history, below. Gives the item that is on the clipboard then.
+    private func applyCopyRules(to id: UUID, change count: Int) async -> UUID {
+        guard !copyRules.rules.isEmpty, AutomationGate.isOn, !copyRuleRuns, count > copyRulesPassed,
+              let entry = entries.first(where: { $0.id == id }),
+              let rule = CopyRuleEngine.rule(for: SmartPinboardRuleStore.candidate(entry), in: copyRules.rules) else { return id }
+        var result = id, text = entry.text
+        if let recipe = rule.recipeID.flatMap({ copyRules.recipe($0) }), let original = text, CopyRuleEngine.isText(entry.kind) {
+            let generation = captureGeneration, at = now()
+            let clean = await onCaptureQueue { () -> Result<(text: String, entry: ClipboardEntry, digest: String)?, Error> in
+                Result {
+                    try CopyRuleEngine.rewritten(original, with: recipe).map { clean in
+                        let new = ClipboardEntry.captured(items: [[NSPasteboard.PasteboardType.string.rawValue: Data(clean.utf8)]],
+                                                          sourceName: entry.sourceName, sourceBundleID: entry.sourceBundleID, at: at)
+                        return (clean, new, new.payloadDigest)
+                    }
+                }
+            }
+            guard generation == captureGeneration, settings.enabled, !paused else { return id }
+            switch clean {
+            case .success(let made?):
+                // Something newer was copied meanwhile: that stays.
+                guard pasteboard.changeCount == count else { return id }
+                pasteboard.clearContents()
+                let written = pasteboard.setString(made.text, forType: .string)
+                lastChangeCount = pasteboard.changeCount
+                guard written else { lastError = StoreError.cannotWrite.localizedDescription; return id }
+                result = place(made.entry, digest: made.digest)
+                text = made.text
+                trim()
+                scheduleSave()
+                onClipboard = ([result], lastChangeCount)
+            case .success(nil): break
+            case .failure(let error):
+                // Never what was copied.
+                GestureLog.shared.log("Copy Rule “\(rule.name)” left a copy as it was: \(error.localizedDescription)", level: .noMatch)
+            }
+        }
+        if let automation = rule.automationID {
+            // What the automation copies itself is no copy for a rule.
+            copyRuleRuns = true
+            let started = copyRules.run(automation, [(CopyRuleEngine.textVariable, text ?? ""), (CopyRuleEngine.sourceVariable, entry.sourceName ?? "")]) { [weak self] _ in
+                AOMMain.now { self?.copyRuleEnded() }
+            }
+            if !started {
+                copyRuleRuns = false
+                GestureLog.shared.log("Copy Rule “\(rule.name)”: its automation is off or was deleted.", level: .error)
+            }
+        }
+        return result
+    }
+
+    private func copyRuleEnded() {
+        copyRulesPassed = pasteboard.changeCount
+        copyRuleRuns = false
     }
 
     /// 9.3.1: what kind of text a new copy is, is worked out now and off the

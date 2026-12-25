@@ -540,6 +540,8 @@ struct ClipboardStudioView: View {
         .modifier(PasteRunbookPageSheets())
         // 8.17 (U01): the Recipes sheet.
         .modifier(PasteRecipePageSheet())
+        // 9.5: Copy Rules.
+        .modifier(CopyRulesPageSheet())
         // 9.3 (U2): Edit… from the menu, in the shelf's own window.
         .background { ClipboardTextEditorPresenter(request: $editing, store: store).accessibilityHidden(true) }
         .alert("Rename Item", isPresented: Binding(get: { renamingCard != nil }, set: { if !$0 { renamingCard = nil } })) {
@@ -1734,12 +1736,13 @@ struct ClipboardStudioView: View {
         ToolbarItem(placement: .automatic) {
             Menu {
                 PasteRecipesButton()
+                CopyRulesButton()
                 PasteRunbooksMenu()
                 ClipTagsMenu(store: store, search: { search.query = $0 }, toast: toast)
             } label: {
                 Label("Recipes, Runbooks and Tags", systemImage: "wand.and.stars")
             }
-            .help("Paste recipes, saved Paste Stacks, and your tags and notes")
+            .help("Paste recipes, Copy Rules, saved Paste Stacks, and your tags and notes")
             .aomCoachAnchor("clipboard.recipes")
             .aomCoachAnchor("clipboard.runbooks")
             .aomCoachAnchor("clipboard.tags")

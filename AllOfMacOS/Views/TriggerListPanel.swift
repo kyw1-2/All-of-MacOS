@@ -41,6 +41,7 @@ struct AddTriggerSheet: View {
     @State private var otherTriggerMode = "named"
     @State private var scheduleKind = "daily"
     @State private var scheduleHour = 9
+    @State private var runsWhenMissed = false
     @State private var scheduleMinute = 0
     @State private var selectedWeekdays: Set<Int> = [2, 3, 4, 5, 6]
     @State private var intervalMinutes = 30
@@ -490,7 +491,7 @@ struct AddTriggerSheet: View {
                     Text("Weekly").tag("weekly")
                     Text("Interval").tag("interval")
                 }
-                AOMInfoButton("Runs while AOM is open. Missed times are not replayed on launch.", topic: "schedules")
+                AOMInfoButton("Runs while AOM is open. A time that passes while the Mac sleeps is skipped, unless you turn on Run later if missed. An interval goes on after waking.", topic: "schedules")
             }
 
             if scheduleKind == "interval" {
@@ -525,6 +526,8 @@ struct AddTriggerSheet: View {
                         ForEach(0..<60, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
                     }.labelsHidden().frame(width: AOMEditorSize.numberField)
                 }
+                Toggle("Run later if missed", isOn: $runsWhenMissed)
+                    .help("Once, when the Mac wakes up or AOM opens after that time")
             }
 
             if scheduleKind == "weekly" || (scheduleKind == "interval" && restrictInterval) {
@@ -894,6 +897,7 @@ struct AddTriggerSheet: View {
             if gesture.isTrackpadScroll, trackpadModifiers != 0 { trigger.requiredModifiers = trackpadModifiers }
             if gesture.isLongTouch { trigger.longTouchDurationMs = longTouchMs }
         }
+        if case .systemEvent(let kind) = input, kind.isAtATime { trigger.runsWhenMissed = runsWhenMissed }
         if case .drawingPattern = input {
             trigger.drawingSamples = drawingSamples
             trigger.drawingCertainty = drawingCertainty

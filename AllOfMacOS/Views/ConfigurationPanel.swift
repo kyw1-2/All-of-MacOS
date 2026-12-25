@@ -199,6 +199,10 @@ struct TriggerConfigView: View {
                         ForEach(ExecutionPolicy.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                 }
+                if case .systemEvent(let kind) = trigger.input, kind.isAtATime {
+                    AOMToggleRow("Run later if missed", detail: "Once, when the Mac wakes up or AOM opens after that time",
+                                 isOn: triggerBinding(\.runsWhenMissed))
+                }
                 if case .keyboardShortcut = trigger.input {
                     AOMSettingRow("Fire on") {
                         AOMPopUp("Fire on", selection: triggerBinding(\.keyboardPhase)) {

@@ -698,6 +698,11 @@ extension QuickCommandPalette {
                 keys: ClipboardShortcuts.shared.shortcut(for: .history)?.displayString) {
             ClipboardPanelController.shared.show()
         }
+        command("clipboard.rules", "Copy Rules", "What happens by itself when you copy: clean up, run an automation · 복사 규칙", "arrow.triangle.branch",
+                keywords: "clipboard rule automatic clean text link tracking automation 복사 규칙 자동 정리 클립보드 링크 추적 제거") {
+            AppDelegate.current?.showMainWindow(on: .clipboard)
+            CopyRuleStore.shared.showsSheet = true
+        }
         let source = session.target?.name
         let linkSubtitle = source.map { "From \($0): Markdown, rich text and the URL" } ?? "Markdown, rich text and the URL"
         command("links.copyCurrent", "Copy Link to Current Item", linkSubtitle, "link.badge.plus", primaryTitle: "Copy Link",

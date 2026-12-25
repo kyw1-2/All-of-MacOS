@@ -1661,6 +1661,7 @@ struct ModernGesturesWorkspace: View {
         if trigger.delayBeforeTriggeringMs > 0 { chips.append("After \(trigger.delayBeforeTriggeringMs) ms") }
         if trigger.pressCount > 1 { chips.append("Pressed twice") }
         if trigger.repeatWhileHeld { chips.append("Repeats while held") }
+        if trigger.runsWhenMissed { chips.append("Later if missed") }
         return chips
     }
 

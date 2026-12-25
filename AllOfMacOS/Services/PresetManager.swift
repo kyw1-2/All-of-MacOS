@@ -299,7 +299,7 @@ class PresetManager {
             "AOMInUseAlerts.camera", "AOMInUseAlerts.microphone", "AOMInUseAlerts.quiet", "AOMDesktopNumber.instant",
             "AOMAgentLimits.alerts", "AOMServerWatch.alerts",
             // 9.5
-            Workspaces.keysKey, PresenterOverlay.keysTooKey
+            Workspaces.keysKey, PresenterOverlay.keysTooKey, CopyRuleStore.defaultsKey
         ]
         // Add per-gesture swipe velocity keys
         for gesture in TrackpadGesture.allCases {
@@ -337,7 +337,7 @@ class PresetManager {
             AOMExtra.builtInDisplay.key: "turns a display off: only on purpose, never by a restore",
             "AOMBuiltInDisplay.disconnects": "turns a display off: only on purpose, never by a restore",
             "AOMBuiltInDisplay.owed": "runtime state", "AOMDuckMusic.owed": "runtime state", "AOMStashedWindows": "runtime state",
-            "AOMAgentLimits.told": "runtime state", "AOMServerWatch.told": "runtime state", "AOMQuickTimers": "runtime state", "AOMWorkspaces.parked": "runtime state",
+            "AOMAgentLimits.told": "runtime state", "AOMServerWatch.told": "runtime state", "AOMQuickTimers": "runtime state", SystemTriggerMonitor.seenKey: "runtime state", "AOMWorkspaces.parked": "runtime state",
             "AOMMatchBrightness.curves": "this Mac's displays",
             "AOMServerWatch.services": "goes with the servers in Files, which a backup doesn't hold",
             "AOMMCPEnabled": "AI tool access is granted on purpose, never by a restore",
@@ -675,7 +675,7 @@ class PresetManager {
             || TextCaptureShortcutAction.allCases.contains(where: { key.hasPrefix($0.userDefaultsKey) }) {
             return "Shortcuts"
         }
-        if key.hasPrefix("AOMClipboard") || key == "AOMPasteStackReversed" { return "Clipboard" }
+        if key.hasPrefix("AOMClipboard") || key == "AOMPasteStackReversed" || key == CopyRuleStore.defaultsKey { return "Clipboard" }
         if key.hasPrefix("AOMTextCapture") || key.hasPrefix("AOMOCR") { return "Text capture" }
         if key.hasPrefix("AOMCapture") || key.hasPrefix("AOMAnnotation") || key.hasPrefix("AOMPinned") || key.hasPrefix("AOMPrint")
             || key == "AOMHistoryDeleteWithoutConfirmation" {
