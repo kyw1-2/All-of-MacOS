@@ -30,7 +30,6 @@ final class MenuBarBackdrop: NSObject {
     private var panels: [BackdropPanel] = []
     private var tokens: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     private var settling: DispatchWorkItem?
-    private var settlingReorders = false
     private var watchesOptions = false
 
     /// Starts or stops with the setting.
@@ -67,10 +66,8 @@ final class MenuBarBackdrop: NSObject {
             (system, Notification.Name("AppleInterfaceThemeChangedNotification")),
         ]
         tokens = news.map { center, name in
-            // Another app in front moves no window of ours (9.5.3).
-            let reorders = name != NSWorkspace.didActivateApplicationNotification
-            return (center, center.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { MenuBarBackdrop.shared.changed(reorders: reorders) }
+            (center, center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { MenuBarBackdrop.shared.changed() }
             })
         }
         NSApp.addObserver(self, forKeyPath: Self.optionsPath, options: [], context: nil)
@@ -84,24 +81,16 @@ final class MenuBarBackdrop: NSObject {
 
     /// Now, and once more when the bar has settled: its look and its height
     /// follow a new desktop picture or display a moment later.
-    private func changed(reorders: Bool = true) {
+    private func changed() {
         guard Self.isOn else { return }
-        // A change that is still settling keeps its turn to the front.
-        settlingReorders = reorders || (settling != nil && settlingReorders)
-        refresh(reorders: reorders)
+        refresh()
         settling?.cancel()
-        let work = DispatchWorkItem {
-            MainActor.assumeIsolated {
-                let shared = MenuBarBackdrop.shared
-                shared.settling = nil
-                shared.refresh(reorders: shared.settlingReorders)
-            }
-        }
+        let work = DispatchWorkItem { MainActor.assumeIsolated { MenuBarBackdrop.shared.refresh() } }
         settling = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
     }
 
-    private func refresh(reorders: Bool = true) {
+    private func refresh() {
         let options = NSApp.currentSystemPresentationOptions
         // A full-screen app's Space has no such window at all (`.fullScreenNone`).
         let appHidesBar = !options.isDisjoint(with: [.hideMenuBar, .autoHideMenuBar]) && !options.contains(.fullScreen)
@@ -118,7 +107,7 @@ final class MenuBarBackdrop: NSObject {
         while panels.count > frames.count { panels.removeLast().orderOut(nil) }
         while panels.count < frames.count { panels.append(BackdropPanel()) }
         let whiteWords = appearance()?.bestMatch(from: [.aqua, .darkAqua, .vibrantLight, .vibrantDark]).map { $0 == .darkAqua || $0 == .vibrantDark } ?? false
-        for (panel, frame) in zip(panels, frames) { panel.show(frame, strength: Self.strength, whiteWords: whiteWords, reorders: reorders) }
+        for (panel, frame) in zip(panels, frames) { panel.show(frame, strength: Self.strength, whiteWords: whiteWords) }
     }
 
     private func clear() {
@@ -167,11 +156,8 @@ private final class BackdropPanel: NSPanel {
     /// AppKit keeps a window under the menu bar's level below the bar.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
-    /// `reorders`: to the front of its level, also when it is up already. macOS
-    /// holds the main thread some 15 ms for that, and it was asked for twice
-    /// with every switch to another app (9.5.3).
-    func show(_ frame: CGRect, strength: MenuBarBackdropPlan.Strength, whiteWords: Bool, reorders: Bool) {
-        defer { if reorders || !isVisible { orderFrontRegardless() } }
+    func show(_ frame: CGRect, strength: MenuBarBackdropPlan.Strength, whiteWords: Bool) {
+        defer { orderFrontRegardless() }
         let ink = MenuBarBackdropPlan.line(whiteWords: whiteWords), tint = MenuBarBackdropPlan.tint(strength, whiteWords: whiteWords)
         if let drawn, drawn == (tint, ink.white, ink.alpha, frame), self.frame == frame { return }
         drawn = (tint, ink.white, ink.alpha, frame)
