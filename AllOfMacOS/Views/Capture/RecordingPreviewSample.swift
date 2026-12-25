@@ -10,7 +10,7 @@ enum RecordingPreviewSample {
     static let seconds = 24.0
 
     static let clips = [(1.5, 8.0), (9.5, 15.0), (16.5, 23.0)].map { AOMStudioClip(start: $0.0, end: $0.1) }
-    static let keys = [(5.2, "⌘C", 1.4), (7.4, "⌘V", 1.2), (10.4, "⇧⌘4", 1.8), (18.0, "⌘S", 1.4)]
+    static let keys = [(5.2, "⌘C", 1.4), (7.4, "⌘V", 1.2), (10.4, "⌘F", 1.8), (18.0, "⌘S", 1.4)]
         .map { AOMKeystrokeEvent(time: $0.0, label: $0.1, duration: $0.2) }
     static let zooms = [(3.0, 1.0), (6.5, 2.0), (12.5, 1.6)].map { AOMStudioZoomKeyframe(time: $0.0, magnification: $0.1) }
     static let pauses: [ClosedRange<Double>] = [3.6...4.6, 6.2...7.0, 11.4...12.1, 19.5...21.0]
