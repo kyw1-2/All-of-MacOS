@@ -164,6 +164,68 @@ struct ReverseWheelRow: View {
     }
 }
 
+/// 9.5: one mouse or trackpad and its own speed.
+private struct PointerSpeedRow: View {
+    let device: PointerAcceleration.Device
+    let isLinear: Bool
+    /// Nil: macOS's.
+    @Binding var speed: Double?
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Image(systemName: device.isTrackpad ? "rectangle.and.hand.point.up.left" : "computermouse").foregroundStyle(AOMColor.textSecondary)
+                .frame(width: 20).accessibilityHidden(true)
+            Text(device.name).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: AOMSpace.x2)
+            if isLinear {
+                Text("Linear").foregroundStyle(AOMColor.textGuide)
+            } else {
+                Slider(value: Binding(get: { speed ?? device.speed }, set: { speed = ($0 * 16).rounded() / 16 }), in: PointerAcceleration.speeds)
+                    .frame(width: 160)
+                    .accessibilityLabel("Pointer speed of \(device.name)")
+                Button("Use macOS’s") { speed = nil }
+                    .disabled(speed == nil)
+                    .help("The speed set in System Settings for all mice, or all trackpads")
+            }
+        }
+        .help("AOM remembers this speed for \(device.name) and sets it whenever it is connected")
+    }
+}
+
+/// 9.5: what a button does while it is held and the mouse moves.
+struct ButtonDragRow: View {
+    @AppStorage(ButtonDrag.buttons[0].key) private var middle = 0
+    @AppStorage(ButtonDrag.buttons[1].key) private var back = 0
+    @AppStorage(ButtonDrag.buttons[2].key) private var forward = 0
+    @State private var exceptions = UserDefaults.standard.stringArray(forKey: ButtonDrag.exceptionsKey) ?? []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(zip(ButtonDrag.buttons, [$middle, $back, $forward])), id: \.0.number) { button, use in
+                AOMSettingRow("Hold the \(button.title.lowercased()) and move", detail: button.number == 2 ? "Without moving it stays a click" : nil,
+                              symbol: button.number == 2 ? "computermouse" : nil, indent: button.number != 2,
+                              help: button.number == 2 ? "Scrolls: the page goes with the pointer in every direction, and glides on when you let go. Switches desktops: left and right go to the next desktop, up opens Mission Control, down shows the app’s windows. A button that one of your automations uses stays with it." : nil) {
+                    AOMPopUp(button.title, selection: use) {
+                        ForEach(ButtonDragTracker.Use.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                    }
+                }
+            }
+            if middle + back + forward > 0 {
+                AOMAppsField("Leave the buttons alone in", empty: "No exceptions.", bundleIDs: $exceptions)
+                    .padding(.horizontal, AOMSpace.rowInset)
+                    .padding(.vertical, AOMSpace.x2)
+            }
+        }
+        .onChange(of: [middle, back, forward]) { _, _ in changed() }
+        .onChange(of: exceptions) { _, value in
+            UserDefaults.standard.set(value, forKey: ButtonDrag.exceptionsKey)
+            changed()
+        }
+    }
+
+    private func changed() { ScrollControlsPreview.apply {} }
+}
+
 struct PointerOptionsRow: View {
     @State private var linear = InputRemapSettings.linearMouse
     @State private var smooth = ScrollControlsPreview.enabled || InputRemapSettings.smoothMouseWheel
@@ -172,12 +234,21 @@ struct PointerOptionsRow: View {
     @State private var thumbWheel = InputRemapSettings.ugreenThumbWheel
     @State private var thumbWheelVolume = InputRemapSettings.ugreenThumbWheelVolume
     @State private var thumbWheelReversed = InputRemapSettings.ugreenThumbWheelReversed
+    @State private var speeds = InputRemapSettings.pointerSpeeds
     @ObservedObject private var engine = PointerAcceleration.shared
+
+    private var devices: [PointerAcceleration.Device] {
+        PresetManager.isUIPreview ? [.init(id: "1", name: "MX Master 3S", isTrackpad: false, speed: 1), .init(id: "2", name: "Built-in Trackpad", isTrackpad: true, speed: 0.6875)]
+            : engine.devices
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Linear external mouse movement", isOn: $linear)
-            if engine.status != "Off" { Text(engine.status).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide) }
+            if !["Off", "On"].contains(engine.status) { Text(engine.status).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide) }
+            ForEach(devices) { device in
+                PointerSpeedRow(device: device, isLinear: linear && !device.isTrackpad, speed: Binding(get: { speeds[device.id] }, set: { speeds[device.id] = $0 }))
+            }
             Toggle("Smooth mouse wheel", isOn: $smooth)
             if smooth {
                 AOMAppsField("Keep the raw wheel in", empty: "No exceptions.", bundleIDs: $smoothExceptions)
@@ -196,7 +267,9 @@ struct PointerOptionsRow: View {
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         }
         .padding()
+        .onAppear { if !PresetManager.isUIPreview { engine.look() } }
         .onChange(of: linear) { _, value in ScrollControlsPreview.apply { InputRemapSettings.linearMouse = value } }
+        .onChange(of: speeds) { _, value in ScrollControlsPreview.apply { InputRemapSettings.pointerSpeeds = value } }
         .onChange(of: smooth) { _, value in ScrollControlsPreview.apply { InputRemapSettings.smoothMouseWheel = value } }
         .onChange(of: smoothExceptions) { _, value in
             ScrollControlsPreview.apply { InputRemapSettings.smoothScrollExceptions = value }

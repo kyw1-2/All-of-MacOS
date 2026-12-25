@@ -180,6 +180,12 @@ enum InputRemapSettings {
         set { d.set(newValue, forKey: "AOMSmoothScrollExceptions") }
     }
     @StoredFlag("AOMLinearMouse") static var linearMouse: Bool
+    /// 9.5: the speed each mouse and trackpad was given, by `PointerAcceleration.Device.id`.
+    static let pointerSpeedsKey = "AOMPointerSpeeds"
+    static var pointerSpeeds: [String: Double] {
+        get { d.dictionary(forKey: pointerSpeedsKey) as? [String: Double] ?? [:] }
+        set { d.set(newValue, forKey: pointerSpeedsKey) }
+    }
     /// Exactly what AOM last applied, so it can take only its own pairs back.
     static var ownedPairs: [HIDMappingPair] {
         get {
@@ -238,12 +244,13 @@ final class InputRemapService {
         let thumbWheel = InputRemapSettings.ugreenThumbWheel
         let thumbVolume = InputRemapSettings.ugreenThumbWheelVolume
         let thumbReversed = InputRemapSettings.ugreenThumbWheelReversed
-        let linear = InputRemapSettings.linearMouse
+        let linear = InputRemapSettings.linearMouse, speeds = InputRemapSettings.pointerSpeeds
         DispatchQueue.main.async {
             HyperKeyTap.shared.setEnabled(hyper, tapEscape: escape)
             ScrollWheelReverser.shared.setEnabled(wheel)
             MouseWheelInterceptor.shared.setEnabled(thumbWheel, volumeMode: thumbVolume, reversed: thumbReversed)
-            PointerAcceleration.shared.setEnabled(linear)
+            PointerAcceleration.shared.follow(linear: linear, speeds: speeds)
+            ButtonDrag.shared.apply()
         }
         if wakeObserver == nil, !desired.isEmpty {
             wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
@@ -297,7 +304,8 @@ final class InputRemapService {
         HyperKeyTap.shared.setEnabled(false, tapEscape: false)
         ScrollWheelReverser.shared.stopAll()
         MouseWheelInterceptor.shared.stop()
-        PointerAcceleration.shared.setEnabled(false)
+        PointerAcceleration.shared.follow(linear: false, speeds: [:])
+        MainActor.assumeIsolated { ButtonDrag.shared.stop() }
         giveBackOwnedMappings()
     }
 

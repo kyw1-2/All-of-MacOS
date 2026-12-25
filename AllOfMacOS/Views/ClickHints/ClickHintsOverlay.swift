@@ -181,6 +181,8 @@ final class ClickHintsSession {
     private var monitors: [Any] = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var finished = false
+    /// How often it was scrolled; nil before the first time.
+    private var scrolls: Int?
 
     private struct PillState: Hashable {
         let typed: Int
@@ -325,8 +327,24 @@ final class ClickHintsSession {
             NSSound.beep()
         case .cancel:
             finish()
+        case .scroll(let way):
+            scroll(way)
         case .act(let index, let kind):
+            // While it scrolls the hints are where nothing is any more.
+            guard scrolls == nil else { return }
             act(on: targets[index], kind: kind)
+        }
+    }
+
+    /// 9.5: the hints go while it scrolls, and come back where things are then.
+    private func scroll(_ way: ClickHintsScroll) {
+        if scrolls == nil { views.values.forEach { $0.isHidden = true } }
+        let number = (scrolls ?? 0) + 1
+        scrolls = number
+        ClickHintsPerformer.scroll(way, in: windowFrame ?? targets[0].visibleFrame)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, !self.finished, self.scrolls == number else { return }
+            ClickHintsModule.readAgain { [weak self] in self.map { !$0.finished && $0.scrolls == number } ?? false }
         }
     }
 
@@ -381,7 +399,9 @@ final class ClickHintsSession {
             return nil
         }) { monitors.append(keys) }
         let mouse: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: mouse, handler: { [weak self] _ in
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mouse, handler: { [weak self] event in
+            // The scrolling of the arrow keys.
+            if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == SyntheticInput.selfTag { return }
             MainActor.assumeIsolated { self?.finish() }
         }) { monitors.append(global) }
         if let local = NSEvent.addLocalMonitorForEvents(matching: mouse, handler: { [weak self] event in
@@ -418,7 +438,7 @@ final class ClickHintsSession {
         guard let keyDisplay, let panel = panels[keyDisplay] else { return }
         let count = targets.count
         NSAccessibility.post(element: panel, notification: .announcementRequested, userInfo: [
-            .announcement: "\(count == 1 ? "1 click hint" : "\(count) click hints"). Type a hint to click, Escape to cancel.",
+            .announcement: "\(count == 1 ? "1 click hint" : "\(count) click hints"). Type a hint to click, arrow keys to scroll, Escape to cancel.",
             .priority: NSAccessibilityPriorityLevel.high.rawValue
         ])
     }

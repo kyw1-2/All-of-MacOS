@@ -33,7 +33,22 @@ enum ClickHintsModule {
             session.finish()
             return
         }
-        guard !isScanning else { return }
+        read()
+    }
+
+    /// 9.5: after scrolling. `isWanted`: nothing was pressed since; the hints
+    /// that are up give way to the new ones.
+    static func readAgain(_ isWanted: @escaping @MainActor () -> Bool) { read(isWanted) }
+
+    private static func read(_ isWanted: (@MainActor () -> Bool)? = nil) {
+        guard !isScanning else {
+            // The one before is still reading: its answer won't be wanted.
+            if let isWanted { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { if isWanted() { read(isWanted) } } } }
+            return
+        }
+        // The hints that went for the scrolling don't stay up unseen.
+        var isReading = false
+        defer { if !isReading, isWanted != nil { ClickHintsSession.active?.finish() } }
         // Tests and isolated previews never read or click the real screen.
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         guard let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated else {
@@ -60,10 +75,15 @@ enum ClickHintsModule {
             : nil
         let alphabet = settings.alphabet, size = settings.size, startsInSearch = settings.startsInSearch
         isScanning = true
+        isReading = true
         DispatchQueue.global(qos: .userInteractive).async {
             let result = ClickHintsScanner.scan(request, dockPID: dockPID)
             AOMMain.async {
                 isScanning = false
+                if let isWanted {
+                    guard isWanted() else { return finishRestore(result.restore) }
+                    ClickHintsSession.active?.finish()
+                }
                 present(result, app: app, alphabet: alphabet, size: size, startsInSearch: startsInSearch)
             }
         }

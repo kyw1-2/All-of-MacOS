@@ -74,6 +74,9 @@ class MouseButtonMonitor {
         entries.contains { !$0.spec.kind.isScroll && $0.spec.button == button }
     }
 
+    /// 9.5: whether an automation uses the button.
+    static func isTaken(_ button: Int) -> Bool { activeMonitor?.reserved(button) ?? false }
+
     /// A replacement shortcut must suppress the original click. If active
     /// monitoring is unavailable, passive triggers can still observe clicks,
     /// but the assist must not send a second navigation action.
@@ -105,6 +108,8 @@ class MouseButtonMonitor {
             }
         }
         registerEntries(triggers, groups: groups)
+        // Once these are in place: a button they use isn't dragged with.
+        defer { DispatchQueue.main.async { ButtonDrag.shared.apply() } }
         guard needsTap else { return }
         observeRecovery()
         installTap()

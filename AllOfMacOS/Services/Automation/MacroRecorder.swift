@@ -19,6 +19,11 @@ struct MacroRecordedEvent: Equatable {
         /// `characters` are the Latin keys the IME composed (dkssud → 안녕).
         case key(code: UInt16, characters: String, modifiers: UInt, korean: Bool = false)
         case activate(path: String, name: String)
+        /// 9.5: the left button went down at one place and up at another; the
+        /// click that began it was told before.
+        case drag(from: CGPoint, start: ClickTarget, to: CGPoint, end: ClickTarget, modifiers: UInt)
+        /// 9.5: in points; a positive one shows what is above, or to the left.
+        case scroll(dx: Double, dy: Double, normalized: CGPoint, target: ClickTarget = ClickTarget())
     }
     var time: TimeInterval
     var kind: Kind
@@ -72,6 +77,9 @@ enum MacroRecording {
         private var pendingKorean = false
         private var lastTime: TimeInterval?
         private var lastClick: (time: TimeInterval, point: CGPoint, button: Int, modifiers: UInt)?
+        /// The steps the last press made, for when it becomes a drag.
+        private var pressSteps = 0
+        private var lastScroll: (start: TimeInterval, end: TimeInterval, dx: Double, dy: Double)?
 
         /// With the text that is still being typed.
         var steps: [TriggerAction] { typing.map { made + [$0] } ?? made }
@@ -109,7 +117,28 @@ enum MacroRecording {
                 lastClick = nil
             }
             lastTime = event.time
+            if case .scroll = event.kind {} else { lastScroll = nil }
             switch event.kind {
+            case .drag(let from, let start, let to, let end, let modifiers):
+                for step in made.suffix(pressSteps) { counted.count(step.actionType, by: -1) }
+                made.removeLast(min(pressSteps, made.count))
+                (pressSteps, lastClick) = (0, nil)
+                for step in MacroRecording.dragSteps(from: from, start: start, to: to, end: end, modifiers: modifiers) { append(step) }
+            case .scroll(let dx, let dy, let point, let target):
+                flushText()
+                lastClick = nil
+                // One turn of the wheel, or one swipe, is one step.
+                if let last = lastScroll, event.time - last.end <= MacroRecording.scrollPause, let step = made.last, step.actionType == .scrollCustom,
+                   MacroRecording.goTogether((last.dx, last.dy), (dx, dy)) {
+                    let all = (start: last.start, end: event.time, dx: last.dx + dx, dy: last.dy + dy)
+                    lastScroll = all
+                    made[made.count - 1] = MacroRecording.scrollAction(dx: all.dx, dy: all.dy, seconds: all.end - all.start)
+                } else {
+                    let goesOn = lastScroll.map { event.time - $0.end <= MacroRecording.scrollPause } ?? false
+                    if !goesOn { append(moveAction(point, target: target)) }
+                    lastScroll = (event.time, event.time, dx, dy)
+                    append(MacroRecording.scrollAction(dx: dx, dy: dy, seconds: 0))
+                }
             case .activate(let path, let name):
                 flushText()
                 var action = TriggerAction(actionType: .activateApplication)
@@ -140,7 +169,11 @@ enum MacroRecording {
                 }
             case .click(let button, let count, let point, let modifiers, let target):
                 flushText()
-                defer { lastClick = (event.time, point, button, modifiers) }
+                let before = made.count
+                defer {
+                    lastClick = (event.time, point, button, modifiers)
+                    pressSteps = max(0, made.count - before)
+                }
                 // The second press of a double click arrives as its own
                 // event (click count 2): fold it into the click before it.
                 if count >= 2, let previous = lastClick, previous.button == button, previous.modifiers == modifiers,
@@ -171,6 +204,58 @@ enum MacroRecording {
                 }
             }
         }
+    }
+
+    /// 9.5: scrolls this close are one.
+    static let scrollPause: TimeInterval = 0.5
+
+    static func isSideways(_ dx: Double, _ dy: Double) -> Bool { abs(dx) > abs(dy) }
+
+    /// Whether the second goes on in the direction of the first.
+    static func goTogether(_ a: (dx: Double, dy: Double), _ b: (dx: Double, dy: Double)) -> Bool {
+        let sideways = isSideways(a.dx, a.dy)
+        // A finger that strays a little to the side hasn't turned.
+        guard sideways == isSideways(b.dx, b.dy) || max(abs(b.dx), abs(b.dy)) < 6 else { return false }
+        return sideways ? a.dx * b.dx >= 0 : a.dy * b.dy >= 0
+    }
+
+    static func scrollAction(dx: Double, dy: Double, seconds: TimeInterval) -> TriggerAction {
+        var action = TriggerAction(actionType: .scrollCustom)
+        let sideways = isSideways(dx, dy), amount = sideways ? dx : dy
+        action.parameters.scrollDirection = sideways ? (amount > 0 ? "left" : "right") : (amount > 0 ? "up" : "down")
+        action.parameters.scrollAmount = max(1, Int(min(100_000, abs(amount)).rounded()))
+        action.parameters.scrollUnit = "pixels"
+        action.parameters.scrollDurationMs = Int((min(1, max(0, seconds)) * 1_000).rounded())
+        return action
+    }
+
+    /// Apps take a drag for one only when the button is down for a moment and
+    /// the pointer comes by on its way.
+    static func dragSteps(from: CGPoint, start: ClickTarget, to: CGPoint, end: ClickTarget, modifiers: UInt) -> [TriggerAction] {
+        func wait(_ milliseconds: Int) -> TriggerAction {
+            var step = TriggerAction(actionType: .wait)
+            step.parameters.waitMs = milliseconds
+            return step
+        }
+        func key(_ type: ActionType, _ name: String) -> TriggerAction {
+            var step = TriggerAction(actionType: type)
+            step.parameters.modifierKey = name
+            return step
+        }
+        let flags = NSEvent.ModifierFlags(rawValue: modifiers)
+        let held = [("command", NSEvent.ModifierFlags.command), ("option", .option), ("control", .control), ("shift", .shift)].filter { flags.contains($0.1) }.map(\.0)
+        var half = end
+        let middle: CGPoint
+        if let a = start.windowPoint, let b = end.windowPoint {
+            half.windowPoint = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+            middle = to
+        } else {
+            middle = start.display == end.display ? CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2) : to
+        }
+        return [moveAction(from, target: start)] + held.map { key(.modifierKeyDown, $0) }
+            + [TriggerAction(actionType: .startDrag), wait(150), moveAction(middle, target: half), wait(50), moveAction(to, target: end), wait(150),
+               TriggerAction(actionType: .stopDrag)]
+            + held.reversed().map { key(.modifierKeyUp, $0) }
     }
 
     /// Window-relative when the click hit a window, else display-relative
@@ -209,18 +294,22 @@ enum MacroRecording {
 
     /// How much has been captured.
     struct Tally: Equatable {
-        var clicks = 0, keys = 0, texts = 0
+        var clicks = 0, keys = 0, texts = 0, drags = 0, scrolls = 0
 
-        mutating func count(_ type: ActionType) {
-            if type.isRecordedClick || type == .pressAccessibilityElement { clicks += 1 }
-            if type == .sendKeyStroke { keys += 1 }
-            if type == .typeText { texts += 1 }
+        mutating func count(_ type: ActionType, by one: Int = 1) {
+            if type.isRecordedClick || type == .pressAccessibilityElement { clicks += one }
+            if type == .sendKeyStroke { keys += one }
+            if type == .typeText { texts += one }
+            if type == .stopDrag { drags += one }
+            if type == .scrollCustom { scrolls += one }
         }
 
         /// One line for the recording HUD.
         var line: String {
             var parts: [String] = []
             if clicks > 0 { parts.append(clicks == 1 ? "1 click" : "\(clicks) clicks") }
+            if drags > 0 { parts.append(drags == 1 ? "1 drag" : "\(drags) drags") }
+            if scrolls > 0 { parts.append(scrolls == 1 ? "1 scroll" : "\(scrolls) scrolls") }
             if keys > 0 { parts.append(keys == 1 ? "1 key" : "\(keys) keys") }
             if texts > 0 { parts.append(texts == 1 ? "1 text" : "\(texts) texts") }
             return parts.isEmpty ? "Nothing yet" : parts.joined(separator: " · ")
@@ -254,6 +343,9 @@ final class MacroRecorder: ObservableObject {
     private var activationObserver: NSObjectProtocol?
     private var finish: (([TriggerAction]) -> Void)?
     private var pausedAutomations = false
+    /// 9.5: where the left button went down, and when it scrolled last.
+    private var press: (point: CGPoint, normalized: CGPoint)?
+    private var scrolledAt: TimeInterval = 0
     private var stopping = false
     private var limitTimer: Timer?
     /// A recording left running stops by itself after this long.
@@ -270,6 +362,7 @@ final class MacroRecorder: ObservableObject {
         guard !isRecording else { throw StartError.alreadyRecording }
         let mask = (1 << CGEventType.leftMouseDown.rawValue) | (1 << CGEventType.rightMouseDown.rawValue)
             | (1 << CGEventType.otherMouseDown.rawValue) | (1 << CGEventType.keyDown.rawValue)
+            | (1 << CGEventType.leftMouseUp.rawValue) | (1 << CGEventType.scrollWheel.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, _ in
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
                 DispatchQueue.main.async { MainActor.assumeIsolated { MacroRecorder.shared.reenableTap() } }
@@ -386,6 +479,7 @@ final class MacroRecorder: ObservableObject {
             let visible = PointerGeometry.visibleFrame(at: point, screens: WindowManager.shared.screens())
             guard visible.width > 0, visible.height > 0 else { return }
             let normalized = CGPoint(x: (point.x - visible.minX) / visible.width, y: (point.y - visible.minY) / visible.height)
+            if type == .leftMouseDown { press = (point, normalized) }
             let button = type == .leftMouseDown ? 0 : (type == .rightMouseDown ? 1 : Int(event.getIntegerValueField(.mouseEventButtonNumber)))
             let count = Int(event.getIntegerValueField(.mouseEventClickState))
             let modifiers = flags.rawValue
@@ -395,8 +489,34 @@ final class MacroRecorder: ObservableObject {
                                                                          modifiers: modifiers, target: target)))
             }
             return
+        case .leftMouseUp:
+            guard let press else { return }
+            self.press = nil
+            let point = event.location
+            guard !ownApp, hypot(point.x - press.point.x, point.y - press.point.y) > 6, let normalized = Self.normalized(point) else { return }
+            let modifiers = flags.rawValue
+            Self.recordQueue.async {
+                let ends = MacroGeometry.drag(from: press.point, to: point)
+                Self.deliver(MacroRecordedEvent(time: time, kind: .drag(from: press.normalized, start: ends.start, to: normalized, end: ends.end, modifiers: modifiers)))
+            }
+        case .scrollWheel:
+            let dx = Double(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)), dy = Double(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))
+            guard dx != 0 || dy != 0, !ownApp, let normalized = Self.normalized(event.location) else { return }
+            // Who is under it is asked once for each time it scrolls.
+            let isNew = time - scrolledAt > MacroRecording.scrollPause, point = event.location
+            scrolledAt = time
+            Self.recordQueue.async {
+                Self.deliver(MacroRecordedEvent(time: time, kind: .scroll(dx: dx, dy: dy, normalized: normalized,
+                                                                          target: isNew ? MacroGeometry.target(at: point) : ClickTarget())))
+            }
         default: break
         }
+    }
+
+    private static func normalized(_ point: CGPoint) -> CGPoint? {
+        let visible = PointerGeometry.visibleFrame(at: point, screens: WindowManager.shared.screens())
+        guard visible.width > 0, visible.height > 0 else { return nil }
+        return CGPoint(x: (point.x - visible.minX) / visible.width, y: (point.y - visible.minY) / visible.height)
     }
 
     nonisolated static func deliver(_ event: MacroRecordedEvent) {
@@ -479,6 +599,25 @@ enum MacroGeometry {
             target.element = ClickTarget.Element(title: title, identifier: identifier, role: role, bundleID: bundleID)
         }
         return target
+    }
+
+    /// Both ends of a drag: in the window, when they are in one that stayed
+    /// where it was; a window that was moved ends on the display.
+    static func drag(from: CGPoint, to: CGPoint) -> (start: ClickTarget, end: ClickTarget) {
+        var start = ClickTarget(), end = ClickTarget()
+        start.display = display(at: from)
+        end.display = display(at: to)
+        guard let frame = frontWindowFrame(), frame.width > 0, frame.height > 0, frame.contains(from), frame.contains(to) else { return (start, end) }
+        func inside(_ point: CGPoint) -> CGPoint { CGPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height) }
+        start.windowPoint = inside(from)
+        end.windowPoint = inside(to)
+        return (start, end)
+    }
+
+    static func display(at point: CGPoint) -> UInt32? {
+        var display: CGDirectDisplayID = 0
+        var count: UInt32 = 0
+        return CGGetDisplaysWithPoint(point, 1, &display, &count) == .success && count > 0 ? display : nil
     }
 
     /// The process owning the topmost ordinary window at a point (window

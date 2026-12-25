@@ -851,7 +851,7 @@ enum SettingsCatalog {
         "clipboardQuickModifier": "Pasting", "clipboardPlainModifier": "Pasting",
         "clipboardStorage": "History",
         "gestures": "Automations", "forceTouchStageHysteresis": "Force Touch",
-        "hyperKey": "Keyboard & Mouse", "keyRemaps": "Keyboard & Mouse", "reverseWheel": "Keyboard & Mouse", "mouseNavigationAssist": "Keyboard & Mouse",
+        "hyperKey": "Keyboard & Mouse", "keyRemaps": "Keyboard & Mouse", "reverseWheel": "Keyboard & Mouse", "buttonDrag": "Keyboard & Mouse", "mouseNavigationAssist": "Keyboard & Mouse",
         "launcherShortcut": "From Any App", "quickEntryShortcut": "From Any App",
         "launcherRows": "Launcher", "launcherHotkeys": "Launcher", "shortcutRecorder": "Screen Capture",
         "permissions": "Access", "privacySettings": "Access",
@@ -1058,7 +1058,10 @@ enum SettingsCatalog {
                  ["mouse", "마우스", "뒤로가기", "앞으로가기", "사이드 버튼", "측면 버튼", "button 4", "button 5",
                   "navigation", "browser", "브라우저", "크롬", "사파리", "UGREEN", "유그린", "⌃←", "⌃→", "⌘[", "⌘]",
                   "Finder", "VS Code", "Xcode", "Slack", "everywhere"], made(MouseNavigationSettingsRow())),
-            item("pointerEngine", .automation, "Mouse movement", "Linear acceleration and smooth wheel scrolling", ["mouse", "pointer", "linear", "smooth", "wheel controls", "smoothing exceptions", "가속도", "마우스"], made(PointerOptionsRow())),
+            item("buttonDrag", .automation, "Drag with a mouse button", "Hold the middle or a side button and move to scroll or switch desktops",
+                 ["mouse", "middle button", "side button", "drag", "scroll", "grab", "hand", "desktop", "space", "mission control", "마우스", "휠 버튼", "가운데 버튼", "끌어서 스크롤", "드래그", "데스크탑", "데스크톱 전환"],
+                 made(ButtonDragRow())),
+            item("pointerEngine", .automation, "Mouse movement", "Speed of each mouse and trackpad, linear movement and smooth wheel scrolling", ["mouse", "pointer", "speed", "tracking speed", "trackpad", "속도", "포인터 속도", "트랙패드", "linear", "smooth", "wheel controls", "smoothing exceptions", "가속도", "마우스"], made(PointerOptionsRow())),
         ]
     }
 

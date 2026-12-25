@@ -7,7 +7,43 @@ public enum ClickHintsKey: Equatable {
     /// A printable key, lowercased.
     case character(Character)
     case space, returnKey, backspace, escape, tab, backtab, up, down
+    /// 9.5
+    case left, right, pageUp, pageDown, home, end
     case other
+}
+
+/// 9.5: scrolling without leaving hint mode.
+public enum ClickHintsScroll: Equatable, Sendable {
+    case up, down, left, right, pageUp, pageDown, top, bottom
+
+    /// In points, as a wheel says it: a positive one shows what is above, or to the left.
+    public func amount(in size: CGSize) -> (x: Int32, y: Int32) {
+        let line: Int32 = 80, page = Int32(max(120, min(4_000, size.height * 0.8))), far: Int32 = 1_000_000
+        return switch self {
+        case .up: (0, line)
+        case .down: (0, -line)
+        case .left: (line, 0)
+        case .right: (-line, 0)
+        case .pageUp: (0, page)
+        case .pageDown: (0, -page)
+        case .top: (0, far)
+        case .bottom: (0, -far)
+        }
+    }
+
+    init?(_ key: ClickHintsKey) {
+        switch key {
+        case .up: self = .up
+        case .down: self = .down
+        case .left: self = .left
+        case .right: self = .right
+        case .pageUp: self = .pageUp
+        case .pageDown: self = .pageDown
+        case .home: self = .top
+        case .end: self = .bottom
+        default: return nil
+        }
+    }
 }
 
 /// The typed-filter state machine of hint mode (pure; the overlay feeds it
@@ -15,7 +51,8 @@ public enum ClickHintsKey: Equatable {
 ///
 /// Labels: typing narrows the labels; a complete label acts at once
 /// (labels are prefix-free). Space or Return act when one hint is left.
-/// ⌫ removes a letter, Esc cancels, / switches to search.
+/// ⌫ removes a letter, Esc cancels, / switches to search. The arrows, Page
+/// Up and Down, Home and End scroll (9.5).
 ///
 /// Search: typing filters by name (spaces are ignored, as in Homerow; Korean
 /// names also match the keys that type them on the 2-Set layout, "wjwkd" for
@@ -36,6 +73,8 @@ public struct ClickHintsInputState {
         case rejected
         case cancel
         case act(target: Int, kind: ClickHintsClickKind)
+        /// The window scrolls, and its hints are read anew.
+        case scroll(ClickHintsScroll)
     }
 
     /// Labels by target index.
@@ -109,7 +148,10 @@ public struct ClickHintsInputState {
             return .updated
         case .escape:
             return .cancel
-        case .tab, .backtab, .up, .down, .other:
+        case .up, .down, .left, .right, .pageUp, .pageDown, .home, .end:
+            // Half a label is typed anew after it.
+            return ClickHintsScroll(key).map(Outcome.scroll) ?? .unchanged
+        case .tab, .backtab, .other:
             return .unchanged
         }
     }
@@ -154,7 +196,9 @@ public struct ClickHintsInputState {
             return moveHighlight(by: -1)
         case .escape:
             return .cancel
-        case .other:
+        case .pageUp, .pageDown:
+            return ClickHintsScroll(key).map(Outcome.scroll) ?? .unchanged
+        case .left, .right, .home, .end, .other:
             return .unchanged
         }
     }
@@ -253,6 +297,12 @@ public enum ClickHintsKeyboard {
         case tab: return shift ? .backtab : .tab
         case down: return .down
         case up: return .up
+        case 123: return .left
+        case 124: return .right
+        case 116: return .pageUp
+        case 121: return .pageDown
+        case 115: return .home
+        case 119: return .end
         default:
             guard let character = translate(keyCode), !character.isWhitespace,
                   character.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return .other }

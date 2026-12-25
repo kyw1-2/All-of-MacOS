@@ -69,6 +69,7 @@ struct ClickHintsDetail: View {
                 keyRow("⌘-click", detail: "Opens a link in a new tab", keys: ["⌘", "+", "letters"])
                 keyRow("Move the pointer there", detail: "Without clicking", keys: ["⌥", "+", "letters"])
                 keyRow("Search by name", detail: "Type part of a name, ↩ clicks the highlighted one", keys: ["/"])
+                keyRow("Scroll", detail: "Page Up and Down, Home and End scroll further. The hints come back where things are then", keys: ["↑", "↓", "←", "→"])
                 keyRow("Click the only hint left", keys: ["Space", "↩"])
                 keyRow("Remove a letter", keys: ["⌫"])
                 keyRow("Cancel", detail: "Clicking anywhere or switching apps also cancels", keys: ["esc"])

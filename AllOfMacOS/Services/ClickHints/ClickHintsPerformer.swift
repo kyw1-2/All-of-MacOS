@@ -117,6 +117,16 @@ enum ClickHintsPerformer {
         return moved && pressed && released
     }
 
+    /// 9.5: scrolls what is under the pointer, or in the middle of the window
+    /// when the pointer isn't on it: macOS scrolls where the pointer is.
+    static func scroll(_ way: ClickHintsScroll, in window: CGRect) {
+        if let pointer = CGEvent(source: nil)?.location, !window.contains(pointer) { movePointer(to: CGPoint(x: window.midX, y: window.midY)) }
+        let amount = way.amount(in: window.size)
+        SyntheticInput.post(CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .hidSystemState), units: .pixel, wheelCount: 2,
+                                    wheel1: amount.y, wheel2: amount.x, wheel3: 0))
+    }
+
+    @discardableResult
     static func movePointer(to point: CGPoint) -> Bool {
         let source = CGEventSource(stateID: .hidSystemState)
         return SyntheticInput.post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved,

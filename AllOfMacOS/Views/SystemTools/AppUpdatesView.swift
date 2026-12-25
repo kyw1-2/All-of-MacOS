@@ -40,7 +40,7 @@ struct AppUpdatesView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.x4) {
                     if model.updates.isEmpty {
-                        AOMNotice(.success, "Everything That Could Be Checked Is Up to Date", detail: "\(model.current.count) apps answered.")
+                        AOMNotice(info: "Everything That Could Be Checked Is Up to Date", detail: "\(model.current.count) apps answered.")
                     } else {
                         AOMSection("Updates", detail: "\(model.updates.count)") { rows(model.updates) }
                     }
