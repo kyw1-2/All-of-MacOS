@@ -1,3 +1,14 @@
+## [9.5.3] - unreleased — Answers sooner
+
+Nothing looks or works differently; it takes less time.
+
+- **Launcher**: what you choose runs as the launcher goes away. Before, the launcher faded first and the action waited behind it. A menu item is chosen as soon as its app is in front, and a snippet is typed right away.
+- **Clipboard search**: in a long history the results keep up with typing, in the clipboard strip, on the page and in the launcher. The same clips are found as before.
+- **Pages**: a page is built while the pointer rests on its name in the sidebar, so a click shows it at once. A page that isn't chosen is let go after 20 seconds.
+- **Menu bar**: the rings of the coding agents are drawn once for a reading, not again with every new figure beside them.
+- **Today**: a new network figure redraws its own instrument, not the page around it.
+- **Switching apps**: the background behind the menu bar no longer asks macOS to put it in order again with every switch.
+
 ## [9.5.2] - 2026-12-26 — The coding agents are connected from AOM
 
 **Coding agents**
