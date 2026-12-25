@@ -654,7 +654,7 @@ struct AddTriggerSheet: View {
                     AOMSegmented("When", selection: $powerOnAC) { Text("Power connected").tag(true); Text("Battery").tag(false) }
                 }
             }
-            if ["appLaunch", "appQuit", "appActive", "appInactive"].contains(systemEventKind) {
+            if ["appLaunch", "appQuit", "appActive", "appInactive", "soundOn", "soundOff"].contains(systemEventKind) {
                 AOMSettingRow("App") {
                     AOMAppField("", none: "Any App", bundleID: $systemEventAppID)
                 }
@@ -685,6 +685,7 @@ struct AddTriggerSheet: View {
         ("space", "Active Space changes"), ("audio", "Audio output changes"), ("input", "Input source changes"),
         ("clipboard", "Clipboard changes"), ("micOn", "Microphone turns on"), ("micOff", "Microphone turns off"),
         ("cameraOn", "Camera turns on"), ("cameraOff", "Camera turns off"),
+        ("soundOn", "App starts playing sound"), ("soundOff", "App stops playing sound"),
         ("screenText", "Text appears on screen"), ("midi", "MIDI message"), ("gamepad", "Gamepad / Siri Remote control"), ("hid", "Generic HID device input")]
         + BTTInputTriggerKinds.options.map { ($0.key, $0.title) }
 
@@ -737,6 +738,8 @@ struct AddTriggerSheet: View {
             case "micOff": return .systemEvent(.microphoneInUse(active: false))
             case "cameraOn": return .systemEvent(.cameraInUse(active: true))
             case "cameraOff": return .systemEvent(.cameraInUse(active: false))
+            case "soundOn": return .systemEvent(.appSound(systemEventAppID, playing: true))
+            case "soundOff": return .systemEvent(.appSound(systemEventAppID, playing: false))
             case "screenText":
                 return .systemEvent(.screenText(eventFilter, interval: screenTextInterval, area: screenTextArea))
             case "power": return .systemEvent(.powerSourceChanged(ac: powerOnAC))

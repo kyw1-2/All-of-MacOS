@@ -352,6 +352,7 @@ struct AudioWorkspaceView: View {
                 .help(showsInspector ? "Hide the selected app's effects (⌥⌘I)"
                                      : "Show the selected app's effects beside the mixer when the window has room (⌥⌘I)")
             }
+            SoundRecordMenu(isSupported: service.isSupported)
             Menu {
                 Button("Reconnect Audio", systemImage: "arrow.clockwise") {
                     service.reconnectAll()
@@ -2166,6 +2167,21 @@ struct ApplicationAudioRow: View {
 
 }
 
+/// 9.5: what is played, into a file.
+private struct SoundRecordMenu: View {
+    let isSupported: Bool
+    @ObservedObject private var recorder = SoundRecorder.shared
+
+    var body: some View {
+        Button { recorder.toggle(.mac) } label: {
+            Label(recorder.source == nil ? "Record the Mac’s Sound" : "Stop Recording Sound", systemImage: recorder.source == nil ? "record.circle" : "stop.circle.fill")
+        }
+        .disabled(!isSupported)
+        .help(recorder.source.map { "Stop recording the sound of \($0.name)" }
+              ?? "Record everything the Mac plays to a file, without the microphone. For one app, use Record Its Sound in the app’s menu.")
+    }
+}
+
 /// An app's menu, the same on its row and on its line.
 struct AudioAppMenuItems: View {
     let app: AppAudioState
@@ -2188,6 +2204,13 @@ struct AudioAppMenuItems: View {
         }
         Menu("Timed Mute") { AudioTimedMuteItems(service: service, bundleID: app.bundleID) }
             .disabled(!service.soundEnabled || app.bundleID.isEmpty)
+        Divider()
+        if SoundRecorder.shared.isRecording(app.bundleID) {
+            Button("Stop Recording Its Sound") { SoundRecorder.shared.stop() }
+        } else {
+            Button("Record Its Sound") { SoundRecorder.shared.start(.app(bundleID: app.bundleID, name: app.name)) }
+                .disabled(SoundRecorder.shared.source != nil || !service.isSupported || app.bundleID.isEmpty)
+        }
         Divider()
         Button("Reset Effects") {
             ApplicationAudioEffects.reset(app, service: service, undoManager: undoManager, toast: toast)

@@ -19,6 +19,7 @@ final class AOMIslandController: ObservableObject {
     static let shared = AOMIslandController()
     static let enabledKey = "AOMIsland.enabled"
     static let separateHUDKey = "AOMIsland.separateHUD"
+    private static let soundID = "recording.sound"
     /// 8.18's switch, read once so a person who turned the strip off keeps it off.
     static let legacyEnabledKey = "AOMLiveStrip.enabled"
 
@@ -67,7 +68,7 @@ final class AOMIslandController: ObservableObject {
         let center = NotificationCenter.default
         observers.append(center.publisher(for: NSApplication.didChangeScreenParametersNotification).receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.placed = nil; self?.refresh() })
-        let names: [Notification.Name] = [FocusSession.didChange, AOMTimers.didChange, AgentAlerts.didChange, AgentLimitsMonitor.didChange, MeetingAlerts.didUpdate, DownloadNotice.didChange,
+        let names: [Notification.Name] = [FocusSession.didChange, AOMTimers.didChange, AgentAlerts.didChange, AgentLimitsMonitor.didChange, MeetingAlerts.didUpdate, DownloadNotice.didChange, SoundRecorder.didChange,
                                           AOMContextStore.didChange]
         for name in names {
             observers.append(center.publisher(for: name).receive(on: DispatchQueue.main)
@@ -174,6 +175,12 @@ final class AOMIslandController: ObservableObject {
                                         detail: AOMIslandModel.clock(recorder.elapsedSeconds),
                                         tone: .live, actions: [.init(id: "open", title: "Stop")]))
         }
+        if let source = SoundRecorder.shared.source {
+            let seconds = SoundRecorder.shared.seconds
+            list.append(AOMLiveActivity(id: Self.soundID, kind: .recording, symbol: "waveform", leading: "Sound", trailing: AOMIslandModel.clock(seconds),
+                                        detail: seconds == 0 ? "Waits for \(source.name) to play" : "Of \(source.name)",
+                                        tone: .live, actions: [.init(id: "open", title: "Stop")]))
+        }
         if let event = MeetingAlerts.shared.upcoming {
             let minutes = Int((event.start.timeIntervalSince(now) / 60).rounded(.up))
             if minutes <= 10 {
@@ -235,7 +242,7 @@ final class AOMIslandController: ObservableObject {
         let recorder = ScreenRecordingService.shared, focus = FocusSession.shared
         return activities.contains { activity in
             switch activity.kind {
-            case .recording: !recorder.isPaused
+            case .recording: activity.id == Self.soundID || !recorder.isPaused
             case .focus: !focus.awaitsNextRound
             case .timer: AOMTimers.shared.timers.contains { !$0.isPaused }
             default: false
@@ -269,6 +276,8 @@ final class AOMIslandController: ObservableObject {
             if action == "dismiss" { AgentAlerts.shared.dismiss(id) } else { AgentAlerts.shared.open(id) }
         case .agentLimit:
             AgentLimitsMonitor.shared.dismiss(String(activity.id.dropFirst("limit.".count)))
+        case .recording where activity.id == Self.soundID:
+            SoundRecorder.shared.stop()
         case .recording:
             // The service says itself what went wrong, and what it kept.
             Task { @MainActor in _ = try? await ScreenRecordingService.shared.stopRecording() }

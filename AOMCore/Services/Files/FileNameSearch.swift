@@ -245,7 +245,7 @@ public struct FileNameChanges: Sendable {
     public func merged(into found: (hits: [FileNameHit], total: Int), for term: FileNameTerm, limit: Int = 200) -> (hits: [FileNameHit], total: Int) {
         guard !folders.isEmpty else { return found }
         let kept = found.hits.filter { hit in folders[String(hit.path[..<(hit.path.lastIndex(of: "/") ?? hit.path.startIndex)])] == nil }
-        let own = index?.search(term, limit: limit, readers: 1) ?? ([], 0)
+        let own: (hits: [FileNameHit], total: Int) = index?.search(term, limit: limit, readers: 1) ?? ([], 0)
         return (FileNameIndex.best(kept + own.hits, limit), found.total - (found.hits.count - kept.count) + own.total)
     }
 }

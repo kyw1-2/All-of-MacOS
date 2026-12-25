@@ -9,9 +9,11 @@ final class DownloadNotice: AOMExtraService {
     static let didChange = Notification.Name("AOMDownloadNoticeDidChange")
     /// How long it stays.
     static let stay: TimeInterval = 12
+    private static let downloaded = "Downloaded"
 
     struct Done: Equatable {
         let files: [URL]
+        let words: String
         let at: Date
     }
 
@@ -41,14 +43,19 @@ final class DownloadNotice: AOMExtraService {
     private func finished(_ file: URL) {
         guard isOn else { return }
         // Several that end together are one line.
-        let files = (done?.files ?? []).filter { $0 != file } + [file]
-        done = Done(files: files, at: Date())
+        let before = done.flatMap { $0.words == Self.downloaded ? $0.files : nil } ?? []
+        tell(before.filter { $0 != file } + [file], Self.downloaded)
+    }
+
+    /// Any file that is ready, with the same two buttons: a sound recording too.
+    func tell(_ files: [URL], _ words: String) {
+        done = Done(files: files, words: words, at: Date())
         leaving?.cancel()
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.dismiss() } }
         leaving = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.stay, execute: work)
         NotificationCenter.default.post(name: Self.didChange, object: nil)
-        if !AOMIslandController.isEnabled { AOMExtraNotice.say("Download Done", Self.name(files), symbol: AOMExtra.downloadNotice.symbol, key: "download") }
+        if !AOMIslandController.isEnabled { AOMExtraNotice.say(words, Self.name(files), symbol: AOMExtra.downloadNotice.symbol, key: "download") }
     }
 
     func dismiss() {
@@ -79,8 +86,8 @@ final class DownloadNotice: AOMExtraService {
     /// What the island shows.
     var activity: AOMLiveActivity? {
         done.map { done in
-            AOMLiveActivity(id: "download", kind: .transfer, symbol: "arrow.down.circle.fill", leading: MenuBarTokenLine.cut(Self.name(done.files), to: 22),
-                            trailing: "Done", detail: "Downloaded", tone: .done,
+            AOMLiveActivity(id: "download", kind: .transfer, symbol: done.words == Self.downloaded ? "arrow.down.circle.fill" : "waveform", leading: MenuBarTokenLine.cut(Self.name(done.files), to: 22),
+                            trailing: "Done", detail: done.words, tone: .done,
                             actions: [.init(id: "open", title: done.files.count == 1 ? "Open" : "Show")]
                                 + (AOMModuleSwitches.shared.isOn(.files) ? [.init(id: "shelf", title: "Put on Shelf")] : []), since: done.at)
         }

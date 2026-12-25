@@ -788,7 +788,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         MainActor.assumeIsolated { CaptureCoordinator.restoreInterruptedDesktopIcons() }
         MainActor.assumeIsolated { CaptureHistory.drainPendingWritesForQuit() }
         HardwareCareModel.shared.stop()
-        MainActor.assumeIsolated { EverydayUtilities.stopForQuit() }
+        MainActor.assumeIsolated { EverydayUtilities.stopForQuit(); SoundRecorder.shared.stopForQuit() }
         ActionExecutor.cancelAllSequences()
         // Key remaps live only while AOM runs; give back exactly AOM's pairs.
         if !PresetManager.isRunningTests && !PresetManager.isUIPreview { InputRemapService.shared.removeOwnedMappingsNow() }

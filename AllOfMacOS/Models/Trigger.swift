@@ -136,6 +136,8 @@ enum SystemTriggerKind: Codable, Hashable {
     case microphoneInUse(active: Bool)
     /// 9.4 (E2): the first camera turns on, or the last one off.
     case cameraInUse(active: Bool)
+    /// 9.5: an app begins to play sound, or stops ("" = the first of all, or the last).
+    case appSound(String, playing: Bool)
     /// 7.22: `text` appears on the display under the pointer, checked by
     /// on-device text recognition every `intervalSeconds` (2–60) while the
     /// screen changes. Needs Screen Recording permission.
@@ -210,6 +212,9 @@ enum SystemTriggerKind: Codable, Hashable {
         case .variableChanged(let n): return n.isEmpty ? "Any variable changes" : "Variable changes: \(n)"
         case .microphoneInUse(let active): return active ? "Microphone turns on" : "Microphone turns off"
         case .cameraInUse(let active): return active ? "Camera turns on" : "Camera turns off"
+        case .appSound(let id, let playing):
+            let name = id.isEmpty ? "Any app" : SystemTriggerKind.appName(id)
+            return playing ? "\(name) starts playing sound" : id.isEmpty ? "No app plays sound any more" : "\(name) stops playing sound"
         case .screenTextAppears(let text, _): return text.isEmpty ? "Text appears on screen" : "Text appears on screen: \(text)"
         case .screenTextAppearsIn(let text, _, let area): return "Text appears \(area.phrase): \(text)"
         }

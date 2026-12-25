@@ -792,6 +792,15 @@ extension QuickCommandPalette {
                 keywords: "app audio mixer 볼륨 믹서") {
             AppAudioMixerService.shared.showPanel()
         }
+        let recorded = SoundRecorder.shared.source
+        command("audio.record", "Record the Mac’s Sound", recorded.map { "Stops recording the sound of \($0.name) · 소리 녹음 끝내기" } ?? "All that is played, into a file; no microphone · 맥 소리 녹음",
+                recorded == nil ? "record.circle" : "stop.circle.fill", keywords: "record system audio sound file m4a audio hijack 소리 녹음 시스템 사운드 저장") {
+            SoundRecorder.shared.toggle(.mac)
+        }
+        command("audio.record.app", "Record the Front App’s Sound", recorded.map { "Stops recording the sound of \($0.name) · 소리 녹음 끝내기" } ?? "Only what that app plays, into a file · 앱 소리만 녹음",
+                recorded == nil ? "record.circle" : "stop.circle.fill", keywords: "record app audio sound file m4a audio hijack 앱 소리 녹음 저장") {
+            SoundRecorder.shared.toggleFrontApp()
+        }
         // 6.5: HomePod plays nothing while the app's controls work.
         command("audio.reconnect", "Reconnect App Audio",
                 "When a HomePod stays silent while the app plays · 홈팟 소리 복구", "arrow.triangle.2.circlepath",
