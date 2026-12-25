@@ -397,6 +397,7 @@ final class ClipboardPanelState: ObservableObject {
             searchTask?.cancel()
             pendingSearchKey = key
             let snapshot = store.visibleEntries(revealing: key.board), boards = store.boards
+            ClipboardTextIndex.shared.prepare(snapshot, revision: store.revision)
             let range = Self.dateRange(for: recentDays)
             let inFilters: @Sendable (ClipboardEntry) -> Bool = { entry in
                 (key.kind == nil || entry.kind == key.kind) &&

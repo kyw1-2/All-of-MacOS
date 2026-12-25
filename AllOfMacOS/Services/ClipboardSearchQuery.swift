@@ -18,6 +18,8 @@ struct ClipboardSearchQuery {
         var dayEnd: Date?
         var boardIDs: Set<UUID>?
         var kind: ClipboardEntry.Kind?
+        /// A free word as `ClipboardTextIndex` looks for it (9.5.3).
+        var needles: [[UInt8]]?
     }
     private var terms: [Term] = []
 
@@ -45,7 +47,8 @@ struct ClipboardSearchQuery {
                 Set(boards.filter { $0.name.localizedStandardContains(value) }.map(\.id))
             } : nil
             terms.append(Term(field: field, value: value, excluded: excluded, date: date, dayEnd: dayEnd,
-                              boardIDs: boardIDs, kind: field == "type" ? Self.kind(named: value) : nil))
+                              boardIDs: boardIDs, kind: field == "type" ? Self.kind(named: value) : nil,
+                              needles: field == nil ? ClipboardTextIndex.needles(for: value) : nil))
         }
         // Reject metadata mismatches before scanning potentially large bodies.
         terms = terms.filter { $0.field != nil } + terms.filter { $0.field == nil }
@@ -169,7 +172,11 @@ struct ClipboardSearchQuery {
                     }
                 } else { matched = false }
             default:
-                matched = Self.contains(entry, term.value) && !isHidden()
+                if let needles = term.needles, ClipboardTextIndex.shared.lacks(needles, entry) {
+                    matched = false
+                } else {
+                    matched = Self.contains(entry, term.value) && !isHidden()
+                }
             }
             return term.excluded ? !matched : matched
         }

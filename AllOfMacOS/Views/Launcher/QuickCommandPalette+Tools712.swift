@@ -132,6 +132,7 @@ extension QuickCommandPalette {
             return [screenRow("clipcompare.gone", "That copy isn’t available", "Choose another text copy.",
                               icon: "exclamationmark.triangle", group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() })]
         }
+        ClipboardTextIndex.shared.prepare(visible, revision: clipboardStore.revision)
         let search = isSearching ? ClipboardSearchQuery(trimmed) : nil
         let boards = clipboardStore.boards
         let others = visible.lazy.filter { $0.id != id && !$0.hasExpired(at: now) && self.clipText($0) != nil }

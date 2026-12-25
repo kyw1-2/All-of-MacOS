@@ -422,6 +422,8 @@ extension QuickCommandPalette {
         let boards = clipboardStore.boards
         // 8.9 (R-242): items in a locked pinboard never show in the launcher.
         let visible = clipboardStore.visibleEntries()
+        // For the first letter already: this search runs on the main thread.
+        ClipboardTextIndex.shared.prepare(visible, revision: clipboardStore.revision)
         let matching = search.map { query in
             visible.lazy.filter { query.matches($0, boards: boards) }
         }
