@@ -33,7 +33,7 @@ enum AOMAgentRings {
         let title = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
         let place = (text as NSString).range(of: mark)
         guard place.location != NSNotFound, !rings.isEmpty else { return title }
-        let image = image(rings) { agent in
+        let image = flat(rings) { agent in
             AOMAgentMark.icon(agent) ?? NSImage(systemSymbolName: agent.symbol, accessibilityDescription: agent.name)
         }
         let attachment = NSTextAttachment()
@@ -42,6 +42,33 @@ enum AOMAgentRings {
         title.replaceCharacters(in: place, with: NSAttributedString(attachment: attachment))
         return title
     }
+
+    /// 9.5.3: the rings as pixels, made once for a reading. A figure beside them
+    /// that moves every two seconds had macOS draw the whole title up to four
+    /// times, and each time every app's icon was read and scaled down again.
+    @MainActor static func flat(_ rings: [AgentRing], icon: @MainActor (CodingAgent) -> NSImage?) -> NSImage {
+        let icons = rings.map { icon($0.agent) }
+        if let made, made.rings == rings, made.icons.elementsEqual(icons, by: { $0 === $1 }) { return made.image }
+        let drawn = image(rings) { agent in zip(rings, icons).first { $0.0.agent == agent }?.1 }
+        let flat = NSImage(size: drawn.size)
+        for scale in 1...2 {
+            guard let pixels = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(drawn.size.width) * scale, pixelsHigh: Int(drawn.size.height) * scale,
+                                                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .calibratedRGB,
+                                                bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .displayP3) else { return drawn }
+            pixels.size = drawn.size
+            guard let context = NSGraphicsContext(bitmapImageRep: pixels) else { return drawn }
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = context
+            context.imageInterpolation = .high
+            drawn.draw(in: NSRect(origin: .zero, size: drawn.size))
+            flat.addRepresentation(pixels)
+        }
+        made = (rings, icons, flat)
+        return flat
+    }
+
+    @MainActor private static var made: (rings: [AgentRing], icons: [NSImage?], image: NSImage)?
 
     /// Use the icon’s own colours. A missing icon falls back to the panel symbol.
     @MainActor static func image(_ rings: [AgentRing], icon: @MainActor (CodingAgent) -> NSImage? = AOMAgentMark.icon) -> NSImage {
