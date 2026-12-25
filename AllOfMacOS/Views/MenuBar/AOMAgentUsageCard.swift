@@ -142,7 +142,7 @@ private struct AOMAgentUsageCell: View {
     let cell: AOMAgentUsage.Cell
 
     var body: some View {
-        HStack(spacing: AOMSpace.x2) {
+        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
             ZStack {
                 AOMRing(fraction: Double(cell.percent) / 100, tint: cell.agent.tint, lineWidth: 4)
                 AOMAgentMark(agent: cell.agent).frame(width: AOMSize.usageRingIcon, height: AOMSize.usageRingIcon)
