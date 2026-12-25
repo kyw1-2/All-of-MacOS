@@ -78,10 +78,15 @@ final class AgentSetUp: ObservableObject {
         for place in [folder, own].compactMap({ $0 }) { try? FileManager.default.createDirectory(at: place, withIntermediateDirectories: true) }
         let run = AgentSignInRun()
         (runs[agent], steps[agent]) = (run, .browser(nil))
-        run.begin(agent, with: command, environment: AgentSignIn.environment(PaletteAgentSession.environment, for: agent, claudeFolder: own), folder: folder) { page in
-            AOMMain.async { if self.runs[agent] === run { self.steps[agent] = .browser(page) } }
-        } end: { end in
+        let environment = AgentSignIn.environment(PaletteAgentSession.environment, for: agent, claudeFolder: own)
+        let ended: @Sendable (AgentSignInRun.End) -> Void = { end in
             AOMMain.async { if self.runs[agent] === run { self.ended(end, agent) } }
+        }
+        Task.detached(priority: .userInitiated) {
+            guard ClaudeAppLink.isTrusted(command) else { return ended(.failed) }
+            run.begin(agent, with: command, environment: environment, folder: folder, page: { page in
+                AOMMain.async { if self.runs[agent] === run { self.steps[agent] = .browser(page) } }
+            }, end: ended)
         }
     }
 

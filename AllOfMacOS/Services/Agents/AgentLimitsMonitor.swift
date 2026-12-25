@@ -303,8 +303,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
 
     /// First with the sign-in made from AOM, where there is one.
     nonisolated private static func claude(_ command: String, environment: [String: String], folder: URL) -> AgentAnswer {
-        if command.contains("/claude.app/"), !AOMCodeSignature.isStillValid(URL(fileURLWithPath: command).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent(),
-                                                                           check: { AOMCodeSignature.isValid($0, team: ClaudeAppLink.team) }) { return .trouble(.missing) }
+        guard ClaudeAppLink.isTrusted(command) else { return .trouble(.missing) }
         if FileManager.default.fileExists(atPath: ClaudeAppLink.signInMark.path) {
             let own = AgentSignIn.environment(environment, for: .claude, claudeFolder: ClaudeAppLink.signInFolder)
             let answer = AgentAsk.hold(ClaudeTalk(), with: command, ClaudeTalk.arguments, environment: own, folder: folder)

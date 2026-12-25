@@ -28,6 +28,14 @@ enum ClaudeAppLink {
     /// Anthropic's, as Apple knows it.
     static let team = "Q6L2SF6YDW"
 
+    /// A command inside the app's folder is run only as its maker signed it.
+    /// Not on the main thread: the first look reads all of it.
+    static func isTrusted(_ command: String) -> Bool {
+        guard command.contains("/claude.app/") else { return true }
+        let app = URL(fileURLWithPath: command).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return AOMCodeSignature.isStillValid(app) { AOMCodeSignature.isValid($0, team: team) }
+    }
+
     static func folder(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
         home.appendingPathComponent(".claude/skills/\(ClaudeExtension.name)", isDirectory: true)
     }

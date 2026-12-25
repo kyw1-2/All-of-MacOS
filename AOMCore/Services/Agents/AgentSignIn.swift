@@ -62,6 +62,8 @@ public final class AgentSignInRun: @unchecked Sendable {
     /// `page` and `end` are called on any thread, `end` once.
     public func begin(_ agent: CodingAgent, with executable: String, _ arguments: [String]? = nil, environment: [String: String], folder: URL,
                       timeout: TimeInterval = 900, page: @escaping @Sendable (URL) -> Void, end: @escaping @Sendable (End) -> Void) {
+        // Stopped before it began: the browser stays as it is.
+        guard !state.withValue({ $0.isStopped }) else { return end(.stopped) }
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments ?? AgentSignIn.arguments(agent)

@@ -310,7 +310,7 @@ private struct AOMTodayAgentLine: View {
 
     private func readings(_ cells: [AOMAgentUsage.Cell]) -> some View {
         ForEach(cells) { cell in
-            AOMAgentUsageButton(cell: cell, style: .plain) { AOMSettingsLink.open(AOMSettingsLink.agentLimits) }
+            AOMAgentUsageButton(cell: cell, style: AOMRowButtonStyle(radius: AOMRadius.control, dips: true)) { AOMSettingsLink.open(AOMSettingsLink.agentLimits) }
         }
     }
 }
