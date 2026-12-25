@@ -58,6 +58,8 @@ struct AOMExtraAppsRow: View {
             UserDefaults.standard.set($0, forKey: list.key)
             NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
         }))
+        // In line with the other options of its helper.
+        .padding(.leading, AOMSpace.x5)
         .aomRowInset()
         .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in
             let now = list.ids()
