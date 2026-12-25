@@ -698,12 +698,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             SystemToolsRequests.shared.requestFreeUpSpace()
         case .keystrokes(let mode):
             let overlay = KeystrokeOverlay.shared
-            PresenterOverlay.shared.showKeys(switch mode {
+            let shortcutsOnly: Bool? = switch mode {
             case .toggle: overlay.isActive ? nil : overlay.shortcutsOnly
             case .all: false
             case .shortcuts: true
             case .off: nil
-            })
+            }
+            PresenterOverlay.shared.showKeys(shortcutsOnly)
         case .restoreRecentlyClosed: CaptureCoordinator.shared.restoreRecentlyClosedOverlay()
         case .openSettings: openSettings()
         case .pin: CaptureActions.pinLastCapture()
