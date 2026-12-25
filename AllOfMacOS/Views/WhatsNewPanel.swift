@@ -29,6 +29,12 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.5.2
+        Item(version: "9.5.2", symbol: "link", title: "Connect the Coding Agents Here",
+             detail: "Set Up gets Google’s command for Antigravity and opens its sign-in. Sign In does the same for Claude and Codex. Nothing to type in Terminal.",
+             note: "New"),
+        Item(version: "9.5.2", symbol: "rectangle.compress.vertical", title: "More Room in Small Windows",
+             detail: "Recap’s poster, long automation sentences and Clipboard’s filters take less room in a low or narrow window."),
         // 9.5.1
         Item(version: "9.5.1", symbol: "circle.circle", title: "A Ring for Each Agent",
              detail: "Claude, Codex and Antigravity stand beside AOM’s icon, each app’s own icon in a ring that fills as it is used. In the panel they are one line, with the five hours and the week beside them.",

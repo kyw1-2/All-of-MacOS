@@ -1,3 +1,27 @@
+## [9.5.2] - 2026-12-26 — The coding agents are connected from AOM
+
+**Coding agents**
+
+- **Antigravity**: press Set Up in the panel, on Today or in Settings › AI. AOM gets Google's `agy` command, checks Google's signature on it, and opens Google's sign-in in your browser. Nothing has to be typed in Terminal.
+- **Claude**: press Sign In. AOM starts the sign-in of the `claude` command that comes inside Claude's desktop app and opens your browser. From then on it asks that command for the limits; no conversation has to run first. The sign-in is AOM's own and leaves the app's and the one in Terminal as they are. Sign Out in Settings ends it.
+- **Codex**: Sign In opens its sign-in in the browser as well.
+- Antigravity's limits come from the command's own `usage` answer, in about three seconds and without a model.
+- An agent AOM has no reading for has a dotted ring. Before, it looked the same as one of which nothing was used.
+- A reading that is too old to go by is marked as old.
+- The browser opens only when you press a button. AOM reads no password, token or cookie.
+
+**Screens**
+
+- **Today**: names have two lines, and the usage line says what each agent needs.
+- **Recap**: in a low window the poster is about half as high and says the total once.
+- **Clipboard**: in a narrow window App and Date share one menu.
+- **Folder Rules**: a rule's line begins with what it does and where things go.
+- **Automation**: a long sentence folds to two lines in a low window. New Automation is a button of its own, with a menu beside it; Folder Rules and Clipboard have the same.
+- **Text Actions**: actions can be chosen and put in order while the bar is off.
+- **Window Tiling**: the place a button stands for is shown on the display before you press it, and the keys are named beside the window.
+- **Audio**: each line names its output. A line that is only kept is dotted, and the chosen one stands out.
+- **Menu Bar, Capture, Files, Focus, System Tools**: clearer names, and words that are no longer cut off.
+
 ## [9.5.1] - 2026-12-25 — A ring for each agent, and Claude's app
 
 - **Menu bar**: each coding agent has its app's own icon beside AOM's, in a small ring that is as full as its limit is used. Claude's ring is orange, Codex's green, Antigravity's blue. The pointer on it says every figure.

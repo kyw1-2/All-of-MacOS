@@ -559,10 +559,16 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
 - since 9.5.1 the limits of the coding agents are one line in the panel (`AOMAgentUsageCard`): a ring for each agent, its
   app's icon inside, and the percentages of its five hours and its week in small type beside it. The ring shows the limit
   with the least left, whose figure is the bolder one. No name is written; the tooltip has it, with every limit and time.
-  An agent that can't answer has a word (Set Up) in the place of its figures.
+  An agent that can't answer has a word (Set Up, Sign In) in the place of its figures, and the press goes all the way:
+  AOM gets the command, opens the maker's sign-in in the browser and waits. Its ring is dotted: no reading isn't zero.
 - since 9.5.1 the same rings stand beside AOM's icon (`AOMAgentRings`), 18 pt, the app's own icon inside and no figures. They and the panel's are
   the only place where a ring's colour is a name and not a state: `AOMTint.claude`, `.codex` and `.antigravity`, 3:1 on a
   light and a dark menu bar, always in this order. The icon tells the agents apart without the colours.
+- since 9.5.2 a page lower than 680 pt (`AOMSize.lowPage`) shows less of what only introduces it: Recap's poster is half as
+  high, a sentence of more than two lines folds. What the page is for stays whole.
+- since 9.5.2 a toolbar's add button is a button with its own name, and what else can be added is in a menu beside it with
+  a name of its own (`AOMToolbarMoreMenu`). A split button had one name for both.
+- since 9.5.2 what is only kept, because its tool is off, is drawn thin and dotted and says so; it can still be changed.
 - since 9.4 an inspector that has no room beside its page lies over it (raised). Its button is never off for want of width.
 - since 9.4 words that are read at a glance, on the island and in a HUD, are one step larger in Korean (`AOMFont.glance`).
 - since 9.3 choosing is one set of rules (`AOMListSelection`). An arrow moves, and with ⇧ takes in what it passes. A
