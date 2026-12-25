@@ -272,8 +272,12 @@ struct FocusWeekChart: View {
                 }
             }
             .frame(width: width, height: size.height)
-            Text(day.start.formatted(.dateTime.weekday(.narrow)))
-                .aomText(AOMFont.caption.weight(isToday ? .bold : .regular), isToday ? AOMColor.text : AOMColor.textGuide)
+            ViewThatFits(in: .horizontal) {
+                Text(day.start.formatted(.dateTime.weekday(.abbreviated))).fixedSize()
+                Text(day.start.formatted(.dateTime.weekday(.narrow)))
+            }
+            .frame(width: size.width / 7)
+            .aomText(AOMFont.caption.weight(isToday ? .bold : .regular), isToday ? AOMColor.text : AOMColor.textGuide)
         }
         .help("\(day.start.formatted(.dateTime.weekday(.wide))): \(day.minutes) min")
         .accessibilityElement(children: .ignore)

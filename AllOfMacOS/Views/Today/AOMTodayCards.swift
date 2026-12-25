@@ -451,9 +451,11 @@ struct AOMTodayRecordingLine: View {
 
 /// How many quick actions sit side by side, and how many before Show All.
 enum AOMTodayActionGrid {
-    /// Pure: as many tiles as fit side by side, two to six.
+    /// Reserve the disclosure even before deciding how many actions to fold.
+    /// The grid itself has x2 gaps, and the disclosure sits x1 away from it.
     static func columns(width: CGFloat) -> Int {
-        min(6, max(2, Int((width + AOMSpace.x3) / (AOMSize.todayChip + AOMSpace.x3))))
+        let available = max(0, width - AOMIcon.hitArea - AOMSpace.x1)
+        return min(6, max(2, Int((available + AOMSpace.x2) / (AOMSize.todayChip + AOMSpace.x2))))
     }
 
     /// Pure: one row, or two where a row holds few.
@@ -520,8 +522,10 @@ struct AOMTodayActionTile: View {
                 }
                 .frame(width: AOMIcon.tileBadge)
                 VStack(alignment: .leading, spacing: 0) {
-                    // Not under 12 points.
-                    Text(title).aomText(AOMFont.headline, AOMColor.text).minimumScaleFactor(0.93)
+                    Text(title).aomText(AOMFont.headline, AOMColor.text)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(state == .running ? "Running" : failed ? "Last run failed" : note)
                         .aomText(AOMFont.callout, failed ? AOMColor.dangerText : AOMColor.textGuide)
                 }

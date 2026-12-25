@@ -239,8 +239,8 @@ struct AOMRowSlider: View {
         HStack(spacing: AOMSpace.x2) {
             // A regular slider (design-336 b.6); the value in Callout digits.
             slider
+                // Each Slider already supplies Text(title) as its native label.
                 .frame(width: AOMRowControlMetrics.sliderWidth)
-                .accessibilityLabel(title)
                 .accessibilityValue(format(value))
             Text(format(value))
                 .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)

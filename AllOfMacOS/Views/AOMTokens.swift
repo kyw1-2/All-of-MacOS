@@ -264,7 +264,7 @@ enum AOMSize {
     /// The context's disc in the sidebar's footer.
     static let contextDisc: CGFloat = 20
     /// Today's quick actions: the least width of one.
-    static let todayChip: CGFloat = 150
+    static let todayChip: CGFloat = 160
     /// A place in All Tools: two lines of what it is for, and all twelve in
     /// the smallest window.
     static let directoryRow: CGFloat = 70

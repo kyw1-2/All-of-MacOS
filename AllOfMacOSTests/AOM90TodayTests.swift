@@ -272,6 +272,8 @@ final class AOM90TodayTests: XCTestCase {
     /// something is folded away.
     func testQuickActionsFillWholeRows() {
         XCTAssertEqual(AOMTodayActionGrid.columns(width: 1_040), 6)
+        XCTAssertEqual(AOMTodayActionGrid.columns(width: 972), 5, "room for the disclosure and the whole title")
+        XCTAssertEqual(AOMTodayActionGrid.columns(width: 924), 5)
         XCTAssertEqual(AOMTodayActionGrid.columns(width: 700), 4)
         XCTAssertEqual(AOMTodayActionGrid.columns(width: 200), 2)
         XCTAssertEqual(AOMTodayActionGrid.foldedCount(columns: 6), 6)

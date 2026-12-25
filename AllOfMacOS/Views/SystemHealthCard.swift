@@ -19,7 +19,10 @@ struct SystemHealthCard: View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: AOMSpace.x8) {
                 AOMMacDrawing(plan: plan, chosen: chosen, choose: choose)
-                words(health).frame(minWidth: AOMSize.detailMinimum, maxWidth: .infinity, alignment: .leading)
+                // ViewThatFits measures the ideal width. Allow the headline to
+                // wrap before moving the entire drawing below it.
+                words(health).frame(minWidth: AOMSize.detailMinimum, idealWidth: AOMSize.detailMinimum,
+                                    maxWidth: .infinity, alignment: .leading)
             }
             VStack(alignment: .leading, spacing: AOMSpace.x5) {
                 words(health)
