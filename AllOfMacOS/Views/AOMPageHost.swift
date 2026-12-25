@@ -16,7 +16,6 @@ import SwiftUI
 /// neither draw nor take clicks, and reordering re-inserts AppKit views.
 struct AOMPageHost<Page: View>: View {
     @ObservedObject private var navigation = AOMNavigation.shared
-    @ObservedObject private var ahead = AOMPageAhead.shared
     /// Pages in the order they were first selected.
     @State private var visited: [AOMMainTab] = []
     /// Selection order, most recent last (for `live`).
@@ -58,12 +57,6 @@ struct AOMPageHost<Page: View>: View {
         return pages
     }
 
-    /// The pages with the one built ahead of its choice at the end, where a
-    /// chosen page is added too: it keeps its place, and so all it holds.
-    nonisolated static func with(_ ahead: AOMMainTab?, _ pages: [AOMMainTab]) -> [AOMMainTab] {
-        ahead.map { visiting($0, after: pages) } ?? pages
-    }
-
     /// 9.3.1: a window that has been out of sight for a while keeps the page it
     /// is on, with what was typed and searched there. The others are built
     /// again when they are chosen, as those beyond `keepAlive` are; all five
@@ -76,14 +69,13 @@ struct AOMPageHost<Page: View>: View {
         for page in visited where !kept.contains(page) { memory.sizes[page] = nil }
         recent.removeAll { !kept.contains($0) }
         visited = kept
-        ahead.live = Set(kept)
     }
 
     var body: some View {
         let selected = navigation.selected
         // The new page is in the list from the first render of the switch;
         // `visited` catches up in `onChange` with the same order.
-        let pages = Self.with(ahead.page, Self.live(selecting: selected, after: visited, recent: recent))
+        let pages = Self.live(selecting: selected, after: visited, recent: recent)
         GeometryReader { proxy in
             let live = proxy.size
             ZStack(alignment: .topLeading) {
@@ -122,58 +114,8 @@ struct AOMPageHost<Page: View>: View {
             let next = Self.live(selecting: tab, after: visited, recent: order)
             for page in visited where !next.contains(page) { memory.sizes[page] = nil }
             if next != visited { visited = next }
-            ahead.live = Set(next)
             memory.sizes[tab] = memory.live
             memory.resignHiddenFocus()
-        }
-    }
-}
-
-/// 9.5.3: the page whose sidebar row the pointer rests on. It is built then,
-/// out of sight, so that a press only has to show it; building it with the
-/// press took 300 to 450 ms. One page at a time, and gone after a while if it
-/// isn't chosen.
-@MainActor
-final class AOMPageAhead: ObservableObject {
-    static let shared = AOMPageAhead()
-    /// A pointer on its way past the rows builds nothing.
-    static let rest: Duration = .milliseconds(120)
-    static let kept: Duration = .seconds(20)
-
-    @Published private(set) var page: AOMMainTab?
-    /// The pages that are built anyway (not published: only asked here).
-    var live: Set<AOMMainTab> = [] {
-        didSet { if let page, live.contains(page) { drop() } }
-    }
-    private var under: AOMMainTab?
-    private var resting: Task<Void, Never>?
-    private var leaving: Task<Void, Never>?
-
-    /// Rows tell in any order: the next one may be entered before this is left.
-    func pointer(isOn row: AOMMainTab, _ inside: Bool) {
-        guard inside || under == row else { return }
-        resting?.cancel()
-        under = inside ? row : nil
-        guard inside, page != row, !live.contains(row) else { return }
-        resting = after(Self.rest) { [weak self] in self?.build(row) }
-    }
-
-    func build(_ row: AOMMainTab) {
-        guard !live.contains(row) else { return }
-        if page != row { page = row }
-        leaving?.cancel()
-        leaving = after(Self.kept) { [weak self] in self?.drop() }
-    }
-
-    private func drop() {
-        leaving?.cancel()
-        if page != nil { page = nil }
-    }
-
-    private func after(_ time: Duration, _ next: @escaping @MainActor () -> Void) -> Task<Void, Never> {
-        Task {
-            try? await Task.sleep(for: time)
-            if !Task.isCancelled { next() }
         }
     }
 }

@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -104,43 +103,5 @@ final class AOM953SpeedTests: XCTestCase {
         entry.note = nil
         XCTAssertFalse(ClipboardTextIndex.shared.lacks(needles, entry), "a clip that is gone leaves nothing behind")
         XCTAssertNil(ClipboardTextIndex.needles(for: "\u{302}"), "a mark alone is compared the old way")
-    }
-
-    // MARK: The page under the pointer
-
-    /// Built at the end, where a chosen page goes too, so choosing it moves nothing.
-    func testAPageBuiltAheadKeepsItsPlaceWhenItIsChosen() {
-        let visited: [AOMMainTab] = [.home, .clipboard, .capture]
-        let ahead = AOMPageHost<EmptyView>.with(.files, visited)
-        XCTAssertEqual(ahead, [.home, .clipboard, .capture, .files])
-        XCTAssertEqual(AOMPageHost<EmptyView>.live(selecting: .files, after: visited, recent: visited), ahead)
-        XCTAssertEqual(AOMPageHost<EmptyView>.with(.clipboard, visited), visited, "one that is there is not built twice")
-        XCTAssertEqual(AOMPageHost<EmptyView>.with(nil, visited), visited)
-        // With five kept, the oldest goes when the page is chosen, not before.
-        let five: [AOMMainTab] = [.home, .clipboard, .capture, .audio, .tools]
-        XCTAssertEqual(AOMPageHost<EmptyView>.with(.files, five).count, 6)
-        XCTAssertEqual(AOMPageHost<EmptyView>.live(selecting: .files, after: five, recent: five, limit: 5), [.clipboard, .capture, .audio, .tools, .files])
-    }
-
-    func testOnlyAPointerThatRestsBuildsAPage() async throws {
-        let ahead = AOMPageAhead()
-        ahead.live = [.home]
-        ahead.pointer(isOn: .files, true)
-        ahead.pointer(isOn: .audio, true)
-        ahead.pointer(isOn: .files, false)
-        XCTAssertNil(ahead.page, "on its way past the rows")
-        for _ in 0..<100 where ahead.page == nil { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(ahead.page, .audio)
-
-        ahead.pointer(isOn: .audio, false)
-        XCTAssertEqual(ahead.page, .audio, "it stays for a while")
-        ahead.live = [.home, .audio]
-        XCTAssertNil(ahead.page, "chosen: it is one of the kept pages now")
-
-        ahead.pointer(isOn: .home, true)
-        ahead.pointer(isOn: .files, true)
-        ahead.pointer(isOn: .files, false)
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertNil(ahead.page, "a page that is there, and a pointer that left")
     }
 }
