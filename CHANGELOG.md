@@ -96,6 +96,7 @@ Nothing was taken out. These do something other than before:
 - Windows that were closed give their memory back after a while, the annotation editor with up to 256 MB of undo among them, and so do thumbnails, icons and previews.
 - A GIF is written picture by picture instead of being held whole.
 - Less work for each touch, scroll, app switch and letter typed in the launcher, and none for charts and windows that can't be seen.
+- Sound changes are heard once. Each new output, app or automation used to leave one more listener behind, and every one of them answered.
 
 **Windows, displays and words**
 
