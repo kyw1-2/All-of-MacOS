@@ -141,6 +141,12 @@ final class AppRest: ObservableObject, AOMExtraService {
         return [root] + own.sorted()
     }
 
+    /// The app macOS holds responsible for a program that launchd started.
+    nonisolated private static func responsible(_ pid: pid_t) -> pid_t? {
+        guard #available(macOS 14.2, *) else { return nil }
+        return AppAudioEngine.responsiblePID?(pid)
+    }
+
     private func isChosen(_ pid: pid_t) -> Bool {
         guard isRunning, let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return false }
         return Self.mayRest(app.bundleIdentifier, chosen: Self.apps.ids(), isFront: app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
@@ -188,7 +194,7 @@ final class AppRest: ObservableObject, AOMExtraService {
         let stops = way == .stop
         queue.async {
             let heard = AOMInUse.sound().map { $0.playing.union($0.recording) } ?? []
-            let family = heard.contains(pid) ? [] : Self.family(of: pid, others: others, parents: FocusSystemProbes.parentMap(), responsible: { AppAudioEngine.responsiblePID?($0) })
+            let family = heard.contains(pid) ? [] : Self.family(of: pid, others: others, parents: FocusSystemProbes.parentMap(), responsible: { Self.responsible($0) })
             AOMMain.async { [weak self] in
                 guard let self else { return }
                 if family.isEmpty { self.heard.insert(pid); return }
@@ -251,7 +257,7 @@ final class AppRest: ObservableObject, AOMExtraService {
     /// What a slowed app started meanwhile was slow from the start.
     private func liftNewcomers(of pid: pid_t, but rest: Rest) {
         queue.async {
-            let new = Self.family(of: pid, others: [getpid()], parents: FocusSystemProbes.parentMap(), responsible: { AppAudioEngine.responsiblePID?($0) })
+            let new = Self.family(of: pid, others: [getpid()], parents: FocusSystemProbes.parentMap(), responsible: { Self.responsible($0) })
             // It may be down again already.
             guard Self.resting.value[pid] == nil else { return }
             for child in new where !rest.pids.contains(child) && Self.resting.value[child] == nil { setpriority(PRIO_DARWIN_PROCESS, id_t(child), 0) }
