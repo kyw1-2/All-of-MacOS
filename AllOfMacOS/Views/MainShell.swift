@@ -649,6 +649,7 @@ struct AOMSidebar: View, Equatable {
         }
 #endif
         .tag(tab)
+        .onHover { AOMPageAhead.shared.pointer(isOn: tab, $0) }
         .aomRowPlate(selected == tab, tint: tab.identity.tint)
         .help("\(tab.title) · \(hint)")
         .accessibilityHint(Text(hint))
