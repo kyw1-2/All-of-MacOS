@@ -79,7 +79,12 @@ public enum AgentLimits {
     /// Of all that is known, the newest of each limit, in order.
     public static func merged(_ known: [AgentLimit], _ new: [AgentLimit]) -> [AgentLimit] {
         var byID = Dictionary(known.map { ($0.id, $0) }, uniquingKeysWith: { $0.seen >= $1.seen ? $0 : $1 })
-        for limit in new where byID[limit.id].map({ $0.seen <= limit.seen }) ?? true { byID[limit.id] = limit }
+        for var limit in new where byID[limit.id].map({ $0.seen <= limit.seen }) ?? true {
+            // Claude's app writes no time of a reset down; one that was told
+            // before and is still to come holds.
+            if limit.resets == nil, let resets = byID[limit.id]?.resets, resets > limit.seen { limit.resets = resets }
+            byID[limit.id] = limit
+        }
         return byID.values.sorted(by: inOrder)
     }
 
