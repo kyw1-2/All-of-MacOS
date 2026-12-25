@@ -805,8 +805,8 @@ struct AOMTint: Equatable, Hashable {
     static let gray = AOMTint(0xA9ACB3, 0x7C8088)
     static let red = AOMTint(0xFF8278, 0xD42B2F)
     /// The coding agents, each in the colour it is known by (9.5.1).
-    static let claude = AOMTint(0xE89A7E, 0xD97757)
-    static let codex = AOMTint(0x4CC3A5, 0x10A37F)
+    static let claude = AOMTint(0xE89A7E, 0xCD6C4D)
+    static let codex = AOMTint(0x4CC3A5, 0x0F9876)
     static let antigravity = AOMTint(0x7FB0FF, 0x4285F4)
 }
 

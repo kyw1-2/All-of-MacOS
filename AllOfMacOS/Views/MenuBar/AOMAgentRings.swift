@@ -59,10 +59,13 @@ enum AOMAgentRings {
     private static func draw(_ ring: AgentRing, icon: NSImage?, in frame: CGRect) {
         let width = AOMSize.menuRingLine, color = NSColor(ring.agent.tint.bottomColor)
         let track = NSBezierPath(ovalIn: frame.insetBy(dx: width / 2, dy: width / 2))
-        track.lineWidth = width
+        // With no progress arc a real zero needs a visible, thinner outline.
+        // Missing readings use separated dots, old values use long dashes.
+        let zero = ring.hasReading && ring.percent == 0
+        track.lineWidth = zero ? width / 2 : width
         if !ring.hasReading { track.setLineDash([2, 2], count: 2, phase: 0) }
-        else if ring.isOld { track.setLineDash([3, 1.5], count: 2, phase: 0) }
-        color.withAlphaComponent(ring.hasReading ? 0.38 : 1).setStroke()
+        else if ring.isOld { track.setLineDash([6, 1.5], count: 2, phase: 0) }
+        color.withAlphaComponent(ring.hasReading && !zero ? 0.38 : 1).setStroke()
         track.stroke()
         if let icon {
             let inset = (frame.width - AOMSize.menuRingIcon) / 2
@@ -72,7 +75,7 @@ enum AOMAgentRings {
         let share = CGFloat(min(100, ring.percent)) / 100, arc = NSBezierPath()
         arc.appendArc(withCenter: CGPoint(x: frame.midX, y: frame.midY), radius: (frame.width - width) / 2,
                       startAngle: 90, endAngle: 90 - 360 * share, clockwise: true)
-        if ring.isOld { arc.setLineDash([3, 1.5], count: 2, phase: 0) }
+        if ring.isOld { arc.setLineDash([6, 1.5], count: 2, phase: 0) }
         arc.lineWidth = width
         color.setStroke()
         arc.stroke()

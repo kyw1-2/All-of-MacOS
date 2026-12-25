@@ -162,7 +162,11 @@ struct AOMAgentUsageCell: View {
         HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
             ZStack {
                 if cell.lines.contains(where: { $0.percent != nil }) {
-                    AOMRing(fraction: Double(cell.percent) / 100, tint: cell.agent.tint, lineWidth: 4)
+                    if cell.percent == 0 {
+                        Circle().strokeBorder(cell.agent.tint.bottomColor, lineWidth: 2)
+                    } else {
+                        AOMRing(fraction: Double(cell.percent) / 100, tint: cell.agent.tint, lineWidth: 4)
+                    }
                 } else {
                     Circle().strokeBorder(cell.agent.tint.bottomColor, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
                 }

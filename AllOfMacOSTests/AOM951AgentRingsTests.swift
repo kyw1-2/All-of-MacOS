@@ -178,7 +178,10 @@ final class AOM951AgentRingsTests: XCTestCase {
         XCTAssertLessThan(alpha(quarter, 8, 70), 0.5, "nine o'clock is still to come")
         XCTAssertGreaterThan(alpha(quarter, 8, 70), 0.1, "its track is seen")
         XCTAssertLessThan(alpha(quarter, 70, 70), 0.1)
-        XCTAssertLessThan(alpha(try pixels(0), 132, 70), 0.5)
+        let zero = try pixels(0)
+        XCTAssertGreaterThan(alpha(zero, 132, 70), 0.9, "zero has a visible outline")
+        XCTAssertLessThan(alpha(zero, 126, 70), 0.5, "zero is thinner than a full ring")
+        XCTAssertGreaterThan(alpha(quarter, 126, 70), 0.9)
         XCTAssertGreaterThan(alpha(try pixels(100), 70, 70), 0.9, "at the limit its middle fills")
         // The app's own icon stands in it as it is, and leaves the ring free.
         let blue = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { NSColor.blue.setFill(); $0.fill(); return true }
@@ -198,6 +201,11 @@ final class AOM951AgentRingsTests: XCTestCase {
                 return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
             }
             let light = 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+            let rgb = AOMRGB(Double(agent.tint.bottom >> 16 & 255) / 255,
+                             Double(agent.tint.bottom >> 8 & 255) / 255, Double(agent.tint.bottom & 255) / 255)
+            for background in [AOMRGB(242.0 / 255, 242.0 / 255, 247.0 / 255), AOMRGB(28.0 / 255, 28.0 / 255, 30.0 / 255)] {
+                XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(rgb, background), 3, agent.name)
+            }
             XCTAssertGreaterThanOrEqual(1.05 / (light + 0.05), 3, agent.name)
             XCTAssertGreaterThanOrEqual((light + 0.05) / 0.05, 3, agent.name)
         }
