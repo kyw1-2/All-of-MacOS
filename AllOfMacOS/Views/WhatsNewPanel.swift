@@ -29,6 +29,25 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.5.0
+        Item(version: "9.5.0", symbol: "gauge.with.dots.needle.33percent", title: "Rings for the Coding Agents",
+             detail: "The menu bar panel shows what is used of Claude Code’s, Codex’s and Antigravity’s limits. Codex answers before its first session too.",
+             note: "New"),
+        Item(version: "9.5.0", symbol: "macwindow.on.rectangle", title: "Windows Find Their Way Back",
+             detail: "Plug a monitor in again and its windows return to their places. Workspaces bring up another group of windows with a number.",
+             note: "New"),
+        Item(version: "9.5.0", symbol: "doc.text.magnifyingglass", title: "Any File by Its Name",
+             detail: "Type / and a name in the launcher. Also new: searchable PDFs, a word when a download is done, similar photos and App Updates.",
+             note: "New"),
+        Item(version: "9.5.0", symbol: "record.circle", title: "Record What an App Plays",
+             detail: "One app’s sound, or the whole Mac’s, goes into a file without the microphone.",
+             note: "New"),
+        Item(version: "9.5.0", symbol: "arrow.triangle.branch", title: "Copy Rules",
+             detail: "What you copy is cleaned up or handed to an automation, by what it is and where it comes from.",
+             module: .clipboard, note: "New"),
+        Item(version: "9.5.0", symbol: "moon.zzz", title: "Apps Rest in the Background",
+             detail: "Apps you choose slow down or stop while another one is in front. Switch it on in Settings › General.",
+             note: "New"),
         // 9.4.1
         Item(version: "9.4.1", symbol: "doc.on.clipboard", title: "Every Copy Is Shown",
              detail: "Copies that look like passwords or keys are no longer hidden or deleted after a day. What password managers mark as confidential is still never recorded.",

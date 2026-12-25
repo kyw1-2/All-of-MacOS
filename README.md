@@ -24,6 +24,7 @@
 
 | Version | What changed | What it does for you |
 | --- | --- | --- |
+| **9.5** | The limits of Claude Code, Codex and Antigravity as rings in the panel; windows that go back to their monitor, workspaces, any file by its name, searchable PDFs, sound recording per app, Copy Rules, apps that rest in the background. | More of the small tools you would otherwise install one by one, each off until you want it. |
 | **9.4** | Copy Table, Local Servers, Repositories, Save What's Open and Scan with iPhone; some thirty small helpers, most of them off at first; a timeline in the recording editor; captures finished on their selection. | Less leaving what you are doing: a table, a server or a whole desk is one step away. |
 | **9.0–9.3** | One look for every page, one list for everything that takes a while, one set of words and keys for what can be done to a thing, Undo instead of questions. | Learn a thing once and it holds everywhere. |
 | **8.4** | Every button shows its press; buttons, icon buttons and setting rows follow Apple HIG and WCAG minimum sizes; detail text is 12 pt; controls that only appeared on hover are always visible. | Easier targets, readable text and buttons you can find without hunting with the pointer. |

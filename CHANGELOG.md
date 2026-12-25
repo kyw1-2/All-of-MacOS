@@ -1,3 +1,49 @@
+## [9.5.0] - 2026-12-25 — Twenty tools more, and rings for the coding agents
+
+Everything with a switch is off until you switch it on, and does nothing while it is off.
+
+**Coding agents**
+
+- The menu bar panel shows a ring and a percentage for each limit of Claude Code, Codex and Antigravity.
+- Codex is asked for its limits itself. They used to appear only once a session had run in the current period.
+- Antigravity is new. AOM asks Google's `agy` command (1.5.31 or later, signed in once); the Antigravity app itself tells other apps nothing.
+- No model runs for this, and AOM reads no password, token or cookie.
+
+**Windows and displays**
+
+- **Put windows back on a monitor**: plugged in again or after sleep, each window goes to the place it had there. One you moved yourself stays.
+- **Workspaces**: a number brings up another group of windows at once, without the slide. With ⇧ the window in front goes there.
+- **All Displays**: one slider makes every display brighter or darker by its share, in the panel, the Displays menu and System Tools.
+- **Show Pressed Keys**: large at the bottom of the screen while you present, not only in a recording. Never in a password field.
+
+**Files**
+
+- **Find any file by its name**: type / and a name in the launcher. Hidden files and those inside apps are found too.
+- **Make a PDF Searchable**: the words on a scan are read on this Mac and laid unseen over its pages.
+- **Tell me when a download is done**: the island says so, with Open and Put on Shelf.
+- **Similar photos**: Free Up Space finds one picture in several sizes and pictures taken in a row.
+- **App Updates**: which apps have a newer version, from their own feeds, the App Store and Homebrew. AOM installs nothing itself.
+- **Copy Photos Without Location**: copies to send on. The photos stay as they are.
+
+**Sound**
+
+- **Record a sound**: what one app plays, or the whole Mac, goes into a file without the microphone. It is in an app's menu on the Sound page and in the launcher.
+- An automation can start when an app starts or stops playing sound.
+
+**Keyboard and mouse**
+
+- Click Hints can scroll: choose a part of the window and move it with the keys.
+- Hold a mouse button and move to scroll or to switch desktops, by button.
+- Each mouse and trackpad can have a pointer speed of its own, set whenever it is connected.
+- Macros record and repeat drags and scrolling.
+
+**Automation and the Mac**
+
+- **Copy Rules**: what you copy is cleaned up, or handed to an automation, by what it is and where it comes from.
+- A schedule can run later when its time passed while the Mac slept or AOM was closed.
+- **Let apps rest in the background**: apps you choose slow down or stop while another one is in front, and are back when you go to them. Not while they play or record sound.
+- **SSD Health**: life left, the amount written, temperature and errors, in System Tools › Disk.
+
 ## [9.4.1] - 2026-12-25 — Copies are just copies
 
 **Clipboard**
