@@ -18,7 +18,7 @@ struct AgentLimitsRows: View {
                             ForEach(limits) { bar($0, now: time.date) }
                             if agent == .antigravity, limits.isEmpty, isOn, monitor.troubles[agent] != nil {
                                 Button("How to Set Up") { AOMAgentCommandGuide.open() }.controlSize(.small)
-                                    .help("The Antigravity app itself tells other apps nothing. Google’s agy command does, once you signed in with it.")
+                                    .help("The Antigravity app tells other apps nothing, and Google’s terms forbid using its sign-in. Google’s agy command tells it, once you signed in with it.")
                             }
                         }
                     }
@@ -66,6 +66,32 @@ struct AgentLimitsRows: View {
     }
 }
 
+/// 9.5.1: one press, and Claude's desktop app tells its percentages.
+struct ClaudeAppRow: View {
+    @State private var isConnected = ClaudeAppLink.isConnected()
+    @State private var trouble: String?
+
+    var body: some View {
+        AOMSettingRow("Claude’s desktop app",
+                      detail: trouble ?? (isConnected ? "Connected, for conversations you open from now on" : "Tells the percentages while you work in the app"),
+                      indent: true,
+                      help: "Connect puts a small extension into ~/.claude/skills/\(ClaudeExtension.name). Claude Code loads it in the app’s Code tab and in Terminal, and after an answer it writes your plan’s two percentages, and when each begins anew, into a file for AOM. It reads nothing else and sends nothing. None of Claude Code’s settings change, and Disconnect takes it away. Without it AOM reads the percentages the app noted last, which can be hours old.") {
+            Button(isConnected ? "Disconnect" : "Connect") { change() }
+                .controlSize(.small)
+                .disabled(!isConnected && !ClaudeAppLink.isPossible())
+        }
+        .onAppear { isConnected = ClaudeAppLink.isConnected() }
+    }
+
+    private func change() {
+        do {
+            if isConnected { try ClaudeAppLink.disconnect(); ClaudeAppLink.end() } else { try ClaudeAppLink.connect(); ClaudeAppLink.begin() }
+            trouble = nil
+        } catch { trouble = error.localizedDescription }
+        isConnected = ClaudeAppLink.isConnected()
+    }
+}
+
 /// Google's own page on installing `agy`.
 enum AOMAgentCommandGuide {
     static let page = "https://antigravity.google/docs/install?tab=cli"
@@ -100,7 +126,7 @@ struct AgentStatusLineRow: View {
         let isSetUp = AgentLimitsCommand.isSetUp(present)
         AOMSettingRow("Claude Code’s status line", detail: isSetUp ? "Set up" : present == nil ? "Add to ~/.claude/settings.json" : "Replaces the one there, which goes on showing",
                       indent: true,
-                      help: "Claude Code tells its status line the percentages after each answer. Without it AOM asks Claude Code itself, which knows them once you signed in to your plan in Terminal; the desktop app’s sign-in doesn’t count. AOM keeps the two percentages and their times, and nothing else of what the line is handed.") {
+                      help: "Claude Code tells its status line the percentages after each answer. Without it AOM asks Claude Code itself, which knows them once you signed in to your plan in Terminal; for the desktop app’s sign-in use the row above. AOM keeps the two percentages and their times, and nothing else of what the line is handed.") {
             Button(copied ? "Copied" : "Copy Setting") {
                 let board = NSPasteboard.general
                 board.clearContents()

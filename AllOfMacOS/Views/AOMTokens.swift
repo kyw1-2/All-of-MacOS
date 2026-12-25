@@ -221,8 +221,15 @@ enum AOMSize {
     static let madeTile = CGSize(width: 148, height: 96)
     static let ringSmall: CGFloat = 52
     static let ringCard: CGFloat = 108
-    /// A limit's ring in the menu bar panel, with its percentage inside (9.5).
-    static let usageRing: CGFloat = 44
+    /// An agent's ring in the menu bar panel, its app's icon inside, and the
+    /// width of the figures beside it (9.5.1).
+    static let usageRing: CGFloat = 40
+    static let usageRingIcon: CGFloat = 22
+    static let usageFigures: CGFloat = 56
+    /// An agent's ring in the menu bar itself (9.5.1).
+    static let menuRing: CGFloat = 14
+    static let menuRingLine: CGFloat = 3
+    static let menuRingGap: CGFloat = 4
     static let ringToday: CGFloat = 132
     static let ringHealth: CGFloat = 124
     static let focusRing: CGFloat = 232
@@ -796,6 +803,10 @@ struct AOMTint: Equatable, Hashable {
     /// has one is seen at once.
     static let gray = AOMTint(0xA9ACB3, 0x7C8088)
     static let red = AOMTint(0xFF8278, 0xD42B2F)
+    /// The coding agents, each in the colour it is known by (9.5.1).
+    static let claude = AOMTint(0xE89A7E, 0xD97757)
+    static let codex = AOMTint(0x4CC3A5, 0x10A37F)
+    static let antigravity = AOMTint(0x7FB0FF, 0x4285F4)
 }
 
 /// The tools and productivity modules. Their hues key charts and progress

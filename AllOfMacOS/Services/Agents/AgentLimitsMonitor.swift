@@ -44,8 +44,23 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         /// The app's own conversations. Only that they change is looked at.
         static let antigravity = "/.gemini/antigravity/conversations"
 
+        private var historyDate: Date?
+
+        /// On `queue`: what Claude's app wrote down itself, when that is new.
+        /// Its folder changes all the time, so it isn't watched.
+        func history() -> [AgentLimit] {
+            let path = home.path + ClaudeAppLink.history
+            guard let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date, date != historyDate,
+                  let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return [] }
+            historyDate = date
+            return AgentLimits.claudeHistory(data, now: Date())
+        }
+
         /// On `queue`.
         func read(_ path: String) -> [AgentLimit] {
+            if path.hasSuffix("/" + ClaudeAppLink.file.lastPathComponent) {
+                return (try? Data(contentsOf: ClaudeAppLink.file)).map { AgentLimits.claudeExtension($0, now: Date()) } ?? []
+            }
             if path.hasSuffix("/" + AgentLimitsCommand.file.lastPathComponent) { return AgentLimitsCommand.stored(in: AgentLimitsCommand.file) ?? [] }
             guard path.hasSuffix(".jsonl") else { return [] }
             if path.contains("/.codex/sessions/") {
@@ -57,7 +72,8 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         /// On `queue`: what there is as AOM starts. A record of Claude Code's older
         /// than its limits says nothing any more.
         func first() -> [AgentLimit] {
-            var found = read(AgentLimitsCommand.file.path)
+            historyDate = nil
+            var found = read(AgentLimitsCommand.file.path) + read(ClaudeAppLink.file.path) + history()
             for file in AOMAILocalTools.files(of: .codex_sessions, home: home).prefix(3) {
                 let limits = read(file.path)
                 found += limits
@@ -78,12 +94,13 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         isOn = true
         let reader = reader
         try? FileManager.default.createDirectory(at: AgentLimitsCommand.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        ClaudeAppLink.begin()
         let watcher = RepositoryWatcher(latency: 5) { paths in
             if paths.contains(where: { $0.contains(Reader.antigravity) }) {
                 DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.worked(.antigravity) } }
             }
             reader.queue.async {
-                let found = Set(paths).flatMap(reader.read)
+                let found = Set(paths).flatMap(reader.read) + reader.history()
                 guard !found.isEmpty else { return }
                 DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.found(found) } }
             }
@@ -99,6 +116,8 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     func stop() {
         guard isOn else { return }
         isOn = false
+        // Switched off, not only ended with AOM: what was told last is of use as it starts again.
+        if !AOMExtras.isOn(.agentLimits) { ClaudeAppLink.end() }
         watcher?.stop()
         watcher = nil
         renewal?.invalidate()
@@ -114,6 +133,12 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     /// less than `age` ago.
     func ask(ifOlderThan age: TimeInterval = 120, _ agents: [CodingAgent] = CodingAgent.allCases) {
         guard isOn else { return }
+        let reader = reader
+        reader.queue.async {
+            let found = reader.history()
+            guard !found.isEmpty else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.found(found) } }
+        }
         let now = Date(), environment = PaletteAgentSession.environment.merging(["AGY_CLI_DISABLE_AUTO_UPDATE": "true"]) { $1 }
         for agent in agents where !asking.contains(agent) {
             // One that can't tell is no quicker to learn it.
@@ -166,7 +191,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         switch agent {
         case .claude: return FileManager.default.fileExists(atPath: home + "/.claude/projects")
         case .codex: return FileManager.default.fileExists(atPath: home + "/.codex/sessions")
-        case .antigravity: return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.antigravity") != nil
+        case .antigravity: return NSWorkspace.shared.urlForApplication(withBundleIdentifier: agent.appID) != nil
         }
     }
 
@@ -264,7 +289,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     // MARK: Shown elsewhere
 
     /// Beside AOM's icon.
-    func text(now: Date) -> String? { AgentLimits.tightest(limits, at: now)?.line(at: now) }
+    func rings(now: Date) -> [AgentRing] { AgentLimits.rings(limits, at: now) }
 
     /// The agents that stand still, for the island.
     func stopped(now: Date) -> [AgentLimit] {
@@ -292,9 +317,9 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     nonisolated static func words(_ trouble: AgentTrouble, of agent: CodingAgent) -> String {
         let command = agent == .claude ? "claude" : agent == .codex ? "codex" : "agy"
         switch trouble {
-        case .missing: return "Needs the \(command) command"
+        case .missing: return agent == .claude ? "Connect the Claude app in Settings" : "Needs the \(command) command"
         case .old: return "Update the \(command) command"
-        case .signedOut: return agent == .claude ? "No plan signed in in Terminal" : "Sign in with \(command) in Terminal"
+        case .signedOut: return agent == .claude ? "Connect the Claude app in Settings" : "Sign in with \(command) in Terminal"
         case .none: return "Tells no limits"
         case .silent: return "Didn’t answer"
         }

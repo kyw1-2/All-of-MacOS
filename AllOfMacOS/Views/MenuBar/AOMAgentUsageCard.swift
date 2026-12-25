@@ -1,9 +1,11 @@
 import AOMCore
 import SwiftUI
 
-/// 9.5: what is used of each coding agent's limits on the Now page: a ring and
-/// a percentage for each limit, and how long until it begins anew. The agents
-/// are asked as the card comes on the screen; nothing polls while it is there.
+/// 9.5: what is used of each coding agent's limits on the Now page. 9.5.1: one
+/// line, a ring for each agent with its app's icon inside, and beside it the
+/// percentages of its five hours and its week; the rest is a pointer's rest
+/// away. The agents are asked as the card comes on the screen; nothing polls
+/// while it is there.
 struct AOMAgentUsageCard: View {
     let close: () -> Void
     let resized: () -> Void
@@ -17,92 +19,112 @@ struct AOMAgentUsageCard: View {
 
     var body: some View {
         let now = Date(), isPreview = PresetManager.isUIPreview
-        let rows = isPreview ? AOMAgentUsage.rows(AOMAgentUsage.sample(now), troubles: [:], present: [], now: now)
-            : isOn ? AOMAgentUsage.rows(monitor.limits, troubles: monitor.troubles, present: monitor.present, now: now) : []
+        let cells = isPreview ? AOMAgentUsage.cells(AOMAgentUsage.sample(now), troubles: [:], present: [], now: now)
+            : isOn ? AOMAgentUsage.cells(monitor.limits, troubles: monitor.troubles, present: monitor.present, now: now) : []
         Group {
-            if !rows.isEmpty {
-                Button {
-                    close()
-                    DispatchQueue.main.async { AOMSettingsLink.open(AOMSettingsLink.agentLimits) }
-                } label: {
-                    VStack(alignment: .leading, spacing: AOMSpace.x3) { ForEach(rows) { AOMAgentUsageRow(row: $0) } }
-                        .padding(AOMSpace.x3)
-                        .aomPanelTile()
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
-                .focusable(false)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Agent Limits")
-                .accessibilityValue(rows.map(\.spoken).joined(separator: ". "))
-                .accessibilityAddTraits(.isButton)
-                .aomActionMenu(ring: AOMMenuBarPanelStyle.tileRadius) {
-                    [.settings("Agent Limits", at: AOMSettingsLink.agentLimits),
-                     AOMBarAction(id: "agentLimits.ask", title: "Refresh", identity: .neutral("arrow.clockwise"), run: { monitor.ask(ifOlderThan: 0) })]
-                }
-            }
+            if !cells.isEmpty { AOMAgentUsageLine(cells: cells, open: open, refresh: { monitor.ask(ifOlderThan: 0) }) }
         }
-        // Its rows may come once the panel is open.
+        // It may come once the panel is open.
         .onAppear {
             resized()
             if !isPreview { monitor.ask() }
         }
-        .onChange(of: rows.map(\.id)) { _, _ in DispatchQueue.main.async(execute: resized) }
+        .onChange(of: cells.isEmpty) { _, _ in DispatchQueue.main.async(execute: resized) }
+    }
+
+    private func open() {
+        close()
+        DispatchQueue.main.async { AOMSettingsLink.open(AOMSettingsLink.agentLimits) }
     }
 }
 
-/// The rows of the card, in words and numbers. Pure.
+/// The agents side by side.
+struct AOMAgentUsageLine: View {
+    let cells: [AOMAgentUsage.Cell]
+    let open: () -> Void
+    let refresh: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(cells) { cell in
+                Button(action: open) { AOMAgentUsageCell(cell: cell) }
+                    .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
+                    .focusable(false)
+                    .help(cell.help)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(cell.agent.name) limits")
+                    .accessibilityValue(cell.help)
+                    .accessibilityAddTraits(.isButton)
+            }
+        }
+        .padding(.vertical, AOMSpace.x3)
+        .padding(.horizontal, AOMSpace.x2)
+        .aomPanelTile()
+        .aomActionMenu(ring: AOMMenuBarPanelStyle.tileRadius) {
+            [.settings("Agent Limits", at: AOMSettingsLink.agentLimits),
+             AOMBarAction(id: "agentLimits.ask", title: "Refresh", identity: .neutral("arrow.clockwise"), run: refresh)]
+        }
+    }
+}
+
+/// What the line shows, in words and numbers. Pure.
 enum AOMAgentUsage {
-    struct Ring: Identifiable, Equatable {
-        let id: String
-        /// "5h", and "1:40" until it begins anew.
+    /// "5h 62%".
+    struct Line: Identifiable, Equatable {
+        /// Its length in minutes.
+        let id: Int
         let title: String
-        let left: String?
-        /// nil where nobody has said it yet.
+        /// nil since it began anew: nobody has said it yet.
         let percent: Int?
-        var tint: AOMTint { (percent ?? 0) >= 100 ? .red : (percent ?? 0) >= 90 ? .orange : .gray }
+        /// The one the ring shows.
+        let isLead: Bool
+        var isTight: Bool { (percent ?? 0) >= 90 }
     }
 
-    struct Row: Identifiable, Equatable {
-        let id: String
-        let title: String
-        let detail: String?
-        let isWarning: Bool
-        let rings: [Ring]
-        var spoken: String {
-            let limits = rings.map { ring in
-                [ring.title, ring.percent.map { "\($0)% used" } ?? "not known", ring.left.map { "\($0) left" }].compactMap { $0 }.joined(separator: " ")
+    struct Cell: Identifiable, Equatable {
+        let agent: CodingAgent
+        /// Of the limit with the least left, as in the menu bar.
+        let percent: Int
+        let lines: [Line]
+        /// In place of the lines, when an agent told nothing.
+        let word: String?
+        /// All its limits, with their times.
+        let help: String
+        var id: String { agent.rawValue }
+    }
+
+    /// One for each agent. Where it counts its models apart, the fullest
+    /// stands for each length; the others are in the help.
+    static func cells(_ limits: [AgentLimit], troubles: [CodingAgent: AgentTrouble], present: Set<CodingAgent>, now: Date) -> [Cell] {
+        CodingAgent.allCases.compactMap { agent in
+            let own = limits.filter { $0.agent == agent }
+            guard !own.isEmpty else {
+                guard present.contains(agent) else { return nil }
+                let trouble = troubles[agent]
+                return Cell(agent: agent, percent: 0, lines: [], word: trouble.map(word) ?? "Asking…",
+                            help: [agent.name, trouble.map { AgentLimitsMonitor.words($0, of: agent) }].compactMap { $0 }.joined(separator: "\n"))
             }
-            return ([title, detail].compactMap { $0 } + limits).joined(separator: ", ")
+            let lead = AgentLimits.tightest(own, at: now)
+            let lines = Set(own.map(\.minutes)).sorted().compactMap { minutes -> Line? in
+                let these = own.filter { $0.minutes == minutes }
+                guard let shown = AgentLimits.tightest(these, at: now) ?? these.first else { return nil }
+                return Line(id: minutes, title: shown.short, percent: shown.isOver(at: now) ? nil : shown.percent, isLead: lead?.minutes == minutes)
+            }
+            let all = own.map { limit in
+                let name = [limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst
+                return [name + ": " + AgentLimitsMonitor.words(limit, now: now), AgentLimitsMonitor.age(limit, now: now)].compactMap { $0 }.joined(separator: ", ")
+            }
+            return Cell(agent: agent, percent: lead?.percent ?? 0, lines: lines, word: nil, help: ([agent.name] + all).joined(separator: "\n"))
         }
     }
 
-    /// One for each agent, or for each of its groups of models. An agent that
-    /// is on this Mac and told nothing has its reason in place of a figure.
-    static func rows(_ limits: [AgentLimit], troubles: [CodingAgent: AgentTrouble], present: Set<CodingAgent>, now: Date) -> [Row] {
-        CodingAgent.allCases.flatMap { agent -> [Row] in
-            let own = limits.filter { $0.agent == agent }
-            let trouble = troubles[agent].map { AgentLimitsMonitor.words($0, of: agent) }
-            guard !own.isEmpty else {
-                guard present.contains(agent) else { return [] }
-                return [Row(id: agent.rawValue, title: agent.name, detail: trouble ?? "Asking…", isWarning: false,
-                            rings: [Ring(id: agent.rawValue, title: "", left: nil, percent: nil)])]
-            }
-            var groups: [String?] = []
-            for limit in own where !groups.contains(limit.group) { groups.append(limit.group) }
-            return groups.map { group in
-                let these = own.filter { $0.group == group }
-                let reached = these.first { $0.isReached && !$0.isOver(at: now) }
-                let age = these.compactMap { AgentLimitsMonitor.age($0, now: now) }.first
-                let detail = reached.flatMap(\.resets).map { "Back at \(AgentLimitsMonitor.clock($0, now: now))" }
-                    ?? [group, age].compactMap { $0 }.joined(separator: ", ")
-                return Row(id: [agent.rawValue, group].compactMap { $0 }.joined(separator: "."), title: agent.name,
-                           detail: detail.isEmpty ? nil : detail.capitalizedFirst, isWarning: reached != nil,
-                           rings: these.map { limit in
-                               let isOver = limit.isOver(at: now)
-                               return Ring(id: limit.id, title: limit.short, left: limit.timeLeft(at: now), percent: isOver ? nil : limit.percent)
-                           })
-            }
+    /// Short enough for its place beside a ring.
+    static func word(_ trouble: AgentTrouble) -> String {
+        switch trouble {
+        case .missing, .signedOut: "Set Up"
+        case .old: "Update"
+        case .none: "No limits"
+        case .silent: "No answer"
         }
     }
 
@@ -110,44 +132,80 @@ enum AOMAgentUsage {
         func limit(_ agent: CodingAgent, _ minutes: Int, _ used: Double, _ left: Double, _ group: String? = nil) -> AgentLimit {
             AgentLimit(agent: agent, minutes: minutes, used: used, resets: now.addingTimeInterval(left * 60), seen: now, group: group)
         }
-        return [limit(.claude, 300, 62, 100), limit(.claude, 10_080, 18, 8_600), limit(.codex, 300, 0, 300), limit(.codex, 10_080, 35, 4_400),
+        return [limit(.claude, 300, 15, 100), limit(.claude, 10_080, 29, 6_600), limit(.codex, 300, 0, 300), limit(.codex, 10_080, 35, 4_400),
                 limit(.antigravity, 300, 92, 45, "Gemini"), limit(.antigravity, 10_080, 41, 7_300, "Gemini"),
                 limit(.antigravity, 300, 0, 300, "Claude and GPT"), limit(.antigravity, 10_080, 7, 7_300, "Claude and GPT")]
     }
 }
 
-private struct AOMAgentUsageRow: View {
-    let row: AOMAgentUsage.Row
+private struct AOMAgentUsageCell: View {
+    let cell: AOMAgentUsage.Cell
 
     var body: some View {
-        HStack(spacing: AOMSpace.x3) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(row.title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text).lineLimit(1)
-                if let detail = row.detail {
-                    Text(detail).aomText(AOMFont.caption.monospacedDigit(), row.isWarning ? AOMColor.warningText : AOMColor.textGuide)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                }
+        HStack(spacing: AOMSpace.x2) {
+            ZStack {
+                AOMRing(fraction: Double(cell.percent) / 100, tint: cell.agent.tint, lineWidth: 4)
+                AOMAgentMark(agent: cell.agent).frame(width: AOMSize.usageRingIcon, height: AOMSize.usageRingIcon)
             }
-            Spacer(minLength: 0)
-            ForEach(row.rings) { ring($0) }
-        }
-    }
-
-    private func ring(_ ring: AOMAgentUsage.Ring) -> some View {
-        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(ring.title).aomText(AOMFont.caption.weight(.semibold), AOMColor.text)
-                if let left = ring.left { Text(left).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide) }
+            .frame(width: AOMSize.usageRing, height: AOMSize.usageRing)
+            VStack(alignment: .leading, spacing: 1) {
+                if let word = cell.word { Text(word).aomText(AOMFont.caption, AOMColor.textGuide) }
+                ForEach(cell.lines) { line in
+                    HStack(spacing: AOMSpace.x1) {
+                        Text(line.title).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
+                        Text(line.percent.map { "\($0)%" } ?? "–")
+                            .aomText(AOMFont.caption.weight(line.isLead ? .semibold : .regular).monospacedDigit(), line.isTight ? AOMColor.warningText : AOMColor.text)
+                    }
+                }
             }
             .lineLimit(1)
             .fixedSize()
-            ZStack {
-                AOMRing(fraction: Double(ring.percent ?? 0) / 100, tint: ring.tint, lineWidth: 4)
-                Text(ring.percent.map { "\($0)%" } ?? "–").aomText(AOMFont.caption.weight(.semibold).monospacedDigit(), AOMColor.text)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                    .padding(.horizontal, AOMSpace.x1)
-            }
-            .frame(width: AOMSize.usageRing, height: AOMSize.usageRing)
+            // The rings stand still while the figures change.
+            .frame(width: AOMSize.usageFigures, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+    }
+}
+
+/// An agent by its app's own icon, as it is in the Dock. Without the app, a
+/// plain symbol in the agent's colour.
+struct AOMAgentMark: View {
+    let agent: CodingAgent
+    @MainActor private static var icons: [CodingAgent: NSImage] = [:]
+
+    var body: some View {
+        if let icon = Self.icon(agent) {
+            Image(nsImage: icon).resizable().accessibilityHidden(true)
+        } else {
+            Image(systemName: agent.symbol).font(AOMFont.headline.weight(.semibold)).foregroundStyle(agent.tint.bottomColor).accessibilityHidden(true)
+        }
+    }
+
+    @MainActor private static func icon(_ agent: CodingAgent) -> NSImage? {
+        if let known = icons[agent] { return known }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: agent.appID) else { return nil }
+        let icon = NSWorkspace.shared.icon(forFile: app.path)
+        icons[agent] = icon
+        return icon
+    }
+}
+
+extension CodingAgent {
+    /// The desktop app it comes in.
+    var appID: String {
+        switch self {
+        case .claude: "com.anthropic.claudefordesktop"
+        case .codex: "com.openai.codex"
+        case .antigravity: "com.google.antigravity"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .claude: "asterisk"
+        case .codex: "chevron.left.forwardslash.chevron.right"
+        case .antigravity: "triangle"
         }
     }
 }

@@ -109,6 +109,7 @@ enum SettingKeys {
         "reset": "resets everything",
         "version": "information", "relaunch": "an action", "hangulNotice": "information",
         "agentLimitsNow": "a reading",
+        "agentLimitsClaudeApp": "files in Claude Code's folder, with a button of their own",
         "agentLimitsStatusLine": "Claude Code's own setting",
         "terminalCommand": "a line for your shell",
     ]

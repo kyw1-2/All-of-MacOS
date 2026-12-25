@@ -157,9 +157,12 @@ extension SettingsCatalog {
     private static func agentLimitItems() -> [SettingItem] {
         let group = "Agent Limits", words = AOMExtra.agentLimits.keywords
         return [
-            switchRow(.agentLimits, group: group, help: "AOM asks each agent’s own command, which asks its maker with the sign-in it has. AOM reads no password or token, and no model runs. They are asked as AOM starts, as you open the menu bar panel or this page, and as a limit begins anew. The limit with the least left stands beside AOM’s icon, and all of them are in the panel."),
+            switchRow(.agentLimits, group: group, help: "AOM asks each agent’s own command, which asks its maker with the sign-in it has. AOM reads no password or token, and no model runs. They are asked as AOM starts, as you open the menu bar panel or this page, and as a limit begins anew. Beside AOM’s icon each agent has a small ring in its own colour, as full as its limit with the least left; all the limits are in the panel."),
             row("agentLimitsNow", .ai, group, "Used so far", "Each limit, when it begins anew, and when it runs out at this pace", words) {
                 AOMExtraOptions(.agentLimits) { AgentLimitsRows() }
+            },
+            row("agentLimitsClaudeApp", .ai, group, "Claude’s desktop app", "Tells the percentages while you work in the app", words + ["claude desktop", "extension", "connect", "클로드 앱", "연결"]) {
+                AOMExtraOptions(.agentLimits) { ClaudeAppRow() }
             },
             row("agentLimitsStatusLine", .ai, group, "Claude Code’s status line", "Tells the percentages while you work in Terminal", words + ["statusline", "상태 줄"]) {
                 AOMExtraOptions(.agentLimits) { AgentStatusLineRow() }

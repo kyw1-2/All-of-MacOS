@@ -123,7 +123,7 @@ enum SettingsSearchPath {
 /// Workbench 2 (D31): where a search result's "Show in <Category>" goes.
 enum SettingsSearchReveal {
     /// The rows of helpers on the AI page (`SettingsCatalog.helperItems`).
-    static let aiHelperRows: Set<String> = ["agentLimits", "agentLimitsNow", "agentLimitsStatusLine", "agentLimitsAlerts", "terminalCommand"]
+    static let aiHelperRows: Set<String> = ["agentLimits", "agentLimitsNow", "agentLimitsClaudeApp", "agentLimitsStatusLine", "agentLimitsAlerts", "terminalCommand"]
 
     struct Target: Equatable {
         let category: SettingsCategory
