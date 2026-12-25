@@ -149,11 +149,11 @@ enum AOMExtra: String, CaseIterable, Identifiable {
                   symbol: "server.rack", place: .page(.files), path: "Files › Servers",
                   keywords: ["ssh", "linux", "uptime", "disk full", "systemd", "서버", "상태", "부하", "디스크", "서비스"])
         case .windowReturn:
-            Words(title: "Put windows back on a monitor", detail: "Plugged in again or after sleep, each window goes to the place it had there",
+            Words(title: "Put windows back on a monitor", detail: "Plugged in again or after sleep, each window goes back to its place",
                   symbol: "macwindow.badge.plus", place: .settings(.windows), path: "Settings › Windows",
                   keywords: ["monitor", "display", "reconnect", "unplug", "wake", "restore windows", "모니터", "다시 연결", "창 되돌리기", "제자리", "외장"])
         case .fileNames:
-            Words(title: "Find any file by its name", detail: "Type / and a name in the launcher: hidden files and those inside apps too",
+            Words(title: "Find any file by its name", detail: "Type / and a name in the launcher; hidden files and those in apps too",
                   symbol: "doc.text.magnifyingglass", place: .settings(.general), path: "Settings › General",
                   keywords: ["everything", "find file", "hidden", "filename", "locate", "파일 찾기", "이름", "숨김 파일", "에브리띵"])
         case .downloadNotice:

@@ -253,6 +253,13 @@ final class AOM95AppRestTests: XCTestCase {
         return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size ? info.pbi_status : nil
     }
 
+    /// `getpriority` tells of nobody but the asker.
+    private func priority(_ pid: pid_t) -> Int32? {
+        var info = proc_taskinfo()
+        let size = Int32(MemoryLayout<proc_taskinfo>.size)
+        return proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size ? info.pti_priority : nil
+    }
+
     private func waits(for state: UInt32, _ pid: pid_t) -> Bool {
         for _ in 0..<100 {
             if status(pid) == state { return true }
@@ -285,10 +292,11 @@ final class AOM95AppRestTests: XCTestCase {
         shell.waitUntilExit()
         XCTAssertNotEqual(status(pid), stopped)
         let slow = AppRest.Rest(pids: [pid], isStopped: false)
+        let usual = try XCTUnwrap(priority(pid))
         AppRest.apply(slow)
-        XCTAssertEqual(getpriority(PRIO_DARWIN_PROCESS, id_t(pid)), 1, "in the background class")
+        XCTAssertLessThan(try XCTUnwrap(priority(pid)), usual, "in the background class")
         AppRest.lift(slow)
-        XCTAssertEqual(getpriority(PRIO_DARWIN_PROCESS, id_t(pid)), 0)
+        XCTAssertEqual(priority(pid), usual)
     }
 
     func testItsSettingsAreKept() {

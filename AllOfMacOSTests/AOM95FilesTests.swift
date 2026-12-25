@@ -38,13 +38,16 @@ final class AOM95FilesTests: XCTestCase {
         let index = try index()
         XCTAssertEqual(try found("plan", index), ["docs/Plan.md", "docs/plan b.txt", "docs/old/airplane.txt", ".config/plan", "My.app/Contents/plan.json"])
         XCTAssertEqual(try found("PLAN txt", index), ["docs/plan b.txt", "docs/old/airplane.txt"], "every word, in any order")
-        XCTAssertEqual(try found("old/plan", index), ["docs/old/airplane.txt"])
+        XCTAssertEqual(try found("old/plan", index), ["docs/old/airplane.txt"], "a folder and a part of the name")
+        XCTAssertEqual(try found("docs/plan", index), ["docs/Plan.md", "docs/plan b.txt", "docs/old/airplane.txt"])
+        XCTAssertEqual(try found("old/", index), ["docs/old"], "a folder as it is typed on the way")
+        XCTAssertTrue(try found("ocs/old/other", index).isEmpty)
         XCTAssertEqual(try found("contents", index), ["My.app/Contents"])
         XCTAssertTrue(try found("nothing", index).isEmpty)
         XCTAssertNil(FileNameTerm("p"), "one letter names half of the disk")
         XCTAssertNil(FileNameTerm("  "))
         XCTAssertNotNil(FileNameTerm("한"))
-        XCTAssertEqual(index.count, 13)
+        XCTAssertEqual(index.count, 11, "six files and five folders")
     }
 
     func testKoreanNamesAreFoundInBothSpellings() throws {
@@ -215,7 +218,8 @@ final class AOM95FilesTests: XCTestCase {
 
     func testAPhotoLosesItsPlaceAndNothingElse() async throws {
         let facts: [CFString: Any] = [kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 37.5, kCGImagePropertyGPSLatitudeRef: "N", kCGImagePropertyGPSLongitude: 127.0, kCGImagePropertyGPSLongitudeRef: "E"],
-                                      kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:05:01 10:00:00"]]
+                                      kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:05:01 10:00:00"],
+                                      kCGImagePropertyOrientation: 6]
         for (name, type) in [("photo.jpg", UTType.jpeg), ("photo.heic", .heic), ("photo.png", .png)] {
             let file = try write(picture(1, size: CGSize(width: 320, height: 240)), name, facts, type: type)
             guard await LocationRemover.hasLocation(file) else { XCTAssertNotEqual(type, .jpeg); continue }
@@ -228,7 +232,8 @@ final class AOM95FilesTests: XCTestCase {
             let original = await LocationRemover.hasLocation(file)
             XCTAssertTrue(original, "the original keeps its own")
             let source = try XCTUnwrap(CGImageSourceCreateWithURL(copy as CFURL, nil))
-            let exif = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])?[kCGImagePropertyExifDictionary] as? [CFString: Any]
+            let kept = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], exif = kept?[kCGImagePropertyExifDictionary] as? [CFString: Any]
+            XCTAssertEqual(kept?[kCGImagePropertyOrientation] as? Int, 6, "\(name) is still the right way up")
             XCTAssertEqual(exif?[kCGImagePropertyExifDateTimeOriginal] as? String, "2026:05:01 10:00:00", name)
         }
         let plain = folder.appendingPathComponent("notes.txt")

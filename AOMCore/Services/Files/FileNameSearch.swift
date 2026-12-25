@@ -10,7 +10,8 @@ public struct FileNameTerm: Equatable, Sendable {
     }
 
     let words: [Word]
-    /// "docs/plan": the last part is the name, all of it is in the path.
+    /// "docs/plan": the last part is in the name, and "docs/" in the path of
+    /// its folder. Nil without a folder.
     let path: String?
 
     /// Nil for what would find half of the disk: a single letter.
@@ -18,8 +19,10 @@ public struct FileNameTerm: Equatable, Sendable {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         var path: String?
         if text.contains("/") {
-            path = text.precomposedStringWithCanonicalMapping
-            text = text.split(separator: "/", omittingEmptySubsequences: true).last.map(String.init) ?? ""
+            let isWhole = text.hasPrefix("/"), parts = text.split(separator: "/", omittingEmptySubsequences: true)
+            let folder = parts.dropLast().joined(separator: "/")
+            if !folder.isEmpty { path = ((isWhole ? "/" : "") + folder + "/").precomposedStringWithCanonicalMapping }
+            text = parts.last.map(String.init) ?? ""
         }
         let words = text.split(separator: " ").map(String.init)
         guard let longest = words.map(\.utf8.count).max(), longest > 1 else { return nil }
@@ -118,8 +121,8 @@ extension FileNameIndex {
         }
         var hits: [FileNameHit] = []
         for one in found.value.joined() {
-            let folder = path(of: self.folder(at: one.start)), hit = folder + "/" + name(one.start, one.end)
-            if let wanted = term.path, !hit.precomposedStringWithCanonicalMapping.lowercased().contains(wanted) { continue }
+            let folder = path(of: self.folder(at: one.start)) + "/", hit = folder + name(one.start, one.end)
+            if let wanted = term.path, !folder.precomposedStringWithCanonicalMapping.lowercased().contains(wanted) { continue }
             hits.append(FileNameHit(path: hit, isFolder: names.withUnsafeBytes { $0[one.end] } == Self.slash, rank: one.rank + Self.remoteness(of: hit)))
         }
         return (Self.best(hits, limit), term.path == nil ? total.value : hits.count)

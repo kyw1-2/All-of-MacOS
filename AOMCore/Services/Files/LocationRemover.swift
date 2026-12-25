@@ -61,9 +61,12 @@ public enum LocationRemover {
     static func copyPicture(_ url: URL, to place: URL) throws {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let type = CGImageSourceGetType(source) else { throw Failure.unreadable(url.lastPathComponent) }
         let count = CGImageSourceGetCount(source)
-        // As it is, with only the notes about it written again.
+        // As it is, with only the notes about it written again. They have to be
+        // handed over: a JPEG lost its date and which way is up without them.
+        var options: [CFString: Any] = [kCGImageMetadataShouldExcludeGPS: true]
+        if let notes = CGImageSourceCopyMetadataAtIndex(source, 0, nil) { options[kCGImageDestinationMetadata] = notes }
         if count == 1, let destination = CGImageDestinationCreateWithURL(place as CFURL, type, 1, nil),
-           CGImageDestinationCopyImageSource(destination, source, [kCGImageMetadataShouldExcludeGPS: true] as CFDictionary, nil), !pictureHasLocation(place) {
+           CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, nil), !pictureHasLocation(place) {
             return
         }
         try? FileManager.default.removeItem(at: place)

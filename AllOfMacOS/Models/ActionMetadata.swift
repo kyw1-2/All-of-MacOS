@@ -535,7 +535,7 @@ extension ActionType {
         case .togglePressedKeys: return ActionMetadata(category: .utilityActions, symbol: "keyboard",
                                      description: "Shows the keys you press at the bottom of the screen, or hides them again.")
         case .goToWorkspace: return ActionMetadata(category: .spacesMissionControl, symbol: "square.stack.3d.up",
-                                     description: "Brings up the windows of AOM workspace 1–9 at once (turn on Workspaces in Settings › Windows).")
+                                     description: "Brings up the windows of AOM workspace 1–9 at once (turn it on in Settings › Windows).")
         case .sendWindowToWorkspace: return ActionMetadata(category: .spacesMissionControl, symbol: "square.stack.3d.up.fill",
                                      description: "Sends the window in front to AOM workspace 1–9 and stays here.")
         case .clearScreenDrawing: return ActionMetadata(category: .utilityActions, symbol: "eraser",
