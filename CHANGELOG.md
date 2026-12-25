@@ -1,3 +1,19 @@
+## [9.4.1] - 2026-12-25 — Copies are just copies
+
+**Clipboard**
+
+- A copy that looks like a password or a key is a copy like the others: shown, found by its words, dragged, pinned and pasted without "Hidden secret" or Show Secret, in the clipboard window, the panel, the launcher, the menu bar and Today.
+- It also stays as long as the others. It used to be deleted after 24 hours. Give one a time yourself with Expire in its menu.
+- "Hide items that look like passwords or keys", "Delete unpinned secrets after" and the `is:secret` filter are gone from Settings and the search.
+- As before, what an app marks as confidential, as password managers do, is never recorded, the history is encrypted on this Mac, and AI tools are never given a copy that looks like a password or a key.
+
+**Fewer surprises**
+
+- Scrolling Capture: Esc saves once there are more than two pictures, as Finish does. It threw everything away. Cancel still does.
+- Putting in AirPods during a call no longer counts as the end of the call and a new one, so automations at either end run once.
+- The Margin of Window Tiling is kept by shortcuts, commands and Side by Side too, not by swipes only. A zone you drew stays as you drew it. The margin is 0 until you set one.
+- A click on the sensor in the menu bar opens System Tools where it is explained. It did nothing.
+
 ## [9.4.0] - 2026-12-25 — See it, then change it
 
 **New tools**

@@ -29,6 +29,10 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.4.1
+        Item(version: "9.4.1", symbol: "doc.on.clipboard", title: "Every Copy Is Shown",
+             detail: "Copies that look like passwords or keys are no longer hidden or deleted after a day. What password managers mark as confidential is still never recorded.",
+             module: .clipboard, note: "Changed"),
         // 9.4.0
         Item(version: "9.4.0", symbol: "tablecells", title: "Copy Table",
              detail: "Select a table on the screen and paste its cells into Numbers, Excel or Google Sheets. It is in More Capture Modes, the launcher and every capture's menu.",
