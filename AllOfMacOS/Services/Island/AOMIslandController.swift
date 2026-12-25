@@ -67,7 +67,7 @@ final class AOMIslandController: ObservableObject {
         let center = NotificationCenter.default
         observers.append(center.publisher(for: NSApplication.didChangeScreenParametersNotification).receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.placed = nil; self?.refresh() })
-        let names: [Notification.Name] = [FocusSession.didChange, AOMTimers.didChange, AgentAlerts.didChange, AgentLimitsMonitor.didChange, MeetingAlerts.didUpdate,
+        let names: [Notification.Name] = [FocusSession.didChange, AOMTimers.didChange, AgentAlerts.didChange, AgentLimitsMonitor.didChange, MeetingAlerts.didUpdate, DownloadNotice.didChange,
                                           AOMContextStore.didChange]
         for name in names {
             observers.append(center.publisher(for: name).receive(on: DispatchQueue.main)
@@ -223,6 +223,7 @@ final class AOMIslandController: ObservableObject {
                                         progress: total > 0 ? Double(clipboard.stackCompleted) / Double(total) : nil,
                                         actions: [.init(id: "open", title: "Show")]))
         }
+        if let download = DownloadNotice.shared.activity { list.append(download) }
         return list
     }
 
@@ -289,7 +290,7 @@ final class AOMIslandController: ObservableObject {
         case .runbook:
             ClipboardPanelController.shared.showStack(startCollecting: false)
         case .transfer:
-            break
+            if action == "shelf" { DownloadNotice.shared.putOnShelf() } else { DownloadNotice.shared.open() }
         }
         setHovering(false)
     }

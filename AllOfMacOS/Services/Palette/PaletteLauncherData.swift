@@ -29,6 +29,9 @@ final class PaletteLauncherData: ObservableObject {
     /// 7.12 (saved searches): the conditions of the search shown.
     @Published private(set) var fileQuery = PaletteFileQuery()
 
+    /// 9.5: the rows come from the list of all names.
+    @Published private(set) var byName = false
+
     private var metadataQuery: NSMetadataQuery?
     private var metadataObserver: NSObjectProtocol?
     private var fileTicket = 0
@@ -53,6 +56,32 @@ final class PaletteLauncherData: ObservableObject {
         if PresetManager.isUIPreview { files = Self.sampleFiles(); fileStatus = .done(total: files.count); return }
         if kept.count != files.count { files = kept }
         fileStatus = .searching
+        byName = false
+        // 9.5: a name alone is in the list of all names, hidden files and those
+        // in apps too. Until there is one, Spotlight looks.
+        if AOMExtras.isOn(.fileNames), !parsed.hasConditions || parsed.folder == nil && parsed.kind == nil && parsed.within == nil {
+            FileNames.shared.open()
+            FileNames.shared.changed = { [weak self] in self?.findNames(text, ticket: ticket, orElse: nil) }
+            findNames(text, ticket: ticket) { [weak self] in self?.askSpotlight(parsed, ticket: ticket) }
+            return
+        }
+        askSpotlight(parsed, ticket: ticket)
+    }
+
+    private func findNames(_ text: String, ticket: Int, orElse: (() -> Void)?) {
+        guard fileTicket == ticket else { return }
+        Task { [weak self] in
+            let answer = await FileNames.shared.find(text)
+            guard let self, self.fileTicket == ticket else { return }
+            guard let answer else { orElse?(); return }
+            self.stopFileSearch()
+            self.byName = true
+            if self.files != answer.hits { self.files = answer.hits }
+            self.fileStatus = .done(total: answer.total)
+        }
+    }
+
+    private func askSpotlight(_ parsed: PaletteFileQuery, ticket: Int) {
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(180))
             guard let self, self.fileTicket == ticket else { return }
@@ -131,6 +160,8 @@ final class PaletteLauncherData: ObservableObject {
         fileTerm = ""
         fileQuery = PaletteFileQuery()
         fileStatus = .idle
+        byName = false
+        FileNames.shared.close()
     }
 
     // MARK: Browse

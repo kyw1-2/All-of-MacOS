@@ -547,6 +547,7 @@ final class SystemToolsModel: ObservableObject {
             runInBackground(id, { try NetworkTools.runSpeedTest() }) { self.succeed(id, $0.summary) }
         case .vpn: VPNModel.shared.present()
         case .hotspotSaver: HotspotSaver.shared.present()
+        case .appUpdates: AOMFileToolsLauncher.appUpdates()
         // 7.28
         case .windowDim:
             WindowDimmer.shared.toggle()
@@ -1163,7 +1164,7 @@ final class SystemToolsModel: ObservableObject {
     /// The one Free Up Space sheet's scans: each entry was its own tool in
     /// 3.4.x and keeps its own confirmation-free preview.
     enum CleanupScan: String, CaseIterable, Identifiable {
-        case folderSizes, largeFiles, oldDownloads, duplicates, orphans, devJunk, cache, trash
+        case folderSizes, largeFiles, oldDownloads, duplicates, similarPhotos, orphans, devJunk, cache, trash
 
         var title: String {
             switch self {
@@ -1171,6 +1172,7 @@ final class SystemToolsModel: ObservableObject {
             case .largeFiles: return "Large Files"
             case .oldDownloads: return "Old Downloads"
             case .duplicates: return "Duplicates"
+            case .similarPhotos: return "Similar Photos"
             case .orphans: return "Removed Apps"
             case .devJunk: return "Xcode Junk"
             case .cache: return "Caches"
@@ -1184,6 +1186,7 @@ final class SystemToolsModel: ObservableObject {
             case .largeFiles: return "externaldrive.badge.exclamationmark"
             case .oldDownloads: return "arrow.down.circle"
             case .duplicates: return "square.on.square"
+            case .similarPhotos: return "photo.on.rectangle"
             case .orphans: return "app.dashed"
             case .devJunk: return "hammer"
             case .cache: return "paintbrush"
@@ -1197,6 +1200,7 @@ final class SystemToolsModel: ObservableObject {
             case .largeFiles: return "Finds files over a size you choose in a folder."
             case .oldDownloads: return "Lists Downloads items untouched for a while."
             case .duplicates: return "Finds identical files by size and SHA-256."
+            case .similarPhotos: return "Finds one picture in several sizes, and pictures taken in a row."
             case .orphans: return "Finds data in your Library left by apps that are no longer on this Mac. Nothing is checked until you choose."
             case .devJunk: return "Lists rebuildable Xcode data; archives are never listed."
             case .cache: return "Lists app caches in ~/Library/Caches by size. Apps rebuild them when needed."
@@ -1243,6 +1247,7 @@ final class SystemToolsModel: ObservableObject {
         case .largeFiles: scanLargeFiles()
         case .oldDownloads: scanOldDownloads()
         case .duplicates: scanDuplicates()
+        case .similarPhotos: scanSimilarPhotos()
         case .orphans: scanOrphans()
         case .devJunk: scanDeveloperJunk()
         case .cache: scanCaches()
@@ -1482,6 +1487,42 @@ final class SystemToolsModel: ObservableObject {
             review.duplicateScan = (folder, minimum)
             self.cleanupReview = review
         }
+    }
+
+    /// 9.5: the first of each set, the one with the most pixels, is there to
+    /// compare with; which go is for the person to see.
+    private func scanSimilarPhotos() {
+        guard let folder = pickFolder(message: "Choose a folder of pictures. They are compared on this Mac. Packages such as the Photos library, and pictures that are only in iCloud, are skipped.") else { return }
+        guard canStartScan() else { return }
+        toast = "Comparing the pictures in \(folder.lastPathComponent)…"
+        let stop = AOMCancelFlag()
+        cleanupStop = stop
+        scanInBackground({ () -> [[SimilarPhotos.Print]] in
+            let files = FileTools.sizedFiles(in: folder, minimumBytes: 10_000, isCancelled: { stop.isSet })
+            let sets = SimilarPhotos.find(files) { stop.isSet }
+            if stop.isSet { throw CancellationError() }
+            return sets
+        }) { sets in
+            guard !sets.isEmpty else { self.nothingToReview("No similar pictures in \(folder.lastPathComponent)"); return }
+            self.cleanupTool = .freeUpSpace
+            self.cleanupReview = Self.review(of: sets, in: folder.lastPathComponent)
+        }
+    }
+
+    static func review(of sets: [[SimilarPhotos.Print]], in folder: String) -> CleanupReview {
+        var review = CleanupReview(title: "\(sets.count) \(sets.count == 1 ? "Set" : "Sets") of Similar Pictures in \(folder)",
+                                   detail: "In each set the largest picture is first. Click a name to look at it, and check those that can go; they move to the Trash.",
+                                   candidates: [], selected: [])
+        review.groupsByNote = true
+        for (index, set) in sets.enumerated() {
+            let name = "Set \(index + 1), like \(set[0].url.lastPathComponent)"
+            for (place, print) in set.enumerated() {
+                let candidate = CleanupCandidate(url: print.url, size: print.bytes, note: name)
+                review.candidates.append(candidate)
+                review.hints[candidate.id] = "\(print.width) \u{00D7} \(print.height)" + (place == 0 ? ", the largest" : "")
+            }
+        }
+        return review
     }
 
     /// Pearcleaner's orphaned files: ~/Library data of apps that are no

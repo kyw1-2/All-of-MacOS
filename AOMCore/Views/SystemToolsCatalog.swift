@@ -53,6 +53,8 @@ public enum SystemToolID: String, CaseIterable, Identifiable {
     case networkInfo, speedTest, vpn, dns
     // 7.25: TripMode's hotspot profile, monitor-only
     case hotspotSaver
+    // 9.5: newer versions of the apps on this Mac
+    case appUpdates
     // Homebrew
     case homebrew
     // Fix It
@@ -228,6 +230,7 @@ public enum SystemToolCatalog {
         .init(id: .killApps, title: "Kill Apps…", symbol: "xmark.octagon", group: .apps, keywords: ["force quit", "quit all", "kill", "frozen", "not responding", "memory"], help: "Opens the launcher's Kill Apps: running apps by memory, quit, force quit or quit all but the front app."),
         .init(id: .relaunchApp, title: "Relaunch App", symbol: "arrow.clockwise.circle", group: .apps, keywords: ["restart app", "reopen"], help: "Quits an open app and opens it again.", kind: .sheet),
         .init(id: .uninstall, title: "Uninstall App…", symbol: "xmark.bin", group: .apps, keywords: ["leftovers", "remove", "residue", "cleanup"], help: "Lists an app with the files it left in ~/Library before anything moves to the Trash."),
+        .init(id: .appUpdates, title: "App Updates…", symbol: "arrow.triangle.2.circlepath", group: .apps, keywords: ["update", "upgrade", "version", "app store", "업데이트", "최신"], help: "Lists apps with a newer version. Asks each app’s own update address, and Apple for the App Store.", kind: .sheet),
         .init(id: .loginItems, title: "Login Items", symbol: "person.crop.circle.badge.clock", group: .apps, keywords: ["startup", "launch agents", "open at login"], help: "Lists apps that open at login and launch agents."),
         .init(id: .awakeReasons, title: "What's Keeping Awake", symbol: "eye", group: .power, keywords: ["assertions", "pmset", "insomnia"], help: "Lists what stops the Mac or its display from sleeping now."),
         .init(id: .resetSavedState, title: "Reset Window State…", symbol: "rectangle.stack.badge.minus", group: .fixIt, keywords: ["saved application state", "reopen windows"], help: "Trashes saved window state so apps open without their old windows."),

@@ -220,6 +220,22 @@
 			<key>NSMenuItem</key>
 			<dict>
 				<key>default</key>
+				<string>Copy Photos Without Location with All of MacOS</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>copyWithoutLocation</string>
+			<key>NSPortName</key>
+			<string>All of MacOS</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.file-url</string>
+				<string>NSFilenamesPboardType</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
 				<string>Fit to a Size with All of MacOS</string>
 			</dict>
 			<key>NSMessage</key>

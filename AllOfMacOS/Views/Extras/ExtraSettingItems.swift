@@ -4,7 +4,7 @@ import SwiftUI
 // 9.4: the rows of the helpers that live in Settings.
 
 extension SettingsCatalog {
-    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + dockItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
+    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + fileItems() + dockItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
 
     /// The helpers' rows of a pane that is a page of its own.
     static func helperItems(on category: SettingsCategory) -> [SettingItem] { extraItems().filter { $0.category == category } }
@@ -56,6 +56,12 @@ extension SettingsCatalog {
                 }
             },
         ]
+    }
+
+    /// 9.5
+    private static func fileItems() -> [SettingItem] {
+        [switchRow(.fileNames, group: "Files", help: "The names of all files are listed once, which takes under a minute, and then kept up to date while you search. The list is a file on this Mac, takes about 30 MB there and no memory otherwise. Other disks and the files of macOS itself aren’t in it. It needs Full Disk Access. Without it, and with conditions such as kind:pdf, Spotlight looks."),
+         switchRow(.downloadNotice, group: "Files", help: "When a browser or another app finishes a file in Downloads. A press opens it; the second button puts it on the Drop Shelf.")]
     }
 
     /// 9.5

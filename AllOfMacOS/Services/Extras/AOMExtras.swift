@@ -19,6 +19,8 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     case agentLimits, hangulDocuments, serverWatch
     // 9.5: windows and displays
     case windowReturn, workspaces
+    // 9.5: files
+    case fileNames, downloadNotice
 
     var id: String { rawValue }
     var key: String { "AOMExtra.\(rawValue)" }
@@ -51,7 +53,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
                                     .dockHide, .lastWindowQuit, .dockPreviews, .finderMenu, .cableReport, .archivePreview,
                                     .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber,
                                     .agentLimits, .hangulDocuments, .serverWatch,
-                                    .windowReturn, .workspaces]
+                                    .windowReturn, .workspaces, .fileNames, .downloadNotice]
 
     /// The names and words of the helpers at one place, for a search.
     static func findable(at place: Place) -> String {
@@ -148,6 +150,14 @@ enum AOMExtra: String, CaseIterable, Identifiable {
             Words(title: "Put windows back on a monitor", detail: "Plugged in again or after sleep, each window goes to the place it had there",
                   symbol: "macwindow.badge.plus", place: .settings(.windows), path: "Settings › Windows",
                   keywords: ["monitor", "display", "reconnect", "unplug", "wake", "restore windows", "모니터", "다시 연결", "창 되돌리기", "제자리", "외장"])
+        case .fileNames:
+            Words(title: "Find any file by its name", detail: "Type / and a name in the launcher: hidden files and those inside apps too",
+                  symbol: "doc.text.magnifyingglass", place: .settings(.general), path: "Settings › General",
+                  keywords: ["everything", "find file", "hidden", "filename", "locate", "파일 찾기", "이름", "숨김 파일", "에브리띵"])
+        case .downloadNotice:
+            Words(title: "Tell me when a download is done", detail: "With a button to open it or put it on the shelf",
+                  symbol: "arrow.down.circle", place: .settings(.general), path: "Settings › General",
+                  keywords: ["download", "finished", "browser", "shelf", "다운로드", "받기", "완료", "알림", "선반"])
         case .workspaces:
             Words(title: "Workspaces", detail: "Groups of windows that a number brings up at once, without the slide",
                   symbol: "square.stack.3d.up", place: .settings(.windows), path: "Settings › Windows",
@@ -208,6 +218,8 @@ final class AOMExtras {
         case .serverWatch: ServerWatch.shared
         case .windowReturn: WindowReturn()
         case .workspaces: Workspaces.shared
+        case .fileNames: FileNames.shared
+        case .downloadNotice: DownloadNotice.shared
         default: nil
         }
     }

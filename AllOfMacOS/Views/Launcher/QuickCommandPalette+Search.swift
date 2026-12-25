@@ -627,6 +627,12 @@ extension QuickCommandPalette {
                 keywords: "fit size limit shrink compress smaller reduce mb kb upload attachment mail pdf photo video 용량 줄이기 압축 첨부 제출 메일 제한 메가") { AOMFileToolsLauncher.fitToSize() }
         command("files.hangul", "HWP to Text", "Copies a Hangul document as Markdown, tables included · 한글 문서를 글자로", "doc.richtext",
                 keywords: "hwp hwpx hangul hancom markdown extract text 한글 문서 파일 한컴 아래아한글 텍스트 추출 변환 마크다운") { HangulText.pick() }
+        command("files.searchable", "Make a PDF Searchable", "Reads the words on a scan, on this Mac · 스캔한 PDF에서 글자 찾기", "text.magnifyingglass",
+                keywords: "pdf ocr scan searchable text layer recognize 스캔 글자 인식 검색 되는 문서") { SearchablePDF.pick() }
+        command("files.withoutLocation", "Copy Photos Without Location", "Copies to paste into a message; the photos stay as they are · 사진 위치 지우기", "location.slash",
+                keywords: "photo picture location gps exif privacy send share metadata 사진 위치 정보 지우기 개인정보 보내기") { PhotoLocation.pick() }
+        command("tools.appUpdates", "App Updates", "Which apps have a newer version, App Store and Homebrew too · 앱 업데이트", "arrow.triangle.2.circlepath",
+                keywords: "update upgrade version sparkle latest macupdater app store homebrew 업데이트 최신 버전 앱") { AOMFileToolsLauncher.appUpdates() }
         command("files.compare", "Compare Files", "Two texts line by line, or two images overlaid · 파일 비교", "rectangle.split.2x1",
                 keywords: "compare diff kaleidoscope text image difference 비교 차이 diff") { AOMFileToolsLauncher.compareFiles() }
         command("menubar.strip", "Menu Bar Strip", "Every menu bar icon in one row, hidden ones first · 메뉴바 아이콘 띠", "menubar.rectangle",
@@ -1267,7 +1273,7 @@ extension QuickCommandPalette {
     private func fileSearchItem() -> PaletteItem {
         let text = trimmed
         return PaletteItem(id: "files.search", title: "Search Files for “\(text)”",
-                                 subtitle: "Spotlight results on this Mac", icon: "doc.text.magnifyingglass", section: .files,
+                                 subtitle: AOMExtras.isOn(.fileNames) ? "Every name on this Mac, hidden ones too" : "Spotlight results on this Mac", icon: "doc.text.magnifyingglass", section: .files,
                                  primary: PaletteAction(title: "Search Files", effect: .push(.tool(.files(text)))) {},
                                  placement: .fallback)
     }
@@ -1308,6 +1314,8 @@ extension QuickCommandPalette {
                         : PaletteSearch.filtered(rows.filter { !last.contains($0.id) }, query: query) + rows.filter { last.contains($0.id) }
                 default: items = PaletteSearch.filtered(routeItems(route), query: query)
                 }
+            } else if slashedName != nil {
+                items = data.files.map { fileRow($0, group: nil) }
             } else {
                 let gated = AOMModuleSwitches.gated(allItems.map { ($0.id, $0) }, isSearching: isSearching,
                                                     mark: { $0.accessory = "Off" }, turnOnRow: moduleTurnOnRow)

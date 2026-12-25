@@ -425,6 +425,11 @@ extension QuickCommandPalette {
         }
     }
 
+    /// What follows a "/" at the start, where every name on the disk is known.
+    var slashedName: String? {
+        navigation.isRoot && query.hasPrefix("/") && AOMExtras.isOn(.fileNames) ? String(query.dropFirst()) : nil
+    }
+
     func queryChanged72() {
         switch navigation.current {
         case .tool(.files)?:
@@ -440,6 +445,8 @@ extension QuickCommandPalette {
                 brew.whenIdle { if brew.searchText == term { brew.search() } }
             }
         case nil:
+            // 9.5: "/" and a name, and only files are looked for.
+            if let name = slashedName { data.searchFiles(name) } else if data.fileStatus != .idle { data.resetFiles() }
             // People and events join the root search once access was given.
             if searchScope == .all, isSearching, contacts.people == nil, contacts.access == .granted { DispatchQueue.main.async { contacts.load() } }
         default:

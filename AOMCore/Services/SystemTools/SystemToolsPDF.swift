@@ -405,6 +405,53 @@ public enum PDFTools {
         return context.makeImage()
     }
 
+    // MARK: Words on scans (9.5)
+
+    /// A line of text and where it stands: 0 to 1, from the lower left corner.
+    public struct Line: Equatable, Sendable {
+        public let text: String
+        public let box: CGRect
+        public init(text: String, box: CGRect) { (self.text, self.box) = (text, box) }
+    }
+
+    /// Whether anything on the page can be searched already.
+    public static func hasWords(_ page: PDFPage) -> Bool {
+        (page.string ?? "").contains { $0.isLetter || $0.isNumber }
+    }
+
+    /// The page as it looks, with the words that were read on it laid over it
+    /// where they stand, unseen: they can be found, chosen and copied.
+    public static func page(_ page: PDFPage, with lines: [Line]) -> PDFPage? {
+        guard let ref = page.pageRef else { return nil }
+        let box = ref.getBoxRect(.cropBox), rotation = normalizedRotation(Int(ref.rotationAngle))
+        var sheet = CGRect(origin: .zero, size: rotation == 90 || rotation == 270 ? CGSize(width: box.height, height: box.width) : box.size)
+        let data = NSMutableData()
+        guard let consumer = CGDataConsumer(data: data), let context = CGContext(consumer: consumer, mediaBox: &sheet, nil) else { return nil }
+        context.beginPDFPage(nil)
+        context.saveGState()
+        context.concatenate(ref.getDrawingTransform(.cropBox, rect: sheet, rotate: 0, preserveAspectRatio: true))
+        context.drawPDFPage(ref)
+        context.restoreGState()
+        context.setTextDrawingMode(.invisible)
+        for line in lines {
+            let place = CGRect(x: line.box.minX * sheet.width, y: line.box.minY * sheet.height, width: line.box.width * sheet.width, height: line.box.height * sheet.height)
+            guard place.width > 1, place.height > 1, !line.text.isEmpty else { continue }
+            let font = CTFontCreateWithName("AppleSDGothicNeo-Regular" as CFString, place.height * 0.8, nil)
+            let words = CTLineCreateWithAttributedString(NSAttributedString(string: line.text, attributes: [.font: font]))
+            let width = CTLineGetTypographicBounds(words, nil, nil, nil)
+            guard width > 0 else { continue }
+            context.saveGState()
+            context.translateBy(x: place.minX, y: place.minY + place.height * 0.2)
+            context.scaleBy(x: place.width / width, y: 1)
+            context.textPosition = .zero
+            CTLineDraw(words, context)
+            context.restoreGState()
+        }
+        context.endPDFPage()
+        context.closePDF()
+        return PDFDocument(data: data as Data)?.page(at: 0)
+    }
+
     // MARK: Passwords
 
     /// A copy that asks for `password` to open (the same password also

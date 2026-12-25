@@ -51,6 +51,8 @@ struct FileActionList {
         case .makeZip: return exist ? page.makeZip.map { run in all(verb) { _ in run() } } : nil
         case .forWindows: return exist ? AOMBarAction(verb, choices: forWindows) : nil
         case .asMarkdown: return exist && urls.allSatisfy(HangulDocument.isOne) ? AOMBarAction(verb, choices: asMarkdown) : nil
+        case .withoutLocation: return exist && urls.contains(where: PhotoLocation.isOne) ? there(verb) { PhotoLocation.copy($0) } : nil
+        case .searchable: return exist && urls.allSatisfy(SearchablePDF.isOne) ? there(verb) { SearchablePDF.make($0) } : nil
         case .convert:
             let media = page.opensTools ? urls.filter { MediaConverter.kind(of: $0) != nil } : []
             return media.isEmpty ? nil : there(verb) { now in AOMFileToolsLauncher.convertMedia(now.filter(media.contains)) }

@@ -3,6 +3,17 @@ import AppKit
 import SwiftUI
 
 extension QuickCommandPalette {
+    /// Why something may be missing from the files by name.
+    var fileNamesNote: String? {
+        switch FileNames.shared.state {
+        case .needsAccess: "This needs Full Disk Access for All of MacOS (System Settings › Privacy & Security). Until then Spotlight looks."
+        case .making: "The list of names is being made. Until then Spotlight looks."
+        case .failed: "The list of names couldn’t be made. Spotlight looks instead."
+        case .ready where FileNames.shared.closed > 0: "\(FileNames.shared.closed) folders are closed to All of MacOS and aren’t in the list."
+        case .ready, .off: nil
+        }
+    }
+
     // MARK: Headers
 
     var routeHeader72: RouteHeader? {
@@ -15,6 +26,16 @@ extension QuickCommandPalette {
         case .tool(.vpn)? where vpn.services.isEmpty && !vpn.hasTailscale:
             return RouteHeader(symbol: "lock.shield", tint: AOMModule.systemTools.hue, title: "No VPN Set Up",
                                detail: "VPN profiles from System Settings › VPN and Tailscale appear here.")
+        case .tool(.files)? where data.byName && data.fileStatus == .done(total: 0):
+            return RouteHeader(symbol: "doc.text.magnifyingglass", tint: AOMModule.files.hue, title: "No File Called “\(trimmed)”",
+                               detail: fileNamesNote ?? "Every name on this Mac was looked through, but not other disks and the files of macOS itself.")
+        case nil where slashedName != nil && data.files.isEmpty:
+            if let name = slashedName, name.count > 1, case .done = data.fileStatus {
+                return RouteHeader(symbol: "doc.text.magnifyingglass", tint: AOMModule.files.hue, title: "No File Called “\(name)”",
+                                   detail: fileNamesNote ?? "Every name on this Mac was looked through, but not other disks and the files of macOS itself.")
+            }
+            return RouteHeader(symbol: "doc.text.magnifyingglass", tint: AOMModule.files.hue, title: "Files by Name",
+                               detail: fileNamesNote ?? "Type part of a name after the slash. More words narrow it down, and docs/plan looks in docs.")
         case .tool(.files)?:
             switch data.fileStatus {
             case .idle where trimmed.isEmpty:
