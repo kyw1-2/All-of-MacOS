@@ -101,8 +101,8 @@ final class MicMuteController: ObservableObject {
     private var localMonitor: Any?
     private var holdWatchdog: Timer?
     private var launchObserver: NSObjectProtocol?
-    private var systemListener: AudioObjectPropertyListenerBlock?
-    private var deviceListeners: [(AudioDeviceID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+    private var systemListener: AOMPropertyListener?
+    private var deviceListeners: [AOMPropertyListener] = []
     private var listenedDevice: AudioDeviceID?
     private var followsAudioService = false
     private var recoveryObserver: NSObjectProtocol?
@@ -371,12 +371,9 @@ final class MicMuteController: ObservableObject {
 
     private func installAudioListeners() {
         if systemListener == nil {
-            var address = AudioOutputService.address(kAudioHardwarePropertyDefaultInputDevice)
-            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            systemListener = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject),
+                                                 AudioOutputService.address(kAudioHardwarePropertyDefaultInputDevice)) { [weak self] in
                 MainActor.assumeIsolated { self?.defaultInputChanged() }
-            }
-            if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main, block) == noErr {
-                systemListener = block
             }
         }
         listenToDevice(hardware.deviceID())
@@ -393,10 +390,7 @@ final class MicMuteController: ObservableObject {
     }
 
     private func removeAudioListeners() {
-        if let systemListener {
-            var address = AudioOutputService.address(kAudioHardwarePropertyDefaultInputDevice)
-            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main, systemListener)
-        }
+        systemListener?.remove()
         systemListener = nil
         listenToDevice(nil)
     }
@@ -404,10 +398,7 @@ final class MicMuteController: ObservableObject {
     /// Mute and volume of the default input, on every element that has them.
     private func listenToDevice(_ device: AudioDeviceID?) {
         guard device != listenedDevice else { return }
-        for (id, address, block) in deviceListeners {
-            var address = address
-            AudioObjectRemovePropertyListenerBlock(id, &address, DispatchQueue.main, block)
-        }
+        deviceListeners.forEach { $0.remove() }
         deviceListeners.removeAll()
         listenedDevice = device
         guard let device else { return }
@@ -415,12 +406,8 @@ final class MicMuteController: ObservableObject {
             for element: AudioObjectPropertyElement in [kAudioObjectPropertyElementMain, 1, 2] {
                 var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeInput, mElement: element)
                 guard AudioObjectHasProperty(device, &address) else { continue }
-                let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-                    MainActor.assumeIsolated { self?.hardwareChanged() }
-                }
-                if AudioObjectAddPropertyListenerBlock(device, &address, DispatchQueue.main, block) == noErr {
-                    deviceListeners.append((device, address, block))
-                }
+                let listener = AOMPropertyListener(device, address) { [weak self] in MainActor.assumeIsolated { self?.hardwareChanged() } }
+                if let listener { deviceListeners.append(listener) }
             }
         }
     }

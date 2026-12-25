@@ -213,10 +213,11 @@ final class AppAudioEngine {
     private var receiverChecks = 0
     var failedProcessIDs: [pid_t: [AudioObjectID]] = [:]
     private var outputTopology: [String: AudioDeviceID] = [:]
-    private var processListeners: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
+    private var processListeners: [AudioObjectID: AOMPropertyListener] = [:]
     var errors: [pid_t: String] = [:]
     var retryAfter: [pid_t: TimeInterval] = [:]
-    private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+    private var listeners: [(address: AudioObjectPropertyAddress, told: () -> Void)] = []
+    private var systemListeners: [AOMPropertyListener] = []
     /// A muted process tap must never survive across system sleep with its
     /// aggregate IOProc no longer serviced. Keep the user's saved preferences.
     var systemSleeping: Bool { syncGate.suspended }
@@ -264,7 +265,7 @@ final class AppAudioEngine {
                          kAudioHardwarePropertyDefaultOutputDevice,
                          kAudioHardwarePropertyDevices,
                          kAudioHardwarePropertyServiceRestarted] {
-            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            let told: () -> Void = { [weak self] in
                 if selector == kAudioHardwarePropertyServiceRestarted {
                     self?.audioServiceRestarted()
                     return
@@ -281,7 +282,7 @@ final class AppAudioEngine {
                 }
                 self?.scheduleSync()
             }
-            listeners.append((AudioOutputService.address(selector), block))
+            listeners.append((AudioOutputService.address(selector), told))
         }
         listenToSystem()
         // 7.27: every 2 s (the shortest sweep interval) instead of every
@@ -316,13 +317,9 @@ final class AppAudioEngine {
 
     /// The engine's listeners on the system object. 9.3.1: again after macOS
     /// restarted its audio service; removed first then, so none is told twice.
-    private func listenToSystem(again: Bool = false) {
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        for (address, block) in listeners {
-            var address = address
-            if again { AudioObjectRemovePropertyListenerBlock(system, &address, DispatchQueue.main, block) }
-            AudioObjectAddPropertyListenerBlock(system, &address, DispatchQueue.main, block)
-        }
+    private func listenToSystem() {
+        systemListeners.forEach { $0.remove() }
+        systemListeners = listeners.compactMap { AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject), $0.address, told: $0.told) }
     }
 
     /// Stays suspended across *all* sync paths, including HAL callbacks,
@@ -356,8 +353,9 @@ final class AppAudioEngine {
     private func audioServiceRestarted() {
         AudioEventLog.shared.record(.outputStopped, source: "system", detail: "Core Audio restarted: process taps and output graphs are made again")
         AudioOutputService.invalidateDeviceCache()
+        processListeners.values.forEach { $0.forget() }
         processListeners.removeAll()
-        listenToSystem(again: true)
+        listenToSystem()
         stopAll()
         syncOnceDevicesSettle()
         rearmBackstop()
@@ -1028,15 +1026,11 @@ final class AppAudioEngine {
         // removing its listener then only logged "no object with given ID"
         // (11 times in 3 hours). Remove it only while the object still answers.
         for id in Array(processListeners.keys) where !live.contains(id) {
-            if let block = processListeners.removeValue(forKey: id), AudioObjectHasProperty(id, &playingAddress) {
-                AudioObjectRemovePropertyListenerBlock(id, &playingAddress, DispatchQueue.main, block)
-            }
+            guard let listener = processListeners.removeValue(forKey: id) else { continue }
+            if AudioObjectHasProperty(id, &playingAddress) { listener.remove() } else { listener.forget() }
         }
         for id in live where processListeners[id] == nil {
-            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.playbackChanged(id) }
-            if AudioObjectAddPropertyListenerBlock(id, &playingAddress, DispatchQueue.main, block) == noErr {
-                processListeners[id] = block
-            }
+            processListeners[id] = AOMPropertyListener(id, playingAddress) { [weak self] in self?.playbackChanged(id) }
         }
     }
 

@@ -34,7 +34,7 @@ final class SoundOutputOrderService: ObservableObject {
     @Published private(set) var current: String?
 
     private var order: SoundOutputOrder?
-    private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+    private var listeners: [AOMPropertyListener] = []
     private var decision: DispatchWorkItem?
     private var throttle = MicrophonePinThrottle()
     /// AOM asked for this one: the sound arriving there is no one's pick.
@@ -52,22 +52,15 @@ final class SoundOutputOrderService: ObservableObject {
         current = AudioOutputService.currentDevice()?.uid
         connected = Set(outputs.map(\.device.uid))
         order = SoundOutputOrder(outputs: outputs.map(\.plan), current: current)
-        for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice] {
-            var address = AOMCoreAudio.address(selector)
-            let block: AudioObjectPropertyListenerBlock = { _, _ in
+        listeners = [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice].compactMap { selector in
+            AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject), AOMCoreAudio.address(selector)) {
                 MainActor.assumeIsolated { SoundOutputOrderService.shared.heard() }
-            }
-            if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block) == noErr {
-                listeners.append((address, block))
             }
         }
     }
 
     func stop() {
-        for (address, block) in listeners {
-            var address = address
-            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block)
-        }
+        listeners.forEach { $0.remove() }
         listeners = []
         decision?.cancel()
         decision = nil

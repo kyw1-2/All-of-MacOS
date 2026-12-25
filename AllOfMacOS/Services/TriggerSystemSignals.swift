@@ -352,7 +352,7 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     private var usbWatch: AOMDeviceWatch?
     private var bluetoothTokens: [IOBluetoothUserNotification] = []
     private var bluetoothDisconnectTokens: [String: IOBluetoothUserNotification] = [:]
-    private var audioListener: (AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)?
+    private var audioListener: AOMPropertyListener?
     /// The listener that counts; see `observeAudioOutput`.
     private var audioListening = 0
     private var audioRestarts: NSObjectProtocol?
@@ -426,11 +426,8 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
         usbWatch = nil
         bluetoothTokens.forEach { $0.unregister() }; bluetoothTokens.removeAll()
         bluetoothDisconnectTokens.values.forEach { $0.unregister() }; bluetoothDisconnectTokens.removeAll()
-        if let (address, block) = audioListener {
-            var a = address
-            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &a, .main, block)
-            audioListener = nil
-        }
+        audioListener?.remove()
+        audioListener = nil
         audioListening += 1
         fileWatchers.values.forEach { $0.stop() }; fileWatchers.removeAll()
         clipboardSink = nil
@@ -608,22 +605,16 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
             }
             MainActor.assumeIsolated { AudioServiceRestart.watch() }
         }
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        let address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
         // 9.3.1: only the listener of this start speaks. All automations register
-        // again with every edit, and a removed listener can still be heard: one
-        // change is on its way already, or Core Audio doesn't know the block again
-        // (Swift wraps the closure anew for the removal). Each one left would run
-        // the automation once more.
+        // again with every edit, and each one left would run the automation once more.
         audioListening += 1
         let mine = audioListening
-        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+        audioListener = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject), address) { [weak self] in
             guard let self, self.audioListening == mine else { return }
             self.send(.audioOutputChanged)
-        }
-        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block) == noErr {
-            audioListener = (address, block)
         }
     }
 

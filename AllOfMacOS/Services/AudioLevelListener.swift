@@ -12,7 +12,7 @@ final class AudioLevelListener {
     enum Side { case output, input }
     private let side: Side
     private var changed: (() -> Void)?
-    private var listeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+    private var listeners: [AOMPropertyListener] = []
     private var quietChanges: NSObjectProtocol?
 
     init(_ side: Side) { self.side = side }
@@ -74,7 +74,7 @@ final class AudioLevelListener {
     private func listen(_ device: AudioObjectID, _ property: AudioObjectPropertyAddress, rebinds: Bool = false) {
         var property = property
         guard AudioObjectHasProperty(device, &property) else { return }
-        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+        let listener = AOMPropertyListener(device, property) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, let changed = self.changed else { return }
                 if rebinds {
@@ -84,25 +84,15 @@ final class AudioLevelListener {
                 changed()
             }
         }
-        if AudioObjectAddPropertyListenerBlock(device, &property, .main, block) == noErr {
-            listeners.append((device, property, block))
-        }
+        if let listener { listeners.append(listener) }
     }
 
     private func removeAll() {
-        Self.remove(listeners)
+        listeners.forEach { $0.remove() }
         listeners.removeAll()
     }
 
-    private nonisolated static func remove(_ listeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)]) {
-        for (device, property, block) in listeners {
-            var property = property
-            AudioObjectRemovePropertyListenerBlock(device, &property, .main, block)
-        }
-    }
-
     deinit {
-        Self.remove(listeners)
         if let quietChanges { NotificationCenter.default.removeObserver(quietChanges) }
     }
 }

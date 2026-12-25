@@ -337,9 +337,9 @@ final class AirPlayDirectStream: AppAudioActivitySource {
     /// a HomePod played through it.
     private let napGuard = AirPlayNapGuard(reason: "AirPlay direct stream (realtime audio)")
     private let queue: DispatchQueue
-    private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+    private var listeners: [AOMPropertyListener] = []
     /// On the AirPlay device itself, not the aggregate (its availability).
-    private var deviceListeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+    private var deviceListeners: [AOMPropertyListener] = []
 
     /// The nominal rate or stream layout changed: the engine rebuilds the session.
     var needsRebuild: Bool { reconfigured.load() != 0 }
@@ -436,15 +436,9 @@ final class AirPlayDirectStream: AppAudioActivitySource {
         AudioDeviceDestroyIOProcID(aggregateID, procID)
         self.procID = nil
         napGuard.release()
-        for (address, block) in listeners {
-            var address = address
-            AudioObjectRemovePropertyListenerBlock(aggregateID, &address, queue, block)
-        }
+        listeners.forEach { $0.remove() }
         listeners.removeAll()
-        for (address, block) in deviceListeners {
-            var address = address
-            AudioObjectRemovePropertyListenerBlock(deviceID, &address, queue, block)
-        }
+        deviceListeners.forEach { $0.remove() }
         deviceListeners.removeAll()
     }
 
@@ -454,48 +448,42 @@ final class AirPlayDirectStream: AppAudioActivitySource {
             (kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeOutput),
             (kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeInput)]
         for (selector, scope) in changes {
-            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
-            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            let address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+            let listener = AOMPropertyListener(aggregateID, address, on: queue) { [weak self] in
                 guard let self, self.stopRequested.load() == 0 else { return }
                 self.reconfigured.store(1)
                 onReconfigure()
             }
-            if AudioObjectAddPropertyListenerBlock(aggregateID, &address, queue, block) == noErr {
-                listeners.append((address, block))
-            }
+            if let listener { listeners.append(listener) }
         }
         // The HAL's report of an IO cycle that missed its deadline. Logged
         // and counted; an isolated overload is left alone (no fuse here).
-        var overload = AudioObjectPropertyAddress(mSelector: kAudioDeviceProcessorOverload,
+        let overload = AudioObjectPropertyAddress(mSelector: kAudioDeviceProcessorOverload,
             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         let name = eventName
         // 7.38 (HomePod report, phase 1): an overload names its receiver, so
         // one stall reported by several apps' streams counts once.
         let receiver = receiverKey, session = self.session
-        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+        let late = AOMPropertyListener(aggregateID, overload, on: queue) { [weak self] in
             guard let self, self.stopRequested.load() == 0 else { return }
             self.overloads.add()
             let detail = AudioSystemLoad.overloadDetail()
             AudioEventLog.shared.record(.overload, source: name, receiver: receiver, session: session, detail: detail)
         }
-        if AudioObjectAddPropertyListenerBlock(aggregateID, &overload, queue, block) == noErr {
-            listeners.append((overload, block))
-        }
+        if let late { listeners.append(late) }
         // 6.5: the receiver itself dropping (HomePod asleep, out of range,
         // reconnecting) rebuilds at once instead of after the 5 s watchdog,
         // so the app's own playback is not held muted meanwhile.
-        var alive = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsAlive,
+        let alive = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsAlive,
             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        let aliveBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+        let gone = AOMPropertyListener(deviceID, alive, on: queue) { [weak self] in
             guard let self, self.stopRequested.load() == 0 else { return }
             AudioEventLog.shared.record(.outputStopped, source: name, receiver: receiver, session: session,
                                         detail: "AirPlay receiver availability changed")
             self.reconfigured.store(1)
             onReconfigure()
         }
-        if AudioObjectAddPropertyListenerBlock(deviceID, &alive, queue, aliveBlock) == noErr {
-            deviceListeners.append((alive, aliveBlock))
-        }
+        if let gone { deviceListeners.append(gone) }
     }
 
     // MARK: IO thread

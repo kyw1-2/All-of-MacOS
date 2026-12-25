@@ -188,6 +188,7 @@ extension AudioOutputRestore {
     /// video about a second in. When the user opts in, hold the output on the last
     /// local device for as long as AOM runs.
     private nonisolated(unsafe) static var mediaGuardInstalled = false
+    private nonisolated(unsafe) static var mediaGuard: AOMPropertyListener?
 
     static func startMediaPlaybackGuard() {
         guard !mediaGuardInstalled, shouldForceLocalOutput else { return }
@@ -198,8 +199,8 @@ extension AudioOutputRestore {
     }
 
     private static func listenForMediaGuard() {
-        var address = propertyAddress(kAudioHardwarePropertyDefaultOutputDevice)
-        let block: AudioObjectPropertyListenerBlock = { _, _ in
+        mediaGuard?.remove()
+        mediaGuard = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject), propertyAddress(kAudioHardwarePropertyDefaultOutputDevice)) {
             // Give the change a moment to settle, then only act on a route that is
             // still AirPlay and was not a change the user made inside AOM.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
@@ -210,8 +211,6 @@ extension AudioOutputRestore {
                     level: .action)
             }
         }
-        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address,
-                                            DispatchQueue.main, block)
     }
 
     /// Starting the app-audio engine can make macOS re-open the last AirPlay route

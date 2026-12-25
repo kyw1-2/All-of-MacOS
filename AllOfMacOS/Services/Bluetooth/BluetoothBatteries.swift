@@ -235,7 +235,7 @@ final class MicrophonePin {
     static let shared = MicrophonePin()
     static let uidKey = "AOMMicrophonePinUID"
 
-    private var listener: (AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)?
+    private var listener: AOMPropertyListener?
 
     var pinnedUID: String? {
         let value = UserDefaults.standard.string(forKey: Self.uidKey)
@@ -244,10 +244,7 @@ final class MicrophonePin {
 
     func refresh() {
         if pinnedUID == nil || PresetManager.isRunningTests || PresetManager.isUIPreview {
-            if let (address, block) = listener {
-                var address = address
-                AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block)
-            }
+            listener?.remove()
             listener = nil
             return
         }
@@ -256,12 +253,8 @@ final class MicrophonePin {
             hearsRestarts = true
             AudioServiceRestart.onRestart { MicrophonePin.shared.listenAgain() }
         }
-        var address = AOMCoreAudio.address(kAudioHardwarePropertyDefaultInputDevice)
-        let block: AudioObjectPropertyListenerBlock = { _, _ in
+        listener = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject), AOMCoreAudio.address(kAudioHardwarePropertyDefaultInputDevice)) {
             MainActor.assumeIsolated { MicrophonePin.shared.enforce() }
-        }
-        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block) == noErr {
-            listener = (address, block)
         }
         enforce()
     }
@@ -270,10 +263,7 @@ final class MicrophonePin {
 
     /// The audio service started again and forgot the listener.
     private func listenAgain() {
-        if let (address, block) = listener {
-            var address = address
-            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block)
-        }
+        listener?.remove()
         listener = nil
         refresh()
     }

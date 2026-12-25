@@ -8,7 +8,7 @@ import Foundation
 @MainActor
 final class AOMCameraWatch {
     private let told: (Bool) -> Void
-    private var watched: [CMIOObjectID: CMIOObjectPropertyListenerBlock] = [:]
+    private var watched: [CMIOObjectID: AOMPropertyListener] = [:]
     private(set) var isOn = false
 
     init(told: @escaping (Bool) -> Void) {
@@ -18,24 +18,15 @@ final class AOMCameraWatch {
         isOn = AOMInUse.isAnyCameraOn()
     }
 
-    deinit {
-        for (object, block) in watched {
-            var address = AOMInUse.cameraAddress(Self.selector(of: object))
-            CMIOObjectRemovePropertyListenerBlock(object, &address, .main, block)
-        }
-    }
-
     nonisolated private static func selector(of object: CMIOObjectID) -> CMIOObjectPropertySelector {
         object == CMIOObjectID(kCMIOObjectSystemObject)
             ? CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices) : CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere)
     }
 
     private func listen(_ object: CMIOObjectID, _ selector: CMIOObjectPropertySelector) {
-        let block: CMIOObjectPropertyListenerBlock = { [weak self] _, _ in
+        watched[object] = AOMPropertyListener(camera: object, AOMInUse.cameraAddress(selector)) { [weak self] in
             MainActor.assumeIsolated { self?.look() }
         }
-        var address = AOMInUse.cameraAddress(selector)
-        if CMIOObjectAddPropertyListenerBlock(object, &address, .main, block) == noErr { watched[object] = block }
     }
 
     /// Cameras come and go.

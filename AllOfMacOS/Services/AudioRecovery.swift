@@ -165,7 +165,7 @@ enum AudioServiceRestart {
     /// The service is back before its devices are.
     static let settleSeconds: TimeInterval = 1.5
     private static var handlers: [@MainActor () -> Void] = []
-    private static var listener: AudioObjectPropertyListenerBlock?
+    private static var listener: AOMPropertyListener?
 
     /// `handler` adds its own listeners again and reads what they tell of. It
     /// is kept for good: for what lives as long as AOM, asked once.
@@ -179,16 +179,11 @@ enum AudioServiceRestart {
 
     private static func listen() {
         let system = AudioObjectID(kAudioObjectSystemObject)
-        var address = AOMCoreAudio.address(kAudioHardwarePropertyServiceRestarted)
-        let block: AudioObjectPropertyListenerBlock
-        if let listener {
-            // Taken away first, so that none is told twice.
-            AudioObjectRemovePropertyListenerBlock(system, &address, DispatchQueue.main, listener)
-            block = listener
-        } else {
-            block = { _, _ in MainActor.assumeIsolated { restarted() } }
+        // Taken away first, so that none is told twice.
+        listener?.remove()
+        listener = AOMPropertyListener(system, AOMCoreAudio.address(kAudioHardwarePropertyServiceRestarted)) {
+            MainActor.assumeIsolated { restarted() }
         }
-        listener = AudioObjectAddPropertyListenerBlock(system, &address, DispatchQueue.main, block) == noErr ? block : nil
     }
 
     private static func restarted() {

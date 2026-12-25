@@ -17,8 +17,8 @@ import Vision
 final class MicrophoneActivityWatcher {
     private let onChange: (Bool) -> Void
     private var device = AudioObjectID(kAudioObjectUnknown)
-    private var runningBlock: AudioObjectPropertyListenerBlock?
-    private var defaultBlock: AudioObjectPropertyListenerBlock?
+    private var running: AOMPropertyListener?
+    private var chosen: AOMPropertyListener?
     private var last: Bool?
     private var restarts: NSObjectProtocol?
 
@@ -33,16 +33,12 @@ final class MicrophoneActivityWatcher {
 
     func start() {
         stop() // 7.27: a second start() added a second listener
-        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.attachToDefault() }
-        var address = Self.defaultInputAddress
-        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block) == noErr {
-            defaultBlock = block
-        }
+        chosen = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject), Self.defaultInputAddress) { [weak self] in self?.attachToDefault() }
         attachToDefault()
         // 9.3.1: the audio service starts again without its listeners.
         if restarts == nil {
             restarts = NotificationCenter.default.addObserver(forName: AudioServiceRestart.didRestart, object: nil, queue: .main) { [weak self] _ in
-                guard let self, self.defaultBlock != nil else { return }
+                guard let self, self.chosen != nil else { return }
                 let before = self.last
                 self.start()
                 // What changed meanwhile is told, not taken for the start.
@@ -54,11 +50,8 @@ final class MicrophoneActivityWatcher {
 
     func stop() {
         detach()
-        if let defaultBlock {
-            var address = Self.defaultInputAddress
-            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, defaultBlock)
-        }
-        defaultBlock = nil
+        chosen?.remove()
+        chosen = nil
         last = nil
     }
 
@@ -91,19 +84,14 @@ final class MicrophoneActivityWatcher {
         if next != device {
             detach()
             device = next
-            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.report() }
-            var address = Self.runningAddress
-            if AudioObjectAddPropertyListenerBlock(next, &address, .main, block) == noErr { runningBlock = block }
+            running = AOMPropertyListener(next, Self.runningAddress) { [weak self] in self?.report() }
         }
         report()
     }
 
     private func detach() {
-        if let runningBlock, device != kAudioObjectUnknown {
-            var address = Self.runningAddress
-            AudioObjectRemovePropertyListenerBlock(device, &address, .main, runningBlock)
-        }
-        runningBlock = nil
+        running?.remove()
+        running = nil
         device = AudioObjectID(kAudioObjectUnknown)
     }
 

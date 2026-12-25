@@ -36,7 +36,7 @@ final class AirPlayOutputRenderer {
         get { stateLock.lock(); defer { stateLock.unlock() }; return mixerStorage }
         set { stateLock.lock(); mixerStorage = newValue; stateLock.unlock() }
     }
-    private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+    private var listeners: [AOMPropertyListener] = []
     private var startedAt: TimeInterval = 0
     /// The rate the bridge resamples to and the AUHAL input format uses.
     private var configuredRate: Double = 0
@@ -251,28 +251,20 @@ final class AirPlayOutputRenderer {
         }
         for selector in [kAudioDevicePropertyDeviceIsAlive, kAudioDevicePropertyNominalSampleRate,
                          kAudioDevicePropertyBufferFrameSize, kAudioDevicePropertyStreamConfiguration] {
-            var address = AudioObjectPropertyAddress(mSelector: selector,
+            let address = AudioObjectPropertyAddress(mSelector: selector,
                 mScope: selector == kAudioDevicePropertyStreamConfiguration ? kAudioDevicePropertyScopeOutput : kAudioObjectPropertyScopeGlobal,
                 mElement: kAudioObjectPropertyElementMain)
-            let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-                self?.configurationChanged()
-            }
-            if AudioObjectAddPropertyListenerBlock(deviceID, &address, queue, listener) == noErr {
-                listeners.append((address, listener))
-            }
+            let listener = AOMPropertyListener(deviceID, address, on: queue) { [weak self] in self?.configurationChanged() }
+            if let listener { listeners.append(listener) }
         }
         // 3.3.3 (A01): the HAL's own word for an IO cycle that ran past its
         // deadline (kAudioDeviceProcessorOverload, documented in
         // AudioHardware.h; sent from the IO thread, delivered here on the
         // device queue). Counted beside the sample-time gaps it explains.
-        var overloadAddress = AudioObjectPropertyAddress(mSelector: kAudioDeviceProcessorOverload,
+        let overloadAddress = AudioObjectPropertyAddress(mSelector: kAudioDeviceProcessorOverload,
             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        let overloadListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            self?.processorOverloaded()
-        }
-        if AudioObjectAddPropertyListenerBlock(deviceID, &overloadAddress, queue, overloadListener) == noErr {
-            listeners.append((overloadAddress, overloadListener))
-        }
+        let late = AOMPropertyListener(deviceID, overloadAddress, on: queue) { [weak self] in self?.processorOverloaded() }
+        if let late { listeners.append(late) }
         // The share of the IO cycle's client portion the HAL gives this
         // process (kAudioDevicePropertyIOCycleUsage, 0…1). 1, the default,
         // is already the most: the IO thread starts as early as it can, and
@@ -627,10 +619,7 @@ final class AirPlayOutputRenderer {
         }
         napGuard.release()
         timer?.cancel(); timer = nil
-        for entry in listeners {
-            var address = entry.0
-            AudioObjectRemovePropertyListenerBlock(deviceID, &address, queue, entry.1)
-        }
+        listeners.forEach { $0.remove() }
         listeners.removeAll()
         if let unit {
             AudioOutputUnitStop(unit)

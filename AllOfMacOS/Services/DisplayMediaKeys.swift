@@ -20,10 +20,10 @@ final class DisplayMediaKeys: NSObject {
     private var output: CGDirectDisplayID?
     private var outputRoute: AudioOutputTarget?
     private var beforeMute: [String: Float] = [:]
-    private var listener: AudioObjectPropertyListenerBlock?
+    private var listener: AOMPropertyListener?
     private var followsAudioService = false
     private let routeListenerQueue = DispatchQueue(label: "aom.audio.default-route")
-    private var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+    private let address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
         mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     /// 7.27: a ManagedEventTap (disable, invalidate and source removal in one place).
     private var managedTap: ManagedEventTap?
@@ -59,21 +59,17 @@ final class DisplayMediaKeys: NSObject {
 
     private func listenToRoute() {
         stopListeningToRoute()
-        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+        listener = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject), address, on: routeListenerQueue) { [weak self] in
             // Advance the route epoch even if main is blocked in a driver
             // write; only the existing DDC binding update needs main.
             AudioOutputService.invalidateOutputRoute()
             DispatchQueue.main.async { self?.updateOutput() }
         }
-        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, routeListenerQueue, block) == noErr {
-            listener = block
-        }
     }
 
     private func stopListeningToRoute() {
-        guard let listener else { return }
-        AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, routeListenerQueue, listener)
-        self.listener = nil
+        listener?.remove()
+        listener = nil
     }
 
     func stop() {

@@ -5,21 +5,13 @@ import Foundation
 /// Told, on the main queue, when a CoreAudio property changes, for as long as
 /// this is kept.
 final class AOMAudioWatch {
-    private let object: AudioObjectID
-    private var address: AudioObjectPropertyAddress
-    private var block: AudioObjectPropertyListenerBlock?
+    private let listener: AOMPropertyListener
 
     init?(_ selector: AudioObjectPropertySelector, of object: AudioObjectID = AudioObjectID(kAudioObjectSystemObject),
           scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal, told: @escaping @MainActor () -> Void) {
-        self.object = object
-        address = AOMCoreAudio.address(selector, scope: scope)
-        let block: AudioObjectPropertyListenerBlock = { _, _ in MainActor.assumeIsolated { told() } }
-        guard AudioObjectAddPropertyListenerBlock(object, &address, .main, block) == noErr else { return nil }
-        self.block = block
-    }
-
-    deinit {
-        if let block { AudioObjectRemovePropertyListenerBlock(object, &address, .main, block) }
+        guard let listener = AOMPropertyListener(object, AOMCoreAudio.address(selector, scope: scope),
+                                                 told: { MainActor.assumeIsolated { told() } }) else { return nil }
+        self.listener = listener
     }
 }
 
