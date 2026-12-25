@@ -16,6 +16,9 @@ enum SensorMenuMetric: String, CaseIterable, Identifiable {
         }
     }
     var channel: String { aomTitleMetadata.channel }
+
+    /// The part of the Mac in System Tools that a click on it opens.
+    var part: AOMMacPart { self == .charging ? .battery : .heat }
 }
 
 struct SensorThreshold {
@@ -56,6 +59,7 @@ final class SensorHistory: ObservableObject {
     @Published private(set) var reported: Set<String>?
     private var timer: Timer?
     private var menuItem: NSStatusItem?
+    private let click = SensorClick()
     private var lastMenuUpdate = Date.distantPast
     /// The last reading that held what the menu bar and the alerts look at.
     private var latest: Entry?
@@ -123,7 +127,11 @@ final class SensorHistory: ObservableObject {
         HardwareCareModel.shared.onRead = { [weak self] sample, power, parts in self?.record(sample, power: power, parts: parts) }
         let visible = metric != .off
         if visible, menuItem == nil {
-            menuItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            // 9.4.1: a click did nothing.
+            item.button?.target = click
+            item.button?.action = #selector(SensorClick.pressed)
+            menuItem = item
         } else if !visible, let menuItem {
             NSStatusBar.system.removeStatusItem(menuItem)
             self.menuItem = nil
@@ -227,7 +235,7 @@ final class SensorHistory: ObservableObject {
         let reading = snapshot.flatMap { Date().timeIntervalSince($0.time) < 60 ? $0 : nil }?
             .readings.first { $0.id == metric.channel }
         button.title = reading.map { "\(Int($0.value.rounded())) \($0.unit)" } ?? "—"
-        button.toolTip = metric.title
+        button.toolTip = metric.title + ". Click for System Tools."
         button.setAccessibilityLabel(metric.title + " " + button.title)
     }
 
@@ -236,4 +244,10 @@ final class SensorHistory: ObservableObject {
             if !delivered { DispatchQueue.main.async { GestureHUD.shared.show(title: title, detail: detail) } }
         }
     }
+}
+
+/// A click on the sensor in the menu bar opens what it is about in System Tools.
+@MainActor
+private final class SensorClick: NSObject {
+    @objc func pressed() { AOMSetupRoute.systemTools.open(part: SensorHistory.shared.metric.part) }
 }

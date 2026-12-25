@@ -145,10 +145,10 @@ struct SystemToolsView: View {
         .aomPage("System Tools")
         .aomKeepsPage(.tools, searching: query)
         .onReceive(AOMToolsDestination.shared.$pending.compactMap { $0 }.receive(on: DispatchQueue.main)) { _ in
-            guard let route = AOMToolsDestination.shared.take() else { return }
+            guard let request = AOMToolsDestination.shared.take() else { return }
             query = ""
-            part = nil
-            selectedGroup = route == .displays ? .display : nil
+            part = request.part
+            selectedGroup = request.route == .displays ? .display : nil
             setupVisit += 1
         }
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })

@@ -47,10 +47,14 @@ final class SetupRouteTests: XCTestCase {
         requests.request(.displays)
         requests.request(.systemTools)
         requests.request(.panel)
-        XCTAssertEqual(requests.take(), .systemTools)
+        XCTAssertEqual(requests.take(), .init(route: .systemTools))
         XCTAssertNil(requests.take())
         requests.request(.displays)
-        XCTAssertEqual(requests.take(), .displays)
+        XCTAssertEqual(requests.take(), .init(route: .displays))
         XCTAssertNil(requests.take())
+        // 9.4.1: the sensor in the menu bar opens what it is about.
+        requests.request(.systemTools, part: SensorMenuMetric.fan.part)
+        XCTAssertEqual(requests.take(), .init(route: .systemTools, part: .heat))
+        XCTAssertEqual(SensorMenuMetric.charging.part, .battery)
     }
 }

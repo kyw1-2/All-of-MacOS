@@ -36,7 +36,8 @@ enum AOMSetupRoute: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    @MainActor func open() {
+    /// `part`: the part of the Mac System Tools opens on.
+    @MainActor func open(part: AOMMacPart? = nil) {
         if let menuPane {
             MenuBarNavigation.open(tab: menuPane)
             return
@@ -46,7 +47,7 @@ enum AOMSetupRoute: String, CaseIterable, Identifiable, Hashable {
             return
         }
         guard let delegate = AppDelegate.current else { return }
-        if page == .tools { AOMToolsDestination.shared.request(self) }
+        if page == .tools { AOMToolsDestination.shared.request(self, part: part) }
         delegate.showMainWindow(on: page)
     }
 }
@@ -56,14 +57,18 @@ enum AOMSetupRoute: String, CaseIterable, Identifiable, Hashable {
 @MainActor
 final class AOMToolsDestination: ObservableObject {
     static let shared = AOMToolsDestination()
-    @Published private(set) var pending: AOMSetupRoute?
+    struct Request: Equatable {
+        let route: AOMSetupRoute
+        var part: AOMMacPart?
+    }
+    @Published private(set) var pending: Request?
 
-    func request(_ route: AOMSetupRoute) {
+    func request(_ route: AOMSetupRoute, part: AOMMacPart? = nil) {
         guard route.page == .tools else { return }
-        pending = route
+        pending = Request(route: route, part: part)
     }
 
-    func take() -> AOMSetupRoute? {
+    func take() -> Request? {
         defer { pending = nil }
         return pending
     }
