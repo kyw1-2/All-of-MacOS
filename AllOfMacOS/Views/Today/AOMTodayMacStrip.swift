@@ -18,7 +18,9 @@ struct AOMTodayMacStrip: View {
     /// Heard only while Today is on screen (9.3.1): with figures in the menu
     /// bar the line was drawn every two seconds behind another page.
     @StateObject private var observation = AOMPageObservation([SystemStatusMonitor.shared.aomChanges, HardwareCareModel.shared.aomChanges])
-    @StateObject private var network = NetworkThroughput()
+    /// Its own instrument listens to it (9.5.3): it reads every second, and
+    /// had all five drawn again each time.
+    @State private var network = NetworkThroughput()
     @State private var isVisible = false
 
     /// The sensors and the battery are asked less often than the processor.
@@ -63,7 +65,34 @@ struct AOMTodayMacStrip: View {
 #endif
     }
 
-    private func button(_ cell: AOMMacInstrument) -> some View {
+    @ViewBuilder private func button(_ cell: AOMMacInstrument) -> some View {
+        if cell.id == AOMMacInstrument.networkID, !PresetManager.isUIPreview {
+            AOMNetworkInstrument(network: network, name: AOMMacInstrument.networkName(monitor), openPage: openPage)
+        } else {
+            AOMMacInstrumentButton(cell: cell, openPage: openPage).equatable()
+        }
+    }
+}
+
+/// The network's, by the second.
+private struct AOMNetworkInstrument: View {
+    @ObservedObject var network: NetworkThroughput
+    let name: String?
+    let openPage: () -> Void
+
+    var body: some View {
+        AOMMacInstrumentButton(cell: .network(network.samples, name: name), openPage: openPage).equatable()
+    }
+}
+
+/// One instrument to press. It is drawn again only for another reading.
+private struct AOMMacInstrumentButton: View, Equatable {
+    let cell: AOMMacInstrument
+    let openPage: () -> Void
+
+    static func == (one: Self, other: Self) -> Bool { one.cell == other.cell }
+
+    var body: some View {
         Button(action: openPage) { AOMMacInstrumentView(cell: cell) }
             .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.well, dips: true))
             .help("\(cell.help). Open System Tools")
@@ -102,11 +131,17 @@ extension AOMMacInstrument {
         } else {
             monitor.battery.map { .init(percent: $0.percent, charging: $0.isCharging, limit: care.nativeLimit) }
         }
-        let name = monitor.address.map { SystemStatus.networkLabel(ssid: monitor.wifiSSID, kind: monitor.networkKind, interface: $0.interface) }
         return [cpu(monitor.cpuPercent, history: monitor.snapshot.cpuSamples.map(\.percent),
                     degrees: care.sample.sensors.first { $0.id == SensorMenuMetric.temperature.channel }?.value),
                 memory(monitor.memory), storage(monitor.disk)]
-            + [battery.map { Self.battery($0) }].compactMap { $0 } + [Self.network(network.samples, name: name)]
+            + [battery.map { Self.battery($0) }].compactMap { $0 } + [Self.network(network.samples, name: networkName(monitor))]
+    }
+
+    static let networkID = "network"
+
+    /// What the Mac is connected by; nil when it is offline.
+    @MainActor static func networkName(_ monitor: SystemStatusMonitor) -> String? {
+        monitor.address.map { SystemStatus.networkLabel(ssid: monitor.wifiSSID, kind: monitor.networkKind, interface: $0.interface) }
     }
 
     static func cpu(_ percent: Double?, history: [Double], degrees: Double?) -> Self {
@@ -150,13 +185,13 @@ extension AOMMacInstrument {
 
     static func network(_ samples: [NetworkThroughput.Sample], name: String?) -> Self {
         guard let name else {
-            return Self(id: "network", title: "Network", figure: "Offline", note: "", ticks: .flow(down: [], up: []), isHigh: true,
+            return Self(id: networkID, title: "Network", figure: "Offline", note: "", ticks: .flow(down: [], up: []), isHigh: true,
                         help: "No connection", spoken: "Network, offline")
         }
         let now = samples.last ?? .init(received: 0, sent: 0)
         let top = max(quiet, samples.map { max($0.received, $0.sent) }.max() ?? 0)
         let down = NetworkThroughput.format(now.received), up = NetworkThroughput.format(now.sent)
-        return Self(id: "network", title: "Network", figure: down, note: "↑ \(up)",
+        return Self(id: networkID, title: "Network", figure: down, note: "↑ \(up)",
                     ticks: .flow(down: samples.map { $0.received / top }, up: samples.map { $0.sent / top }),
                     help: "\(name), \(down) down and \(up) up", spoken: "Network, \(name), \(down) down, \(up) up")
     }
@@ -178,8 +213,17 @@ extension AOMMacInstrument {
 
 private struct AOMMacInstrumentView: View {
     let cell: AOMMacInstrument
+    /// As high as any reading, and it never changes.
+    private static let blank = AOMMacInstrument(id: "", title: "0", figure: "0", note: "0", ticks: .share(0, limit: nil), help: "", spoken: "")
 
+    /// 9.5.3: the reading lies over a blank one that holds its place. As the
+    /// content itself, each new figure had the whole page and the window's
+    /// smallest size laid out again, every one or two seconds.
     var body: some View {
+        face(Self.blank).hidden().overlay { face(cell) }.contentShape(Rectangle())
+    }
+
+    private func face(_ cell: AOMMacInstrument) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
             HStack(spacing: AOMSpace.x1) {
                 Text(cell.title).aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
@@ -194,7 +238,6 @@ private struct AOMMacInstrumentView: View {
         .padding(.horizontal, AOMSpace.x3)
         .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
     }
 }
 
