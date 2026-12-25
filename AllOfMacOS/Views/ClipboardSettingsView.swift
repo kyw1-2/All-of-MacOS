@@ -103,7 +103,7 @@ struct ClipboardSettingsView: View {
         "Intelligence": "Suggestions, reading the screen, what it learned",
         "MCP & AI Tools": "Which tools may read the history",
         "Keyboard Shortcuts": "Open, paste stack, quick paste, defaults",
-        "Privacy & Storage": "Passwords, screen sharing, link previews",
+        "Privacy & Storage": "Screen sharing, link previews",
         "Excluded Apps": "Apps that are never kept",
         "Saved Items": "Undo, erase history, recover",
     ]
