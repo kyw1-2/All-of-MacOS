@@ -6,7 +6,6 @@ Nothing looks or works differently; it takes less time.
 - **Clipboard search**: in a long history the results keep up with typing, in the clipboard strip, on the page and in the launcher. The same clips are found as before.
 - **Menu bar**: the rings of the coding agents are drawn once for a reading, not again with every new figure beside them.
 - **Today**: a new network figure redraws its own instrument, not the page around it.
-- **Switching apps**: the background behind the menu bar no longer asks macOS to put it in order again with every switch.
 
 ## [9.5.2] - 2026-12-26 — The coding agents are connected from AOM
 
