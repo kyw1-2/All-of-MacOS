@@ -63,9 +63,9 @@ struct ClipboardCardView: View, Equatable {
     }
 
     /// 7.22: " · paste once" or " · 42 min left" after the time.
-    nonisolated static func lifetimeSuffix(_ entry: ClipboardEntry, leaves: Date?, now: Date) -> String {
+    nonisolated static func lifetimeSuffix(_ entry: ClipboardEntry, now: Date) -> String {
         if entry.pastesOnce { return " · paste once" }
-        guard let expiry = leaves else { return "" }
+        guard let expiry = entry.expiresAt else { return "" }
         let left = max(0, expiry.timeIntervalSince(now))
         if left < 3_600 { return " · \(max(1, Int(left / 60))) min left" }
         if left < 86_400 { return " · \(Int(left / 3_600)) h left" }
@@ -202,7 +202,7 @@ struct ClipboardCardView: View, Equatable {
             // "16 minutes ago", refreshed while the shelf is open.
             TimelineView(.everyMinute) { context in
                 Text(ClipboardRelativeDate.string(entry.lastCopiedAt, now: context.date)
-                     + Self.lifetimeSuffix(entry, leaves: entry.expiresAt, now: context.date))
+                     + Self.lifetimeSuffix(entry, now: context.date))
                     .font(compact ? AOMFont.caption : AOMFont.callout).lineLimit(1)
             }
         }

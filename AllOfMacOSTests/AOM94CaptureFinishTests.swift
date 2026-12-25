@@ -128,7 +128,7 @@ final class AOM94ClipTimeLeftTests: XCTestCase {
         let entry = try await copy("only for an hour", into: store, board)
         store.setLifetime(.hour, entryIDs: [entry.id])
         let set = try XCTUnwrap(store.entries.first)
-        XCTAssertEqual(ClipboardCardView.lifetimeSuffix(set, leaves: set.expiresAt, now: time.addingTimeInterval(56 * 60)), " · 4 min left")
+        XCTAssertEqual(ClipboardCardView.lifetimeSuffix(set, now: time.addingTimeInterval(56 * 60)), " · 4 min left")
         time += 3_700
         store.poll()
         XCTAssertTrue(store.entries.isEmpty)
@@ -152,7 +152,7 @@ final class AOM94ClipTimeLeftTests: XCTestCase {
         // Made up here: the shape of a key, not one.
         let entry = try await copy("ghp_" + String(repeating: "aB3dE6", count: 6), into: store, board)
         XCTAssertEqual(ClipboardIntelligence.shared.itemClass(entry), .secret)
-        XCTAssertEqual(ClipboardCardView.lifetimeSuffix(entry, leaves: entry.expiresAt, now: time), "")
+        XCTAssertEqual(ClipboardCardView.lifetimeSuffix(entry, now: time), "")
         time += 48 * 3_600
         store.poll()
         XCTAssertEqual(store.entries.map(\.id), [entry.id])

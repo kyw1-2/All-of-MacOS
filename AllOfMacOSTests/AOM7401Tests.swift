@@ -5,10 +5,10 @@ import XCTest
 @testable import AllOfMacOS
 
 /// 7.40.1: a server delete runs only where it was asked, an erased time
-/// record can't move back in from the old folder, a hidden secret isn't
-/// found by a search by meaning, a recording is never thrown away by one
-/// click, the menu bar layout finds an icon by its app, PDF Compare never
-/// shows a blank side, and Headphone EQ says whether its curve is in use.
+/// record can't move back in from the old folder, a recording is never
+/// thrown away by one click, the menu bar layout finds an icon by its app,
+/// PDF Compare never shows a blank side, and Headphone EQ says whether its
+/// curve is in use.
 @MainActor
 final class AOM7401Tests: XCTestCase {
 
