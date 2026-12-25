@@ -69,8 +69,8 @@ struct AOMQRCodeView: View {
             .frame(width: AOMSize.qrCode, height: AOMSize.qrCode)
             .padding(AOMSpace.x3)
             // Always on white, so a phone reads it in Dark too.
-            .background(.white, in: RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous))
-            .aomCardShadow()
+            // The shadow is the plate's: on both, the code drew a second edge.
+            .background { RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous).fill(.white).aomCardShadow() }
             Text(text).aomText(AOMFont.body, AOMColor.textGuide).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
             HStack(spacing: AOMSpace.x2) {
                 Button("Save as Image…", action: save)

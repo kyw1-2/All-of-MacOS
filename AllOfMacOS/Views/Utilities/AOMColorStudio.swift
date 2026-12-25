@@ -61,8 +61,8 @@ final class AOMColorShelf: ObservableObject {
     }
 
     static func open() {
-        AOMToolWindows.shared.show("color-studio", title: "Color Studio", size: NSSize(width: 560, height: 520),
-                                   minSize: NSSize(width: 500, height: 460), autosave: "AOMColorStudio") { AOMColorStudioView() }
+        AOMToolWindows.shared.show("color-studio", title: "Color Studio", size: NSSize(width: 560, height: 540),
+                                   minSize: NSSize(width: 500, height: 540), autosave: "AOMColorStudio") { AOMColorStudioView() }
     }
 
     static let samples = ["#1D70F0", "#EE612C", "#18A263", "#F0930F", "#8E47E6", "#EA3A6E", "#0F9F92"].compactMap(AOMColorFormat.parse)
@@ -70,6 +70,22 @@ final class AOMColorShelf: ObservableObject {
 
 extension AOMRGB {
     var color: Color { Color(.sRGB, red: r, green: g, blue: b) }
+}
+
+/// A button on a picked colour: the accent's blue is lost on a blue one, so it
+/// is made of what reads there.
+private struct AOMOnColorButtonStyle: ButtonStyle {
+    let ink: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(AOMFont.body.weight(.semibold))
+            .foregroundStyle(ink)
+            .padding(.horizontal, AOMSpace.x4)
+            .frame(minHeight: AOMButtonMetrics.height(.large))
+            .background(ink.opacity(configuration.isPressed ? 0.32 : 0.18), in: Capsule())
+            .contentShape(Capsule())
+    }
 }
 
 struct AOMColorStudioView: View {
@@ -100,10 +116,10 @@ struct AOMColorStudioView: View {
     }
 
     private var hero: some View {
-        // 9.2: whichever reads better. White was taken from 3:1 on, too little
-        // for the small line of numbers.
+        // 9.2: white was taken from 3:1 on, too little for the small line of
+        // numbers. 9.4: from 4.5:1 on, where black may be a hair ahead.
         let white = AOMColorMath.contrast(AOMRGB(1, 1, 1), current), black = AOMColorMath.contrast(AOMRGB(0, 0, 0), current)
-        let ink = white >= black ? Color.white : Color.black
+        let ink = white >= 4.5 || white >= black ? Color.white : Color.black
         return HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(current.hex).font(AOMFont.greeting).textSelection(.enabled)
@@ -111,8 +127,7 @@ struct AOMColorStudioView: View {
             }
             Spacer(minLength: 0)
             Button { shelf.pick() } label: { Label("Pick Color", systemImage: "eyedropper") }
-                .aomPrimaryButton()
-                .controlSize(.large)
+                .buttonStyle(AOMOnColorButtonStyle(ink: ink))
                 .keyboardShortcut(.defaultAction)
         }
         .foregroundStyle(ink)
@@ -167,7 +182,7 @@ struct AOMColorStudioView: View {
                 Text(String(format: "%.1f:1", ratio)).aomText(AOMFont.metric, AOMColor.text)
                 Text(AOMColorFormat.grade(ratio)).aomText(AOMFont.callout, AOMColor.text)
             }
-            .lineLimit(1).minimumScaleFactor(0.85)
+            .lineLimit(1).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(AOMSpace.x2 + AOMSpace.x0_5)

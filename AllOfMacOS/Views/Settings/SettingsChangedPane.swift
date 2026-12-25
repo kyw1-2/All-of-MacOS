@@ -1,33 +1,26 @@
 import AOMCore
 import SwiftUI
 
-/// The mark of a changed setting: a quiet bar at the row's edge and the button
-/// that puts it back. The button's place is there on every row that keeps a
-/// value, so nothing moves under the pointer as a switch is flipped.
+/// The mark of a changed setting: a quiet bar at the row's edge and, after its
+/// title, the button that puts it back. Nothing moves under the pointer as a
+/// switch is flipped.
 struct SettingChangedMark: ViewModifier {
     let title: String
     let keepsValue: Bool
     let isChanged: Bool
     let putBack: () -> Void
+    /// A row of its own making has no title to put the button after: it ends
+    /// the row then.
+    @State private var isTaken = true
 
     func body(content: Content) -> some View {
+        let wayBack = AOMSettingWayBack(title: title, isChanged: isChanged, putBack: putBack)
         HStack(spacing: 0) {
             content
-            if keepsValue {
-                Button(action: putBack) {
-                    Image(systemName: "arrow.uturn.backward")
-                        .aomText(AOMFont.caption, AOMColor.textGuide)
-                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .help("Back to the default")
-                .accessibilityLabel("Put \(title) back to its default")
-                .opacity(isChanged ? 1 : 0)
-                .disabled(!isChanged)
-                .accessibilityHidden(!isChanged)
-                .padding(.leading, -AOMSpace.x3)
-                .padding(.trailing, AOMSpace.x1)
+                .environment(\.aomSettingWayBack, keepsValue ? wayBack : nil)
+                .onPreferenceChange(AOMWayBackTaken.self) { taken in MainActor.assumeIsolated { isTaken = taken } }
+            if keepsValue, isChanged, !isTaken {
+                wayBack.button.padding(.leading, -AOMSpace.x3).padding(.trailing, AOMSpace.x1)
             }
         }
         .overlay(alignment: .leading) {

@@ -434,6 +434,42 @@ extension EnvironmentValues {
     }
 }
 
+/// A changed setting's way back, drawn after its row's title (9.4). At the end
+/// of the row it took room beside the control, and only rows that keep a value
+/// had that room: the switches of a card didn't stand in one line.
+struct AOMSettingWayBack {
+    let title: String
+    let isChanged: Bool
+    let putBack: () -> Void
+
+    var button: some View {
+        Button(action: putBack) {
+            Image(systemName: "arrow.uturn.backward")
+                .aomText(AOMFont.caption, AOMColor.textGuide)
+                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help("Back to the default")
+        .accessibilityLabel("Put \(title) back to its default")
+    }
+}
+
+/// Whether a row with the setting's title took the way back in.
+struct AOMWayBackTaken: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+private struct AOMSettingWayBackKey: EnvironmentKey { static let defaultValue: AOMSettingWayBack? = nil }
+
+extension EnvironmentValues {
+    var aomSettingWayBack: AOMSettingWayBack? {
+        get { self[AOMSettingWayBackKey.self] }
+        set { self[AOMSettingWayBackKey.self] = newValue }
+    }
+}
+
 /// An inset hairline between rows of a card.
 struct AOMRowDivider: View {
     var inset: CGFloat = AOMSpace.rowInset
@@ -479,6 +515,7 @@ struct AOMSettingRow<Control: View>: View {
     /// a permission).
     var detailLines: Int?
     @ViewBuilder var control: Control
+    @Environment(\.aomSettingWayBack) private var wayBack
 
     init(_ title: String, detail: String? = nil, symbol: String? = nil, indent: Bool = false,
          help: String? = nil, showsDivider: Bool = true, onLabelTap: (() -> Void)? = nil,
@@ -519,6 +556,7 @@ struct AOMSettingRow<Control: View>: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
+        .preference(key: AOMWayBackTaken.self, value: wayBack?.title == title)
     }
 
     private var label: some View {
@@ -534,6 +572,10 @@ struct AOMSettingRow<Control: View>: View {
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     if let help { AOMInfoButton(help, topic: title) }
+                    if let wayBack, wayBack.title == title, wayBack.isChanged {
+                        // No taller than the line it stands in.
+                        wayBack.button.padding(.vertical, -AOMSpace.x2)
+                    }
                 }
                 if let detail, hasDetail {
                     // 7.36 (Web Interface Guidelines, content handling): a

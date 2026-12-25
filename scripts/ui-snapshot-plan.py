@@ -319,7 +319,8 @@ FIXTURES = {
     # Today's two lists in both widths, and with every card turned on.
     "today-lists": page(1, "Today", SIZES[1], "today.waiting", dict(count=1)),
     "today-narrow": page(1, "Today", SIZES[0], "today.board", dict(live=False, shown=3)),
-    "today-cards": page(1, "Today", SIZES[1], "today.sky", dict(weather=True), "--aom-preview-today-cards"),
+    "today-cards": page(1, "Today", SIZES[1], "today.sky", dict(weather=True), "--aom-preview-today-cards",
+        "--aom-preview-scroll-bottom"),
     "menu-context-draft": Fixture(("--aom-preview-menu-editor", "--aom-preview-menu-context-draft"),
         "Edit AOM Menu", (), "menu.editor.context.selection",
         dict(selected="clip.stack", inGroup=True, canMoveUp=False, canMoveDown=True, draftOnly=True)),

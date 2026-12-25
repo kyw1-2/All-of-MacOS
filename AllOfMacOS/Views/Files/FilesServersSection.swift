@@ -78,10 +78,11 @@ struct FilesServersSection: View {
                     }
                 }
         }
-        .padding(.leading, AOMSpace.x6)
+        // In line with the rows under the switch.
+        .padding(.leading, AOMSpace.rowInset + AOMSpace.x5)
         .padding(.trailing, AOMSpace.x4)
         .padding(.vertical, AOMSpace.x3)
-        .overlay(alignment: .top) { AOMColor.hairline.frame(height: 1).padding(.leading, AOMSpace.x6) }
+        .overlay(alignment: .top) { AOMColor.hairline.frame(height: 1).padding(.leading, AOMSpace.rowInset + AOMSpace.x5) }
         .accessibilityElement(children: .contain)
     }
 

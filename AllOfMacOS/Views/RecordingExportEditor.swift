@@ -394,7 +394,13 @@ struct RecordingExportEditor: View {
             Text(title).font(AOMFont.body).foregroundStyle(AOMColor.text)
                 .frame(width: AOMFeatureSize.editorRowTitle, alignment: .leading)
             Group {
-                if let step { Slider(value: value, in: range, step: step) } else { Slider(value: value, in: range) }
+                if let step {
+                    // Rounded, not stepped: a tick for each of 240 steps is a
+                    // dotted rule under the track (AOMRowSlider's rule).
+                    let low = Double(range.lowerBound), high = Double(range.upperBound), stride = Double(step)
+                    Slider(value: Binding(get: { Double(value.wrappedValue) },
+                                          set: { value.wrappedValue = V(AOMRowSlider.snapped($0, range: low...high, step: stride)) }), in: low...high)
+                } else { Slider(value: value, in: range) }
             }
             .accessibilityLabel(title)
             if let label {

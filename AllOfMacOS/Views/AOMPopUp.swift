@@ -22,7 +22,7 @@ struct AOMPopUp<Value: Hashable, Options: View>: View {
     var body: some View {
         if #available(macOS 15.0, *) {
             AOMControlRow(title: title) {
-                if fills { picker.labelsHidden() } else { AOMHug { picker.labelsHidden() } }
+                if fills { picker.labelsHidden().modifier(AOMFillsWidth()) } else { AOMHug { picker.labelsHidden() } }
             }
         } else {
             picker
@@ -30,6 +30,14 @@ struct AOMPopUp<Value: Hashable, Options: View>: View {
     }
 
     private var picker: some View { Picker(title, selection: $selection) { options }.pickerStyle(.menu) }
+}
+
+/// From macOS 26 on a pop-up in a wider frame stays as narrow as its choice and
+/// stands in the middle, out of line with the row above.
+private struct AOMFillsWidth: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) { content.buttonSizing(.flexible) } else { content }
+    }
 }
 
 extension AOMPopUp {

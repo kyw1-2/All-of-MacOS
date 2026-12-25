@@ -165,9 +165,11 @@ struct AOMCurveGraph: View {
         if let first = points.first, let last = points.last {
             // Between the curve and where nothing is changed.
             let base = place(.init(x: first.x, y: rest ?? rules.y.lowerBound), size).y
+            // A line that runs level to both sides is filled to both sides.
+            let ends = isRound ? (first.x, last.x) : (rules.x.lowerBound, rules.x.upperBound)
             var area = line
-            area.addLine(to: CGPoint(x: place(last, size).x, y: base))
-            area.addLine(to: CGPoint(x: place(first, size).x, y: base))
+            area.addLine(to: CGPoint(x: place(.init(x: ends.1, y: 0), size).x, y: base))
+            area.addLine(to: CGPoint(x: place(.init(x: ends.0, y: 0), size).x, y: base))
             area.closeSubpath()
             context.fill(area, with: .color(AOMColor.dropWash))
         }

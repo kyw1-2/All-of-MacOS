@@ -131,6 +131,7 @@ struct AppKeysRow: View {
         .padding(.leading, AOMSpace.rowInset + AOMSpace.x5)
         .padding(.trailing, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x2)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) { AOMRowDivider(inset: AOMSpace.rowInset + AOMSpace.x5) }
     }
 

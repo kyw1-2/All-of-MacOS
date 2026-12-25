@@ -520,12 +520,12 @@ struct AOMTodayActionTile: View {
                 }
                 .frame(width: AOMIcon.tileBadge)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title).aomText(AOMFont.headline, AOMColor.text)
+                    // Not under 12 points.
+                    Text(title).aomText(AOMFont.headline, AOMColor.text).minimumScaleFactor(0.93)
                     Text(state == .running ? "Running" : failed ? "Last run failed" : note)
                         .aomText(AOMFont.callout, failed ? AOMColor.dangerText : AOMColor.textGuide)
                 }
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
             }
             .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
             .frame(maxWidth: .infinity, minHeight: AOMSize.actionRow, alignment: .leading)

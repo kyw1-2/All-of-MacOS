@@ -75,6 +75,8 @@ struct FolderRulesRuleEditor: View {
                                                stepHelp: "Change this", open: { id in
                             if id == rule.folderID { model.selection = .folder(id) } else { editorOpen = true }
                         }, scopes: { EmptyView() })
+                            // In line with the titles above and below it.
+                            .padding(.horizontal, AOMSpace.rowInset)
                     }
                 }
                 if editing(rule) {
@@ -1148,6 +1150,7 @@ struct FolderRulesResultTable: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, AOMSpace.rowInset)
                 .padding(.top, AOMSpace.x1)
+                .padding(.bottom, AOMSpace.x2)
         }
     }
 

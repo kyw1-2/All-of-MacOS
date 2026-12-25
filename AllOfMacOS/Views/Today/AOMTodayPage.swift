@@ -200,7 +200,8 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
         .labelStyle(.titleAndIcon)
         .buttonStyle(AOMSoftButtonStyle())
         .lineLimit(1)
-        .minimumScaleFactor(0.85)
+        // Not under 12 points.
+        .minimumScaleFactor(0.93)
     }
 
     private func showCalendar() {
