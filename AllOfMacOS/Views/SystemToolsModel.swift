@@ -128,12 +128,13 @@ final class SystemToolsModel: ObservableObject {
 
     /// Keep the old switch value while the operating system settles.
     private func verifyToggle(_ id: SystemToolID, success: String) {
-        guard let old = states[id], case .on = old else {
-            if case .off? = states[id] { awaitToggle(id, expected: true, success: success) }
-            else { running.remove(id); succeed(id, success) }
-            return
+        switch states[id] {
+        case .on?: awaitToggle(id, expected: false, success: success)
+        case .off?: awaitToggle(id, expected: true, success: success)
+        default:
+            running.remove(id)
+            refreshSoon()
         }
-        awaitToggle(id, expected: false, success: success)
     }
 
     private func awaitToggle(_ id: SystemToolID, expected: Bool, success: String) {

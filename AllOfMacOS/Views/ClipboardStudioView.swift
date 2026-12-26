@@ -218,6 +218,14 @@ struct ClipboardStudioView: View {
     @AOMStoredWidth("AOMClipboardItemsWidth") private var listWidth: Double = AOMSize.clipListIdeal
     /// Workbench 2 (D15, D09): the selected item's details in a trailing
     /// inspector when the window has room; in the detail otherwise.
+    private struct CopyReview: Identifiable {
+        let id = UUID()
+        let entries: [ClipboardLibraryIntent]
+        let recipe: ClipboardRewrite
+        let original: String
+        let result: String
+    }
+    @State private var copyReview: CopyReview?
     @AppStorage("AOMClipboardInspector") private var showsInspector = false
     @State private var inspectorBeside = false
     /// D16: the pinboard and type the library was narrowed to, kept across
@@ -495,6 +503,10 @@ struct ClipboardStudioView: View {
         let active = clipboardLifecycle(page, pending: snapshot == nil)
         let sheets = clipboardSheets(active)
         return clipboardDialogs(sheets)
+            .sheet(item: $copyReview) { review in copyPreview(review) }
+            .onChange(of: showsInspector) { _, open in
+                if !open && pageActivity.isActive && selection.cursor != nil { focusCollection() }
+            }
             .aomToast(toast)
             // 6.0: the selected item and what can be done to it, in the action bar.
             .aomBarContext(id: clipboardBarKey) { clipboardBarContext() }
@@ -1909,12 +1921,71 @@ struct ClipboardStudioView: View {
 
     // MARK: - Helpers
 
-    private func copy(_ entries: [ClipboardEntry], as form: ClipActionList.Form = .full) {
+    private func copyPreview(_ review: CopyReview) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            Text(review.recipe.title).aomText(AOMFont.cardTitle, AOMColor.text)
+            HStack(alignment: .top, spacing: AOMSpace.x3) {
+                rewriteColumn("Original", review.original)
+                Divider()
+                rewriteColumn("Result", review.result)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { copyReview = nil }.keyboardShortcut(.cancelAction)
+                Button("Copy Result") {
+                    copyReview = nil
+                    let current = review.entries.compactMap { $0.resolve(liveEntry($0.id)) }
+                    guard current.count == review.entries.count else {
+                        toast.show("Selection changed. Preview the current items again.", tone: .warning)
+                        return
+                    }
+                    copy(current, as: .rewritten(review.recipe), reviewed: true)
+                }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(AOMSpace.x5)
+        .frame(minWidth: 540, idealWidth: 660, minHeight: 300, idealHeight: 400)
+    }
+
+    private func rewriteColumn(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            Text(title).aomText(AOMFont.headline, AOMColor.text)
+            ScrollView {
+                Text(verbatim: String(text.prefix(4000))).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if text.prefix(4001).count > 4000 {
+                Text("First 4,000 characters shown").aomText(AOMFont.caption, AOMColor.textGuide)
+            }
+        }.frame(maxWidth: .infinity)
+    }
+
+    private func copy(_ entries: [ClipboardEntry], as form: ClipActionList.Form = .full, reviewed: Bool = false) {
         let clips = entries.map(ClipboardLibraryIntent.init)
         guard !PresetManager.isUIPreview, !clips.isEmpty else { return }
         let pageGeneration = pageActivity.generation
         var recipe: ClipboardRewrite?
-        if case .rewritten(let rewrite) = form { recipe = rewrite }
+        if case .rewritten(let rewrite) = form {
+            if !reviewed {
+                let texts = entries.compactMap(\.text)
+                guard texts.count == entries.count else { return }
+                Task {
+                    do {
+                        let result = try await Task.detached(priority: .userInitiated) {
+                            let original = texts.joined(separator: "\n")
+                            let output = try rewrite.apply(to: original)
+                            guard output.utf8.count <= ClipboardStore.maximumEntryBytes else { throw ClipboardStore.StoreError.tooLarge }
+                            return (original, output)
+                        }.value
+                        guard pageGeneration == pageActivity.generation, pageActivity.isActive,
+                              clips.allSatisfy({ $0.resolve(liveEntry($0.id)) != nil }) else { return }
+                        copyReview = CopyReview(entries: clips, recipe: rewrite, original: result.0, result: result.1)
+                    } catch { toast.show(error.localizedDescription, tone: .warning) }
+                }
+                return
+            }
+            recipe = rewrite
+        }
         Task { [recipe] in
             do {
                 let copied = try await ClipboardLibraryIntent.write(clips, to: store, plainText: form == .plain, recipe: recipe) { id in

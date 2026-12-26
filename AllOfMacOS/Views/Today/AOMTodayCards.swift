@@ -375,7 +375,7 @@ struct AOMTodayNoteRow: View {
                 }
             }
             .fixedSize()
-            .accessibilityLabel("\(note.button): \(note.title)")
+            .accessibilityLabel(note.button.hasSuffix(note.title) ? note.button : "\(note.button), \(note.title)")
             if let dismiss = note.dismiss { AOMIconButton("xmark", label: "Hide “\(note.title)”", action: dismiss) }
         }
         .frame(minHeight: AOMSize.rowDouble)

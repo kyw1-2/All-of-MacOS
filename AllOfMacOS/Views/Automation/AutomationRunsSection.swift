@@ -93,6 +93,9 @@ struct AutomationRunsSection: View {
             }
         }
         .onAppear { observation.follow(pageActivity) }
+        .onChange(of: runs.map(\.id)) { _, ids in
+            if let chosen, !ids.contains(chosen) { self.chosen = nil }
+        }
         .onChange(of: trigger.id, initial: true) { _, id in
             chosen = nil
             running = ActionExecutor.runningKeys(for: id)

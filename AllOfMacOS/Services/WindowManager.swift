@@ -302,7 +302,7 @@ final class WindowManager: ObservableObject {
     func restorePreview(name: String, _ told: @escaping (SavedWindowRestorePlan?) -> Void) {
         guard let layout = layouts.first(where: { $0.name == name }) else { told(nil); return }
         readPlacements { live in
-            guard let live else { return }
+            guard let live else { told(nil); return }
             told(self.plan(for: layout, among: live.map(\.placement)))
         }
     }

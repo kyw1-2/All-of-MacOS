@@ -25,7 +25,7 @@ struct AOMAgentUsageCard: View {
         let cells = isPreview ? AOMAgentUsage.cells(limits, troubles: [:], present: [], now: now) : isOn ? monitor.cells(now: now) : []
         let note = cells.isEmpty ? nil : AOMAgentUsage.note(limits, now: now)
         return VStack(spacing: 0) {
-            if !cells.isEmpty { AOMAgentUsageLine(cells: cells, note: note, open: open, refresh: { monitor.ask(ifOlderThan: 0) }) }
+            if !cells.isEmpty { AOMAgentUsageLine(cells: cells, note: note, open: open, refresh: { monitor.ask(ifOlderThan: 0) }, resized: resized) }
         }
         // It may come once the panel is open.
         .onAppear {
@@ -48,21 +48,58 @@ struct AOMAgentUsageLine: View {
     var note: String?
     let open: () -> Void
     let refresh: () -> Void
+    var resized: () -> Void = {}
+    @State private var expanded: CodingAgent?
+    @FocusState private var ringFocus: CodingAgent?
+
+    private func dismiss() {
+        let previous = expanded
+        expanded = nil
+        DispatchQueue.main.async { ringFocus = previous }
+    }
 
     var body: some View {
         VStack(spacing: AOMSpace.x2) {
             HStack(spacing: 0) {
                 ForEach(cells) { cell in
-                    AOMAgentUsageButton(cell: cell, style: AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale), open: open) {
+                    AOMAgentUsageButton(cell: cell, style: AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale),
+                                        open: open, disclose: {
+                        if expanded == cell.agent { dismiss() } else { expanded = cell.agent }
+                    }) {
                         AOMAgentRingCell(cell: cell)
                     }
                     .frame(maxWidth: .infinity)
+                    .focused($ringFocus, equals: cell.agent)
                 }
             }
             if let note {
                 Text(note).aomText(AOMFont.caption, AOMColor.warningText).lineLimit(2).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // A child popover can take key away from the nonactivating panel.
+            if let cell = cells.first(where: { $0.agent == expanded }) {
+                Divider()
+                AOMUsageDetails(cell: cell, close: dismiss, open: open)
+                    .padding(.horizontal, AOMSpace.x1)
+            }
+        }
+        .onChange(of: expanded) { _, current in
+            if !PresetManager.isUIPreview {
+                let panel = AOMStatusPanelController.shared
+                if current != nil {
+                    panel.escapeStep = { dismiss(); return true }
+                } else { panel.escapeStep = nil }
+            }
+            DispatchQueue.main.async(execute: resized)
+        }
+        .onChange(of: cells.map(\.help)) { _, _ in
+            if let expanded {
+                if !cells.contains(where: { $0.agent == expanded }) { dismiss() }
+                DispatchQueue.main.async(execute: resized)
+            }
+        }
+        .onDisappear {
+            if expanded != nil && !PresetManager.isUIPreview { AOMStatusPanelController.shared.escapeStep = nil }
         }
         .padding(.vertical, AOMSpace.x3)
         .padding(.horizontal, AOMSpace.x2)
@@ -79,13 +116,14 @@ struct AOMAgentUsageButton<Style: ButtonStyle, Content: View>: View {
     let cell: AOMAgentUsage.Cell
     let style: Style
     let open: () -> Void
+    var disclose: (() -> Void)? = nil
     @ViewBuilder let content: () -> Content
 
     @State private var showing = false
     @FocusState private var focused: Bool
 
     var body: some View {
-        Button { showing = true } label: { content() }
+        Button { if let disclose { disclose() } else { showing = true } } label: { content() }
             .buttonStyle(style)
             .focused($focused)
             .help(cell.help)
@@ -95,6 +133,8 @@ struct AOMAgentUsageButton<Style: ButtonStyle, Content: View>: View {
             .accessibilityHint("Show usage details and refresh options")
             .popover(isPresented: $showing) {
                 AOMUsageDetails(cell: cell, close: { showing = false }, open: open)
+                    .padding(AOMSpace.x4)
+                    .frame(width: AOMSize.menuPanelWidth)
             }
             .onChange(of: showing) { _, visible in if !visible { focused = true } }
     }
@@ -153,8 +193,6 @@ private struct AOMUsageDetails: View {
             }
         }
         .controlSize(.small)
-        .padding(AOMSpace.x4)
-        .frame(width: AOMSize.menuPanelWidth)
     }
 }
 
@@ -289,7 +327,8 @@ enum AOMAgentUsage {
                 return Line(id: minutes, title: shown.short, percent: shown.isOver(at: now) ? nil : shown.percent, isLead: lead.minutes == minutes)
             }
             return Cell(agent: agent, percent: lead.percent, lines: lines, word: nil, canSetUp: false, help: ([agent.name] + known).joined(separator: "\n"),
-                        readings: own, trouble: trouble, reason: asking.contains(agent) ? "Refreshing…" : trouble.map { AgentLimitsMonitor.words($0, of: agent) }, now: now)
+                        readings: own, trouble: trouble,
+                        reason: asking.contains(agent) ? "Refreshing…" : trouble == .missing ? "From local activity" : trouble.map { AgentLimitsMonitor.words($0, of: agent) }, now: now)
         }
     }
 

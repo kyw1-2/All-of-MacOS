@@ -225,7 +225,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 ? AOMTodayNote(id: item.id, symbol: "timer", tint: AOMTint.Day.focus.tint, title: "The break is over", detail: item.title, button: "Start") {
                     FocusSession.shared.startNextRound()
                 }
-                : AOMTodayNote(id: item.id, symbol: "terminal.fill", tint: AOMTint.Day.agent.tint, title: item.title, detail: item.detail, button: "Open \(item.title)") { opener(of: item)?() }
+                : AOMTodayNote(id: item.id, symbol: "terminal.fill", tint: AOMTint.Day.agent.tint, title: item.title, detail: item.detail, button: item.title.count <= 16 ? "Open \(item.title)" : "Open") { opener(of: item)?() }
         }
     }
 

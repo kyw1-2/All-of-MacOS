@@ -36,6 +36,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     private var isOn = false
     private var generation = UUID()
     private var pending = Set<CodingAgent>()
+    private var queued = [CodingAgent: DispatchWorkItem]()
     private var pathsAsked = [CodingAgent: [String]]()
 
     /// If a sign-in or install finishes during an older request, ask again once.
@@ -145,15 +146,22 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             reader.queue.async {
                 let found = Set(paths).flatMap(reader.read)
                 guard !found.isEmpty else { return }
-                DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.found(found) } }
+                DispatchQueue.main.async {
+                    let monitor = AgentLimitsMonitor.shared
+                    if monitor.generation == session { monitor.found(found) }
+                }
             }
         }
         self.watcher = watcher
         watchSources()
         reader.queue.async {
             let found = reader.first()
-            DispatchQueue.main.async { MainActor.assumeIsolated { guard AgentLimitsMonitor.shared.generation == session else { return }
-                AgentLimitsMonitor.shared.found(found); AgentLimitsMonitor.shared.ask() } }
+            DispatchQueue.main.async {
+                let monitor = AgentLimitsMonitor.shared
+                guard monitor.generation == session else { return }
+                monitor.found(found)
+                monitor.ask()
+            }
         }
     }
 
@@ -161,6 +169,8 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         guard isOn else { return }
         isOn = false
         generation = UUID()
+        for work in queued.values { work.cancel() }
+        queued.removeAll()
         asking.removeAll()
         pending.removeAll()
         pathsAsked.removeAll()
@@ -205,11 +215,15 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         watcher?.watch(reader.folders.filter { FileManager.default.fileExists(atPath: $0) })
         guard historyWatcher == nil, Self.isHere(.claude) else { return }
         let reader = reader
+        let session = generation
         historyWatcher = ResilientFileWatcher(path: reader.home.path + ClaudeAppLink.history) {
             reader.queue.async {
                 let found = reader.history()
                 guard !found.isEmpty else { return }
-                DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.found(found) } }
+                DispatchQueue.main.async {
+                    let monitor = AgentLimitsMonitor.shared
+                    if monitor.generation == session { monitor.found(found) }
+                }
             }
         }
         historyWatcher?.start()
@@ -227,17 +241,20 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     func ask(ifOlderThan age: TimeInterval = 120, _ agents: [CodingAgent] = CodingAgent.allCases) {
         guard isOn else { return }
         watchSources()
+        let session = generation
         let reader = reader
         reader.queue.async {
-            var found = reader.history()
+            var found = agents.contains(.claude) ? reader.history() : []
             if age == 0 {
-                found += reader.read(ClaudeAppLink.file.path)
-                found += reader.read(AgentLimitsCommand.file.path)
+                if agents.contains(.claude) { found += reader.read(ClaudeAppLink.file.path) }
+                found += reader.read(AgentLimitsCommand.file.path).filter { agents.contains($0.agent) }
             }
             guard !found.isEmpty else { return }
-            DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.found(found) } }
+            DispatchQueue.main.async {
+                let monitor = AgentLimitsMonitor.shared
+                if monitor.generation == session { monitor.found(found) }
+            }
         }
-        let session = generation
         let before = present, failures = troubles
         defer { if before != present || failures != troubles { changed() } }
         let now = Date(), environment = PaletteAgentSession.environment
@@ -256,12 +273,17 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             present.insert(agent)
             asking.insert(agent)
             let started = Date()
-            askQueue.async {
+            let work = DispatchWorkItem {
                 let answer = Self.question(agent, to: commands, environment: environment)
-                DispatchQueue.main.async { MainActor.assumeIsolated { let monitor = AgentLimitsMonitor.shared
+                DispatchQueue.main.async {
+                    let monitor = AgentLimitsMonitor.shared
                     guard monitor.generation == session else { return }
-                    monitor.heard(answer, from: agent, started: started) } }
+                    monitor.queued[agent] = nil
+                    monitor.heard(answer, from: agent, started: started)
+                }
             }
+            queued[agent] = work
+            askQueue.async(execute: work)
         }
     }
 

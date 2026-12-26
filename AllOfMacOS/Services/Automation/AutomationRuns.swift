@@ -147,13 +147,14 @@ final class AutomationRuns {
     /// values steps hand on aren't either.
     private var lastSteps: [UUID: [UUID: TriggerAction]] = [:]
     private var lastRecorded: [UUID: UUID] = [:]
+    private var recordedOrder: [UUID: [UUID]] = [:]
 
     /// Older history stores step IDs and outcomes only. Never attribute a
     /// new action's parameters to that older record.
     func matchesEditor(_ run: AutomationRun, actions: [TriggerAction]) -> Bool? {
         guard lastRecorded[run.trigger] == run.id, let recorded = lastSteps[run.trigger] else { return nil }
         let current = ActionTree.rows(actions)
-        return current.count == recorded.count && current.allSatisfy { recorded[$0.id] == $0.action }
+        return current.map(\.id) == recordedOrder[run.trigger] && current.allSatisfy { recorded[$0.id] == $0.action }
     }
     private var saving: DispatchWorkItem?
     private var isLoaded = false
@@ -188,6 +189,7 @@ final class AutomationRuns {
             for step in run.steps where step.outcome == .kept { known[step.id] = lastSteps[run.trigger]?[step.id] }
             lastSteps[run.trigger] = known
             lastRecorded[run.trigger] = list.last?.id
+            recordedOrder[run.trigger] = ActionTree.rows(steps).map(\.id)
         }
         changed.send(run.trigger)
         // An app where it doesn't run isn't worth a write of its own.

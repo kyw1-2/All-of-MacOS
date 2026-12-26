@@ -7,6 +7,16 @@ final class WindowSnapUndoTests: XCTestCase {
     private let landed = CGRect(x: 0, y: 24, width: 720, height: 876)
     private let screen = CGRect(x: 0, y: 24, width: 1440, height: 876)
 
+    func testAnUndoOfferBelongsOnlyToItsPlacement() throws {
+        var history = WindowManager.PlacementHistory<String>()
+        history.append(["First frame"])
+        let first = try XCTUnwrap(history.lastID)
+        history.append(["Second frame"])
+        XCTAssertNotEqual(first, history.lastID)
+        XCTAssertEqual(history.popLast(), ["Second frame"])
+        XCTAssertEqual(history.lastID, first)
+    }
+
     func testNoReceiptForARefusalUnchangedWindowOrBackgroundReflow() {
         XCTAssertNil(WindowManager.SnapUndo(request: UUID(), successful: false, interactiveSnap: true, before: original, landed: landed))
         XCTAssertNil(WindowManager.SnapUndo(request: UUID(), successful: true, interactiveSnap: true, before: original, landed: original))

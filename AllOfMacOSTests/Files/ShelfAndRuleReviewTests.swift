@@ -122,6 +122,10 @@ final class ShelfAndRuleReviewTests: XCTestCase {
         model.preview = FolderRulePreview(ruleID: rule.id, folderState: .ok(items: 1),
                                           items: [item], inProgress: 0, scanned: 1)
         model.engine.gateIsOpen = { true }
+        XCTAssertNil(model.reviewPicked())
+        let all = try XCTUnwrap(model.reviewPicked(allWhenEmpty: true))
+        XCTAssertEqual(all.items, [item])
+        XCTAssertTrue(model.pickedItems.isEmpty)
         model.pickAll(true)
         let review = try XCTUnwrap(model.reviewPicked())
         model.engine.gateIsOpen = { false }

@@ -117,6 +117,17 @@ final class AOM94AutomationRunsTests: XCTestCase {
 
     // MARK: The history
 
+    func testRecordedStepsBelongToTheChosenRunAndOrder() {
+        let runs = AutomationRuns(file: nil)
+        let id = UUID(), first = step(.moveWindowLeft), second = step(.showHUD)
+        let run = AutomationRun(trigger: id, app: "Finder", outcome: .ran)
+        runs.add(run, steps: [first, second])
+        XCTAssertEqual(runs.matchesEditor(run, actions: [first, second]), true)
+        XCTAssertEqual(runs.matchesEditor(run, actions: [second, first]), false)
+        runs.add(AutomationRun(trigger: id, app: "Notes", outcome: .ran), steps: [first])
+        XCTAssertNil(runs.matchesEditor(run, actions: [first, second]))
+    }
+
     func testTheSameMissIsCountedNotListed() {
         let runs = AutomationRuns(file: nil), id = UUID()
         for _ in 0..<4 { runs.add(AutomationRun(trigger: id, app: "Safari", outcome: .otherApp, note: "Finder")) }

@@ -444,12 +444,12 @@ struct RecordingExportEditor: View {
                     .labelsHidden().fixedSize()
                     if silenceMarks.isEmpty {
                         Button(findingPauses ? "Listening…" : "Show Pauses") { findPauses(forCamera: false) }
-                            .disabled(findingPauses || cuttingSilences || muteAudio)
+                            .disabled(findingPauses || cuttingSilences || muteAudio || audioTrackCount == 0)
                     } else {
                         Button("Hide Pauses") { silenceMarks = []; sparedPauses = [] }
                     }
                     Button(cuttingSilences ? "Listening…" : "Cut Silences") { cutSilences() }
-                        .disabled(cuttingSilences || isExporting || muteAudio || !validRange)
+                        .disabled(cuttingSilences || isExporting || muteAudio || audioTrackCount == 0 || !validRange)
                 }
             }
             AOMSettingRow("Preview") {
@@ -802,7 +802,7 @@ struct RecordingExportEditor: View {
                              isOn: Binding(get: { !cameraHidden.isEmpty }, set: { on in
                                  if on { findPauses(forCamera: true) } else { cameraHidden = []; saveProject() }
                              }))
-                    .disabled(findingPauses || muteAudio)
+                    .disabled(findingPauses || muteAudio || audioTrackCount == 0)
             }
             .disabled(!showCamera)
         }
