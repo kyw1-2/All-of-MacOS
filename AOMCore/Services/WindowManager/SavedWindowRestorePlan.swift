@@ -12,6 +12,7 @@ public struct SavedWindowRestorePlan: Equatable {
         case alreadyMatched
         /// The display it was saved on isn't connected.
         case displayMissing
+        case displayAmbiguous
         /// The saved frame or the display's usable area isn't usable.
         case invalidGeometry
 
@@ -20,6 +21,7 @@ public struct SavedWindowRestorePlan: Equatable {
             case .windowNotFound: return "Window closed or ambiguous"
             case .alreadyMatched: return "Matched by another saved window"
             case .displayMissing: return "Its display isn't connected"
+            case .displayAmbiguous: return "Can't identify one display"
             case .invalidGeometry: return "Saved size can't be used"
             }
         }
@@ -37,6 +39,7 @@ public struct SavedWindowRestorePlan: Equatable {
         public var reason: SkipReason
     }
 
+    public var displaysChanged = false
     public var moves: [Move] = []
     public var skipped: [Skip] = []
 
@@ -50,6 +53,9 @@ public struct SavedWindowRestorePlan: Equatable {
             }
             guard !matched.contains(match) else {
                 plan.skipped.append(Skip(placement: index, reason: .alreadyMatched)); continue
+            }
+            guard !placement.displayID.isEmpty, displayIDs.filter({ $0 == placement.displayID }).count <= 1 else {
+                plan.skipped.append(Skip(placement: index, reason: .displayAmbiguous)); continue
             }
             guard let screen = displayIDs.firstIndex(of: placement.displayID), visibleFrames.indices.contains(screen) else {
                 plan.skipped.append(Skip(placement: index, reason: .displayMissing)); continue

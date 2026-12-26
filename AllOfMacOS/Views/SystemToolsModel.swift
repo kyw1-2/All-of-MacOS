@@ -366,6 +366,12 @@ final class SystemToolsModel: ObservableObject {
 
     /// 9.2: what macOS has to be asked for is asked off the main thread, each
     /// preference file once. One reading waited for about 14 of them there.
+    func reread(_ id: SystemToolID) {
+        guard !running.contains(id) else { return }
+        rowFailures[id] = nil
+        refreshStates()
+    }
+
     func refreshStates() {
         guard isVisible else { return }
         lastStatesRefresh = ProcessInfo.processInfo.systemUptime
@@ -479,8 +485,11 @@ final class SystemToolsModel: ObservableObject {
     /// Failures are a danger toast that says why, long enough to read, and
     /// stay in the page header's last-result line.
     func fail(_ id: SystemToolID, _ title: String, _ message: String) {
-        rowFailures[id] = message
-        if Self.confirmedToggles.contains(id) { running.remove(id); pendingToggles[id] = nil }
+        if Self.confirmedToggles.contains(id) {
+            rowFailures[id] = message
+            running.remove(id)
+            pendingToggles[id] = nil
+        }
         lastResult = ToolResult(tool: id, message: "\(title): \(message)", succeeded: false, date: Date())
         refreshSoon()
         toasts.show("\(title): \(message)", tone: .danger, seconds: Self.failureSeconds(message))
@@ -558,12 +567,12 @@ final class SystemToolsModel: ObservableObject {
                       failure: "Allow All of MacOS to control System Events in System Settings › Privacy & Security › Automation.")
         case .hidden:
             Task {
-                do { let next = try await service.toggleHiddenFiles(); verifyToggle(id, success: next ? "Hidden files shown" : "Hidden files hidden") }
+                do { let next = try await service.toggleHiddenFiles(); awaitToggle(id, expected: next, success: next ? "Hidden files shown" : "Hidden files hidden") }
                 catch { fail(id, "Hidden Files Not Changed", error.localizedDescription) }
             }
         case .desktop:
             Task {
-                do { let next = try await service.toggleDesktopIcons(); verifyToggle(id, success: next ? "Desktop icons shown" : "Desktop icons hidden") }
+                do { let next = try await service.toggleDesktopIcons(); awaitToggle(id, expected: next, success: next ? "Desktop icons shown" : "Desktop icons hidden") }
                 catch { fail(id, "Desktop Icons Not Changed", error.localizedDescription) }
             }
         case .wifi:

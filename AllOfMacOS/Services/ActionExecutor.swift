@@ -33,13 +33,18 @@ class ActionExecutor {
     private static var sequences: [UUID: Invocation] = [:]
     // A cancellation from Last Runs belongs to this root invocation only.
     // A subsequent press of the same shortcut gets a different key.
-    private static var visibleRuns: [UUID: UUID] = [:]
+    struct VisibleRun: Identifiable {
+        let id: UUID
+        let trigger: UUID
+        let started: Date
+    }
+    private static var visibleRuns: [UUID: VisibleRun] = [:]
     static let runsChanged = Notification.Name("AOMCancellableRunsChanged")
-    static func runningKeys(for trigger: UUID) -> [UUID] {
-        visibleRuns.compactMap { $0.value == trigger ? $0.key : nil }.sorted { $0.uuidString < $1.uuidString }
+    static func runningRuns(for trigger: UUID) -> [VisibleRun] {
+        visibleRuns.values.filter { $0.trigger == trigger }.sorted { $0.started < $1.started }
     }
     static func stopRun(_ key: UUID, of trigger: UUID) {
-        guard visibleRuns[key] == trigger, let current = sequences[key] else { return }
+        guard visibleRuns[key]?.trigger == trigger, let current = sequences[key] else { return }
         current.context.cancelled = true
         let group = Array(sequences.values).filter { $0.context.id == current.context.id }
         for item in group { item.runner.cancel() }
@@ -337,7 +342,7 @@ class ActionExecutor {
         if let record {
             runner.onStep = record.step
             if path.count == 1 {
-                visibleRuns[key] = triggerID
+                visibleRuns[key] = VisibleRun(id: key, trigger: triggerID, started: Date())
                 DispatchQueue.main.async {
                     if visibleRuns[key] != nil { NotificationCenter.default.post(name: runsChanged, object: triggerID) }
                 }

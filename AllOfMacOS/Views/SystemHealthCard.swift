@@ -73,11 +73,21 @@ struct SystemHealthCard: View {
         }
     }
 
+    private var missingReadings: [String] {
+        guard !PresetManager.isUIPreview else { return [] }
+        var names: [String] = []
+        if (monitor.disk?.total ?? 0) <= 0 { names.append("Startup disk") }
+        if monitor.memory?.pressureLevel == nil { names.append("Memory pressure") }
+        if let battery = monitor.battery, battery.healthPercent == nil { names.append("Battery health") }
+        return names
+    }
+
     private func words(_ health: AOMMacHealth) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x4) {
+        let missing = missingReadings
+        return VStack(alignment: .leading, spacing: AOMSpace.x4) {
             Button { withAnimation(reduceMotion ? nil : AOMMotion.standard) { showsScore.toggle() } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-                    Text("Mac Health · \(health.score)/100").aomText(AOMFont.section, AOMColor.text)
+                    Text(missing.isEmpty ? "Mac Health · \(health.score)/100" : "Mac Health · Unavailable").aomText(AOMFont.section, AOMColor.text)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Image(systemName: "chevron.right").aomText(AOMFont.callout.weight(.bold), AOMColor.textGuide)
                         .rotationEffect(.degrees(showsScore ? 90 : 0)).accessibilityHidden(true)
@@ -90,8 +100,14 @@ struct SystemHealthCard: View {
             .accessibilityValue(showsScore ? "Expanded" : "Collapsed")
             if showsScore {
                 VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                    Text(health.arithmetic).aomText(AOMFont.headline.monospacedDigit(), AOMColor.text)
-                        .accessibilityLabel("Mac Health, \(health.score) of 100, \(health.word)")
+                    if missing.isEmpty {
+                        Text(health.arithmetic).aomText(AOMFont.headline.monospacedDigit(), AOMColor.text)
+                            .accessibilityLabel("Mac Health, \(health.score) of 100, \(health.word)")
+                    } else {
+                        Text("No reading for \(missing.formatted(.list(type: .and))).")
+                            .aomText(AOMFont.callout, AOMColor.textGuide)
+                        Button("Check Again") { monitor.refreshReadings() }
+                    }
                     ForEach(health.findings) { row($0) }
                 }
                 .transition(.opacity)

@@ -416,7 +416,7 @@ struct SystemToolsView: View {
                     HStack {
                         Text(reason).aomText(AOMFont.callout, AOMColor.warningText)
                         Spacer()
-                        Button("Read Again") { model.refreshStates() }.controlSize(.small)
+                        Button("Read Again") { model.reread(info.id) }.controlSize(.small)
                     }
                     .padding(.horizontal, AOMSpace.x3)
                     .padding(.bottom, AOMSpace.x2)

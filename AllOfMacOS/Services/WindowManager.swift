@@ -231,6 +231,14 @@ final class WindowManager: ObservableObject {
         }
     }
 
+    private var displayFrames: [String: CGRect] {
+        var frames = [String: CGRect]()
+        for screen in NSScreen.screens {
+            if let id = DisplayTopology.identifier(screen) { frames[id] = screen.frame }
+        }
+        return frames
+    }
+
     private func keep(_ windows: [SavedWindowPlacement], as name: String) -> Bool {
         guard !windows.isEmpty else { lastLayoutResult = "No accessible normal windows to save."; return false }
         let previousLayouts = layouts
@@ -240,6 +248,7 @@ final class WindowManager: ObservableObject {
             guard layouts.count < 20 else { lastLayoutResult = "Up to 20 layouts can be saved."; return false }
             layouts.append(SavedWindowLayout(name: name, windows: windows))
         }
+        layouts[existing ?? (layouts.count - 1)].displayFrames = displayFrames
         guard persistLayouts() else { layouts = previousLayouts; lastLayoutResult = "Could not save the layout; previous layouts kept."; return false }
         // 7.62 (Ghidra report N17): a replaced layout says so.
         lastLayoutResult = existing == nil ? "Saved \(Self.windows(windows.count))." : "Replaced \u{201C}\(name)\u{201D} with \(Self.windows(windows.count))."
@@ -291,9 +300,11 @@ final class WindowManager: ObservableObject {
     }
 
     private func plan(for layout: SavedWindowLayout, among live: [SavedWindowPlacement]) -> SavedWindowRestorePlan {
-        SavedWindowRestorePlan.make(layout.windows, candidates: live,
+        var result = SavedWindowRestorePlan.make(layout.windows, candidates: live,
                                     displayIDs: NSScreen.screens.map { DisplayTopology.identifier($0) ?? "" },
                                     visibleFrames: screens().map { $0.visible })
+        result.displaysChanged = layout.changedDisplays(displayFrames)
+        return result
     }
 
     /// D22: what restoring `name` would do now — which windows move where,

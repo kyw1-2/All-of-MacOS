@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import XCTest
 @testable import AllOfMacOS
@@ -6,6 +7,23 @@ final class WindowSnapUndoTests: XCTestCase {
     private let original = CGRect(x: 160, y: 100, width: 640, height: 480)
     private let landed = CGRect(x: 0, y: 24, width: 720, height: 876)
     private let screen = CGRect(x: 0, y: 24, width: 1440, height: 876)
+
+    func testDisplayOrderAndUnavailableIdentity() throws {
+        let second = screen.offsetBy(dx: screen.width, dy: 0)
+        var layout = SavedWindowLayout(name: "Work", windows: [])
+        let legacy = try JSONDecoder().decode(SavedWindowLayout.self, from: JSONEncoder().encode(layout))
+        XCTAssertFalse(legacy.changedDisplays(["left": screen]))
+        layout.displayFrames = ["left": screen, "right": second]
+        XCTAssertFalse(layout.changedDisplays(["right": second, "left": screen]))
+        XCTAssertTrue(layout.changedDisplays(["left": second, "right": screen]))
+        XCTAssertTrue(layout.changedDisplays(["right": second]))
+        let window = SavedWindowPlacement(bundleID: "test", title: "Doc", identifier: "", displayID: "same",
+                                          normalizedFrame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let plan = SavedWindowRestorePlan.make([window], candidates: [window], displayIDs: ["same", "same"],
+                                               visibleFrames: [screen, second])
+        XCTAssertTrue(plan.moves.isEmpty)
+        XCTAssertEqual(plan.skipped.first?.reason, .displayAmbiguous)
+    }
 
     func testAnUndoOfferBelongsOnlyToItsPlacement() throws {
         var history = WindowManager.PlacementHistory<String>()

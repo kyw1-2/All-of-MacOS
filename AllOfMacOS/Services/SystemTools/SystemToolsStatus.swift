@@ -410,6 +410,12 @@ final class SystemStatusMonitor: ObservableObject {
 
     /// At most one blocking read is in flight. Stop/reopen invalidates its
     /// result without starting overlapping disk or network requests.
+    func refreshReadings() {
+        guard isReading else { return }
+        sampleCount = 0
+        sample()
+    }
+
     @discardableResult
     func sample() -> Task<Void, Never> {
         if let samplingTask { return samplingTask }

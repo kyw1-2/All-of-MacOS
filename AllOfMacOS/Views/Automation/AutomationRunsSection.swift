@@ -53,18 +53,20 @@ struct AutomationRunsSection: View {
     /// The run under the pointer.
     @State private var pointed: UUID?
     @State private var chosen: UUID?
-    @State private var running = [UUID]()
+    @State private var running = [ActionExecutor.VisibleRun]()
 
     private static let mostRows = 10
 
     var body: some View {
         let runs = Self.runs(of: trigger)
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            ForEach(Array(running.enumerated()), id: \.element) { index, key in
+            ForEach(running) { run in
                 HStack {
-                    Text(running.count == 1 ? "Running" : "Running · \(index + 1)")
+                    let time = run.started.formatted(date: .omitted, time: .standard)
+                    Text("Started at \(time)").monospacedDigit()
                     Spacer()
-                    Button("Stop This Run") { ActionExecutor.stopRun(key, of: trigger.id) }
+                    Button("Stop This Run") { ActionExecutor.stopRun(run.id, of: trigger.id) }
+                        .accessibilityLabel("Stop run started at \(time)")
                         .help("Stop this invocation and the steps it called. Completed actions stay applied.")
                 }
             }
@@ -98,10 +100,10 @@ struct AutomationRunsSection: View {
         }
         .onChange(of: trigger.id, initial: true) { _, id in
             chosen = nil
-            running = ActionExecutor.runningKeys(for: id)
+            running = ActionExecutor.runningRuns(for: id)
         }
         .onReceive(NotificationCenter.default.publisher(for: ActionExecutor.runsChanged)) { note in
-            if note.object as? UUID == trigger.id { running = ActionExecutor.runningKeys(for: trigger.id) }
+            if note.object as? UUID == trigger.id { running = ActionExecutor.runningRuns(for: trigger.id) }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("automation.runs", ["runs": runs.count, "line": runs.first?.line ?? ""])

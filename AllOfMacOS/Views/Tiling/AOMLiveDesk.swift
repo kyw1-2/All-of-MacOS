@@ -479,7 +479,9 @@ struct AOMDeskLayouts: View {
         .sheet(item: $review) { item in
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 Text(item.layout.name).aomText(AOMFont.cardTitle, AOMColor.text)
-                Text("\(item.plan.moves.count) can move · \(item.plan.skipped.count) skipped")
+                if item.plan.displaysChanged { Text("The display arrangement changed.") }
+                let unknown = item.plan.skipped.filter { $0.reason == .windowNotFound || $0.reason == .displayAmbiguous }.count
+                Text("\(item.plan.moves.count) can move · \(item.plan.skipped.count - unknown) skipped · \(unknown) unmatched")
                 AOMDeskCover(layout: item.layout)
                 List {
                     ForEach(item.plan.moves, id: \.placement) { move in
@@ -509,14 +511,14 @@ struct AOMDeskLayouts: View {
         WindowManager.shared.restorePreview(name: layout.name) { plan in
             guard token == request else { return }
             guard let plan else { say("Couldn't read this layout", .warning, nil); return }
-            if plan.skipped.isEmpty { apply(layout, plan: plan) }
+            if plan.skipped.isEmpty && !plan.displaysChanged { apply(layout, plan: plan) }
             else { review = Review(layout: layout, plan: plan) }
         }
     }
 
     private func apply(_ layout: SavedWindowLayout, plan: SavedWindowRestorePlan) {
         let manager = WindowManager.shared
-        guard manager.layouts.contains(where: { $0.id == layout.id && $0.name == layout.name && $0.windows == layout.windows }) else {
+        guard manager.layouts.contains(where: { $0.id == layout.id && $0.name == layout.name && $0.windows == layout.windows && $0.displayFrames == layout.displayFrames }) else {
             say("This layout changed. Review it again.", .warning, nil)
             return
         }
