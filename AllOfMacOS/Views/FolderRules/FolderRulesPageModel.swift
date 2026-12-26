@@ -413,16 +413,19 @@ final class FolderRulesPageModel: ObservableObject {
         let rule: FolderRule
         let items: [FolderRulePreviewItem]
         fileprivate let ticket: Int
+        fileprivate var allWhenEmpty = false
     }
 
-    func reviewPicked() -> RunReview? {
-        guard let rule = draft, canRunPicked, !hasConflict, !engine.isRunning,
+    func reviewPicked(allWhenEmpty: Bool = false) -> RunReview? {
+        let all = allWhenEmpty && pickedPreviewItems.isEmpty
+        let items = all ? (preview?.willRun ?? []) : pickedItems
+        guard let rule = draft, FolderRulesPreviewFreshness.canRun(picked: items.count, loading: previewLoading, stale: isPreviewStale), !hasConflict, !engine.isRunning,
               rule.problems.isEmpty, preview?.folderState.problem == nil else { return nil }
-        return RunReview(rule: rule, items: pickedItems, ticket: previewTicket)
+        return RunReview(rule: rule, items: items, ticket: previewTicket, allWhenEmpty: all)
     }
 
     func runPicked(_ review: RunReview) {
-        guard let current = reviewPicked(), current.ticket == review.ticket,
+        guard let current = reviewPicked(allWhenEmpty: review.allWhenEmpty), current.allWhenEmpty == review.allWhenEmpty, current.ticket == review.ticket,
               current.rule == review.rule, current.items == review.items else {
             toast.show("The preview or selection changed. Review it again.", tone: .warning)
             return

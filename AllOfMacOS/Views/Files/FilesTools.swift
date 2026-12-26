@@ -22,6 +22,7 @@ final class FileToolsModel: ObservableObject {
     }
 
     let toasts = AOMToastModel()
+    var selectedURL: URL?
     @Published var processReview: ProcessReview?
     /// 7.2.2 (audit N01): the files waiting in the Batch Rename sheet.
     @Published var renameFiles: RenameFiles?
@@ -159,10 +160,12 @@ final class FileToolsModel: ObservableObject {
         case .pdfCompare: AOMFileToolsLauncher.comparePDFs()
         case .zipExtract: AOMFileToolsLauncher.openZip()
         case .archives: AOMFileToolsLauncher.archives()
-        case .fileCompare: AOMFileToolsLauncher.compareFiles()
-        case .convertMedia: AOMFileToolsLauncher.convertMedia()
+        case .fileCompare:
+            if let url = selectedURL, url.hasDirectoryPath { AOMFileToolsLauncher.compareFolders([url]) }
+            else { AOMFileToolsLauncher.compareFiles(selectedURL.map { [$0] } ?? []) }
+        case .convertMedia: AOMFileToolsLauncher.convertMedia(selectedURL.flatMap { $0.hasDirectoryPath ? nil : [$0] } ?? [])
         case .fitSize: AOMFileToolsLauncher.fitToSize()
-        case .folderCompare: AOMFileToolsLauncher.compareFolders()
+        case .folderCompare: AOMFileToolsLauncher.compareFolders(selectedURL.flatMap { $0.hasDirectoryPath ? [$0] : nil } ?? [])
         case .dualPane: AOMFileToolsLauncher.dualPane()
         case .remoteFiles: AOMFileToolsLauncher.remoteFiles()
         case .convertImage: convertImage()

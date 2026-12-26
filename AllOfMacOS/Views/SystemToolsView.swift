@@ -412,6 +412,15 @@ struct SystemToolsView: View {
                 SystemToggleTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
                                  isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },
                                  toggleFavorite: { model.toggleFavorite(info.id) })
+                if let reason = model.rowFailures[info.id] {
+                    HStack {
+                        Text(reason).aomText(AOMFont.callout, AOMColor.warningText)
+                        Spacer()
+                        Button("Read Again") { model.refreshStates() }.controlSize(.small)
+                    }
+                    .padding(.horizontal, AOMSpace.x3)
+                    .padding(.bottom, AOMSpace.x2)
+                }
             }
         }
         .aomCardBackground()

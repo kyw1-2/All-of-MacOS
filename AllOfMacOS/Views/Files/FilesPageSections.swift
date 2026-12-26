@@ -43,7 +43,7 @@ struct FilesFavoriteRow: View {
 
     /// "Missing" and the shortcut, for VoiceOver.
     private var accessibilityDetail: String {
-        let parts: [String?] = [exists ? nil : "Missing", shortcut.map { "Shortcut \($0)" }]
+        let parts: [String?] = [exists ? nil : info.problem.rawValue, shortcut.map { "Shortcut \($0)" }]
         return parts.compactMap { $0 }.joined(separator: ", ")
     }
 
@@ -104,9 +104,9 @@ struct FilesFavoriteRow: View {
             .accessibilityValue(info.abbreviated)
             .accessibilityAddTraits(.aomSelected(selected))
             if !exists {
-                AOMStatusPill("Missing", tone: .warning)
+                AOMStatusPill(info.problem.rawValue, tone: .warning)
                 if let relink {
-                    Button("Relink…", action: relink)
+                    Button(info.problem == .access ? "Choose Folder Again…" : "Relink…", action: relink)
                         .controlSize(.small)
                         .help("Choose where this folder is now; it keeps its place and shortcut")
                 }
@@ -380,7 +380,7 @@ struct FilesShelfSection: View {
 /// downloads start higher; it opens to a row of files' height while
 /// something is dragged over it, and closes again if the drag goes away.
 private struct FilesShelfDropZone: View {
-    static let emptyHeight: CGFloat = 84
+    static let emptyHeight: CGFloat = 62
     let targeted: Bool
     let hint: String
     let actionTitle: String
@@ -391,15 +391,15 @@ private struct FilesShelfDropZone: View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
         HStack(spacing: AOMSpace.x4) {
             Image(systemName: targeted ? "tray.and.arrow.down.fill" : "tray.and.arrow.down")
-                .font(AOMFont.hero)
+                .font(AOMFont.section)
                 .foregroundStyle(targeted ? AOMColor.accent : AOMColor.textGuide)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Text(targeted ? "Release to Add to Shelf" : "Drop Files Here")
                     .font(AOMFont.section)
-                Text("Drag between apps. Originals stay in place.")
-                    .aomText(AOMFont.callout, AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
+                if targeted {
+                    Text("Originals stay in place.").aomText(AOMFont.callout, AOMColor.textGuide)
+                }
             }
             .layoutPriority(1)
             Spacer(minLength: 0)
@@ -425,9 +425,10 @@ private struct FilesShelfDropZone: View {
         }
         .padding(.horizontal, AOMSpace.x5)
         .padding(.vertical, AOMSpace.x3)
-        .frame(maxWidth: .infinity, minHeight: targeted ? FilesShelfItemRow.height : Self.emptyHeight)
+        .frame(maxWidth: .infinity, minHeight: Self.emptyHeight)
+        .help("Drag between apps. Originals stay in place.")
         .aomAnimation(.quick, value: targeted)
-        .background(targeted ? AOMColor.groupHover : AOMColor.group, in: shape)
+        .background((targeted ? AOMColor.groupHover : AOMColor.group).clipShape(shape).padding(.vertical, targeted ? -AOMSpace.x1 : 0))
         .overlay(shape.strokeBorder(AOMColor.strongLine, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
         .contentShape(shape)
         .help(hint)

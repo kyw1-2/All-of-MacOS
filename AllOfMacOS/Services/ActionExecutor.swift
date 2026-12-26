@@ -31,6 +31,20 @@ class ActionExecutor {
         let runner: ActionSequenceRunner
     }
     private static var sequences: [UUID: Invocation] = [:]
+    // A cancellation from Last Runs belongs to this root invocation only.
+    // A subsequent press of the same shortcut gets a different key.
+    private static var visibleRuns: [UUID: UUID] = [:]
+    static let runsChanged = Notification.Name("AOMCancellableRunsChanged")
+    static func runningKeys(for trigger: UUID) -> [UUID] {
+        visibleRuns.compactMap { $0.value == trigger ? $0.key : nil }.sorted { $0.uuidString < $1.uuidString }
+    }
+    static func stopRun(_ key: UUID, of trigger: UUID) {
+        guard visibleRuns[key] == trigger, let current = sequences[key] else { return }
+        current.context.cancelled = true
+        let group = Array(sequences.values).filter { $0.context.id == current.context.id }
+        for item in group { item.runner.cancel() }
+    }
+
     private(set) static var registeredTriggers: [Trigger] = []
     /// The same by id: each run asks for its trigger three times.
     private(set) static var triggersByID: [UUID: Trigger] = [:]
@@ -320,9 +334,20 @@ class ActionExecutor {
                 appName: app?.localizedName ?? "")
         })
         sequences[key] = Invocation(triggerID: triggerID, context: context, runner: runner)
-        if let record { runner.onStep = record.step }
+        if let record {
+            runner.onStep = record.step
+            if path.count == 1 {
+                visibleRuns[key] = triggerID
+                DispatchQueue.main.async {
+                    if visibleRuns[key] != nil { NotificationCenter.default.post(name: runsChanged, object: triggerID) }
+                }
+            }
+        }
         runner.run(actions, isChecked: true) { [weak runner] ok in
             sequences.removeValue(forKey: key)
+            if visibleRuns.removeValue(forKey: key) != nil {
+                NotificationCenter.default.post(name: runsChanged, object: triggerID)
+            }
             let wasCancelled = context.cancelled || runner?.wasCancelled == true
             if let run = record?.finished(ok: ok, cancelled: wasCancelled, power: SystemConditions.current().powerSource) {
                 AOMMain.now { AutomationRuns.shared.add(run, steps: actions) }

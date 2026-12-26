@@ -52,18 +52,37 @@ struct AutomationRunsSection: View {
     ])
     /// The run under the pointer.
     @State private var pointed: UUID?
+    @State private var chosen: UUID?
+    @State private var running = [UUID]()
 
     private static let mostRows = 10
 
     var body: some View {
         let runs = Self.runs(of: trigger)
-        Group {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            ForEach(Array(running.enumerated()), id: \.element) { index, key in
+                HStack {
+                    Text(running.count == 1 ? "Running" : "Running · \(index + 1)")
+                    Spacer()
+                    Button("Stop This Run") { ActionExecutor.stopRun(key, of: trigger.id) }
+                        .help("Stop this invocation and the steps it called. Completed actions stay applied.")
+                }
+            }
             if let newest = runs.first {
-                let shown = runs.first { $0.id == pointed } ?? newest
+                let shown = runs.first { $0.id == (chosen ?? pointed) } ?? newest
                 AOMSection("Last Runs", detail: runs.count == 1 ? nil : "\(runs.count)",
                            help: "One column for each time its input came, the newest on the right. Point at one to read what happened.") {
                     VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                        line(shown)
+                        HStack {
+                            line(shown)
+                            Menu("Inspect Run") {
+                                ForEach(runs, id: \.id) { run in
+                                    Button("\(run.at.formatted(date: .abbreviated, time: .standard)) · \(run.outcome.title)") { chosen = run.id }
+                                }
+                            }
+                            .fixedSize()
+                        }
+                        if let chosen, chosen == shown.id { detail(shown) }
                         ViewThatFits(in: .horizontal) {
                             ForEach([25, 15, 8], id: \.self) { grid(Array(runs.prefix($0).reversed()), columns: $0) }
                         }
@@ -74,9 +93,39 @@ struct AutomationRunsSection: View {
             }
         }
         .onAppear { observation.follow(pageActivity) }
+        .onChange(of: trigger.id, initial: true) { _, id in
+            chosen = nil
+            running = ActionExecutor.runningKeys(for: id)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ActionExecutor.runsChanged)) { note in
+            if note.object as? UUID == trigger.id { running = ActionExecutor.runningKeys(for: trigger.id) }
+        }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("automation.runs", ["runs": runs.count, "line": runs.first?.line ?? ""])
 #endif
+    }
+
+    private func detail(_ run: AutomationRun) -> some View {
+        let matches = AutomationRuns.shared.matchesEditor(run, actions: trigger.actions)
+        let known = Dictionary(run.steps.map { ($0.id, $0.outcome) }, uniquingKeysWith: { first, _ in first })
+        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack {
+                Text(matches == nil ? "Historical steps · version unknown" : matches == true ? "Recorded steps" : "Edited since this run · current step names")
+                    .aomText(AOMFont.headline, AOMColor.text)
+                Spacer()
+                Button("Done") { chosen = nil }
+            }
+            ForEach(rows) { row in
+                HStack {
+                    Text(row.action.displayName).padding(.leading, CGFloat(min(row.depth, 3)) * AOMSpace.x3)
+                    Spacer()
+                    Text(known[row.id]?.title ?? "Not recorded")
+                }
+                .accessibilityElement(children: .combine)
+            }
+            let removed = run.steps.filter { step in !rows.contains { $0.id == step.id } }.count
+            if removed > 0 { Text("\(removed) recorded steps no longer in this automation") }
+        }
     }
 
     private func line(_ run: AutomationRun) -> some View {
@@ -110,7 +159,7 @@ struct AutomationRunsSection: View {
             Canvas { context, _ in
                 for (index, run) in runs.enumerated() {
                     let x = CGFloat(first + index) * side
-                    if run.id == pointed {
+                    if run.id == (chosen ?? pointed) {
                         context.fill(Path(roundedRect: CGRect(x: x, y: 0, width: side, height: side * CGFloat(shown.count + 1)), cornerRadius: AOMRadius.control),
                                      with: .color(AOMColor.wordWash))
                     }
@@ -124,6 +173,10 @@ struct AutomationRunsSection: View {
             }
             .frame(width: side * CGFloat(columns), height: side * CGFloat(shown.count + 1))
             .contentShape(Rectangle())
+            .onTapGesture { point in
+                let index = Int(point.x / side) - first
+                if runs.indices.contains(index) { chosen = runs[index].id }
+            }
             .onContinuousHover { phase in
                 guard case .active(let point) = phase else { pointed = nil; return }
                 let index = Int(point.x / side) - first

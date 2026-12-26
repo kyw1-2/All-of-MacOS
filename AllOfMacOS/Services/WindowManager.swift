@@ -17,6 +17,12 @@ final class WindowManager: ObservableObject {
     @Published private var history = PlacementHistory<Saved>()
     @Published private var moving = Set<String>()
     var historyCount: Int { history.count }
+    var lastPlacementID: UUID? { history.lastID }
+
+    func undoPlacement(_ id: UUID, completion: @escaping (Bool) -> Void) {
+        guard !layoutBusy, moving.isEmpty, history.lastID == id, let step = history.popLast() else { completion(false); return }
+        applyBatch(step, recordUndo: false) { restored, failed in completion(restored > 0 && failed == 0) }
+    }
     var snapUndo: SnapUndo? { moving.isEmpty ? history.snap : nil }
 
     /// An offer belongs to the newest request, not the last AX callback.
@@ -43,12 +49,14 @@ final class WindowManager: ObservableObject {
     /// to that history, but cannot displace B's more recent snap request.
     struct PlacementHistory<Frame> {
         private struct Step {
+            let id = UUID()
             let frames: [Frame]
             let receipt: SnapUndo?
         }
         private var steps: [Step] = []
         private var latest: UUID?
         var count: Int { steps.count }
+        var lastID: UUID? { steps.last?.id }
         private var current: Step? {
             guard let latest else { return nil }
             return steps.last { $0.receipt?.id == latest }
@@ -257,7 +265,7 @@ final class WindowManager: ObservableObject {
         UserDefaults.standard.set(data, forKey: "AOMWindowLayoutsV1")
         return true
     }
-    func restoreLayout(name: String, completion: @escaping (Bool) -> Void) {
+    func restoreLayout(name: String, reviewed: SavedWindowRestorePlan? = nil, completion: @escaping (Bool) -> Void) {
         guard let layout = layouts.first(where: { $0.name == name }) else {
             lastLayoutResult = "There is no layout named \u{201C}\(name)\u{201D}."
             completion(false)
@@ -268,6 +276,11 @@ final class WindowManager: ObservableObject {
             guard let live, self.moving.isEmpty else { self.lastLayoutResult = Self.stillMoving; completion(false); return }
             // Workbench 2 (D22): the same matching, as a plan the editor can show first.
             let plan = self.plan(for: layout, among: live.map(\.placement))
+            if let reviewed, reviewed != plan {
+                self.lastLayoutResult = "Windows changed. Check the layout again."
+                completion(false)
+                return
+            }
             let skipped = plan.skipped.count
             let changes = plan.moves.map { Saved(target: live[$0.candidate].target, frame: $0.frame) }
             self.applyBatch(changes, recordUndo: true) { success, failed in

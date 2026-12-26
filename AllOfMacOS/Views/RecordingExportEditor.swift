@@ -48,6 +48,7 @@ struct RecordingExportEditor: View {
     @State private var projectFile: AOMStudioProjectFile?
     @State private var savedDraft: AOMStudioProject?
     @State private var draftClipID = UUID()
+    @State private var audioTrackCount: Int?
     @State private var embeddedTrack: AOMCursorTrack?
     @State private var missingPicture = false
     @State private var zoomKeyframes: [AOMStudioZoomKeyframe] = []
@@ -293,6 +294,8 @@ struct RecordingExportEditor: View {
             playhead.follow(player)
             editableCursorTrack = AOMCursorTrack.read(for: source)
             let seconds = try await RecordingExportService.duration(for: source)
+            let audio = try? await AVURLAsset(url: source).loadTracks(withMediaType: .audio)
+            audioTrackCount = audio?.count
             guard !Task.isCancelled else { return }
             let opened = AOMStudioProjectFile.open(for: source, duration: seconds)
             duration = seconds
@@ -823,7 +826,11 @@ struct RecordingExportEditor: View {
                     }
                 }
             }
-            AOMToggleRow("Mute Audio", isOn: $muteAudio)
+            if audioTrackCount == 0 {
+                Text("No audio track").aomText(AOMFont.callout, AOMColor.textGuide)
+            } else {
+                AOMToggleRow((audioTrackCount ?? 0) > 1 ? "Mute All Audio Tracks" : "Mute Audio", isOn: $muteAudio)
+            }
         }
         .disabled(isExporting)
     }
@@ -835,7 +842,7 @@ struct RecordingExportEditor: View {
                     Button("Trim to 120 Seconds") { trim(to: 120) }
                 }
             }
-            AOMSection("Export", footer: "Exports are new files; the original recording is not modified.") {
+            AOMSection("Export", footer: "Each export saves a new file and keeps the original recording.") {
                 AOMSettingRow("Edited movie", detail: "MP4 with every Studio layer") {
                     Button {
                         export(gif: false, rendered: true)

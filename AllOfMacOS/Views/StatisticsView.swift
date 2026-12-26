@@ -295,11 +295,15 @@ struct StatisticsView: View {
         let week = recapSource.week(period.span, now: now)
         let recap = week.recap
         return AOMPage {
-            AOMRecapPoster(recap: recap, isLow: isLow) {
+            AOMRecapPoster(recap: recap, isLow: isLow, selectedDay: selectedBucket,
+                           chooseDay: recap.span == .week && hasLog ? { day in
+                selectedBucket = selectedBucket == day ? nil : day
+            } : nil) {
                 AOMRecapPoster.saveImage(recap, scheme: colorScheme) { saved in
                     toast.show(saved ? "Saved the poster" : "Couldn't save the poster")
                 }
             }
+            .onExitCommand { selectedBucket = nil; heatHour = nil }
             DisclosureGroup("Runs by Hour", isExpanded: $showsHours) {
                 if showsHours { whatRanSection(week.heat, now: now) }
             }
@@ -708,7 +712,7 @@ struct StatisticsView: View {
             let count = "\(shown.count == AOMActivityLog.limit ? "Latest " : "")\(shown.count.formatted()) \(unit)"
             let controls = narrow ? AnyLayout(VStackLayout(alignment: .trailing, spacing: AOMSpace.x1))
                                   : AnyLayout(HStackLayout(spacing: AOMSpace.x2))
-            return AOMSection("Event Log", detail: "\(scope) · \(count)",
+            return AOMSection("Event Log", detail: "\(scope) · \(count) retained",
                               help: "Shows up to \(AOMActivityLog.limit) recent matches. Search filters this log, not the chart.") {
                 controls {
                     AOMPageSearchField(text: $query, prompt: "Filter events", focusRequest: $requestFind)

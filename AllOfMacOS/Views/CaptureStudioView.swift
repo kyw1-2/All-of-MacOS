@@ -556,7 +556,7 @@ struct CaptureStudioView: View {
             // 9.3 (U8): the keys that count here; once something is chosen the
             // bar in this place has them.
             if !frame.entries.isEmpty, selection.chosen.isEmpty, !selection.isPicking {
-                AOMKeyHints([.init(keys: "Space", title: "Select"), .init(keys: "↩", title: AOMVerb.annotate.title),
+                AOMKeyHints([.init(keys: "Space", title: "Select"), .init(keys: "↩", title: "Edit"),
                              .init(keys: "⌘Y", title: AOMVerb.quickLook.title), .init(keys: "⌘A", title: "Select All")])
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal, AOMSpace.pageMargin)
@@ -813,7 +813,13 @@ struct CaptureStudioView: View {
         return HStack(spacing: AOMSpace.x3) {
             AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Show")
                 .layoutPriority(1)
-            previewButton(preview)
+            if selection.chosen.count > 1 {
+                Button("Save \(selection.chosen.count)…") { save(chosenEntries) }
+                    .disabled(savingSelection || chosenEntries.count != selection.chosen.count)
+                    .help("Save the selected captures")
+            } else if selection.single != nil {
+                previewButton(preview)
+            }
             ViewThatFits(in: .horizontal) {
                 layoutPicker(compact: false)
                 layoutPicker(compact: true)

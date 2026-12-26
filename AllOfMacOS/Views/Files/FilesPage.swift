@@ -163,7 +163,8 @@ struct FilesPage: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 ScrollViewReader { proxy in
-                    page.onChange(of: selection) { _, selected in
+                    page.onChange(of: selection, initial: true) { _, selected in
+                        tools.selectedURL = FilesPageSamples.enabled ? nil : selected?.url
                         guard pageActivity.isActive, AOMFocusVisibility.shared.keyboardDriven,
                               let selected, recentScope.selection(for: selected.url) == selected,
                               recentShown.contains(selected.url) else { return }

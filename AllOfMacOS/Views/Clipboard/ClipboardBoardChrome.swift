@@ -473,76 +473,25 @@ struct ClipboardFilterMenus: View {
     let sources: [ClipboardStore.AppSource]
     let onClear: () -> Void
 
-    private static let types: [AOMScopeItem<ClipboardEntry.Kind?>] =
-        [AOMScopeItem<ClipboardEntry.Kind?>(id: nil, title: "All Types", symbol: "square.grid.2x2")]
-        + ClipboardEntry.Kind.allCases.map { AOMScopeItem(id: Optional($0), title: $0.displayName, symbol: $0.symbol) }
-
     var body: some View {
-        let active = (kind == nil ? 0 : 1) + (source == nil ? 0 : 1) + (recentDays == 0 ? 0 : 1)
-        return HStack(spacing: AOMSpace.x2) {
-            typeFilter
-            // Before anything is cut off, the two share one menu.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x2) {
-                    applicationFilter
-                    dateFilter
+        let titles = [kind?.displayName, applicationTitle, recentDays == 0 ? nil : ClipboardPanelState.dateFilterTitle(recentDays)].compactMap { $0 }
+        return facet("Filters", value: titles.isEmpty ? nil : titles.joined(separator: ", "),
+                     symbol: "line.3.horizontal.decrease", help: "Filter by type, app and date", remove: onClear) {
+            Picker("Type", selection: $kind) {
+                Text("All Types").tag(ClipboardEntry.Kind?.none)
+                ForEach(ClipboardEntry.Kind.allCases) { type in
+                    Label(type.displayName, systemImage: type.symbol).tag(Optional(type))
                 }
-                bothFilters
-            }
-            if active > 1 {
-                Button("Clear", action: onClear)
-                    .buttonStyle(.plain)
-                    .aomText(AOMFont.callout, AOMColor.textGuide)
-                    .frame(minHeight: AOMIcon.hitArea)
-                    .help("Clear all filters. Keep the search and pinboard.")
-                    .accessibilityLabel("Clear all filters")
-                    .fixedSize()
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Clipboard filters")
-    }
-
-    private var typeFilter: some View {
-        ViewThatFits(in: .horizontal) {
-            AOMScopeBar(items: Self.types, selection: $kind, accessibilityLabel: "Type")
-                .fixedSize()
-            facet("Type", value: kind?.displayName, symbol: kind?.symbol ?? "square.grid.2x2",
-                  help: "Filter by type", remove: { kind = nil }) {
-                Picker("Type", selection: $kind) {
-                    Text("All Types").tag(ClipboardEntry.Kind?.none)
-                    ForEach(ClipboardEntry.Kind.allCases) { type in
-                        Label(type.displayName, systemImage: type.symbol).tag(Optional(type))
-                    }
-                }
-                .pickerStyle(.inline)
-            }
-        }
-    }
-
-    private var applicationFilter: some View {
-        facet("App", value: applicationTitle, symbol: "app", help: "Filter by the app it was copied from",
-                     remove: { source = nil }) {
-            applicationPicker.pickerStyle(.inline)
-        }
-    }
-
-    private var dateFilter: some View {
-        facet("Date", value: recentDays == 0 ? nil : ClipboardPanelState.dateFilterTitle(recentDays),
-              symbol: "calendar", help: "Filter by when it was copied", remove: { recentDays = 0 }) {
-            datePicker.pickerStyle(.inline)
-        }
-    }
-
-    private var bothFilters: some View {
-        let day = recentDays == 0 ? nil : ClipboardPanelState.dateFilterTitle(recentDays)
-        let chosen = [applicationTitle, day].compactMap { $0 }
-        return facet("App and Date", value: chosen.isEmpty ? nil : chosen.joined(separator: ", "), symbol: "line.3.horizontal.decrease",
-                     help: "Filter by the app it was copied from and by when", remove: { source = nil; recentDays = 0 }) {
+            }.pickerStyle(.menu)
             applicationPicker.pickerStyle(.menu)
             datePicker.pickerStyle(.menu)
+            if !titles.isEmpty {
+                Divider()
+                Button("Clear Filters", action: onClear)
+            }
         }
+        .accessibilityLabel("Clipboard filters")
+        .accessibilityValue(titles.isEmpty ? "All" : titles.joined(separator: ", "))
     }
 
     private var application: ClipboardStore.AppSource? { source.flatMap { filter in sources.first { $0.filterValue == filter } } }

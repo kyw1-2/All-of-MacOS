@@ -153,11 +153,34 @@ struct FilesPathInfo: Equatable {
     let name: String
     let abbreviated: String
     let exists: Bool
+    enum Problem: String {
+        case disk = "Connect disk"
+        case access = "Access needed"
+        case moved = "Missing"
+        case unknown = "Unavailable"
+    }
+    private(set) var problem: Problem = .moved
 
     init(_ path: String) {
         name = FilesPath.displayName(path)
         abbreviated = FilesPath.abbreviated(path)
-        exists = FileManager.default.fileExists(atPath: path)
+        let files = FileManager.default
+        exists = files.fileExists(atPath: path)
+        guard !exists else { return }
+        let parts = URL(fileURLWithPath: path).pathComponents
+        if parts.count >= 3, parts[1] == "Volumes",
+           let mounted = try? files.contentsOfDirectory(atPath: "/Volumes"), !mounted.contains(parts[2]) {
+            problem = .disk
+            return
+        }
+        do { _ = try files.attributesOfItem(atPath: path) }
+        catch let error as CocoaError {
+            switch error.code {
+            case .fileReadNoPermission: problem = .access
+            case .fileNoSuchFile, .fileReadNoSuchFile: problem = .moved
+            default: problem = .unknown
+            }
+        } catch { problem = .unknown }
     }
 
     /// No file-system access: what a row shows for a path added since the

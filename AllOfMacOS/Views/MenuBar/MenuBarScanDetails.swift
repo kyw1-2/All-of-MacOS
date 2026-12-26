@@ -7,6 +7,8 @@ struct MenuBarScanDetails: View {
     let lanes: [MenuBarSection: [MenuBarLayoutItem]]
     let sample: Bool
     let select: (MenuBarLayoutItem) -> Void
+    let reading: Bool
+    let retry: () -> Void
     @State private var expanded = false
     @State private var showGaps = false
     @State private var selectedDisplay: UInt32?
@@ -57,7 +59,16 @@ struct MenuBarScanDetails: View {
                 }
                 if expanded { readings }
             }
-            if !review.gaps.isEmpty { missingApps }
+            if !review.gaps.isEmpty {
+                HStack(alignment: .top) {
+                    missingApps
+                    Spacer()
+                    Button(reading ? "Reading…" : "Read Icons Again", action: retry)
+                        .controlSize(.small)
+                        .disabled(reading || sample)
+                        .help("Retry without moving icons")
+                }
+            }
         }
         .font(AOMFont.callout)
         .onChange(of: review.screens) { _, _ in selectedDisplay = nil }
@@ -181,7 +192,7 @@ struct MenuBarScanDetails: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Text("Read Icons Again retries the scan. Not every app has an icon.")
+                Text("These are apps, not a count of missing icons.")
                     .foregroundStyle(AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }

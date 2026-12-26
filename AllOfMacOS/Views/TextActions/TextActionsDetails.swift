@@ -87,12 +87,8 @@ struct TextActionsBarDetail: View {
     var body: some View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
             AOMPageHeader("Selection Bar", subtitle: "Actions over the text you select in any app",
-                          status: AOMStatus(settings.isOn ? "On" : "Off", tone: settings.isOn ? .success : .neutral),
+                          status: AOMStatus(settings.isOn ? "On" : "Off · Changes saved", tone: settings.isOn ? .success : .neutral),
                           help: "Select text in any app and a bar appears above it: copy, search, translate, look up, calculate and more. It never takes the keyboard, and it stays out of password fields and the apps you exclude.") {
-                if !settings.isOn {
-                    Text("Changes are saved while off").aomText(AOMFont.callout, AOMColor.textGuide)
-                        .lineLimit(2).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
-                }
                 Toggle("Text Actions", isOn: $settings.isOn)
                     .labelsHidden()
                     .toggleStyle(.switch)

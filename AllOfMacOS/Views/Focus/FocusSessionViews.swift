@@ -60,9 +60,10 @@ struct FocusSessionSection: View {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
             Text("\(plan.focusMinutes)").aomText(AOMFont.ringClock, AOMColor.text).contentTransition(.numericText())
             Text("min").aomText(AOMFont.section, AOMColor.textGuide)
-            Spacer(minLength: AOMSpace.x3)
+            Text("·").foregroundStyle(AOMColor.textGuide)
             Text("Done at " + Self.finish(plan, from: now).formatted(date: .omitted, time: .shortened))
                 .aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
+            Spacer(minLength: 0)
         }
         .lineLimit(1)
         .accessibilityElement(children: .combine)

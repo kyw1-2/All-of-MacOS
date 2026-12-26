@@ -81,8 +81,15 @@ struct MenuBarLayoutEditor: View {
                     MenuBarMap(lanes: lanes, selectedID: $selectedID, cursorID: $cursorID, focused: $mapFocused,
                                artwork: artwork, review: model.positionReview, move: keyboardMove,
                                declined: { toast.show($0, tone: .info) }, indexedLabels: labels)
+                        .onKeyPress("z") { press in
+                            guard press.modifiers == .command, mapFocused, model.lastMove != nil,
+                                  !model.busy, !model.mirrorReadOnly else { return .ignored }
+                            model.undoLastMove()
+                            return .handled
+                        }
                     if let review = model.positionReview {
-                        MenuBarScanDetails(review: review, lanes: lanes, sample: model.isSample, select: jump)
+                        MenuBarScanDetails(review: review, lanes: lanes, sample: model.isSample, select: jump,
+                                           reading: model.busy, retry: { model.refresh() })
                     }
                     mapActions
                 }
@@ -619,12 +626,21 @@ struct MenuBarLayoutEditor: View {
                     Label { Text(guide: reason) } icon: { Image(systemName: "lock") }
                         .aomText(AOMFont.callout, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: AOMSpace.x2) {
-                        Button("Setup Guide…") { NotificationCenter.default.post(name: .aomMenuBarSetup, object: nil) }
-                            .controlSize(.small)
-                        Text("Or ⌘-drag it, then choose Read Icons Again.")
-                            .aomText(AOMFont.caption, AOMColor.textGuide)
+                } else if let review = model.positionReview, review.stale || review.positions[id]?.state == .notch {
+                    HStack {
+                        if review.stale || (!model.isSample && (model.lastRefresh ?? .distantPast).timeIntervalSinceNow < -120) {
+                            Button("Read Positions Again") { model.refresh() }.disabled(model.busy)
+                        } else {
+                            Text(MenuBarNativeHiding.isAvailable ? "Move this app’s icons out of the notch. Reveal them with the hide arrow." : "Reveal the icon later with the hide arrow.")
+                                .aomText(AOMFont.callout, AOMColor.textGuide)
+                            Spacer()
+                            Button("Move to Hidden") {
+                                keyboardMove(entry, to: .hidden)
+                            }
+                            .disabled(model.busy || model.mirrorReadOnly || !hiderOn)
+                        }
                     }
+                    .controlSize(.small)
                 }
             }
             .padding(.horizontal, AOMSpace.x3)

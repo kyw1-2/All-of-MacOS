@@ -443,6 +443,14 @@ struct AOMDeskLayouts: View {
     let manage: () -> Void
     let moved: () -> Void
     @State private var layouts = WindowManager.shared.layouts
+    @State private var review: Review?
+    @State private var request = UUID()
+
+    private struct Review: Identifiable {
+        var id: UUID { layout.id }
+        let layout: SavedWindowLayout
+        let plan: SavedWindowRestorePlan
+    }
 
     var body: some View {
         Group {
@@ -468,12 +476,63 @@ struct AOMDeskLayouts: View {
         .onReceive(WindowManager.shared.$layouts) { layouts = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Kept layouts")
+        .sheet(item: $review) { item in
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                Text(item.layout.name).aomText(AOMFont.cardTitle, AOMColor.text)
+                Text("\(item.plan.moves.count) can move · \(item.plan.skipped.count) skipped")
+                AOMDeskCover(layout: item.layout)
+                List {
+                    ForEach(item.plan.moves, id: \.placement) { move in
+                        Text("\(item.layout.windows[move.placement].bundleID) → Display \(move.display + 1)")
+                    }
+                    ForEach(item.plan.skipped, id: \.placement) { skip in
+                        Text("\(item.layout.windows[skip.placement].bundleID) · \(skip.reason.text)")
+                    }
+                }
+                HStack {
+                    Spacer()
+                    Button("Cancel") { review = nil }.keyboardShortcut(.cancelAction)
+                    Button("Move \(item.plan.moves.count) Windows") {
+                        review = nil
+                        apply(item.layout, plan: item.plan)
+                    }.disabled(item.plan.moves.isEmpty)
+                }
+            }
+            .padding(AOMSpace.x5)
+            .frame(width: 480, height: 420)
+        }
     }
 
     private func restore(_ layout: SavedWindowLayout) {
-        WindowManager.shared.restoreLayout(name: layout.name) { done in
-            let result = WindowManager.shared.lastLayoutResult
-            say(done ? "Windows are back as in “\(layout.name)”" : result.isEmpty ? "Couldn't put the windows back" : result, done ? .success : .warning, nil)
+        let token = UUID()
+        request = token
+        WindowManager.shared.restorePreview(name: layout.name) { plan in
+            guard token == request else { return }
+            guard let plan else { say("Couldn't read this layout", .warning, nil); return }
+            if plan.skipped.isEmpty { apply(layout, plan: plan) }
+            else { review = Review(layout: layout, plan: plan) }
+        }
+    }
+
+    private func apply(_ layout: SavedWindowLayout, plan: SavedWindowRestorePlan) {
+        let manager = WindowManager.shared
+        guard manager.layouts.contains(where: { $0.id == layout.id && $0.name == layout.name && $0.windows == layout.windows }) else {
+            say("This layout changed. Review it again.", .warning, nil)
+            return
+        }
+        let before = manager.lastPlacementID
+        manager.restoreLayout(name: layout.name, reviewed: plan) { done in
+            let result = manager.lastLayoutResult
+            var undo: (() -> Void)?
+            if let token = manager.lastPlacementID, token != before {
+                undo = {
+                    manager.undoPlacement(token) { ok in
+                        if !ok { say("Couldn't restore the previous windows", .warning, nil) }
+                        moved()
+                    }
+                }
+            }
+            say(done ? "Windows are back as in “\(layout.name)”" : result.isEmpty ? "Couldn't put the windows back" : result, done ? .success : .warning, undo)
             moved()
         }
     }

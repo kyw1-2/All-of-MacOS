@@ -258,12 +258,12 @@ struct AudioWorkspaceView: View {
                 AOMInspectorRow("App mix", text: mix.status == .off ? "Not applied" : mix.rowStatus(muted: app.muted, timed: until != nil))
                 AOMInspectorRow("Volume", text: "\(AOMVolumeScale.percent(gain))%, \(AOMVolumeScale.decibels(gain))")
                 if mix.canEdit {
-                    AOMInspectorRow("Output") {
+                    AOMInspectorRow(mix.status == .applied ? "Output" : "Saved Output") {
                         AudioAppRouteMenu(app: app, compact: true)
                     }
                 } else {
                     let route = outputs.route(for: app)
-                    AOMInspectorRow("Output", text: route.label).help(route.detail)
+                    AOMInspectorRow(mix.status == .applied ? "Output" : "Saved Output", text: route.label).help(route.detail)
                 }
                 if let until {
                     AOMInspectorRow("Muted until", text: until.formatted(date: .omitted, time: .shortened))
@@ -906,7 +906,7 @@ struct AudioWorkspaceDirectory: Equatable {
             return Route(uid: uid, label: "Unknown", detail: "Saved output unavailable", missing: true)
         }
         guard let saved = devices.first(where: { $0.uid == uid }) else {
-            let fallback = current == nil ? "No default detected" : "Falls back to System Default"
+            let fallback = current == nil ? "No default detected" : "System Default available, playback unconfirmed"
             return Route(uid: uid, label: "Missing", detail: "Saved output disconnected. \(fallback).", missing: true)
         }
         let title = name(saved)
@@ -1091,8 +1091,13 @@ struct AudioAppStatusLabel: View {
 final class AudioWorkspaceOutputs: ObservableObject {
     @Published private(set) var directory = AudioWorkspaceDirectory()
 
+    private var lastNames: [String: String] = [:]
+
     func update(_ next: AudioWorkspaceDirectory) {
-        if next != directory { directory = next }
+        if next != directory {
+            for device in next.devices where !device.uid.isEmpty { lastNames[device.uid] = next.name(device) }
+            directory = next
+        }
     }
 
     func status(for app: AppAudioState, enabled: Bool) -> AudioRouteState {
@@ -1113,7 +1118,9 @@ final class AudioWorkspaceOutputs: ObservableObject {
     }
 
     func route(for app: AppAudioState) -> AudioWorkspaceDirectory.Route {
-        directory.route(for: app.outputDeviceUID)
+        let result = directory.route(for: app.outputDeviceUID)
+        guard result.missing, let uid = result.uid, let last = lastNames[uid] else { return result }
+        return .init(uid: uid, label: last, detail: "Saved output unavailable: " + last + ". Playback route unconfirmed.", missing: true)
     }
 }
 
@@ -2334,6 +2341,15 @@ struct AudioAppRouteMenu: View {
 
     private var directory: AudioWorkspaceDirectory { outputs.directory }
     private var route: AudioWorkspaceDirectory.Route { outputs.route(for: app) }
+    private var routeState: String {
+        if route.missing { return "Unavailable" }
+        switch outputs.status(for: app, enabled: service.soundEnabled) {
+        case .applied: return "Applied"
+        case .connecting, .reconnecting: return "Checking…"
+        case .error: return "Unconfirmed"
+        default: return "Saved"
+        }
+    }
     private var hidden: Bool { service.isHidden(app.bundleID) }
 
     var body: some View {
@@ -2349,7 +2365,7 @@ struct AudioAppRouteMenu: View {
         }
         .accessibilityLabel("Output preference for \(app.name)")
         .accessibilityValue(!service.soundEnabled ? "Mixing off. Saved output: \(route.label)" :
-                            (hidden ? "Hidden. \(route.detail)" : route.detail))
+                            (hidden ? "Hidden. \(route.detail)" : "\(routeState). \(route.detail)"))
         .help(!service.soundEnabled ? "Saved output: \(route.label). Mixing is off." :
               "\(route.detail). Changes only \(app.name), not System Output.")
     }
@@ -2386,8 +2402,13 @@ struct AudioAppRouteMenu: View {
         HStack(spacing: AOMSpace.x1) {
             if hidden { Image(systemName: "eye.slash") }
             else if route.missing { Image(systemName: "exclamationmark.triangle") }
-            Text(compact ? route.label : route.detail)
-                .lineLimit(1).truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(compact ? route.label : route.detail)
+                    .lineLimit(1).truncationMode(.middle)
+                if routeState != "Applied" {
+                    Text(routeState).aomText(AOMFont.caption, AOMColor.textGuide)
+                }
+            }
             if editable { Image(systemName: "chevron.down") }
         }
         .aomText(compact ? AOMFont.caption : AOMFont.callout,

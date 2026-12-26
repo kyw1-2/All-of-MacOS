@@ -123,6 +123,50 @@ final class SystemToolsModel: ObservableObject {
 
     @Published private(set) var states: [SystemToolID: SystemToolState] = [:]
     @Published var running: Set<SystemToolID> = []
+    @Published private(set) var rowFailures: [SystemToolID: String] = [:]
+    private var pendingToggles: [SystemToolID: UUID] = [:]
+
+    /// Keep the old switch value while the operating system settles.
+    private func verifyToggle(_ id: SystemToolID, success: String) {
+        guard let old = states[id], case .on = old else {
+            if case .off? = states[id] { awaitToggle(id, expected: true, success: success) }
+            else { running.remove(id); succeed(id, success) }
+            return
+        }
+        awaitToggle(id, expected: false, success: success)
+    }
+
+    private func awaitToggle(_ id: SystemToolID, expected: Bool, success: String) {
+        let ticket = UUID()
+        pendingToggles[id] = ticket
+        let preferences = preferences
+        Task { [weak self] in
+            for wait in [150, 450, 1400] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard let self, self.pendingToggles[id] == ticket else { return }
+                let system = await Task.detached { Self.systemStates(preferences) }.value
+                guard self.pendingToggles[id] == ticket else { return }
+                let actual = self.ownStates()[id] ?? system[id]
+                let matches: Bool
+                switch actual {
+                case .on?: matches = expected
+                case .off?: matches = !expected
+                default: matches = false
+                }
+                if matches, let actual {
+                    self.states[id] = actual
+                    self.pendingToggles[id] = nil
+                    self.running.remove(id)
+                    self.succeed(id, success)
+                    return
+                }
+            }
+            guard let self, self.pendingToggles[id] == ticket else { return }
+            self.pendingToggles[id] = nil
+            self.running.remove(id)
+            self.fail(id, "Change not confirmed", "Check the setting in macOS and try again.")
+        }
+    }
     @Published private(set) var favorites: [SystemToolID]
     @Published private(set) var recent: [SystemToolID]
     @Published var lastResult: ToolResult?
@@ -329,7 +373,8 @@ final class SystemToolsModel: ObservableObject {
         statesReading = Task { [weak self] in
             let system = await Task.detached(priority: .userInitiated) { Self.systemStates(preferences) }.value
             guard let self, !Task.isCancelled else { return }
-            let next = system.merging(self.ownStates()) { _, own in own }
+            var next = system.merging(self.ownStates()) { _, own in own }
+            for id in self.running where Self.confirmedToggles.contains(id) { next[id] = self.states[id] }
             if next != self.states { self.states = next }
         }
     }
@@ -424,6 +469,7 @@ final class SystemToolsModel: ObservableObject {
     // MARK: - Reporting
 
     func succeed(_ id: SystemToolID, _ message: String) {
+        rowFailures[id] = nil
         lastResult = ToolResult(tool: id, message: message, succeeded: true, date: Date())
         toasts.show(message, tone: .success)
         refreshSoon()
@@ -432,6 +478,8 @@ final class SystemToolsModel: ObservableObject {
     /// Failures are a danger toast that says why, long enough to read, and
     /// stay in the page header's last-result line.
     func fail(_ id: SystemToolID, _ title: String, _ message: String) {
+        rowFailures[id] = message
+        if Self.confirmedToggles.contains(id) { running.remove(id); pendingToggles[id] = nil }
         lastResult = ToolResult(tool: id, message: "\(title): \(message)", succeeded: false, date: Date())
         refreshSoon()
         toasts.show("\(title): \(message)", tone: .danger, seconds: Self.failureSeconds(message))
@@ -476,7 +524,9 @@ final class SystemToolsModel: ObservableObject {
         ActionExecutor.executeActions([TriggerAction(actionType: type, parameters: parameters)]) { ok in
             DispatchQueue.main.async {
                 if ok {
-                    if let success { self.succeed(id, success) } else { self.refreshSoon() }
+                    if let success, Self.confirmedToggles.contains(id), self.running.contains(id) {
+                        self.verifyToggle(id, success: success)
+                    } else if let success { self.succeed(id, success) } else { self.refreshSoon() }
                 } else {
                     self.fail(id, "\(SystemToolCatalog.info(id).title.replacingOccurrences(of: "…", with: "")) Didn't Run", failure)
                 }
@@ -486,8 +536,12 @@ final class SystemToolsModel: ObservableObject {
 
     // MARK: - Dispatch
 
+    private static let confirmedToggles: Set<SystemToolID> = [.hidden, .desktop, .darkMode, .dockAutoHide, .wifi]
+
     func run(_ id: SystemToolID) {
         guard !running.contains(id) else { return }
+        rowFailures[id] = nil
+        if Self.confirmedToggles.contains(id) { running.insert(id) }
         noteUsed(id)
         switch id {
         // Quick Toggles
@@ -503,16 +557,16 @@ final class SystemToolsModel: ObservableObject {
                       failure: "Allow All of MacOS to control System Events in System Settings › Privacy & Security › Automation.")
         case .hidden:
             Task {
-                do { let next = try await service.toggleHiddenFiles(); succeed(id, next ? "Hidden files shown" : "Hidden files hidden") }
+                do { let next = try await service.toggleHiddenFiles(); verifyToggle(id, success: next ? "Hidden files shown" : "Hidden files hidden") }
                 catch { fail(id, "Hidden Files Not Changed", error.localizedDescription) }
             }
         case .desktop:
             Task {
-                do { let next = try await service.toggleDesktopIcons(); succeed(id, next ? "Desktop icons shown" : "Desktop icons hidden") }
+                do { let next = try await service.toggleDesktopIcons(); verifyToggle(id, success: next ? "Desktop icons shown" : "Desktop icons hidden") }
                 catch { fail(id, "Desktop Icons Not Changed", error.localizedDescription) }
             }
         case .wifi:
-            guard SystemToolAvailability.hasWiFi else { toast = "This Mac has no Wi-Fi hardware"; return }
+            guard SystemToolAvailability.hasWiFi else { running.remove(id); toast = "This Mac has no Wi-Fi hardware"; return }
             let wasOn = states[.wifi] == .on()
             runAction(id, .setWiFiPower, success: wasOn ? "Wi-Fi off" : "Wi-Fi on", failure: "macOS didn't change the Wi-Fi power.")
         case .bluetooth: bluetoothMenu()

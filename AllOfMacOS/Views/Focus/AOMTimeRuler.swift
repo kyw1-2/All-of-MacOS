@@ -101,6 +101,7 @@ struct AOMTimeRuler: View {
 /// The ticks around `value`, each fainter the further it is from the line, and
 /// a figure at every fifth.
 private struct AOMTimeScale: View, Animatable {
+    @Environment(\.aomContrast) private var contrast
     var value: Double
     let range: ClosedRange<Int>
 
@@ -120,7 +121,7 @@ private struct AOMTimeScale: View, Animatable {
                 let five = minute % 5 == 0
                 let height = five ? foot * 0.62 : foot * 0.34
                 var tick = context
-                tick.opacity = max(0.12, 1 - Double(abs(x - middle) / middle) * 0.9)
+                tick.opacity = contrast == .increased || five ? 1 : max(0.3, 1 - Double(abs(x - middle) / max(1, middle)) * 0.7)
                 tick.fill(Path(roundedRect: CGRect(x: x - AOMSize.tick / 2, y: foot - height, width: AOMSize.tick, height: height), cornerRadius: AOMSize.tick / 2),
                           with: .color(five ? AOMColor.text : AOMColor.openTick))
                 if five {

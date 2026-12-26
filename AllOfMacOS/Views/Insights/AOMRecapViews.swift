@@ -11,6 +11,8 @@ struct AOMRecapPoster: View {
     var exporting = false
     /// In a low window: the run list under it stays in sight.
     var isLow = false
+    var selectedDay: Date?
+    var chooseDay: ((Date) -> Void)?
     var save: (() -> Void)?
     @Environment(\.aomContrast) private var contrast
 
@@ -22,9 +24,7 @@ struct AOMRecapPoster: View {
                 VStack(alignment: .leading, spacing: AOMSpace.x3) {
                     HStack {
                         Text("Activity").aomText(AOMFont.cardTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
-                        if recap.figures.filter({ !$0.isDuration && $0.value > 0 }).count > 1 {
-                            Text("\(recap.total.formatted()) runs, captures and copies").aomText(AOMFont.callout, AOMColor.textGuide)
-                        }
+                        Text("Runs, captures and copies").aomText(AOMFont.callout, AOMColor.textGuide)
                         Spacer()
                         if let save {
                             Button("Save as Image…", systemImage: "square.and.arrow.down", action: save)
@@ -128,25 +128,37 @@ struct AOMRecapPoster: View {
         return HStack(alignment: .bottom, spacing: AOMSpace.x2) {
             ForEach(Array(recap.days.enumerated()), id: \.element.id) { index, day in
                 let isLast = index == recap.days.count - 1
-                VStack(spacing: AOMSpace.x1) {
+                let column = VStack(spacing: AOMSpace.x1) {
                     Text(day.count > 0 ? day.count.formatted() : " ").font(AOMFont.callout.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
                     RoundedRectangle(cornerRadius: exporting ? AOMRadius.well : AOMRadius.control, style: .continuous)
                         .fill(exporting ? Color.white.opacity(isLast ? 1 : day.count > 0 ? 0.62 : 0.22)
                               : isLast ? AOMColor.accent : AOMColor.textGuide.opacity(contrast == .increased ? 1 : 0.55))
                         .frame(maxWidth: AOMSize.recapColumnMax)
-                        .frame(height: max(AOMSpace.x1, tall * CGFloat(day.count) / CGFloat(busiest)))
+                        .frame(height: day.count == 0 ? 1 : max(AOMSpace.x1, tall * CGFloat(day.count) / CGFloat(busiest)))
                     Text(recap.span.barTitle(day.start, isLast: isLast))
                         .font(AOMFont.callout.weight(isLast ? .bold : .regular))
                         .fixedSize()
                 }
                 .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                if let chooseDay, !exporting {
+                    Button { chooseDay(day.start) } label: { column }
+                        .buttonStyle(.plain)
+                        .overlay(alignment: .bottom) {
+                            if selectedDay == day.start { Divider().overlay(AOMColor.accent) }
+                        }
+                        .accessibilityLabel(day.start.formatted(date: .abbreviated, time: .omitted))
+                        .accessibilityValue("\(day.count) runs, captures and copies")
+                        .accessibilityAddTraits(selectedDay == day.start ? .isSelected : [])
+                        .help("Filter the event log to this day")
+                } else { column }
             }
         }
         .foregroundStyle(exporting ? Color.white : AOMColor.text)
         .frame(height: tall + AOMSpace.x12, alignment: .bottom)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: chooseDay == nil ? .ignore : .contain)
         .accessibilityLabel(recap.span.barsTitle)
-        .accessibilityValue(recap.days.map { "\(recap.span.barTitle($0.start, isLast: false)) \($0.count)" }
+        .accessibilityValue(chooseDay != nil ? "" : recap.days.map { "\(recap.span.barTitle($0.start, isLast: false)) \($0.count)" }
             .joined(separator: ", "))
     }
 

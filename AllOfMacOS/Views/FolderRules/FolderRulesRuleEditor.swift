@@ -1061,7 +1061,7 @@ struct FolderRulesResultTable: View {
                     .padding(.top, AOMSpace.x2)
             }
         } else if tally.ready > 0 && !FolderRulesPageSamples.enabled {
-            selectionBar(tally.ready, currentPicks: currentPicks)
+            selectionBar(tally.ready, currentPicks: currentPicks, offPage: FolderRulesPreviewPage.offPageCount(model.pickedPreviewItems, visible: items))
             let other = FolderRulesPreviewPage.offPageCount(model.pickedPreviewItems, visible: items)
             if other > 0 && tally.pickedReady > 0 {
                 HStack {
@@ -1077,7 +1077,7 @@ struct FolderRulesResultTable: View {
         }
     }
 
-    @ViewBuilder private func selectionBar(_ readyCount: Int, currentPicks: Bool) -> some View {
+    @ViewBuilder private func selectionBar(_ readyCount: Int, currentPicks: Bool, offPage: Int) -> some View {
         let count = model.pickedPreviewItems.count
         let all = count == readyCount
         let gateOpen = engine.gateIsOpen()
@@ -1100,22 +1100,38 @@ struct FolderRulesResultTable: View {
             Spacer(minLength: 0)
             // 7.67 (redesign P1): the preview is the review; running is its
             // own step, with a last look that gives the counts and the clashes.
-            Button(FolderRulesText.runTitle(count == 0 ? readyCount : count)) {
-                if count == 0 { model.pickAll(true) }
-                confirmation = model.reviewPicked()
+            Button(count == 0 ? "Review All Matches (\(readyCount))…" : "Review Selected (\(count))…") {
+                confirmation = model.reviewPicked(allWhenEmpty: true)
             }
             .aomPrimaryButton()
             .disabled(!available)
             .monospacedDigit()
             .help(guidance ?? "Shows the changes once more, then makes them")
             .accessibilityHint(guidance ?? "Confirm the changes before this one-time run")
-            .confirmationDialog(count == 1 ? "Run “\(rule.name)” on 1 item?" : "Run “\(rule.name)” on \(count) items?",
-                                isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
-                                titleVisibility: .visible, presenting: confirmation) { review in
-                Button("Run") { model.runPicked(review) }
-                Button("Cancel", role: .cancel) {}
-            } message: { review in
-                Text(Self.runReview(review.items, approves: !review.rule.actionsNeedingApproval.isEmpty))
+            .sheet(isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } })) {
+                if let review = confirmation {
+                    VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                        Text("Run “\(review.rule.name)” on \(review.items.count) items?")
+                            .aomText(AOMFont.headline, AOMColor.text)
+                        if offPage > 0 { Text("\(offPage) selected on other pages") }
+                        Text(Self.runReview(review.items, approves: !review.rule.actionsNeedingApproval.isEmpty))
+                            .aomText(AOMFont.callout, AOMColor.textGuide)
+                        List(review.items, id: \.id) { item in
+                            VStack(alignment: .leading) {
+                                Text(item.info.name)
+                                Text(item.steps.joined(separator: " → ")).aomText(AOMFont.callout, AOMColor.textGuide)
+                            }
+                        }
+                        HStack {
+                            Spacer()
+                            Button("Cancel") { confirmation = nil }.keyboardShortcut(.cancelAction)
+                            Button("Run Once") { confirmation = nil; model.runPicked(review) }
+                                .disabled(model.previewLoading || model.isPreviewStale || !engine.gateIsOpen())
+                        }
+                    }
+                    .padding(AOMSpace.x5)
+                    .frame(minWidth: 470, idealWidth: 550, minHeight: 340, idealHeight: 460)
+                }
             }
         }
         .padding(.horizontal, AOMSpace.rowInset)

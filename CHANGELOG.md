@@ -1,3 +1,10 @@
+## [9.5.6] - 2026-12-27 — Usage details and clearer actions
+
+- Now and Today share per-agent details, refresh, fixed five-hour and weekly slots, and separate setup and sign-in. Confirm agy downloads first.
+- Today can hide previews. The menu bar groups incomplete readings. Audio marks saved routes. Folder Rules reviews the exact selection without changing it.
+- Inspect an automation invocation, review a partial window restore, filter the weekly log by day and verify system toggles.
+- Compact clipboard controls, selection-aware capture and file tools, simpler Text Actions previews and clearer Focus ticks.
+
 ## [9.5.5] - 2026-12-26 — The rings are back in the panel
 
 - **Menu bar panel**: agent usage is one line again, a ring for each app with its own icon inside and small five-hour and seven-day percentages beside it. It stays right under the search field. Today keeps its table by name.

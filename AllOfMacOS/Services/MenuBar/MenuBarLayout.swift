@@ -700,11 +700,13 @@ final class MenuBarLayoutModel: ObservableObject {
     /// Puts the last moved icon back: its old lane, left of the icon that
     /// was right of it (both found again after the rescans).
     func undoLastMove() {
+        guard !busy, !mirrorReadOnly, !MenuBarPositionReview.currentScreens().contains(where: { $0.mirrored }) else { return }
         // 9.3.1: on macOS 27 a move is the app's section and nothing else. With
         // two icons of one app side by side, Undo looked for the neighbour in
         // the old section, or for the icon by its place, and gave up.
         if let undo = lastMove, MenuBarNativeHiding.isAvailable {
             guard !busy else { return }
+            lastMove = nil
             assign(undo.item.ownerBundleID, to: undo.section, name: undo.item.ownerName)
             return
         }
@@ -752,6 +754,11 @@ final class MenuBarLayoutModel: ObservableObject {
                       MenuBarSectionStore.all[bundle] == section, hider.isRunning, !hider.isCollapsed else { return }
                 hider.collapse(quiet: true)
             }
+        }
+        // Wait for the native bar to settle. Only a new scan can assert that a collision is gone.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.assignmentRevision == ticket, !self.busy, !self.isSample else { return }
+            self.refresh(quietly: true, reveal: false)
         }
         switch section {
         case .shown: status = "\(name) stays in the menu bar."

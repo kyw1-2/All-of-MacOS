@@ -374,25 +374,13 @@ struct ClipboardStudioView: View {
         "\(saving.status.tileStatus). \(subtitle).\n\nWhen history is on, copies are encrypted on this Mac so you can search and paste them again. Pinboards keep items past the history limit. Open the shelf with \(ClipboardShortcuts.shared.shortcut(for: .history)?.displayString ?? "its shortcut") to paste without leaving your app."
     }
 
-    /// What the page is and what it holds, the switch that saves, the shelf.
-    private var pageHeader: some View {
-        AOMPageHeader("Clipboard", subtitle: subtitle, help: headerHelp) {
-            historyControl
-            Button { ClipboardPanelController.shared.show() } label: {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: AOMSpace.x2) {
-                        Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled")
-                        if let shortcut = ClipboardShortcuts.shared.shortcut(for: .history) {
-                            AOMShortcutKeys(shortcut: shortcut)
-                        }
-                    }.fixedSize()
-                    Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled").fixedSize()
-                }
-            }
-            .accessibilityLabel("Open Shelf")
-            .aomCoachAnchor("clipboard.openShelf")
-            .help("Browse and paste recent copies without leaving your app")
+    private var shelfButton: some View {
+        Button { ClipboardPanelController.shared.show() } label: {
+            Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled")
         }
+        .accessibilityLabel("Open Shelf")
+        .aomCoachAnchor("clipboard.openShelf")
+        .help("Browse and paste recent copies without leaving your app")
     }
 
     /// A query and its scope belong together. The field stays mounted when
@@ -422,6 +410,7 @@ struct ClipboardStudioView: View {
         let showScope = search.board != nil && !search.query.isEmpty && store.settings.searchesAllLists
         return HStack(spacing: AOMSpace.x3) {
             boardTabs
+                .help("Pinboard totals include all items, before search filters. " + subtitle)
                 .frame(minWidth: showScope ? 156 : 250, maxWidth: .infinity, alignment: .leading)
             if showScope, let board = search.board {
                 AOMPopUp("Search in", selection: Binding(get: { !search.searchesAllLists(in: store) }, set: { only in
@@ -450,7 +439,6 @@ struct ClipboardStudioView: View {
     private func pageColumn(_ snapshot: ClipboardResultSnapshot?, state: ClipboardEmptyContent) -> some View {
         VStack(spacing: 0) {
             VStack(spacing: AOMSpace.x3) {
-                pageHeader.padding(.horizontal, AOMSpace.pageMargin)
                 header(count: snapshot?.entries.count).padding(.horizontal, AOMSpace.pageMargin)
                 boardBar
             }
@@ -1684,6 +1672,10 @@ struct ClipboardStudioView: View {
     // MARK: - Toolbar
 
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .automatic) {
+            HStack(spacing: AOMSpace.x2) { historyControl }.help(headerHelp)
+        }
+        ToolbarItem(placement: .automatic) { shelfButton }
         ToolbarItem(placement: .automatic) {
             Picker("Layout", selection: $gridLayout) {
                 Label("List", systemImage: "list.bullet").tag(false)

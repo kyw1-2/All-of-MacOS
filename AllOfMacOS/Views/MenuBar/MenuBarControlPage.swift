@@ -197,8 +197,13 @@ struct MenuBarControlPage: View {
     /// sentence that asks for it: on every pane but the map (which has its
     /// own), and on the map too while the last scan is incomplete. The
     /// layout and the selection stay as they are while it reads.
+    private var inlineScan: Bool {
+        tab == .layout && trusted && !layout.isSample && layout.positionReview?.gaps.isEmpty == false
+    }
+
     private var showsReadAgain: Bool {
-        MenuBarReadAgain.shows(hidingOn: modules.isOn(.menuBarHider) || tab == .items, isSample: layout.isSample,
+        if inlineScan { return false }
+        return MenuBarReadAgain.shows(hidingOn: modules.isOn(.menuBarHider) || tab == .items, isSample: layout.isSample,
                                canRead: trusted, onMap: tab == .layout,
                                lastScanComplete: layout.lastScanComplete)
     }
@@ -244,6 +249,7 @@ struct MenuBarControlPage: View {
     /// 7.67 (redesign P1): none on Layout while all is well — the map's
     /// brackets and the lanes already count the icons.
     private var headline: String? {
+        if inlineScan && modules.isOn(.menuBarHider) { return nil }
         if layout.busy && !layout.isSample && modules.isOn(.menuBarHider) && trusted {
             return "Updating the menu bar…"
         }
@@ -258,6 +264,7 @@ struct MenuBarControlPage: View {
     }
 
     private var summary: String? {
+        if inlineScan && modules.isOn(.menuBarHider) { return nil }
         guard modules.isOn(.menuBarHider) || layout.isSample else {
             return "Turn on hiding to apply the Hidden and Always Hidden placements. Panel controls and status readings work independently."
         }
