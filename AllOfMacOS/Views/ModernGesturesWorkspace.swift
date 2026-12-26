@@ -64,7 +64,7 @@ struct ModernGesturesWorkspace: View {
     ])
     /// Narrow windows: whether the editor replaces the list.
     @State private var compactShowsEditor = false
-    /// The page is low: a long sentence folds to two lines.
+    @AppStorage("AOMAutomationShowsSentence") private var showsSentence = false
     /// Workbench 2 (D02, D03): the arrangement, from the shared resolver with
     /// the measured width and 20 pt of hysteresis.
     @State private var arrangement: AOMWorkbenchArrangement = .listDetail
@@ -1481,13 +1481,14 @@ struct ModernGesturesWorkspace: View {
                     whenControls(trigger, input: input)
                 }
             }
-            DisclosureGroup("Full Sentence") {
+            AOMFoldButton("Full Sentence", isExpanded: $showsSentence)
+            if showsSentence {
                 AutomationSentenceView(parts: AutomationSentence.parts(trigger, scope: recipeScope(trigger).aomInSentence),
                                        editInput: { toggleInput(trigger, input, to: true) },
                                        open: { openStep($0, of: trigger) },
                                        scopes: { appScopePicker(trigger).pickerStyle(.inline) })
+                    .id(trigger.id)
             }
-            .id(trigger.id)
             if !peers.isEmpty { sharedInputs(peers) }
             if input.wrappedValue, trigger.input.category != .normalMouse {
                 TriggerConfigView(trigger: trigger, part: .input)

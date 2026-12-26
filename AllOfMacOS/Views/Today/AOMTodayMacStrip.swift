@@ -18,7 +18,7 @@ struct AOMTodayMacStrip: View {
     /// had all five drawn again each time.
     @State private var network = NetworkThroughput()
     @State private var isVisible = false
-    @State private var expanded = false
+    @AppStorage("AOMTodayShowsMacCharts") private var expanded = false
 
     /// The sensors and the battery are asked less often than the processor.
     private static let sensorsEvery = 10.0

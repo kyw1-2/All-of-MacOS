@@ -160,7 +160,7 @@ struct AOMSkyTile: View {
     let now: Date
     let nowHour: Double
     let resized: () -> Void
-    @State private var expanded = false
+    @AppStorage("AOMPanelShowsForecast") private var expanded = false
     let open: () -> Void
     @ObservedObject private var weather = MenuBarWeather.shared
 

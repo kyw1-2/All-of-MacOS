@@ -114,8 +114,9 @@ words as well.
   other; ⌘ held lets go. *Edges*, *My Zones* and *Both* turn zones on and off and take none out. On the line where two
   drop areas meet, a dragged window takes both zones.
 - *Files* opens on the shelf, then Recent and Favorites side by side. The four common tools follow in one group.
-- *System Tools* keeps warnings above the tools. The overview expands to show the Mac and the health score.
-  Only confirmed binary settings get a switch. A device picker or unknown reading remains a labelled action.
+- *System Tools* keeps warnings above the tools. The overview expands to show the Mac, the health score and Restart…
+  Only confirmed binary settings get a switch, and the whole row is pressed. Words other than On and Off stand beside
+  it ("Until 5:00 PM"). A device picker or unknown reading remains a labelled action.
   A click on a component shows its tools. The fans' curve opens from the fans, on
   the graph the equalizer uses, saved as a point is let go and never under the fan's own slowest speed.
 - *Lists, details and inspectors* are cards of their own on the page (`aomPaneCard`), 12 pt clear of the
@@ -556,6 +557,8 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   An unread app shows its setup or sign-in action when available. Keep all readings and times in help.
   The 18 pt menu bar rings keep their individual app icons and a dotted outline for a missing reading.
 - In short windows Recap scales down its chart. Automation keeps the optional sentence folded at all heights.
+- since 9.5.4 a part that folds stays as it was left (`@AppStorage`), so nobody opens it again on every visit. It is opened
+  by a button pressed anywhere on its words (`AOMFoldButton`, `AOMDisclosureCardStyle`), not by a bare triangle.
 - since 9.5.2 a toolbar's add button is a button with its own name, and what else can be added is in a menu beside it with
   a name of its own (`AOMToolbarMoreMenu`). A split button had one name for both.
 - since 9.5.2 what is only kept, because its tool is off, is drawn thin and dotted and says so; it can still be changed.

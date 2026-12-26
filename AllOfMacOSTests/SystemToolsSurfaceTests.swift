@@ -63,6 +63,11 @@ final class SystemToolsSurfaceTests: XCTestCase {
         XCTAssertFalse(SystemToggleTile.exposesToggle(.lowPower, state: .value("Unavailable")))
         XCTAssertFalse(SystemToggleTile.exposesToggle(.lowPower, state: nil))
         XCTAssertFalse(SystemToggleTile.exposesToggle(.bluetooth, state: .on("Connected")))
+        // The switch says On and Off; what else there is to say stays (9.5.4).
+        XCTAssertNil(SystemToggleTile.words("On", besideSwitch: true))
+        XCTAssertNil(SystemToggleTile.words("Off", besideSwitch: true))
+        XCTAssertEqual(SystemToggleTile.words("Until 5:00 PM", besideSwitch: true), "Until 5:00 PM")
+        XCTAssertEqual(SystemToggleTile.words("Off", besideSwitch: false), "Off")
     }
 
     /// 9.2: a second more of uptime and a few pages of memory are no news.

@@ -98,7 +98,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     private func head(_ notes: [AOMTodayNote]) -> some View {
         let date = clock.formatted(.dateTime.weekday(.wide).month(.wide).day())
         return HStack(spacing: AOMSpace.x4) {
-            Text(date).aomText(AOMFont.toolTitle, AOMColor.text)
+            Text(date).aomText(AOMFont.toolTitle, AOMColor.text).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
             AOMWeatherChip()
             Spacer(minLength: 0)
@@ -291,6 +291,8 @@ private struct AOMTodayAgentLine: View {
             AOMAgentTable(cells: cells, note: AOMAgentUsage.note(limits, now: now)) {
                 AOMSettingsLink.open(AOMSettingsLink.agentLimits)
             }
+            // Its rows' own inset: the words start where the card's do.
+            .padding(.horizontal, -AOMSpace.x1)
             Divider()
         }
     }

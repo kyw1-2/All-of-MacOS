@@ -176,7 +176,8 @@ struct SystemToggleTile: View {
         Group {
             if Self.exposesToggle(info.id, state: state) {
                 Toggle(isOn: Binding(get: { isOn }, set: { if $0 != isOn { run() } })) {
-                    rowLabel
+                    // The whole row is pressed, as the tile was.
+                    rowLabel.onTapGesture(perform: run)
                 }
                 .toggleStyle(.switch)
                 .controlSize(.small)
@@ -204,6 +205,11 @@ struct SystemToggleTile: View {
         .accessibilityAction(named: isFavorite ? "Remove from Favorites" : "Add to Favorites", toggleFavorite)
     }
 
+    /// What the switch beside it doesn't say: "Until 5:00 PM", not "On".
+    static func words(_ line: String, besideSwitch: Bool) -> String? {
+        besideSwitch && (line == "On" || line == "Off") ? nil : line
+    }
+
     private var rowLabel: some View {
         HStack(spacing: AOMSpace.x3) {
             Image(systemName: info.symbol).frame(width: AOMIcon.tileBadge).accessibilityHidden(true)
@@ -211,8 +217,8 @@ struct SystemToggleTile: View {
             Spacer(minLength: 0)
             if isRunning {
                 ProgressView().controlSize(.small)
-            } else if !Self.exposesToggle(info.id, state: state) {
-                Text(stateLine).aomText(AOMFont.callout, AOMColor.textGuide)
+            } else if let words = Self.words(stateLine, besideSwitch: Self.exposesToggle(info.id, state: state)) {
+                Text(words).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
             }
         }
         .contentShape(Rectangle())

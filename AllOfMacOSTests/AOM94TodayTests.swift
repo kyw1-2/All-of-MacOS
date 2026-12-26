@@ -106,24 +106,6 @@ final class AOM94TodayTests: XCTestCase {
         XCTAssertTrue(AOMWorkToday.work([:], now: now).lines.isEmpty)
     }
 
-    func testTheHeadlineSaysWhatMattersMost() {
-        var facts = AOMTodayHeadline.Facts()
-        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "AOM is on and ready")
-        facts.tally = AOMWorkTally(runs: 14, clips: 2)
-        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "14 runs and 2 copies today")
-        facts.next = ("Dinner", "in 20 min")
-        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "Dinner in 20 min")
-        XCTAssertEqual(AOMTodayHeadline.words(facts).detail, "14 runs and 2 copies today")
-        facts.doing = ("Copy 12 Items to Desktop", "42%")
-        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "Copy 12 Items to Desktop, 42%")
-        facts.waiting = ["Codex is waiting for you"]
-        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "Codex is waiting for you")
-        facts.waiting.append("The break is over")
-        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "2 things need you")
-        facts.blocker = ("AOM is paused", "Gestures are off")
-        XCTAssertEqual(AOMTodayHeadline.words(facts).title, "AOM is paused")
-    }
-
     // MARK: This Mac in ticks
 
     func testTicksFillTheirWidthAndEndAtTheNewestReading() {

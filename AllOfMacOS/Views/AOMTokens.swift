@@ -286,8 +286,6 @@ enum AOMSize {
     static let recapBarsLow: CGFloat = 60
     /// A page lower than this shows less of what only introduces it.
     static let lowPage: CGFloat = 680
-    /// A line of a sentence (`AOMFont.sentence`).
-    static let sentenceLine: CGFloat = 30
     static let recapHeatCell: CGFloat = 22
     static let recapHeatLabel: CGFloat = 76
     static let recapExportWidth: CGFloat = 760

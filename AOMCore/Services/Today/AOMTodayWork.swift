@@ -83,36 +83,3 @@ public enum AOMTodayWork {
         return AOMWorkTally(runs: count(.automation), files: count(.files), captures: count(.capture), clips: count(.clip))
     }
 }
-
-/// The page's first line, in words: what matters most this minute. What stops
-/// AOM, then who waits for the person, then what is being done, then what
-/// begins within the hour, and else what the day has come to.
-public enum AOMTodayHeadline {
-    public struct Facts: Sendable {
-        /// Why AOM isn't working: "AOM is paused" and its reason.
-        public var blocker: (title: String, detail: String)?
-        /// The names of what waits.
-        public var waiting: [String] = []
-        /// What is being done now: "Copy 12 Items to Desktop", "42%".
-        public var doing: (title: String, progress: String)?
-        /// The event that is on or begins within the hour.
-        public var next: (title: String, when: String)?
-        public var tally = AOMWorkTally()
-
-        public init() {}
-    }
-
-    /// The headline, and the words that stand small beside the date; those are
-    /// nil where the headline has said it all.
-    public static func words(_ facts: Facts) -> (title: String, detail: String?) {
-        let sofar = facts.tally.sentence.map { "\($0) today" }
-        if let blocker = facts.blocker { return (blocker.title, blocker.detail) }
-        if let first = facts.waiting.first {
-            return facts.waiting.count == 1 ? (first, sofar) : ("\(facts.waiting.count) things need you", first)
-        }
-        if let doing = facts.doing { return ("\(doing.title), \(doing.progress)", sofar) }
-        if let next = facts.next { return ("\(next.title) \(next.when)", sofar) }
-        if let sofar { return (sofar, "AOM is on") }
-        return ("AOM is on and ready", "What it does today is listed here as it happens")
-    }
-}

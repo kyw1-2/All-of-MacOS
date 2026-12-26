@@ -10,21 +10,14 @@ struct SystemHealthCard: View {
     let choose: (AOMMacPart) -> Void
     let resolve: (AOMMacHealth.Area) -> Void
     @State private var showsScore = ProcessInfo.processInfo.arguments.contains("--aom-preview-mac-score") && PresetManager.isUIPreview
-    @State private var expanded = false
+    @AppStorage("AOMToolsShowsOverview") private var expanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let health = AOMPanelStatus.health(monitor), plan = AOMMacPlan.now(monitor, care)
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x3) {
-                Button {
-                    expanded.toggle()
-                } label: {
-                    Label("System Overview", systemImage: expanded ? "chevron.down" : "chevron.right")
-                        .aomText(AOMFont.headline, AOMColor.text)
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                AOMFoldButton("System Overview", isExpanded: $expanded)
                 let days = Int(monitor.uptime / 86_400)
                 if days > 0 {
                     Text(days == 1 ? "Uptime 1 day" : "Uptime \(days) days").aomText(AOMFont.callout, AOMColor.textGuide)
@@ -33,6 +26,7 @@ struct SystemHealthCard: View {
                 Button(showsChart ? "Hide Chart" : "Show Chart") {
                     withAnimation(reduceMotion ? nil : AOMMotion.standard) { showsChart.toggle() }
                 }
+                .help("The processor's last minute, the memory or the startup disk, with its processes")
             }
             if expanded || showsScore || chosen != nil {
                 diagram(plan, health)
@@ -132,7 +126,7 @@ struct SystemHealthCard: View {
         case .memory: ("See What Uses Memory…", "The apps by their memory")
         case .heat: ("See What Is Busy…", "The apps by their share of the processor")
         case .battery: ("Battery", "Its health and how it is charged")
-        case .uptime: nil
+        case .uptime: ("Restart…", "macOS asks before anything quits")
         }
     }
 }

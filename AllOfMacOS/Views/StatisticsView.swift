@@ -28,8 +28,8 @@ struct StatisticsView: View {
     private enum Anchor { static let log = "recap.log", numbers = "recap.numbers" }
     /// D30: the event log shows runs only, or every input.
     @AppStorage("AOMInsightsLogRunsOnly") private var logRunsOnly = true
+    @AppStorage("AOMInsightsShowsHours") private var showsHours = false
     /// 7.36 (spec §08): the totals and most-used inputs fold under the log.
-    @State private var showsHours = false
     @AppStorage("AOMInsightsShowsTotals") private var showsTotals = false
     @StateObject private var toast = AOMToastModel()
     /// 7.25: gestures (the page until now) or where the time went.
@@ -303,6 +303,7 @@ struct StatisticsView: View {
             DisclosureGroup("Runs by Hour", isExpanded: $showsHours) {
                 if showsHours { whatRanSection(week.heat, now: now) }
             }
+            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "When in the day automations ran"))
             .onChange(of: showsHours) { _, expanded in
                 if !expanded { heatHour = nil }
             }

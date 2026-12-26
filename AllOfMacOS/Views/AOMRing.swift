@@ -97,6 +97,28 @@ struct AOMCardOpenButton: View {
     }
 }
 
+/// The words that open and close a part in place, pressed anywhere on them.
+struct AOMFoldButton: View {
+    let title: String
+    @Binding var isExpanded: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(_ title: String, isExpanded: Binding<Bool>) {
+        self.title = title
+        self._isExpanded = isExpanded
+    }
+
+    var body: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : AOMMotion.standard) { isExpanded.toggle() }
+        } label: {
+            Label(title, systemImage: isExpanded ? "chevron.down" : "chevron.right")
+        }
+        .buttonStyle(AOMSoftButtonStyle())
+        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+    }
+}
+
 /// A page's folded part as a card of its own: its name, a line on what is in
 /// it and a chevron on a disc that turns, where the system draws a bare
 /// triangle beside a heading.
