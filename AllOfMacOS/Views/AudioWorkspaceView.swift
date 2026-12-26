@@ -896,6 +896,8 @@ struct AudioWorkspaceDirectory: Equatable {
         let label: String
         let detail: String
         let missing: Bool
+        var hasDeviceName = true
+        var displayName: String { hasDeviceName ? label : "Saved Output" }
     }
 
     func route(for uid: String?) -> Route {
@@ -903,11 +905,11 @@ struct AudioWorkspaceDirectory: Equatable {
             return Route(uid: nil, label: "System", detail: "System Default", missing: false)
         }
         guard !devices.isEmpty else {
-            return Route(uid: uid, label: "Unknown", detail: "Saved output unavailable", missing: true)
+            return Route(uid: uid, label: "Unknown", detail: "Saved output unavailable", missing: true, hasDeviceName: false)
         }
         guard let saved = devices.first(where: { $0.uid == uid }) else {
             let fallback = current == nil ? "No default detected" : "System Default available, playback unconfirmed"
-            return Route(uid: uid, label: "Missing", detail: "Saved output disconnected. \(fallback).", missing: true)
+            return Route(uid: uid, label: "Missing", detail: "Saved output disconnected. \(fallback).", missing: true, hasDeviceName: false)
         }
         let title = name(saved)
         return Route(uid: uid, label: title, detail: "Saved: \(title)", missing: false)
@@ -2341,6 +2343,13 @@ struct AudioAppRouteMenu: View {
 
     private var directory: AudioWorkspaceDirectory { outputs.directory }
     private var route: AudioWorkspaceDirectory.Route { outputs.route(for: app) }
+    private var routeDescription: String {
+        if route.missing { return route.detail }
+        if !service.soundEnabled { return "Mixing off. Saved output: \(route.label)" }
+        if hidden { return "Hidden. \(route.detail)" }
+        return "\(routeState) · \(route.label). Changes only \(app.name), not System Output."
+    }
+
     private var routeState: String {
         if route.missing { return "Unavailable" }
         switch outputs.status(for: app, enabled: service.soundEnabled) {
@@ -2364,10 +2373,8 @@ struct AudioAppRouteMenu: View {
             }
         }
         .accessibilityLabel("Output preference for \(app.name)")
-        .accessibilityValue(!service.soundEnabled ? "Mixing off. Saved output: \(route.label)" :
-                            (hidden ? "Hidden. \(route.detail)" : "\(routeState). \(route.detail)"))
-        .help(!service.soundEnabled ? "Saved output: \(route.label). Mixing is off." :
-              "\(route.detail). Changes only \(app.name), not System Output.")
+        .accessibilityValue(routeDescription)
+        .help(routeDescription)
     }
 
     private var picker: some View {
@@ -2403,10 +2410,10 @@ struct AudioAppRouteMenu: View {
             if hidden { Image(systemName: "eye.slash") }
             else if route.missing { Image(systemName: "exclamationmark.triangle") }
             VStack(alignment: .leading, spacing: 0) {
-                Text(compact ? route.label : route.detail)
+                Text(route.displayName)
                     .lineLimit(1).truncationMode(.middle)
                 if routeState != "Applied" {
-                    Text(routeState).aomText(AOMFont.caption, AOMColor.textGuide)
+                    Text(routeState).aomText(AOMFont.caption, route.missing ? AOMColor.warningText : AOMColor.textGuide)
                 }
             }
             if editable { Image(systemName: "chevron.down") }

@@ -253,20 +253,19 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
         // The store's day can be yesterday's just after midnight.
         let marks = made.value.marks.filter { Calendar.current.isDate($0.date, inSameDayAs: clock) }
         return VStack(alignment: .leading, spacing: AOMSpace.x4) {
-            HStack {
-                if marks.isEmpty || hidePreviews {
+            if marks.isEmpty || hidePreviews {
+                HStack {
                     Text("Made Today").aomText(AOMFont.headline, AOMColor.text)
                     Text(marks.isEmpty ? "No items yet" : "\(marks.count) items · Previews hidden")
                         .aomText(AOMFont.callout, AOMColor.textGuide)
                     Spacer()
-                } else {
-                    AOMMadeRow(marks: marks, now: clock, look: $look, takesFirst: takesFirst, openPage: openPage, say: say)
+                    AOMIconButton(hidePreviews ? "eye.slash" : "eye", label: hidePreviews ? "Show Previews" : "Hide Previews") {
+                        hidePreviews.toggle()
+                    }
                 }
-                AOMIconButton(hidePreviews ? "eye.slash" : "eye", label: hidePreviews ? "Show Previews" : "Hide Previews") {
-                    hidePreviews.toggle()
-                }
-            }
-            if !marks.isEmpty && !hidePreviews {
+            } else {
+                AOMMadeRow(marks: marks, now: clock, look: $look, takesFirst: takesFirst,
+                           hidePreviews: { look = nil; hidePreviews = true }, openPage: openPage, say: say)
                 AOMDayRulerView(now: clock, marks: marks, look: $look) { takesFirst += 1 }
             }
         }

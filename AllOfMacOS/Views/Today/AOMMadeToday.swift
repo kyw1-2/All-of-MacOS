@@ -34,6 +34,7 @@ struct AOMMadeRow: View {
     @Binding var look: Double?
     /// Goes up when the keys ask for the first one.
     let takesFirst: Int
+    let hidePreviews: () -> Void
     let openPage: (AOMMainTab) -> Void
     let say: (String, AOMTone) -> Void
     @State private var width: CGFloat = 988
@@ -62,6 +63,7 @@ struct AOMMadeRow: View {
                 if look != nil { Button("Back to Now") { look = nil } }
                 Button("Captures") { openPage(.capture) }
                 Button("Clipboard") { openPage(.clipboard) }
+                AOMIconButton("eye", label: "Hide Previews") { hidePreviews() }
             }
             .controlSize(.small)
             .frame(minHeight: AOMIcon.hitArea)
