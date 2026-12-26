@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -102,6 +103,17 @@ final class AOM951AgentRingsTests: XCTestCase {
         }
         XCTAssertEqual(AgentLimitsMonitor.retryDelay(age: 120, trouble: .signedOut), 600)
         XCTAssertEqual(AgentLimitsMonitor.retryDelay(age: 120, trouble: .silent), 120)
+    }
+
+    /// The owner's choice over a table by name (9.5.5).
+    @MainActor func testThePanelTellsTheAgentsOnOneLine() {
+        let cells = AOMAgentUsage.cells(AOMAgentUsage.sample(now), troubles: [:], present: [], now: now)
+        XCTAssertEqual(cells.count, 3)
+        func height(_ count: Int) -> CGFloat {
+            NSHostingView(rootView: AOMAgentUsageLine(cells: Array(cells.prefix(count)), open: {}, refresh: {})
+                .frame(width: AOMSize.menuPanelWidth - 2 * AOMSpace.x3)).fittingSize.height
+        }
+        XCTAssertEqual(height(3), height(1), accuracy: 0.5, "another agent stands beside the first, not under it")
     }
 
     func testUsageTableKeepsWeeklyZeroInItsOwnColumn() throws {

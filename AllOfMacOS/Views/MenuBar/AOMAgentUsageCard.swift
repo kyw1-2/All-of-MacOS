@@ -1,7 +1,9 @@
 import AOMCore
 import SwiftUI
 
-/// One reading per agent. Opening Now requests fresh data once.
+/// What is used of each coding agent's limits on the Now page: one line, a ring
+/// for each agent with its app's icon inside, and beside it the percentages of
+/// its five hours and its week. Opening Now asks once; nothing polls.
 struct AOMAgentUsageCard: View {
     let close: () -> Void
     let resized: () -> Void
@@ -40,7 +42,7 @@ struct AOMAgentUsageCard: View {
     }
 }
 
-/// The Now panel supplies its own surface and context menu.
+/// The agents side by side.
 struct AOMAgentUsageLine: View {
     let cells: [AOMAgentUsage.Cell]
     var note: String?
@@ -48,7 +50,20 @@ struct AOMAgentUsageLine: View {
     let refresh: () -> Void
 
     var body: some View {
-        AOMAgentTable(cells: cells, note: note, open: open)
+        VStack(spacing: AOMSpace.x2) {
+            HStack(spacing: 0) {
+                ForEach(cells) { cell in
+                    AOMAgentUsageButton(cell: cell, style: AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale), open: open) {
+                        AOMAgentRingCell(cell: cell)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            if let note {
+                Text(note).aomText(AOMFont.caption, AOMColor.warningText).lineLimit(2).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
         .padding(.vertical, AOMSpace.x3)
         .padding(.horizontal, AOMSpace.x2)
         .aomPanelTile()
@@ -59,6 +74,25 @@ struct AOMAgentUsageLine: View {
     }
 }
 
+/// One agent to press: what helps it where it tells nothing, else the settings.
+struct AOMAgentUsageButton<Style: ButtonStyle, Content: View>: View {
+    let cell: AOMAgentUsage.Cell
+    let style: Style
+    let open: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Button { if cell.canSetUp { AgentSetUp.shared.begin(cell.agent) } else { open() } } label: { content() }
+            .buttonStyle(style)
+            .help(cell.help)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(cell.canSetUp ? "\(cell.word ?? "Set Up"), \(cell.agent.name)" : "\(cell.agent.name) limits")
+            .accessibilityValue(cell.help)
+            .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// Today's table: the agents by name, with room for it there.
 /// The fixed columns keep missing periods distinct from a reported zero.
 /// Agents may also report windows other than five hours and one week.
 struct AOMAgentTable: View {
@@ -78,17 +112,9 @@ struct AOMAgentTable: View {
             }
             .padding(.bottom, AOMSpace.x1)
             ForEach(cells) { cell in
-                Button {
-                    if cell.canSetUp { AgentSetUp.shared.begin(cell.agent) } else { open() }
-                } label: {
-                    AOMAgentUsageCell(cell: cell)
+                AOMAgentUsageButton(cell: cell, style: AOMRowButtonStyle(radius: AOMRadius.control, dips: true), open: open) {
+                    AOMAgentUsageRow(cell: cell)
                 }
-                .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
-                .help(cell.help)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(cell.canSetUp ? "\(cell.word ?? "Set Up"), \(cell.agent.name)" : "\(cell.agent.name) limits")
-                .accessibilityValue(cell.help)
-                .accessibilityAddTraits(.isButton)
             }
             if let note {
                 Text(note).aomText(AOMFont.callout, AOMColor.warningText)
@@ -194,7 +220,43 @@ enum AOMAgentUsage {
     }
 }
 
-struct AOMAgentUsageCell: View {
+/// The panel's: a ring and small figures beside it.
+struct AOMAgentRingCell: View {
+    let cell: AOMAgentUsage.Cell
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+            ZStack {
+                if let percent = cell.percent {
+                    AOMRing(fraction: Double(percent) / 100, tint: cell.agent.tint, lineWidth: 4)
+                } else {
+                    // Dots: there is no reading, which isn't 0 %.
+                    Circle().inset(by: 1).stroke(cell.agent.tint.bottomColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 4]))
+                }
+                AOMAgentMark(agent: cell.agent).frame(width: AOMSize.usageAppIcon, height: AOMSize.usageAppIcon)
+            }
+            .frame(width: AOMSize.usageRing, height: AOMSize.usageRing)
+            VStack(alignment: .leading, spacing: 1) {
+                if let word = cell.word { Text(word).aomText(AOMFont.caption.weight(cell.canSetUp ? .semibold : .regular), cell.canSetUp ? AOMColor.accent : AOMColor.textGuide) }
+                ForEach(cell.lines) { line in
+                    HStack(spacing: AOMSpace.x1) {
+                        Text(line.title).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
+                        Text(line.percent.map { "\($0)%" } ?? "–")
+                            .aomText(AOMFont.caption.weight(line.isLead ? .semibold : .regular).monospacedDigit(), line.isTight ? AOMColor.warningText : AOMColor.text)
+                    }
+                }
+            }
+            .lineLimit(1)
+            .fixedSize()
+            // The rings stand still while the figures change.
+            .frame(width: AOMSize.usageFigures, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// Today's: the name and its columns.
+struct AOMAgentUsageRow: View {
     let cell: AOMAgentUsage.Cell
 
     var body: some View {

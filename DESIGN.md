@@ -552,8 +552,9 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
 - since 9.4 a state has a named fill (`AOMFill`: rest, raised, pressed, chosen, on a page, on dark and in the accent) and a
   named dimming (`AOMDim`); a screen writes no opacity for one. Rows are 28, 36 or 44 high. A list takes its rows from
   `aomListRow`, which follows View › List Rows (Comfortable or Compact); what is pressed in a row stays 24 high.
-- Today and Now use the same agent usage table. Each app has a name and aligned five-hour and seven-day
-  columns. Show a reported zero as 0%, an absent window as a dash, and any additional period with its label.
+- Agent usage in the menu bar panel is one line (9.5.5, the owner's choice over a table): a 36 pt ring for each app with
+  the app's own icon inside and small five-hour and seven-day figures beside it. Today has the room for a table: each app
+  has a name and aligned five-hour and seven-day columns. In both, show a reported zero as 0%, an absent window as a dash, and any additional period with its label.
   An unread app shows its setup or sign-in action when available. Keep all readings and times in help.
   The 18 pt menu bar rings keep their individual app icons and a dotted outline for a missing reading.
 - In short windows Recap scales down its chart. Automation keeps the optional sentence folded at all heights.
