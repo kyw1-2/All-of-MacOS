@@ -1,3 +1,17 @@
+## [9.5.4] - 2026-12-26 — Calmer pages
+
+The pages begin with what is done on them. What only introduced them is folded, and a fold stays as it was left.
+
+- **Today**: a waiting request and its Open button stand at the top. The quick actions and this Mac's figures share one card; the charts open under them. Agent usage has a row for each app, with five hours and seven days in columns.
+- **Menu bar panel**: agent usage is right under the search field, by name. The weather is one line and the hours open with a press. The rings beside AOM's icon are as before.
+- **Automation**: the input, where it applies and the steps come first. The whole sentence opens with Full Sentence.
+- **Recap**: figures and a small chart in place of the coloured poster, which is what Save as Image still draws. Focus time reads 8h 35m. Runs by Hour opens under it.
+- **System Tools**: the quick toggles are a list with switches, and the whole row can be pressed. The drawing of the Mac, its health and Restart… are in System Overview.
+- **Clipboard**: two columns to begin with; the inspector opens from the toolbar, and a choice made before is kept.
+- **Window Tiling**: Save Layout is beside the window's places. The strip of layouts shows once one is saved.
+- **Files**: recent files and favorites come before the four tools.
+- **Audio**: with the mixer off the page begins as a list. A layout chosen before is kept.
+
 ## [9.5.3] - 2026-12-26 — Answers sooner
 
 Nothing looks or works differently; it takes less time.
