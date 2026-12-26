@@ -140,7 +140,13 @@ final class AOM95AgentAskTests: XCTestCase {
         XCTAssertTrue(AOMAgentUsage.cells([], troubles: [.antigravity: .missing], present: [], now: now).isEmpty)
         let cells = AOMAgentUsage.cells([], troubles: [.antigravity: .missing], present: [.antigravity], now: now)
         XCTAssertEqual(cells.map(\.word), ["Set Up"])
-        XCTAssertEqual(cells.map(\.help), ["Antigravity\nNeeds Google’s agy command"])
+        XCTAssertEqual(cells.map(\.help), ["Antigravity\nFor a direct reading, connect Google’s agy command"])
+        XCTAssertEqual(AgentSetUp.actionTitle(.missing, of: .antigravity), "Install agy…")
+        let local = AOMAgentUsage.cells([limit(.antigravity, 10_080, 0)], troubles: [.antigravity: .missing],
+                                        present: [.antigravity], now: now)
+        XCTAssertEqual(local.map(\.canSetUp), [false])
+        XCTAssertEqual(local.first?.percentage(for: 10_080), "0%")
+        XCTAssertFalse(local.first?.help.contains("agy") ?? true)
         XCTAssertEqual(AOMAgentUsage.cells([], troubles: [:], present: [.codex], now: now).map(\.word), ["Asking…"])
     }
 
