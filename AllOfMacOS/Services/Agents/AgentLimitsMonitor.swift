@@ -34,6 +34,16 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         didSet { if oldValue != claudeReceived { changed() } }
     }
     private var isOn = false
+    private var generation = UUID()
+    private var pending = Set<CodingAgent>()
+    private var pathsAsked = [CodingAgent: [String]]()
+
+    /// If a sign-in or install finishes during an older request, ask again once.
+    func sourceChanged(_ agent: CodingAgent) {
+        guard isOn else { return }
+        if asking.contains(agent) { pending.insert(agent) }
+        else { ask(ifOlderThan: 0, [agent]) }
+    }
 
     private var alerts: Bool { UserDefaults.standard.object(forKey: Self.alertsKey) as? Bool ?? true }
 
@@ -98,6 +108,8 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     func start() {
         guard !isOn, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         isOn = true
+        let session = generation
+        present = Set(CodingAgent.allCases.filter { Self.isHere($0) })
         let reader = reader
         try? FileManager.default.createDirectory(at: AgentLimitsCommand.file.deletingLastPathComponent(), withIntermediateDirectories: true)
         ClaudeAppLink.begin()
@@ -108,7 +120,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                 let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
                 MainActor.assumeIsolated {
                     guard let agent = CodingAgent.allCases.first(where: { $0.appID == id }) else { return }
-                    self?.ask(ifOlderThan: 120, [agent])
+                    self?.sourceChanged(agent)
                 }
             },
             center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
@@ -123,7 +135,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 10) { MainActor.assumeIsolated { self?.ask(ifOlderThan: 600) } }
             }
         ]
-        let watcher = RepositoryWatcher(latency: 2) { paths in
+        let watcher = RepositoryWatcher(latency: 0.5) { paths in
             if paths.contains(ClaudeAppLink.file.path) {
                 DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.updateClaudeLink() } }
             }
@@ -140,13 +152,18 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         watchSources()
         reader.queue.async {
             let found = reader.first()
-            DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.found(found); AgentLimitsMonitor.shared.ask() } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { guard AgentLimitsMonitor.shared.generation == session else { return }
+                AgentLimitsMonitor.shared.found(found); AgentLimitsMonitor.shared.ask() } }
         }
     }
 
     func stop() {
         guard isOn else { return }
         isOn = false
+        generation = UUID()
+        asking.removeAll()
+        pending.removeAll()
+        pathsAsked.removeAll()
         // Switched off, not only ended with AOM: what was told last is of use as it starts again.
         if !AOMExtras.isOn(.agentLimits) { ClaudeAppLink.end() }
         for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
@@ -220,13 +237,16 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             guard !found.isEmpty else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.found(found) } }
         }
+        let session = generation
         let before = present, failures = troubles
         defer { if before != present || failures != troubles { changed() } }
         let now = Date(), environment = PaletteAgentSession.environment
         for agent in agents where !asking.contains(agent) {
-            let wait = Self.retryDelay(age: age, trouble: troubles[agent])
-            guard now.timeIntervalSince(asked[agent] ?? .distantPast) >= wait else { continue }
             let commands = Self.commands(of: agent).filter(FileManager.default.isExecutableFile)
+            let sourceChanged = pathsAsked[agent] != commands
+            let wait = Self.retryDelay(age: age, trouble: troubles[agent])
+            guard sourceChanged || now.timeIntervalSince(asked[agent] ?? .distantPast) >= wait else { continue }
+            pathsAsked[agent] = commands
             guard !commands.isEmpty else {
                 if Self.isHere(agent) { present.insert(agent) } else { present.remove(agent) }
                 troubles[agent] = present.contains(agent) ? .missing : nil
@@ -235,9 +255,12 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             }
             present.insert(agent)
             asking.insert(agent)
+            let started = Date()
             askQueue.async {
                 let answer = Self.question(agent, to: commands, environment: environment)
-                DispatchQueue.main.async { MainActor.assumeIsolated { AgentLimitsMonitor.shared.heard(answer, from: agent) } }
+                DispatchQueue.main.async { MainActor.assumeIsolated { let monitor = AgentLimitsMonitor.shared
+                    guard monitor.generation == session else { return }
+                    monitor.heard(answer, from: agent, started: started) } }
             }
         }
     }
@@ -249,15 +272,24 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         if troubles[agent] == nil, Date().timeIntervalSince(last) > 600 { ask(ifOlderThan: 600, [agent]) }
     }
 
-    private func heard(_ answer: AgentAnswer, from agent: CodingAgent) {
+    private func heard(_ answer: AgentAnswer, from agent: CodingAgent, started: Date) {
         asking.remove(agent)
         guard isOn else { return }
+        if pending.remove(agent) != nil {
+            ask(ifOlderThan: 0, [agent])
+            return
+        }
         asked[agent] = Date()
         switch answer {
         case .limits(let new):
             troubles[agent] = nil
-            found(new, next: AgentLimits.answered(limits, by: agent, new))
+            let recent = limits.filter { $0.agent == agent && $0.seen > started }
+            found(new, next: AgentLimits.merged(AgentLimits.answered(limits, by: agent, new), recent))
         case .trouble(let trouble):
+            if limits.contains(where: { $0.agent == agent && $0.seen > started && !$0.isOver(at: Date()) }) {
+                troubles[agent] = nil
+                return
+            }
             troubles[agent] = trouble
             changed()
         }
@@ -333,6 +365,9 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         for limit in new.sorted(by: { $0.seen < $1.seen }) { sample(limit, now: now) }
         guard next != limits else { return }
         limits = next
+        for limit in new where !limit.isStale(at: now) && !limit.isOver(at: now) {
+            troubles[limit.agent] = nil
+        }
         var told = UserDefaults.standard.decoded([String: AgentLimits.Told].self, forKey: Self.toldKey) ?? [:]
         let before = told
         for limit in next where !limit.isStale(at: now) {
@@ -415,7 +450,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     }
 
     func cells(now: Date) -> [AOMAgentUsage.Cell] {
-        AOMAgentUsage.cells(limits, troubles: troubles, present: present, steps: AgentSetUp.shared.steps, now: now)
+        AOMAgentUsage.cells(limits, troubles: troubles, present: present, steps: AgentSetUp.shared.steps, asking: asking, now: now)
     }
 
     func statusHelp(now: Date) -> String {

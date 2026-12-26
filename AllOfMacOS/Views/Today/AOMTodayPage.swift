@@ -35,6 +35,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     /// The hour the day's line is held at; nil at now.
     @State private var look: Double?
     /// Goes up when Return asks for the first thing in the row.
+    @AppStorage("AOMTodayHidePreviews") private var hidePreviews = false
     @State private var takesFirst = 0
     @StateObject private var made = WorkspaceValueProjection(clipboard: ClipboardStore.shared, captures: CaptureHistory.shared)
     @Environment(\.aomReduceMotion) private var reduceMotion
@@ -120,18 +121,18 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
             nowAndNext(rows)
         } else if fit.listsSideBySide {
             HStack(alignment: .top, spacing: Self.gap) {
-                workCard
+                workCard(compact: !hasLive && AOMTodayBoard.nowAndNext(rows).rows.isEmpty)
                 nowAndNext(rows)
             }
             .fixedSize(horizontal: false, vertical: true)
         } else {
             nowAndNext(rows)
-            workCard
+            workCard()
         }
     }
 
-    private var workCard: some View {
-        AOMTodayWorkCard(work: work.work, now: clock, openPage: openPage, newAutomation: newAutomation)
+    private func workCard(compact: Bool = false) -> some View {
+        AOMTodayWorkCard(work: work.work, now: clock, compact: compact, openPage: openPage, newAutomation: newAutomation)
     }
 
     /// What needs the person, what is on, and what comes next, with something
@@ -224,7 +225,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 ? AOMTodayNote(id: item.id, symbol: "timer", tint: AOMTint.Day.focus.tint, title: "The break is over", detail: item.title, button: "Start") {
                     FocusSession.shared.startNextRound()
                 }
-                : AOMTodayNote(id: item.id, symbol: "terminal.fill", tint: AOMTint.Day.agent.tint, title: item.title, detail: item.detail, button: "Open") { opener(of: item)?() }
+                : AOMTodayNote(id: item.id, symbol: "terminal.fill", tint: AOMTint.Day.agent.tint, title: item.title, detail: item.detail, button: "Open \(item.title)") { opener(of: item)?() }
         }
     }
 
@@ -252,8 +253,22 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
         // The store's day can be yesterday's just after midnight.
         let marks = made.value.marks.filter { Calendar.current.isDate($0.date, inSameDayAs: clock) }
         return VStack(alignment: .leading, spacing: AOMSpace.x4) {
-            AOMMadeRow(marks: marks, now: clock, look: $look, takesFirst: takesFirst, openPage: openPage, say: say)
-            AOMDayRulerView(now: clock, marks: marks, look: $look) { takesFirst += 1 }
+            HStack {
+                if marks.isEmpty || hidePreviews {
+                    Text("Made Today").aomText(AOMFont.headline, AOMColor.text)
+                    Text(marks.isEmpty ? "No items yet" : "\(marks.count) items · Previews hidden")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                    Spacer()
+                } else {
+                    AOMMadeRow(marks: marks, now: clock, look: $look, takesFirst: takesFirst, openPage: openPage, say: say)
+                }
+                AOMIconButton(hidePreviews ? "eye.slash" : "eye", label: hidePreviews ? "Show Previews" : "Hide Previews") {
+                    hidePreviews.toggle()
+                }
+            }
+            if !marks.isEmpty && !hidePreviews {
+                AOMDayRulerView(now: clock, marks: marks, look: $look) { takesFirst += 1 }
+            }
         }
         .padding(AOMSpace.x5)
         .aomCardBackground()
@@ -278,7 +293,7 @@ struct AOMTodayLayout: Equatable {
 }
 
 /// An overview only. Today already has a minute clock. Showing the readings
-/// never launches a command and never starts another watcher.
+/// starts no watcher. A manual refresh asks for current readings.
 private struct AOMTodayAgentLine: View {
     let now: Date
     @ObservedObject private var monitor = AgentLimitsMonitor.shared

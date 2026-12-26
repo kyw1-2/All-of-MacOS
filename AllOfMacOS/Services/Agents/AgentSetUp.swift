@@ -52,14 +52,44 @@ final class AgentSetUp: ObservableObject {
         }
     }
 
+    nonisolated static func actionTitle(_ trouble: AgentTrouble?, of agent: CodingAgent) -> String? {
+        switch (agent, trouble) {
+        case (.claude, .missing?): "Open Code Tab Help"
+        case (.codex, .missing?): "Codex Setup Guide"
+        case (.antigravity, .missing?): "Install agy…"
+        case (.antigravity, .old?): "Update agy…"
+        case (_, .old?): "Update Guide"
+        default: title(trouble, of: agent)
+        }
+    }
+
+    private func confirmDownload(update: Bool) {
+        let alert = NSAlert()
+        alert.messageText = update ? "Update Google’s agy command?" : "Install Google’s agy command?"
+        alert.informativeText = "AOM will download agy from Google’s release on GitHub, verify its signature and install it in ~/.local/bin to read Antigravity usage. Sign-in is a separate step."
+        alert.addButton(withTitle: update ? "Update" : "Install")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\033"
+        guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn,
+              steps[.antigravity] == nil else { return }
+        fetch(update: update)
+    }
+
     func begin(_ agent: CodingAgent) {
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         if case .browser(let page?) = steps[agent] { NSWorkspace.shared.open(page) }
         guard steps[agent] == nil else { return }
         problems[agent] = nil
         switch AgentLimitsMonitor.shared.troubles[agent] {
-        case .missing? where agent == .antigravity: fetch(update: false)
-        case .old? where agent == .antigravity: fetch(update: true)
+        case .missing? where agent == .antigravity: confirmDownload(update: false)
+        case .old? where agent == .antigravity: confirmDownload(update: true)
+        case .missing? where agent == .claude:
+            let alert = NSAlert()
+            alert.messageText = "Open the Code tab in Claude"
+            alert.informativeText = "Opening Code once lets Claude prepare its built-in command. Return here and refresh usage. If Code is unavailable, see the setup guide."
+            alert.addButton(withTitle: "Done")
+            alert.addButton(withTitle: "Setup Guide")
+            if AOMOverlayActivation.runModal(alert) == .alertSecondButtonReturn,
+               let url = URL(string: Self.guide(agent)) { NSWorkspace.shared.open(url) }
         case .missing?, .old?: URL(string: Self.guide(agent)).map { _ = NSWorkspace.shared.open($0) }
         default: signIn(agent)
         }
@@ -96,7 +126,7 @@ final class AgentSetUp: ObservableObject {
         case .signedIn:
             if agent == .claude { try? Data().write(to: ClaudeAppLink.signInMark) }
             isNew.insert(agent)
-            AgentLimitsMonitor.shared.ask(ifOlderThan: 0, [agent])
+            AgentLimitsMonitor.shared.sourceChanged(agent)
         case .failed: problems[agent] = "The sign-in didn’t finish. Try again"
         case .stopped: break
         }
@@ -111,7 +141,7 @@ final class AgentSetUp: ObservableObject {
             _ = await AOMProcessRunner.run(command, ["auth", "logout"], timeout: 30, environment: environment)
             try? FileManager.default.removeItem(at: folder)
             objectWillChange.send()
-            AgentLimitsMonitor.shared.ask(ifOlderThan: 0, [.claude])
+            AgentLimitsMonitor.shared.sourceChanged(.claude)
         }
     }
 
@@ -138,7 +168,7 @@ final class AgentSetUp: ObservableObject {
             case .success:
                 job.end(AOMJobEnd(.done, "agy is in ~/.local/bin"))
                 isNew.insert(.antigravity)
-                AgentLimitsMonitor.shared.ask(ifOlderThan: 0, [.antigravity])
+                AgentLimitsMonitor.shared.sourceChanged(.antigravity)
             case .failure where line.isStopped: job.end(AOMJobEnd(.stopped, "Stopped; nothing was put on this Mac"))
             case .failure(let error):
                 problems[.antigravity] = error.localizedDescription
@@ -163,14 +193,10 @@ final class AgentSetUp: ObservableObject {
         switch answer {
         case .limits(let limits):
             AOMExtraNotice.say("\(agent.name) is connected", AgentLimits.summary(limits, at: Date()), symbol: AOMExtra.agentLimits.symbol, key: "agentSetUp", for: 4)
-        case .trouble(.signedOut) where agent == .antigravity && !hasAskedForSignIn: hasAskedForSignIn = true; signIn(agent)
         case .trouble(let trouble): problems[agent] = AgentLimitsMonitor.words(trouble, of: agent)
         }
     }
 
-    /// Once for each time AOM runs: a sign-in that didn't take is not begun
-    /// again and again.
-    private var hasAskedForSignIn = false
 }
 
 /// Google's `agy`, from the page its makers publish it on.

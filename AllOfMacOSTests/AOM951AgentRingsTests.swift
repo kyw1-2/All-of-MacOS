@@ -126,6 +126,19 @@ final class AOM951AgentRingsTests: XCTestCase {
         XCTAssertEqual(cells.first { $0.agent == .claude }?.word, "Sign In")
     }
 
+    func testFixedRingPeriodsAndPendingSetup() throws {
+        let sample = [limit(.codex, 10_080, 0), limit(.antigravity, 1440, 94)]
+        let cells = AOMAgentUsage.cells(sample, troubles: [.claude: .missing], present: [.claude], asking: [.claude], now: now)
+        let pending = try XCTUnwrap(cells.first { $0.agent == .claude })
+        XCTAssertFalse(pending.canSetUp)
+        XCTAssertEqual(pending.word, "Asking…")
+        XCTAssertEqual(cells[1].fixedLines.map(\.percent), [nil, 0])
+        XCTAssertTrue(cells[1].accessibleValue.contains("5h not reported"))
+        XCTAssertEqual(cells[2].fixedLines.map(\.title), ["5h", "7d", "1d"])
+        XCTAssertEqual(AgentSetUp.actionTitle(.missing, of: .antigravity), "Install agy…")
+        XCTAssertNotEqual(AgentSetUp.actionTitle(.missing, of: .codex), AgentSetUp.actionTitle(.missing, of: .claude))
+    }
+
     func testARealZeroIsDifferentFromNoReading() {
         let rings = AgentLimits.rings([limit(.codex, 300, 0)], at: now, waiting: [.claude, .codex, .antigravity])
         XCTAssertEqual(rings, [.init(agent: .claude, percent: nil), .init(agent: .codex, percent: 0), .init(agent: .antigravity, percent: nil)])

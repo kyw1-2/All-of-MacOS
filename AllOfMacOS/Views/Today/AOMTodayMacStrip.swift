@@ -39,7 +39,7 @@ struct AOMTodayMacStrip: View {
                     ForEach(cells) { button($0) }
                 }
             }
-            AOMIconButton(expanded ? "chevron.up" : "chevron.down", label: expanded ? "Hide System Charts" : "Show System Charts") {
+            AOMIconButton(expanded ? "chevron.up" : "chart.xyaxis.line", label: expanded ? "Hide System Charts" : "Show System Charts") {
                 expanded.toggle()
             }
         }

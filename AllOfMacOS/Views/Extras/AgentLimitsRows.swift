@@ -90,7 +90,7 @@ struct AgentSetUpButtons: View {
             if let step {
                 if case .browser(let page?) = step { Button("Open Page Again") { NSWorkspace.shared.open(page) } }
                 Button("Cancel") { AgentSetUp.shared.cancel(agent) }
-            } else if let title = AgentSetUp.title(trouble, of: agent) {
+            } else if let title = AgentSetUp.actionTitle(trouble, of: agent) {
                 Button(title) { AgentSetUp.shared.begin(agent) }.accessibilityLabel("\(title), \(agent.name)").help(help)
             } else if agent == .claude, FileManager.default.fileExists(atPath: ClaudeAppLink.signInMark.path) {
                 Button("Sign Out") { AgentSetUp.shared.signOutOfClaude() }
@@ -101,10 +101,11 @@ struct AgentSetUpButtons: View {
     }
 
     private var help: String {
-        switch agent {
+        if trouble == .missing || trouble == .old { return AgentLimitsMonitor.words(trouble ?? .missing, of: agent) }
+        return switch agent {
         case .claude: "Opens Claude’s sign-in in your browser. Claude Code keeps it in your keychain, apart from the one in Terminal, and AOM asks it for your limits. AOM sees no password and no token."
         case .codex: "Opens ChatGPT’s sign-in in your browser. Codex keeps it, and AOM asks Codex for your limits. AOM sees no password and no token."
-        case .antigravity: "Gets Google’s agy command from its makers’ page on GitHub if it isn’t here (about 115 MB), makes sure Google signed it, puts it into ~/.local/bin, and opens Google’s sign-in in your browser. Google Cloud isn’t needed. AOM sees no password and no token."
+        case .antigravity: "Opens Google’s sign-in in your browser. Google Cloud isn’t needed. AOM sees no password and no token."
         }
     }
 }

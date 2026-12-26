@@ -256,6 +256,8 @@ struct AOMTodayRecentCard: View {
 struct AOMTodayWorkCard: View {
     let work: AOMWorkToday.Work
     let now: Date
+    var compact = false
+    @State private var expandedActivity = false
     let openPage: (AOMMainTab) -> Void
     let newAutomation: () -> Void
     @ObservedObject private var jobs = AOMJobs.shared
@@ -265,7 +267,8 @@ struct AOMTodayWorkCard: View {
 
     var body: some View {
         let tasks = Array(jobs.listed.prefix(Self.jobLimit))
-        let shown = Array(work.lines.prefix(Self.limit - tasks.count * 2))
+        let capacity = Self.limit - tasks.count * 2
+        let shown = Array(work.lines.prefix(compact && !expandedActivity ? min(3, capacity) : capacity))
         AOMBentoCard(work.lines.isEmpty ? "What AOM Can Do" : work.isToday ? "Recent Activity" : "This Week", trailing: {
             AOMCardOpenButton("Open Recap") { openPage(.insights) }
         }) {
@@ -276,6 +279,9 @@ struct AOMTodayWorkCard: View {
                 // A row's own margin stands outside the card's, so its words
                 // begin under the title.
                 VStack(spacing: 0) { ForEach(shown) { row($0) } }.padding(.horizontal, -AOMSpace.x2)
+                if compact && min(capacity, work.lines.count) > 3 {
+                    Button(expandedActivity ? "Show Less" : "Show All") { expandedActivity.toggle() }.buttonStyle(.link)
+                }
             }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -479,7 +485,7 @@ struct AOMTodayActions<Tiles: View>: View {
                           alignment: .leading, spacing: AOMSpace.x2) { tiles }
                     .layoutPriority(1)
                 if let expanded {
-                    AOMIconButton(expanded.wrappedValue ? "chevron.up" : "chevron.down",
+                    AOMIconButton(expanded.wrappedValue ? "chevron.up" : "ellipsis",
                                   label: expanded.wrappedValue ? "Show Fewer Quick Actions" : "Show All \(total) Quick Actions") {
                         withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { expanded.wrappedValue.toggle() }
                     }
