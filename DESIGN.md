@@ -8,8 +8,8 @@ current rulebook. Where an older ledger disagrees, this file wins. The sources f
 ## 9.5.6 — readings, actions and recovery
 
 - Now keeps a single row of rings. Its selected agent expands in the panel so the panel keeps the keyboard. Today uses a popover. Keep both standard periods in place and identify every other period. Show reading times, models and resets in the disclosure.
-- A refresh belongs to the requested agent. Installation and sign-in are separate decisions. A missing command cannot erase a valid local reading.
-- Preserve the user's selection through a cancelled review. Window restore and automation cancellation refer to a specific placement or invocation. Unrecorded steps stay unknown.
+- A refresh belongs to the requested agent. A download asks once, and its sign-in follows from that. A cell whose word is Sign In does it at one press. A missing command cannot erase a valid local reading.
+- Preserve the user's selection through a cancelled review. A window restore is reviewed only when the displays changed; closed apps are skipped without asking. Window restore and automation cancellation refer to a specific placement or invocation. Unrecorded steps stay unknown.
 - Confirm actual switch states before reporting a change. Saved audio preferences can differ from playback. Incomplete menu bar reads count applications, never inferred missing icons.
 - A quiet Today skips empty timeline ticks. Clipboard puts capture controls in the toolbar and previews rewrites before copying. Recap filters the event log by the chosen weekday.
 

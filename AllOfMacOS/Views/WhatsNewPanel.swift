@@ -31,10 +31,10 @@ enum WhatsNew {
     static let items: [Item] = [
         // 9.5.6
         Item(version: "9.5.6", symbol: "chart.pie", title: "Usage Details",
-             detail: "Open a ring in Now or a row in Today to see each model, reset time and last reading. Refresh one agent or all three. Installing agy asks first.",
+             detail: "Open a ring in Now or a row in Today to see each model, reset time and last reading. Refresh one agent or all three. Installing agy asks once, then goes on to Google’s sign-in.",
              note: "New"),
         Item(version: "9.5.6", symbol: "macwindow", title: "Review Before Applying",
-             detail: "Check matching files before a one-time run, see which windows can move when a layout changes, and inspect an automation run step by step."),
+             detail: "Check matching files before a one-time run, see which windows can move when your displays changed, and inspect an automation run step by step."),
         // 9.5.5
         Item(version: "9.5.5", symbol: "circle.circle", title: "Agent Rings in the Panel",
              detail: "The menu bar panel shows Claude Code, Codex and Antigravity on one line again: a ring with the app’s icon and its two percentages beside it.",

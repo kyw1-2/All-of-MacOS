@@ -40,6 +40,11 @@ public struct SavedWindowRestorePlan: Equatable {
     }
 
     public var displaysChanged = false
+    /// Only another set of displays is worth a look first. An app that is
+    /// closed today isn't: the rest goes back at one press.
+    public var needsReview: Bool {
+        displaysChanged || skipped.contains { $0.reason == .displayMissing || $0.reason == .displayAmbiguous }
+    }
     public var moves: [Move] = []
     public var skipped: [Skip] = []
 

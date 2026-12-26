@@ -485,24 +485,31 @@ struct AOMDeskLayouts: View {
                 AOMDeskCover(layout: item.layout)
                 List {
                     ForEach(item.plan.moves, id: \.placement) { move in
-                        Text("\(item.layout.windows[move.placement].bundleID) → Display \(move.display + 1)")
+                        Text("\(name(item.layout.windows[move.placement])) → Display \(move.display + 1)")
                     }
                     ForEach(item.plan.skipped, id: \.placement) { skip in
-                        Text("\(item.layout.windows[skip.placement].bundleID) · \(skip.reason.text)")
+                        Text("\(name(item.layout.windows[skip.placement])) · \(skip.reason.text)")
                     }
                 }
                 HStack {
                     Spacer()
                     Button("Cancel") { review = nil }.keyboardShortcut(.cancelAction)
-                    Button("Move \(item.plan.moves.count) Windows") {
+                    Button(item.plan.moves.count == 1 ? "Move 1 Window" : "Move \(item.plan.moves.count) Windows") {
                         review = nil
                         apply(item.layout, plan: item.plan)
-                    }.disabled(item.plan.moves.isEmpty)
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(item.plan.moves.isEmpty)
                 }
             }
             .padding(AOMSpace.x5)
             .frame(width: 480, height: 420)
         }
+    }
+
+    private func name(_ window: SavedWindowPlacement) -> String {
+        let app = AOMAppDisplayName.name(window.bundleID)
+        return window.title.isEmpty ? app : "\(app): \(window.title)"
     }
 
     private func restore(_ layout: SavedWindowLayout) {
@@ -511,12 +518,12 @@ struct AOMDeskLayouts: View {
         WindowManager.shared.restorePreview(name: layout.name) { plan in
             guard token == request else { return }
             guard let plan else { say("Couldn't read this layout", .warning, nil); return }
-            if plan.skipped.isEmpty && !plan.displaysChanged { apply(layout, plan: plan) }
+            if !plan.needsReview { apply(layout, plan: nil) }
             else { review = Review(layout: layout, plan: plan) }
         }
     }
 
-    private func apply(_ layout: SavedWindowLayout, plan: SavedWindowRestorePlan) {
+    private func apply(_ layout: SavedWindowLayout, plan: SavedWindowRestorePlan?) {
         let manager = WindowManager.shared
         guard manager.layouts.contains(where: { $0.id == layout.id && $0.name == layout.name && $0.windows == layout.windows && $0.displayFrames == layout.displayFrames }) else {
             say("This layout changed. Review it again.", .warning, nil)

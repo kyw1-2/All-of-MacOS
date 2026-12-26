@@ -81,6 +81,8 @@ struct AOMAgentUsageLine: View {
                 Divider()
                 AOMUsageDetails(cell: cell, close: dismiss, open: open)
                     .padding(.horizontal, AOMSpace.x1)
+                    // "Refreshing…", a problem or a further limit makes it taller while it is open.
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in DispatchQueue.main.async(execute: resized) }
             }
         }
         .onChange(of: expanded) { _, current in
@@ -92,11 +94,8 @@ struct AOMAgentUsageLine: View {
             }
             DispatchQueue.main.async(execute: resized)
         }
-        .onChange(of: cells.map(\.help)) { _, _ in
-            if let expanded {
-                if !cells.contains(where: { $0.agent == expanded }) { dismiss() }
-                DispatchQueue.main.async(execute: resized)
-            }
+        .onChange(of: cells.map(\.agent)) { _, agents in
+            if let expanded, !agents.contains(expanded) { dismiss() }
         }
         .onDisappear {
             if expanded != nil && !PresetManager.isUIPreview { AOMStatusPanelController.shared.escapeStep = nil }
@@ -111,7 +110,8 @@ struct AOMAgentUsageLine: View {
     }
 }
 
-/// The same disclosure in Now and Today. A press never starts a download.
+/// The same disclosure in Now and Today. A press never starts a download;
+/// where the cell says Sign In, it does that.
 struct AOMAgentUsageButton<Style: ButtonStyle, Content: View>: View {
     let cell: AOMAgentUsage.Cell
     let style: Style
@@ -123,14 +123,16 @@ struct AOMAgentUsageButton<Style: ButtonStyle, Content: View>: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        Button { if let disclose { disclose() } else { showing = true } } label: { content() }
+        Button {
+            if cell.signsIn { AgentSetUp.shared.begin(cell.agent) } else if let disclose { disclose() } else { showing = true }
+        } label: { content() }
             .buttonStyle(style)
             .focused($focused)
             .help(cell.help)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(cell.agent.name) usage")
+            .accessibilityLabel(cell.signsIn ? "Sign In, \(cell.agent.name)" : "\(cell.agent.name) usage")
             .accessibilityValue(cell.accessibleValue)
-            .accessibilityHint("Show usage details and refresh options")
+            .accessibilityHint(cell.signsIn ? "Opens its sign-in in your browser" : "Show usage details and refresh options")
             .popover(isPresented: $showing) {
                 AOMUsageDetails(cell: cell, close: { showing = false }, open: open)
                     .padding(AOMSpace.x4)
@@ -140,7 +142,7 @@ struct AOMAgentUsageButton<Style: ButtonStyle, Content: View>: View {
     }
 }
 
-private struct AOMUsageDetails: View {
+struct AOMUsageDetails: View {
     let cell: AOMAgentUsage.Cell
     let close: () -> Void
     let open: () -> Void
@@ -175,7 +177,7 @@ private struct AOMUsageDetails: View {
                     Text("Read \(limit.seen.formatted(date: .abbreviated, time: .shortened))")
                         .aomText(AOMFont.callout, AOMColor.textGuide)
                     if let reset = limit.resets {
-                        Text("Reset · \(reset.formatted(date: .abbreviated, time: .shortened))")
+                        Text("\(limit.isOver(at: cell.now) ? "Reset" : "Resets") \(reset.formatted(date: .abbreviated, time: .shortened))")
                             .aomText(AOMFont.callout, AOMColor.textGuide)
                     }
                 }
@@ -272,6 +274,9 @@ enum AOMAgentUsage {
         let trouble: AgentTrouble?
         let reason: String?
         let now: Date
+
+        /// Its word is the action: nothing to read first, one press.
+        var signsIn: Bool { canSetUp && trouble == .signedOut }
 
         var fixedLines: [Line] {
             guard word == nil else { return [] }

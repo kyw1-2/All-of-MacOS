@@ -1111,7 +1111,7 @@ struct FolderRulesResultTable: View {
             .sheet(isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } })) {
                 if let review = confirmation {
                     VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                        Text("Run “\(review.rule.name)” on \(review.items.count) items?")
+                        Text("Run “\(review.rule.name)” on \(review.items.count == 1 ? "1 item" : "\(review.items.count) items")?")
                             .aomText(AOMFont.headline, AOMColor.text)
                         if offPage > 0 { Text("\(offPage) selected on other pages") }
                         Text(Self.runReview(review.items, approves: !review.rule.actionsNeedingApproval.isEmpty))
@@ -1126,6 +1126,7 @@ struct FolderRulesResultTable: View {
                             Spacer()
                             Button("Cancel") { confirmation = nil }.keyboardShortcut(.cancelAction)
                             Button("Run Once") { confirmation = nil; model.runPicked(review) }
+                                .keyboardShortcut(.defaultAction)
                                 .disabled(model.previewLoading || model.isPreviewStale || !engine.gateIsOpen())
                         }
                     }

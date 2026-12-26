@@ -78,7 +78,6 @@ struct SystemHealthCard: View {
         var names: [String] = []
         if (monitor.disk?.total ?? 0) <= 0 { names.append("Startup disk") }
         if monitor.memory?.pressureLevel == nil { names.append("Memory pressure") }
-        if let battery = monitor.battery, battery.healthPercent == nil { names.append("Battery health") }
         return names
     }
 
@@ -87,7 +86,7 @@ struct SystemHealthCard: View {
         return VStack(alignment: .leading, spacing: AOMSpace.x4) {
             Button { withAnimation(reduceMotion ? nil : AOMMotion.standard) { showsScore.toggle() } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-                    Text(missing.isEmpty ? "Mac Health · \(health.score)/100" : "Mac Health · Unavailable").aomText(AOMFont.section, AOMColor.text)
+                    Text(missing.isEmpty ? "Mac Health · \(health.score)/100" : monitor.disk == nil ? "Mac Health · Checking…" : "Mac Health · Unavailable").aomText(AOMFont.section, AOMColor.text)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Image(systemName: "chevron.right").aomText(AOMFont.callout.weight(.bold), AOMColor.textGuide)
                         .rotationEffect(.degrees(showsScore ? 90 : 0)).accessibilityHidden(true)

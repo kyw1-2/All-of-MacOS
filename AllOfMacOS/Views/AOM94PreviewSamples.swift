@@ -198,6 +198,13 @@ private struct AOMAgentRingsGallery: View {
                         AOMAgentUsageLine(cells: Self.unread, open: {}, refresh: {})
                     }
                 }
+                // What a press on a ring opens: with readings, and with something to set up.
+                HStack(alignment: .top, spacing: AOMSpace.x4) {
+                    ForEach([AOMAgentUsage.cells(AOMAgentUsage.sample(Date()), troubles: [:], present: [], now: Date())[2], Self.uneven[2]]) { cell in
+                        AOMUsageDetails(cell: cell, close: {}, open: {})
+                            .padding(AOMSpace.x4).frame(maxWidth: .infinity).aomCardBackground()
+                    }
+                }
                 AOMSection("Agent Limits") {
                     ForEach(SettingsCatalog.extraItems().filter { $0.id.hasPrefix("agentLimits") }) { $0.content }
                 }

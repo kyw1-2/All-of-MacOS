@@ -66,9 +66,9 @@ final class AgentSetUp: ObservableObject {
     private func confirmDownload(update: Bool) {
         let alert = NSAlert()
         alert.messageText = update ? "Update Google’s agy command?" : "Install Google’s agy command?"
-        alert.informativeText = "AOM will download agy from Google’s release on GitHub, verify its signature and install it in ~/.local/bin to read Antigravity usage. Sign-in is a separate step."
+        alert.informativeText = "AOM will download agy from Google’s release on GitHub, verify its signature and put it in ~/.local/bin to read Antigravity usage. If you aren’t signed in yet, Google’s sign-in then opens in your browser."
         alert.addButton(withTitle: update ? "Update" : "Install")
-        alert.addButton(withTitle: "Cancel").keyEquivalent = "\033"
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn,
               steps[.antigravity] == nil else { return }
         fetch(update: update)
@@ -193,10 +193,15 @@ final class AgentSetUp: ObservableObject {
         switch answer {
         case .limits(let limits):
             AOMExtraNotice.say("\(agent.name) is connected", AgentLimits.summary(limits, at: Date()), symbol: AOMExtra.agentLimits.symbol, key: "agentSetUp", for: 4)
+        // 9.5.6: the one press on Install covers this. Nobody has to find a second button.
+        case .trouble(.signedOut) where agent == .antigravity && !hasAskedForSignIn: hasAskedForSignIn = true; signIn(agent)
         case .trouble(let trouble): problems[agent] = AgentLimitsMonitor.words(trouble, of: agent)
         }
     }
 
+    /// Once for each time AOM runs: a sign-in that didn't take is not begun
+    /// again and again.
+    private var hasAskedForSignIn = false
 }
 
 /// Google's `agy`, from the page its makers publish it on.

@@ -2412,7 +2412,7 @@ struct AudioAppRouteMenu: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(route.displayName)
                     .lineLimit(1).truncationMode(.middle)
-                if routeState != "Applied" {
+                if routeState != "Applied" && (route.uid != nil || routeState != "Saved") {
                     Text(routeState).aomText(AOMFont.caption, route.missing ? AOMColor.warningText : AOMColor.textGuide)
                 }
             }

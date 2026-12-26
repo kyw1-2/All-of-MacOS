@@ -23,6 +23,12 @@ final class WindowSnapUndoTests: XCTestCase {
                                                visibleFrames: [screen, second])
         XCTAssertTrue(plan.moves.isEmpty)
         XCTAssertEqual(plan.skipped.first?.reason, .displayAmbiguous)
+        XCTAssertTrue(plan.needsReview)
+        var closed = SavedWindowRestorePlan.make([window], candidates: [], displayIDs: ["same"], visibleFrames: [screen])
+        XCTAssertEqual(closed.skipped.first?.reason, .windowNotFound)
+        XCTAssertFalse(closed.needsReview, "a closed app doesn't stop the others from going back at one press")
+        closed.displaysChanged = true
+        XCTAssertTrue(closed.needsReview)
     }
 
     func testAnUndoOfferBelongsOnlyToItsPlacement() throws {

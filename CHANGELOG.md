@@ -1,8 +1,8 @@
 ## [9.5.6] - 2026-12-27 — Usage details and clearer actions
 
-- Now and Today share per-agent details, refresh, fixed five-hour and weekly slots, and separate setup and sign-in. Confirm agy downloads first.
+- Now and Today share per-agent details, refresh, and fixed five-hour and weekly slots. A ring that says Sign In still signs in at one press. Installing agy asks once and then goes on to Google's sign-in.
 - Today can hide previews. The menu bar groups incomplete readings. Audio marks saved routes. Folder Rules reviews the exact selection without changing it.
-- Inspect an automation invocation, review a partial window restore, filter the weekly log by day and verify system toggles.
+- Inspect an automation invocation, review a window restore when the displays changed, filter the weekly log by day and verify system toggles.
 - Compact clipboard controls, selection-aware capture and file tools, simpler Text Actions previews and clearer Focus ticks.
 
 ## [9.5.5] - 2026-12-26 — The rings are back in the panel

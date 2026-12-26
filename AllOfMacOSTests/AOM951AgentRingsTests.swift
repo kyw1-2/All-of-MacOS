@@ -124,6 +124,7 @@ final class AOM951AgentRingsTests: XCTestCase {
         XCTAssertEqual(codex.percentage(for: 10_080), "0%")
         XCTAssertNil(codex.word)
         XCTAssertEqual(cells.first { $0.agent == .claude }?.word, "Sign In")
+        XCTAssertEqual(cells.map(\.signsIn), [true, false], "one press where the word is the action")
     }
 
     func testOnlyMoreRecentLiveReadingsSupersedeALateFailure() throws {

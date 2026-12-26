@@ -628,6 +628,12 @@ struct MenuBarLayoutEditor: View {
                     Label { Text(guide: reason) } icon: { Image(systemName: "lock") }
                         .aomText(AOMFont.callout, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: AOMSpace.x2) {
+                        Button("Setup Guide…") { NotificationCenter.default.post(name: .aomMenuBarSetup, object: nil) }
+                            .controlSize(.small)
+                        Text("Or ⌘-drag it, then choose Read Icons Again.")
+                            .aomText(AOMFont.caption, AOMColor.textGuide)
+                    }
                 } else if let review = model.positionReview, review.stale || review.positions[id]?.state == .notch {
                     HStack {
                         if review.stale || (!model.isSample && (model.lastRefresh ?? .distantPast).timeIntervalSinceNow < -120) {

@@ -259,9 +259,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                     Text(marks.isEmpty ? "No items yet" : "\(marks.count) items · Previews hidden")
                         .aomText(AOMFont.callout, AOMColor.textGuide)
                     Spacer()
-                    AOMIconButton(hidePreviews ? "eye.slash" : "eye", label: hidePreviews ? "Show Previews" : "Hide Previews") {
-                        hidePreviews.toggle()
-                    }
+                    if hidePreviews { AOMIconButton("eye.slash", label: "Show Previews") { hidePreviews = false } }
                 }
             } else {
                 AOMMadeRow(marks: marks, now: clock, look: $look, takesFirst: takesFirst,
