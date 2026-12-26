@@ -81,12 +81,7 @@ struct MenuBarLayoutEditor: View {
                     MenuBarMap(lanes: lanes, selectedID: $selectedID, cursorID: $cursorID, focused: $mapFocused,
                                artwork: artwork, review: model.positionReview, move: keyboardMove,
                                declined: { toast.show($0, tone: .info) }, indexedLabels: labels)
-                        .onKeyPress("z") { press in
-                            guard press.modifiers == .command, mapFocused, model.lastMove != nil,
-                                  !model.busy, !model.mirrorReadOnly else { return .ignored }
-                            model.undoLastMove()
-                            return .handled
-                        }
+                        .onKeyPress(keys: ["z"], action: undoMapMove)
                     if let review = model.positionReview {
                         MenuBarScanDetails(review: review, lanes: lanes, sample: model.isSample, select: jump,
                                            reading: model.busy, retry: { model.refresh() })
@@ -268,6 +263,13 @@ struct MenuBarLayoutEditor: View {
     }
 
     /// ⌥← and ⌥→ on the map: the same move as dragging, one section along the bar.
+    private func undoMapMove(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers == .command, mapFocused, model.lastMove != nil,
+              !model.busy, !model.mirrorReadOnly else { return .ignored }
+        model.undoLastMove()
+        return .handled
+    }
+
     private func keyboardMove(_ entry: MenuBarLayoutItem, to section: MenuBarSection) {
         if let reason = MenuBarMap.moveBlocker(section, current: model.items.contains(entry),
                                                locked: entry.lockedReason, state: placementState) {
