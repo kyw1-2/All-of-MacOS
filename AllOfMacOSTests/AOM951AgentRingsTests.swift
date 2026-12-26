@@ -126,6 +126,18 @@ final class AOM951AgentRingsTests: XCTestCase {
         XCTAssertEqual(cells.first { $0.agent == .claude }?.word, "Sign In")
     }
 
+    func testOnlyMoreRecentLiveReadingsSupersedeALateFailure() throws {
+        let current = limit(.codex, 10_080, 0, seen: -1)
+        let all = [current, limit(.codex, 300, 30, seen: -4), limit(.claude, 300, 80),
+                   limit(.codex, 300, 100, resets: 0, seen: -1)]
+        let usable = AgentLimitsMonitor.newerReadings(all, for: .codex, since: now.addingTimeInterval(-120), now: now)
+        XCTAssertEqual(usable, [current])
+        let cell = try XCTUnwrap(AOMAgentUsage.cells(usable, troubles: [.codex: .missing], present: [.codex], now: now).first)
+        XCTAssertEqual(cell.fixedLines.map(\.percent), [nil, 0])
+        XCTAssertFalse(cell.canSetUp)
+        XCTAssertFalse(cell.accessibleValue.contains("command"))
+    }
+
     func testFixedRingPeriodsAndPendingSetup() throws {
         let sample = [limit(.codex, 10_080, 0), limit(.antigravity, 1440, 94)]
         let cells = AOMAgentUsage.cells(sample, troubles: [.claude: .missing], present: [.claude], asking: [.claude], now: now)

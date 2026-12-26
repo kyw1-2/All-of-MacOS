@@ -90,12 +90,22 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         /// than its limits says nothing any more.
         func first() -> [AgentLimit] {
             historyDate = nil
-            var found = read(AgentLimitsCommand.file.path) + read(ClaudeAppLink.file.path) + history()
-            for file in AOMAILocalTools.files(of: .codex_sessions, home: home).prefix(3) {
-                let limits = read(file.path)
-                found += limits
-                if !limits.isEmpty { break }
+            tail = AgentRecordTail()
+            return recent(CodingAgent.allCases) + history()
+        }
+
+        /// Also cover the first session file created before a new folder was watched.
+        func recent(_ agents: [CodingAgent]) -> [AgentLimit] {
+            var found = read(AgentLimitsCommand.file.path).filter { agents.contains($0.agent) }
+            if agents.contains(.codex) {
+                for file in AOMAILocalTools.files(of: .codex_sessions, home: home).prefix(3) {
+                    let limits = read(file.path)
+                    found += limits
+                    if !limits.isEmpty { break }
+                }
             }
+            guard agents.contains(.claude) else { return found }
+            found += read(ClaudeAppLink.file.path)
             for file in AOMAILocalTools.files(of: .claude_sessions, home: home).prefix(12) {
                 let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
                 guard Date().timeIntervalSince(changed) < 24 * 3600 else { break }
@@ -104,11 +114,13 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             return found
         }
     }
-    private let reader = Reader()
+    private var reader = Reader()
 
     func start() {
         guard !isOn, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         isOn = true
+        // Events queued before a stop must not advance this session's file offsets.
+        self.reader = Reader()
         let session = generation
         present = Set(CodingAgent.allCases.filter { Self.isHere($0) })
         let reader = reader
@@ -214,7 +226,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     private func watchSources() {
         watcher?.watch(reader.folders.filter { FileManager.default.fileExists(atPath: $0) })
         guard historyWatcher == nil, Self.isHere(.claude) else { return }
-        let reader = reader
+        let reader = self.reader
         let session = generation
         historyWatcher = ResilientFileWatcher(path: reader.home.path + ClaudeAppLink.history) {
             reader.queue.async {
@@ -240,15 +252,14 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     /// less than `age` ago.
     func ask(ifOlderThan age: TimeInterval = 120, _ agents: [CodingAgent] = CodingAgent.allCases) {
         guard isOn else { return }
+        let previous = watcher?.paths
         watchSources()
+        let rescan = age == 0 || previous != watcher?.paths
         let session = generation
         let reader = reader
         reader.queue.async {
             var found = agents.contains(.claude) ? reader.history() : []
-            if age == 0 {
-                if agents.contains(.claude) { found += reader.read(ClaudeAppLink.file.path) }
-                found += reader.read(AgentLimitsCommand.file.path).filter { agents.contains($0.agent) }
-            }
+            if rescan { found += reader.recent(agents) }
             guard !found.isEmpty else { return }
             DispatchQueue.main.async {
                 let monitor = AgentLimitsMonitor.shared
@@ -294,6 +305,11 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         if troubles[agent] == nil, Date().timeIntervalSince(last) > 600 { ask(ifOlderThan: 600, [agent]) }
     }
 
+    nonisolated static func newerReadings(_ limits: [AgentLimit], for agent: CodingAgent,
+                                         since start: Date, now: Date) -> [AgentLimit] {
+        limits.filter { $0.agent == agent && $0.seen > start && !$0.isOver(at: now) && !$0.isStale(at: now) }
+    }
+
     private func heard(_ answer: AgentAnswer, from agent: CodingAgent, started: Date) {
         asking.remove(agent)
         guard isOn else { return }
@@ -302,14 +318,15 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             return
         }
         asked[agent] = Date()
+        let recent = Self.newerReadings(limits, for: agent, since: started, now: Date())
         switch answer {
         case .limits(let new):
             troubles[agent] = nil
-            let recent = limits.filter { $0.agent == agent && $0.seen > started }
             found(new, next: AgentLimits.merged(AgentLimits.answered(limits, by: agent, new), recent))
         case .trouble(let trouble):
-            if limits.contains(where: { $0.agent == agent && $0.seen > started && !$0.isOver(at: Date()) }) {
+            if !recent.isEmpty {
                 troubles[agent] = nil
+                AgentSetUp.shared.heard(.limits(recent), from: agent)
                 return
             }
             troubles[agent] = trouble
@@ -504,7 +521,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     /// Why an agent shows nothing, and what would help.
     nonisolated static func words(_ trouble: AgentTrouble, of agent: CodingAgent) -> String {
         switch trouble {
-        case .missing: return agent == .claude ? "Open the Code tab in Claude once" : agent == .codex ? "Needs the codex command" : "Needs Google’s agy command"
+        case .missing: return agent == .claude ? "Open the Code tab in Claude once" : agent == .codex ? "No recent usage in Codex sessions. Open Codex or check setup." : "For a direct reading, connect Google’s agy command"
         case .old: return "Its command is too old to be asked"
         case .signedOut: return "Sign in to see its limits"
         case .none: return "Tells no limits"

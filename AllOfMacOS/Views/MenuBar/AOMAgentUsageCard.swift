@@ -160,7 +160,7 @@ private struct AOMUsageDetails: View {
             if let why = cell.reason {
                 Text(why).aomText(AOMFont.callout, AOMColor.text).fixedSize(horizontal: false, vertical: true)
             }
-            if let problem = setup.problems[agent], problem != cell.reason {
+            if cell.percent == nil, let problem = setup.problems[agent], problem != cell.reason {
                 Text(problem).aomText(AOMFont.callout, AOMColor.warningText)
             }
             ForEach(cell.readings) { limit in
@@ -169,7 +169,7 @@ private struct AOMUsageDetails: View {
                     HStack {
                         Text([limit.group, limit.name].compactMap { $0 }.joined(separator: " "))
                         Spacer()
-                        Text(limit.isOver(at: cell.now) || limit.isStale(at: cell.now) ? "Expired" : "\(limit.percent)% used")
+                        Text(limit.isOver(at: cell.now) || limit.isStale(at: cell.now) ? "Expired · was \(limit.percent)%" : "\(limit.percent)% used")
                             .monospacedDigit().fontWeight(.medium)
                     }
                     Text("Read \(limit.seen.formatted(date: .abbreviated, time: .shortened))")
