@@ -1,5 +1,6 @@
 @testable import AllOfMacOS
 @testable import AOMCore
+import AppKit
 import XCTest
 
 /// 9.4 (U16): the menu bar panel's tiles.
@@ -105,6 +106,7 @@ final class AOM94PanelTilesTests: XCTestCase {
 
     /// The closing panel ends every reading, whatever its views were told.
     func testNoTimerRunsOnceThePanelIsClosed() {
+        _ = NSApplication.shared // closing the panel asks NSApp, which is nil when these tests run on their own
         let monitor = SystemStatusMonitor(read: { previous, _ in .init(snapshot: previous, ticks: nil) })
         AOMTileReads.shared.begin("test one") { monitor.follow("one", true) } end: { monitor.follow("one", false) }
         AOMTileReads.shared.begin("test two") { monitor.follow("two", true) } end: { monitor.follow("two", false) }
