@@ -1,3 +1,7 @@
+## [9.5.5] - 2026-12-26 — The rings are back in the panel
+
+- **Menu bar panel**: agent usage is one line again, a ring for each app with its own icon inside and small five-hour and seven-day percentages beside it. It stays right under the search field. Today keeps its table by name.
+
 ## [9.5.4] - 2026-12-26 — Calmer pages
 
 The pages begin with what is done on them. What only introduced them is folded, and a fold stays as it was left.

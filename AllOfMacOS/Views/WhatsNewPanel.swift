@@ -29,12 +29,16 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.5.5
+        Item(version: "9.5.5", symbol: "circle.circle", title: "Agent Rings in the Panel",
+             detail: "The menu bar panel shows Claude Code, Codex and Antigravity on one line again: a ring with the app’s icon and its two percentages beside it.",
+             note: "New"),
         // 9.5.4
         Item(version: "9.5.4", symbol: "macwindow", title: "Calmer Pages",
              detail: "Today, Automation, Recap and System Tools begin with what you do there. Charts, the forecast and long sentences open with one press and stay as you leave them.",
              note: "New"),
         Item(version: "9.5.4", symbol: "tablecells", title: "Agent Usage by Name",
-             detail: "Claude Code, Codex and Antigravity have a row each with five hours and seven days side by side, on Today and at the top of the menu bar panel."),
+             detail: "Claude Code, Codex and Antigravity have a row each on Today, with five hours and seven days side by side."),
         // 9.5.3
         Item(version: "9.5.3", symbol: "bolt", title: "Answers Sooner",
              detail: "What you choose in the launcher runs as the launcher goes away. A clipboard search keeps up with your typing in a long history."),
