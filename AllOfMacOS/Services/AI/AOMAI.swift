@@ -744,6 +744,8 @@ extension AOMAIClient {
         let name: String
         var arguments: [String: Any]
         var rawArguments: String
+        /// Its arguments came whole; cut off, they read as none.
+        var isWhole: Bool { rawArguments.isEmpty || AOMAIClient.jsonObject(rawArguments) != nil }
     }
 
     struct ToolTurn {
@@ -751,6 +753,21 @@ extension AOMAIClient {
         var thinking: [(text: String, signature: String)] = []
         var calls: [ToolCall] = []
         var stopReason: String?
+        /// The stream said that it was over. 9.6.2: one that just stopped passed
+        /// for an answer, and ran the calls it had begun to ask for.
+        var isOver = false
+
+        /// What it asks to run: nothing of an answer that was cut or declined.
+        var runnable: [ToolCall] {
+            guard isOver, AOMAISSE.stopNotice(stopReason) == nil, calls.allSatisfy(\.isWhole) else { return [] }
+            return calls
+        }
+
+        /// What to say of an answer that didn't end as it should.
+        var endNotice: String? {
+            if let notice = AOMAISSE.stopNotice(stopReason) { return notice }
+            return isOver && calls.allSatisfy(\.isWhole) ? nil : "The answer broke off before its end. Ask again for the whole of it."
+        }
     }
 
     /// 7.2.2: six rounds (the last answers without tools); eight let DeepSeek keep searching for a minute.
@@ -824,8 +841,8 @@ extension AOMAIClient {
                             withTools = false
                             current = try await turn(request(round, false)) { continuation.yield($0) }
                         }
-                        guard withTools, !current.calls.isEmpty, round < maxToolRounds - 1 else {
-                            if let notice = AOMAISSE.stopNotice(current.stopReason) { continuation.yield(.notice(notice)) }
+                        guard withTools, !current.runnable.isEmpty, round < maxToolRounds - 1 else {
+                            if let notice = current.endNotice { continuation.yield(.notice(notice)) }
                             continuation.finish()
                             return
                         }
@@ -943,8 +960,9 @@ extension AOMAIClient {
                     break
                 }
             case "message_delta":
-                if let reason = (object["delta"] as? [String: Any])?["stop_reason"] as? String { turn.stopReason = reason }
+                if let reason = (object["delta"] as? [String: Any])?["stop_reason"] as? String { turn.stopReason = reason; turn.isOver = true }
             case "message_stop":
+                turn.isOver = true
                 return false
             case "error":
                 let error = object["error"] as? [String: Any]
@@ -1018,7 +1036,7 @@ extension AOMAIClient {
         /// False at `[DONE]`; throws the provider's error.
         mutating func read(_ line: String, yield: (AOMAIPiece) -> Void) throws -> Bool {
             guard let payload = AOMAISSE.payload(line) else { return true }
-            if payload == "[DONE]" { return false }
+            if payload == "[DONE]" { turn.isOver = true; return false }
             guard let object = AOMAIClient.jsonObject(payload) else { return true }
             if let error = object["error"] as? [String: Any] {
                 throw AOMAIError(message: (error["message"] as? String) ?? "The model reported an error.")
@@ -1042,7 +1060,7 @@ extension AOMAIClient {
                 if let arguments = function["arguments"] as? String { entry.arguments += arguments }
                 calls[index] = entry
             }
-            if let reason = choice["finish_reason"] as? String { turn.stopReason = reason }
+            if let reason = choice["finish_reason"] as? String { turn.stopReason = reason; turn.isOver = true }
             return true
         }
 

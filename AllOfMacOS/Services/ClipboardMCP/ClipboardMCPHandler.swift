@@ -350,7 +350,9 @@ enum ClipboardMCPHandler {
                 search.matches(in: entries, boards: boards) { classOf($0) == .secret }
             }.value
             await ClipboardIntelligence.shared.classifyInBackground(Array(matches.prefix(search.limit)))
-            return found(matches, search, store: store)
+            // 9.6.2: as it is now. What was deleted, edited or locked away while
+            // it was looked for is neither told nor counted.
+            return found(stillShown(matches, store: store), search, store: store)
         case "read_item":
             let item = try entry(arguments, store: store)
             await ClipboardIntelligence.shared.classifyInBackground([item])
@@ -371,6 +373,14 @@ enum ClipboardMCPHandler {
                     "items": ids.compactMap { id in visible.first { $0.id == id } }.map { summary($0, store: store) }]
         default:
             return try call(name, arguments, store: store)
+        }
+    }
+
+    /// The matches that are still to be seen, unchanged, in the order they were found.
+    static func stillShown(_ matches: [ClipboardEntry], store: ClipboardStore) -> [ClipboardEntry] {
+        let now = Dictionary(store.visibleEntries().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return matches.compactMap { match in
+            now[match.id].flatMap { $0.contentVersion == match.contentVersion && !isSecret($0) ? $0 : nil }
         }
     }
 

@@ -160,7 +160,7 @@ extension QuickCommandPalette {
             // Backspaces go out off the main thread; the insert (and any caret
             // position it reads) waits until they have landed.
             DispatchQueue.global(qos: .userInitiated).async {
-                TypedStringEngine.shared.erase(erase)
+                TypedStringEngine.shared.erase(erase, in: front)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { insertRendered(render, into: front, typed: typed) }
             }
         }
@@ -171,7 +171,7 @@ extension QuickCommandPalette {
     private func insertRendered(_ render: SnippetRender, into front: NSRunningApplication?, typed: String = "") {
         SnippetInserter.insert(render, into: front) { inserted, note in
             if !inserted {
-                if !typed.isEmpty { ActionExecutor.typeReplacementText(typed) }
+                if !typed.isEmpty { ActionExecutor.typeReplacementText(typed, into: front) }
                 let board = NSPasteboard.general
                 board.clearContents()
                 board.setString(render.text, forType: .string)
@@ -398,7 +398,9 @@ extension QuickCommandPalette {
     func scriptInlineArgumentItems() -> [PaletteItem] {
         guard isSearching, trimmed.contains(" ") else { return [] }
         let lowered = trimmed.lowercased()
-        for script in data.scripts where script.argument != nil {
+        // 9.6.2: a script that asks for a password takes it on its own screen,
+        // where it is hidden. Written here it stood in the row's title.
+        for script in data.scripts where script.argument?.secure == false {
             let names = [script.title.lowercased()] + [aliasStore.aliases[script.id]?.lowercased()].compactMap { $0 }
             guard let name = names.first(where: { lowered.hasPrefix($0 + " ") }) else { continue }
             let argument = String(trimmed.dropFirst(name.count)).trimmingCharacters(in: .whitespaces)

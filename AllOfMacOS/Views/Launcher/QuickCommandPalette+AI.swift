@@ -6,7 +6,7 @@ extension QuickCommandPalette {
     // MARK: AI (6.9)
 
     /// Opens Ask AI (if needed) and sends the question.
-    func askAI(_ question: String) {
+    func askAI(_ question: String, quoting: Bool = false) {
         if ai.isRunning {
             if navigation.current != .ai { push(.ai); query = question }
             screens.show("Still answering — ⌘. stops it")
@@ -14,7 +14,7 @@ extension QuickCommandPalette {
         }
         if navigation.current != .ai { push(.ai) }
         query = ""
-        ai.ask(question)
+        ai.ask(question, quoting: quoting)
     }
 
     /// Opening the composer is not consent to send a search to a model.
@@ -66,7 +66,7 @@ extension QuickCommandPalette {
                 if navigation.current != .ai { push(.ai) }
                 return
             }
-            askAI(prompt)
+            askAI(prompt, quoting: true)
         }
     }
 

@@ -181,8 +181,7 @@ enum AOMAILocalTools {
                 return AOMAIToolResult(text: "None of those sources is allowed for this question; use: \(allowed.map(\.rawValue).joined(separator: ", ")).",
                                        summary: "Refused sources outside the question's scope", isError: true)
             }
-            var result = search(query, sources: sources, home: home, budget: budget)
-            result.used = sources.map(\.title)
+            let result = search(query, sources: sources, home: home, budget: budget)
             return result
         case "read_file":
             let full = resolve(arguments["path"] as? String ?? "", home: home)
@@ -294,10 +293,12 @@ enum AOMAILocalTools {
         var hits: [Hit] = []
         var partial: [(hit: Hit, matched: Int)] = []
         var scanned = 0
+        // 9.6.2: what was really opened; it said every source it was allowed.
+        var opened = Set<Source>()
         for candidate in candidates {
             if Date() > deadline || hits.count >= 30 { break }
             guard !Task.isCancelled else { break }
-            guard candidate.size < 150_000_000 else { continue }
+            guard candidate.size < 150_000_000, mayOpen(candidate.url, as: candidate.source, home: home) else { continue }
             // 7.27: the mapping and its autoreleased helpers go per file.
             let found: (full: [Match], partial: [Match])? = autoreleasepool {
                 guard let data = try? Data(contentsOf: candidate.url, options: .alwaysMapped) else { return nil }
@@ -305,6 +306,7 @@ enum AOMAILocalTools {
             }
             guard let found else { continue }
             scanned += 1
+            opened.insert(candidate.source)
             let path = tilde(candidate.url.path, home: home)
             for match in found.full {
                 hits.append(Hit(source: candidate.source, path: path, line: match.line, snippet: match.snippet, date: candidate.date))
@@ -332,8 +334,21 @@ enum AOMAILocalTools {
         if scanned < candidates.count, hits.count < 30 {
             header += " Stopped at the \(Int(budget)) s limit; pass fewer sources to read more."
         }
-        return AOMAIToolResult(text: header + (body.isEmpty ? "" : "\n" + body),
-                               summary: "Searched records for “\(query)” · \(shown.count) match\(shown.count == 1 ? "" : "es")")
+        var result = AOMAIToolResult(text: header + (body.isEmpty ? "" : "\n" + body),
+                                     summary: "Searched records for “\(query)” · \(shown.count) match\(shown.count == 1 ? "" : "es")")
+        result.used = sources.filter(opened.contains).map(\.title)
+        return result
+    }
+
+    /// Whether a file found for a source may be opened: the file itself, by the
+    /// rules a single file is read with. A link in the wiki could lead to any
+    /// other file. The home folder's agent notes are often links; theirs lead
+    /// where a note may be.
+    static func mayOpen(_ url: URL, as source: Source, home: URL) -> Bool {
+        guard refusal(for: url.path, home: home) == nil else { return false }
+        if source == .agent_docs { return ["md", "toml"].contains(url.resolvingSymlinksInPath().pathExtension.lowercased()) }
+        guard let record = AOMAIRecordSource.allCases.first(where: { $0.searchSources.contains(source) }) else { return false }
+        return AOMAIRecordScope(sources: [record]).readRefusal(url.path, home: home) == nil
     }
 
     /// 7.27: two ASCII letters, or one letter of a non-ASCII script, since

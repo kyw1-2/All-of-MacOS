@@ -97,7 +97,7 @@ enum TextActionPasteboard {
         guard !text.isEmpty, !IsSecureEventInputEnabled() else { completion(false); return }
         let pasteboard = NSPasteboard.general
         guard let saved = PasteboardSnapshot.bounded(pasteboard) else {
-            ActionExecutor.typeReplacementText(text) { typed in DispatchQueue.main.async { completion(typed) } }
+            ActionExecutor.typeReplacementText(text, into: app) { typed in DispatchQueue.main.async { completion(typed) } }
             return
         }
         let release = holdHistory()

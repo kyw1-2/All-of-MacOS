@@ -997,9 +997,15 @@ final class ClipboardIntelligence {
                         return
                     }
                     self.lastContext = context
-                    self.publish(ids, generation: generation, bundleID: bundleID, store: store,
-                                 excluded: excluded, update: update)
-                    if wantsModel, Self.allowsScreenRefinement(context) {
+                    let publishFirst = { @MainActor [weak self] in
+                        self?.publish(ids, generation: generation, bundleID: bundleID, store: store,
+                                      excluded: excluded, update: update)
+                    }
+                    let looks = wantsModel && Self.allowsScreenRefinement(context)
+                    // 9.6.2: while the window is still being looked at nothing is
+                    // suggested; a password window saw suggestions come and go.
+                    if !looks { publishFirst() }
+                    if looks {
                         Task { @MainActor [weak self] in
                             // Re-checked at each step: focus may have moved to a
                             // password field, the app list may have changed, or
@@ -1026,9 +1032,10 @@ final class ClipboardIntelligence {
                                 self.withdraw(refused, update: update)
                                 return
                             }
-                            // A blocked answer is not the same as an inconclusive answer:
-                            // remove the initial suggestions and do not learn from this field.
-                            guard let answer else { return }
+                            // A blocked answer is not the same as an inconclusive one:
+                            // it suggests nothing and learns nothing from this field.
+                            // No answer leaves what the app itself told.
+                            guard let answer else { publishFirst(); return }
                             let kind: ClipboardDestinationKind
                             switch answer {
                             case .sensitive:
@@ -1038,7 +1045,7 @@ final class ClipboardIntelligence {
                                 self.withdraw(.init(bundleID: bundleID, kind: .password, source: .model), update: update)
                                 return
                             case .kind(let value):
-                                guard value != .unknown, self.readsDestinationScreen else { return }
+                                guard value != .unknown, self.readsDestinationScreen else { publishFirst(); return }
                                 kind = value
                             }
                             let refined: ClipboardDestinationContext = {
@@ -1055,7 +1062,7 @@ final class ClipboardIntelligence {
                                 self.withdraw(refused, update: update)
                                 return
                             }
-                            guard self.readsDestinationScreen else { return }
+                            guard self.readsDestinationScreen else { publishFirst(); return }
                             self.lastContext = refined
                             self.publish(better.ids, generation: generation, bundleID: bundleID, store: store,
                                          excluded: excluded, update: update)

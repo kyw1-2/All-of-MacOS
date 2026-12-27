@@ -21,6 +21,7 @@ struct ClipboardImageInspector: View {
     @State private var dragOrigin: CGPoint?
     @State private var reading = false
     @State private var readTask: Task<Void, Never>?
+    @State private var copyTask: Task<Void, Never>?
 
     private var imageSize: CGSize { CGSize(width: image.width, height: image.height) }
     /// The places the search was found at. 9.2: found again when the text or the
@@ -64,7 +65,7 @@ struct ClipboardImageInspector: View {
             .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .local)
                 .onChanged { value in
                     let origin = dragOrigin ?? value.startLocation
-                    if dragOrigin == nil { dragOrigin = origin; regionText = nil; reading = false; readTask?.cancel() }
+                    if dragOrigin == nil { dragOrigin = origin; regionText = nil; reading = false; readTask?.cancel(); copyTask?.cancel() }
                     let drawn = CGRect(x: min(origin.x, value.location.x), y: min(origin.y, value.location.y),
                                        width: abs(value.location.x - origin.x), height: abs(value.location.y - origin.y))
                     let unit = ClipboardImageText.unitRect(for: drawn, in: fitted)
@@ -91,7 +92,7 @@ struct ClipboardImageInspector: View {
                 findMatches()
             }
         }
-        .onDisappear { readTask?.cancel() }
+        .onDisappear { readTask?.cancel(); copyTask?.cancel() }
         .help("Drag over the image to read or copy part of it")
     }
 
@@ -152,19 +153,23 @@ struct ClipboardImageInspector: View {
 
     private func copyImage() {
         guard let region = selection else { return }
-        let entry = entry
-        Task {
+        let entry = entry, since = store.clipboardVersion
+        copyTask?.cancel()
+        copyTask = Task {
             let crop = await Task.detached(priority: .userInitiated) {
                 entry.imageData.flatMap { ClipboardImageText.croppedImage(imageData: $0, region: region) }
             }.value
+            guard !Task.isCancelled else { return }
             guard let crop else { onStatus("Select a larger area to copy."); return }
-            do { try await store.copyDerivedImage(crop); onStatus("Selected area copied as an image.") }
+            do { try await store.copyDerivedImage(crop, since: since); onStatus("Selected area copied as an image.") }
+            catch is CancellationError {}
             catch { onStatus(error.localizedDescription) }
         }
     }
 
     private func clear() {
         readTask?.cancel()
+        copyTask?.cancel()
         reading = false
         selection = nil
         regionText = nil

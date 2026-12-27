@@ -156,11 +156,27 @@ struct ClipboardDetachedPreview: View {
     /// 9.3.1: what became of a copy, said beside its button for a moment. It
     /// said nothing, also when the item couldn't be copied.
     @State private var said: String?
-    private var current: ClipboardEntry { store.entries.first { $0.id == entry.id } ?? entry }
+    /// Nil once it was deleted, expired or its pinboard was locked (9.6.2):
+    /// the window went on showing what it was opened with.
+    private var shown: ClipboardEntry? { store.openEntries.first { $0.id == entry.id && !$0.hasExpired(at: Date()) } }
+    private var current: ClipboardEntry { shown ?? entry }
     private func copy() {
         do { if try store.write(entryIDs: [current.id]) { said = "Copied" } } catch { said = error.localizedDescription }
     }
     var body: some View {
+        if shown == nil {
+            ContentUnavailableView(store.entries.contains { $0.id == entry.id } ? "On a Locked Pinboard" : "No Longer There",
+                                   systemImage: store.entries.contains { $0.id == entry.id } ? "lock" : "clipboard",
+                                   description: Text(store.entries.contains { $0.id == entry.id }
+                                       ? "It shows again when the pinboard is unlocked." : "This item was deleted or has expired."))
+                .frame(minWidth: 320, minHeight: 240)
+                .onAppear { content = nil; regionText = nil; ClipboardPanelController.shared.syncDetachedPreviewTitle("Preview") }
+        } else {
+            preview.onAppear { ClipboardPanelController.shared.syncDetachedPreviewTitle(current.title) }
+        }
+    }
+
+    private var preview: some View {
         VStack(spacing: 10) {
             HStack {
                 if isEditingTitle {

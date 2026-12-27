@@ -22,7 +22,7 @@ struct ClipboardStackView: View {
     var body: some View {
         // Resolve history once, not once per row or once per divider.
         let order = state.stackOrder
-        let rows = order.rows(in: store.entries)
+        let rows = order.rows(in: store.openEntries)
         let total = state.stackCompleted + rows.count
         VStack(spacing: 0) {
             header(order, rows: rows, total: total)
@@ -70,7 +70,7 @@ struct ClipboardStackView: View {
                 .help(store.settings.pasteDirectly ? "Paste one item into the destination" : "Copy one item to the clipboard")
             }.padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowStandard + AOMSpace.x1)
         }
-        .onChange(of: store.revision) { _, _ in state.pruneStack(in: store.entries) }
+        .onChange(of: store.revision) { _, _ in state.pruneStack(in: store.openEntries) }
         .onChange(of: state.stack.count) { _, _ in controller.fitStackPanel() }
         .onChange(of: notice.isEmpty) { _, _ in controller.fitStackPanel() }
         .onChange(of: state.stackRunbook) { _, _ in controller.fitStackPanel() }
@@ -112,8 +112,8 @@ struct ClipboardStackView: View {
                 }
                 .help("Reverse the queue and change where new copies go")
                 Spacer(minLength: 0)
-                if let receipt = state.stackReceipt, receipt.available(in: store.entries) {
-                    Button("Put Back") { state.putBack(receipt, in: store.entries) }
+                if let receipt = state.stackReceipt, receipt.available(in: store.openEntries) {
+                    Button("Put Back") { state.putBack(receipt, in: store.openEntries) }
                         .help("Return the last item to the front. The destination is unchanged.")
                 }
                 if rows.count > 1, let next = rows.first {

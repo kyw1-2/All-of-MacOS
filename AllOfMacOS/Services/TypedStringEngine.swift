@@ -91,9 +91,14 @@ final class TypedStringEngine {
     /// Erases the already-typed part of the abbreviation with tagged synthetic
     /// backspaces (down+up pairs), then types the replacement. Nonisolated:
     /// event posting is thread-safe and this must not block the tap callback.
-    nonisolated func erase(_ count: Int) {
-        guard count > 0 else { return }
+    ///
+    /// `app` (9.6.2): stops when it isn't in front any more, so that another
+    /// one never loses text. False then.
+    @discardableResult
+    nonisolated func erase(_ count: Int, in app: NSRunningApplication? = nil) -> Bool {
+        guard count > 0 else { return true }
         for _ in 0..<count {
+            guard TypingTarget.isInFront(app) else { return false }
             for down in [true, false] {
                 guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 51, keyDown: down) else { continue }
                 event.setIntegerValueField(.eventSourceUserData, value: SyntheticInput.selfTag)
@@ -101,6 +106,7 @@ final class TypedStringEngine {
             }
             usleep(6000)
         }
+        return true
     }
 }
 

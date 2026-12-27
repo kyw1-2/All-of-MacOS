@@ -1426,9 +1426,14 @@ extension QuickCommandPalette {
         if host == .launcher, case .close = action.effect { AOMLauncherController.shared.resetOnNextOpen() }
         // ⌘K learns root picks only: a row inside a screen (an app to kill,
         // a confirmation) never becomes the default for a similar search.
-        if navigation.isRoot, item.section != .recent { PaletteKnowledgeStore.shared.record(itemID: item.id, query: query) }
+        // 9.6.2: nor what stands after the name of a script that asks for a password.
+        let isPrivate = data.scripts.contains { script in
+            script.argument?.secure == true && ([script.title] + [aliasStore.aliases[script.id]].compactMap { $0 })
+                .contains { trimmed.lowercased().hasPrefix($0.lowercased() + " ") }
+        }
+        if navigation.isRoot, item.section != .recent, !isPrivate { PaletteKnowledgeStore.shared.record(itemID: item.id, query: query) }
         // 7.2 (report 05 §3-D): the search comes back under Recent searches.
-        if navigation.isRoot, isSearching, item.section != .recent, item.section != .calculator {
+        if navigation.isRoot, isSearching, !isPrivate, item.section != .recent, item.section != .calculator {
             PaletteRecentQueryStore.shared.record(trimmed)
         }
         switch action.effect {

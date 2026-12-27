@@ -210,7 +210,9 @@ final class PaletteAIChat: ObservableObject {
         if answering { lastActivity = Date(); AOMAIChatHistory.shared.save(self) }
     }
 
-    func ask(_ prompt: String) {
+    /// `quoting`: the words come from a selection or the clipboard. 9.6.2: an
+    /// "@mac" or "@clip" in them is text, not a wish to send that too.
+    func ask(_ prompt: String, quoting: Bool = false) {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isRunning else { return }
         if Date().timeIntervalSince(lastActivity) > Self.idleReset, !messages.isEmpty {
@@ -224,9 +226,10 @@ final class PaletteAIChat: ObservableObject {
         lastActivity = Date()
         // 7.3: the question's @ mentions and the Records screen's choices
         // make its scope, fixed now; the choices go with this question only.
-        let parsed = AOMAIRecordScope.parse(text, lastFolders: recentFolders.prefix(1).map { $0 })
-        var scope = parsed.scope.union(pendingScope)
-        pendingScope = .none
+        let parsed: (question: String, scope: AOMAIRecordScope, unknown: [String]) = quoting ? (text, .none, [])
+            : AOMAIRecordScope.parse(text, lastFolders: recentFolders.prefix(1).map { $0 })
+        var scope = quoting ? .none : parsed.scope.union(pendingScope)
+        if !quoting { pendingScope = .none }
         if !scope.isEmpty || scope.attachesAnything { lastScope = scope }
         let message = Message(role: .user, text: parsed.question.isEmpty ? text : parsed.question)
         let wanted = scope.attachments
@@ -255,6 +258,7 @@ final class PaletteAIChat: ObservableObject {
         reading.scopeSummary = "Reading " + screen.map(\.title).joined(separator: ", ") + "…"
         messages.append(reading)
         let frontApp = AOMLauncherController.shared.frontApp ?? PaletteSession.previousApp()
+        let asked = model, goes = egress
         task = Task { [weak self] in
             var attached = clip.map { [$0] } ?? []
             var notes = notes
@@ -267,6 +271,13 @@ final class PaletteAIChat: ObservableObject {
             guard let self, !Task.isCancelled, self.messages.last?.id == message.id else { return }
             self.messages.removeLast()
             self.isRunning = false
+            // 9.6.2: what was read for one model isn't sent to another that was
+            // chosen meanwhile.
+            guard self.model == asked, self.egress == goes else {
+                self.messages.append(message)
+                self.messages.append(Message(role: .error, text: "Nothing was sent: the model changed while \(screen.map(\.title).joined(separator: " and ")) was read. Ask again to send it to \(self.model.title)."))
+                return
+            }
             self.send(message, attachments: attached, scope: scope, notes: notes)
         }
     }

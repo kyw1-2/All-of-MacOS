@@ -100,11 +100,12 @@ final class ClipboardStore: ObservableObject {
     }
 
     enum StoreError: LocalizedError {
-        case emptySelection, cannotWrite, tooLarge, storageUnavailable, invalidArchive
+        case emptySelection, cannotWrite, newerCopy, tooLarge, storageUnavailable, invalidArchive
         var errorDescription: String? {
             switch self {
             case .emptySelection: return "The selected clipboard items are no longer available."
             case .cannotWrite: return "The clipboard could not be updated. Try again."
+            case .newerCopy: return "Not copied: something newer is on the clipboard."
             case .tooLarge: return "This clipboard item exceeds the 20 MB limit."
             case .storageUnavailable: return "Clipboard history could not be saved. Check its storage folder."
             case .invalidArchive: return "Clipboard history could not be read. The original file was preserved."
@@ -317,6 +318,8 @@ final class ClipboardStore: ObservableObject {
 
     let directory: URL
     private let pasteboard: NSPasteboard
+    /// Counts the clipboard's changes, for work that ends in a copy later.
+    var clipboardVersion: Int { pasteboard.changeCount }
     private let defaults: UserDefaults
     private let now: () -> Date
     private let isolated: Bool
@@ -908,6 +911,13 @@ final class ClipboardStore: ObservableObject {
     /// What history, search, the launcher, suggestions and automations see.
     func visibleEntries(revealing board: UUID? = nil) -> [ClipboardEntry] {
         Self.withoutLocked(entries, locked: lockedBoardsHidden(viewing: board))
+    }
+
+    /// What may be on the screen outside the shelf's own list: everything but
+    /// the items of pinboards that are locked now. 9.6.2: a preview in a window
+    /// of its own and the paste stack kept showing what was locked behind them.
+    var openEntries: [ClipboardEntry] {
+        Self.withoutLocked(entries, locked: lockedBoardIDs.filter { !isBoardOpen($0) })
     }
 
     nonisolated static func withoutLocked(_ entries: [ClipboardEntry], locked: Set<UUID>) -> [ClipboardEntry] {
@@ -1733,11 +1743,13 @@ final class ClipboardStore: ObservableObject {
     private var onClipboard: (ids: Set<UUID>, change: Int)?
 
     /// 9.4 (U17; Android): an item that goes by itself doesn't stay behind on
-    /// the system clipboard. Copied before AOM was opened, its text tells.
+    /// the system clipboard. 9.6.2: only the very copy AOM knows as this item:
+    /// the same words copied again, with a link or a style of their own, are a
+    /// new copy and stay.
     private func clearClipboard(of leaving: [ClipboardEntry]) {
         let ids = Set(leaving.map(\.id))
         let isKnown = onClipboard.map { $0.change == pasteboard.changeCount && !$0.ids.isDisjoint(with: ids) } ?? false
-        guard isKnown || pasteboard.string(forType: .string).map({ text in !text.isEmpty && leaving.contains { $0.text == text } }) == true else { return }
+        guard isKnown else { return }
         pasteboard.clearContents()
         lastChangeCount = pasteboard.changeCount
         onClipboard = nil
@@ -2064,9 +2076,14 @@ final class ClipboardStore: ObservableObject {
     }
 
     /// Copies part of an image item as PNG, also without a new history item.
-    func copyDerivedImage(_ image: CGImage) async throws {
+    /// 9.6.2: `since` is the clipboard's count when it was asked for. A copy
+    /// made while the picture was written is the newer one, and stays.
+    func copyDerivedImage(_ image: CGImage, since: Int? = nil) async throws {
+        let expected = since ?? pasteboard.changeCount
         guard let data = await Self.png(image) else { throw StoreError.cannotWrite }
         guard data.count <= Self.maximumEntryBytes else { throw StoreError.tooLarge }
+        try Task.checkCancellation()
+        guard pasteboard.changeCount == expected else { throw StoreError.newerCopy }
         pasteboard.clearContents()
         let written = pasteboard.setData(data, forType: .png)
         lastChangeCount = pasteboard.changeCount

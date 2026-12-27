@@ -1247,8 +1247,9 @@ class ActionExecutor {
     /// Public entry for the text-expansion engine: types the replacement of a
     /// matched abbreviation into the frontmost app. Same delivery rules as the
     /// Type Text action (lock screen, Secure Event Input, focus tracking).
-    static func typeReplacementText(_ text: String, completion: ((Bool) -> Void)? = nil) {
-        typeText(text, intervalMs: nil, isCancelled: { false }) { success in
+    /// `app`: the one it is meant for; another one in front gets nothing.
+    static func typeReplacementText(_ text: String, into app: NSRunningApplication? = nil, completion: ((Bool) -> Void)? = nil) {
+        typeText(text, into: app, intervalMs: nil, isCancelled: { false }) { success in
             completion?(success)
         }
     }
@@ -1259,6 +1260,7 @@ class ActionExecutor {
     /// is never logged; a failure says only why.
     private static func typeKeychainItem(_ name: String, requiresAuth: Bool, intervalMs: Int?,
                                          isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
+        guard let target = TypingTarget.current() else { completion(false); return }
         let read = {
             DispatchQueue.global(qos: .userInitiated).async {
                 let result = TypeTextSecrets.read(name)
@@ -1266,7 +1268,18 @@ class ActionExecutor {
                     switch result {
                     case .success(let value):
                         guard !isCancelled() else { completion(false); return }
-                        typeText(value, intervalMs: intervalMs, isCancelled: isCancelled, completion: completion)
+                        MainActor.assumeIsolated {
+                            target.whenBack { isBack in
+                                guard isBack, !isCancelled() else {
+                                    if !isBack {
+                                        GestureHUD.shared.show(title: "Nothing Typed", detail: "The field it was meant for isn't in front any more")
+                                    }
+                                    completion(false)
+                                    return
+                                }
+                                typeText(value, into: target.app, intervalMs: intervalMs, isCancelled: isCancelled, completion: completion)
+                            }
+                        }
                     case .failure(let failure):
                         GestureLog.shared.logFromAnyThread("Type Text skipped: \(failure.localizedDescription)", level: .error)
                         GestureHUD.shared.show(title: "Nothing Typed", detail: failure.localizedDescription)
@@ -1282,11 +1295,11 @@ class ActionExecutor {
         }
     }
 
-    private static func typeText(_ text: String, intervalMs: Int?, isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
+    private static func typeText(_ text: String, into wanted: NSRunningApplication? = nil, intervalMs: Int?, isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
         // Input-source lookups and the session counter belong to the main thread;
         // trackpad and event-tap triggers arrive on their own threads.
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { typeText(text, intervalMs: intervalMs, isCancelled: isCancelled, completion: completion) }
+            DispatchQueue.main.async { typeText(text, into: wanted, intervalMs: intervalMs, isCancelled: isCancelled, completion: completion) }
             return
         }
         guard !text.isEmpty else { completion(true); return }
@@ -1300,7 +1313,8 @@ class ActionExecutor {
             GestureLog.shared.logFromAnyThread(ActionPermissions.postEventsDenied, level: .error)
             completion(false); return
         }
-        guard let target = NSWorkspace.shared.frontmostApplication, !target.isTerminated else { completion(false); return }
+        guard let target = NSWorkspace.shared.frontmostApplication, !target.isTerminated,
+              wanted == nil || wanted?.processIdentifier == target.processIdentifier else { completion(false); return }
         let shortcutFlags: CGEventFlags = [.maskCommand, .maskAlternate, .maskShift, .maskControl]
         // Password fields, including the SecurityAgent authorization dialog,
         // accept posted keystrokes while Secure Event Input is on (verified on

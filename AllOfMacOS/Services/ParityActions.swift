@@ -195,33 +195,59 @@ enum SelectedTextReader {
         return AOMAX.string(focused, kAXSelectedTextAttribute)
     }
 
+    private static var isCopying = false
+
+    /// Pure: whether what is on the clipboard now can be the answer to the ⌘C.
+    static func isAnswer(types: [NSPasteboard.PasteboardType], asked: pid_t?, front: pid_t?) -> Bool {
+        front == asked && !types.contains(.init("com.apple.is-remote-clipboard"))
+    }
+
     /// For apps that do not expose AXSelectedText (many Electron apps and web
     /// views): press ⌘C, read the string, then put the user's clipboard back.
     /// AOM's own history is paused around the probe so neither write is kept.
     static func copySelection(_ completion: @escaping (String?) -> Void) {
         let pasteboard = NSPasteboard.general
+        // One at a time: a second one would take the first one's copy for the
+        // user's clipboard.
+        guard !isCopying else { completion(nil); return }
+        isCopying = true
+        let asked = NSWorkspace.shared.frontmostApplication?.processIdentifier
         PasteboardSnapshot.capture(pasteboard) { snapshot in
-            guard let snapshot else { completion(nil); return }
+            guard let snapshot, NSWorkspace.shared.frontmostApplication?.processIdentifier == asked else {
+                isCopying = false
+                completion(nil); return
+            }
             let before = pasteboard.changeCount
             // 7.27: a counted hold, so the user's own pause is never touched.
             let release = ClipboardStore.shared.beginInternalSuppression()
-            func finish(_ text: String?) {
-                if pasteboard.changeCount != before { snapshot.restore(to: pasteboard) }
+            // 9.6.2: the clipboard is put back over the answer to this ⌘C and
+            // nothing else. A copy that came from another device or after the
+            // front app changed is the user's own: it stays, and isn't used.
+            func finish(_ text: String?, answer: Int? = nil) {
+                if let answer, pasteboard.changeCount == answer { snapshot.restore(to: pasteboard) }
                 release()
+                isCopying = false
                 completion(text)
             }
             guard SyntheticInput.key(8, flags: .maskCommand) else { finish(nil); return }
             var attempts = 0
             func poll() {
-                if pasteboard.changeCount != before {
+                let change = pasteboard.changeCount
+                if change != before {
+                    guard isAnswer(types: pasteboard.types ?? [], asked: asked,
+                                   front: NSWorkspace.shared.frontmostApplication?.processIdentifier) else { finish(nil); return }
                     let text = pasteboard.string(forType: .string)
                     // 9.3.1: an app empties the clipboard before it writes. A
                     // look in between found no text and put the old clipboard
                     // back, and what the app then wrote stayed there.
-                    if text != nil || pasteboard.types?.isEmpty == false { finish(text); return }
+                    if text != nil || pasteboard.types?.isEmpty == false {
+                        // Something newer came between the two looks.
+                        finish(pasteboard.changeCount == change ? text : nil, answer: change)
+                        return
+                    }
                 }
                 attempts += 1
-                guard attempts < 15 else { finish(nil); return }
+                guard attempts < 15 else { finish(nil, answer: change == before ? nil : change); return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { poll() }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { poll() }

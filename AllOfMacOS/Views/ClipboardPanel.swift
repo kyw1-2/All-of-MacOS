@@ -152,7 +152,7 @@ final class ClipboardPanelController {
 
     func toggle() { (isVisible && !slidingOut) ? hide() : show() }
     func showStack(startCollecting: Bool = true) {
-        state.pruneStack(in: store.entries)
+        state.pruneStack(in: store.openEntries)
         if startCollecting { state.stackMode = true }
         store.onCapture = { [weak self] id in self?.state.collectStackCopy(id) }
         if stackPanel == nil {
@@ -216,7 +216,7 @@ final class ClipboardPanelController {
             while !Task.isCancelled, !pendingStackPastes.isEmpty {
                 let (target, plainText, order) = pendingStackPastes.removeFirst()
                 guard order == state.stackOrder, let id = state.nextStackID,
-                      let next = store.entries.first(where: { $0.id == id }) else { continue }
+                      let next = store.openEntries.first(where: { $0.id == id }) else { continue }
                 store.poll()
                 await store.finishPendingCaptures()
                 // An older cancelled worker must not clear the new session's events.
@@ -226,10 +226,10 @@ final class ClipboardPanelController {
                     pendingStackPastes.removeAll()
                     return
                 }
-                state.pruneStack(in: store.entries)
+                state.pruneStack(in: store.openEntries)
                 // Waiting for a capture must not retarget a keypress to a
                 // different, newly arrived or rearranged item.
-                guard state.isCurrentStackRequest(next, order: order, in: store.entries) else {
+                guard state.isCurrentStackRequest(next, order: order, in: store.openEntries) else {
                     state.stackNotice = "Queue changed. Press ⌘V again."
                     continue
                 }
@@ -595,7 +595,7 @@ final class ClipboardPanelController {
     private var convertTask: Task<Void, Never>?
 
     func pasteNext(expected: ClipboardStackOrder? = nil, displayed: ClipboardEntry? = nil) {
-        guard let entry = state.stackHead(in: store.entries, expected: expected, displayed: displayed) else {
+        guard let entry = state.stackHead(in: store.openEntries, expected: expected, displayed: displayed) else {
             let message = state.stack.isEmpty ? "The paste stack is empty." : "The queue changed. Choose the item again."
             state.status = message
             tellWithoutShelf("Not Pasted", message, fromStack: true)
@@ -648,7 +648,7 @@ final class ClipboardPanelController {
             guard let self else { return }
             let stillCurrent = { [self] in
                 guard let request = stackRequest else { return true }
-                return self.state.isCurrentStackRequest(request.entry, order: request.order, in: self.store.entries)
+                return self.state.isCurrentStackRequest(request.entry, order: request.order, in: self.store.openEntries)
             }
             let report: (String) -> Void = { [self] message in
                 self.state.status = message

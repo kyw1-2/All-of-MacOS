@@ -177,11 +177,11 @@ final class SnippetCaretForm: ObservableObject {
             return
         }
         DispatchQueue.global(qos: .userInitiated).async {
-            TypedStringEngine.shared.erase(request.erase)
+            TypedStringEngine.shared.erase(request.erase, in: target)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
                 SnippetInserter.insert(render, into: target) { inserted, note in
                     if !inserted {
-                        if !request.typed.isEmpty { ActionExecutor.typeReplacementText(request.typed) }
+                        if !request.typed.isEmpty { ActionExecutor.typeReplacementText(request.typed, into: target) }
                         let board = NSPasteboard.general
                         board.clearContents()
                         board.setString(render.text, forType: .string)

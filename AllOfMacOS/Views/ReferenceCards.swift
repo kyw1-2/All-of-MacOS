@@ -211,7 +211,7 @@ final class ReferenceCardController {
             GestureHUD.shared.show(title: "Nothing to Pin", detail: "Only text, links, code and colors become cards")
             return
         }
-        pin(content, source: entry.sourceName)
+        pin(content, source: entry.sourceName, isClip: true)
         // 9.3.1: Copy on the card gives what the card holds, and that was cut
         // without a word.
         if PinnedContent.isCut(text) {
@@ -219,9 +219,23 @@ final class ReferenceCardController {
         }
     }
 
-    func pin(_ content: PinnedContent, source: String?) {
+    /// 9.6.2: a card made of a clip follows "Visible in screen capture" as the
+    /// clipboard's own windows do.
+    private func applySharing(_ window: ReferenceCardWindow) {
+        window.sharingType = !window.isClip || ClipboardPreferences.shared.showInScreenCapture ? .readOnly : .none
+    }
+    private var preferenceObserver: NSObjectProtocol?
+
+    func pin(_ content: PinnedContent, source: String?, isClip: Bool = false) {
         let id = UUID()
         let window = ReferenceCardWindow(content: content, source: source)
+        window.isClip = isClip
+        applySharing(window)
+        if preferenceObserver == nil {
+            preferenceObserver = NotificationCenter.default.addObserver(forName: ClipboardPreferences.changed, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if let self { self.cards.values.forEach(self.applySharing) } }
+            }
+        }
         window.onClose = { [weak self] in self?.remove(id) }
         cards[id] = window
         order.append(id)
@@ -318,6 +332,7 @@ struct ReferenceCardChip: View {
 
 private final class ReferenceCardWindow: NSPanel {
     var onClose: (() -> Void)?
+    var isClip = false
 
     init(content: PinnedContent, source: String?) {
         super.init(contentRect: NSRect(x: 0, y: 0, width: ReferenceCardView.width, height: 160),

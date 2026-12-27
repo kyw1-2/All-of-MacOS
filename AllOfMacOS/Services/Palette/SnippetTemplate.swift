@@ -398,11 +398,11 @@ enum SnippetInserter {
         switch route {
         case .type:
             let caretNote = render.charactersAfterCursor == nil ? nil : "The cursor stayed at the end: the text after {cursor} is too long to walk back over"
-            ActionExecutor.typeReplacementText(render.text) { typed in
+            ActionExecutor.typeReplacementText(render.text, into: target) { typed in
                 DispatchQueue.main.async { done(typed, typed ? caretNote : "Couldn't type it") }
             }
         case .typeWithCaret(let back):
-            ActionExecutor.typeReplacementText(render.text) { typed in
+            ActionExecutor.typeReplacementText(render.text, into: target) { typed in
                 DispatchQueue.main.async {
                     guard typed else { done(false, "Couldn't type it"); return }
                     // Give the app a moment to take the typed text first.

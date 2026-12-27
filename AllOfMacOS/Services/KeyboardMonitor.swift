@@ -833,12 +833,12 @@ class KeyboardMonitor: ObservableObject {
                 return false
             }
             DispatchQueue.global(qos: .userInitiated).async {
-                engine.erase(match.backspaces)
+                engine.erase(match.backspaces, in: front)
                 DispatchQueue.main.async {
                     engine.reset()
                     SnippetInserter.insert(render, into: front) { inserted, note in
                         // Typing it failed after the erase: the abbreviation comes back.
-                        if !inserted, !typed.isEmpty { ActionExecutor.typeReplacementText(typed) }
+                        if !inserted, !typed.isEmpty { ActionExecutor.typeReplacementText(typed, into: front) }
                         if let note { GestureHUD.shared.show(title: inserted ? "Snippet" : "Snippet Not Expanded", detail: note) }
                     }
                 }

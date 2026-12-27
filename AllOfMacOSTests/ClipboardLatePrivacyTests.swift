@@ -35,7 +35,7 @@ final class ClipboardLatePrivacyTests: XCTestCase {
 
     private func assertWithdrawn(_ review: ClipboardIntelligence.WindowReview,
                                  expected: ClipboardDestinationContext) async throws {
-        let (intelligence, store, id) = try await fixture { review }
+        let (intelligence, store, _) = try await fixture { review }
         let withdrawn = expectation(description: "initial answer withdrawn")
         var replies: [[UUID]] = []
         intelligence.suggestionsAsync(for: target, store: store) { ids in
@@ -43,12 +43,12 @@ final class ClipboardLatePrivacyTests: XCTestCase {
             if ids.isEmpty { withdrawn.fulfill() }
         }
         await fulfillment(of: [withdrawn], timeout: 5)
-        XCTAssertEqual(replies, [[id], []])
+        XCTAssertEqual(replies, [[]], "9.6.2: nothing is suggested before the window is judged")
         XCTAssertEqual(intelligence.lastContext, expected, "No app name, window title or field hint survives")
         XCTAssertTrue(intelligence.lastContext.blocksSuggestions)
         XCTAssertFalse(ClipboardIntelligence.allowsScreenRefinement(intelligence.lastContext))
         intelligence.isEnabled = false
-        XCTAssertEqual(replies.count, 2, "A retired answer must not notify twice")
+        XCTAssertEqual(replies.count, 1, "A retired answer must not notify twice")
     }
 
     func testLatePasswordVerdictWithdrawsAndForgetsContext() async throws {
@@ -66,10 +66,10 @@ final class ClipboardLatePrivacyTests: XCTestCase {
         var replies: [[UUID]] = []
         intelligence.suggestionsAsync(for: target, store: store) { ids in
             replies.append(ids)
-            if replies.count == 2 { refined.fulfill() }
+            if replies.count == 1 { refined.fulfill() }
         }
         await fulfillment(of: [refined], timeout: 5)
-        XCTAssertEqual(replies, [[id], [id]])
+        XCTAssertEqual(replies, [[id]])
         XCTAssertEqual(intelligence.lastContext.kind, .chat)
         XCTAssertFalse(intelligence.lastContext.blocksSuggestions)
     }
@@ -91,23 +91,25 @@ final class ClipboardLatePrivacyTests: XCTestCase {
         }
         intelligence.suggestionsAsync(for: target, store: store) { old.append($0) }
         await fulfillment(of: [newer], timeout: 5)
-        XCTAssertEqual(old, [[id]])
+        XCTAssertEqual(old, [])
         XCTAssertEqual(intelligence.lastContext.bundleID, next.bundleID)
         XCTAssertFalse(intelligence.lastContext.blocksSuggestions)
     }
 
-    func testRevocationInFirstUpdateRejectsPendingReview() async throws {
-        let (intelligence, store, id) = try await fixture {
-            XCTFail("The revoked review must never start")
+    func testRevocationDuringTheReviewPublishesNothing() async throws {
+        var revoke: (@MainActor () -> Void)?
+        let (intelligence, store, _) = try await fixture {
+            revoke?()
             return .kind(.chat)
         }
-        let removed = expectation(description: "disabled at first publication")
+        let removed = expectation(description: "disabled while the window was looked at")
         var replies: [[UUID]] = []
-        intelligence.suggestionsAsync(for: target, store: store) { [weak intelligence] ids in
+        revoke = { [weak intelligence] in intelligence?.isEnabled = false }
+        intelligence.suggestionsAsync(for: target, store: store) { ids in
             replies.append(ids)
-            if ids.isEmpty { removed.fulfill() } else { intelligence?.isEnabled = false }
+            removed.fulfill()
         }
         await fulfillment(of: [removed], timeout: 5)
-        XCTAssertEqual(replies, [[id], []])
+        XCTAssertEqual(replies, [[]])
     }
 }
