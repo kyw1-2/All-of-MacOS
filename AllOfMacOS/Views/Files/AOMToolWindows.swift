@@ -155,6 +155,11 @@ enum AOMFileToolsLauncher {
         case "fit": fitToSize(urls)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         case "submission": submissionSample(parts[1])
+        case "receipts": receiptSample()
+        case "reminder": FileReminders.pick(.file(URL(fileURLWithPath: "/Sample Files/계약서_초안_검토용.pdf")))
+        case "quote":
+            CopyWithSource.ask("Good tools disappear into the work.\n좋은 도구는 일 속으로 사라진다.",
+                               source: parts[1] == "unknown" ? nil : QuoteSource(title: "디자인 메모", address: "https://example.org/notes", whole: "https://example.org/notes?id=42"), as: .markdown)
 #endif
         case "compare": compareFiles(urls)
         case "twofactor":

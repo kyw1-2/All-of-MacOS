@@ -583,6 +583,14 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
       MIN_WINDOWS=2 shot "tool-submission-${kind}-${mode}" --aom-preview-file-tool "submission:${kind}" --aom-preview-activate
     done
   fi
+  if wants tool-returns; then
+    MIN_WINDOWS=2 shot "tool-returns-receipts-${mode}" --aom-preview-file-tool "receipts:3" --aom-preview-activate
+    MIN_WINDOWS=2 shot "tool-returns-quote-${mode}" --aom-preview-file-tool "quote:known" --aom-preview-activate
+    MIN_WINDOWS=2 shot "tool-returns-reminder-${mode}" --aom-preview-file-tool "reminder:1" --aom-preview-activate
+    MIN_WINDOWS=2 shot "tool-returns-tabs-${mode}" --aom-preview-launcher --aom-preview-palette-route sameTabs --aom-preview-activate
+    MIN_WINDOWS=2 shot "tool-returns-files-${mode}" --aom-preview-launcher --aom-preview-palette-route fileReminders --aom-preview-activate
+    shot "tool-returns-today-${mode}" --aom-preview-tab today --aom-preview-file-reminder
+  fi
   if wants tool-compare; then
     MIN_WINDOWS=2 shot "tool-compare-${mode}" --aom-preview-file-tool "compare:$SAMPLES/before.swift|$SAMPLES/after.swift" --aom-preview-activate
     if [ "$LIST_ONLY" != 1 ]; then check_compare "tool-compare-${mode}"; fi

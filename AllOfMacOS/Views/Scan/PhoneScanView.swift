@@ -26,6 +26,8 @@ struct PhoneScanView: View {
                 Button(model.pages.count == 1 ? "Copy Table" : "Table of Page \(page + 1)…") { AOMFileToolsLauncher.copyTable(model.pages[page]) }
                     .monospacedDigit()
                     .help(model.pages.count == 1 ? "Opens the page’s table as cells" : "Opens the table of page \(page + 1) as cells. Press another page to choose it.")
+                Button("Receipt Rows…") { AOMFileToolsLauncher.receiptRows(model.pages) }
+                    .help("Each page is one receipt: date, merchant, amount and currency for a spreadsheet")
                 Button(model.isReading ? "Reading…" : model.pages.count == 1 ? "Copy Text" : "Copy All Text") { model.copyText() }
                     .aomPrimaryButton()
                     .keyboardShortcut(.defaultAction)
@@ -66,7 +68,7 @@ struct PhoneScanView: View {
                 .scrollIndicators(.aomQuiet)
             }
         }
-        .frame(minWidth: 540, minHeight: 320)
+        .frame(minWidth: 640, minHeight: 320)
     }
 }
 
@@ -134,8 +136,8 @@ struct PhoneScanButton: NSViewRepresentable {
 extension AOMFileToolsLauncher {
     /// `pages`: only the pictures of the previews.
     static func scanWithPhone(pages: [CGImage] = []) {
-        AOMToolWindows.shared.show(PhoneScanView.window, title: "Scan with iPhone", size: NSSize(width: 640, height: 460),
-                                   minSize: NSSize(width: 540, height: 320), autosave: "AOMPhoneScanWindow") {
+        AOMToolWindows.shared.show(PhoneScanView.window, title: "Scan with iPhone", size: NSSize(width: 720, height: 460),
+                                   minSize: NSSize(width: 640, height: 320), autosave: "AOMPhoneScanWindow") {
             PhoneScanView(model: PhoneScanModel(pages: pages))
         }
     }
