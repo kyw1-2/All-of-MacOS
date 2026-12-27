@@ -5,6 +5,13 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.7.0 — an answer before the list
+
+- **A check opens with its answer**: how many, how much and by how much it is too much, in the title line; what that means under it. Then the limits, then a line for each file.
+- **What was chosen is what is shown.** A file that is gone keeps its row and comes first. "3 of 4 checked" is never "3 files".
+- **It meets only what was typed.** Without a limit the answer is that all files are there. A limit that can't be read isn't met.
+- **A row has the reason in words with its sign**, and the one thing that helps (Fit to a Size…). Colour alone says nothing.
+
 ## 9.6.2 — it says what is so
 
 - **Today is one surface.** Two columns with a line between, not a card for each part. The agenda has the first column to itself from three lines on; under that the agents' usage stands over it.

@@ -578,6 +578,11 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   if wants tool-convert; then
     MIN_WINDOWS=2 shot "tool-convert-${mode}" --aom-preview-file-tool "convert:$SAMPLES/Glass.aiff|$SAMPLES/Ping.aiff|$SAMPLES/Submarine.aiff" --aom-preview-activate
   fi
+  if wants tool-submission; then
+    for kind in over partial good; do
+      MIN_WINDOWS=2 shot "tool-submission-${kind}-${mode}" --aom-preview-file-tool "submission:${kind}" --aom-preview-activate
+    done
+  fi
   if wants tool-compare; then
     MIN_WINDOWS=2 shot "tool-compare-${mode}" --aom-preview-file-tool "compare:$SAMPLES/before.swift|$SAMPLES/after.swift" --aom-preview-activate
     if [ "$LIST_ONLY" != 1 ]; then check_compare "tool-compare-${mode}"; fi

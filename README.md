@@ -158,6 +158,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
 - **Files Workspace**:
   - **Open/Save Dialog Panel**: Attaches a quick-jump sidebar beside standard macOS file dialogs showing open Finder windows, Favorites (`⌘⌥1–⌘⌥9`), recent folders, and the clipboard path.
   - **Drop Shelf**: Shake the pointer or push dragged files to the screen edge to collect items into multiple named/pinned shelves.
+  - **Check Submission**: from the shelf's menu, whether the files are all there, fit a limit together and would clash by name where they are sent.
   - **File Utilities**: **Two-Pane File Browser** (drag copy/move with collision handling), **Compare PDFs** (linked scrolling + text parity check), **Compare Folders** (byte-for-byte diff + Copy Missing), **Extract from ZIP** (selective extraction + Quick Look), **Storage Map** (ring chart + size scanner), **Batch Rename** (`{date} {name} {nn}` + undo), and Image/Video/PDF conversion.
 - **Finder helpers** (off until you switch them on): `⌘X` and `⌘V` move files, `⌘V` makes a file of a copied picture, New File, Copy Path and Open in Terminal on a right-click, Space looks into a zip or tar, and Korean names stay whole in a ZIP for Windows.
 - **Fit to a Size**: a copy of a picture, PDF, film or sound under the size you type; the original stays as it is.

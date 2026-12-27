@@ -153,6 +153,9 @@ enum AOMFileToolsLauncher {
         case "archives": archives(urls.first)
         case "convert": convertMedia(urls)
         case "fit": fitToSize(urls)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        case "submission": submissionSample(parts[1])
+#endif
         case "compare": compareFiles(urls)
         case "twofactor":
             AOMToolWindows.shared.show("twofactor-preview", title: "2FA Codes", size: NSSize(width: 520, height: 580),

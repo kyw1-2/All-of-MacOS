@@ -916,6 +916,8 @@ final class FilesShelfPanelController: NSObject {
             }
         }
         let isBusy = model.progress != nil, arePinned = !items.isEmpty && items.allSatisfy(\.isPinned)
+        // Taken when the list is made: what the menu was opened on.
+        let submission = self.submission(items), isWholeShelf = !isAlone && model.selection.isEmpty && items.count > 1
         return FileActionList(
             urls: items.map(\.url), exist: items.contains { model.facts[$0].exists },
             folders: Set(items.filter { model.facts[$0].isFolder }.map(\.url)),
@@ -928,6 +930,9 @@ final class FilesShelfPanelController: NSObject {
                 moveTo: aimed { [weak self] in self?.moveTo() },
                 copyTo: aimed { [weak self] in self?.copyTo() },
                 opensTools: true,
+                check: (isWholeShelf ? "Check Submission of All \(items.count.formatted())…" : nil, { [weak self] in
+                    AOMFileToolsLauncher.checkSubmission(submission) { self.map { $0.submission($0.requestedItems) } }
+                }),
                 pin: (arePinned, { [weak self] in
                     for item in items where item.isPinned == arePinned { self?.store.toggleItemPin(item.id) }
                 }),
@@ -940,6 +945,11 @@ final class FilesShelfPanelController: NSObject {
                 let there = now.filter(\.exists)
                 return (there.isEmpty ? now : there).map(\.url)
             })
+    }
+
+    /// 9.7: these files as they stand on the shelf, those that are gone too.
+    private func submission(_ items: [FilesShelfItem]) -> SubmissionCheck.Snapshot {
+        .init(shelfID: store.activeID, items: items.map { .init(id: $0.id, url: $0.url) })
     }
 
     /// Under the list of what is chosen: what is for the shelf itself.

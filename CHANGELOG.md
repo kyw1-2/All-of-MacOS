@@ -1,3 +1,10 @@
+## [9.7.0] - 2026-12-28 — Ready to hand in
+
+- **Drop Shelf → Check Submission…**: can these files be sent together? It says how many there are, how much they come to and by how much that is over a limit you type, such as 25 MB. Under **More Limits**: the size of each file, their number and the accepted types.
+- A file that was deleted, is on a disk that isn't connected, is only online or can't be read keeps its row and says why. Files with one name in two folders, or one name on a Windows PC, are pointed out.
+- **Fit to a Size…** stands beside a file that is too large. A file saved or replaced meanwhile is looked at again when you come back to the window, and its row says so.
+- The check reads sizes and names only. It opens, sends and changes nothing, and keeps no record. Up to 200 files at once.
+
 ## [9.6.3] - 2026-12-28 — Check each server file before syncing
 
 - **Files → Sync**: before each upload or remote deletion, AOM reads the destination folder again, including folders with more than 200 entries. If someone adds the next file during an earlier upload, AOM leaves their file alone and asks you to compare again.

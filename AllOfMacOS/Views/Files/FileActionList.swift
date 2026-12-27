@@ -19,6 +19,9 @@ struct FileActionList {
         var copyTo: (@MainActor () -> Void)?
         /// The tools that take what is chosen: Convert, Compare, Extract Files.
         var opensTools = false
+        /// 9.7: can they be handed in together. Offered for files that are gone
+        /// as well, as that is what it says.
+        var check: (title: String?, run: @MainActor () -> Void)?
         var pin: (isPinned: Bool, run: @MainActor () -> Void)?
         /// "Remove from Shelf…" asks first.
         var remove: (title: String, run: @MainActor () -> Void)?
@@ -60,6 +63,8 @@ struct FileActionList {
             let files = page.opensTools ? urls.filter { FitToSize.kind(of: $0) != nil } : []
             return files.isEmpty ? nil : there(verb) { now in AOMFileToolsLauncher.fitToSize(now.filter(files.contains)) }
         case .compare: return page.opensTools ? compare : nil
+        // Not through `withLive`, which leaves out the files that are gone.
+        case .checkSubmission: return page.check.map { AOMBarAction(verb, $0.title, run: $0.run) }
         case .quickLook: return page.quickLook.flatMap { look in there(verb) { look($0) } }
         case .showInFinder: return there(verb) { FilesFileActions.reveal($0) }
         case .pin: return page.pin.map { pin in all(verb, pin.isPinned ? "Unpin" : nil) { _ in pin.run() } }

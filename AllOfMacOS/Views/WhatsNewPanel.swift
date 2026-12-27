@@ -29,6 +29,10 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.7
+        Item(version: "9.7.0", symbol: "checklist", title: "Ready to Hand In?",
+             detail: "Check Submission, in the Drop Shelf's menu, says whether the files are all there, fit a limit together and clash by name.",
+             note: "New"),
         // 9.6
         Item(version: "9.6.3", symbol: "folder", title: "Check Each File Before Syncing",
              detail: "Even in large server folders, sync checks the next file before uploading or deleting. If someone added a file there since the preview, it stays in place."),

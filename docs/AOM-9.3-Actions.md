@@ -32,6 +32,7 @@ there, and `AOM93ActionTableTests` holds this table to it. "On the screen" is a 
 | Convert… |  |  | Files |
 | Fit to a Size… |  |  | Files |
 | Compare |  |  | Files |
+| Check Submission… |  |  | Files on the shelf |
 | Quick Look | ⌘Y | Space in a list of files and on the ⇧⌘V shelf | Captures, Clips, Files, On the screen |
 | Open in Window |  |  | Captures |
 | Show In |  |  | Clips |
