@@ -29,6 +29,16 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.6
+        Item(version: "9.6.0", symbol: "text.magnifyingglass", title: "Find on Screen",
+             detail: "Run Find on Screen in the launcher and type a word: every match in the front window is marked, even in a picture. Return goes to the next.",
+             note: "New"),
+        Item(version: "9.6.0", symbol: "paperclip", title: "Attach What You Just Downloaded",
+             detail: "The panel beside an Open dialog lists new downloads and screenshots. A press selects one there."),
+        Item(version: "9.6.0", symbol: "arrow.right.to.line", title: "Go to the Window Beside",
+             detail: "Focus Window Left, Right, Above and Below bring the keyboard there. Run them in the launcher or give them shortcuts."),
+        Item(version: "9.6.0", symbol: "eye.slash", title: "Cover Faces",
+             detail: "The screenshot editor puts a solid cover on each face it finds, to check and change before you share."),
         // 9.5.9
         Item(version: "9.5.9", symbol: "checkmark.circle", title: "Presses That Do What They Say",
              detail: "Focus never replaces a running session, layouts are never saved over each other, and Run to Here asks only when a step would run twice.",

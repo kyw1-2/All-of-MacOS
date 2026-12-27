@@ -5,6 +5,14 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.6.0 — tools for one moment
+
+- **Say only what was seen.** "Selected" is said when the dialog shows the file selected; otherwise say where it went and what is left to do.
+- **The last press is the person's.** AOM selects a file and marks a word; it never presses Open, Attach or Send for them.
+- **Marks belong to what they were read from.** When the window moves, scrolls or is used, they go at once and Refresh stands in their place. Nothing is read again unasked.
+- **Never call a picture safe.** What was found is counted, and the message says that some can be missed.
+- **Things of one name show their folder**, and only they do.
+
 ## 9.5.9 — a press does what it says
 
 - A button that starts something never replaces what is running. Its title follows the state, and the state is read again at the press.

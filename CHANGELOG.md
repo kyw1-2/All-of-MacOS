@@ -1,3 +1,13 @@
+## [9.6.0] - 2026-12-27 — Four tools for one moment
+
+- **Recent files in Open dialogs**: the panel beside an Open dialog lists the newest finished downloads and screenshots. A press selects the file in the dialog; Open or Attach stays yours to press. Files › Open and Save Dialogs has the switch.
+- **Focus Window Left, Right, Above and Below**: the keyboard goes to the window that lies that way. No window moves. In the launcher and as Automation actions, without a shortcut until you choose one.
+- **Find on Screen**: type a word in the launcher's Find on Screen and every match in the front window is marked, even in a picture or a video. Return or ⌘G goes to the next, Esc closes. Nothing is saved or copied.
+- **Cover Faces**: the screenshot editor finds faces on this Mac and puts a solid cover on each. Move, delete or add covers before you share; Undo takes them all back.
+- **Open and Save dialogs**: closing Go to Folder during a jump cancels it.
+
+No decompiled code was used.
+
 ## [9.5.9] - 2026-12-27 — Presses that do what they say
 
 - **Focus**: Start never replaces a session that is running. The button reads View Focus or Next Round then. Apps opened for five minutes can be blocked again early, and the end time is shown.
