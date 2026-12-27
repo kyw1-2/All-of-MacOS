@@ -38,6 +38,14 @@ final class QuickInputSwitchTap {
         if let proxy { event.tapPostEvent(proxy) } else { event.post(tap: .cgSessionEventTap) }
     }
 
+    /// Where keys go: the app in front, and whether a password field has them.
+    struct Place: Equatable { var pid: pid_t?, isSecure = false, isLocked = false }
+    var place: () -> Place = {
+        Place(pid: NSWorkspace.shared.frontmostApplication?.processIdentifier, isSecure: IsSecureEventInputEnabled(), isLocked: ScreenLock.isLockedForPolling)
+    }
+    /// Where they went when the switch began.
+    private var began: Place?
+
     /// `start` changes the source for the switch with this number, `capsLock`
     /// turns capitals on or off; both are called on the input thread.
     init(holds: Bool, start: @escaping (Int) -> Void, capsLock: @escaping (Bool) -> Void) {
@@ -110,10 +118,23 @@ final class QuickInputSwitchTap {
         }
     }
 
-    /// Everything that waits, at once.
+    /// Everything that waits, at once. 9.6.2: only to where it was typed: with
+    /// another app or a password field in front by now, letters are let go.
+    /// Keys that went down before the wait still come up.
     private func release() {
         holding = nil
-        queue.giveUp().forEach { send($0, nil) }
+        let waiting = queue.giveUp()
+        guard !waiting.isEmpty else { return }
+        guard let began, place() != began else { return waiting.forEach { send($0, nil) } }
+        var down = Set<Int64>()
+        for event in waiting {
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
+            switch event.type {
+            case .keyDown: down.insert(code)
+            case .keyUp: if down.remove(code) == nil { send(event, nil) }
+            default: send(event, nil)
+            }
+        }
     }
 
     func receive(_ type: CGEventType, _ event: CGEvent, _ proxy: CGEventTapProxy?) -> Unmanaged<CGEvent>? {
@@ -160,6 +181,7 @@ final class QuickInputSwitchTap {
     }
 
     private func begin(_ number: Int) {
+        began = place()
         start(number)
         later(QuickInputSwitchPolicy.patience) { [weak self] in self?.settle(number) }
     }

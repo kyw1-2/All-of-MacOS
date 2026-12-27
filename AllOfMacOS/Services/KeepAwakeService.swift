@@ -265,12 +265,16 @@ final class KeepAwakeRules {
             forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated {
                     // KeepingYouAwake: another user at the Mac ends it.
+                    KeepAwakeRules.shared.isElsewhere = true
                     KeepAwakeService.shared.end(byRule: nil)
                 }
             })
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { KeepAwakeRules.shared.evaluateDisplays() }
+                MainActor.assumeIsolated {
+                    KeepAwakeRules.shared.isElsewhere = false
+                    KeepAwakeRules.shared.evaluateDisplays()
+                }
             })
         observers.append(NotificationCenter.default.addObserver(
             forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { _ in
@@ -303,7 +307,12 @@ final class KeepAwakeRules {
         return !external.isEmpty
     }
 
+    /// Another user has the Mac: a display or the power doesn't start it again
+    /// for this one (9.6.2).
+    private var isElsewhere = false
+
     func evaluateDisplays() {
+        guard !isElsewhere else { return }
         let awake = KeepAwakeService.shared
         guard whileExternalDisplay || awake.hasAssertion else { return }
         let displays = Self.displays()

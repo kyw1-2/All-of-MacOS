@@ -158,6 +158,16 @@ public enum FilesAtomicWriter {
         queue.async { attempt(data, to: url, retry: retry) }
     }
 
+    /// 9.6.2: for a save whose editor waits for it: written when this returns.
+    public static func writeNow(_ data: Data, to url: URL) throws {
+        try queue.sync {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            // An older one that failed isn't tried again over it.
+            failed.removeValue(forKey: url)
+        }
+    }
+
     private static let newest = AOMLocked([URL: Int]())
 
     /// 9.2 (re-review 10-34): `encode` runs on the writer's queue too, and only

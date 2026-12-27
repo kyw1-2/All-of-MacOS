@@ -1744,9 +1744,9 @@ final class SystemToolsModel: ObservableObject {
         guard confirm("Quit \(row.command)?", "Process \(row.pid) is asked to quit. Unsaved work may be lost. This can’t be undone.", button: "Quit") else { return }
         // 7.60 (line audit W20): the process that was listed, not another
         // that has taken its number since the list was made.
-        guard row.started == nil || PaletteProcesses.bsd(row.pid)?.started == row.started else {
+        guard let started = row.started, PaletteProcesses.bsd(row.pid)?.started == started else {
             processReview?.rows.removeAll { $0.pid == row.pid }
-            fail(id, "Not Quit", "\(row.command) has already quit; process \(row.pid) is another program now.")
+            fail(id, "Not Quit", row.started == nil ? "AOM can’t tell which process that is. Look again." : "\(row.command) has already quit; process \(row.pid) is another program now.")
             return
         }
         do {

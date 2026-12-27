@@ -31,6 +31,9 @@ enum AOMQuitQuestion {
         return isAnswered
     }
 
+    /// 9.6.2: the restart didn't start, so the next quit asks again.
+    static func restartFailed() { isAnswered = false }
+
     /// A quit that began in AOM, in the Dock or with a log out is a person's.
     /// Another program's (a script that installs the next version) doesn't
     /// wait for an answer: it would wait for good.

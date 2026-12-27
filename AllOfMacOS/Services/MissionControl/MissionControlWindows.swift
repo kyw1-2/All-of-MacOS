@@ -182,12 +182,22 @@ enum MissionControlWindows {
         let limit = AXDeadline(perRequest: 0.2, budget: budget)
         var candidates: [Candidate] = []
         var elements: [AXUIElement] = []
+        // 9.6.2: "the only one of that name" holds for a list that is whole. One
+        // cut short by time closed the window that happened to be read.
         for app in apps {
-            guard !limit.isSpent else { break }
+            guard !limit.isSpent else { return nil }
             let element = AOMAX.app(app.processIdentifier)
-            guard limit.allow(element), let windows = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { continue }
-            for (index, window) in windows.prefix(64).enumerated() {
-                guard limit.allow(window), AX.isStandardWindow(window), limit.allow(window) else { continue }
+            guard limit.allow(element) else { return nil }
+            guard let windows = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else {
+                // An app without an answer might have it; one without windows says so.
+                if limit.isSpent || bundle != nil { return nil }
+                continue
+            }
+            guard windows.count <= 64 else { return nil }
+            for (index, window) in windows.enumerated() {
+                guard limit.allow(window) else { return nil }
+                guard AX.isStandardWindow(window) else { continue }
+                guard limit.allow(window) else { return nil }
                 candidates.append(Candidate(pid: app.processIdentifier, bundleID: app.bundleIdentifier,
                                             title: AX.string(window, kAXTitleAttribute), index: index))
                 elements.append(window)

@@ -92,12 +92,46 @@ public enum SensitiveTextScanner {
     /// A whole line is covered: Vision's line boxes don't say where each
     /// character sits, and a partly covered number is still readable.
     public static func privateLines(_ lines: [String]) -> [(index: Int, categories: [SensitiveCategory])] {
-        lines.enumerated().compactMap { index, line in
-            let found = scan(line).map(\.category)
+        let keys = keyLines(lines)
+        return lines.enumerated().compactMap { index, line in
+            let found = scan(line).map(\.category) + (keys.contains(index) ? [.privateKey] : [])
             guard !found.isEmpty else { return nil }
             var seen = Set<SensitiveCategory>()
             return (index, found.filter { seen.insert($0).inserted })
         }
+    }
+
+    /// 9.6.2: every line of a private key, not only its heading: the lines
+    /// between BEGIN and END, and with one of them cut off by the edge of the
+    /// picture those next to the other that look like a key's.
+    static func keyLines(_ lines: [String]) -> Set<Int> {
+        func marks(_ word: String, _ line: String) -> Bool {
+            let plain = line.uppercased().filter { !$0.isWhitespace }
+            return plain.contains(word) && plain.contains("PRIVATEKEY")
+        }
+        func isKeyText(_ line: String) -> Bool {
+            let plain = line.filter { !$0.isWhitespace }
+            if plain.hasPrefix("Proc-Type:") || plain.hasPrefix("DEK-Info:") { return true }
+            return plain.count >= 8 && !line.trimmingCharacters(in: .whitespaces).contains(" ")
+                && plain.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "+/=".contains($0)) }
+        }
+        var found = Set<Int>()
+        var opened: Int?
+        for (index, line) in lines.enumerated() {
+            if marks("BEGIN", line) { opened = index; found.insert(index) }
+            guard marks("END", line) else { continue }
+            if let start = opened { found.formUnion(start...index) } else {
+                found.insert(index)
+                var before = index - 1
+                while before >= 0, isKeyText(lines[before]) { found.insert(before); before -= 1 }
+            }
+            opened = nil
+        }
+        if let opened {
+            var next = opened + 1
+            while next < lines.count, isKeyText(lines[next]) { found.insert(next); next += 1 }
+        }
+        return found
     }
 
     /// "2 email addresses and 1 phone number", most specific first.

@@ -181,7 +181,8 @@ public final class AOMJob: ObservableObject, Identifiable {
     public func forceStop() {
         guard state.phase == .stopping else { return }
         let letGo = onLetGo
-        end(AOMJobEnd(.stopped, "Stopped"))
+        // 9.6.2: nobody has heard that it stopped, so it doesn't say so.
+        end(AOMJobEnd(.stopped, letGo == nil ? "Stopped" : "No longer waited for; it may still finish"))
         letGo?()
     }
 

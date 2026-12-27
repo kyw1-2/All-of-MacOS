@@ -697,7 +697,8 @@ struct AOMAIHomeHeader: View {
         case .anthropic: return "Streams from Anthropic with your API key. \(paste) · ⌘P models"
         case .localProxy: return "Through your local router (\(AOMAIConfig.baseURL(for: .localProxy))). \(paste)"
         case .openAI, .deepSeek: return "Streams from \(provider.title) with your API key. \(paste) · ⌘P models"
-        case .ollama: return "A local model through Ollama. \(paste)"
+        // 9.6.2: an address elsewhere or a cloud model isn't "local".
+        case .ollama: return "\(chat.egress.leavesMac ? chat.egress.label(.ollama) : "On this Mac"), through Ollama. \(paste)"
         case .claudeCode: return "Your Claude subscription through Claude Code, read-only and kept warm. ⌘J continues in Terminal."
         case .codex: return "Your ChatGPT plan through Codex, read-only. ⌘J continues in Terminal."
         case .deepSeekHarness: return "Your DeepSeek Harness, read-only: it reads files and runs read-only commands to answer. ⌘J opens the app."

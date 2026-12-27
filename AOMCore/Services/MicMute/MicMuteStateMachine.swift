@@ -166,8 +166,10 @@ public struct PushToTalkTracker: Equatable {
     }
 
     /// `flags` are side-independent modifier flags read now.
-    public mutating func poll(flags: NSEvent.ModifierFlags) -> Transition? {
-        guard isDown, !flags.contains(key.flag) else { return nil }
+    /// `keyIsDown` is the key itself, where that can be told: the left ⌥ held
+    /// down kept the microphone open for the right one (9.6.2).
+    public mutating func poll(flags: NSEvent.ModifierFlags, keyIsDown: Bool? = nil) -> Transition? {
+        guard isDown, !flags.contains(key.flag) || keyIsDown == false else { return nil }
         isDown = false
         return .released
     }

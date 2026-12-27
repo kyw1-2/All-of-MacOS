@@ -252,10 +252,13 @@ final class MicMuteController: ObservableObject {
 
     private func startHoldWatchdog() {
         guard holdWatchdog == nil else { return }
+        // Believed for this hold only if it says now that the key is down.
+        let code = CGKeyCode(tracker.key.keyCode)
+        let tells = CGEventSource.keyState(.combinedSessionState, key: code)
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if let transition = self.tracker.poll(flags: NSEvent.modifierFlags) { self.handle(transition) }
+                if let transition = self.tracker.poll(flags: NSEvent.modifierFlags, keyIsDown: tells ? CGEventSource.keyState(.combinedSessionState, key: code) : nil) { self.handle(transition) }
             }
         }
         // A missed release is a backstop, not the normal path (the

@@ -303,9 +303,24 @@ final class SceneStore: ObservableObject {
         blocksSaving = problem?.blocksSaving == true
     }
 
-    func save(_ scene: SceneProfile) {
-        if let index = scenes.firstIndex(where: { $0.id == scene.id }) { scenes[index] = scene } else { scenes.append(scene) }
-        write()
+    /// What kept it from being saved, in words; nil when it is on the disk.
+    /// 9.6.2: a full disk closed the editor, and the scene was gone with the next start.
+    @discardableResult
+    func save(_ scene: SceneProfile) -> String? {
+        var all = scenes
+        if let index = all.firstIndex(where: { $0.id == scene.id }) { all[index] = scene } else { all.append(scene) }
+        if let url {
+            guard !blocksSaving else { return "AOM can’t read the saved scenes and doesn’t write over them." }
+            do { try FilesAtomicWriter.writeNow(Self.data(all), to: url) } catch { return error.localizedDescription }
+        }
+        scenes = all
+        return nil
+    }
+
+    private static func data(_ scenes: [SceneProfile]) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(scenes)
     }
 
     func delete(_ id: UUID) {
@@ -322,10 +337,7 @@ final class SceneStore: ObservableObject {
 
     private func write() {
         guard let url, !blocksSaving else { return }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(scenes) else { return }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard let data = try? Self.data(scenes) else { return }
         FilesAtomicWriter.write(data, to: url)
     }
 }

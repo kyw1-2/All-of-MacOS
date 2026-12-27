@@ -18,8 +18,9 @@ final class AnnotationEditorController {
     private var editors: [UUID: AnnotationEditorWindow] = [:]
     private var lettingGo: DispatchWorkItem?
 
-    func open(capture: CaptureHistoryEntry, url: URL?, historyEdit: ClipboardImageEdit? = nil, marks: [AnnotationObject] = []) {
-        guard capture.residentByteCost > 0 else {
+    func open(capture: CaptureHistoryEntry, url: URL?, historyEdit: ClipboardImageEdit? = nil, marks: [AnnotationObject] = [],
+              base: CGImage? = nil) {
+        guard base != nil || capture.residentByteCost > 0 else {
             // 9.3.1: an older capture is unpacked from its file first, and not
             // on the main thread.
             Task { @MainActor in
@@ -28,12 +29,12 @@ final class AnnotationEditorController {
             }
             return
         }
-        show(capture: capture, url: url, historyEdit: historyEdit, marks: marks)
+        show(capture: capture, url: url, historyEdit: historyEdit, marks: marks, base: base)
     }
 
-    private func show(capture: CaptureHistoryEntry, url: URL?, historyEdit: ClipboardImageEdit?, marks: [AnnotationObject]) {
+    private func show(capture: CaptureHistoryEntry, url: URL?, historyEdit: ClipboardImageEdit?, marks: [AnnotationObject], base: CGImage? = nil) {
         let id = UUID()
-        let window = AnnotationEditorWindow(capture: capture, url: url, historyEdit: historyEdit, marks: marks)
+        let window = AnnotationEditorWindow(capture: capture, url: url, historyEdit: historyEdit, marks: marks, base: base)
         window.onClose = { [weak self] in self?.closed(id) }
         editors[id] = window
         window.present()
@@ -211,7 +212,7 @@ private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate
     private var closeConfirmed = false
 
     init(capture: CaptureHistoryEntry, url: URL?, document: AnnotationDocument? = nil, projectURL: URL? = nil, historyEdit: ClipboardImageEdit? = nil,
-         marks: [AnnotationObject] = []) {
+         marks: [AnnotationObject] = [], base: CGImage? = nil) {
         self.capture = capture
         self.historyEdit = historyEdit
         let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
@@ -231,7 +232,7 @@ private final class AnnotationEditorWindow: NSWindowController, NSWindowDelegate
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 740, height: 480)
         super.init(window: window)
-        window.contentView = NSHostingView(rootView: AnnotationEditorView(capture: capture, fileURL: url, document: document, projectURL: projectURL, historyEdit: historyEdit, marks: marks, session: session))
+        window.contentView = NSHostingView(rootView: AnnotationEditorView(capture: capture, fileURL: url, document: document, projectURL: projectURL, historyEdit: historyEdit, marks: marks, base: base, session: session))
         window.delegate = self
         session.close = { [weak self] in
             self?.closeConfirmed = true
@@ -389,14 +390,15 @@ struct AnnotationEditorView: View {
     @State var eraserCount = 0
 
     init(capture: CaptureHistoryEntry, fileURL: URL?, document: AnnotationDocument? = nil, projectURL: URL? = nil, historyEdit: ClipboardImageEdit? = nil,
-         marks: [AnnotationObject] = [], session: AnnotationEditorSession? = nil) {
+         marks: [AnnotationObject] = [], base: CGImage? = nil, session: AnnotationEditorSession? = nil) {
         self.capture = capture
         self.fileURL = fileURL
         self.historyEdit = historyEdit
         self.session = session
         scale = Self.scale(of: capture)
         _projectURL = State(initialValue: projectURL)
-        let initial = document ?? AnnotationDocument(baseImage: capture.image)
+        // 9.6.2: `base` is a capture without its covers, which only the editor has.
+        let initial = document ?? AnnotationDocument(baseImage: base ?? capture.image)
         // The saved-state baseline is taken *before* an automatic preset, so a
         // preset-only edit still counts as a change worth saving.
         _saves = State(initialValue: AnnotationSaves(opened: AnnotationSavedState(initial), isProject: projectURL != nil))

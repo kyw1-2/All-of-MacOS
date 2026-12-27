@@ -203,6 +203,8 @@ final class ScreenTextWatcher {
     private var timer: Timer?
     private var screenUse: AnyCancellable?
     private var busy = false
+    /// Counts the starts and stops: what a look before one brings is dropped.
+    private var epoch = 0
     private var lastThumbnail: [UInt8] = []
     /// Pixels across the picture that tells whether anything changed.
     private static let lookWidth: CGFloat = 480
@@ -222,6 +224,7 @@ final class ScreenTextWatcher {
     }
 
     private func screen(isInUse: Bool) {
+        epoch &+= 1
         timer?.invalidate()
         timer = nil
         guard isInUse else { return }
@@ -233,6 +236,7 @@ final class ScreenTextWatcher {
     }
 
     func stop() {
+        epoch &+= 1
         screenUse = nil
         timer?.invalidate()
         timer = nil
@@ -240,24 +244,33 @@ final class ScreenTextWatcher {
 
     deinit { stop() }
 
+    /// 7.27: never while the screen is locked, a password field has focus,
+    /// or AOM's automation is off or paused.
+    private static var mayLook: Bool {
+        ScreenCaptureService.hasPermission && !PresetManager.isRunningTests
+            && AutomationGate.isOn && !TriggerSuppression.shared.isPaused
+            && !ScreenLock.isLockedForPolling && !IsSecureEventInputEnabled()
+    }
+
     private func tick() {
-        // 7.27: never while the screen is locked, a password field has focus,
-        // or AOM's automation is off or paused.
-        guard !busy, ScreenCaptureService.hasPermission, !PresetManager.isRunningTests,
-              AutomationGate.isOn, !TriggerSuppression.shared.isPaused,
-              !ScreenLock.isLockedForPolling, !IsSecureEventInputEnabled() else { return }
+        guard !busy, Self.mayLook else { return }
         busy = true
+        let epoch = self.epoch
         guard let bounds = Self.bounds(for: area) else { busy = false; return }
         Task { @MainActor [weak self] in
             defer { self?.busy = false }
             let service = ScreenCaptureService.shared
             guard let look = try? await service.captureArea(bounds, showsCursor: false, pixelSnap: true, widest: Self.lookWidth) else { return }
             let thumbnail = Self.thumbnail(look.image)
-            guard let self else { return }
+            // 9.6.2: asked again after each wait. A lock or a password field that
+            // came in between was followed by the next picture all the same.
+            guard let self, epoch == self.epoch, Self.mayLook else { return }
             if self.watch.hasBaseline, thumbnail == self.lastThumbnail { return }
             guard let capture = try? await service.captureArea(bounds, showsCursor: false, pixelSnap: true) else { return }
-            self.lastThumbnail = thumbnail
+            guard epoch == self.epoch, Self.mayLook else { return }
             let text = await ClipboardScreenContextOCR.recognize(capture.image)
+            guard epoch == self.epoch, Self.mayLook else { return }
+            self.lastThumbnail = thumbnail
             for appeared in self.watch.appeared(in: text) { self.onAppear(appeared) }
         }
     }

@@ -75,7 +75,10 @@ enum SceneOpener {
         guard !there.isEmpty else { return .skipped(paths.count == 1 ? "it isn't there any more" : "none of them is there any more") }
         let missing = SceneContents.missing(there, present: open)
         var refused = 0
-        for path in missing.reversed() where await !body(path) { refused += 1 }
+        for path in missing.reversed() {
+            guard !Task.isCancelled else { return .skipped("the scene was stopped") }
+            if await !body(path) { refused += 1 }
+        }
         let gone = paths.count - there.count
         if refused > 0 { return .failed(refused == 1 ? "1 of \(paths.count) didn't open" : "\(refused) of \(paths.count) didn't open") }
         if gone > 0 { return .done(gone == 1 ? "1 isn't there any more" : "\(gone) aren't there any more") }
@@ -111,6 +114,8 @@ enum SceneOpener {
             if wanted.allSatisfy({ (there[$0.key] ?? 0) >= $0.value }) || Date().timeIntervalSince(start) > 8 || Task.isCancelled { break }
             try? await Task.sleep(for: .milliseconds(300))
         }
+        // 9.6.2: stopped while it waited, it went on to move the windows.
+        guard !Task.isCancelled else { return .skipped("the scene was stopped") }
         let screens = WindowManager.shared.screens(), ids = NSScreen.screens.map { DisplayTopology.identifier($0) ?? "" }
         let candidates = windows.map { window in
             window.placement(screens: screens, displayIDs: ids)

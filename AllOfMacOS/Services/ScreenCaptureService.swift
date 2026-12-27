@@ -513,7 +513,7 @@ final class ScreenCaptureService {
     // MARK: - Window
 
     /// Captures one window, including its shadow unless the user turned that off.
-    func captureWindow(_ window: SCWindow) async throws -> CaptureResult {
+    func captureWindow(_ window: SCWindow, shadow: Bool = CaptureSettings.windowShadow) async throws -> CaptureResult {
         try await Self.withPrivacyDeadline(seconds: 20) { [self] passiveHUDs in
         guard !ScreenshotHUDHolds.excludes(window.windowID, owner: window.owningApplication?.processID,
                                             ownPID: ProcessInfo.processInfo.processIdentifier, passive: passiveHUDs) else {
@@ -526,7 +526,7 @@ final class ScreenCaptureService {
         config.height = max(1, Int((window.frame.height * scale).rounded()))
         config.showsCursor = false
         config.captureResolution = .best
-        config.ignoreShadowsSingleWindow = !CaptureSettings.windowShadow
+        config.ignoreShadowsSingleWindow = !shadow
         let image = try await capture(filter: filter, config: config)
         return CaptureResult(image: image, globalRect: window.frame, scale: scale,
                              kind: .window, windowTitle: window.title)

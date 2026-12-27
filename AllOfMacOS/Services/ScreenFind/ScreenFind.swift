@@ -90,13 +90,16 @@ final class ScreenFind {
                 guard !rect.isNull, rect.width >= 1, rect.height >= 1 else { throw CaptureError.noWindowFound }
                 self.target = (window.windowID, window.frame)
                 self.show(beside: rect)
-                // AOM's own bars are not what is looked for.
-                let own = Set(NSApp.windows.filter { $0.isVisible && CGWindowID(max(0, $0.windowNumber)) != window.windowID }.map { CGWindowID(max(0, $0.windowNumber)) })
-                let picture = try await ScreenCaptureService.shared.captureArea(rect, showsCursor: false, pixelSnap: false, excludingWindowIDs: own)
-                let found = try await TextRecognitionService.recognize(picture.image, options: .fromSettings())
+                // 9.6.2: the window alone. The screen under its frame has other
+                // apps' windows and notes on it, whose words were found too.
+                let whole = try await ScreenCaptureService.shared.captureWindow(window, shadow: false).image
+                guard let picture = Self.part(rect, of: whole, showing: window.frame) else { throw CaptureError.noWindowFound }
+                let hidden = Self.areas(above: window.windowID)
+                let found = try await TextRecognitionService.recognize(picture, options: .fromSettings())
                 guard !Task.isCancelled, self.isOpen, self.target?.id == window.windowID, self.model.phase == .reading else { return }
-                self.lines = found.lines
-                self.imageSize = CGSize(width: picture.image.width, height: picture.image.height)
+                let size = CGSize(width: picture.width, height: picture.height)
+                self.lines = found.lines.filter { Self.shows($0.box, of: size, over: rect, under: hidden) }
+                self.imageSize = size
                 self.model.phase = .ready
                 self.drawMarks(over: rect)
                 self.search()
@@ -110,6 +113,35 @@ final class ScreenFind {
                 }
                 self.model.phase = .failed(error.localizedDescription)
             }
+        }
+    }
+
+    /// The pixels of `rect` in a picture of a window that is at `frame`.
+    static func part(_ rect: CGRect, of picture: CGImage, showing frame: CGRect) -> CGImage? {
+        guard frame.width > 0, frame.height > 0 else { return nil }
+        if rect == frame { return picture }
+        let x = CGFloat(picture.width) / frame.width, y = CGFloat(picture.height) / frame.height
+        return picture.cropping(to: CGRect(x: (rect.minX - frame.minX) * x, y: (rect.minY - frame.minY) * y,
+                                           width: rect.width * x, height: rect.height * y).integral)
+    }
+
+    /// Whether the middle of a line can be seen: a mark on words that another
+    /// window covers would stand on that window.
+    static func shows(_ box: CGRect, of size: CGSize, over rect: CGRect, under covers: [CGRect]) -> Bool {
+        guard size.width > 0, size.height > 0 else { return false }
+        let middle = CGPoint(x: rect.minX + box.midX / size.width * rect.width, y: rect.minY + box.midY / size.height * rect.height)
+        return !covers.contains { $0.contains(middle) }
+    }
+
+    /// The windows of other apps in front of one. Above layer 20 are the Dock's
+    /// and the menu bar's, as large as the display and mostly clear.
+    private static func areas(above id: CGWindowID) -> [CGRect] {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .excludeDesktopElements], id) as? [[String: Any]] else { return [] }
+        return list.compactMap { window in
+            guard window[kCGWindowOwnerPID as String] as? pid_t != getpid(), let layer = window[kCGWindowLayer as String] as? Int,
+                  (0..<20).contains(layer), window[kCGWindowAlpha as String] as? Double ?? 1 > 0.1,
+                  let raw = window[kCGWindowBounds as String] as? NSDictionary else { return nil }
+            return CGRect(dictionaryRepresentation: raw as CFDictionary)
         }
     }
 

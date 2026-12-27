@@ -78,7 +78,7 @@ enum MacroRecording {
         private var lastTime: TimeInterval?
         private var lastClick: (time: TimeInterval, point: CGPoint, button: Int, modifiers: UInt)?
         /// The steps the last press made, for when it becomes a drag.
-        private var pressSteps = 0
+        private var pressSteps: Set<UUID> = []
         private var lastScroll: (start: TimeInterval, end: TimeInterval, dx: Double, dy: Double)?
 
         /// With the text that is still being typed.
@@ -108,7 +108,10 @@ enum MacroRecording {
         }
 
         mutating func add(_ event: MacroRecordedEvent) {
-            if let lastTime, event.time - lastTime >= waitThreshold {
+            // The time a drag took is no pause.
+            var isDrag = false
+            if case .drag = event.kind { isDrag = true }
+            if !isDrag, let lastTime, event.time - lastTime >= waitThreshold {
                 flushText()
                 var wait = TriggerAction(actionType: .wait)
                 let seconds = min(maxWait, event.time - lastTime)
@@ -120,9 +123,12 @@ enum MacroRecording {
             if case .scroll = event.kind {} else { lastScroll = nil }
             switch event.kind {
             case .drag(let from, let start, let to, let end, let modifiers):
-                for step in made.suffix(pressSteps) { counted.count(step.actionType, by: -1) }
-                made.removeLast(min(pressSteps, made.count))
-                (pressSteps, lastClick) = (0, nil)
+                flushText()
+                // 9.6.2: the press itself, wherever it is by now. After a slow
+                // drag it was the pause that went, and the click stayed.
+                for step in made where pressSteps.contains(step.id) { counted.count(step.actionType, by: -1) }
+                made.removeAll { pressSteps.contains($0.id) }
+                (pressSteps, lastClick) = ([], nil)
                 for step in MacroRecording.dragSteps(from: from, start: start, to: to, end: end, modifiers: modifiers) { append(step) }
             case .scroll(let dx, let dy, let point, let target):
                 flushText()
@@ -172,7 +178,7 @@ enum MacroRecording {
                 let before = made.count
                 defer {
                     lastClick = (event.time, point, button, modifiers)
-                    pressSteps = max(0, made.count - before)
+                    pressSteps = Set(made.dropFirst(before).map(\.id))
                 }
                 // The second press of a double click arrives as its own
                 // event (click count 2): fold it into the click before it.

@@ -110,7 +110,7 @@ final class BuiltInDisplayOff: AOMExtraService, ObservableObject {
         look()
         // Chosen just now, not at launch: it waits to be kept.
         if isDark, isAsked {
-            AOMKeepOrRevert.shared.ask("Keep the Built-in Display Off?", symbol: "laptopcomputer.slash",
+            AOMKeepOrRevert.shared.ask("Keep the Built-in Display Off?", owner: "builtInDisplay", symbol: "laptopcomputer.slash",
                                        line: { "It comes back in \($0) s. Later: press ⌘ eight times, or close and open the lid." }) {
                 AOMExtras.shared.set(.builtInDisplay, on: false)
             }
@@ -149,7 +149,8 @@ final class BuiltInDisplayOff: AOMExtraService, ObservableObject {
         hadBuiltIn = present
         monitors = now
         switch Self.step(Facts(hasBuiltIn: present, monitors: now.count, isAsleep: isAsleep, isPaused: isPaused), isDark: isDark) {
-        case .nothing: break
+        // 9.6.2: a screen that came back to macOS after its light was owed.
+        case .nothing: if !isDark, isOwed, builtIn != nil { giveLightBack() }
         case .darken: darken()
         case .light: light()
         }
@@ -159,7 +160,9 @@ final class BuiltInDisplayOff: AOMExtraService, ObservableObject {
 
     private func darken() {
         guard let builtIn = Self.builtIn(), let monitor = Self.monitorIDs().first else { return }
-        let before = DisplayControlService.brightness(builtIn) ?? 0.5
+        // Dark still from the last time: that is not the brightness to go back to.
+        let read = DisplayControlService.brightness(builtIn) ?? 0.5
+        let before = read < 0.02 ? Float(UserDefaults.standard.object(forKey: Self.owedKey) as? Double ?? Double(read)) : read
         // Noted first, so that a crash in the next line is put right too.
         UserDefaults.standard.set(Double(max(before, 0.2)), forKey: Self.owedKey)
         startSentinel(builtIn, brightness: max(before, 0.2))
@@ -194,8 +197,7 @@ final class BuiltInDisplayOff: AOMExtraService, ObservableObject {
         }
         if isDark { CGRestorePermanentDisplayConfiguration() }
         isDark = false
-        Self.giveLightBack()
-        settle()
+        giveLightBack()
     }
 
     private func settle() {
@@ -206,26 +208,50 @@ final class BuiltInDisplayOff: AOMExtraService, ObservableObject {
 
     // MARK: The light
 
-    private static func giveLightBack() {
-        let level = Float(UserDefaults.standard.object(forKey: owedKey) as? Double ?? 0.5)
-        func set() { if let id = builtIn() { _ = DisplayControlService.setBrightness(id, level) } }
-        set()
+    private var isOwed: Bool { UserDefaults.standard.object(forKey: Self.owedKey) != nil }
+    private var tries: [DispatchWorkItem] = []
+
+    /// 9.6.2: the guard stands and the brightness stays noted until the screen is
+    /// seen with light. Both went with the first try, and after a screen that
+    /// didn't take it nothing knew any more that it was dark.
+    private func giveLightBack() {
+        tries.forEach { $0.cancel() }
+        tries = []
+        guard !giveLight(isLast: false) else { return }
         // While macOS still rearranges the screens it may not take it.
-        for delay in [0.5, 1.5] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+        let delays = [0.5, 1.5, 4, 10]
+        tries = delays.map { delay in
+            let work = DispatchWorkItem { [weak self] in
                 MainActor.assumeIsolated {
-                    guard !shared.isDark, let id = builtIn(), let now = DisplayControlService.brightness(id), now < 0.02 else { return }
-                    _ = DisplayControlService.setBrightness(id, level)
+                    guard let self, !self.isDark, self.isOwed else { return }
+                    _ = self.giveLight(isLast: delay == delays.last)
                 }
             }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+            return work
         }
+    }
+
+    /// True when the light is on again and nothing is owed.
+    private func giveLight(isLast: Bool) -> Bool {
+        guard let id = Self.builtIn() else { return false }
+        let level = Float(UserDefaults.standard.object(forKey: Self.owedKey) as? Double ?? 0.5)
+        let taken = DisplayControlService.setBrightness(id, level)
+        guard Self.isLit(DisplayControlService.brightness(id), taken: taken, isLast: isLast) else { return false }
+        settle()
+        return true
+    }
+
+    /// Pure: a screen that doesn't tell its brightness counts at the last try,
+    /// if it took the value.
+    nonisolated static func isLit(_ now: Float?, taken: Bool, isLast: Bool) -> Bool {
+        now.map { $0 >= 0.02 } ?? (isLast && taken)
     }
 
     /// At launch: AOM was killed with the screen dark, and its guard as well.
     static func settleWhatIsOwed() {
         guard UserDefaults.standard.object(forKey: owedKey) != nil, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
-        giveLightBack()
-        UserDefaults.standard.removeObject(forKey: owedKey)
+        shared.giveLightBack()
     }
 
     // MARK: The guard
@@ -283,7 +309,9 @@ final class BuiltInDisplayOff: AOMExtraService, ObservableObject {
     /// AirPlay, Sidecar, DisplayLink and other screens made by software: they can
     /// go with their app, without a cable that is pulled out.
     static func isSoftware(_ id: CGDirectDisplayID) -> Bool {
-        guard let facts = info?(id)?.takeRetainedValue() as? [String: Any] else { return false }
+        guard let info else { return false }
+        // One that macOS tells nothing of could be any: the screen stays on.
+        guard let facts = info(id)?.takeRetainedValue() as? [String: Any] else { return true }
         return facts["kCGDisplayIsVirtualDevice"] as? Bool ?? false || facts["kCGDisplayIsAirPlay"] as? Bool ?? false
     }
 

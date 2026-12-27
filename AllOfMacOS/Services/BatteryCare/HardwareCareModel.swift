@@ -265,12 +265,12 @@ final class HardwareCareModel: ObservableObject {
     @MainActor
     private func askToKeepFan(_ preset: FanPreset, previous: FanPreset) {
         guard let back = preset.goesBack(from: previous, waiting: fanWithoutAnswer) else {
-            if fanWithoutAnswer != nil { AOMKeepOrRevert.shared.withdraw() }
+            if fanWithoutAnswer != nil { AOMKeepOrRevert.shared.withdraw(owner: "fan") }
             fanWithoutAnswer = nil
             return
         }
         fanWithoutAnswer = back
-        AOMKeepOrRevert.shared.ask("Keep This Fan Setting?", symbol: "fanblades", line: { "The fans return to \(back.title) in \($0) s" },
+        AOMKeepOrRevert.shared.ask("Keep This Fan Setting?", owner: "fan", symbol: "fanblades", line: { "The fans return to \(back.title) in \($0) s" },
                                    kept: { [weak self] in self?.fanWithoutAnswer = nil }) { [weak self] in
             self?.setFanBack(to: back)
         }
@@ -278,7 +278,7 @@ final class HardwareCareModel: ObservableObject {
 
     /// The helper may still be busy with something else: then a moment later.
     @MainActor
-    private func setFanBack(to preset: FanPreset, tries: Int = 40) {
+    private func setFanBack(to preset: FanPreset, tries: Int = 240) {
         guard busy, tries > 0 else { return setFan(preset) }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(250))

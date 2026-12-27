@@ -35,7 +35,7 @@ enum PaletteMenuBarItems {
             var items: [Item] = []
             for app in NSWorkspace.shared.runningApplications where !app.isTerminated && app.processIdentifier != own {
                 guard !Task.isCancelled else { return [] }
-                let flat = AOMMenuShelfProbe.flatItems(pid: app.processIdentifier).items
+                let read = AOMMenuShelfProbe.flatItems(pid: app.processIdentifier), flat = read.items
                 var counts: [String: Int] = [:]
                 for entry in flat where !entry.node.identifier.isEmpty { counts[entry.node.identifier, default: 0] += 1 }
                 for (index, entry) in flat.enumerated() {
@@ -46,8 +46,9 @@ enum PaletteMenuBarItems {
                     let shelf = AOMMenuShelfItem(pid: app.processIdentifier, ownerBundleID: app.bundleIdentifier ?? "pid:\(app.processIdentifier)",
                                                  ownerName: name, title: raw ?? name, axIdentifier: entry.node.identifier,
                                                  ordinal: index, siblings: flat.count,
-                                                 identifierIsUnique: (counts[entry.node.identifier] ?? 0) <= 1,
-                                                 axDescription: entry.node.description)
+                                                 identifierIsUnique: !read.truncated && (counts[entry.node.identifier] ?? 0) <= 1,
+                                                 axDescription: entry.node.description,
+                                                 canShowMenu: entry.node.actions.contains("AXShowMenu"))
                     let alias = shelf.stableKey.flatMap { aliases[$0]?.name }.flatMap { $0.isEmpty ? nil : $0 }
                     items.append(Item(pid: app.processIdentifier, appName: name, bundleID: app.bundleIdentifier,
                                       title: alias ?? shelf.baseName, index: index, x: point.x,
@@ -64,16 +65,10 @@ enum PaletteMenuBarItems {
     /// press). 9.3.1: found again by the shelf's rule, by its identifier or by
     /// its place among as many. It went by the place alone, so once an app had
     /// shown or taken away an icon since the list was read, ↩ opened the next.
+    /// 9.6.2: the shelf's own way. An item that offered its menu and doesn't
+    /// any more isn't pressed instead, which could have switched something.
     @discardableResult
-    static func press(_ item: Item) -> Bool {
-        let list = AOMMenuShelfProbe.flatItems(pid: item.pid).items
-        let live = list.map { AOMMenuShelfPolicy.Live(identifier: $0.node.identifier, title: $0.node.title) }
-        guard let index = AOMMenuShelfPolicy.resolve(item.shelf, in: live) else { return false }
-        let target = list[index]
-        AXUIElementSetMessagingTimeout(target.element, 0.2)
-        let action = target.node.actions.contains("AXShowMenu") ? "AXShowMenu" : kAXPressAction as String
-        return opened(AXUIElementPerformAction(target.element, action as CFString))
-    }
+    static func press(_ item: Item) -> Bool { AOMMenuShelfProbe.activate(item.shelf) }
 
     /// Pure (9.3.1): many apps answer when their menu is closed again. Waited
     /// for that long, an open menu was announced as "Couldn't Open".

@@ -337,6 +337,13 @@ final class FocusIdleAppsController: ObservableObject {
             guard let self else { return }
             self.memory[pid] = totals[pid] ?? self.memory[pid]
             let now = self.clock()
+            // 9.6.2: the rules may have been turned off or changed, and the app
+            // used, while it was measured.
+            guard manual || self.stillDue(decision, underPressure: underPressure, now: now) else {
+                self.pendingQuits[pid] = nil
+                completion?()
+                return
+            }
             var context = self.context(now: now)
             context.waitingToQuit.remove(pid)
             // 7.60 (line audit W16): the same launch of the same app, not
@@ -359,6 +366,14 @@ final class FocusIdleAppsController: ObservableObject {
             self.onChange?()
             completion?()
         }
+    }
+
+    private func stillDue(_ decision: FocusIdleDecision, underPressure: Bool, now: Date) -> Bool {
+        guard isActive, !away, now >= actionsAllowedAfter, pendingQuits[decision.app.pid] != nil,
+              rules.contains(decision.rule) else { return false }
+        if underPressure { return pressure.isHigh && settings.settings.memoryPressureEnabled }
+        guard let minutes = decision.rule.quitAfterMinutes else { return false }
+        return idleSeconds(for: decision.app, now: now) >= TimeInterval(minutes * 60)
     }
 
     /// An app asked to quit a minute ago and still open is probably asking

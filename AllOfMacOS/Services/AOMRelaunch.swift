@@ -22,6 +22,7 @@ enum AOMRelaunch {
         task.arguments = arguments(pid: ProcessInfo.processInfo.processIdentifier,
                                    bundlePath: Bundle.main.bundlePath)
         do { try task.run() } catch {
+            AOMQuitQuestion.restartFailed()
             // As the menu's Restart says it; the button did nothing (9.3.1).
             GestureHUD.shared.show(title: "Restart Didn't Start", detail: "AOM stays open. Quit and open it again.")
             return

@@ -420,7 +420,13 @@ struct OnScreenWindow: Equatable {
     /// origin). Over the Dock, the menu bar or a panel the answer is nil, so a
     /// quit never reaches through to a window underneath.
     static func owner(at point: CGPoint, in windows: [OnScreenWindow], excluding own: pid_t) -> pid_t? {
-        for window in windows where window.pid != own && window.alpha > 0 && window.bounds.contains(point) {
+        for window in windows where window.alpha > 0 && window.bounds.contains(point) {
+            // 9.6.2: a window of AOM's own covers what is under it, as any does.
+            // What AOM only draws over everything is higher up, and is no window.
+            if window.pid == own {
+                if (0...8).contains(window.layer) { return nil }
+                continue
+            }
             return window.layer == 0 ? window.pid : nil
         }
         return nil

@@ -121,10 +121,12 @@ final class QuickInputSwitchTests: XCTestCase {
     private final class Desk {
         var started: [Int] = [], caps: [Bool] = [], sent: [(code: Int64, down: Bool)] = [], barriers = 0
         var timers: [(TimeInterval, () -> Void)] = []
+        var place = QuickInputSwitchTap.Place(pid: 1)
         lazy var tap: QuickInputSwitchTap = {
             let tap = QuickInputSwitchTap(holds: true, start: { [unowned self] in started.append($0) },
                                           capsLock: { [unowned self] in caps.append($0) })
             tap.later = { [unowned self] in timers.append(($0, $1)) }
+            tap.place = { [unowned self] in place }
             tap.sendBarrier = { [unowned self] in barriers += 1 }
             tap.send = { [unowned self] event, _ in sent.append((event.getIntegerValueField(.keyboardEventKeycode), event.type == .keyDown)) }
             return tap
@@ -180,6 +182,23 @@ final class QuickInputSwitchTests: XCTestCase {
         desk.tap.settle(2)
         XCTAssertEqual(desk.barriers, 1)
         XCTAssertTrue(desk.key(kVK_ANSI_K))
+    }
+
+    /// 9.6.2: what was typed for one app doesn't land in another, or in a password field.
+    func testLettersThatWaitedDontFollowToAnotherPlace() {
+        for now in [QuickInputSwitchTap.Place(pid: 2), .init(pid: 1, isSecure: true), .init(pid: 1, isLocked: true)] {
+            let desk = Desk()
+            desk.key(kVK_Shift)
+            desk.key(kVK_F19)
+            desk.key(kVK_ANSI_D)
+            desk.key(kVK_ANSI_D, down: false)
+            desk.key(kVK_ANSI_A, down: false)
+            desk.place = now
+            desk.fire(QuickInputSwitchPolicy.patience)
+            desk.fire(0.05)
+            XCTAssertEqual(desk.sent.map(\.code), [Int64(kVK_ANSI_A)], "a key that was down before comes up")
+            XCTAssertTrue(desk.key(kVK_ANSI_K))
+        }
     }
 
     func testHoldingTurnsCapitalsOnAndTheNextPressTurnsThemOff() {

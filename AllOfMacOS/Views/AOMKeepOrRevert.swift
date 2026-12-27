@@ -12,13 +12,18 @@ final class AOMKeepOrRevert {
     private var panel: NSPanel?
     private var timer: Timer?
     private var back: (@MainActor () -> Void)?
+    /// Whose question it is.
+    private var owner = ""
 
     /// - line: what happens in so many seconds, "The fans return to Auto in 12 s".
     /// - revert: not called when `withdraw` or another question comes before the
     ///   answer. Who asks again keeps what to go back to.
-    func ask(_ title: String, symbol: String, line: @escaping (Int) -> String, kept: @escaping @MainActor () -> Void = {},
+    /// 9.6.2: a question of another owner goes back first. It was forgotten, and
+    /// fans by hand stayed without a yes once the screen was asked about.
+    func ask(_ title: String, owner: String, symbol: String, line: @escaping (Int) -> String, kept: @escaping @MainActor () -> Void = {},
              revert: @escaping @MainActor () -> Void) {
-        close()
+        if back != nil, owner != self.owner { goBack() } else { close() }
+        self.owner = owner
         back = revert
         let timer = Timer(timeInterval: Self.seconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.goBack() }
@@ -36,7 +41,7 @@ final class AOMKeepOrRevert {
     }
 
     /// The question is settled some other way.
-    func withdraw() { close() }
+    func withdraw(owner: String) { if owner == self.owner { close() } }
 
     private func goBack() {
         let back = back

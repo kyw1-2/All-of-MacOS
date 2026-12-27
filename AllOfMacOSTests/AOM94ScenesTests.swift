@@ -128,7 +128,13 @@ final class AOM94ScenesTests: XCTestCase {
         let all = SaveOpenModel.scene(found, name: " w ", left: [])
         XCTAssertEqual(all.name, "w")
         XCTAssertEqual(all.contents, found.contents)
-        let some = SaveOpenModel.scene(found, name: "w", left: ["app.com.apple.Safari", "terminal.com.apple.Terminal.0", "file.com.apple.Preview.0", "folder.0"])
+        let some = SaveOpenModel.scene(found, name: "w", left: ["app.com.apple.Safari"].union(items.filter {
+            switch $0.kind {
+            case .folder, .file("com.apple.Preview"): true
+            case .terminal("com.apple.Terminal"): $0.title != "server"
+            default: false
+            }
+        }.map(\.id)))
         XCTAssertEqual(some.contents?.browsers, [])
         XCTAssertEqual(some.contents?.terminals.first?.paths, ["/Users/me/dev/server"])
         XCTAssertEqual(some.contents?.documents, [])

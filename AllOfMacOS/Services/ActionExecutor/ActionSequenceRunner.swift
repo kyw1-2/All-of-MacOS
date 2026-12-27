@@ -48,36 +48,44 @@ final class ActionSequenceRunner {
             if self?.cancelled == false { body() }
         }
     }
-    private func sequence(_ actions: [TriggerAction], index: Int, completion: @escaping (Bool) -> Void) {
+    /// `retries`: the group they are in is to be tried again.
+    private func sequence(_ actions: [TriggerAction], index: Int, retries: Bool = false, completion: @escaping (Bool) -> Void) {
         guard !cancelled else { return }
         guard actions.indices.contains(index) else { completion(true); return }
         let action = actions[index]
-        guard action.isEnabled else { sequence(actions, index: index + 1, completion: completion); return }
+        guard action.isEnabled else { sequence(actions, index: index + 1, retries: retries, completion: completion); return }
         later(action.parameters.delayBeforeMs ?? 0) {
             // Conditions are evaluated at execution time, after the requested delay.
             guard self.matches(action) else {
                 self.onStep?(action, .noMatch)
-                self.sequence(actions, index: index + 1, completion: completion)
+                self.sequence(actions, index: index + 1, retries: retries, completion: completion)
                 return
             }
-            self.attempt(action, mayRetry: action.parameters.retriesOnFailure == true) { ok in
+            self.attempt(action, mayRetry: retries || action.parameters.retriesOnFailure == true) { ok in
                 self.onStep?(action, ok ? .ran : self.outcome(ofFailed: action))
                 guard ok || action.parameters.continueOnFailure == true else { completion(false); return }
                 // Break Loop skips the rest of every enclosing list up to its loop.
                 if self.breakPending { completion(true); return }
                 self.later(action.parameters.delayAfterMs ?? 0) {
-                    self.sequence(actions, index: index + 1, completion: completion)
+                    self.sequence(actions, index: index + 1, retries: retries, completion: completion)
                 }
             }
         }
     }
-    /// Once more after two seconds, where the step says so.
-    private func attempt(_ action: TriggerAction, mayRetry: Bool, completion: @escaping (Bool) -> Void) {
-        iteration(action, remaining: action.parameters.repeatCount ?? 1) { ok in
-            guard !ok, mayRetry, self.outcome(ofFailed: action) != .stopped else { completion(ok); return }
-            self.later(ActionParameters.retryDelayMs) { self.attempt(action, mayRetry: false, completion: completion) }
+    /// Once more after two seconds, where the step says so. 9.6.2: of a group,
+    /// the step in it that failed, and of a step that repeats, the turns that
+    /// are left. All of it ran again: a window opened twice, and a toggle went
+    /// the other way.
+    private func attempt(_ action: TriggerAction, mayRetry: Bool, turns: Int? = nil, completion: @escaping (Bool) -> Void) {
+        let isGroup = action.actionType.canContainChildren
+        iteration(action, remaining: turns ?? action.parameters.repeatCount ?? 1, retries: mayRetry && isGroup) { ok in
+            guard !ok, mayRetry, !isGroup, self.outcome(ofFailed: action) != .stopped else { completion(ok); return }
+            let left = self.turnsLeft
+            self.later(ActionParameters.retryDelayMs) { self.attempt(action, mayRetry: false, turns: left, completion: completion) }
         }
     }
+    /// Of the step that failed last, that turn included.
+    private var turnsLeft = 1
 
     /// A newer press took over, or the question was cancelled: that is no failure.
     /// A group failed as the step in it did.
@@ -93,27 +101,27 @@ final class ActionSequenceRunner {
         return lastFailure
     }
 
-    private func iteration(_ action: TriggerAction, remaining: Int, completion: @escaping (Bool) -> Void) {
+    private func iteration(_ action: TriggerAction, remaining: Int, retries: Bool = false, completion: @escaping (Bool) -> Void) {
         guard !cancelled else { return }
         var replied = false
         let done: (Bool) -> Void = { ok in
             guard !replied, !self.cancelled else { return }; replied = true
-            guard ok else { completion(false); return }
+            guard ok else { self.turnsLeft = remaining; completion(false); return }
             guard remaining > 1, !self.breakPending else { completion(true); return }
             // Yield even for a zero interval to avoid deep synchronous recursion.
             DispatchQueue.main.async {
-                self.later(action.parameters.repeatIntervalMs ?? 0) { self.iteration(action, remaining: remaining - 1, completion: completion) }
+                self.later(action.parameters.repeatIntervalMs ?? 0) { self.iteration(action, remaining: remaining - 1, retries: retries, completion: completion) }
             }
         }
         if action.actionType == .actionGroup {
-            sequence(action.parameters.children ?? [], index: 0, completion: done)
+            sequence(action.parameters.children ?? [], index: 0, retries: retries, completion: done)
         } else if action.actionType == .ifElse {
             let branch = branchMatches(action) ? action.parameters.children : action.parameters.elseChildren
-            sequence(branch ?? [], index: 0, completion: done)
+            sequence(branch ?? [], index: 0, retries: retries, completion: done)
         } else if action.actionType == .wait {
             later(action.parameters.waitMs ?? 250) { done(true) }
         } else if action.actionType == .repeatLoop {
-            loop(action.parameters.children ?? [], remaining: action.parameters.loopCount ?? 2, completion: done)
+            loop(action.parameters.children ?? [], remaining: action.parameters.loopCount ?? 2, retries: retries, completion: done)
         } else if action.actionType == .breakLoop {
             ActionExecutor.onActionExecuted?(action)
             breakPending = true; done(true)
@@ -123,10 +131,10 @@ final class ActionSequenceRunner {
             let steps = (action.parameters.children ?? []).filter(\.isEnabled)
             guard !steps.isEmpty else { done(true); return }
             let step = ActionFlowState.nextCycleIndex(id: action.id, count: steps.count, resetAfter: action.parameters.cycleResetSeconds)
-            sequence([steps[step]], index: 0, completion: done)
+            sequence([steps[step]], index: 0, retries: retries, completion: done)
         } else if action.actionType == .toggleOnOff {
             let on = ActionFlowState.nextToggle(id: action.id)
-            sequence((on ? action.parameters.children : action.parameters.elseChildren) ?? [], index: 0, completion: done)
+            sequence((on ? action.parameters.children : action.parameters.elseChildren) ?? [], index: 0, retries: retries, completion: done)
         } else if action.actionType == .debounce {
             ActionExecutor.onActionExecuted?(action)
             // Only the newest run with this action's id continues; older ones stop.
@@ -143,14 +151,14 @@ final class ActionSequenceRunner {
     }
     /// Repeat N Times. Yields between passes so a long loop never recurses deeply
     /// or starves the main queue.
-    private func loop(_ steps: [TriggerAction], remaining: Int, completion: @escaping (Bool) -> Void) {
+    private func loop(_ steps: [TriggerAction], remaining: Int, retries: Bool, completion: @escaping (Bool) -> Void) {
         guard !cancelled else { return }
         guard remaining > 0 else { completion(true); return }
-        sequence(steps, index: 0) { [weak self] ok in
+        sequence(steps, index: 0, retries: retries) { [weak self] ok in
             guard let self, !self.cancelled else { return }
             guard ok else { completion(false); return }
             if self.breakPending { self.breakPending = false; completion(true); return }
-            DispatchQueue.main.async { self.loop(steps, remaining: remaining - 1, completion: completion) }
+            DispatchQueue.main.async { self.loop(steps, remaining: remaining - 1, retries: retries, completion: completion) }
         }
     }
 }

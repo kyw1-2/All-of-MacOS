@@ -51,6 +51,9 @@ public struct AOMListSelection<ID: Hashable>: Equatable {
     /// Select All: `ids` is what it says is chosen now. The keys are where it
     /// grew, at the end away from where they were.
     public mutating func adopt(_ ids: Set<ID>, in order: [ID]) {
+        // 9.6.2: late news of rows that a filter has taken away since chose what
+        // nobody saw, and in an empty list ended AOM.
+        let ids = ids.intersection(order)
         guard ids != chosen else { return }
         let before = cursor.flatMap(order.firstIndex(of:)) ?? 0
         let listed = order.indices.filter { ids.contains(order[$0]) }

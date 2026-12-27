@@ -50,7 +50,10 @@ final class AOMDesk: ObservableObject {
     private var picturing: Task<Void, Never>?
     private static let dockLimit = 9
 
+    private var isFollowing = false
+
     func follow(_ follows: Bool) {
+        isFollowing = follows
         let center = NSWorkspace.shared.notificationCenter
         guard follows else {
             observers.forEach(center.removeObserver)
@@ -90,7 +93,9 @@ final class AOMDesk: ObservableObject {
         guard AXIsProcessTrusted() else { isAllowed = false; isRead = true; windows = []; return }
         isAllowed = true
         WindowManager.shared.readWindows { [weak self] found in
-            guard let self else { return }
+            // 9.6.2: the page went while the windows were read; what came late
+            // began to take their pictures again.
+            guard let self, self.isFollowing else { return }
             // Something is being placed right now: once it is done.
             guard let found else { return self.lookSoon() }
             DispatchQueue.global(qos: .userInitiated).async {
@@ -140,6 +145,7 @@ final class AOMDesk: ObservableObject {
     }
 
     private func take(_ found: [WindowManager.OpenWindow], server: [(pid: Int32, frame: CGRect, id: CGWindowID)]) {
+        guard isFollowing else { return }
         let order = AOMDeskGeometry.order(found.map { ($0.target.pid, $0.frame) }, server: server.map { ($0.pid, $0.frame) })
         var kept: [(window: AXUIElement, id: Int)] = []
         let next = order.map { index -> Window in
@@ -172,6 +178,7 @@ final class AOMDesk: ObservableObject {
             for id in wanted.reversed().prefix(16) {
                 guard !Task.isCancelled, let window = byID[id], !SwitcherThumbnailCache.shared.isFresh(id),
                       let image = try? await SwitcherThumbnailCache.capture(window) else { continue }
+                guard !Task.isCancelled else { return }
                 SwitcherThumbnailCache.shared.store(image, for: id)
                 self?.pictures[id] = image
             }

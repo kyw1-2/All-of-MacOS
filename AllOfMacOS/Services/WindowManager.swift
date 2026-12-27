@@ -110,10 +110,18 @@ final class WindowManager: ObservableObject {
     @MainActor func endNativeSnap(_ request: UUID) { history.invalidate(request) }
 
     @Published private(set) var layouts: [SavedWindowLayout] = {
-        guard let data = UserDefaults.standard.data(forKey: "AOMWindowLayoutsV1"), data.count <= 2_000_000,
-              let layouts = try? JSONDecoder().decode([SavedWindowLayout].self, from: data) else { return [] }
-        return Array(layouts.prefix(20))
+        guard let data = UserDefaults.standard.data(forKey: "AOMWindowLayoutsV1") else { return [] }
+        // 9.6.2: what was saved is read, whatever its size. Data that can't be
+        // is put aside, not written over by the next layout.
+        guard let layouts = try? JSONDecoder().decode([SavedWindowLayout].self, from: data) else {
+            UserDefaults.standard.set(data, forKey: WindowManager.unreadLayoutsKey)
+            return []
+        }
+        return layouts
     }()
+    static let unreadLayoutsKey = "AOMWindowLayoutsV1.unread"
+    /// More than this is no place for the preferences.
+    nonisolated static let layoutBytes = 2_000_000
     @Published private(set) var layoutBusy = false
     @Published private(set) var lastLayoutResult = ""
     /// Processes owning a layer-0 window on any Space; nil if the window
@@ -279,7 +287,7 @@ final class WindowManager: ObservableObject {
     }
     @discardableResult
     private func persistLayouts() -> Bool {
-        guard let data = try? JSONEncoder().encode(layouts) else { return false }
+        guard let data = try? JSONEncoder().encode(layouts), data.count <= Self.layoutBytes || data.count <= UserDefaults.standard.data(forKey: "AOMWindowLayoutsV1")?.count ?? 0 else { return false }
         UserDefaults.standard.set(data, forKey: "AOMWindowLayoutsV1")
         return true
     }

@@ -205,8 +205,11 @@ enum AppSwitcherKeys {
 
     /// ⌘ down, then Tab: macOS shows its app switcher with the next app selected.
     static func begin() -> Bool {
-        guard ActionPermissions.canPostEvents, commandKey(down: true) else { return false }
-        return SyntheticInput.key(tab, flags: .maskCommand, tap: .cghidEventTap)
+        guard ActionPermissions.canPostEvents else { return false }
+        if commandKey(down: true), SyntheticInput.key(tab, flags: .maskCommand, tap: .cghidEventTap) { return true }
+        // 9.6.2: ⌘ stayed down for whatever was typed next.
+        _ = commandKey(down: false)
+        return false
     }
 
     /// Tab (forward) or ⇧Tab (back), ⌘ still held.

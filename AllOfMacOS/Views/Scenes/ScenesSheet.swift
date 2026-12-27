@@ -61,8 +61,9 @@ struct ScenesSheet: View {
         .onChange(of: runner.isRunning) { _, running in if !running { readPlan() } }
         .aomSheet(item: $editing) { scene in
             SceneEditor(scene: scene) { saved in
-                store.save(saved)
+                if let problem = store.save(saved) { return problem }
                 editing = nil
+                return nil
             } onCancel: { editing = nil }
         }
     }
@@ -159,7 +160,8 @@ struct ScenesSheet: View {
 /// Save (an app set to open and to quit, no name, no step).
 struct SceneEditor: View {
     @State var scene: SceneProfile
-    let onSave: (SceneProfile) -> Void
+    /// What kept it from being saved; nil when it is.
+    let onSave: (SceneProfile) -> String?
     let onCancel: () -> Void
     /// 9.5.9: what is to run it by itself, added once the scene is saved. It
     /// was added at once, and ran the scene after Cancel too.
@@ -173,6 +175,7 @@ struct SceneEditor: View {
     /// As it was when the editor opened, and what Done found missing.
     @State private var opened: SceneProfile?
     @State private var missing: String?
+    @State private var refusal: String?
 
     private static let keepAwakeChoices: [(String, Int?)] = [("Leave as it is", nil), ("1 hour", 60), ("2 hours", 120), ("4 hours", 240), ("Until turned off", 0)]
 
@@ -181,6 +184,11 @@ struct SceneEditor: View {
             SnapSheetHeader(title: scene.name.isEmpty ? "New Scene" : scene.name) { done() }
             if let missing, scene.problems.contains(missing) {
                 AOMEditorNote(missing, tone: .warning)
+                    .padding(.horizontal, AOMSpace.x4)
+                    .padding(.top, AOMSpace.x2)
+            }
+            if let refusal {
+                AOMEditorNote("Not saved: \(refusal)", tone: .warning)
                     .padding(.horizontal, AOMSpace.x4)
                     .padding(.top, AOMSpace.x2)
             }
@@ -292,7 +300,8 @@ struct SceneEditor: View {
     }
 
     private func save() {
-        onSave(scene)
+        refusal = onSave(scene)
+        guard refusal == nil else { return }
         // Where the scene is by now, and only what it doesn't have yet.
         guard SceneStore.shared.scenes.contains(where: { $0.id == scene.id }) else { return }
         SceneAutomation.add(newTriggers, for: scene)

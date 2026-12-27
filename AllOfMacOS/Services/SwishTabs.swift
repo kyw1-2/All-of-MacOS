@@ -164,7 +164,10 @@ private enum SwishTabAX {
 
     static func perform(_ element: AXUIElement, _ action: String, _ deadline: AXDeadline) -> Bool {
         guard deadline.allow(element) else { return false }
-        return AXUIElementPerformAction(element, action as CFString) == .success
+        // 9.6.2: as with `press`: an answer that is late may be of a tab that
+        // has closed, and ⌘W after it closed the next one.
+        let answer = AXUIElementPerformAction(element, action as CFString)
+        return answer == .success || answer == .cannotComplete
     }
 
     /// A radio-button tab is selected when its value is 1; other tab buttons

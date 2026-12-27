@@ -645,7 +645,7 @@ extension QuickCommandPalette {
         return items.map { item in
             var row = screenRow(item.id, item.title, [item.appName, item.detail].compactMap { $0 }.aomMetaLine(), icon: "menubar.rectangle",
                                 group: item.x > 0 ? "Menu bar, right to left" : "Not placed on screen",
-                                primary: PaletteAction(title: "Open Its Menu", symbol: "cursorarrow.click") {
+                                primary: PaletteAction(title: item.shelf.canShowMenu ? "Open Its Menu" : "Click It", symbol: "cursorarrow.click") {
                                     // Another app is asked, which can take its time.
                                     Task.detached(priority: .userInitiated) {
                                         guard !PaletteMenuBarItems.press(item) else { return }

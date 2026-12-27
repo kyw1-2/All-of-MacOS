@@ -158,6 +158,11 @@ final class AutomationRuns {
     }
     private var saving: DispatchWorkItem?
     private var isLoaded = false
+    /// The file was read, or there is none to read.
+    private(set) var isReady = false
+    private var waiting: [() -> Void] = []
+    /// Counts the times it was cleared: what was read before one is dropped.
+    private var epoch = 0
     nonisolated private static let queue = DispatchQueue(label: "com.kyw.allofmacos.automation-runs", qos: .utility)
 
     init(file: URL?) { self.file = file }
@@ -241,7 +246,24 @@ final class AutomationRuns {
         }.map(\.id)
     }
 
+    /// 9.6.2: asked right after a start, "Run to Here" saw no runs at all and
+    /// moved a file again without a word.
+    func whenReady(_ body: @escaping () -> Void) {
+        load()
+        if isReady { body() } else { waiting.append(body) }
+    }
+
+    private func becomeReady() {
+        isReady = true
+        let bodies = waiting
+        waiting = []
+        bodies.forEach { $0() }
+    }
+
     func clear() {
+        epoch &+= 1
+        lastRecorded = [:]
+        recordedOrder = [:]
         runs = [:]
         lastSteps = [:]
         unsaved = []
@@ -249,6 +271,7 @@ final class AutomationRuns {
         saving = nil
         isLoaded = true
         if let file { Self.queue.async { try? FileManager.default.removeItem(at: file) } }
+        becomeReady()
         changed.send(UUID())
     }
 
@@ -259,19 +282,24 @@ final class AutomationRuns {
     private func load() {
         guard !isLoaded else { return }
         isLoaded = true
-        guard let file else { return }
+        guard let file else { becomeReady(); return }
+        let epoch = epoch
         Self.queue.async {
-            guard let data = try? Data(contentsOf: file) else { return }
+            guard let data = try? Data(contentsOf: file) else {
+                AOMMain.async { [weak self] in self?.becomeReady() }
+                return
+            }
             let (found, lines) = Self.read(data)
             if lines > found.values.reduce(0, { $0 + $1.count }) * 2 + 200 {
                 try? Self.lines(found.values.flatMap { $0 }).write(to: file, options: .atomic)
             }
             AOMMain.async { [weak self] in
-                guard let self else { return }
+                guard let self, epoch == self.epoch else { return }
                 for (trigger, old) in found {
                     let new = runs[trigger] ?? []
                     runs[trigger] = Array((old.filter { run in !new.contains { $0.id == run.id } } + new).suffix(Self.kept))
                 }
+                becomeReady()
                 changed.send(UUID())
             }
         }
@@ -305,6 +333,17 @@ final class AutomationRuns {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
+    nonisolated private static func append(_ data: Data, to file: URL) throws {
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            return try data.write(to: file, options: .atomic)
+        }
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: data)
+    }
+
     /// `waits` at quit: the write is done when this returns.
     func flush(waits: Bool = false) {
         saving?.cancel()
@@ -312,16 +351,15 @@ final class AutomationRuns {
         guard let file, !unsaved.isEmpty else { return }
         let new = runs.values.flatMap { $0 }.filter { unsaved.contains($0.id) }.sorted { $0.at < $1.at }
         unsaved = []
+        let epoch = epoch
         let write = {
-            let data = Self.lines(new)
-            guard let handle = try? FileHandle(forWritingTo: file) else {
-                try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? data.write(to: file, options: .atomic)
-                return
+            do { try Self.append(Self.lines(new), to: file) } catch {
+                // 9.6.2: a full disk lost them; they go with the next ones.
+                AOMMain.async { [weak self] in
+                    guard let self, epoch == self.epoch else { return }
+                    unsaved.formUnion(new.map(\.id))
+                }
             }
-            defer { try? handle.close() }
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: data)
         }
         if waits { Self.queue.sync(execute: write) } else { Self.queue.async(execute: write) }
     }

@@ -1964,6 +1964,10 @@ struct ModernGesturesWorkspace: View {
     private func runToHere(_ step: UUID, in id: AutomationEditorID, reviewed: [TriggerAction]? = nil) {
         guard !PresetManager.isUIPreview, runStates[id] != .running, let live = beginEditing(id), live.canRunEditorSteps,
               let index = live.actions.firstIndex(where: { $0.id == step }) else { return }
+        guard AutomationRuns.shared.isReady else {
+            AutomationRuns.shared.whenReady { runToHere(step, in: id, reviewed: reviewed) }
+            return
+        }
         let kept = AutomationRuns.shared.stepsToKeep(before: step, in: live.actions, of: live.id)
         let steps = live.actions[...index].filter { !kept.contains($0.id) }
         guard ActionTree.problem(Array(steps)) == nil, ActionTree.missing(Array(steps)) == nil else { return }

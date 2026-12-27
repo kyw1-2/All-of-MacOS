@@ -391,6 +391,9 @@ final class TimeTracker: ObservableObject {
         // 7.35 (P1-13): a title read before Erase belongs to the erased
         // records; 9.2: and one read before another app came, to the last app.
         guard generation == self.generation else { return }
+        // 9.6.2: and one that came after the tracking, the titles or this app
+        // were turned off, or while the screen is locked, is nobody's.
+        guard isEnabled, recordsTitles, !isPaused, screenInUse, !ScreenLock.isLockedForPolling, !excluded.contains(bundleID) else { return }
         let now = Date()
         guard Self.dayKey(now) == ledgerDay else { return } // the day turned while the title was read
         ledger.record(bundleID: bundleID, app: app, title: title, at: now, idle: false)

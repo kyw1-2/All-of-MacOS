@@ -179,8 +179,8 @@ final class ConnectionMap: ObservableObject {
                                    icon: "xmark.octagon")
             return
         }
-        guard started == nil || PaletteProcesses.bsd(pid_t(pid))?.started == started else {
-            GestureHUD.shared.show(title: "Not Quit", detail: "\(name) has already quit; process \(pid) is another program now.",
+        guard let started, PaletteProcesses.bsd(pid_t(pid))?.started == started else {
+            GestureHUD.shared.show(title: "Not Quit", detail: started == nil ? "AOM can’t tell which process that was. The list is read again." : "\(name) has already quit; process \(pid) is another program now.",
                                    icon: "xmark.octagon")
             refresh()
             return

@@ -109,15 +109,27 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
         }
         cameras = found.devices
         guard let id = Self.camera(chosen: cameraID, usual: AVCaptureDevice.default(for: .video)?.uniqueID,
-                                   among: cameras.map(\.uniqueID)) else { phase = .noCamera; return }
+                                   among: cameras.map(\.uniqueID)) else {
+            // 9.6.2: its only switch is on the picture, which is gone.
+            if checksMicrophone { stopMicrophone() }
+            phase = .noCamera
+            return
+        }
         // The picture goes on when another camera came or the window was asked for again.
         if phase == .running, id == cameraID { return }
         phase = .asking
-        guard await AVCaptureDevice.requestAccess(for: .video) else { phase = .denied; return }
+        guard await AVCaptureDevice.requestAccess(for: .video) else {
+            if checksMicrophone { stopMicrophone() }
+            phase = .denied
+            return
+        }
         guard panel?.isVisible == true else { return }
         choose(id)
         phase = .running
     }
+
+    /// Whether the mirror's camera is counted among AOM's own.
+    nonisolated private static let counts = AOMLocked(false)
 
     func choose(_ id: String) {
         cameraID = id
@@ -131,7 +143,12 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
             if session.canSetSessionPreset(preset) { session.sessionPreset = preset }
             if let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) { session.addInput(input) }
             session.commitConfiguration()
-            if !session.isRunning { AOMInUse.ownCameras.withValue { $0 += 1 }; session.startRunning() }
+            if !session.isRunning {
+                AOMMirror.counts.withValue { counts in
+                    if !counts { counts = true; AOMInUse.ownCameras.withValue { $0 += 1 } }
+                }
+                session.startRunning()
+            }
         }
     }
 
@@ -198,7 +215,11 @@ final class AOMMirror: NSObject, ObservableObject, NSWindowDelegate {
         list = nil
         let session = session
         queue.async {
-            if session.isRunning { session.stopRunning(); AOMInUse.ownCameras.withValue { $0 = max(0, $0 - 1) } }
+            if session.isRunning { session.stopRunning() }
+            // Also for a camera that never started: it stayed counted as AOM's.
+            AOMMirror.counts.withValue { counts in
+                if counts { counts = false; AOMInUse.ownCameras.withValue { $0 = max(0, $0 - 1) } }
+            }
             session.beginConfiguration()
             session.inputs.forEach(session.removeInput)
             session.commitConfiguration()

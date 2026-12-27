@@ -365,7 +365,8 @@ public final class FilesDialogTracker: @unchecked Sendable {
         usleep(120_000)
         guard front() else { return .failure(.notFrontmost) }
         // 9.6: with Go to Folder closed by hand, Return would press Open.
-        guard goToSheet(in: dialog) != nil else { return .failure(.cancelled) }
+        // 9.6.2: and it is the one the path was put into, not another window's.
+        guard let now = goToSheet(in: dialog), CFEqual(now, sheet) else { return .failure(.cancelled) }
         FilesKeys.post(CGKeyCode(kVK_Return))
         let closed = wait(3.0, { self.goToSheet(in: dialog) == nil ? true : nil }) ?? false
         guard closed else {

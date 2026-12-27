@@ -656,12 +656,16 @@ final class CaptureCoordinator {
 
         let action = pins ? .doNothing : actionOverride ?? CaptureSettings.afterCapture
         var captured = clean
-        if !marks.isEmpty, action != .openAnnotate {
-            guard let marked = await CaptureMark.drawn(marks, on: clean) else {
+        // 9.6.2: the editor gets the marks as its own objects, but what was
+        // blacked out isn't in the picture the history and the file keep.
+        let drawn = action == .openAnnotate ? marks.filter { $0.kind == .cover } : marks
+        if !drawn.isEmpty {
+            guard let marked = await CaptureMark.drawn(drawn, on: clean) else {
                 // Without them a cover would be missing: nothing goes out as if it were there.
-                GestureHUD.shared.show(title: "Marks Not Drawn", detail: "The capture opens in the editor with them", kind: .failure)
-                let stored = CaptureHistory.shared.add(clean, url: nil)
-                AnnotationEditorController.shared.open(capture: stored, url: nil, marks: marks.map { $0.object(on: clean.globalRect) })
+                GestureHUD.shared.show(title: "Marks Not Drawn", detail: "The capture opens in the editor with them; it isn't saved yet", kind: .failure)
+                let unsaved = CaptureHistoryEntry(image: clean.image, kind: clean.kind, capturedAt: clean.capturedAt,
+                                                  windowTitle: clean.windowTitle, fileURL: nil, scale: clean.scale)
+                AnnotationEditorController.shared.open(capture: unsaved, url: nil, marks: marks.map { $0.object(on: clean.globalRect) })
                 return false
             }
             captured = marked
@@ -714,7 +718,8 @@ final class CaptureCoordinator {
             // Annotation is still useful even if persisting the original fails;
             // never silently disguise that failure as a successful save. 9.2:
             // the editor has the pixels and doesn't wait for the file.
-            AnnotationEditorController.shared.open(capture: stored, url: nil, marks: marks.map { $0.object(on: clean.globalRect) })
+            AnnotationEditorController.shared.open(capture: stored, url: nil, marks: marks.map { $0.object(on: clean.globalRect) },
+                                                   base: drawn.isEmpty ? nil : clean.image)
             Task { @MainActor in
                 do {
                     CaptureHistory.shared.attachFile(try await ScreenCaptureService.shared.writeToDiskAsync(result), ifCurrent: target)

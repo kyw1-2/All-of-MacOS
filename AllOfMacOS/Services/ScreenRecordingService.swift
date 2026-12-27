@@ -666,6 +666,9 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     private func showKey(_ event: NSEvent) {
         guard isRecording, !isPaused else { return }
         guard !IsSecureEventInputEnabled() else { return }
+        // 9.6.2: only keys for the window that is in the recording. All Keys
+        // took what was typed on another display along.
+        guard Self.isTyped(in: Self.frontWindow(), recording: recordingRect) else { return }
         // By default only shortcuts and navigation keys are shown, so ordinary
         // typed text is not copied into the overlay; "All Keys" opts in.
         // Password fields (Secure Input) are always excluded above.
@@ -678,6 +681,19 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         guard let time = recordingTime() else { return }
         guard keyEvents.count < 60_000 else { inputEventsOverflowed = true; return }
         keyEvents.append(AOMKeystrokeEvent(time: time, label: label))
+    }
+
+    /// Pure: keys go to the front app's window; without one (the desktop) to
+    /// what is seen everywhere.
+    nonisolated static func isTyped(in window: CGRect?, recording area: CGRect) -> Bool {
+        window.map { !$0.intersection(area).isEmpty } ?? true
+    }
+
+    /// Where the front app's first window is, top-left origin.
+    private static func frontWindow() -> CGRect? {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
+        if let focused = AOMAX.element(AOMAX.app(pid), kAXFocusedWindowAttribute), let frame = AOMAX.frame(of: focused) { return frame }
+        return OnScreenWindow.current().first { $0.pid == pid && $0.layer == 0 && $0.alpha > 0 }?.bounds
     }
 
     /// The input track as it stands: pointer samples only when they replace

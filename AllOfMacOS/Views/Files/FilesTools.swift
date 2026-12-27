@@ -562,7 +562,8 @@ final class FileToolsModel: ObservableObject {
                 guard !users.isEmpty else { succeed("Nothing has \(url.lastPathComponent) open"); return }
                 toasts.dismiss()
                 processReview = ProcessReview(title: "Using \(url.lastPathComponent)", rows: users.map {
-                    .init(id: $0.id, pid: $0.pid, command: $0.command, detail: "PID \($0.pid) · \($0.user) · fd \($0.fileDescriptor)")
+                    .init(id: $0.id, pid: $0.pid, command: $0.command, detail: "PID \($0.pid) · \($0.user) · fd \($0.fileDescriptor)",
+                          started: PaletteProcesses.bsd($0.pid)?.started)
                 })
             } catch { fail("Couldn't Check", error.localizedDescription) }
         }
@@ -577,6 +578,12 @@ final class FileToolsModel: ObservableObject {
         alert.addButton(withTitle: "Cancel")
         alert.buttons.first?.hasDestructiveAction = true
         guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
+        // 9.6.2: the one that was listed, not another with its number.
+        guard let started = row.started, PaletteProcesses.bsd(row.pid)?.started == started else {
+            processReview?.rows.removeAll { $0.pid == row.pid }
+            fail("Not Quit", row.started == nil ? "AOM can’t tell which process that is. Look again." : "\(row.command) has already quit.")
+            return
+        }
         do {
             try NetworkTools.quit(pid: row.pid)
             processReview?.rows.removeAll { $0.pid == row.pid }

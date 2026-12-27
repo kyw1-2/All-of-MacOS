@@ -20,9 +20,10 @@ struct AOMVolumeTileHost: View {
     static func state(_ reading: AudioOutputReadback) -> AOMTileState {
         let muted = reading.muted == true
         let figure = reading.percent.map { "\(Int($0.rounded()))%" } ?? "On the device"
+        let device = AOMOutputLevel.shared.device
         return AOMTileState(title: "Volume", subtitle: muted ? "Muted" : figure,
                             symbol: muted ? "speaker.slash.fill" : "speaker.wave.2.fill", isOn: nil, value: muted ? "Muted" : figure,
-                            run: { AudioOutputService.shared.toggleOutputMute { _ in AOMOutputLevel.shared.read() } })
+                            run: { AudioOutputService.shared.toggleOutputMute(expected: device) { _ in AOMOutputLevel.shared.read() } })
     }
 }
 
@@ -35,6 +36,8 @@ struct AOMVolumeTile: View {
     @ObservedObject private var output = AOMOutputLevel.shared
     @State private var level = 0.0
     @State private var dragging = false
+    /// The output the hand began on: another that comes meanwhile isn't touched.
+    @State private var held: AudioOutputDevice?
 
     private var device: AudioOutputDevice? { output.device }
     private var reading: AudioOutputReadback { output.reading }
@@ -73,6 +76,7 @@ struct AOMVolumeTile: View {
                 .accessibilityLabel(muted ? "Unmute output" : "Mute output")
                 Slider(value: Binding(get: { level }, set: set), in: 0...100) { editing in
                     dragging = editing
+                    held = editing ? device : nil
                     if !editing { output.read(); follow() }
                 }
                 .controlSize(.small)
@@ -98,7 +102,7 @@ struct AOMVolumeTile: View {
 
     private func set(_ value: Double) {
         level = value
-        guard !PresetManager.isUIPreview, let device else { return }
+        guard !PresetManager.isUIPreview, let device = held ?? device, device.uid == self.device?.uid else { return }
         AudioOutputService.shared.setVolume(percent: value, expected: device) { done in
             guard !done else { return }
             output.read()
