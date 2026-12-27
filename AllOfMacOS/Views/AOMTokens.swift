@@ -742,7 +742,7 @@ struct AOMTint: Equatable, Hashable {
     /// an automation was amber on one, grey on the next). 4.5:1 under a
     /// block's white name and 3:1 on a dark card; the name is always beside it.
     enum Day: CaseIterable {
-        case classwork, event, focus, recording, automation, deadline, agent
+        case classwork, event, focus, recording, automation, deadline, agent, file
 
         init(_ kind: AOMRibbonBlock.Kind) {
             switch kind {
@@ -762,6 +762,7 @@ struct AOMTint: Equatable, Hashable {
             case .dday: self = .deadline
             case .agent: self = .agent
             case .automation: self = .automation
+            case .file: self = .file
             }
         }
 
@@ -774,6 +775,7 @@ struct AOMTint: Equatable, Hashable {
             case .automation: 0x6C7381
             case .deadline: 0xD43169
             case .agent: 0x1E8449
+            case .file: 0x0F7B8A
             }
         }
 

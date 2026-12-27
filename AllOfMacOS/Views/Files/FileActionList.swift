@@ -22,6 +22,8 @@ struct FileActionList {
         /// 9.7: can they be handed in together. Offered for files that are gone
         /// as well, as that is what it says.
         var check: (title: String?, run: @MainActor () -> Void)?
+        /// 9.8: one file to come back to at a time.
+        var reminds = false
         var pin: (isPinned: Bool, run: @MainActor () -> Void)?
         /// "Remove from Shelf…" asks first.
         var remove: (title: String, run: @MainActor () -> Void)?
@@ -65,6 +67,9 @@ struct FileActionList {
         case .compare: return page.opensTools ? compare : nil
         // Not through `withLive`, which leaves out the files that are gone.
         case .checkSubmission: return page.check.map { AOMBarAction(verb, $0.title, run: $0.run) }
+        case .remindMe:
+            guard page.reminds, exist, urls.count == 1, !folders.contains(urls[0]) else { return nil }
+            return AOMBarAction(verb, choices: FileReminders.choices(for: urls[0]))
         case .quickLook: return page.quickLook.flatMap { look in there(verb) { look($0) } }
         case .showInFinder: return there(verb) { FilesFileActions.reveal($0) }
         case .pin: return page.pin.map { pin in all(verb, pin.isPinned ? "Unpin" : nil) { _ in pin.run() } }

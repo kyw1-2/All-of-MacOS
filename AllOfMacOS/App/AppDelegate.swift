@@ -262,6 +262,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 AOMIslandController.shared.start()
                 AOMJobNews.start()
                 AOMTimers.shared.restore()
+                // 9.8: set before the start, which hands over a pressed notification.
+                FileReturnStore.shared.onOpen = { FileReminders.show($0) }
+                FileReturnStore.shared.start()
                 HUDPresenter.shared.islandRoute = { content, key, duration in
                     AOMIslandController.shared.show(AOMIslandTransient(
                         key: key ?? content.kind.rawValue, symbol: content.symbol, title: content.title,

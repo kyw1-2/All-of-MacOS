@@ -55,8 +55,23 @@ struct AOMBoardRow: View {
     /// The menu bar's Now page: smaller, with where or how in the tip.
     var compact = false
     var open: (() -> Void)?
+    /// 9.8: a file to come back to is done or moved on from its row. The first
+    /// has a button of its own.
+    var actions: (@MainActor () -> [AOMBarAction])?
 
     var body: some View {
+        if let actions {
+            HStack(spacing: 0) {
+                row
+                if !compact { AOMRowActions(target: "File", symbols: Array(actions().prefix(1)), actions: actions) }
+            }
+            .aomActionMenu(ring: AOMRadius.control, actions)
+        } else {
+            row
+        }
+    }
+
+    @ViewBuilder private var row: some View {
         let ending = AOMTodayBoard.ending(of: item, now: now)
         // How far off a day is ends its line; it is said once.
         let detail = item.detail == ending ? "" : item.detail

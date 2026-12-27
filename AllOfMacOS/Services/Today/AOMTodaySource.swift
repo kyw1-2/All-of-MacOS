@@ -25,7 +25,7 @@ final class AOMTodaySource: ObservableObject {
 
     init() {
         let center = NotificationCenter.default
-        for name in [MeetingAlerts.didUpdate, FocusSession.didChange, AgentAlerts.didChange, AOMCombinedStatus.didChange] {
+        for name in [MeetingAlerts.didUpdate, FocusSession.didChange, AgentAlerts.didChange, AOMCombinedStatus.didChange, FileReturnStore.didChange] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { AOMTodaySource.shared.objectWillChange.send() }
             })
@@ -94,10 +94,25 @@ final class AOMTodaySource: ObservableObject {
         case .focus: return { openPage(.focus) }
         case .dday: return { openPage(.menuBar) }
         case .automation: return { openPage(.insights) }
+        case .file: return file(of: item).map { kept in { FileReminders.show(kept.id) } }
         case .classwork, .event:
             guard let event = event(of: item) else { return nil }
             return { MeetingAlerts.joins(event, now: Date()) ? MeetingAlerts.open(event) : PaletteSchedule.open(event) }
         }
+    }
+
+    /// 9.8: the file a row stands for, and what can be done about it.
+    func file(of item: AOMBoardItem) -> FileReturn? {
+        guard item.kind == .file else { return nil }
+        let id = item.id.dropFirst("file.".count)
+        return files.first { $0.id.uuidString == id }
+    }
+
+    private var files: [FileReturn] {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if ProcessInfo.processInfo.arguments.contains("--aom-preview-file-reminder") { return FileReturn.samples }
+#endif
+        return PresetManager.isUIPreview ? [] : FileReturnStore.shared.items
     }
 
     /// The calendar's event a row stands for.
@@ -118,7 +133,8 @@ final class AOMTodaySource: ObservableObject {
         if PresetManager.isUIPreview { agents = [(id: "sample", name: "Codex", detail: "Approval · Terminal 2")] }
         let pins = PresetManager.isUIPreview ? Self.samplePins(now: now) : MenuBarDDays.pins
         return AOMTodayBoard.rows(events: events, deadlines: pins.map { (id: $0.id.uuidString, title: $0.name, day: $0.day) },
-                                  focus: focusRow, agents: agents, now: now)
+                                  focus: focusRow, agents: agents,
+                                  files: FileReturnPlan.today(files, now: now).map { (id: $0.id.uuidString, name: $0.name, due: $0.due) }, now: now)
     }
 
     /// Pure: what runs of a Focus plan and how it stands. 9.3.1: a break had a
@@ -195,3 +211,21 @@ final class AOMTodaySource: ObservableObject {
         return [DDayPin(name: "Final video", day: Calendar.current.date(byAdding: .day, value: 19, to: day) ?? day)]
     }
 }
+
+extension AOMTodaySource {
+    /// Nil for a row that only opens.
+    func actions(of item: AOMBoardItem) -> (@MainActor () -> [AOMBarAction])? {
+        file(of: item).map { kept in { FileReminders.actions(for: kept) } }
+    }
+}
+
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+extension FileReturn {
+    /// UI preview only.
+    static var samples: [FileReturn] {
+        let now = Date(), day = Calendar.current.startOfDay(for: now)
+        return [FileReturn(name: "계약서_초안_검토용.pdf", due: now.addingTimeInterval(-20 * 60)),
+                FileReturn(name: "Portfolio.pdf", due: day.addingTimeInterval(33 * 3600))]
+    }
+}
+#endif

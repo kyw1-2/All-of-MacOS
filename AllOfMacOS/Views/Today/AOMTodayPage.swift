@@ -178,7 +178,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 }
                 VStack(spacing: 0) {
                     live
-                    ForEach(shown) { item in AOMBoardRow(item: item, now: clock, open: opener(of: item)) }
+                    ForEach(shown) { item in AOMBoardRow(item: item, now: clock, open: opener(of: item), actions: source.actions(of: item)) }
                 }
                 .padding(.horizontal, -AOMSpace.x2)
             }

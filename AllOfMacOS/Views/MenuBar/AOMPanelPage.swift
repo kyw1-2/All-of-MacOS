@@ -208,7 +208,7 @@ struct AOMNowPage: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
                 } else {
-                    ForEach(board.rows) { item in AOMBoardRow(item: item, now: now, compact: true) { open(item) } }
+                    ForEach(board.rows) { item in AOMBoardRow(item: item, now: now, compact: true, open: { open(item) }, actions: source.actions(of: item)) }
                 }
                 let blocks = source.ribbon(now: now)
                 if !blocks.isEmpty {

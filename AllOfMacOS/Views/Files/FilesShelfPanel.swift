@@ -933,6 +933,7 @@ final class FilesShelfPanelController: NSObject {
                 check: (isWholeShelf ? "Check Submission of All \(items.count.formatted())…" : nil, { [weak self] in
                     AOMFileToolsLauncher.checkSubmission(submission) { self.map { $0.submission($0.requestedItems) } }
                 }),
+                reminds: true,
                 pin: (arePinned, { [weak self] in
                     for item in items where item.isPinned == arePinned { self?.store.toggleItemPin(item.id) }
                 }),

@@ -27,6 +27,8 @@ public struct AOMBoardItem: Identifiable, Equatable {
 
     public enum Kind: String, CaseIterable {
         case classwork, event, focus, dday, agent, automation
+        /// 9.8: a file to come back to.
+        case file
     }
 
     public var id: String
@@ -107,9 +109,11 @@ public enum AOMTodayBoard {
     ///   - deadlines: pinned D-days (title, day), shown as due on their day.
     ///   - focus: the Focus round that runs, or waits for its Start.
     ///   - agents: coding agents waiting for you (id, name, detail).
+    ///   - files: those to come back to today, and the ones whose time has passed.
     public static func rows(events: [AOMDayEvent], deadlines: [(id: String, title: String, day: Date)] = [],
                             focus: (start: Date, title: String, detail: String, status: AOMBoardItem.Status)? = nil,
                             agents: [(id: String, name: String, detail: String)] = [],
+                            files: [(id: String, name: String, due: Date)] = [],
                             now: Date, calendar: Calendar = .current) -> [AOMBoardItem] {
         var rows: [AOMBoardItem] = []
         for agent in agents {
@@ -133,6 +137,10 @@ public enum AOMTodayBoard {
             rows.append(AOMBoardItem(id: "dday." + deadline.id, kind: .dday, date: day, title: deadline.title,
                                      detail: days == 0 ? "Today" : "D-\(days)", status: days == 0 ? .due : .planned,
                                      allDay: true))
+        }
+        for file in files {
+            rows.append(AOMBoardItem(id: "file." + file.id, kind: .file, date: file.due, title: file.name,
+                                     detail: "File to come back to", status: file.due <= now ? .due : .planned))
         }
         return order(rows)
     }
