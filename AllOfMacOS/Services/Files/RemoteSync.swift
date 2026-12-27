@@ -180,16 +180,16 @@ enum RemoteSync {
 
     /// 9.6.2: the server's side, looked at again right before a file there is
     /// replaced, made or deleted. Only this Mac's side was; what somebody else
-    /// had put there since the preview was written over. A folder's list serves
-    /// the files of the next few seconds, so a folder of a thousand files isn't
-    /// listed a thousand times. A second try always asks again: the first may
+    /// had put there since the preview was written over. The list of a big
+    /// folder serves the files of the next few seconds, so a thousand files
+    /// aren't listed a thousand times; a smaller one is asked for each. A second try always asks again: the first may
     /// have got there without an answer, or somebody else may have the name by
     /// now, and a file of the same size is no proof of which.
     fileprivate actor There {
         private let client: any RemoteClient
         private var lists: [String: (listing: RemoteDirectoryListing?, at: ContinuousClock.Instant)] = [:]
         private var tried = Set<String>()
-        private static let fresh: Duration = .seconds(5)
+        private static let fresh: Duration = .seconds(5), big = 200
 
         init(_ client: any RemoteClient) { self.client = client }
 
@@ -197,7 +197,7 @@ enum RemoteSync {
             let folder = (path as NSString).deletingLastPathComponent
             let isAgain = !tried.insert(path).inserted
             let listing: RemoteDirectoryListing?
-            if !isAgain, let known = lists[folder], known.at.duration(to: .now) < Self.fresh {
+            if !isAgain, let known = lists[folder], (known.listing?.items.count ?? 0) > Self.big, known.at.duration(to: .now) < Self.fresh {
                 listing = known.listing
             } else {
                 // No folder: the upload makes it.
