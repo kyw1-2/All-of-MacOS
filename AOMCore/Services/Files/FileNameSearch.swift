@@ -80,7 +80,6 @@ extension FileNameIndex {
     public func search(_ term: FileNameTerm, limit: Int = 200, readers: Int = 4) -> (hits: [FileNameHit], total: Int) {
         guard let long = term.words.first else { return ([], 0) }
         let found = AOMLocked([[Found]](repeating: [], count: Self.ranks)), total = AOMLocked(0)
-        // Of a path, many names fit that lie elsewhere.
         let most = term.path == nil ? 400 : 5000
         names.withUnsafeBytes { raw in
             let bytes = raw.bindMemory(to: UInt8.self), size = bytes.count
@@ -94,6 +93,17 @@ extension FileNameIndex {
             DispatchQueue.concurrentPerform(iterations: readers) { reader in
                 let from = edge(size / readers * reader), to = reader == readers - 1 ? size : edge(size / readers * (reader + 1))
                 var own = [[Found]](repeating: [], count: Self.ranks), count = 0
+                // 9.6.2: of a path, before a name takes a place. Those of other
+                // folders took them all, and the one looked for wasn't found.
+                var fits: [Int: Bool] = [:]
+                func isInPath(_ start: Int) -> Bool {
+                    guard let wanted = term.path else { return true }
+                    let folder = self.folder(at: start)
+                    if let known = fits[folder] { return known }
+                    let answer = (path(of: folder) + "/").precomposedStringWithCanonicalMapping.lowercased().contains(wanted)
+                    fits[folder] = answer
+                    return answer
+                }
                 Self.lower.withUnsafeBufferPointer { lower in
                     for (index, spelling) in long.spellings.enumerated() {
                         spelling.withUnsafeBufferPointer { needle in
@@ -107,7 +117,7 @@ extension FileNameIndex {
                                 if index > 0, long.spellings[0].withUnsafeBufferPointer({ Self.find($0, in: bytes, from: start, to: end, lower) }) != nil { continue }
                                 guard term.words.dropFirst().allSatisfy({ word in
                                     word.spellings.contains { $0.withUnsafeBufferPointer { Self.find($0, in: bytes, from: start, to: end, lower) } != nil }
-                                }) else { continue }
+                                }), isInPath(start) else { continue }
                                 count += 1
                                 let rank = Self.rank(bytes, start: start, end: end, hit: hit, length: needle.count, words: term.words.count)
                                 if own[rank].count < most { own[rank].append(Found(start: start, end: end, rank: rank)) }
@@ -122,10 +132,9 @@ extension FileNameIndex {
         var hits: [FileNameHit] = []
         for one in found.value.joined() {
             let folder = path(of: self.folder(at: one.start)) + "/", hit = folder + name(one.start, one.end)
-            if let wanted = term.path, !folder.precomposedStringWithCanonicalMapping.lowercased().contains(wanted) { continue }
             hits.append(FileNameHit(path: hit, isFolder: names.withUnsafeBytes { $0[one.end] } == Self.slash, rank: one.rank + Self.remoteness(of: hit)))
         }
-        return (Self.best(hits, limit), term.path == nil ? total.value : hits.count)
+        return (Self.best(hits, limit), total.value)
     }
 
     static func best(_ hits: [FileNameHit], _ limit: Int) -> [FileNameHit] {

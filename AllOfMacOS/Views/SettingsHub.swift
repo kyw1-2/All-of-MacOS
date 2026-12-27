@@ -683,9 +683,10 @@ struct LaunchAtLoginRow: View {
     }
 
     private func look() {
-        let now = SMAppService.mainApp.status == .enabled
+        let status = SMAppService.mainApp.status, now = status == .enabled
         if now != enabled { enabled = now }
-        if now { hold = nil }
+        // 9.6.2: one that waits for the person says so whenever it is looked at.
+        if status == .requiresApproval { hold = .needsApproval } else if now || hold == .needsApproval { hold = nil }
     }
 
     private func change(to wanted: Bool) {

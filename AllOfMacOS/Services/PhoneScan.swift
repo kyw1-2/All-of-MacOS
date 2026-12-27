@@ -77,7 +77,12 @@ final class PhoneScanModel: ObservableObject {
 
     static func images(from pasteboard: NSPasteboard) -> [CGImage] {
         if let data = pasteboard.data(forType: .pdf), let document = PDFDocument(data: data), document.pageCount > 0 {
-            return (0..<min(document.pageCount, 100)).compactMap { document.page(at: $0).flatMap(image) }
+            let made = (0..<min(document.pageCount, 100)).compactMap { document.page(at: $0).flatMap(image) }
+            // 9.6.2: the rest went without a word.
+            if made.count < document.pageCount, !made.isEmpty {
+                GestureHUD.shared.show(title: "Some Pages Are Missing", detail: "\(made.count) of \(document.pageCount) pages were taken.", kind: .failure)
+            }
+            return made
         }
         let types = NSImage.imageTypes.map(NSPasteboard.PasteboardType.init(rawValue:))
         guard let type = pasteboard.availableType(from: types), let data = pasteboard.data(forType: type),

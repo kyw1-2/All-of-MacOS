@@ -41,6 +41,7 @@ check "hardware helper" -swift-version 5 -D AOM_HELPER \
 
 annotation=("$root"/AOMCore/Models/Annotation*.swift
             "$root"/AOMCore/Models/AnnotationDocument/*.swift
+            "$root/AOMCore/Models/AOMContrast.swift"
             "$root/AOMCore/Services/Core/AOMPathPolicy.swift"
             "$root/AOMCore/Services/Core/AOMRawValueID.swift"
             "$root/AOMCore/Services/AnnotationProject.swift")

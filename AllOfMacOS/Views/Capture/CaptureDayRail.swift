@@ -10,6 +10,8 @@ struct CaptureDayRail: View {
     let go: (AOMDayRail.Day) -> Void
     @State private var under: Int?
     @State private var last: Int?
+    /// The day VoiceOver is at.
+    @State private var spoken = 0
 
     static let width: CGFloat = 44
     private static let tallest: CGFloat = 26
@@ -50,8 +52,13 @@ struct CaptureDayRail: View {
         .help(under.flatMap { days.indices.contains($0) ? days[$0] : nil }.map(words) ?? "Days with captures")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Go to a day")
-        .accessibilityActions {
-            ForEach(days.prefix(12)) { day in Button(words(day)) { go(day) } }
+        // 9.6.2: every day, one after the other; there were actions for twelve.
+        .accessibilityValue(days.indices.contains(spoken) ? words(days[spoken]) : "")
+        .accessibilityAdjustableAction { direction in
+            let next = min(max(spoken + (direction == .increment ? 1 : -1), 0), days.count - 1)
+            guard days.indices.contains(next), next != spoken else { return }
+            spoken = next
+            go(days[next])
         }
     }
 

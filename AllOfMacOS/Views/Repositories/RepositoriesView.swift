@@ -20,7 +20,7 @@ struct RepositoriesView: View {
 
     private var detail: String? {
         guard model.hasRead, !model.rows.isEmpty else { return nil }
-        return RepositoriesModel.summary(waiting: model.waiting.count, unread: model.unread.count, all: model.rows.count)
+        return RepositoriesModel.summary(waiting: model.waiting.count, unread: model.unread.count, behind: model.behind.count, all: model.rows.count)
     }
 
     var body: some View {
@@ -41,12 +41,12 @@ struct RepositoriesView: View {
         .onAppear { model.startViewing() }
         .onDisappear { model.stopViewing() }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("repositories.list", ["waiting": model.waiting.count, "others": model.others.count, "unread": model.unread.count])
+        .aomPreviewSection("repositories.list", ["waiting": model.waiting.count, "behind": model.behind.count, "others": model.others.count, "unread": model.unread.count])
 #endif
     }
 
     @ViewBuilder private var content: some View {
-        let waiting = shown(model.waiting), others = shown(model.others), unread = shown(model.unread)
+        let waiting = shown(model.waiting), behind = shown(model.behind), others = shown(model.others), unread = shown(model.unread)
         if let problem = model.problem {
             AOMNotice(.error, "Git Isn’t Installed", detail: problem) {
                 Button("Copy Command") { AOMPlainText.write("xcode-select --install") }
@@ -59,13 +59,16 @@ struct RepositoriesView: View {
                           message: "Add the folder your projects are in. AOM finds the repositories inside it.") {
                 Button("Add Folder…") { addFolder() }.aomPrimaryButton()
             }
-        } else if waiting.isEmpty, others.isEmpty, unread.isEmpty {
+        } else if waiting.isEmpty, behind.isEmpty, others.isEmpty, unread.isEmpty {
             AOMEmptyState.noResults(for: query) { query = "" }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.x4) {
                     if !waiting.isEmpty {
                         AOMSection("Waiting for You", detail: "\(waiting.count)") { rows(waiting) }
+                    }
+                    if !behind.isEmpty {
+                        AOMSection("Commits to Pull", detail: "\(behind.count)") { rows(behind) }
                     }
                     if !unread.isEmpty {
                         AOMSection("Couldn’t Check", detail: "\(unread.count)") { rows(unread) }

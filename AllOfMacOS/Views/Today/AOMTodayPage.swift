@@ -261,6 +261,8 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                         Spacer()
                         AOMIconButton("eye.slash", label: "Show Previews") { hidePreviews = false }
                     }
+                    // 9.6.2: the day's events and apps aren't previews.
+                    AOMDayRulerView(now: clock, marks: [], look: $look) { takesFirst += 1 }
                 } else {
                     AOMMadeRow(marks: marks, now: clock, look: $look, takesFirst: takesFirst,
                                hidePreviews: { look = nil; hidePreviews = true }, openPage: openPage, say: say)

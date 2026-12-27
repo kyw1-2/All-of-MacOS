@@ -59,7 +59,10 @@ public struct SceneContents: Codable, Hashable, Sendable {
     }
 
     /// Pure: the same page with and without the slash at its end.
-    public static func key(_ url: String) -> String { url.hasSuffix("/") ? String(url.dropLast()) : url }
+    /// One at the end of a question or a part is a letter of it.
+    public static func key(_ url: String) -> String {
+        url.hasSuffix("/") && !url.contains("?") && !url.contains("#") ? String(url.dropLast()) : url
+    }
 
     // MARK: AppleScript that opens pages
 
@@ -86,7 +89,9 @@ public struct SceneContents: Codable, Hashable, Sendable {
             default:
                 lines += index == 0 ? ["set isEmpty to false",
                                        "try", "if (count of windows) is 1 and (count of tabs of window 1) is 1 then",
-                                       "set isEmpty to URL of tab 1 of window 1 contains \"newtab\" or URL of tab 1 of window 1 is in {\"\", \"about:blank\", \"chrome://startpage/\"}",
+                                       "set u to URL of tab 1 of window 1",
+                                       // A page of the web can have the word in its address.
+                                       "set isEmpty to (u contains \"newtab\" and u does not start with \"http\") or u is in {\"\", \"about:blank\", \"chrome://startpage/\", \"chrome://new-tab-page/\"}",
                                        "end if", "end try",
                                        "if isEmpty then", "set w to window 1", "else", "set w to make new window", "end if"]
                     : ["set w to make new window"]

@@ -134,7 +134,11 @@ private struct QuickAccessDiagnosticsView: View {
                 VStack(spacing: 6) {
                     QuickAccessDragSource(
                         preview: image,
-                        prepareFile: { file },
+                        prepareFile: {
+                            // 9.6.2: a new try; the last one's result passed for it.
+                            (dragEnded, receivedURL, receivedBytesMatch) = (nil, nil, false)
+                            return file
+                        },
                         didFinish: { dragEnded = $0 },
                         didDoubleClick: {},
                         didSwipe: {},
@@ -164,9 +168,8 @@ private struct QuickAccessDiagnosticsView: View {
                             // Only compare small local test fixtures; never
                             // load arbitrary large dropped user files into RAM.
                             let byteCount = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
-                            if let byteCount, byteCount <= 2_000_000 {
-                                receivedBytesMatch = (try? Data(contentsOf: url))
-                                    == (try? Data(contentsOf: file))
+                            if let byteCount, byteCount <= 2_000_000, let got = try? Data(contentsOf: url), let sent = try? Data(contentsOf: file) {
+                                receivedBytesMatch = got == sent
                             } else {
                                 receivedBytesMatch = false
                             }

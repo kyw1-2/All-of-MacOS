@@ -11,16 +11,14 @@ PB="/usr/libexec/PlistBuddy"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STATE="$HOME/Library/Application Support/AllOfMacOS/AutoUpdate"
 mkdir -p "$STATE"
-exec 9>"$STATE/update.lock"
-if ! /usr/bin/lockf -t 0 9 true 2>/dev/null; then
-  # flock/lockf availability varies; a mkdir lock is used below.
-  :
+# The lock is the system's and ends with the process that holds it. A folder
+# stood for it, and one left by a power cut stopped every later update.
+if [ -z "${AOM_UPDATE_LOCKED:-}" ]; then
+  code=0
+  AOM_UPDATE_LOCKED=1 /usr/bin/lockf -s -k -t 0 "$STATE/update.lock" /bin/bash "$0" "$@" || code=$?
+  if [ "$code" = 75 ]; then echo "Another update attempt is active."; exit 0; fi
+  exit "$code"
 fi
-if ! mkdir "$STATE/in-progress" 2>/dev/null; then
-  echo "Another update attempt is active (or stale lock)."
-  exit 0
-fi
-trap 'rmdir "$STATE/in-progress" 2>/dev/null || true' EXIT
 TMP="$(mktemp -d -t aom-autoupdate)"
 STAGE="/Applications/.All-of-MacOS-update-$$.app"
 MOUNT="$TMP/mount"
@@ -29,7 +27,6 @@ cleanup() {
   if [ "$mounted" = 1 ]; then hdiutil detach -quiet "$MOUNT" >/dev/null 2>&1 || true; fi
   if [ -d "$STAGE" ]; then rm -rf "$STAGE"; fi
   rm -rf "$TMP"
-  rmdir "$STATE/in-progress" 2>/dev/null || true
 }
 trap cleanup EXIT
 mkdir -p "$MOUNT"

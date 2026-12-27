@@ -573,6 +573,12 @@ final class AudioOutputService {
         let previous = NSWorkspace.shared.frontmostApplication
         let settingsBefore = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first
         let wasRunning = settingsBefore != nil
+        // 9.6.2: a window that was open already stays open.
+        let windowsBefore = settingsBefore.flatMap { settings -> [AXUIElement]? in
+            let root = AOMAX.app(settings.processIdentifier)
+            AXUIElementSetMessagingTimeout(root, 0.5)
+            return self.attribute(root, kAXWindowsAttribute) as? [AXUIElement]
+        } ?? []
         var soundWindow: AXUIElement?
         var selected = false
         var stableChecks = 0
@@ -595,11 +601,13 @@ final class AudioOutputService {
             if target?.isCurrent == true {
                 // Only close the Sound window opened by this operation. Never
                 // quit a Settings app that was already running for the user.
-                if let window = soundWindow, let close = self.attribute(window, kAXCloseButtonAttribute), CFGetTypeID(close) == AXUIElementGetTypeID() {
+                if let window = soundWindow, !windowsBefore.contains(where: { CFEqual($0, window) }), let close = self.attribute(window, kAXCloseButtonAttribute), CFGetTypeID(close) == AXUIElementGetTypeID() {
                     _ = AXUIElementPerformAction(close as! AXUIElement, kAXPressAction as CFString)
                 }
                 if !wasRunning { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first?.terminate() }
-                if previous?.bundleIdentifier != "com.apple.systempreferences" { previous?.activate(options: []) }
+                // Someone who went on in another app stays there.
+                let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+                if previous?.bundleIdentifier != "com.apple.systempreferences", front == nil || front == "com.apple.systempreferences" { previous?.activate(options: []) }
             }
             completion(target, message)
         }

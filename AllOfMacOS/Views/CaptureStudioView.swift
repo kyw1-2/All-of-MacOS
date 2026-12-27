@@ -2398,10 +2398,14 @@ private struct CaptureStageCanvas<Picture: View>: View {
     /// Where the picture is while it is dragged.
     @State private var dragged: CGSize?
 
-    /// The capture's size in points: its pixels at its own scale.
+    @Environment(\.displayScale) private var displayScale
+
+    /// 9.6.2: a pixel of it on one of the display it is looked at on. It went
+    /// by the display it was taken on, which halved it on an ordinary one.
     private var contentSize: CGSize {
-        entry.pointSize.width > 0 && entry.pointSize.height > 0
-            ? entry.pointSize : CGSize(width: entry.pixelWidth, height: entry.pixelHeight)
+        guard entry.pixelWidth > 0, entry.pixelHeight > 0 else { return entry.pointSize }
+        let scale = max(1, displayScale)
+        return CGSize(width: CGFloat(entry.pixelWidth) / scale, height: CGFloat(entry.pixelHeight) / scale)
     }
 
     var body: some View {

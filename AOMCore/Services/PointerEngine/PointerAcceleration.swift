@@ -203,7 +203,13 @@ public final class PointerAcceleration: NSObject, ObservableObject {
             guard let want = Self.wanted(one.id, isTrackpad: one.isTrackpad, isBuiltIn: one.isBuiltIn, linear: linear, speeds: speeds) else {
                 // Not AOM's any more.
                 if let held {
-                    if one.value == held.given { _ = api.set(one.service, one.key as CFString, held.original) }
+                    // 9.6.2: kept until its own speed is really back; asked for
+                    // again at the next look.
+                    if one.value == held.given,
+                       !api.set(one.service, one.key as CFString, held.original) ||
+                        (api.get(one.service, one.key as CFString)?.takeRetainedValue() as? NSNumber)?.int64Value != held.original.int64Value {
+                        continue
+                    }
                     owned[one.number] = nil
                     saveRecovery()
                 }

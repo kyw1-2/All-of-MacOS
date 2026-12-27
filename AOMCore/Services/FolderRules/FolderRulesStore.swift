@@ -13,6 +13,8 @@ public struct FolderRuleActivity: Codable, Identifiable, Equatable, Sendable {
     public var ruleID: UUID?
     public var ruleName: String
     public var folderName: String
+    /// 9.6.2: two folders can have one name. Nil in lines from before.
+    public var folderID: UUID?
     public var fileName: String
     public var result: Result
     /// What happened, step by step ("Moved to ~/Pictures/Screenshots · Tagged “Receipt”").
@@ -24,12 +26,13 @@ public struct FolderRuleActivity: Codable, Identifiable, Equatable, Sendable {
 
     public init(id: UUID = UUID(), date: Date, ruleID: UUID?, ruleName: String, folderName: String, fileName: String,
                 result: Result, detail: String, steps: [FolderRuleStepRecord] = [], originalPath: String? = nil,
-                finalPath: String? = nil) {
+                finalPath: String? = nil, folderID: UUID? = nil) {
         self.id = id
         self.date = date
         self.ruleID = ruleID
         self.ruleName = ruleName
         self.folderName = folderName
+        self.folderID = folderID
         self.fileName = fileName
         self.result = result
         self.detail = detail
@@ -54,11 +57,11 @@ public struct FolderRuleActivity: Codable, Identifiable, Equatable, Sendable {
             : outcome.steps.map(\.summary).joined(separator: " · ")
         self.init(date: date, ruleID: record.ruleID, ruleName: record.ruleName, folderName: record.folderName,
                   fileName: record.fileName, result: result, detail: detail, steps: outcome.steps,
-                  originalPath: record.originalPath, finalPath: outcome.finalURL?.path)
+                  originalPath: record.originalPath, finalPath: outcome.finalURL?.path, folderID: record.folderID)
     }
 
     public enum CodingKeys: String, CodingKey {
-        case id, date, ruleID, ruleName, folderName, fileName, result, detail, steps, originalPath, finalPath, undone
+        case id, date, ruleID, ruleName, folderName, folderID, fileName, result, detail, steps, originalPath, finalPath, undone
     }
 
     public init(from decoder: Decoder) throws {
@@ -68,6 +71,7 @@ public struct FolderRuleActivity: Codable, Identifiable, Equatable, Sendable {
         ruleID = try c.decodeIfPresent(UUID.self, forKey: .ruleID)
         ruleName = try c.decodeIfPresent(String.self, forKey: .ruleName) ?? ""
         folderName = try c.decodeIfPresent(String.self, forKey: .folderName) ?? ""
+        folderID = try? c.decodeIfPresent(UUID.self, forKey: .folderID)
         fileName = try c.decodeIfPresent(String.self, forKey: .fileName) ?? ""
         result = (try? c.decodeIfPresent(Result.self, forKey: .result)) ?? .info
         detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""

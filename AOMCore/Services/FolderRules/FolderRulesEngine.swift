@@ -489,7 +489,7 @@ public final class FolderRulesEngine: ObservableObject {
             stoppedRules[ruleID] = reason
             activity.insert(FolderRuleActivity(date: now, ruleID: ruleID, ruleName: config.rules[index].name,
                                                folderName: config.folder(config.rules[index].folderID)?.name ?? "",
-                                               fileName: "", result: .failed, detail: "Turned off: \(reason)."), at: 0)
+                                               fileName: "", result: .failed, detail: "Turned off: \(reason).", folderID: config.rules[index].folderID), at: 0)
             saveActivity()
             saveConfig()
             updateActivity()
@@ -729,7 +729,7 @@ public final class FolderRulesEngine: ObservableObject {
         activity.insert(FolderRuleActivity(date: now, ruleID: approval.ruleID, ruleName: approval.ruleName,
                                            folderName: approval.folderName,
                                            fileName: names.count == 1 ? names[0] : "\(names.count) items",
-                                           result: .skipped, detail: "Skipped by you"), at: 0)
+                                           result: .skipped, detail: "Skipped by you", folderID: approval.requests.first?.folderID), at: 0)
         saveActivity()
         refreshStatus()
     }

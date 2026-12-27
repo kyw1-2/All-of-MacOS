@@ -232,7 +232,7 @@ extension AnnotationEditorView {
             pasteRepeat = 0
             status = objects.count == 1 ? "Copied object." : "Copied \(objects.count) objects."
         } else {
-            status = "Could not copy the object."
+            status = "Too large to copy as an object. ⌘D makes a copy here; ⇧⌘C copies the whole image."
         }
     }
 

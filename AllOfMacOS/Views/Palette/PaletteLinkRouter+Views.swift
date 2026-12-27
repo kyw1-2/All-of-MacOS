@@ -10,6 +10,8 @@ struct PaletteLinkRouterSettingsView: View {
     @State private var isDefault = false
     @State private var message: String?
     @State private var testURL = ""
+    @State private var testSource: String?
+    @State private var testTurn = 0
     @State private var testResult = ""
     @State private var profiles: [String: [BrowserProfileLauncher.Profile]] = [:]
     /// Apps open now, for a rule's From menu.
@@ -85,6 +87,17 @@ struct PaletteLinkRouterSettingsView: View {
                     TextField("https://…", text: $testURL).textFieldStyle(.roundedBorder)
                         .onSubmit { testLink() }
                         .accessibilityLabel("Link to test")
+                    // A rule from one app never matched here (9.6.2).
+                    if settings.rules.contains(where: { $0.sourceBundleID != nil }) {
+                        AOMPopUp("From", selection: $testSource) {
+                            Text("Any App").tag(nil as String?)
+                            ForEach(Array(Set(settings.rules.compactMap(\.sourceBundleID))).sorted(), id: \.self) { id in
+                                Text(sourceApps.first { $0.id == id }?.name ?? AOMAppDisplayName.name(id)).tag(Optional(id))
+                            }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
                     Button("Test") { testLink() }
                 }
             }
@@ -141,13 +154,17 @@ struct PaletteLinkRouterSettingsView: View {
             testResult = "Enter an HTTP or HTTPS URL."
             return
         }
-        let settings = settings
+        let settings = settings, source = testSource
+        testTurn += 1
+        let turn = testTurn
         // A short link takes up to three seconds.
         testResult = "Testing…"
         Task {
             let resolved = await PaletteShortLinks.resolve(url, domains: settings.shortLinkDomains ?? [])
             let cleaned = settings.removesTracking ? PaletteLinkCleaner.clean(resolved, parameters: settings.trackingParameters) : resolved
-            let target = PaletteLinkRouter.destination(for: cleaned, settings: settings)
+            let target = PaletteLinkRouter.destination(for: cleaned, settings: settings, source: source)
+            // 9.6.2: another link has been tried since.
+            guard turn == testTurn else { return }
             let profileName = profiles[target.bundleID]?.first { $0.id == target.profile }?.name ?? target.profile
             let app = browsers.first { $0.bundleID == target.bundleID }?.name ?? AOMAppDisplayName.name(target.bundleID)
             testResult = [app, profileName, target.url.absoluteString].compactMap { $0 }.aomMetaLine()

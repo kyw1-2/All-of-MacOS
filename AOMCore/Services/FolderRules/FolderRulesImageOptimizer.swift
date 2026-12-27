@@ -95,6 +95,17 @@ public enum FolderRulesImageOptimizer {
                              stripsLocation: options.stripLocation))
     }
 
+    /// A copy without its location, the picture as it is, and only when it is
+    /// really gone.
+    static func removeLocation(_ source: CGImageSource, to destination: URL) throws {
+        guard let type = CGImageSourceGetType(source),
+              let output = CGImageDestinationCreateWithURL(destination as CFURL, type, 1, nil),
+              CGImageDestinationCopyImageSource(output, source, [kCGImageMetadataShouldExcludeGPS: true] as CFDictionary, nil),
+              let made = CGImageSourceCreateWithURL(destination as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(made, 0, nil) as? [CFString: Any],
+              properties[kCGImagePropertyGPSDictionary] == nil else { throw FolderRuleFailure("Couldn't take out the location.") }
+    }
+
     static var canEncodeHEIC: Bool {
         ((CGImageDestinationCopyTypeIdentifiers() as? [String]) ?? []).contains(UTType.heic.identifier)
     }
@@ -163,9 +174,10 @@ public enum FolderRulesImageOptimizer {
         func skipped(_ reason: String) -> FolderRuleExecutor.Step {
             FolderRuleExecutor.Step(record: FolderRuleStepRecord(action: .optimizeImage, result: .skipped, summary: reason), next: item)
         }
-        if FolderRuleMetadata.attribute(FolderRuleMetadata.optimizedAttribute, at: item.path) != nil {
-            return skipped("Already optimized")
-        }
+        // 9.6.2: a photo done while its location was kept still has it, and was
+        // left alone when the rule was told to take it out.
+        let isDone = FolderRuleMetadata.attribute(FolderRuleMetadata.optimizedAttribute, at: item.path) != nil
+        if isDone, !options.stripLocation { return skipped("Already optimized") }
         guard !info.isDirectory,
               let source = CGImageSourceCreateWithURL(item as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
             throw FolderRuleFailure("“\(item.lastPathComponent)” isn't a readable image.")
@@ -174,16 +186,20 @@ public enum FolderRulesImageOptimizer {
             return skipped("Skipped: “\(item.lastPathComponent)” holds several images (animated or a sequence).")
         }
         let properties = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]) ?? [:]
+        let hasLocation = properties[kCGImagePropertyGPSDictionary] != nil
+        if isDone, !hasLocation { return skipped("Already optimized") }
         guard let size = orientedSize(properties) else { throw FolderRuleFailure("“\(item.lastPathComponent)” has no pixel size.") }
         let typeIdentifier = (CGImageSourceGetType(source) as String?) ?? info.contentType
         let plan: Plan
         switch self.plan(typeIdentifier: typeIdentifier, width: size.width, height: size.height,
                          isScreenshot: info.isScreenCapture, options: options) {
         case .failure(let reason): return skipped("Skipped: \(reason.message)")
-        case .success(let made): plan = made
+        case .success(var made):
+            // Only the location goes: made smaller again, the picture would lose more.
+            if isDone { (made.output, made.targetWidth, made.targetHeight, made.quality) = (made.input, made.width, made.height, nil) }
+            plan = made
         }
         if plan.output == .heic, !canEncodeHEIC { throw FolderRuleFailure("This Mac can't write HEIC images.") }
-        let hasLocation = properties[kCGImagePropertyGPSDictionary] != nil
         let stripping = plan.stripsLocation && hasLocation
         guard plan.resizes || plan.changesFormat || plan.quality != nil || stripping else {
             FolderRuleMetadata.setAttribute(FolderRuleMetadata.optimizedAttribute, Data("1".utf8), at: item.path)
@@ -196,7 +212,7 @@ public enum FolderRulesImageOptimizer {
         // Hidden while it is written, so no rule picks up the half-made file.
         let temporary = parent.appendingPathComponent(".\(UUID().uuidString).aom-optimizing")
         defer { if FolderRulesSafety.exists(temporary.path) { try? fileManager.removeItem(at: temporary) } }
-        try encode(item, plan: plan, to: temporary)
+        if isDone { try removeLocation(source, to: temporary) } else { try encode(item, plan: plan, to: temporary) }
 
         let oldBytes = Int64((try? item.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? Int(info.size))
         let newBytes = Int64((try? temporary.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)

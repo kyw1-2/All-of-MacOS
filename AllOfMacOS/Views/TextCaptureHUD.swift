@@ -374,12 +374,17 @@ struct TextCaptureHUDView: View {
 @MainActor
 final class TextCaptureEditorWindowController: NSObject, NSWindowDelegate {
     static let shared = TextCaptureEditorWindowController()
-    private var window: NSWindow?
+    /// 9.6.2: one for each text. A second Edit took the place of the first,
+    /// with what was corrected in it.
+    private var windows: [NSWindow] = []
 
     func open(text: String, languageCode: String?) {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 360),
+                              styleMask: [.titled, .closable, .resizable, .miniaturizable],
+                              backing: .buffered, defer: false)
         let model = TextCaptureEditorModel(text: text, languageCode: languageCode)
         let view = TextCaptureEditorView(model: model, speech: TextCaptureSpeech.shared,
-                                         onCopy: { [weak self] value in
+                                         onCopy: { [weak window] value in
                                              let board = NSPasteboard.general
                                              board.clearContents()
                                              guard board.setString(value, forType: .string) else {
@@ -387,12 +392,9 @@ final class TextCaptureEditorWindowController: NSObject, NSWindowDelegate {
                                                  return
                                              }
                                              GestureHUD.shared.show(title: "Copied", detail: TextCaptureHUDModel.characters(value.count))
-                                             self?.window?.close()
+                                             window?.close()
                                          },
-                                         onCancel: { [weak self] in self?.window?.close() })
-        let window = self.window ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 360),
-                                             styleMask: [.titled, .closable, .resizable, .miniaturizable],
-                                             backing: .buffered, defer: false)
+                                         onCancel: { [weak window] in window?.close() })
         window.title = "Recognized Text"
         window.applyCaptureVisibilityPreference()
         window.isReleasedWhenClosed = false
@@ -400,14 +402,17 @@ final class TextCaptureEditorWindowController: NSObject, NSWindowDelegate {
         window.contentViewController = NSHostingController(rootView: view)
         window.setContentSize(NSSize(width: 520, height: 360))
         window.center()
-        self.window = window
+        if let last = windows.last(where: \.isVisible) {
+            window.setFrameTopLeftPoint(NSPoint(x: last.frame.minX + AOMSpace.x6, y: last.frame.maxY - AOMSpace.x6))
+        }
+        windows.append(window)
         AOMOverlayActivation.present(window)
     }
 
     func windowWillClose(_ notification: Notification) {
         TextCaptureSpeech.shared.stop()
         // 9.3.1: the window, its editor and the text stayed until the next Edit.
-        window = nil
+        windows.removeAll { $0 === notification.object as? NSWindow }
     }
 }
 

@@ -141,6 +141,8 @@ struct FilesWorkspaceBar: View {
         if currentID == workspace.id.uuidString { currentID = "" }
         toast.show("Deleted “\(workspace.name)”. The folders stay.", actionTitle: "Undo") {
             // What was saved since stays; the whole list from before took its place.
+            workspaces = FilesWorkspaces.load()
+            guard hasRoom else { return }
             store(FilesWorkspaces.putBack(workspace, at: index, in: FilesWorkspaces.load()))
             currentID = workspace.id.uuidString
         }

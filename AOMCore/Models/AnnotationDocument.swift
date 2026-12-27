@@ -108,10 +108,14 @@ public struct AnnotationDocument {
     /// last step stays whatever it takes.
     private mutating func forgetLargeSteps() {
         var kept = Set([ObjectIdentifier(baseImage)]), bytes = 0
+        // 9.6.2: the pictures laid on it, too, each once: one put on and
+        // taken off again stayed in the steps and wasn't counted.
+        var layers = Set(objects.compactMap(\.image?.assetID))
         for index in undoStack.indices.reversed() {
-            let picture = undoStack[index].2
-            guard kept.insert(ObjectIdentifier(picture)).inserted else { continue }
-            bytes += picture.bytesPerRow * picture.height
+            let picture = undoStack[index].2, before = bytes
+            if kept.insert(ObjectIdentifier(picture)).inserted { bytes += picture.bytesPerRow * picture.height }
+            for layer in undoStack[index].0.compactMap(\.image) where layers.insert(layer.assetID).inserted { bytes += layer.pngData.count }
+            guard bytes > before else { continue }
             if bytes > Self.undoBytes, index < undoStack.count - 1 {
                 undoStack.removeFirst(index + 1)
                 return

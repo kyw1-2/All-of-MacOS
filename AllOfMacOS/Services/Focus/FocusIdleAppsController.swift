@@ -218,6 +218,8 @@ final class FocusIdleAppsController: ObservableObject {
 
     // MARK: Evaluation
 
+    private var hasWaitedForSound = false
+
     func context(now: Date) -> FocusIdleContext {
         FocusIdleContext(now: now, audio: system.audioActivity(), aomPaused: system.isAOMPaused,
                          pausedApps: system.pausedApps, waitingToQuit: Set(pendingQuits.keys))
@@ -262,8 +264,9 @@ final class FocusIdleAppsController: ObservableObject {
                 }
             }
         }
-        var next = Self.nextLook(decisions, now: now, mayActFrom: mayAct ? nil : actionsAllowedAfter,
+        var next = Self.nextLook(decisions, now: now, mayActFrom: mayAct ? nil : actionsAllowedAfter, hasWaitedForSound: hasWaitedForSound,
                                  isAsking: pendingQuits.values.contains { !$0.reportedStillOpen })
+        hasWaitedForSound = decisions.contains { $0.isDue && $0.exclusion == .audioUnknown }
         // 9.3.1: macOS tells once that memory runs low. An app that had been
         // idle for too short a time then was never quit while it went on.
         if settings.settings.memoryPressureEnabled, pressure.isHigh {
@@ -281,9 +284,11 @@ final class FocusIdleAppsController: ObservableObject {
     /// end of the wake grace, and while an app was just asked to quit
     /// (`isAsking`). 9.2 (re-review 11-22): an app that stays open to ask about
     /// saving, and a pause, had every listed app looked at each 30 or 60 seconds.
-    static func nextLook(_ decisions: [FocusIdleDecision], now: Date, mayActFrom: Date?, isAsking: Bool) -> Date? {
+    static func nextLook(_ decisions: [FocusIdleDecision], now: Date, mayActFrom: Date?, hasWaitedForSound: Bool = false, isAsking: Bool) -> Date? {
         var looks = decisions.compactMap(\.nextThreshold)
         if decisions.contains(where: { $0.isDue && $0.exclusion?.endsUntold == true }) { looks.append(now.addingTimeInterval(60)) }
+        // The answer about the sound is there in a moment; one that isn't, in a minute.
+        if !hasWaitedForSound, decisions.contains(where: { $0.isDue && $0.exclusion == .audioUnknown }) { looks.append(now.addingTimeInterval(3)) }
         if let mayActFrom, decisions.contains(where: \.isDue) { looks.append(max(mayActFrom, now).addingTimeInterval(1)) }
         if isAsking { looks.append(now.addingTimeInterval(30)) }
         return looks.min()

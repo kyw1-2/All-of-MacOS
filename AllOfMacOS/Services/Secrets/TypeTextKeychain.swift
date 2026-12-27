@@ -28,6 +28,8 @@ enum TypeTextKeychainMigration {
     struct Outcome: Equatable {
         var backupsCleaned: Int
         var backupsFailed: Int
+        /// Couldn't be read, so nobody knows (9.6.2).
+        var backupsUnread = 0
     }
 
     /// A free name like "Password", "Password 2".
@@ -55,10 +57,17 @@ enum TypeTextKeychainMigration {
                              completion: @escaping @MainActor (Outcome) -> Void) {
         guard secret.count >= PresetSecretScrubber.minimumLength else { completion(Outcome(backupsCleaned: 0, backupsFailed: 0)); return }
         DispatchQueue.global(qos: .utility).async {
-            var cleaned = 0, failed = 0
-            let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+            var cleaned = 0, failed = 0, unread = 0
+            let files: [URL]
+            do {
+                files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            } catch {
+                files = []
+                if FileManager.default.fileExists(atPath: directory.path) { unread = 1 }
+            }
             for file in files where file.pathExtension.lowercased() == "json" {
-                guard let data = try? Data(contentsOf: file), let result = PresetSecretScrubber.scrub(data, secret: secret) else { continue }
+                guard let data = try? Data(contentsOf: file) else { unread += 1; continue }
+                guard let result = PresetSecretScrubber.scrub(data, secret: secret) else { continue }
                 do {
                     try result.data.write(to: file, options: .atomic)
                     cleaned += 1
@@ -67,7 +76,7 @@ enum TypeTextKeychainMigration {
                 }
             }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { completion(Outcome(backupsCleaned: cleaned, backupsFailed: failed)) }
+                MainActor.assumeIsolated { completion(Outcome(backupsCleaned: cleaned, backupsFailed: failed, backupsUnread: unread)) }
             }
         }
     }
@@ -241,9 +250,10 @@ struct TypeTextKeychainEditor: View {
             var words = "Moved to the Keychain as “\(itemName)”."
             if outcome.backupsCleaned > 0 {
                 words += " Removed it from \(outcome.backupsCleaned) preset backup\(outcome.backupsCleaned == 1 ? "" : "s")."
-            } else {
+            } else if outcome.backupsFailed == 0, outcome.backupsUnread == 0 {
                 words += " No preset backup held it."
             }
+            if outcome.backupsUnread > 0 { words += " Some preset backups couldn’t be read and may still hold it." }
             if outcome.backupsFailed > 0 {
                 words += " \(outcome.backupsFailed) backup\(outcome.backupsFailed == 1 ? "" : "s") couldn't be rewritten; delete them in Settings › Advanced."
             }

@@ -238,7 +238,9 @@ enum TextActionPerformer {
             let existing = store.entries.first { $0.text == selection.text && ($0.kind == .text || $0.kind == .link) }
             // Already on a pinboard: keep it where the person put it.
             if let existing, !existing.pinboardIDs.isEmpty {
-                completion(.confirmed("Pinned"))
+                // 9.6.2: which one, unless it is locked or gone.
+                let place = store.boards.first { existing.pinboardIDs.contains($0.id) && $0.isLocked != true }
+                completion(.confirmed(place.map { "Already on “\($0.name)”" } ?? "Already Pinned"))
                 return
             }
             guard let entry = existing ?? store.createTextItem(selection.text) else {

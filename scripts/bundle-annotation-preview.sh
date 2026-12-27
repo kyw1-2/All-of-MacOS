@@ -10,6 +10,7 @@ xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _N
   "$root/Extensions/AnnotationPreview/PreviewViewController.swift" \
   "$root"/AOMCore/Models/Annotation*.swift \
   "$root"/AOMCore/Models/AnnotationDocument/*.swift \
+  "$root/AOMCore/Models/AOMContrast.swift" \
   "$root/AOMCore/Services/Core/AOMPathPolicy.swift" \
   "$root/AOMCore/Services/Core/AOMRawValueID.swift" \
   "$root/AOMCore/Services/AnnotationProject.swift" \
@@ -23,6 +24,7 @@ xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _N
   "$root/Extensions/AnnotationThumbnail/ThumbnailProvider.swift" \
   "$root"/AOMCore/Models/Annotation*.swift \
   "$root"/AOMCore/Models/AnnotationDocument/*.swift \
+  "$root/AOMCore/Models/AOMContrast.swift" \
   "$root/AOMCore/Services/Core/AOMPathPolicy.swift" \
   "$root/AOMCore/Services/Core/AOMRawValueID.swift" \
   "$root/AOMCore/Services/AnnotationProject.swift" \

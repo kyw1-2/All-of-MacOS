@@ -94,8 +94,12 @@ final class FloatingMenuStore: ObservableObject {
     /// 9.3 (U5): back where it was, unless another has taken its name since.
     @discardableResult func restore(_ menu: FloatingMenuDefinition, at index: Int) -> Bool {
         guard !menus.contains(where: { $0.id == menu.id || Self.sameName($0.name, menu.name) }) else { return false }
-        menus.insert(menu, at: min(max(index, 0), menus.count))
-        defaults.set(try? JSONEncoder().encode(menus), forKey: key)
+        // 9.6.2: within what is read back. One too many, and none was.
+        var next = menus
+        next.insert(menu, at: min(max(index, 0), next.count))
+        guard next.count <= 100, let data = try? JSONEncoder().encode(next), data.count <= 4_194_304 else { return false }
+        defaults.set(data, forKey: key)
+        menus = next
         return true
     }
     /// By ID, or by a name only one menu has. Menus saved before 6.4.0 may

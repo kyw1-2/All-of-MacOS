@@ -16,8 +16,12 @@ enum WindowNeighborFocus {
     /// Windows asked before giving up: one that closes meanwhile, or a palette.
     private static let tries = 4
 
+    /// Counted, so that an earlier press doesn't take the keyboard back.
+    private static var turn = 0
+
     static func focus(_ direction: NeighborWindow.Direction, from target: WindowManager.Target, frame: CGRect,
                       completion: @escaping (Bool) -> Void) {
+        turn += 1
         let screens = WindowManager.shared.screens().map(\.frame), own = ProcessInfo.processInfo.processIdentifier
         guard let display = WindowGeometry.screenIndex(for: frame, screens: screens) else { completion(false); return }
         // The window server lists front to back, this Space only when on screen.
@@ -39,7 +43,7 @@ enum WindowNeighborFocus {
                   let facts = AOMAX.windowFacts(found.window), facts.isStandard, !facts.isMinimized,
                   !Workspaces.shared.holds(found), !WindowStash.shared.holds(found) else { continue }
             bringForward(found)
-            confirm(found, since: Date(), completion: completion)
+            confirm(found, from: target.pid, turn: turn, since: Date(), completion: completion)
             return
         }
         GestureHUD.shared.show(title: "No window \(direction.place)", icon: "macwindow")
@@ -54,12 +58,18 @@ enum WindowNeighborFocus {
     }
 
     /// Done only when the keyboard is really there; asked for a second at most.
-    private static func confirm(_ target: WindowManager.Target, since start: Date, askedAgain: Bool = false,
+    private static func confirm(_ target: WindowManager.Target, from origin: pid_t, turn: Int, since start: Date, askedAgain: Bool = false,
                                 completion: @escaping (Bool) -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
             MainActor.assumeIsolated {
-                if let now = WindowManager.shared.captureTarget(), now.pid == target.pid, CFEqual(now.window, target.window) {
+                let now = WindowManager.shared.captureTarget()
+                if let now, now.pid == target.pid, CFEqual(now.window, target.window) {
                     completion(true)
+                    return
+                }
+                // 9.6.2: pressed again, or gone to another app by hand meanwhile.
+                guard turn == Self.turn, now.map({ $0.pid == origin || $0.pid == target.pid }) ?? true else {
+                    completion(false)
                     return
                 }
                 let waited = Date().timeIntervalSince(start)
@@ -71,7 +81,7 @@ enum WindowNeighborFocus {
                 // One more push, for an app that was slow to answer.
                 let push = !askedAgain && waited > 0.35
                 if push { bringForward(target) }
-                confirm(target, since: start, askedAgain: askedAgain || push, completion: completion)
+                confirm(target, from: origin, turn: turn, since: start, askedAgain: askedAgain || push, completion: completion)
             }
         }
     }

@@ -27,7 +27,7 @@ final class ScreenFindModel: ObservableObject {
     /// "2 of 7", "No matches"; nil while nothing is asked.
     var summary: String? {
         guard phase == .ready, hasQuery else { return nil }
-        return count == 0 ? "No matches" : "\(index + 1) of \(count)"
+        return count == 0 ? "No matches" : "\(index + 1) of \(count)\(count >= ScreenFindMatches.limit ? "+" : "")"
     }
 }
 

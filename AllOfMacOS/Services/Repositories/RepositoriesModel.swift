@@ -45,13 +45,16 @@ final class RepositoriesModel: ObservableObject {
     }
 
     var waiting: [Row] { rows.filter(\.isWaiting) }
+    /// 9.6.2: nothing waits here, and there is something to pull; it stood
+    /// under "Up to Date".
+    var behind: [Row] { rows.filter { !$0.isWaiting && ($0.status?.behind ?? 0) > 0 } }
     /// Read, and nothing waits. 9.5.9: one git couldn't read counted as up to date.
-    var others: [Row] { rows.filter { $0.status != nil && !$0.isWaiting } }
+    var others: [Row] { rows.filter { !$0.isWaiting && $0.status.map { $0.behind == 0 } ?? false } }
     var unread: [Row] { rows.filter { $0.status == nil } }
 
     /// Pure: what the window says under its name.
-    nonisolated static func summary(waiting: Int, unread: Int, all: Int) -> String {
-        let first = waiting > 0 ? "\(waiting) of \(all) wait for you" : unread == 0 ? "All \(all) up to date" : "None waits for you"
+    nonisolated static func summary(waiting: Int, unread: Int, behind: Int = 0, all: Int) -> String {
+        let first = waiting > 0 ? "\(waiting) of \(all) wait for you" : unread == 0 && behind == 0 ? "All \(all) up to date" : "None waits for you"
         return unread == 0 ? first : first + " · \(unread) couldn’t be checked"
     }
     var agentFolders: [String] { defaults.stringArray(forKey: Self.agentsKey) ?? [] }

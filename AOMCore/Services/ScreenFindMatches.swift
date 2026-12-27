@@ -18,10 +18,12 @@ public enum ScreenFindMatches {
         for line in lines {
             let characters = Array(line.text.precomposedStringWithCanonicalMapping)
             var places = ranges(of: needle, in: characters, at: Array(characters.indices))
-            if places.isEmpty {
-                let compact = needle.filter { !$0.isWhitespace }
+            // 9.6.2: beside those as typed; a line can have the word both ways.
+            let compact = needle.filter { !$0.isWhitespace }
+            if compact.count > 1, compact.count < needle.count || characters.contains(where: \.isWhitespace) {
                 let kept = characters.indices.filter { !characters[$0].isWhitespace }
-                if compact.count > 1 { places = ranges(of: compact, in: kept.map { characters[$0] }, at: kept) }
+                let others = ranges(of: compact, in: kept.map { characters[$0] }, at: kept).filter { place in !places.contains { $0.overlaps(place) } }
+                if !others.isEmpty { places = (places + others).sorted { $0.lowerBound < $1.lowerBound } }
             }
             guard !places.isEmpty else { continue }
             var edges: [CGFloat] = [0]

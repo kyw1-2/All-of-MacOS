@@ -293,7 +293,7 @@ struct FolderRulesFolderView: View {
         let rules = model.rules(in: folder.id)
         // 9.3.1: asked of the Finder once, not for each of a thousand lines.
         let name = folder.name
-        let lines = engine.activity.filter { $0.folderName == name }
+        let lines = engine.activity.filter { $0.folderID.map { $0 == folder.id } ?? ($0.folderName == name) }
         AOMPage(maxWidth: AOMSize.readableWidth) {
             AOMPageHeader(folder.name, subtitle: FolderRulesSafety.display(folder.url),
                           status: state, identity: false) {

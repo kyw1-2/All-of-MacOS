@@ -410,28 +410,35 @@ enum CapturePreviewActions {
     /// itself what came of it.
     static func save(_ entries: [CaptureHistoryEntry], finished: @escaping @MainActor () -> Void) {
         let pictures = entries.filter { $0.kind != .videoRecording && $0.currentCaptureURL == nil }
+        // 9.6.2: a recording whose file is gone isn't saved.
+        let lost = entries.filter { $0.kind == .videoRecording && $0.playableVideoURL == nil }
         guard !pictures.isEmpty else {
+            if !lost.isEmpty {
+                GestureHUD.shared.show(title: "Recording Missing", detail: "\(lost[0].displayName)\(lost.count > 1 ? " and \(lost.count - 1) more" : "") can’t be found.", kind: .failure)
+                return finished()
+            }
             GestureHUD.shared.show(title: "Saved Already", detail: "Each of them has its file.")
             return finished()
         }
         guard QuickAccessPolicy.shouldPromptSave(asksForName: CaptureSettings.asksForNameAfterCapture,
                                                  optionPressed: NSEvent.modifierFlags.contains(.option)) else {
-            return save(pictures, in: CaptureSettings.saveDirectory, finished: finished)
+            return save(pictures, lost: lost, in: CaptureSettings.saveDirectory, finished: finished)
         }
         let panel = AOMFilePicker.open(files: false, folders: true, directory: CaptureSettings.saveDirectory, createsFolders: true,
                                        message: "Choose a folder for the \(pictures.count) captures.", prompt: "Save")
         AOMOverlayActivation.beginSheet(panel) { response in
             guard response == .OK, let folder = panel.url else { return finished() }
-            save(pictures, in: folder, finished: finished)
+            save(pictures, lost: lost, in: folder, finished: finished)
         }
     }
 
-    private static func save(_ entries: [CaptureHistoryEntry], in folder: URL, finished: @escaping @MainActor () -> Void) {
+    private static func save(_ entries: [CaptureHistoryEntry], lost: [CaptureHistoryEntry] = [], in folder: URL, finished: @escaping @MainActor () -> Void) {
         let total = Int64(entries.count)
         let job = AOMJobs.shared.start(.capture, total == 1 ? "Save 1 Capture" : "Save \(total.formatted()) Captures",
                                        AOMJobProgress("Saving", total: total), isOnItsOwn: true)
         Task { @MainActor in
-            var saved: [URL] = [], failed: [CaptureHistoryEntry] = [], failures: [AOMJobFailure] = []
+            var saved: [URL] = [], failed: [CaptureHistoryEntry] = []
+            var failures = lost.map { AOMJobFailure($0.displayName, "The recording is missing.") }
             for (index, entry) in entries.enumerated() where !job.line.isStopped {
                 job.report(AOMJobProgress("Saving", done: Int64(index + 1), total: total, detail: entry.displayName))
                 let target = CaptureHistory.shared.exportTarget(for: entry)
@@ -447,7 +454,7 @@ enum CapturePreviewActions {
             }
             job.showInFinder(saved, in: folder)
             if !failed.isEmpty { job.onRetry = { save(failed, in: folder) {} } }
-            job.end(.counted(saved.count, of: entries.count, "saved", isStopped: job.line.isStopped, failures: failures))
+            job.end(.counted(saved.count, of: entries.count + lost.count, "saved", isStopped: job.line.isStopped, failures: failures))
             finished()
         }
     }
@@ -498,7 +505,7 @@ enum CapturePreviewActions {
                 return
             }
             if isVideo {
-                let source = entry.playableVideoURL, id = entry.id
+                let source = entry.playableVideoURL, target = CaptureHistory.shared.exportTarget(for: entry)
                 Task { @MainActor in
                     do {
                         guard let source else {
@@ -507,7 +514,7 @@ enum CapturePreviewActions {
                         // 9.2: off the main thread. A long recording saved to
                         // another disk held AOM until it was copied.
                         try await Task.detached(priority: .userInitiated) { try copy(source, to: destination) }.value
-                        CaptureHistory.shared.attachFile(destination, to: id)
+                        CaptureHistory.shared.attachFile(destination, ifCurrent: target)
                         GestureHUD.shared.show(title: "Saved", detail: destination.lastPathComponent)
                         completion(true)
                     } catch {

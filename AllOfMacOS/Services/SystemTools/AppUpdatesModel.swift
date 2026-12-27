@@ -55,13 +55,19 @@ final class AppUpdatesModel: ObservableObject {
     private nonisolated static func ask(_ apps: [AppUpdates.App], region: String) async -> [String: AppUpdates.Latest] {
         let settings = URLSessionConfiguration.ephemeral
         settings.timeoutIntervalForRequest = 12
+        settings.timeoutIntervalForResource = 60
         settings.httpAdditionalHeaders = ["User-Agent": "AllOfMacOS"]
         settings.httpMaximumConnectionsPerHost = 4
         let session = URLSession(configuration: settings)
         defer { session.finishTasksAndInvalidate() }
         @Sendable func get(_ url: URL) async -> Data? {
-            guard let (data, response) = try? await session.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200, data.count < 20_000_000 else { return nil }
-            return data
+            // 9.6.2: to a file, whose size is known before it is read. An
+            // answer without an end was in memory by the time it was measured.
+            guard let (file, response) = try? await session.download(from: url) else { return nil }
+            defer { try? FileManager.default.removeItem(at: file) }
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 20_000_000 else { return nil }
+            return try? Data(contentsOf: file)
         }
         return await withTaskGroup(of: [String: AppUpdates.Latest].self) { group in
             for app in apps {

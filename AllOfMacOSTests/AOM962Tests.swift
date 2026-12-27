@@ -297,4 +297,87 @@ final class AOM962Tests: XCTestCase {
     func testHalfAnAnswerOfAServerIsNone() {
         XCTAssertThrowsError(try ServerHealth.read("@system\nLinux\n@load\n0.1", services: [])) { XCTAssertEqual($0 as? ServerHealth.Failure, .cutShort) }
     }
+
+    // MARK: The second round
+
+    func testANameIsFoundInItsFolderAmongManyElsewhere() throws {
+        let root = try folder()
+        for name in ["crowd", "zz/wanted"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true) }
+        for number in 0..<5_050 { FileManager.default.createFile(atPath: root.path + "/crowd/note\(number).txt", contents: nil) }
+        FileManager.default.createFile(atPath: root.path + "/zz/wanted/note.txt", contents: nil)
+        let index = try XCTUnwrap(FileNameIndex.build(root: root.path, sparing: [], event: 1)), term = try XCTUnwrap(FileNameTerm("wanted/note"))
+        for readers in [1, 4] {
+            let found = index.search(term, readers: readers)
+            XCTAssertEqual(found.hits.map { ($0.path as NSString).lastPathComponent }, ["note.txt"])
+            XCTAssertEqual(found.total, 1)
+        }
+    }
+
+    func testAStepThatDidntRunSaysSo() {
+        let steps = [PasteRecipeStep(.findReplace, usesPattern: false), PasteRecipeStep(.findReplace, usesPattern: false)]
+        let trace = PasteRecipeEngine.preview(PasteRecipe(name: "Test", steps: steps), input: "text").trace
+        XCTAssertEqual(trace.last?.status, .notRun)
+        let many = PasteRecipe(name: "Many", steps: (0...PasteRecipeEngine.maxSteps).map { _ in PasteRecipeStep(.findReplace, usesPattern: false) })
+        XCTAssertTrue(PasteRecipeEngine.preview(many, input: "text").trace.allSatisfy { $0.status == .notRun })
+    }
+
+    func testAPageKeepsItsAddress() {
+        XCTAssertEqual(SceneContents.key("https://a.com/b/"), "https://a.com/b")
+        XCTAssertEqual(SceneContents.key("https://a.com/?next=/"), "https://a.com/?next=/")
+    }
+
+    func testAColourNeedsAllThreeNumbers() {
+        XCTAssertNotNil(PinnedColor.parse("rgb(255, 0, 0)"))
+        for text in ["rgb(255,,0,0)", "rgb(255,0,0,x)", "rgb(255,0)"] { XCTAssertNil(PinnedColor.parse(text), text) }
+    }
+
+    func testAWordWithAndWithoutItsSpaceIsFoundTwice() {
+        let line = TextLayoutLine(text: "회의 자료 / 회의자료", box: CGRect(x: 0, y: 0, width: 400, height: 20))
+        XCTAssertEqual(ScreenFindMatches.boxes(of: "회의자료", in: [line]).count, 2)
+        XCTAssertEqual(ScreenFindMatches.boxes(of: "회의 자료", in: [line]).count, 2)
+        XCTAssertEqual(ScreenFindMatches.boxes(of: "자료", in: [line]).count, 2)
+    }
+
+    func testTheHourOfADayTheClocksChange() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let day = try Date("2026-03-08T17:00:00Z", strategy: .iso8601)
+        XCTAssertEqual(calendar.component(.hour, from: AOMDayRibbon.date(10, day: day, calendar: calendar)), 10)
+        XCTAssertEqual(AOMDayRibbon.date(24, day: day, calendar: calendar), try Date("2026-03-09T04:00:00Z", strategy: .iso8601))
+    }
+
+    func testALocationIsTakenOutOfAPhotoDoneBefore() throws {
+        let file = try folder().appendingPathComponent("Photo.jpg")
+        let context = try XCTUnwrap(CGContext(data: nil, width: 64, height: 48, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let output = try XCTUnwrap(CGImageDestinationCreateWithURL(file as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(output, try XCTUnwrap(context.makeImage()), [kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 1.0, kCGImagePropertyGPSLatitudeRef: "N"]] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(output))
+        func hasLocation() -> Bool {
+            CGImageSourceCreateWithURL(file as CFURL, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] }?[kCGImagePropertyGPSDictionary] != nil
+        }
+        FolderRuleMetadata.setAttribute(FolderRuleMetadata.optimizedAttribute, Data("1".utf8), at: file.path)
+        XCTAssertTrue(hasLocation())
+        for (strips, result) in [(false, FolderRuleStepRecord.Result.skipped), (true, .done), (true, .skipped)] {
+            let info = try XCTUnwrap(FolderRuleFileReader.read(file))
+            let step = try FolderRulesImageOptimizer.optimize(file, info: info, options: .init(stripLocation: strips, original: .overwrite), environment: .live)
+            XCTAssertEqual(step.record.result, result)
+            XCTAssertEqual(hasLocation(), !strips)
+        }
+    }
+
+    func testSoundIsLookedAtAgainSoonAndThenAMinuteLater() {
+        XCTAssertEqual(FocusIdleExclusion.audioUnknown.endsUntold, !FocusSystemProbes.isAudioCheckUnsupported)
+    }
+
+    func testAnObjectTooLargeToPasteIsntCopied() {
+        let board = NSPasteboard(name: .init("AOM962-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("kept", forType: .string)
+        var object = AnnotationObject(kind: .text, rect: CGRect(x: 0, y: 0, width: 10, height: 10))
+        object.text = String(repeating: "x", count: AnnotationObjectClipboard.maximumBytes)
+        XCTAssertFalse(AnnotationObjectClipboard.write([object], image: nil, scale: 1, to: board))
+        XCTAssertEqual(board.string(forType: .string), "kept")
+    }
 }

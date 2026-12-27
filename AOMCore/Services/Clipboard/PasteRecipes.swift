@@ -273,7 +273,7 @@ public enum PasteRecipeError: Error, Equatable, LocalizedError {
 
 /// One step's result in the editor's preview.
 public struct PasteRecipeTrace: Equatable, Sendable {
-    public enum Status: Equatable, Sendable { case changed, unchanged, off, failed(String) }
+    public enum Status: Equatable, Sendable { case changed, unchanged, off, failed(String), notRun }
     public let stepID: UUID
     public let status: Status
 }
@@ -328,12 +328,13 @@ public enum PasteRecipeEngine {
     public static func preview(_ recipe: PasteRecipe, input: String) -> (output: String?, trace: [PasteRecipeTrace]) {
         var text = input
         var trace: [PasteRecipeTrace] = []
-        var failed = false
+        // Too many run nowhere, so none is run here (9.6.2).
+        var failed = recipe.steps.count > maxSteps
         for step in recipe.steps {
             // A newer edit asks for another one.
             if Task.isCancelled { return (nil, trace) }
             guard step.isEnabled else { trace.append(.init(stepID: step.id, status: .off)); continue }
-            guard !failed else { trace.append(.init(stepID: step.id, status: .unchanged)); continue }
+            guard !failed else { trace.append(.init(stepID: step.id, status: .notRun)); continue }
             do {
                 if let problem = problem(in: step) { throw problem }
                 let next = try apply(step, to: text)
@@ -344,7 +345,7 @@ public enum PasteRecipeEngine {
                 trace.append(.init(stepID: step.id, status: .failed(error.localizedDescription)))
             }
         }
-        if recipe.steps.count > maxSteps || !recipe.steps.contains(where: \.isEnabled) { failed = true }
+        if !recipe.steps.contains(where: \.isEnabled) { failed = true }
         return (failed ? nil : text, trace)
     }
 

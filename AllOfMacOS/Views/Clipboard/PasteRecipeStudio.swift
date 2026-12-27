@@ -226,6 +226,7 @@ struct PasteRecipeStudio: View {
         switch status {
         case .changed: Label("Changed", systemImage: "pencil").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         case .unchanged: Text("No change").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+        case .notRun: Text("Not run").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         case .off: Text("Off").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
         case .failed: Label("Stopped", systemImage: "exclamationmark.triangle").font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
         }

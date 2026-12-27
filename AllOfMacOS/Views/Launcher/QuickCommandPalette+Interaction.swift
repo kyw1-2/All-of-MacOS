@@ -135,7 +135,9 @@ extension QuickCommandPalette {
             case .focus: return false
             }
         }
-        if event.keyCode == 48, !navigation.isRoot, isFieldFocused, !showsActions, mods.isEmpty || mods == .shift {
+        if event.keyCode == 48, !navigation.isRoot, isFieldFocused, !showsActions, mods.isEmpty || mods == .shift,
+           // 9.6.2: they go from control to control with it.
+           !NSWorkspace.shared.isVoiceOverEnabled, !NSWorkspace.shared.isSwitchControlEnabled {
             guard !event.isARepeat else { return true }
             let backwards = mods == .shift
             if navigation.current == .ai { guard !backwards else { return false }; nextModel(); return true }

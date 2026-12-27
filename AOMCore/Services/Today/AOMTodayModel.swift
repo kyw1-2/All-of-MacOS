@@ -238,6 +238,15 @@ public enum AOMDayRibbon {
         return Double(days * 24 + (clock.hour ?? 0)) + Double(clock.minute ?? 0) / 60 + Double(clock.second ?? 0) / 3600
     }
 
+    /// The other way round (9.6.2): the time that clock shows on `day`. Hours
+    /// counted from midnight were one off on a day the clocks change.
+    public static func date(_ hour: Double, day: Date, calendar: Calendar = .current) -> Date {
+        let start = calendar.startOfDay(for: day), seconds = Int((max(0, hour) * 3600).rounded())
+        guard seconds < 86_400 else { return calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400) }
+        return calendar.date(bySettingHour: seconds / 3600, minute: seconds / 60 % 60, second: seconds % 60, of: start)
+            ?? start.addingTimeInterval(Double(seconds))
+    }
+
     /// Blocks clipped to the axis, each given the first lane it fits in.
     public static func layout(_ blocks: [AOMRibbonBlock]) -> [AOMRibbonBlock] {
         var laneEnds: [Double] = []

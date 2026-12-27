@@ -45,7 +45,7 @@ struct AOMMadeRow: View {
 
     /// The moment the row is about.
     static func moment(_ look: Double?, now: Date) -> Date {
-        look.map { Calendar.current.startOfDay(for: now).addingTimeInterval($0 * 3600 + 30) } ?? now
+        look.map { AOMDayRibbon.date($0, day: now).addingTimeInterval(30) } ?? now
     }
 
     private var columns: Int {

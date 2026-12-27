@@ -551,12 +551,14 @@ final class FilesShelfPanelController: NSObject {
             return
         }
         guard !PresetManager.isUIPreview else { return }
+        // 9.6.2: the shelf they are on; another can be in front by the answer.
+        let shelfID = store.activeID
         let open = AOMFilePicker.open(files: false, folders: true, multiple: false, createsFolders: true,
                                       message: move ? "Move \(Self.count(items.count)) to:" : "Copy \(Self.count(items.count)) to:",
                                       prompt: move ? "Move" : "Copy")
         AOMOverlayActivation.begin(open) { [weak self] response in
             guard response == .OK, let folder = open.url else { return }
-            MainActor.assumeIsolated { self?.runTransfer(items, to: folder, move: move) }
+            MainActor.assumeIsolated { self?.runTransfer(items, to: folder, move: move, of: shelfID) }
         }
     }
 
@@ -567,10 +569,10 @@ final class FilesShelfPanelController: NSObject {
         var move: FilesTransfer.Move
     }
 
-    func runTransfer(_ items: [FilesShelfItem], to folder: URL, move: Bool) {
+    func runTransfer(_ items: [FilesShelfItem], to folder: URL, move: Bool, of shelf: UUID? = nil) {
         let stop = AOMCancelFlag()
         let work = begin(move ? "Moving…" : "Copying…", cancel: { stop.set() })
-        let shelfID = store.activeID
+        let shelfID = shelf ?? store.activeID
         Task { [self] in
             let result = await FilesFileActions.transfer(items.map(\.url), to: folder, move: move, isCancelled: { stop.isSet })
             end(work)

@@ -108,7 +108,9 @@ enum FocusIdleExclusion: String, Equatable {
         case .frontmost: return "In front"
         case .playingAudio: return "Playing audio"
         case .recording: return "Recording"
-        case .audioUnknown: return "Needs macOS 14.2 to check audio"
+        case .audioUnknown:
+            if #available(macOS 14.2, *) { return "Checking for sound" }
+            return "Needs macOS 14.2 to check audio"
         case .pausedForApp: return "AOM is paused for this app"
         case .aomPaused: return "AOM is paused"
         case .ruleOff: return "Rule off"
@@ -121,7 +123,11 @@ enum FocusIdleExclusion: String, Equatable {
     var endsUntold: Bool {
         switch self {
         case .frontmost, .playingAudio, .recording: return true
-        case .finder, .aom, .audioUnknown, .pausedForApp, .aomPaused, .ruleOff, .waitingToQuit: return false
+        // 9.6.2: the sound is being looked at, and the answer isn't told.
+        case .audioUnknown:
+            if #available(macOS 14.2, *) { return true }
+            return false
+        case .finder, .aom, .pausedForApp, .aomPaused, .ruleOff, .waitingToQuit: return false
         }
     }
 }

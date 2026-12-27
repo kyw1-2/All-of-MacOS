@@ -16,11 +16,15 @@ public enum AnnotationObjectClipboard {
         public var objects: [AnnotationObject]
     }
 
+    /// What is read back; more isn't written (9.6.2). It was, as copied, and
+    /// was pasted as one flat picture.
+    static let maximumBytes = 20_000_000
+
     @discardableResult
     public static func write(_ objects: [AnnotationObject], image: CGImage?, scale: CGFloat,
                       to pasteboard: NSPasteboard = .general) -> Bool {
         guard !objects.isEmpty, objects.count <= maximumObjects,
-              let data = try? JSONEncoder().encode(Payload(objects: objects)) else { return false }
+              let data = try? JSONEncoder().encode(Payload(objects: objects)), data.count <= maximumBytes else { return false }
         pasteboard.clearContents()
         var types: [NSPasteboard.PasteboardType] = [pasteboardType]
         let png = image.flatMap { image -> Data? in
@@ -37,7 +41,7 @@ public enum AnnotationObjectClipboard {
 
     /// Validated objects from the pasteboard, or nil when there are none.
     public static func read(from pasteboard: NSPasteboard = .general) -> [AnnotationObject]? {
-        guard let data = pasteboard.data(forType: pasteboardType), data.count <= 20_000_000,
+        guard let data = pasteboard.data(forType: pasteboardType), data.count <= maximumBytes,
               let payload = try? JSONDecoder().decode(Payload.self, from: data),
               payload.version == 1, !payload.objects.isEmpty, payload.objects.count <= maximumObjects else {
             return nil

@@ -91,7 +91,9 @@ struct TutorialOverlayView: View {
                         Alert(title: Text("\(move.shortcut.displayString) is used by \(move.owner.name)"),
                               message: Text("Move it to \(move.target.name)? \(move.owner.name) will have no shortcut until you set one."),
                               primaryButton: .default(Text("Move")) {
-                                  WelcomeShortcutTarget.move(move.shortcut, to: move.target, from: move.owner)
+                                  if !WelcomeShortcutTarget.move(move.shortcut, to: move.target, from: move.owner) {
+                                      GestureHUD.shared.show(title: "The shortcut wasn’t moved", icon: "keyboard", kind: .failure)
+                                  }
                               },
                               secondaryButton: .cancel())
                     }
@@ -448,6 +450,12 @@ enum WelcomeShortcutTarget: Equatable {
     static func move(_ shortcut: KeyboardShortcut, to target: WelcomeShortcutTarget, from owner: WelcomeShortcutTarget) -> Bool {
         let previous = target.current
         let ownerPrevious = owner.current
+        // 9.6.2: given another one since the question; that one stays.
+        guard ownerPrevious.map({ same($0, shortcut) }) == true else {
+            guard Self.owner(of: shortcut, except: target) == nil else { return false }
+            target.set(shortcut)
+            return target.current.map { same($0, shortcut) } == true
+        }
         owner.set(nil)
         target.set(shortcut)
         guard target.current.map({ same($0, shortcut) }) == true else {

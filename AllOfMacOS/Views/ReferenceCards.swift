@@ -97,9 +97,10 @@ struct PinnedColor: Equatable {
     static func parse(_ raw: String) -> PinnedColor? {
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if value.hasPrefix("rgb(") && value.hasSuffix(")") {
-            let numbers = value.dropFirst(4).dropLast().split(separator: ",")
-                .compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-            guard numbers.count == 3, numbers.allSatisfy({ (0...255).contains($0) }) else { return nil }
+            // 9.6.2: each of the three; "255,,0,0" was read as red.
+            let parts = value.dropFirst(4).dropLast().split(separator: ",", omittingEmptySubsequences: false)
+            let numbers = parts.compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            guard parts.count == 3, numbers.count == 3, numbers.allSatisfy({ (0...255).contains($0) }) else { return nil }
             return PinnedColor(red: Double(numbers[0]) / 255, green: Double(numbers[1]) / 255, blue: Double(numbers[2]) / 255)
         }
         let hasHash = value.hasPrefix("#")
