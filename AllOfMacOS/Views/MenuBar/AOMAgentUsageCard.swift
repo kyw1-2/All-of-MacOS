@@ -149,6 +149,12 @@ struct AOMUsageDetails: View {
     @ObservedObject private var setup = AgentSetUp.shared
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
 
+    /// One line: Antigravity counts four limits, and the panel holds them all.
+    private func times(_ limit: AgentLimit) -> String {
+        let reset = limit.resets.map { "\(limit.isOver(at: cell.now) ? "Reset" : "Resets") \(AgentLimitsMonitor.clock($0, now: cell.now))" }
+        return [reset, "Read \(AgentLimitsMonitor.clock(limit.seen, now: cell.now))"].compactMap { $0 }.joined(separator: " · ")
+    }
+
     var body: some View {
         let agent = cell.agent
         let busy = monitor.asking.contains(agent)
@@ -169,17 +175,13 @@ struct AOMUsageDetails: View {
                 Divider()
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
                     HStack {
-                        Text([limit.group, limit.name].compactMap { $0 }.joined(separator: " "))
+                        Text([limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst)
                         Spacer()
                         Text(limit.isOver(at: cell.now) || limit.isStale(at: cell.now) ? "Expired · was \(limit.percent)%" : "\(limit.percent)% used")
                             .monospacedDigit().fontWeight(.medium)
                     }
-                    Text("Read \(limit.seen.formatted(date: .abbreviated, time: .shortened))")
-                        .aomText(AOMFont.callout, AOMColor.textGuide)
-                    if let reset = limit.resets {
-                        Text("\(limit.isOver(at: cell.now) ? "Reset" : "Resets") \(reset.formatted(date: .abbreviated, time: .shortened))")
-                            .aomText(AOMFont.callout, AOMColor.textGuide)
-                    }
+                    .aomText(AOMFont.body, AOMColor.text)
+                    Text(times(limit)).aomText(AOMFont.callout, AOMColor.textGuide)
                 }
                 .accessibilityElement(children: .combine)
             }

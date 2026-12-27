@@ -200,8 +200,8 @@ private struct AOMAgentRingsGallery: View {
                 }
                 // What a press on a ring opens: with readings, and with something to set up.
                 HStack(alignment: .top, spacing: AOMSpace.x4) {
-                    ForEach([AOMAgentUsage.cells(AOMAgentUsage.sample(Date()), troubles: [:], present: [], now: Date())[2], Self.uneven[2]]) { cell in
-                        AOMUsageDetails(cell: cell, close: {}, open: {})
+                    ForEach([true, false], id: \.self) { reads in
+                        AOMUsageDetails(cell: reads ? AOMAgentUsage.cells(AOMAgentUsage.sample(Date()), troubles: [:], present: [], now: Date())[2] : Self.uneven[2], close: {}, open: {})
                             .padding(AOMSpace.x4).frame(maxWidth: .infinity).aomCardBackground()
                     }
                 }
