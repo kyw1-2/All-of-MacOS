@@ -62,11 +62,13 @@ struct AOMPanelPagesView: View {
                 Label("Open AOM", systemImage: "macwindow")
                     .labelStyle(.titleAndIcon)
                     .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
-                    .padding(.horizontal, AOMSpace.x2)
+                    .padding(.horizontal, AOMSpace.x3)
                     .frame(minHeight: AOMSize.rowSingle)
-                    .contentShape(Rectangle())
+                    .background(AOMMenuBarPanelStyle.controlFill, in: Capsule())
+                    .contentShape(Capsule())
             }
-            .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
+            // The look of the round buttons at the panel's foot.
+            .buttonStyle(AOMPanelPressStyle())
             .accessibilityLabel("Open All of MacOS")
             .help("Open All of MacOS")
         }
@@ -108,7 +110,7 @@ private struct AOMPanelSessionRow: View {
         HStack(spacing: AOMSpace.x3) {
             AOMIconTile(session.symbol, tint: session.tint, size: AOMIcon.launcherTile)
             VStack(alignment: .leading, spacing: 0) {
-                Text(session.title).font(AOMFont.headline)
+                Text(session.title).aomText(AOMFont.headline, AOMColor.text)
                 if let live = session.live {
                     TimelineView(.periodic(from: .now, by: 1)) { detail(live($0.date)) }
                 } else {
@@ -191,7 +193,7 @@ struct AOMNowPage: View {
                 if sky.reading != nil {
                     skyTile(sky, at: now, alwaysOpen: showsHours)
                         .padding(.vertical, AOMSpace.x1)
-                    if !showsHours { Divider().padding(.horizontal, AOMSpace.x2) }
+                    if !showsHours { AOMDivider().padding(.horizontal, AOMSpace.x2) }
                 }
                 if board.rows.isEmpty && !showsHours {
                     HStack(spacing: AOMSpace.x2) {
@@ -210,8 +212,9 @@ struct AOMNowPage: View {
                 }
                 let blocks = source.ribbon(now: now)
                 if !blocks.isEmpty {
+                    // Its hours begin where the rows' times do.
                     AOMDayRibbonView(blocks: blocks, nowHour: source.nowHour(now))
-                        .padding(.horizontal, AOMSpace.x1)
+                        .padding(.horizontal, AOMSpace.x2)
                 }
             }
             .padding(AOMSpace.x2)

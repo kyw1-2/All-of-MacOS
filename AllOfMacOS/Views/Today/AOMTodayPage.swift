@@ -53,7 +53,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 VStack(spacing: 0) {
                     if shows(.quickActions) { actions }
                     if shows(.thisMac) {
-                        if shows(.quickActions) { Divider() }
+                        if shows(.quickActions) { AOMDivider() }
                         AOMTodayMacStrip(inOneRow: fit.cardsSideBySide) { openPage(.tools) }
                     }
                 }
@@ -126,25 +126,31 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     // MARK: The two lists
 
     @ViewBuilder private func lists(_ rows: [AOMBoardItem]) -> some View {
-        let next = AOMTodayBoard.nowAndNext(rows)
-        let paired = shows(.work) && fit.listsSideBySide
-        let besideActivity = paired && (hasLive || !next.rows.isEmpty)
-        if paired {
-            HStack(alignment: .top, spacing: AOMSpace.x4) {
-                nowAndNext(rows, includeUsage: !besideActivity)
+        let next = AOMTodayBoard.nowAndNext(rows, limit: AOMTodayLayout.agendaLimit).rows
+        if shows(.work), fit.listsSideBySide {
+            let leads = AOMTodayLayout.agendaLeads(rows: next.count, hasLive: hasLive)
+            // One surface: two columns of a day, not a card for each part of it.
+            HStack(alignment: .top, spacing: 0) {
+                nowAndNext(rows, agendaLeads: leads)
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .aomCardBackground()
+                AOMDivider(axis: .vertical)
                 VStack(alignment: .leading, spacing: 0) {
-                    if besideActivity { AOMTodayAgentLine(now: clock, aboveActivity: true) }
-                    workCard(compact: true)
+                    if leads { AOMTodayAgentLine(now: clock, aboveActivity: true) }
+                    workCard(compact: leads ? AOMTodayAgentLine.isShown(at: clock) : !hasLive && next.isEmpty)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .aomCardBackground()
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .fixedSize(horizontal: false, vertical: true)
+            .aomCardBackground()
         } else {
-            nowAndNext(rows, includeUsage: true).aomCardBackground()
-            if shows(.work) { workCard().aomCardBackground() }
+            VStack(alignment: .leading, spacing: 0) {
+                nowAndNext(rows, agendaLeads: false)
+                if shows(.work) {
+                    AOMDivider().padding(.horizontal, AOMSpace.x4)
+                    workCard()
+                }
+            }
+            .aomCardBackground()
         }
     }
 
@@ -154,11 +160,11 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
 
     /// What needs the person, what is on, and what comes next, with something
     /// to start under them.
-    private func nowAndNext(_ rows: [AOMBoardItem], includeUsage: Bool) -> some View {
-        let short = AOMTodayBoard.nowAndNext(rows)
+    private func nowAndNext(_ rows: [AOMBoardItem], agendaLeads: Bool) -> some View {
+        let short = agendaLeads ? AOMTodayBoard.nowAndNext(rows, limit: AOMTodayLayout.agendaLimit) : AOMTodayBoard.nowAndNext(rows)
         let shown = showsWholeDay ? rows.filter { $0.status != .waiting } : short.rows
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            if includeUsage { AOMTodayAgentLine(now: clock) }
+            if !agendaLeads { AOMTodayAgentLine(now: clock) }
             if !shown.isEmpty || hasLive {
                 HStack {
                     Text("Up Next").aomText(AOMFont.cardTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
@@ -176,10 +182,8 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 }
                 .padding(.horizontal, -AOMSpace.x2)
             }
-            if !shown.isEmpty || hasLive {
-                Spacer(minLength: 0)
-                Divider()
-            }
+            // At the foot of the column, level with the end of the other one.
+            if agendaLeads { Spacer(minLength: 0) }
             offers
         }
         .padding(AOMSpace.x4)
@@ -294,6 +298,12 @@ struct AOMTodayLayout: Equatable {
     /// The quick actions in one row.
     let actionColumns: Int
 
+    /// What is to come, in a column of its own.
+    nonisolated static let agendaLimit = 5
+    /// The agenda has the first column to itself from three lines on, with the
+    /// agents' usage over the activity. Under that it would stand half empty.
+    nonisolated static func agendaLeads(rows: Int, hasLive: Bool) -> Bool { rows + (hasLive ? 1 : 0) >= 3 }
+
     /// Keep the request and its button together under the date in a narrow window.
     nonisolated func inlineRequest(count: Int) -> Bool { listsSideBySide && count == 1 }
 
@@ -312,6 +322,10 @@ private struct AOMTodayAgentLine: View {
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
     @ObservedObject private var setUp = AgentSetUp.shared
 
+    @MainActor static func isShown(at now: Date) -> Bool {
+        PresetManager.isUIPreview || !AgentLimitsMonitor.shared.cells(now: now).isEmpty
+    }
+
     var body: some View {
         let limits = PresetManager.isUIPreview ? AOMAgentUsage.sample(now) : monitor.limits
         let cells = PresetManager.isUIPreview ? AOMAgentUsage.cells(limits, troubles: [:], present: [], now: now) : monitor.cells(now: now)
@@ -323,7 +337,7 @@ private struct AOMTodayAgentLine: View {
             .padding(.horizontal, aboveActivity ? AOMSpace.x3 : -AOMSpace.x1)
             .padding(.top, aboveActivity ? AOMSpace.x4 : 0)
             .padding(.bottom, aboveActivity ? AOMSpace.x3 : 0)
-            Divider().padding(.horizontal, aboveActivity ? AOMSpace.x4 : 0)
+            AOMDivider().padding(.horizontal, aboveActivity ? AOMSpace.x4 : 0)
         }
     }
 }

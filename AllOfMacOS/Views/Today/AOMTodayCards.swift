@@ -275,6 +275,12 @@ struct AOMTodayWorkCard: View {
                 Text(work.lines.isEmpty ? "Get Started" : work.isToday ? "Recent Activity" : "This Week")
                     .aomText(AOMFont.cardTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
                 Spacer()
+                if compact, min(capacity, work.lines.count) > 3 {
+                    Button(expandedActivity ? "Show Less" : "Show All (\(min(capacity, work.lines.count)))") {
+                        withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { expandedActivity.toggle() }
+                    }
+                    .controlSize(.small)
+                }
                 Button("Recap") { openPage(.insights) }.controlSize(.small).accessibilityLabel("Open Recap")
             }
             if !tasks.isEmpty { VStack(spacing: AOMSpace.x3) { ForEach(tasks) { AOMJobRow(job: $0) } } }
@@ -284,12 +290,6 @@ struct AOMTodayWorkCard: View {
                 // A row's own margin stands outside the card's, so its words
                 // begin under the title.
                 VStack(spacing: 0) { ForEach(shown) { row($0) } }.padding(.horizontal, -AOMSpace.x2)
-                if compact && min(capacity, work.lines.count) > 3 {
-                    Button(expandedActivity ? "Show Less" : "Show All (\(min(capacity, work.lines.count)))") {
-                        withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { expandedActivity.toggle() }
-                    }
-                    .buttonStyle(.link)
-                }
             }
         }
         .padding(AOMSpace.x4)

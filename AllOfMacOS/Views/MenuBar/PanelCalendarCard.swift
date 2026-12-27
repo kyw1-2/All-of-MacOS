@@ -156,7 +156,7 @@ struct PanelCalendarCard: View {
                         if let zone = TimeZone(identifier: identifier) {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(PanelCalendar.city(identifier)).font(AOMFont.caption).foregroundStyle(AOMCraftColor.inkSecondary).lineLimit(1)
-                                Text(Self.time(context.date, zone)).font(AOMFont.badge.monospacedDigit().weight(.semibold))
+                                Text(Self.time(context.date, zone)).aomText(AOMFont.badge.monospacedDigit().weight(.semibold), AOMColor.text)
                                 if let day = Self.day(context.date, zone) {
                                     Text(day).font(AOMFont.caption).foregroundStyle(AOMCraftColor.inkSecondary).lineLimit(1)
                                 }

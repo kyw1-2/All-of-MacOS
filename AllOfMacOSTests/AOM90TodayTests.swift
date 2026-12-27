@@ -31,6 +31,12 @@ final class AOM90TodayTests: XCTestCase {
         XCTAssertFalse(wide.inlineRequest(count: 2))
     }
 
+    func testTheAgendaHasAColumnFromThreeLinesOn() {
+        XCTAssertFalse(AOMTodayLayout.agendaLeads(rows: 2, hasLive: false))
+        XCTAssertTrue(AOMTodayLayout.agendaLeads(rows: 2, hasLive: true))
+        XCTAssertTrue(AOMTodayLayout.agendaLeads(rows: 3, hasLive: false))
+    }
+
     /// Everything on now, then three things to come; what waits has a list of
     /// its own, and the rest is one click away.
     func testNowAndNextIsWhatIsOnAndThree() {

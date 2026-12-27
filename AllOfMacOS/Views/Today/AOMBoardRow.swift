@@ -20,11 +20,12 @@ struct AOMBoardLine<End: View>: View {
             Text(time)
                 .aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
                 .frame(width: compact ? AOMSize.boardTimeCompact : AOMSize.boardTime, alignment: .leading)
+                // The dot the day's line below has before the same name.
                 .overlay(alignment: .trailing) {
                     if let agendaKind {
-                        Capsule()
-                            .fill(AOMTint.Day(agendaKind).color)
-                            .frame(width: AOMSize.boardRule, height: AOMSize.rowSingle)
+                        Circle()
+                            .fill(AOMTint.Day(agendaKind).color.opacity(past ? 0.4 : 1))
+                            .frame(width: AOMIcon.dot, height: AOMIcon.dot)
                             .accessibilityHidden(true)
                     }
                 }
