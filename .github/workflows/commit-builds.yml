@@ -1,0 +1,18 @@
+name: Commit builds
+on: { push: { branches: ['ci/probe**'] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    strategy: { fail-fast: false, matrix: { os: [xcode-27] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, sparse-checkout: probe }
+      - run: |
+          swiftc -O -swift-version 5 probe/probe.swift -o probe/run 2>&1 | grep error || true
+          D=$HOME/probe-files; mkdir -p "$D"; for n in a b c d; do echo x > "$D/$n.txt"; done; echo x > "$D/보고서 final.pdf"; cp /System/Library/CoreServices/DefaultDesktop.heic "$D/x.heic" 2>/dev/null || true
+          for i in $(seq 1 400); do echo x > "$D/many $i.txt"; done; printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' | base64 -d > "$D/shot.png"
+          #curl -sL --max-time 40 -o /tmp/crew.jpg 'https://commons.wikimedia.org/wiki/Special:FilePath/Apollo_11_Crew.jpg?width=1600'; file /tmp/crew.jpg
+          perl -e 'alarm 70; exec @ARGV' ./probe/run "$D"
+        shell: bash {0}
