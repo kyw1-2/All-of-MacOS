@@ -27,6 +27,8 @@ public final class FilesDialogPanelModel: ObservableObject {
     @Published public var clipboard: FilesFolderEntry?
     @Published public var showsClipboard = true
     @Published public var status: Status?
+    /// Takes back what the status tells, while it is told.
+    @Published public var undo: (() -> Void)?
     @Published public var showsShortcuts = false
     @Published public var busy = false
 
@@ -162,6 +164,7 @@ public final class FilesDialogHelper {
                 AOMDigitHotKeys.dialog.unregister()
                 loadTask?.cancel()
                 model.status = nil
+                model.undo = nil
                 onChange?()
             }
             return
@@ -177,6 +180,7 @@ public final class FilesDialogHelper {
         model.appName = state.appName
         model.kind = state.classification.kind
         model.status = nil
+        model.undo = nil
         model.busy = false
         load()
         panel?.attach(to: state.frame)
@@ -281,12 +285,27 @@ public final class FilesDialogHelper {
     /// its folders out of them (either may finish first).
     private var rawRecents: (jumps: [FilesRecentJump], newest: [FilesNewestFile])?
 
+    /// 9.5.8: out of the recent folders from now on, with a way back at once
+    /// here and later in Files.
+    public func hideRecent(_ path: String) {
+        settings.hideRecent(path)
+        if let raw = rawRecents { applyRecents(jumps: raw.jumps, newest: raw.newest) }
+        show(.done("Hidden from Recent"), seconds: 6) { [weak self] in
+            guard let self else { return }
+            self.settings.showRecent(path)
+            if let raw = self.rawRecents { self.applyRecents(jumps: raw.jumps, newest: raw.newest) }
+            self.statusReset?.cancel()
+            self.model.status = nil
+            self.model.undo = nil
+        }
+    }
+
     /// The newest of the lists asked for is the one shown.
     private var recentsRequest = 0
 
     private func applyRecents(jumps: [FilesRecentJump], newest: [FilesNewestFile]) {
         rawRecents = (jumps, newest)
-        let shown = Set(model.favorites.map(\.path) + model.finder.map(\.path))
+        let shown = Set(model.favorites.map(\.path) + model.finder.map(\.path) + settings.hiddenRecents)
         recentsRequest &+= 1
         let request = recentsRequest, generation = attachmentGeneration
         Task { [weak self] in
@@ -340,6 +359,7 @@ public final class FilesDialogHelper {
         let name = FilesPath.displayName(folder.path)
         let generation = attachmentGeneration
         model.busy = true
+        model.undo = nil
         model.status = .working("Going to \(name)…")
         // 7.29 (audit §4.4): the focused app from Accessibility (thread-safe),
         // not a main.sync hop that waited for whatever main was doing.
@@ -363,14 +383,15 @@ public final class FilesDialogHelper {
         jump(to: model.favorites[index].path)
     }
 
-    private func show(_ status: FilesDialogPanelModel.Status) {
+    private func show(_ status: FilesDialogPanelModel.Status, seconds told: Double? = nil, undo: (() -> Void)? = nil) {
         statusReset?.cancel()
         model.status = status
+        model.undo = undo
         let seconds: Double
-        if case .failed = status { seconds = 8 } else { seconds = 2.5 }
+        if let told { seconds = told } else if case .failed = status { seconds = 8 } else { seconds = 2.5 }
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                if self?.model.status == status { self?.model.status = nil }
+                if self?.model.status == status { self?.model.status = nil; self?.model.undo = nil }
             }
         }
         statusReset = work

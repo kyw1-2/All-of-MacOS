@@ -52,21 +52,24 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: AOMSpace.x2) { bar }
+            HStack(spacing: AOMSpace.x2) {
+                bar
+                // 9.5.8: without a focal line ⓘ stands with the tools. It had a
+                // whole empty row to itself.
+                if focus == nil, let help { AOMInfoButton(help, topic: helpTopic, textStyle: AOMFont.callout) }
+            }
                 .controlSize(.regular)
                 .padding(.horizontal, AOMSpace.x4)
                 .padding(.vertical, AOMSpace.x3)
             AOMDivider()
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                if focus != nil || help != nil {
+                if let focus {
                     HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-                        if let focus {
-                            Text(focus).font(focusFont).foregroundStyle(AOMColor.text)
-                                .lineLimit(1).truncationMode(.middle)
-                                .help(focus)
-                                .accessibilityAddTraits(.isHeader)
-                                .accessibilityLabel(focusLabel ?? focus)
-                        }
+                        Text(focus).font(focusFont).foregroundStyle(AOMColor.text)
+                            .lineLimit(1).truncationMode(.middle)
+                            .help(focus)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityLabel(focusLabel ?? focus)
                         if let focusDetail, !focusDetail.isEmpty {
                             Text(focusDetail).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                                 .lineLimit(1).help(focusDetail)
@@ -74,6 +77,8 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
                         Spacer(minLength: AOMSpace.x2)
                         if let help { AOMInfoButton(help, topic: helpTopic, textStyle: AOMFont.callout) }
                     }
+                    // On the line the sections' titles and rows start on.
+                    .padding(.horizontal, AOMSpace.rowInset)
                 }
                 content
             }

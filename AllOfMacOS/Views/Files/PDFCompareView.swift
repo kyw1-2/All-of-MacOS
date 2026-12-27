@@ -242,14 +242,14 @@ struct PDFCompareView: View {
                         help: "Read only: neither PDF is changed. Link Pages (⌘L) turns both sides to the same page number.",
                         helpTopic: "Compare PDFs", showsStatus: false) {
             AOMSourceWell(role: "Left", url: model.pane(.left).url, symbol: "doc.richtext") { model.choose(.left) }
-                .frame(maxWidth: 280)
+                .frame(maxWidth: AOMSize.sourceWell)
             Button { model.swap() } label: { Image(systemName: "arrow.left.arrow.right") }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .help("Swap the two PDFs (⇧⌘S)")
                 .accessibilityLabel("Swap the two PDFs")
             AOMSourceWell(role: "Right", url: model.pane(.right).url, symbol: "doc.richtext") { model.choose(.right) }
-                .frame(maxWidth: 280)
-            Spacer(minLength: AOMSpace.x2)
+                .frame(maxWidth: AOMSize.sourceWell)
+            Spacer(minLength: AOMSpace.x2).layoutPriority(-1)
             if let offset = model.sync.offsetLabel {
                 Text(offset).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     .help("Keep the page offset from when Link Pages was turned on")

@@ -385,7 +385,7 @@ enum AOMAgentUsage {
         func limit(_ agent: CodingAgent, _ minutes: Int, _ used: Double, _ left: Double, _ group: String? = nil) -> AgentLimit {
             AgentLimit(agent: agent, minutes: minutes, used: used, resets: now.addingTimeInterval(left * 60), seen: now, group: group)
         }
-        return [limit(.claude, 300, 15, 100), limit(.claude, 10_080, 29, 6_600), limit(.codex, 300, 0, 300), limit(.codex, 10_080, 35, 4_400),
+        return [limit(.claude, 300, 15, 100), limit(.claude, 10_080, 29, 6_600), limit(.codex, 300, 0, 300), limit(.codex, 10_080, 100, 4_400),
                 limit(.antigravity, 300, 92, 45, "Gemini"), limit(.antigravity, 10_080, 41, 7_300, "Gemini"),
                 limit(.antigravity, 300, 0, 300, "Claude and GPT"), limit(.antigravity, 10_080, 7, 7_300, "Claude and GPT")]
     }
@@ -412,16 +412,21 @@ struct AOMAgentRingCell: View {
                 ForEach(cell.fixedLines) { line in
                     HStack(spacing: AOMSpace.x1) {
                         Text(line.title).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
-                        Text(line.percent.map { "\($0)%" } ?? "—")
-                            .aomText(AOMFont.caption.weight(line.isLead ? .semibold : .regular).monospacedDigit(), line.isTight ? AOMColor.warningText : AOMColor.text)
-                            .frame(minWidth: AOMSpace.x8, alignment: .trailing)
+                        // 9.5.8: the column is as wide as its widest value, in type as heavy as
+                        // it gets. A width in points cut "100%" to "10…".
+                        ZStack(alignment: .trailing) {
+                            Text("100%").font(AOMFont.caption.weight(.semibold).monospacedDigit()).hidden()
+                            Text(line.percent.map { "\($0)%" } ?? "—")
+                                .aomText(AOMFont.caption.weight(line.isLead ? .semibold : .regular).monospacedDigit(), line.isTight ? AOMColor.warningText : AOMColor.text)
+                        }
                     }
                 }
             }
             .lineLimit(1)
             .fixedSize()
-            // The rings stand still while the figures change.
-            .frame(width: AOMSize.usageFigures, alignment: .leading)
+            // The rings stand still while the figures change. A longer word moves
+            // its own ring; it never runs into the next one.
+            .frame(minWidth: AOMSize.usageFigures, alignment: .leading)
         }
         .contentShape(Rectangle())
     }

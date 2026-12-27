@@ -296,7 +296,7 @@ struct FileCompareView: View {
                         help: "Text files are compared line by line, images pixel by pixel. Two PDFs compare page by page under PDFs.",
                         helpTopic: "Compare Files", showsStatus: model.busy || model.content != FileCompareModel.Content.none) {
             AOMSourceWell(role: "Left", url: model.left) { pick { model.left = $0 } }
-                .frame(maxWidth: 280)
+                .frame(maxWidth: AOMSize.sourceWell)
             Button {
                 (model.left, model.right) = (model.right, model.left)
                 model.compareIfReady()
@@ -305,8 +305,8 @@ struct FileCompareView: View {
                 .accessibilityLabel("Swap the two files")
                 .disabled(model.left == nil && model.right == nil)
             AOMSourceWell(role: "Right", url: model.right) { pick { model.right = $0 } }
-                .frame(maxWidth: 280)
-            Spacer(minLength: AOMSpace.x2)
+                .frame(maxWidth: AOMSize.sourceWell)
+            Spacer(minLength: AOMSpace.x2).layoutPriority(-1)
             Button("Compare") { model.compare() }
                 .aomPrimaryButton()
                 .keyboardShortcut(.defaultAction)

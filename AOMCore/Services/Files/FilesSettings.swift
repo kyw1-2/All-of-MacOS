@@ -26,6 +26,7 @@ public final class FilesSettings: ObservableObject {
         static let finderWindows = "AOMFilesDialogFinderWindows"
         public static let recentFolders = "AOMFilesDialogRecentFolders"
         static let newestFiles = "AOMFilesDialogNewestFiles"
+        public static let hiddenRecents = "AOMFilesDialogHiddenRecents"
         static let clipboardPath = "AOMFilesDialogClipboardPath"
         public static let shortcuts = "AOMFilesDialogShortcuts"
         public static let favorites = "AOMFilesFavorites"
@@ -43,6 +44,11 @@ public final class FilesSettings: ObservableObject {
     @Published public var showsRecentFolders: Bool { didSet { store(showsRecentFolders, Key.recentFolders) } }
     /// Recent folders include the folders of the newest files in Downloads and on the Desktop.
     @Published var includesNewestFiles: Bool { didSet { store(includesNewestFiles, Key.newestFiles) } }
+    /// 9.5.8: folders left out of the recent ones only, as `FilesPath.key` gives
+    /// them. The folder, a favorite of it and its Finder window stay.
+    @Published public private(set) var hiddenRecents: [String] {
+        didSet { defaults.set(hiddenRecents, forKey: Key.hiddenRecents); changed() }
+    }
     @Published public var showsClipboardPath: Bool { didSet { store(showsClipboardPath, Key.clipboardPath) } }
     /// ⌘⌥1–9 jump to the first nine favourites while a dialog is open.
     @Published public var favoriteShortcuts: Bool { didSet { store(favoriteShortcuts, Key.shortcuts) } }
@@ -86,6 +92,7 @@ public final class FilesSettings: ObservableObject {
         showsFinderWindows = flag(Key.finderWindows, true)
         showsRecentFolders = flag(Key.recentFolders, true)
         includesNewestFiles = flag(Key.newestFiles, true)
+        hiddenRecents = defaults.stringArray(forKey: Key.hiddenRecents) ?? []
         showsClipboardPath = flag(Key.clipboardPath, true)
         favoriteShortcuts = flag(Key.shortcuts, false)
         favorites = defaults.stringArray(forKey: Key.favorites) ?? FilesPath.defaultFavorites()
@@ -113,6 +120,21 @@ public final class FilesSettings: ObservableObject {
         guard !bundleID.isEmpty, !isExcluded(bundleID) else { return }
         excludedApps.append(bundleID)
     }
+
+    // MARK: Recent folders
+
+    public func hideRecent(_ path: String) {
+        let key = FilesPath.key(path)
+        guard !hiddenRecents.contains(key) else { return }
+        hiddenRecents.append(key)
+    }
+
+    public func showRecent(_ path: String) {
+        let key = FilesPath.key(path)
+        hiddenRecents.removeAll { $0 == path || $0 == key }
+    }
+
+    public func showAllRecents() { if !hiddenRecents.isEmpty { hiddenRecents = [] } }
 
     // MARK: Favourites
 

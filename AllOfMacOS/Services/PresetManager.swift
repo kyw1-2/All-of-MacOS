@@ -266,7 +266,7 @@ class PresetManager {
         keys += [
             TextActionsSettings.defaultsKey, "AOMMenuShelfPinnedItems", "AOMMenuShelfNotchHover", "AOMFocusSettings.v1",
             "AOMFilesDialogHelper", "AOMFilesDialogFinderWindows", "AOMFilesDialogRecentFolders",
-            "AOMFilesDialogNewestFiles", "AOMFilesDialogClipboardPath", "AOMFilesDialogShortcuts",
+            "AOMFilesDialogNewestFiles", FilesSettings.Key.hiddenRecents, "AOMFilesDialogClipboardPath", "AOMFilesDialogShortcuts",
             "AOMFilesFavorites", "AOMFilesExcludedApps", "AOMFilesShelfShake", "AOMFilesShelfShift",
             "AOMFilesShakeSensitivity", "AOMDiskImageTrashOnSuccess",
             "AOMMicMuteShowHUD", "AOMMicMuteMenuBarIndicator", "AOMMicMutePushToTalk", "AOMMicMutePushToTalkKey",

@@ -58,6 +58,11 @@ enum AOM94PreviewSamples {
             AOMToolWindows.shared.show("agentRings", title: "Agent Limits", size: NSSize(width: 720, height: 720),
                                        minSize: NSSize(width: 600, height: 500), autosave: "AOMAgentRingsPreview") { AOMAgentRingsGallery() }
         }
+        // 9.5.8: the folders beside an Open dialog: a few, and more than fit.
+        if arguments.contains("--aom-preview-dialog-folders") {
+            AOMToolWindows.shared.show("dialogFolders", title: "Go to Folder", size: NSSize(width: 580, height: 680),
+                                       minSize: NSSize(width: 560, height: 500), autosave: "AOMDialogFoldersPreview") { AOMDialogFoldersGallery() }
+        }
         if arguments.contains("--aom-preview-new-rows") {
             AppRest.shared.showForPreview(["Notion", "Slack"])
             AOMToolWindows.shared.show("newRows", title: "New in 9.5", size: NSSize(width: 720, height: 980),
@@ -247,6 +252,36 @@ private struct AOMAgentRingsGallery: View {
             }
             .padding(AOMSpace.x5)
         }
+        .background(AOMColor.canvas)
+    }
+}
+
+private struct AOMDialogFoldersGallery: View {
+    private static func model(_ windows: Int, status: FilesDialogPanelModel.Status? = nil) -> FilesDialogPanelModel {
+        func entries(_ names: [String], _ source: FilesFolderEntry.Source) -> [FilesFolderEntry] {
+            names.map { FilesFolderEntry(path: "/Sample Files/\($0)", source: source, name: $0) }
+        }
+        let model = FilesDialogPanelModel()
+        model.appName = "TextEdit"
+        model.finderState = .ready
+        model.finder = entries((1...windows).map { "Project \($0)" }, .finder)
+        model.favorites = entries(["Desktop", "Documents", "Downloads", "강의 자료"], .favorite)
+        model.recents = entries(["Invoices", "References", "Photos"], .recent)
+        model.status = status
+        if status != nil { model.undo = {} }
+        return model
+    }
+
+    @StateObject private var few = Self.model(1, status: .done("Hidden from Recent"))
+    @StateObject private var many = Self.model(9)
+
+    var body: some View {
+        HStack(alignment: .top, spacing: AOMSpace.x5) {
+            FilesDialogPanelView(model: few).frame(height: FilesDialogPanelController.contentHeight(for: few))
+            FilesDialogPanelView(model: many).frame(height: FilesDialogPanelController.contentHeight(for: many))
+        }
+        .padding(AOMSpace.x5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AOMColor.canvas)
     }
 }

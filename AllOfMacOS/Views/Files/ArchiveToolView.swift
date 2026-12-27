@@ -323,9 +323,11 @@ struct ArchiveToolView: View {
                         Spacer(minLength: AOMSpace.x2)
                         if !entry.isDirectory {
                             Text(entry.isLink ? "Link" : ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
-                                .font(AOMFont.metric).foregroundStyle(AOMColor.textGuide)
+                                .aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
                         }
                     }
+                    // The list's own inset and this one: under the title.
+                    .padding(.horizontal, AOMSpace.x2)
                     .frame(minHeight: AOMSize.rowStandard)
                 }
                 .listStyle(.plain)

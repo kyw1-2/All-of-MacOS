@@ -114,6 +114,15 @@ final class FilesDialogPanelController {
     /// The panel's height from what it lists (rows are a fixed height), so it
     /// grows with the lists instead of measuring a scroll view.
     static func contentHeight(for model: FilesDialogPanelModel) -> CGFloat {
+        min(fullHeight(for: model), maxHeight)
+    }
+
+    private static let maxHeight: CGFloat = 620
+
+    /// More folders than the panel can show at once.
+    static func overflows(_ model: FilesDialogPanelModel) -> Bool { fullHeight(for: model) > maxHeight }
+
+    private static func fullHeight(for model: FilesDialogPanelModel) -> CGFloat {
         let row = FilesDialogPanelView.rowHeight
         var height: CGFloat = 44 + 8
         func section(_ rows: Int) { height += 26 + CGFloat(max(rows, 1)) * row }
@@ -122,7 +131,7 @@ final class FilesDialogPanelController {
         if model.showsRecents && !model.recents.isEmpty { section(model.recents.count) }
         if model.showsClipboard && model.clipboard != nil { section(1) }
         if model.status != nil { height += 52 }
-        return min(height, 620)
+        return height
     }
 }
 
@@ -136,21 +145,24 @@ struct FilesDialogPanelView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             AOMDivider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if model.finderState != .off { finderSection }
-                    favoritesSection
-                    if model.showsRecents && !model.recents.isEmpty {
-                        section("Recent") { ForEach(model.recents) { row($0) } }
+            ScrollViewReader { proxy in
+                if FilesDialogPanelController.overflows(model) { places(proxy) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if model.finderState != .off { finderSection.id(Place.finder) }
+                        favoritesSection.id(Place.favorites)
+                        if model.showsRecents && !model.recents.isEmpty {
+                            section("Recent") { ForEach(model.recents) { row($0) } }.id(Place.recent)
+                        }
+                        if model.showsClipboard, let clipboard = model.clipboard {
+                            section("Clipboard") { row(clipboard) }.id(Place.clipboard)
+                        }
                     }
-                    if model.showsClipboard, let clipboard = model.clipboard {
-                        section("Clipboard") { row(clipboard) }
-                    }
+                    .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
+                    .padding(.bottom, AOMSpace.x2)
                 }
-                .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
-                .padding(.bottom, AOMSpace.x2)
+                .scrollIndicators(.automatic)
             }
-            .scrollIndicators(.automatic)
             if let status = model.status { statusRow(status) }
         }
         .frame(width: FilesDialogPanelController.width)
@@ -159,6 +171,32 @@ struct FilesDialogPanelView: View {
         .onHover { inside in if inside { model.refreshClipboard() } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Folders for \(model.appName)'s \(model.kind == .save ? "Save" : "Open") dialog")
+    }
+
+    enum Place: String { case finder = "Finder", favorites = "Favorites", recent = "Recent", clipboard = "Clipboard" }
+
+    static func places(_ model: FilesDialogPanelModel) -> [Place] {
+        var places: [Place] = model.finderState == .off ? [.favorites] : [.finder, .favorites]
+        if model.showsRecents, !model.recents.isEmpty { places.append(.recent) }
+        if model.showsClipboard, model.clipboard != nil { places.append(.clipboard) }
+        return places
+    }
+
+    /// 9.5.8: twelve Finder windows put the recent folders out of sight. A press
+    /// scrolls to a list; the dialog keeps the keys.
+    private func places(_ proxy: ScrollViewProxy) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Self.places(model), id: \.self) { place in
+                Button { withAnimation(AOMMotion.systemReduceMotion ? nil : .snappy) { proxy.scrollTo(place, anchor: .top) } } label: {
+                    Text(place.rawValue).aomText(AOMFont.caption.weight(.medium), AOMColor.text).lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: AOMSize.rowSingle).contentShape(Rectangle())
+                }
+                .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control))
+                .accessibilityLabel("Go to \(place.rawValue) in the list")
+            }
+        }
+        .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
+        .padding(.top, AOMSpace.x1)
     }
 
     private var header: some View {
@@ -328,12 +366,13 @@ struct FilesDialogPanelView: View {
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+                if let undo = model.undo { Button("Undo", action: undo).buttonStyle(AOMSoftButtonStyle()).fixedSize() }
             }
             .padding(.horizontal, AOMSpace.x3)
             .padding(.vertical, AOMSpace.x2)
             .frame(minHeight: 51)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: model.undo == nil ? .combine : .contain)
         .accessibilityAddTraits(.updatesFrequently)
     }
 }
@@ -348,7 +387,9 @@ private extension FilesFolderEntry {
             return list + [AOMBarAction(id: "remove", title: "Remove from Favorites", identity: .neutral("minus.circle"),
                                         run: { settings.removeFavorite(path) }, role: .destructive, startsGroup: true)]
         }
-        return settings.isFavorite(key: path) ? list
+        let favorite = settings.isFavorite(key: path) ? list
             : list + [.choice("Add to Favorites", symbol: "star", startsGroup: true) { settings.addFavorite(folder) }]
+        guard source == .recent || source == .newestFile else { return favorite }
+        return favorite + [.choice("Hide from Recent", symbol: "eye.slash") { FilesDialogHelper.shared.hideRecent(path) }]
     }
 }

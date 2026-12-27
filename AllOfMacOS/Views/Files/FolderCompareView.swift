@@ -218,16 +218,16 @@ struct FolderCompareView: View {
                         helpTopic: "Compare Folders", showsStatus: false, job: model.job) {
             Group {
                 AOMSourceWell(role: "Left", url: model.left, symbol: "folder") { model.choose(true) }
-                    .frame(maxWidth: 280)
+                    .frame(maxWidth: AOMSize.sourceWell)
                 Button { model.swapSides() } label: { Image(systemName: "arrow.left.arrow.right") }
                     .help("Swap the two folders")
                     .accessibilityLabel("Swap the two folders")
                     .disabled(model.left == nil && model.right == nil)
                 AOMSourceWell(role: "Right", url: model.right, symbol: "folder") { model.choose(false) }
-                    .frame(maxWidth: 280)
+                    .frame(maxWidth: AOMSize.sourceWell)
             }
             .disabled(model.isBusy)
-            Spacer(minLength: AOMSpace.x2)
+            Spacer(minLength: AOMSpace.x2).layoutPriority(-1)
             Button(model.comparison == nil ? "Compare" : "Compare Again") { model.compare() }
                 .aomPrimaryButton()
                 .keyboardShortcut(.defaultAction)

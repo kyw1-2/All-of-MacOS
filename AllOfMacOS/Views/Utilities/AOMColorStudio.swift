@@ -143,7 +143,9 @@ struct AOMColorStudioView: View {
                 Button { shelf.copy(current, as: format) } label: {
                     HStack(spacing: AOMSpace.x3) {
                         Text(format.title).aomText(AOMFont.body.weight(.medium), AOMColor.textGuide).frame(width: AOMSpace.x10 * 2, alignment: .leading)
-                        Text(format.text(current)).aomText(AOMFont.mono, AOMColor.text).lineLimit(1).truncationMode(.middle)
+                        // Whole, on two lines where it has to: this is what gets copied.
+                        Text(format.text(current)).aomText(AOMFont.mono, AOMColor.text)
+                            .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         Image(systemName: "doc.on.doc").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
                     }

@@ -396,7 +396,7 @@ struct SystemToolsView: View {
     /// 7.46: each tool is an object of its own (a tile with its live reading
     /// and one action), not a row inside one card.
     private func grid(_ tools: [SystemToolInfo]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileMinimumWidth), spacing: AOMSpace.x3)],
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileMinimumWidth), spacing: AOMSpace.x3, alignment: .top)],
                   alignment: .leading, spacing: AOMSpace.x3) {
             ForEach(tools) { info in
                 SystemToolTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),

@@ -117,10 +117,11 @@ struct SystemToolTile: View {
                         .accessibilityHint(info.help)
                 }
             }
-            .frame(minHeight: AOMSize.rowStandard)
+            .frame(minHeight: AOMSize.rowStandard, maxHeight: .infinity, alignment: .bottom)
         }
         .padding(AOMSpace.x4)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        // 9.5.8: as tall as the tallest in its row; a name on two lines made its tile stand out.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .aomObjectCard()
         .aomDropTarget(dropTargeted, radius: AOMRadius.card)
         .modifier(SystemToolDropModifier(dropApp: dropApp, targeted: $dropTargeted))

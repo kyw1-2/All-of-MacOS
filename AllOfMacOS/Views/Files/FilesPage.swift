@@ -361,6 +361,18 @@ struct FilesPage: View {
                 }
                 AOMToggleRow("Recent folders", detail: "Folders you went to, and where the newest downloads are", indent: true,
                              isOn: $settings.showsRecentFolders)
+                if settings.showsRecentFolders, !settings.hiddenRecents.isEmpty {
+                    AOMSettingRow("Hidden from Recent", detail: Self.hiddenRecentsDetail(settings.hiddenRecents), indent: true) {
+                        Menu("Show Again") {
+                            ForEach(settings.hiddenRecents, id: \.self) { path in
+                                Button(FilesPath.abbreviated(path)) { settings.showRecent(path) }
+                            }
+                            Divider()
+                            Button("Show All") { settings.showAllRecents() }
+                        }
+                        .menuStyle(.aomSoft)
+                    }
+                }
                 AOMToggleRow("The clipboard's path", detail: "When the clipboard holds a file or a path to one", indent: true,
                              isOn: $settings.showsClipboardPath)
                 AOMToggleRow("⌘⌥1 to ⌘⌥9 go to favorites", detail: "While a dialog is in front", indent: true,
@@ -368,6 +380,11 @@ struct FilesPage: View {
             }
             .disabled(!settings.dialogHelper)
         }
+    }
+
+    static func hiddenRecentsDetail(_ paths: [String]) -> String {
+        let names = paths.prefix(2).map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+        return paths.count > 2 ? "\(names) and \(paths.count - 2) more" : names
     }
 
     private func finderPermissionDetail(_ permission: FilesFinder.Permission) -> String {

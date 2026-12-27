@@ -5,7 +5,8 @@ import SwiftUI
 /// or `Label` with a `.tag`, as in a Picker. It is as wide as its longest
 /// choice and narrower where there is less room, or takes the width the caller
 /// gives (`fills`). In a row its label starts the line and the choice ends it;
-/// `.labelsHidden()` hides the label.
+/// `.labelsHidden()` hides the label. 9.5.8: grey in the main window and Settings
+/// too, where the window's accent turned it blue, like a link or a primary button.
 struct AOMPopUp<Value: Hashable, Options: View>: View {
     let title: String
     @Binding var selection: Value
@@ -29,7 +30,7 @@ struct AOMPopUp<Value: Hashable, Options: View>: View {
         }
     }
 
-    private var picker: some View { Picker(title, selection: $selection) { options }.pickerStyle(.menu) }
+    private var picker: some View { Picker(title, selection: $selection) { options }.pickerStyle(.menu).tint(nil).accentColor(nil) }
 }
 
 /// From macOS 26 on a pop-up in a wider frame stays as narrow as its choice and

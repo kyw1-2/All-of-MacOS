@@ -233,7 +233,7 @@ struct WeatherMenuCard: View {
                     WeatherGlyph(code: day.code, isDay: true, size: 12).frame(width: 20)
                     Text(day.rain.map { $0 >= 20 ? "\($0)%" : "" } ?? "")
                         .font(AOMFont.badge.monospacedDigit()).foregroundStyle(AOMColor.blueText)
-                        .frame(width: 28, alignment: .leading)
+                        .frame(width: 36, alignment: .leading)
                     Text("\(Int(day.low.rounded()))°").font(AOMFont.caption.monospacedDigit()).foregroundStyle(.aomGuide)
                         .frame(width: 30, alignment: .trailing)
                     WeatherRangeBar(low: day.low, high: day.high, lowest: lowest, highest: highest,

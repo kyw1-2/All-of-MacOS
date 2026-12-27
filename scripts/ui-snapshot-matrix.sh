@@ -532,7 +532,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     on=()
     for key in AOMSoundOutputOrder AOMAppKeys AOMReopenClosed AOMStashWindows AOMFinderPastesPictures AOMWholeFileNames; do on+=("-$key" YES); done
     MIN_WINDOWS=2 shot "utilities-${mode}" --aom-preview-utilities --aom-preview-activate "${on[@]}"
-    for name in app-updates copy-rules; do
+    for name in app-updates copy-rules dialog-folders; do
       MIN_WINDOWS=2 shot "utility-${name}-${mode}" "--aom-preview-${name}" --aom-preview-activate
     done
     on=()

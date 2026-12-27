@@ -219,7 +219,9 @@ enum AOMSize {
     static let usageRing: CGFloat = 36
     /// That icon, also in Today's table, and the width of the figures in both.
     static let usageAppIcon: CGFloat = 20
-    static let usageFigures: CGFloat = 54
+    static let usageFigures: CGFloat = 58
+    /// A side of Compare: room for a file's whole name where the window has it.
+    static let sourceWell: CGFloat = 420
     /// An agent's ring in the menu bar itself (9.5.1).
     static let menuRing: CGFloat = 18
     static let menuRingLine: CGFloat = 2
