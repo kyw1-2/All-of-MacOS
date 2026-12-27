@@ -12,6 +12,7 @@ final class PaletteRouteModels: ObservableObject {
     @Published private(set) var sound: PaletteSoundDevices?
     @Published private(set) var menuBarItems: [PaletteMenuBarItems.Item]?
     @Published private(set) var browserTabs: PaletteBrowserTabs.Scan?
+    @Published private(set) var sameTabs: NormalWindowTabReader.Read?
     /// Kill Apps rows a normal quit was asked for, and when.
     @Published private(set) var quitting: [pid_t: Date] = [:]
     /// One line under the search after an action that keeps the screen
@@ -295,6 +296,7 @@ final class PaletteRouteModels: ObservableObject {
 
     private var tabsTask: Task<Void, Never>?
     private var menuBarTask: Task<Void, Never>?
+    private var sameTabsTask: Task<Void, Never>?
 
     func loadBrowserTabs() {
         clearBrowserTabs()
@@ -309,6 +311,25 @@ final class PaletteRouteModels: ObservableObject {
         tabsTask?.cancel()
         tabsTask = nil
         if browserTabs != nil { browserTabs = nil }
+    }
+
+    /// 9.8: read once when asked, never on a timer.
+    func loadSameTabs() {
+        clearSameTabs()
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if PresetManager.isUIPreview { sameTabs = .sample; return }
+#endif
+        sameTabsTask = Task { [weak self] in
+            let read = await NormalWindowTabReader.read()
+            guard let self, !Task.isCancelled else { return }
+            self.sameTabs = read
+        }
+    }
+
+    func clearSameTabs() {
+        sameTabsTask?.cancel()
+        sameTabsTask = nil
+        if sameTabs != nil { sameTabs = nil }
     }
 
     func loadMenuBarItems() {
@@ -332,6 +353,7 @@ final class PaletteRouteModels: ObservableObject {
         endUninstall()
         clearSound()
         clearBrowserTabs()
+        clearSameTabs()
         clearMenuBarItems()
         notice = nil
     }

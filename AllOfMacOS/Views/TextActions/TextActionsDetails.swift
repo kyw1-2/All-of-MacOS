@@ -313,6 +313,15 @@ struct TextActionDetail: View {
                         .frame(width: AOMRowControlMetrics.fieldWidth)
                 }
             }
+        case .copyWithSource:
+            AOMSection("Copy As", footer: "Where AOM isn’t sure which page the text is from, a small window asks for the title and the address. Private windows are never read.") {
+                AOMSettingRow("Format") {
+                    AOMSegmented("Format", selection: $settings.quoteFormat) {
+                        ForEach(QuoteFormat.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden().fixedSize()
+                }
+            }
         case .calculate:
             AOMSection("Result") {
                 AOMSettingRow("Click", detail: "Copies the result") { EmptyView() }

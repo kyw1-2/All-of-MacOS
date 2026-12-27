@@ -283,6 +283,8 @@ extension QuickCommandPalette {
         case "hotkeyFinder": return .hotkeyFinder
         // 7.4
         case "browserTabs": return .browserTabs
+        case "sameTabs": return .sameTabs
+        case "fileReminders": return .fileReminders
         case "system": return .system
         // 7.8
         case "themes": return .themes

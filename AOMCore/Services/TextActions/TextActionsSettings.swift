@@ -8,7 +8,7 @@ import Foundation
 /// last and start switched off.
 public enum TextActionID: String, CaseIterable, Identifiable, Codable {
     case copy, cut, paste, search, githubSearch, openLink, newEmail, lookUp, translate, calculate
-    case count, speak, pinToClipboard, askChatGPT
+    case count, speak, pinToClipboard, askChatGPT, copyWithSource
     case changeCase, formatJSON, urlCoding, base64, markdown
 
     public var title: String { aomTitleMetadata.title }
@@ -29,6 +29,7 @@ public enum TextActionID: String, CaseIterable, Identifiable, Codable {
         case .speak: return ("Speak", "speaker.wave.2", "Reads the selection aloud in its language")
         case .pinToClipboard: return ("Pin to Clipboard", "pin", "Keeps the selection on a pinboard in Clipboard")
         case .askChatGPT: return ("Ask ChatGPT", "bubble.left.and.text.bubble.right", "Copies the selection and opens ChatGPT")
+        case .copyWithSource: return ("Copy with Source", "quote.opening", "Copies the selection with the page's title and address")
         case .changeCase: return ("Change Case", "textformat", "UPPER, lower, Title, camelCase, snake_case, kebab-case")
         case .formatJSON: return ("Format JSON", "curlybraces", "Indents JSON, when the selection is JSON")
         case .urlCoding: return ("URL Encode or Decode", "percent", "Percent-encodes the selection, or decodes it")
@@ -55,7 +56,7 @@ public enum TextActionID: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .copy, .cut, .paste, .search, .openLink, .newEmail, .lookUp, .translate, .calculate, .pinToClipboard:
             return true
-        case .githubSearch, .count, .speak, .askChatGPT, .changeCase, .formatJSON, .urlCoding, .base64, .markdown:
+        case .githubSearch, .count, .speak, .askChatGPT, .copyWithSource, .changeCase, .formatJSON, .urlCoding, .base64, .markdown:
             return false
         }
     }
@@ -191,6 +192,8 @@ public struct TextActionsSettings: Codable, Equatable {
     public var showsNames = false
     /// The pinboard Pin to Clipboard uses; nil makes (or finds) "Text Actions".
     public var pinboardID: UUID?
+    /// 9.8: how Copy with Source writes the title and the address.
+    public var quoteFormat: QuoteFormat = .plain
 
     public static let defaultsKey = "AOMTextActionsSettings.v1"
     public static let showDelayRange: ClosedRange<Double> = 0...1.5
@@ -283,7 +286,7 @@ public struct TextActionsSettings: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case isOn, actions, searchEngine, customSearchURL, customChatGPTPrompt, translator, translateFrom, translateTo, excludedApps
         case showsOnDrag, showsOnDoubleClick, showsOnKeyboardSelection, readsWithCopy
-        case showDelay, position, hideDelay, showsNames, pinboardID
+        case showDelay, position, hideDelay, showsNames, pinboardID, quoteFormat
     }
 
     /// An action row from any version: an id this version does not know is dropped.
@@ -325,6 +328,7 @@ public struct TextActionsSettings: Codable, Equatable {
         hideDelay = value(.hideDelay, defaults.hideDelay)
         showsNames = value(.showsNames, defaults.showsNames)
         pinboardID = value(.pinboardID, defaults.pinboardID)
+        quoteFormat = value(.quoteFormat, defaults.quoteFormat)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -347,6 +351,7 @@ public struct TextActionsSettings: Codable, Equatable {
         try c.encode(hideDelay, forKey: .hideDelay)
         try c.encode(showsNames, forKey: .showsNames)
         try c.encodeIfPresent(pinboardID, forKey: .pinboardID)
+        try c.encode(quoteFormat, forKey: .quoteFormat)
     }
 
     // MARK: Storage

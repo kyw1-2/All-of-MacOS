@@ -126,7 +126,7 @@ extension TextActionID {
     /// By what it does with the words: edit, look up, compute, say, keep.
     var tint: AOMTint {
         switch self {
-        case .copy, .cut, .paste: .blue
+        case .copy, .cut, .paste, .copyWithSource: .blue
         case .search, .openLink, .newEmail: .sky
         case .githubSearch, .askChatGPT: .ink
         case .lookUp, .translate: .teal

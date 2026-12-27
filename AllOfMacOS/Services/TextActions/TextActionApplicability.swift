@@ -34,7 +34,7 @@ enum TextActionApplicability {
     static func applies(_ id: TextActionID, traits: TextSelectionTraits, context: TextActionContext) -> Bool {
         guard !traits.text.isEmpty else { return false }
         switch id {
-        case .copy, .pinToClipboard, .count, .urlCoding, .base64, .markdown:
+        case .copy, .copyWithSource, .pinToClipboard, .count, .urlCoding, .base64, .markdown:
             return true
         case .cut:
             return context.editability == .editable

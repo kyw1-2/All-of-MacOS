@@ -23,6 +23,8 @@ extension QuickCommandPalette {
         case .battery: return batteryItems()
         case .menuBarItems: return menuBarItemRows()
         case .browserTabs: return browserTabRows()
+        case .sameTabs: return sameTabRows()
+        case .fileReminders: return fileReminderRows()
         case .ai: return aiItems()
         case .aiModels: return aiModelItems()
         case .aiRecords: return aiRecordItems()

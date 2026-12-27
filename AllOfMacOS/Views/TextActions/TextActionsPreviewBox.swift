@@ -119,6 +119,7 @@ enum TextActionsStage {
             case .speak: return "Would read the selection aloud."
             case .pinToClipboard: return "Would pin the selection in Clipboard."
             case .askChatGPT: return "Would copy a prompt and open ChatGPT. You decide whether to paste it."
+            case .copyWithSource: return QuoteFormatter.text(sample.text, title: "Example Page", address: "https://example.org/guide", as: settings.quoteFormat)
             default: return item.id.detail
             }
         case .menu, .transform: return item.id.detail

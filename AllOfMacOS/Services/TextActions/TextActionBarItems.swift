@@ -91,6 +91,7 @@ enum TextActionBarItems {
         case .translate: return "Translate"
         case .pinToClipboard: return "Pin to a Clipboard pinboard"
         case .askChatGPT: return "Copy and open ChatGPT"
+        case .copyWithSource: return "Copy with the page’s title and address"
         default: return id.title
         }
     }

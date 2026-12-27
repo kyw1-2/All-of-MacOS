@@ -24,6 +24,10 @@ enum PaletteRoute: Hashable {
     case menuBarItems
     /// 7.4: open tabs of the running browsers.
     case browserTabs
+    /// 9.8: tabs of normal windows whose address is open twice.
+    case sameTabs
+    /// 9.8: files to come back to.
+    case fileReminders
     /// 6.9: Quick AI on Claude Code or Codex; 7.0 every model.
     case ai
     /// 7.0: the model picker (⌘P on Ask AI).
@@ -85,6 +89,8 @@ enum PaletteRoute: Hashable {
         case .battery: return "Battery"
         case .menuBarItems: return "Menu Bar Items"
         case .browserTabs: return "Browser Tabs"
+        case .sameTabs: return "Tabs with the Same Address"
+        case .fileReminders: return "File Reminders"
         case .ai: return "Ask AI"
         case .aiModels: return "Choose Model"
         case .aiRecords: return "Records for the Next Question"
@@ -128,6 +134,8 @@ enum PaletteRoute: Hashable {
         case .battery: return "Search battery controls…"
         case .menuBarItems: return "Search menu bar items, even those behind the notch…"
         case .browserTabs: return "Search open tabs by title or address…"
+        case .sameTabs: return "Search tabs that are open twice…"
+        case .fileReminders: return "Search files to come back to…"
         case .ai: return "Ask anything…"
         case .aiModels: return "Search models…"
         case .aiRecords: return "Filter sources — ↩ adds or removes one"
@@ -169,7 +177,8 @@ enum PaletteRoute: Hashable {
         case .system: return "gearshape.2"
         case .battery: return "battery.75percent"
         case .menuBarItems: return "menubar.rectangle"
-        case .browserTabs: return "square.on.square"
+        case .browserTabs, .sameTabs: return "square.on.square"
+        case .fileReminders: return "bell"
         case .ai: return AOMSymbol.ask
         case .aiModels: return "cpu"
         case .aiRecords: return "tray.full"

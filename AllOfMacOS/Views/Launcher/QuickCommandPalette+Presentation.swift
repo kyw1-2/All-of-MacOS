@@ -175,6 +175,7 @@ extension QuickCommandPalette {
             object(KeepAwakeService.shared), object(GlobalHotKeyManager.shared),
             object(brew, .brew), object(brew.log, .brew), object(vpn, .vpn), object(ClipboardPanelController.shared.state, .pasteStack),
             object(PaletteAIChat.shared, .chat),
+            note(FileReturnStore.didChange),
             PaletteCurrencyRates.shared.$rates.dropFirst().map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
             PaletteCurrencyRates.shared.$failed.dropFirst().map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
             PaletteUninstallFlow.recentDidChange.map { _ in PaletteRowSource.rows }.eraseToAnyPublisher(),
@@ -770,6 +771,8 @@ extension QuickCommandPalette {
         case .soundDevices? where screens.sound == nil:
             return RouteHeader(symbol: "hifispeaker.2", tint: AOMModule.audio.hue, title: "Reading Sound Devices…",
                                detail: "Outputs, inputs and the current volume.", busy: true)
+        case .sameTabs?, .fileReminders?:
+            return returnsHeader
         default:
             return routeHeader72
         }

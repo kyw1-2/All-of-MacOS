@@ -82,7 +82,7 @@ extension QuickCommandPalette {
             }
         case .tool, .automationCatalog, .folder, .rulePreview, .emoji, .symbols, .snippets, .newSnippet, .scripts, .scriptOutput,
              .scriptArgument, .snippetArguments, .schedule, .contacts, .sendTo, .hotkey, .themes, .saveSearch,
-             .clipboardCompare, .clipboardDiff: break
+             .clipboardCompare, .clipboardDiff, .fileReminders: break
         case .availability: enterAvailability()
         case .hotkeyFinder: PaletteHotkeyFinder.shared.shortcut = nil
         case .killApps: screens.watchApps(true)
@@ -93,6 +93,7 @@ extension QuickCommandPalette {
         case .battery: HardwareCareModel.shared.refreshBattery()
         case .menuBarItems: screens.loadMenuBarItems()
         case .browserTabs: screens.loadBrowserTabs()
+        case .sameTabs: screens.loadSameTabs()
         case .uninstallApps, .clipboard, .windowLayouts, .keepAwake, .system, .ai, .aiModels, .aiRecords, .confirm: break
         }
     }
@@ -113,6 +114,8 @@ extension QuickCommandPalette {
             screens.clearSound()
         case .browserTabs:
             screens.clearBrowserTabs()
+        case .sameTabs:
+            screens.clearSameTabs()
         case .menuBarItems:
             screens.clearMenuBarItems()
         case .confirm:

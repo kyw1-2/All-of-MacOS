@@ -134,6 +134,8 @@ enum TextActionPerformer {
                     }
                 }
             }
+        case .copyWithSource:
+            CopyWithSource.run(selection, as: settings.quoteFormat, completion: completion)
         case .changeCase, .formatJSON, .urlCoding, .base64, .markdown:
             guard let variant else {
                 completion(.failed(title: "Choose a Change", detail: "Pick one of the options on the bar."))
