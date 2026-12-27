@@ -72,9 +72,10 @@ public final class AgentSignInRun: @unchecked Sendable {
         process.standardInput = input
         process.standardOutput = output
         process.standardError = output
-        output.fileHandleForReading.readabilityHandler = { [state] handle in
-            let chunk = handle.availableData
-            guard !chunk.isEmpty else { handle.readabilityHandler = nil; return }
+        // 9.5.6: a command that ends at once was heard to end before its page
+        // was read. Reading and ending take turns: what is left is read first.
+        let isClosed = AOMLocked(false)
+        let hear: @Sendable (Data) -> Void = { [state] chunk in
             let found = state.withValue { state -> URL? in
                 guard state.page == nil, state.text.count < 64_000 else { return nil }
                 state.text += String(decoding: chunk, as: UTF8.self)
@@ -85,8 +86,21 @@ public final class AgentSignInRun: @unchecked Sendable {
             }
             if let found { page(found) }
         }
+        output.fileHandleForReading.readabilityHandler = { handle in
+            isClosed.withValue { isClosed in
+                guard !isClosed else { return }
+                let chunk = handle.availableData
+                if chunk.isEmpty { handle.readabilityHandler = nil; isClosed = true } else { hear(chunk) }
+            }
+        }
         process.terminationHandler = { [state] process in
-            output.fileHandleForReading.readabilityHandler = nil
+            isClosed.withValue { isClosed in
+                output.fileHandleForReading.readabilityHandler = nil
+                let rest = isClosed ? Data() : output.fileHandleForReading.drainWithoutWaiting(limit: 64_000)
+                isClosed = true
+                // Nothing more comes: the last word is whole.
+                hear(rest + Data("\n".utf8))
+            }
             let isStopped = state.withValue { state in
                 (state.process, state.input) = (nil, nil)
                 return state.isStopped

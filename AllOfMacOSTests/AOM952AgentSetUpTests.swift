@@ -56,6 +56,8 @@ final class AOM952AgentSetUpTests: XCTestCase {
         let good = signIn(page + "exit 0")
         XCTAssertEqual(good.end, .signedIn)
         XCTAssertEqual(good.page?.host, "accounts.google.com")
+        // Told in its last breath, with no line end.
+        XCTAssertEqual(signIn("printf 'https://accounts.google.com/o/oauth2/auth?x=2'; exit 0").page?.query, "x=2")
         XCTAssertEqual(signIn("exit 3").end, .failed)
         // It may read a code by hand: its input stays open for as long as it runs.
         let begun = Date()
