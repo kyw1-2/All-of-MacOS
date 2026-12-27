@@ -40,7 +40,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     @StateObject private var made = WorkspaceValueProjection(clipboard: ClipboardStore.shared, captures: CaptureHistory.shared)
     @Environment(\.aomReduceMotion) private var reduceMotion
 
-    private static var gap: CGFloat { AOMSpace.x4 }
+    private static var gap: CGFloat { AOMSpace.sectionGap }
     private static var waitingLimit: Int { 4 }
 
     var body: some View {
@@ -58,7 +58,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                     }
                 }
                 .padding(.horizontal, AOMSpace.x1)
-                .aomCardBackground()
+                .overlay(alignment: .bottom) { Divider() }
             }
             lists(rows)
             if shows(.day) { day }
@@ -71,7 +71,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
         .onAppear {
             // Now, not when this view was made (9.3.1).
             source.refresh(force: true)
-            if PresetManager.isUIPreview { MenuBarWeather.shared.loadSample(now: clock) }
+            if shows(.weather), PresetManager.isUIPreview { MenuBarWeather.shared.loadSample(now: clock) }
         }
         // Pages stay alive behind the selected one: the clock, the weather,
         // the calendar and AOM's own work are read only while Today is on
@@ -85,7 +85,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 clock = Date()
                 source.refresh(now: clock)
                 work.look(now: clock)
-                MenuBarWeather.shared.refreshForToday(now: clock)
+                if shows(.weather) { MenuBarWeather.shared.refreshForToday(now: clock) }
                 // On the minute, so what is next counts down with the menu
                 // bar's clock.
                 let rest = 60 - clock.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
@@ -99,9 +99,15 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     private func head(_ notes: [AOMTodayNote]) -> some View {
         let date = clock.formatted(.dateTime.weekday(.wide).month(.wide).day())
         return HStack(spacing: AOMSpace.x4) {
-            Text(date).aomText(AOMFont.toolTitle, AOMColor.text).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
-                .accessibilityAddTraits(.isHeader)
-            AOMWeatherChip()
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                Text(date).aomText(AOMFont.command.weight(.semibold), AOMColor.text)
+                    .lineLimit(1).accessibilityAddTraits(.isHeader)
+                if shows(.work), work.work.isToday, let sentence = work.work.tally.sentence {
+                    Text(sentence).aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .layoutPriority(1)
             Spacer(minLength: 0)
             if notes.count == 1, let note = notes.first {
                 AOMTodayNoteRow(note: note)
@@ -120,13 +126,16 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
         if !shows(.work) {
             nowAndNext(rows)
         } else if fit.listsSideBySide {
-            HStack(alignment: .top, spacing: Self.gap) {
-                workCard(compact: !hasLive && AOMTodayBoard.nowAndNext(rows).rows.isEmpty)
+            HStack(alignment: .top, spacing: 0) {
                 nowAndNext(rows)
+                Divider()
+                workCard(compact: !hasLive && AOMTodayBoard.nowAndNext(rows).rows.isEmpty)
             }
             .fixedSize(horizontal: false, vertical: true)
+            .aomCardBackground()
         } else {
             nowAndNext(rows)
+            Divider()
             workCard()
         }
     }
@@ -163,7 +172,6 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
         }
         .padding(AOMSpace.x4)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .aomCardBackground()
         .accessibilityElement(children: .contain)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.board", ["rows": rows.count, "shown": shown.count, "live": hasLive])
@@ -249,27 +257,26 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     // MARK: The day
 
     /// What was made, as itself, over the day it was made in.
-    private var day: some View {
+    @ViewBuilder private var day: some View {
         // The store's day can be yesterday's just after midnight.
         let marks = made.value.marks.filter { Calendar.current.isDate($0.date, inSameDayAs: clock) }
-        return VStack(alignment: .leading, spacing: AOMSpace.x4) {
-            if marks.isEmpty || hidePreviews {
-                HStack {
-                    Text("Made Today").aomText(AOMFont.headline, AOMColor.text)
-                    Text(marks.isEmpty ? "No items yet" : "\(marks.count) items · Previews hidden")
-                        .aomText(AOMFont.callout, AOMColor.textGuide)
-                    Spacer()
-                    if hidePreviews { AOMIconButton("eye.slash", label: "Show Previews") { hidePreviews = false } }
+        if !marks.isEmpty {
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                if hidePreviews {
+                    HStack {
+                        Text("Made Today").aomText(AOMFont.headline, AOMColor.text)
+                        Text("\(marks.count) items · Previews hidden").aomText(AOMFont.callout, AOMColor.textGuide)
+                        Spacer()
+                        AOMIconButton("eye.slash", label: "Show Previews") { hidePreviews = false }
+                    }
+                } else {
+                    AOMMadeRow(marks: marks, now: clock, look: $look, takesFirst: takesFirst,
+                               hidePreviews: { look = nil; hidePreviews = true }, openPage: openPage, say: say)
+                    AOMDayRulerView(now: clock, marks: marks, look: $look) { takesFirst += 1 }
                 }
-            } else {
-                AOMMadeRow(marks: marks, now: clock, look: $look, takesFirst: takesFirst,
-                           hidePreviews: { look = nil; hidePreviews = true }, openPage: openPage, say: say)
-                AOMDayRulerView(now: clock, marks: marks, look: $look) { takesFirst += 1 }
             }
+            .accessibilityElement(children: .contain)
         }
-        .padding(AOMSpace.x5)
-        .aomCardBackground()
-        .accessibilityElement(children: .contain)
     }
 }
 

@@ -2,12 +2,11 @@ import AOMCore
 import SwiftUI
 
 /// One line for one thing, as an airport board gives a flight (9.0-p; N014):
-/// the time, a rule in its kind's colour, the name with where or how after it,
+/// the time, the name with where or how after it,
 /// and a word or a button at the end. Nothing wraps; a long place gives way
 /// to the name.
 struct AOMBoardLine<End: View>: View {
     let time: String
-    let color: Color
     let title: String
     var detail = ""
     var past = false
@@ -18,12 +17,8 @@ struct AOMBoardLine<End: View>: View {
     var body: some View {
         HStack(spacing: compact ? AOMSpace.x2 : AOMSpace.x3) {
             Text(time)
-                .aomText(compact ? AOMFont.metric : AOMFont.boardValue, past ? AOMColor.textGuide : AOMColor.text)
-                .minimumScaleFactor(0.8)
+                .aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
                 .frame(width: compact ? AOMSize.boardTimeCompact : AOMSize.boardTime, alignment: .leading)
-            Capsule().fill(color.opacity(past ? 0.35 : 1))
-                .frame(width: AOMSize.boardKindRule.width, height: AOMSize.boardKindRule.height)
-                .accessibilityHidden(true)
             HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
                 Text(title)
                     .aomText(compact ? AOMFont.body.weight(.medium) : AOMFont.headline.weight(.semibold), past ? AOMColor.textGuide : AOMColor.text)
@@ -52,7 +47,7 @@ struct AOMBoardRow: View {
         let ending = AOMTodayBoard.ending(of: item, now: now)
         // How far off a day is ends its line; it is said once.
         let detail = item.detail == ending ? "" : item.detail
-        let line = AOMBoardLine(time: item.timeLabel(now: now), color: AOMTint.Day(item.kind).color, title: item.title, detail: compact ? "" : detail,
+        let line = AOMBoardLine(time: item.timeLabel(now: now), title: item.title, detail: compact ? "" : detail,
                                 past: item.status == .past, compact: compact) {
             switch item.status {
             case .now, .waiting, .due: AOMBoardStatus(status: item.status)

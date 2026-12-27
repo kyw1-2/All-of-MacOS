@@ -269,9 +269,13 @@ struct AOMTodayWorkCard: View {
         let tasks = Array(jobs.listed.prefix(Self.jobLimit))
         let capacity = Self.limit - tasks.count * 2
         let shown = Array(work.lines.prefix(compact && !expandedActivity ? min(3, capacity) : capacity))
-        AOMBentoCard(work.lines.isEmpty ? "What AOM Can Do" : work.isToday ? "Recent Activity" : "This Week", trailing: {
-            AOMCardOpenButton("Open Recap") { openPage(.insights) }
-        }) {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack(spacing: AOMSpace.x2) {
+                Text(work.lines.isEmpty ? "Get Started" : work.isToday ? "Recent Activity" : "This Week")
+                    .aomText(AOMFont.cardTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Recap") { openPage(.insights) }.controlSize(.small).accessibilityLabel("Open Recap")
+            }
             if !tasks.isEmpty { VStack(spacing: AOMSpace.x3) { ForEach(tasks) { AOMJobRow(job: $0) } } }
             if shown.isEmpty, tasks.isEmpty {
                 VStack(spacing: AOMSpace.x1) { ForEach(starters) { AOMTodayNoteRow(note: $0) } }
@@ -284,6 +288,9 @@ struct AOMTodayWorkCard: View {
                 }
             }
         }
+        .padding(AOMSpace.x4)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .contain)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.work", ["lines": work.lines.count, "shown": shown.count, "today": work.isToday])
 #endif
@@ -293,7 +300,7 @@ struct AOMTodayWorkCard: View {
         let module = Self.module(line.kind), detail = Self.detail(line)
         return Button { openPage(line.kind == .automation ? .insights : module.tab) } label: {
             AOMBoardLine(time: work.isToday ? AOMDayRibbon.clock(AOMDayRibbon.hour(line.last, day: now)) : line.last.formatted(.dateTime.weekday(.abbreviated)),
-                         color: module.hue, title: line.title) {
+                         title: line.title) {
                 Text(detail).aomText(AOMFont.callout.monospacedDigit(), line.failed > 0 ? AOMColor.dangerText : AOMColor.textGuide).lineLimit(1)
             }
         }
@@ -424,7 +431,7 @@ struct AOMTodayLiveLine: View {
     let note: AOMTodayNote
 
     var body: some View {
-        AOMBoardLine(time: AOMBoardItem.Status.now.word, color: note.tint.tile, title: note.title, detail: note.detail) {
+        AOMBoardLine(time: AOMBoardItem.Status.now.word, title: note.title, detail: note.detail) {
             Button(note.button, action: note.run).controlSize(.small).accessibilityLabel("\(note.button): \(note.title)")
         }
         .help(note.detail)
@@ -440,8 +447,7 @@ struct AOMTodayRecordingLine: View {
 
     var body: some View {
         let paused = recording.isPaused
-        AOMBoardLine(time: AOMFormatters.clock(recording.elapsedSeconds), color: AOMTint.Day.recording.color,
-                     title: paused ? "Recording paused" : "Recording the screen") {
+        AOMBoardLine(time: AOMFormatters.clock(recording.elapsedSeconds), title: paused ? "Recording paused" : "Recording the screen") {
             HStack(spacing: AOMSpace.x2) {
                 Button(paused ? "Resume" : "Pause") { recording.togglePause() }
                 Button("Stop", action: stop).aomPrimaryButton().tint(AOMColor.recording)
