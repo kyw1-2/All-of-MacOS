@@ -297,6 +297,17 @@ final class SubmissionCheckModelTests: XCTestCase {
         XCTAssertEqual(opened.map(\.lastPathComponent), ["a.pdf"])
     }
 
+    func testASmallFileIsNotOfferedToBeMadeSmaller() async {
+        put("big.pdf", 13_000_000, 1); put("other.pdf", 13_000_000, 2); put("small.pdf", 400_000, 3)
+        let model = model()
+        model.start(.init(shelfID: nil, items: ["big.pdf", "other.pdf", "small.pdf"].map(item))) { nil }
+        await model.task?.value
+        model.total = "25 MB"
+        XCTAssertEqual(model.result.rows.map(model.canFit), [true, true, false])
+        model.total = "1 MB"
+        XCTAssertEqual(model.result.rows.map(model.canFit), [true, true, false], "the largest, though none is enough alone")
+    }
+
     // MARK: The shelf
 
     private func shelf(_ names: [String]) throws -> (FilesShelfPanelController, FilesShelfStore) {

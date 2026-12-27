@@ -113,10 +113,13 @@ final class SubmissionCheckModel: ObservableObject {
         result = SubmissionCheck.evaluate(snapshot, seen: seen, before: before, rules: rules)
     }
 
-    /// Nil: a copy can't be made smaller, or nothing asks for it.
+    /// A smaller copy can be made of it and would help: it is too large itself,
+    /// or alone holds more than all of them are over by, or is the largest.
     func canFit(_ row: SubmissionCheck.Row) -> Bool {
-        guard row.obstacle == nil, FitToSize.kind(of: row.item.url) != nil else { return false }
-        return result.overTotal != nil || row.breaches.contains { if case .tooLarge = $0 { true } else { false } }
+        guard let bytes = row.bytes, FitToSize.kind(of: row.item.url) != nil else { return false }
+        if row.breaches.contains(where: { if case .tooLarge = $0 { true } else { false } }) { return true }
+        guard let over = result.overTotal else { return false }
+        return bytes > over || bytes == result.rows.compactMap(\.bytes).max()
     }
 
     /// Only the file that was judged is handed on.
