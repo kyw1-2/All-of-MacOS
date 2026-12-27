@@ -820,12 +820,18 @@ struct AOMInfoButton: View {
         .help(topic.map { "About \($0)" } ?? "More information")
         .accessibilityLabel(topic.map { "About \($0)" } ?? "More information")
         .aomPopover(isPresented: $shown, arrowEdge: .bottom) {
-            Text(guide: text)
-                .aomText(AOMFont.callout, AOMColor.text)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(width: AOMSize.helpPopoverWidth, alignment: .leading)
-                .padding(AOMSpace.x3)
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                if let topic, !topic.isEmpty {
+                    Text(topic).aomText(AOMFont.headline, AOMColor.text)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Text(guide: text)
+                    .aomText(AOMFont.body, AOMColor.text)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(width: AOMSize.helpPopoverWidth, alignment: .leading)
+            .padding(AOMSpace.rowInset)
         }
     }
 }

@@ -550,6 +550,7 @@ struct AOMActionPanel: View {
                     .help(title)
                     .accessibilityAddTraits(.isHeader)
             }
+                .frame(minHeight: AOMSize.rowStandard)
                 .padding(.horizontal, AOMSpace.x2)
                 .padding(.top, AOMSpace.x1)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -622,8 +623,8 @@ struct AOMActionPanel: View {
     private func row(_ action: AOMBarAction, isSelected: Bool) -> some View {
         let active = controlActiveState != .inactive
         let label = action.buttonRole == .destructive ? AOMColor.dangerText : AOMColor.text
-        let ink = isSelected ? AOMColor.selectionInk(active: active) : label
-        let fill = isSelected ? AOMColor.selectionFill(active: active) : (hovered == action.id ? AOMColor.rowHover : .clear)
+        let ink = label
+        let fill = isSelected ? (active ? AOMColor.chromeSelection : AOMColor.rowHover) : (hovered == action.id ? AOMColor.rowHover : .clear)
         return Button(role: action.buttonRole) { run(action) } label: {
             HStack(spacing: AOMSpace.x2) {
                 Group {
@@ -633,14 +634,14 @@ struct AOMActionPanel: View {
                 .frame(width: AOMIcon.identityRow)
                 .accessibilityHidden(true)
                 Text(action.title)
-                    .aomText(AOMFont.body, ink)
+                    .aomText(AOMFont.body.weight(isSelected ? .semibold : .regular), ink)
                     .lineLimit(1)
                 Spacer(minLength: AOMSpace.x2)
                 if action.isOn == true {
                     Image(systemName: "checkmark").foregroundStyle(ink).accessibilityLabel("On")
                 }
                 if let keys = action.keysText, !keys.isEmpty {
-                    AOMKeycap(text: keys, onSelection: isSelected && active).fixedSize()
+                    AOMKeycap(text: keys).fixedSize()
                 } else if !action.choices.isEmpty {
                     Image(systemName: "chevron.forward").foregroundStyle(ink).accessibilityHidden(true)
                 }

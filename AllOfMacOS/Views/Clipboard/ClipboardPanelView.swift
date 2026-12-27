@@ -692,61 +692,71 @@ struct ClipboardPanelView: View {
 
     private var filterPopover: some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1 + AOMSpace.x0_5), count: 3)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                HStack {
-                    Text("Filters").font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                    Spacer()
-                    Button("Clear Filters") { state.clear(.filters) }
-                        .buttonStyle(.plain).foregroundStyle(AOMColor.accent).disabled(!hasFilters)
-                }
-                filterSection("Type")
-                LazyVGrid(columns: columns, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                    ForEach(ClipboardEntry.Kind.allCases) { kind in
-                        filterChip(kind.displayName, icon: symbol(kind), selected: state.kind == kind) {
-                            state.kind = state.kind == kind ? nil : kind
-                        }
-                    }
-                }
-                if !sources.isEmpty {
-                    filterSection("App")
+        return VStack(spacing: 0) {
+            HStack {
+                Text("Filters").aomText(AOMFont.headline, AOMColor.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Clear Filters") { state.clear(.filters) }
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .disabled(!hasFilters)
+            }
+            .padding(.horizontal, AOMSpace.rowInset)
+            .padding(.vertical, AOMSpace.x2)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    filterSection("Type")
                     LazyVGrid(columns: columns, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                        ForEach(sources) { source in
-                            filterChip(source.name, icon: nil,
-                                       appIcon: AppMetadataCache.shared.icon(for: source.bundleID),
-                                       selected: state.source == source.filterValue) {
-                                state.source = state.source == source.filterValue ? nil : source.filterValue
-                            }
-                            .help("\(source.name) · \(source.count) saved clips")
-                        }
-                    }
-                }
-                if !store.boards.isEmpty {
-                    filterSection("Pinboard")
-                    LazyVGrid(columns: columns, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                        ForEach(store.boards) { board in
-                            filterChip(board.name, icon: nil, dot: PasteClipboardPalette.board(board.color),
-                                       selected: boardFilterSelected(board)) {
-                                toggleBoardFilter(board)
+                        ForEach(ClipboardEntry.Kind.allCases) { kind in
+                            filterChip(kind.displayName, icon: symbol(kind), selected: state.kind == kind) {
+                                state.kind = state.kind == kind ? nil : kind
                             }
                         }
                     }
-                }
-                filterSection("Date")
-                LazyVGrid(columns: columns, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
-                    ForEach(ClipboardPanelState.dateFilters, id: \.code) { filter in
-                        filterChip(filter.title, icon: "calendar", selected: state.recentDays == filter.code) {
-                            state.recentDays = state.recentDays == filter.code ? 0 : filter.code
+                    if !sources.isEmpty {
+                        filterSection("App")
+                        LazyVGrid(columns: columns, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                            ForEach(sources) { source in
+                                filterChip(source.name, icon: nil,
+                                           appIcon: AppMetadataCache.shared.icon(for: source.bundleID),
+                                           selected: state.source == source.filterValue) {
+                                    state.source = state.source == source.filterValue ? nil : source.filterValue
+                                }
+                                .help("\(source.name) · \(source.count) saved clips")
+                            }
+                        }
+                    }
+                    if !store.boards.isEmpty {
+                        filterSection("Pinboard")
+                        LazyVGrid(columns: columns, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                            ForEach(store.boards) { board in
+                                filterChip(board.name, icon: nil, dot: PasteClipboardPalette.board(board.color),
+                                           selected: boardFilterSelected(board)) {
+                                    toggleBoardFilter(board)
+                                }
+                            }
+                        }
+                    }
+                    filterSection("Date")
+                    LazyVGrid(columns: columns, spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+                        ForEach(ClipboardPanelState.dateFilters, id: \.code) { filter in
+                            filterChip(filter.title, icon: "calendar", selected: state.recentDays == filter.code) {
+                                state.recentDays = state.recentDays == filter.code ? 0 : filter.code
+                            }
                         }
                     }
                 }
-            }.padding(AOMSpace.x4)
-        }.scrollIndicators(.aomQuiet)
+                .padding(AOMSpace.rowInset)
+            }
+            .scrollIndicators(.aomQuiet)
+        }
         .frame(width: AOMFeatureSize.shelfFilterPopover.width).frame(maxHeight: AOMFeatureSize.shelfFilterPopover.height)
     }
 
     private func filterSection(_ title: String) -> some View {
-        Text(title).font(AOMFont.caption.weight(.semibold)).foregroundStyle(AOMColor.textGuide).padding(.top, AOMSpace.x1)
+        Text(title).aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
+            .padding(.top, AOMSpace.x1).accessibilityAddTraits(.isHeader)
     }
 
     /// A choice in the Filters popover grid: the shared filter chip, full
