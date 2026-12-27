@@ -240,6 +240,12 @@ extension AppAudioEngine {
         return map.mapValues { $0.sorted() }
     }
 
+    /// What AOM itself plays through, which the owners above leave out.
+    static func ownProcessObjects() -> [AudioObjectID] {
+        let objects = processObjectList(), pids = processIDs(of: objects), own = ProcessInfo.processInfo.processIdentifier
+        return objects.filter { pids[$0] == own }
+    }
+
     private static func processObjectList() -> [AudioObjectID] {
         readProcessObjectList() ?? []
     }

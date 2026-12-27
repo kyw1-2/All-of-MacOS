@@ -120,7 +120,7 @@ public enum AOMSilenceCutter {
     static func levels(of asset: AVAsset) async throws -> [Float] {
         let tracks = try await asset.loadTracks(withMediaType: .audio)
         guard let first = tracks.first else { throw Failure.noAudio }
-        return try await Task.detached(priority: .userInitiated) { () throws -> [Float] in
+        let work = Task.detached(priority: .userInitiated) { () throws -> [Float] in
             let reader = try AVAssetReader(asset: asset)
             let settings: [String: Any] = [
                 AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
@@ -173,6 +173,7 @@ public enum AOMSilenceCutter {
             }
             guard reader.status != .failed else { throw Failure.unreadable }
             return levels
-        }.value
+        }
+        return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
 }

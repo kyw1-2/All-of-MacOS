@@ -51,26 +51,44 @@ public struct AnnotationProject: Codable {
         background = document.background
     }
 
+    /// What a project file can hold, asked before it is written too (9.6.2):
+    /// a large one was saved, said so, and could never be opened again.
+    static let bytes = 300_000_000, side = 32_768, pixels: Int64 = 150_000_000, objectCount = 20_000
+
+    public struct TooLarge: LocalizedError {
+        public var errorDescription: String? { "This picture is too large for a project file. Export it as an image instead; it stays open here." }
+    }
+
+    static func holds(width: Int, height: Int) -> Bool {
+        width > 0 && height > 0 && width <= side && height <= side && Int64(width) * Int64(height) <= pixels
+    }
+
     public func write(to url: URL) throws {
+        guard let source = CGImageSourceCreateWithData(imagePNG as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              Self.holds(width: width, height: height), objects.count <= Self.objectCount, scale.isFinite, (0.25...8).contains(scale),
+              crop.map(AnnotationObject.isValidRect) ?? true, AnnotationObject.areValidForImport(objects), background.isValid else { throw TooLarge() }
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
-        try encoder.encode(self).write(to: url, options: .atomic)
+        let data = try encoder.encode(self)
+        guard data.count <= Self.bytes else { throw TooLarge() }
+        try data.write(to: url, options: .atomic)
     }
 
     public static func read(from url: URL, thumbnailMaxPixelSize: Int? = nil) throws -> (AnnotationDocument, CGFloat) {
         let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-        guard values.isRegularFile == true, (values.fileSize ?? Int.max) <= 300_000_000 else {
+        guard values.isRegularFile == true, (values.fileSize ?? Int.max) <= bytes else {
             throw CocoaError(.fileReadTooLarge)
         }
         let project = try PropertyListDecoder().decode(Self.self, from: Data(contentsOf: url))
         guard project.version == 1, project.scale.isFinite, (0.25...8).contains(project.scale),
-              project.objects.count <= 20_000,
+              project.objects.count <= objectCount,
               let source = CGImageSourceCreateWithData(project.imagePNG as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
-              width > 0, height > 0, width <= 32768, height <= 32768,
-              Int64(width) * Int64(height) <= 100_000_000 else {
+              holds(width: width, height: height) else {
             throw CocoaError(.fileReadCorruptFile)
         }
         // 7.27: one rule set, shared with the object clipboard.

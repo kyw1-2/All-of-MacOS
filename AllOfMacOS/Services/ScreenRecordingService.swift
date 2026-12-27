@@ -456,10 +456,13 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             warnings.append("Camera fragments were retained: \(cameraWriter.error?.localizedDescription ?? "Camera track could not finalize.")")
         }
         let result = CaptureResult(image: thumb, globalRect: rect, scale: scale, kind: .videoRecording, windowTitle: "Screen Recording")
-        let entry = CaptureHistory.shared.add(result, url: presentation)
+        let entry = CaptureHistory.shared.add(result, url: presentation), isKept = CaptureSettings.historyCapacity > 0
         // 7.59 (line audit W09): the take leaves the recovery list only after
         // the history index that now lists it has been written.
-        CaptureHistory.afterPendingWrites { Task { @MainActor in RecordingRecovery.remove(url) } }
+        // 9.6.2: and lists it for certain. On a full disk it was in neither.
+        CaptureHistory.afterPendingWrites { isListed in
+            if isListed(entry.id) || !isKept { Task { @MainActor in RecordingRecovery.remove(url) } }
+        }
         CaptureCoordinator.shared.showRecordingOverlay(for: entry)
         let outcome = Self.stopOutcome(interruption: interruption, warnings: warnings, file: presentation.lastPathComponent)
         if wantsGIF {
@@ -503,21 +506,22 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         return ("Recording Saved", file, "saved")
     }
 
-    /// CleanShot's Restart: throw the take away and record the same area again
-    /// with the same options, without re-selecting it.
+    /// CleanShot's Restart: record the same area again with the same options,
+    /// without re-selecting it. 9.6.2: the take before goes to the Trash; one
+    /// wrong click had it deleted, also when no new one could start.
     func restartRecording() {
         guard isRecording, !isStopping else { return }
         let rect = recordingRect
         // Focus and hidden desktop icons carry over into the new take.
-        cancelRecording(announce: false, releasesFocus: false, restoresDesktopIcons: false)
+        cancelRecording(announce: false, releasesFocus: false, restoresDesktopIcons: false, toTrash: true)
         Task { @MainActor in
             for _ in 0..<80 where isStopping { try? await Task.sleep(for: .milliseconds(50)) }
             do {
                 guard !isStopping else { throw CaptureError.captureFailed("macOS is still closing the last take. Record again in a moment.") }
                 try await startRecording(globalRect: rect)
-                if isRecording { GestureHUD.shared.show(title: "Recording Restarted", detail: "") }
+                if isRecording { GestureHUD.shared.show(title: "Recording Restarted", detail: "The take before is in the Trash.") }
             } catch {
-                GestureHUD.shared.show(title: "Recording could not restart", detail: error.localizedDescription, kind: .failure)
+                GestureHUD.shared.show(title: "Recording could not restart", detail: "\(error.localizedDescription) The take before is in the Trash.", kind: .failure)
             }
             // No new take: give back what the first one changed.
             if !isRecording {
@@ -527,14 +531,14 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         }
     }
 
-    func cancelRecording(announce: Bool = true, releasesFocus: Bool = true, restoresDesktopIcons: Bool = true) {
+    func cancelRecording(announce: Bool = true, releasesFocus: Bool = true, restoresDesktopIcons: Bool = true, toTrash: Bool = false) {
         guard isRecording, !isStopping else { return }
         isStopping = true; isRecording = false
         if releasesFocus { RecordingFocus.release() }
         if restoresDesktopIcons { RecordingDesktopIcons.shared.restore() }
         RecordingCameraBubble.shared.hide()
         pipeline?.close(); stopCursorSampling(); stopOverlays(); ScreenRecordingBarController.shared.hide()
-        let activeStreams = streams; let writer = movie?.writer; let cameraWriter = cameraMovie?.writer; let url = outputURL
+        let activeStreams = streams; let old = movie, oldCamera = cameraMovie; let writer = movie?.writer; let cameraWriter = cameraMovie?.writer; let url = outputURL
         let pipeline = pipeline
         clearSession()
         let sidecarQueue = sidecarQueue
@@ -547,6 +551,19 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             // 7.27.1: frames already on the render queue finish before the
             // writers are cancelled (they were appended to a cancelled writer).
             await pipeline?.finish()
+            if toTrash, let url, pipeline?.hasPictures == true, writer?.status == .writing {
+                old?.video.markAsFinished(); old?.sound?.markAsFinished(); old?.microphone?.markAsFinished(); oldCamera?.video.markAsFinished()
+                await writer?.finishWriting()
+                if cameraWriter?.status == .writing { await cameraWriter?.finishWriting() }
+                await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in sidecarQueue.async { done.resume() } }
+                // A disk without a Trash keeps it where it is, and in the list of takes to recover.
+                if (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil {
+                    for file in Self.files(of: url).dropFirst() { try? FileManager.default.trashItem(at: file, resultingItemURL: nil) }
+                    sidecarQueue.async { AOMCursorJournal.remove(for: url) }
+                    RecordingRecovery.remove(url)
+                }
+                return
+            }
             writer?.cancelWriting(); cameraWriter?.cancelWriting()
             if let url {
                 try? FileManager.default.removeItem(at: url); try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url))
@@ -633,7 +650,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         }
         guard let pipeline = feed.value else { return }
         if type == .screen {
-            if let picture = CMSampleBufferGetImageBuffer(buffer) { pipeline.take(picture, from: stream) }
+            if let picture = CMSampleBufferGetImageBuffer(buffer) { pipeline.take(picture, from: stream, at: CMSampleBufferGetPresentationTimeStamp(buffer)) }
         } else if #available(macOS 15.0, *), type == .microphone {
             pipeline.take(buffer, fromMicrophone: true)
         } else {

@@ -52,6 +52,12 @@ final class RecordingPipeline: @unchecked Sendable {
         var places: [ObjectIdentifier: CGRect] = [:]
         var screens: [ObjectIdentifier: CVPixelBuffer] = [:]
         var screenVersion = 0
+        /// 9.6.2: what came during a pause. After Resume it is what a screen
+        /// that stands still shows; one that changed sends a newer picture first.
+        var waiting: [ObjectIdentifier: CVPixelBuffer] = [:]
+        var waitingUntil: CMTime?
+        /// A picture is in the movie, not only on its way there.
+        var hasPictures = false
         var camera: CVPixelBuffer?
         var cameraVersion = 0
         var thumbnail: CGImage?
@@ -92,18 +98,29 @@ final class RecordingPipeline: @unchecked Sendable {
         state.withValue { $0.places[ObjectIdentifier(source)] = place }
     }
 
-    func take(_ picture: CVPixelBuffer, from source: AnyObject) {
+    /// How long after Resume a newer picture is waited for.
+    private static let resumePatience = CMTime(value: 1, timescale: 5)
+
+    /// `at`: when the screen looked like this.
+    func take(_ picture: CVPixelBuffer, from source: AnyObject, at time: CMTime? = nil) {
         let id = ObjectIdentifier(source)
-        state.withValue {
-            guard $0.accepts, $0.places[id] != nil else { return }
-            $0.screens[id] = picture
-            $0.screenVersion += 1
+        state.withValue { state in
+            guard state.accepts, state.places[id] != nil else { return }
+            let isFromPause = time.map { $0.isNumeric && $0 < state.soundAfter } ?? false
+            if state.pausedAt != nil || isFromPause {
+                state.waiting[id] = picture
+                return
+            }
+            state.waiting[id] = nil
+            state.screens[id] = picture
+            state.screenVersion += 1
         }
     }
 
     func take(camera picture: CVPixelBuffer) {
         state.withValue {
-            guard $0.accepts else { return }
+            // The next one after a pause comes at once.
+            guard $0.accepts, $0.pausedAt == nil else { return }
             $0.camera = picture
             $0.cameraVersion += 1
         }
@@ -143,6 +160,7 @@ final class RecordingPipeline: @unchecked Sendable {
             $0.paused = CMTimeAdd($0.paused, CMTimeSubtract(now, began))
             $0.pausedAt = nil
             $0.soundAfter = now
+            $0.waitingUntil = CMTimeAdd(now, Self.resumePatience)
         }
     }
 
@@ -156,7 +174,7 @@ final class RecordingPipeline: @unchecked Sendable {
         }
     }
 
-    var hasPictures: Bool { state.value.started != nil }
+    var hasPictures: Bool { state.value.hasPictures }
     /// The first picture, no larger than a card needs.
     var thumbnail: CGImage? { state.value.thumbnail }
 
@@ -175,7 +193,7 @@ final class RecordingPipeline: @unchecked Sendable {
             drawn = nil
             context.clearCaches()
         }
-        state.withValue { $0.screens = [:]; $0.camera = nil }
+        state.withValue { $0.screens = [:]; $0.waiting = [:]; $0.camera = nil }
     }
 
     // MARK: Drawing
@@ -200,6 +218,14 @@ final class RecordingPipeline: @unchecked Sendable {
         }
         let now = clock()
         guard movie.writer.status == .writing, let step = state.withValue({ state -> Step? in
+            if let until = state.waitingUntil, state.pausedAt == nil, now >= until {
+                state.waitingUntil = nil
+                if !state.waiting.isEmpty {
+                    state.screens.merge(state.waiting) { $1 }
+                    state.waiting = [:]
+                    state.screenVersion += 1
+                }
+            }
             guard state.accepts, state.pausedAt == nil, !state.places.isEmpty, state.screens.count == state.places.count else { return nil }
             return Step(time: CMTimeSubtract(now, state.paused), places: state.places, screens: state.screens, version: state.screenVersion,
                         camera: state.camera, cameraVersion: state.cameraVersion)
@@ -213,6 +239,7 @@ final class RecordingPipeline: @unchecked Sendable {
         if movie.video.isReadyForMoreMediaData, let picture = picture(for: step),
            movie.pictures.append(picture, withPresentationTime: step.time) {
             last = step.time
+            if !hasPictures { state.withValue { $0.hasPictures = true } }
             if thumbnail == nil {
                 let small = small(picture)
                 state.withValue { $0.thumbnail = small }

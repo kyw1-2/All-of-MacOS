@@ -17,7 +17,12 @@ import SwiftUI
 enum RecordingFocus {
     private static var engaged = false
     /// Runs a Shortcut by name; tests replace it, so no Shortcut ever runs there.
-    static var runner: (String) -> Void = { run($0) }
+    static var runner: (String, @escaping (Bool) -> Void) -> Void = { name, done in run(name) { ok, _ in done(ok) } }
+    /// One after the other: a take that ended at once had Focus turned off
+    /// first and on after it (9.6.2).
+    nonisolated private static let queue = DispatchQueue(label: "com.kyw.allofmacos.recording.focus", qos: .userInitiated)
+    /// The end Shortcut as it was when the take began.
+    private static var off = ""
     /// Names the end Shortcut while Focus is engaged, so a crash or force
     /// quit mid-recording still turns Focus off at the next launch (3.3.3,
     /// audit CS-37).
@@ -25,17 +30,18 @@ enum RecordingFocus {
 
     static func engage() {
         guard CaptureSettings.recordingFocus, !engaged else { return }
+        off = CaptureSettings.recordingFocusOffShortcut
+        // Not noted, a crash would leave Focus on for good.
+        guard RecordingSystemState.write(["offShortcut": off], to: journalURL) else { return }
         engaged = true
-        let off = CaptureSettings.recordingFocusOffShortcut
-        RecordingSystemState.write(["offShortcut": off], to: journalURL)
-        runner(CaptureSettings.recordingFocusOnShortcut)
+        runner(CaptureSettings.recordingFocusOnShortcut) { _ in }
     }
 
     static func release() {
         guard engaged else { return }
         engaged = false
-        runner(CaptureSettings.recordingFocusOffShortcut)
-        try? FileManager.default.removeItem(at: journalURL)
+        // The note goes once Focus is off; the next launch tries once more.
+        runner(off) { ok in if ok, !engaged { try? FileManager.default.removeItem(at: journalURL) } }
     }
 
     /// After an unexpected exit: run the end Shortcut that was journaled.
@@ -43,14 +49,14 @@ enum RecordingFocus {
         guard !engaged, let entry = RecordingSystemState.read(journalURL) else { return }
         try? FileManager.default.removeItem(at: journalURL)
         let name = entry["offShortcut"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !name.isEmpty { runner(name) }
+        if !name.isEmpty { runner(name) { _ in } }
     }
 
     /// Also used by the settings "Test" buttons.
     static func run(_ name: String, completion: ((Bool, String) -> Void)? = nil) {
         let shortcut = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !shortcut.isEmpty else { completion?(false, "No Shortcut name"); return }
-        DispatchQueue.global(qos: .userInitiated).async {
+        queue.async {
             let result = Self.launch(shortcut)
             DispatchQueue.main.async {
                 if !result.ok {

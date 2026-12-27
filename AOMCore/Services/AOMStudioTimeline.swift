@@ -234,6 +234,21 @@ public struct AOMStudioClip: Codable, Equatable, Identifiable, Sendable {
         return nil
     }
 
+    /// Where a moment of the recording plays when the parts play one after
+    /// another; nil for one that was cut out. A part used twice counts where
+    /// `near`, the place in the output now, is closest.
+    public static func outputTime(of sourceTime: Double, clips: [Self], near: Double) -> Double? {
+        var offset = 0.0, found: Double?
+        for clip in clips where clip.duration > 0 {
+            if sourceTime >= clip.start, sourceTime <= clip.end {
+                let here = offset + sourceTime - clip.start
+                if found.map({ abs(here - near) < abs($0 - near) }) ?? true { found = here }
+            }
+            offset += clip.duration
+        }
+        return found
+    }
+
     public init(id: UUID = UUID(), start: Double, end: Double) { self.id = id; self.start = start; self.end = end }
 }
 

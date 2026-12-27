@@ -71,6 +71,8 @@ struct RecordingExportEditor: View {
     @State private var resultURL: URL?
     @State private var clips: [AOMStudioClip] = []
     @State private var cuttingSilences = false
+    /// Reading the sound, ended with the window.
+    @State private var listening: Task<Void, Never>?
     @State private var silenceStrength = 1
     /// 7.23: pauses found in the sound (source time), drawn hatched on the strip.
     @State private var silenceMarks: [ClosedRange<Double>] = []
@@ -282,7 +284,7 @@ struct RecordingExportEditor: View {
             settle()
         }
         .onChange(of: silenceStrength) { _, _ in markPauses() }
-        .onDisappear { playhead.rest(); previewPlayer?.pause(); savingSoon?.cancel(); saveProject(); AOMStudioRenderer.forgetPlates() }
+        .onDisappear { listening?.cancel(); playhead.rest(); previewPlayer?.pause(); savingSoon?.cancel(); saveProject(); AOMStudioRenderer.forgetPlates() }
         .task { await open() }
     }
 
@@ -292,6 +294,7 @@ struct RecordingExportEditor: View {
             let player = AVPlayer(url: source)
             previewPlayer = player
             playhead.follow(player)
+            playhead.leaveSequence = { restoreSourcePreview() }
             editableCursorTrack = AOMCursorTrack.read(for: source)
             let seconds = try await RecordingExportService.duration(for: source)
             let audio = try? await AVURLAsset(url: source).loadTracks(withMediaType: .audio)
@@ -515,13 +518,19 @@ struct RecordingExportEditor: View {
     private func cutSilences() {
         let base = exportClips
         cuttingSilences = true
-        Task { @MainActor in
+        listening = Task { @MainActor in
             defer { cuttingSilences = false }
             do {
                 // Those on the timeline, without the ones clicked away there.
                 let silences = silenceMarks.isEmpty ? AOMSilenceCutter.silentRanges(levels: try await soundLevels(), options: silenceOptions) : pausesToCut
                 let next = AOMSilenceCutter.removing(silences, from: base)
                 let removed = AOMSilenceCutter.removedSeconds(silences, from: base)
+                // 9.6.2: parts that were moved or cut meanwhile stay as they are now.
+                guard !Task.isCancelled else { return }
+                guard exportClips.map({ [$0.start, $0.end] }) == base.map({ [$0.start, $0.end] }) else {
+                    report("The parts changed meanwhile, so nothing was cut. Press Cut Silences again.", tone: .neutral)
+                    return
+                }
                 guard removed >= 0.05, !next.isEmpty else {
                     report("No pauses long enough to cut were found.", tone: .neutral)
                     return
@@ -534,6 +543,7 @@ struct RecordingExportEditor: View {
                 saveProject()
                 let count = Self.pausesCut(silences, from: base)
                 report("Cut \(count) pause\(count == 1 ? "" : "s"), \(Self.clock(removed)) shorter. ⌘Z brings them back.", tone: .success)
+            } catch is CancellationError {
             } catch {
                 report(error.localizedDescription, tone: .warning)
             }

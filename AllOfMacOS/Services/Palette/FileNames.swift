@@ -64,15 +64,26 @@ final class FileNames: ObservableObject, AOMExtraService {
         guard mayRead else { state = .needsAccess; return }
         if case .ready = state {} else { state = .making }
         let stopped = AOMLocked(false)
+        // 9.6.2: under a name of its own until it is seen that it is still
+        // wanted. Turned off while it was written, the list came back.
+        let staged = Self.file.deletingLastPathComponent().appendingPathComponent("\(UUID().uuidString).partial")
         making = Task { [weak self, shelf] in
-            let made: FileNameIndex? = await withTaskCancellationHandler {
-                await Task.detached(priority: .utility) { () -> FileNameIndex? in
+            let isWritten = await withTaskCancellationHandler {
+                await Task.detached(priority: .utility) { () -> Bool in
                     guard let index = FileNameIndex.build(event: FSEventsGetCurrentEventId(), isCancelled: { stopped.value }),
-                          !stopped.value, (try? index.write(to: Self.file)) != nil else { return nil }
-                    return FileNameIndex(contentsOf: Self.file)
+                          !stopped.value, (try? index.write(to: staged)) != nil else { return false }
+                    return true
                 }.value
             } onCancel: { stopped.withValue { $0 = true } }
-            guard let self, self.isOn, !Task.isCancelled else { return }
+            guard let self, self.isOn, !Task.isCancelled else {
+                try? FileManager.default.removeItem(at: staged)
+                if self?.isOn != true { try? FileManager.default.removeItem(at: Self.file.deletingLastPathComponent()) }
+                return
+            }
+            let isNamed = isWritten && rename(staged.path, Self.file.path) == 0
+            if !isNamed { try? FileManager.default.removeItem(at: staged) }
+            let made = isNamed ? await Task.detached(priority: .utility) { FileNameIndex(contentsOf: Self.file) }.value : nil
+            guard self.isOn, !Task.isCancelled else { return }
             self.making = nil
             guard let made else { self.state = .failed; return }
             self.tell(made)

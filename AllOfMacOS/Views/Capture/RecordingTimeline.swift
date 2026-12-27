@@ -8,7 +8,11 @@ import SwiftUI
 final class RecordingPlayhead: ObservableObject {
     @Published private(set) var time = 0.0
     /// The parts that play one after another, when that is what plays.
-    var sequence: [AOMStudioClip] = []
+    var sequence: [AOMStudioClip] = [] { didSet { (wanted, output) = (nil, 0) } }
+    /// Goes back to the recording itself, for a moment the parts don't have.
+    var leaveSequence: () -> Void = {}
+    /// Where the player stands in what plays.
+    private var output = 0.0
 
     private weak var player: AVPlayer?
     private var observer: Any?
@@ -31,6 +35,7 @@ final class RecordingPlayhead: ObservableObject {
 
     private func hear(_ seconds: Double) {
         guard !isSeeking, wanted == nil, seconds.isFinite else { return }
+        output = seconds
         let now = sequence.isEmpty ? seconds : AOMStudioClip.sourceTime(at: seconds, clips: sequence) ?? sequence.last?.end ?? 0
         if abs(now - time) > 0.001 { time = now }
     }
@@ -40,7 +45,14 @@ final class RecordingPlayhead: ObservableObject {
     func show(_ time: Double) {
         self.time = time
         player?.pause()
-        wanted = time
+        // 9.6.2: the parts have a time of their own; the recording's was asked
+        // of them, and the picture was another one than the playhead's.
+        var place = time
+        if !sequence.isEmpty {
+            if let there = AOMStudioClip.outputTime(of: time, clips: sequence, near: output) { place = there } else { leaveSequence() }
+        }
+        output = place
+        wanted = place
         seek()
     }
 

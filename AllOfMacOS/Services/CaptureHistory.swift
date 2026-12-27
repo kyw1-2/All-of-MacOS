@@ -743,8 +743,12 @@ final class CaptureHistory: ObservableObject {
     /// before the process exits. applicationWillTerminate runs on the main thread, so the wait is short.
     static func drainPendingWritesForQuit() { captureHistoryIOQueue.sync {} }
 
-    /// Runs `work` after every index and image write queued so far.
-    static func afterPendingWrites(_ work: @escaping @Sendable () -> Void) { captureHistoryIOQueue.async(execute: work) }
+    /// Runs `work` after every index and image write queued so far. It can ask
+    /// whether the index that is on the disk lists a capture.
+    static func afterPendingWrites(_ work: @escaping @Sendable (_ isListed: (UUID) -> Bool) -> Void) {
+        captureHistoryIOQueue.async { work { listed.value.contains($0) } }
+    }
+    private static let listed = AOMLocked<Set<UUID>>([])
 
     private func persistIndex() {
         if manifestUnreadable { retryUnreadableIndex(); return }
@@ -773,6 +777,7 @@ final class CaptureHistory: ObservableObject {
                 } else {
                     try data.write(to: manifestURL, options: .atomic)
                 }
+                Self.listed.value = Set(kept.map(\.id))
             } catch {
                 failure = error.localizedDescription
                 GestureLog.shared.logFromAnyThread("Capture history: the index couldn't be saved (\(error.localizedDescription)).", level: .error)

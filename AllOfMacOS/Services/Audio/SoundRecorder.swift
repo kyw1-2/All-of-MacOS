@@ -96,6 +96,8 @@ final class SoundRecorder: ObservableObject {
             AOMExtraNotice.warn("Sound Can’t Be Recorded", why, key: "soundRecorder")
         case .silent(let url):
             AOMExtraNotice.warn("Only Silence Was Recorded", "\(url.lastPathComponent) has no sound in it. Check that AOM is on in System Settings › Privacy & Security › Screen & System Audio Recording.", key: "soundRecorder")
+        case .cut(let url, let why):
+            AOMExtraNotice.warn("The Recording Ended Early", "\(url.lastPathComponent): \(why)", key: "soundRecorder")
         case .made(let url):
             DownloadNotice.shared.tell([url], "Sound of \(source.name)")
         }
@@ -112,6 +114,8 @@ final class SoundRecorder: ObservableObject {
 
 enum SoundFileEnd: Equatable {
     case nothing, failed(String), silent(URL), made(URL)
+    /// 9.6.2: a full disk, say: what came before it is in the file.
+    case cut(URL, String)
 }
 
 /// The tap on what is played and the file it goes to. All of it on
@@ -123,6 +127,8 @@ private final class SoundFile: @unchecked Sendable {
     private let gaveUp: @Sendable () -> Void
     private let frames = AudioAtomicCounter()
     private let loudest = AudioAtomicCounter()
+    /// Not 0 once a piece couldn’t be written.
+    private let broken = AudioAtomicCounter()
     private let rate = AudioAtomicCounter()
 
     private var members: [AudioObjectID] = []
@@ -153,7 +159,7 @@ private final class SoundFile: @unchecked Sendable {
             case .mac:
                 // All but AOM: what it plays for apps with an effect is their own sound again.
                 guard tap == kAudioObjectUnknown else { return }
-                begin(CATapDescription(stereoGlobalTapButExcludeProcesses: owners[getpid()] ?? []))
+                begin(CATapDescription(stereoGlobalTapButExcludeProcesses: AppAudioEngine.ownProcessObjects()))
             case .app(let bundleID, _):
                 let now = owners.filter { NSRunningApplication(processIdentifier: $0.key)?.bundleIdentifier == bundleID }.flatMap(\.value).sorted()
                 // While a helper is replaced there may be none for a moment.
@@ -191,16 +197,20 @@ private final class SoundFile: @unchecked Sendable {
         guard let file = Self.create(url, for: &format) else { return fail("The file couldn’t be made in \(url.deletingLastPathComponent().lastPathComponent).") }
         self.file = file
         rate.store(UInt64(format.mSampleRate))
-        let (frames, loudest, size) = (frames, loudest, max(1, format.mBytesPerFrame))
+        let (frames, loudest, broken, size) = (frames, loudest, broken, max(1, format.mBytesPerFrame))
         guard AudioDeviceCreateIOProcIDWithBlock(&proc, device, nil, { _, input, _, _, _ in
             let first = input.pointee.mBuffers
             let count = first.mDataByteSize / size
             guard count > 0, first.mData != nil else { return }
             // Made for this thread: it is written elsewhere.
-            ExtAudioFileWriteAsync(file, count, input)
+            guard broken.load() == 0 else { return }
+            guard ExtAudioFileWriteAsync(file, count, input) == noErr else { return broken.store(1) }
             frames.store(frames.load() + UInt64(count))
-            if loudest.load() == 0, let data = first.mData?.assumingMemoryBound(to: Float.self) {
-                for index in 0..<Int(first.mDataByteSize) / MemoryLayout<Float>.size where data[index] != 0 { loudest.store(1); break }
+            guard loudest.load() == 0 else { return }
+            // Each channel may have a buffer of its own.
+            for buffer in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)) {
+                guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                for index in 0..<Int(buffer.mDataByteSize) / MemoryLayout<Float>.size where data[index] != 0 { loudest.store(1); return }
             }
         }) == noErr, let proc, AudioDeviceStart(device, proc) == noErr else { return fail("The recording couldn’t start.") }
         formatWatch = AOMPropertyListener(tap, AOMCoreAudio.address(kAudioTapPropertyFormat, scope: kAudioObjectPropertyScopeGlobal), on: LocalAudioCapture.queue) { [weak self] in
@@ -249,7 +259,7 @@ private final class SoundFile: @unchecked Sendable {
         tap = AudioObjectID(kAudioObjectUnknown)
         device = AudioObjectID(kAudioObjectUnknown)
         // Writes what is left, and the file's index.
-        if let file { ExtAudioFileDispose(file) }
+        if let file, ExtAudioFileDispose(file) != noErr { broken.store(1) }
         file = nil
     }
 
@@ -262,6 +272,7 @@ private final class SoundFile: @unchecked Sendable {
                 try? FileManager.default.removeItem(at: url)
                 return told(problem.map(SoundFileEnd.failed) ?? .nothing)
             }
+            if broken.load() != 0 { return told(.cut(url, "The file couldn’t be written to the end. Check the space on the disk.")) }
             told(loudest.load() == 0 ? .silent(url) : .made(url))
         }
     }

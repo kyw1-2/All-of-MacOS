@@ -32,6 +32,22 @@ public enum RecordingExportService {
         }
     }
 
+    /// 9.6.2: where a movie is written until it is whole. Only this file is
+    /// thrown away after a failure, never one that got the name meanwhile.
+    static func staged(beside url: URL) -> URL {
+        url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString.prefix(8)).partial.mp4")
+    }
+
+    /// Gives the finished movie the first name that is free.
+    static func publish(_ staged: URL, for source: URL, suffix: String) throws -> URL {
+        for _ in 0..<20 {
+            let url = outputURL(for: source, suffix: suffix, extension: "mp4")
+            do { try AOMFileSlot.nameNew(staged.path, url.path) } catch let error as POSIXError where error.code == .EEXIST { continue }
+            return url
+        }
+        throw CocoaError(.fileWriteFileExists)
+    }
+
     public static func validatedRange(start: Double, end: Double, duration: Double) throws -> CMTimeRange {
         guard start.isFinite, end.isFinite, duration.isFinite,
               start >= 0, end > start, duration > 0,
@@ -125,13 +141,13 @@ public enum RecordingExportService {
                                                   presetName: quality.preset) else {
             throw ExportError.failed("A compatible video encoder is unavailable.")
         }
-        let url = outputURL(for: source, suffix: outputSuffix, extension: "mp4")
+        let staged = staged(beside: source)
         guard exporter.supportedFileTypes.contains(.mp4) else {
             // 7.3.1: say which choice works (the two Studio qualities).
             let other: StudioQuality = quality == .high ? .compact : .high
             throw ExportError.failed("\(quality.displayName) can't be saved as MP4 for this recording. Choose \(other.displayName) and export again.")
         }
-        exporter.outputURL = url
+        exporter.outputURL = staged
         exporter.outputFileType = .mp4
         exporter.shouldOptimizeForNetworkUse = true
         if !fades.isEmpty {
@@ -173,13 +189,15 @@ public enum RecordingExportService {
                     }
                 }
             }
-            guard (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) ?? 0 > 0 else {
+            guard (try? staged.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) ?? 0 > 0 else {
                 throw ExportError.failed("The rendered MP4 was empty.")
             }
-            try AOMStudioSourceLink.write(presentation: url, source: source)
+            let url = try publish(staged, for: source, suffix: outputSuffix)
+            // Without it the movie opens by itself instead of with its source.
+            try? AOMStudioSourceLink.write(presentation: url, source: source)
             return url
         } catch {
-            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: staged)
             throw error
         }
     }
@@ -260,12 +278,14 @@ public enum RecordingExportService {
         guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else {
             throw ExportError.failed("These fragments cannot be recovered.")
         }
-        let target = outputURL(for: source, suffix: "Recovered", extension: "mp4")
-        exporter.outputURL = target; exporter.outputFileType = .mp4
+        let staged = staged(beside: source)
+        exporter.outputURL = staged; exporter.outputFileType = .mp4
+        let target: URL
         do {
             try await complete(exporter)
+            target = try publish(staged, for: source, suffix: "Recovered")
         } catch {
-            try? FileManager.default.removeItem(at: target)
+            try? FileManager.default.removeItem(at: staged)
             throw error
         }
         // 9.3.1: the film is back by here. Sound that couldn't be mixed (both

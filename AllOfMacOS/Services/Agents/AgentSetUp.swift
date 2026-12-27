@@ -239,17 +239,19 @@ enum AntigravityCommand {
 
     static func install(replacing: Bool, from source: URL = source, to place: URL = place, report: @escaping @Sendable (Int64, Int64?) -> Void) async throws {
         guard replacing || !FileManager.default.fileExists(atPath: place.path) else { throw Failure.inTheWay }
+        // 9.6.2: as it is now. One that is put there during the download stays.
+        let slot = AOMFileSlot(place)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM agy \(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let archive = folder.appendingPathComponent("agy.tar.gz")
         try await download(source, to: archive, report: report)
         try Task.checkCancellation()
-        try unpack(archive, in: folder.appendingPathComponent("open", isDirectory: true), to: place) { AOMCodeSignature.isValid($0, team: team) }
+        try unpack(archive, in: folder.appendingPathComponent("open", isDirectory: true), to: place, slot: slot) { AOMCodeSignature.isValid($0, team: team) }
     }
 
     /// The one program in the archive, once it is seen whose it is.
-    static func unpack(_ archive: URL, in folder: URL, to place: URL, check: (URL) -> Bool) throws {
+    static func unpack(_ archive: URL, in folder: URL, to place: URL, slot: AOMFileSlot? = nil, check: (URL) -> Bool) throws {
         let manager = FileManager.default
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         guard AOMProcessRunner.run("/usr/bin/tar", ["-xzf", archive.path, "-C", folder.path], timeout: 180).succeeded else { throw Failure.broken }
@@ -262,7 +264,11 @@ enum AntigravityCommand {
         guard check(program) else { throw Failure.notGoogles }
         try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
         try manager.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if manager.fileExists(atPath: place.path) { _ = try manager.replaceItemAt(place, withItemAt: program) } else { try manager.moveItem(at: program, to: place) }
+        let slot = slot ?? AOMFileSlot(place), staged = slot.staged()
+        defer { try? manager.removeItem(at: staged) }
+        try manager.moveItem(at: program, to: staged)
+        try Task.checkCancellation()
+        try slot.publish(staged)
     }
 
     private static func download(_ source: URL, to place: URL, report: @escaping @Sendable (Int64, Int64?) -> Void) async throws {
