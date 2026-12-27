@@ -14,9 +14,26 @@ public enum FinderTags {
         public init(add: [String] = [], remove: [String] = []) { self.add = add; self.remove = remove }
     }
 
+    /// 9.6.2: what an edit did to one file. Undo takes back this and nothing
+    /// else; it wrote the whole old list, over a tag given in the Finder since
+    /// and onto another file that had the name by then.
+    public struct Change: Equatable, Sendable {
+        public var added: [String]
+        public var removed: [String]
+        var file: UInt64
+
+        public init(from old: [String], to new: [String], file: UInt64) {
+            added = new.filter { tag in !old.contains { FinderTags.same($0, tag) } }
+            removed = old.filter { tag in !new.contains { FinderTags.same($0, tag) } }
+            self.file = file
+        }
+    }
+
+    static func fileNumber(_ url: URL) -> UInt64? { AOMFileSlot.stamp(url.path)?.file }
+
     public struct Outcome: Equatable, Sendable {
-        /// Every changed file with the tags it had before, for one Undo.
-        public var before: [URL: [String]] = [:]
+        /// Every changed file with what changed on it, for one Undo.
+        public var before: [URL: Change] = [:]
         public var unchanged = 0
         public var failures: [(url: URL, reason: String)] = []
 
@@ -65,10 +82,13 @@ public enum FinderTags {
 
     /// From the disk: a URL keeps what it was asked before, and gave the tags
     /// that had just been written, kept or not (9.3.1).
-    public static func read(_ url: URL) -> [String] {
+    public static func read(_ url: URL) -> [String] { (try? readNow(url)) ?? [] }
+
+    /// The same, with why it can't be read: tags nobody could read are not none.
+    public static func readNow(_ url: URL) throws -> [String] {
         var fresh = url
         fresh.removeAllCachedResourceValues()
-        return (try? fresh.resourceValues(forKeys: [.tagNamesKey]))?.tagNames ?? []
+        return try fresh.resourceValues(forKeys: [.tagNamesKey]).tagNames ?? []
     }
 
     /// Writes merged tags to each file and reads them back; a location that
@@ -76,21 +96,21 @@ public enum FinderTags {
     /// never passed as done.
     public static func apply(_ edit: Edit, to urls: [URL],
                              write: (URL, [String]) throws -> Void = { try ($0 as NSURL).setResourceValue($1, forKey: .tagNamesKey) },
-                             read: (URL) -> [String] = FinderTags.read) -> Outcome {
+                             read: (URL) throws -> [String] = FinderTags.readNow) -> Outcome {
         var outcome = Outcome()
         for url in urls {
             if let refusal = refusal(url) { outcome.failures.append((url, refusal)); continue }
-            let current = read(url)
-            let wanted = applying(edit, to: current)
-            guard wanted != current else { outcome.unchanged += 1; continue }
             do {
+                let current = try read(url)
+                let wanted = applying(edit, to: current)
+                guard wanted != current else { outcome.unchanged += 1; continue }
                 try write(url, wanted)
-                let after = read(url)
+                let after = try read(url)
                 guard Set(after.map { $0.lowercased() }) == Set(wanted.map { $0.lowercased() }) else {
                     outcome.failures.append((url, "this location doesn't keep Finder tags"))
                     continue
                 }
-                outcome.before[url] = current
+                outcome.before[url] = Change(from: current, to: wanted, file: fileNumber(url) ?? 0)
             } catch {
                 outcome.failures.append((url, error.localizedDescription))
             }
@@ -98,12 +118,18 @@ public enum FinderTags {
         return outcome
     }
 
-    /// Undo: each file gets back exactly the tags it had.
-    public static func restore(_ before: [URL: [String]],
-                               write: (URL, [String]) throws -> Void = { try ($0 as NSURL).setResourceValue($1, forKey: .tagNamesKey) })
-        -> Int {
+    /// Undo: what was added goes and what was removed comes back, on the same
+    /// file, beside whatever it was given since.
+    public static func restore(_ before: [URL: Change],
+                               write: (URL, [String]) throws -> Void = { try ($0 as NSURL).setResourceValue($1, forKey: .tagNamesKey) },
+                               read: (URL) throws -> [String] = FinderTags.readNow) -> Int {
         var restored = 0
-        for (url, tags) in before where (try? write(url, tags)) != nil { restored += 1 }
+        for (url, change) in before where (fileNumber(url) ?? 0) == change.file {
+            guard let current = try? read(url) else { continue }
+            let wanted = applying(Edit(add: change.removed, remove: change.added), to: current)
+            if wanted != current, (try? write(url, wanted)) == nil { continue }
+            restored += 1
+        }
         return restored
     }
 

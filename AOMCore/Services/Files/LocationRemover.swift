@@ -24,26 +24,32 @@ public enum LocationRemover {
         return type.conforms(to: .image) ? .picture : type.conforms(to: .movie) ? .film : nil
     }
 
-    public static func hasLocation(_ url: URL) async -> Bool {
+    /// Throws when that can't be read: a file nobody could look into was said
+    /// to have no location (9.6.2).
+    public static func hasLocation(_ url: URL) async throws -> Bool {
         switch kind(of: url) {
-        case .picture: pictureHasLocation(url)
-        case .film: await filmHasLocation(url)
+        case .picture: try pictureHasLocation(url)
+        case .film: try await filmHasLocation(url)
         case nil: false
         }
     }
 
-    static func pictureHasLocation(_ url: URL) -> Bool {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return false }
-        return (0..<CGImageSourceGetCount(source)).contains { index in
-            let facts = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
-            return (facts?[kCGImagePropertyGPSDictionary] as? [CFString: Any])?.isEmpty == false
+    static func pictureHasLocation(_ url: URL) throws -> Bool {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) > 0 else {
+            throw Failure.unreadable(url.lastPathComponent)
+        }
+        return try (0..<CGImageSourceGetCount(source)).contains { index in
+            guard let facts = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] else {
+                throw Failure.unreadable(url.lastPathComponent)
+            }
+            return (facts[kCGImagePropertyGPSDictionary] as? [CFString: Any])?.isEmpty == false
         }
     }
 
-    static func filmHasLocation(_ url: URL) async -> Bool {
+    static func filmHasLocation(_ url: URL) async throws -> Bool {
         let asset = AVURLAsset(url: url)
-        var all = (try? await asset.load(.metadata)) ?? []
-        for format in (try? await asset.load(.availableMetadataFormats)) ?? [] { all += (try? await asset.loadMetadata(for: format)) ?? [] }
+        var all = try await asset.load(.metadata)
+        for format in try await asset.load(.availableMetadataFormats) { all += try await asset.loadMetadata(for: format) }
         return all.contains { item in
             item.commonKey == .commonKeyLocation || (item.identifier?.rawValue.lowercased().contains("location") ?? false)
         }
@@ -66,7 +72,7 @@ public enum LocationRemover {
         var options: [CFString: Any] = [kCGImageMetadataShouldExcludeGPS: true]
         if let notes = CGImageSourceCopyMetadataAtIndex(source, 0, nil) { options[kCGImageDestinationMetadata] = notes }
         if count == 1, let destination = CGImageDestinationCreateWithURL(place as CFURL, type, 1, nil),
-           CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, nil), !pictureHasLocation(place) {
+           CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, nil), (try? pictureHasLocation(place)) == false {
             return
         }
         try? FileManager.default.removeItem(at: place)
@@ -76,7 +82,7 @@ public enum LocationRemover {
             CGImageDestinationAddImageFromSource(destination, source, index,
                                                  [kCGImagePropertyGPSDictionary: kCFNull!, kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
         }
-        guard CGImageDestinationFinalize(destination), !pictureHasLocation(place) else {
+        guard CGImageDestinationFinalize(destination), (try? pictureHasLocation(place)) == false else {
             try? FileManager.default.removeItem(at: place)
             throw Failure.stays(url.lastPathComponent)
         }
@@ -95,7 +101,8 @@ public enum LocationRemover {
         export.outputFileType = type
         export.metadataItemFilter = .forSharing()
         await export.export()
-        guard export.status == .completed, await !filmHasLocation(place) else {
+        let stays = export.status == .completed ? (try? await filmHasLocation(place)) ?? true : true
+        guard !stays else {
             try? FileManager.default.removeItem(at: place)
             throw Failure.stays(url.lastPathComponent)
         }

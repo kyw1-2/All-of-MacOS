@@ -341,7 +341,7 @@ final class AOM93FilesTests: XCTestCase {
         _ = try papers(in: root)
         let locked = root.appendingPathComponent("locked.zip")
         let model = ArchiveToolModel()
-        model.create([root.appendingPathComponent("Papers")], as: .zip, password: "pw", at: locked)
+        model.create([root.appendingPathComponent("Papers")], as: .zip, password: "pw", at: AOMFileSlot(locked))
         XCTAssertEqual(model.job?.title, "Make locked.zip")
         try await wait { !model.busy }
         XCTAssertEqual(model.job?.state.end?.summary.hasPrefix("Made locked.zip, "), true)

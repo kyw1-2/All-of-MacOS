@@ -11,8 +11,16 @@ public enum FolderRuleMatcher {
         switch rule.match {
         case .all: return results.allSatisfy { $0 }
         case .any: return results.contains(true)
-        case .none: return !results.contains(true)
+        // "None of these" isn't so for what nobody could tell.
+        case .none: return !results.contains(true) && !rule.conditions.contains { isUntold($0, info) }
         }
+    }
+
+    /// A folder counted only in part: whether it is larger or smaller than this
+    /// can't be told, unless what was counted is over it already.
+    static func isUntold(_ condition: FolderRuleCondition, _ info: FolderRuleFileInfo) -> Bool {
+        condition.attribute == .size && !info.sizeIsWhole && condition.amount.isFinite
+            && Double(info.size) <= max(0, condition.amount) * condition.sizeUnit.bytes
     }
 
     /// One verdict per condition, in order (the inspector's ✓ and ✗).
@@ -41,7 +49,7 @@ public enum FolderRuleMatcher {
         case .size:
             guard condition.amount.isFinite else { return false }
             let limit = max(0, condition.amount) * condition.sizeUnit.bytes
-            return condition.comparison == .greaterThan ? Double(info.size) > limit : Double(info.size) < limit
+            return condition.comparison == .greaterThan ? Double(info.size) > limit : info.sizeIsWhole && Double(info.size) < limit
         case .downloadedFrom:
             let wanted = condition.cleanValues.map(host)
             guard !wanted.isEmpty else { return false }

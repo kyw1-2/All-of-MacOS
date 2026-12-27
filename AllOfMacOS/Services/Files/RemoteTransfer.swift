@@ -146,12 +146,15 @@ enum RemoteTransfer {
         case impossible(String)
     }
 
-    /// What is in the folder now; nothing where a server takes files and shows
-    /// none.
-    static func items(in folder: String, client: any RemoteClient) async throws -> [RemoteItem] {
+    /// What is in the folder now; nil where a server takes files and shows
+    /// none. 9.6.2: that passed for an empty folder.
+    static func items(in folder: String, client: any RemoteClient) async throws -> [RemoteItem]? {
         var items: [RemoteItem] = []
         do { try await retrying { items = try await client.list(folder) } } catch {
             guard !(error is CancellationError), !RemoteError.isOutOfReach(error), !RemoteError.mayPass(error) else { throw error }
+            // A folder that isn't there yet holds nothing.
+            if case RemoteError.notFound = error { return [] }
+            return nil
         }
         return items
     }
@@ -170,6 +173,11 @@ enum RemoteTransfer {
 
     static func question(_ taken: [String], in place: String) -> AOMJobQuestion {
         FilesDualPanePlan.question(taken, in: place, detail: "Replace overwrites \(taken.count == 1 ? "it" : "them"). The server has no Trash.")
+    }
+
+    static func questionUnseen(in place: String) -> AOMJobQuestion {
+        AOMJobQuestion("\(place) doesn't show what is in it.", detail: "A file there with the same name would be replaced.",
+                       choices: [.init(FilesConflictChoice.replace.rawValue, "Upload"), .init(FilesConflictChoice.skip.rawValue, "Skip")])
     }
 
     /// 9.3: where each file goes. An upload replaced whatever had its name, and

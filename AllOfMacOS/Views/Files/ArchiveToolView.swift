@@ -179,23 +179,26 @@ final class ArchiveToolModel: ObservableObject {
         }
     }
 
-    func create() {
+    func create() { create(sources, as: format, password: newPassword.isEmpty ? nil : newPassword) }
+
+    private func create(_ sources: [URL], as format: AOMArchive.Format, password: String?) {
         guard !sources.isEmpty, !busy else { return }
         let panel = NSSavePanel()
         let base = sources.count == 1 ? sources[0].deletingPathExtension().lastPathComponent : "Archive"
         panel.nameFieldStringValue = base + "." + format.pathExtension
         panel.directoryURL = sources[0].deletingLastPathComponent()
         guard AOMOverlayActivation.runModal(panel) == .OK, let destination = panel.url else { return }
-        create(sources, as: format, password: newPassword.isEmpty ? nil : newPassword, at: destination)
+        create(sources, as: format, password: password, at: AOMFileSlot(destination))
     }
 
-    func create(_ sources: [URL], as format: AOMArchive.Format, password: String?, at destination: URL) {
+    func create(_ sources: [URL], as format: AOMArchive.Format, password: String?, at slot: AOMFileSlot) {
         guard !busy else { return }
+        let destination = slot.url
         let job = start("Make \(destination.lastPathComponent)", AOMJobProgress("Reading", unit: .items))
         let line = job.line
         Task.detached(priority: .userInitiated) {
             let result = Result {
-                try AOMArchive.create(sources, format: format, passphrase: password, to: destination,
+                try AOMArchive.create(sources, format: format, passphrase: password, to: destination, over: slot,
                                       isCancelled: { line.isStopped }, report: { line.report($0) })
             }
             let size = (try? destination.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map { AOMJobUnit.bytes.count(Int64($0)) }
@@ -209,7 +212,9 @@ final class ArchiveToolModel: ObservableObject {
                 case .failure(let error) where error as? AOMArchive.Failure == .cancelled:
                     job.end(AOMJobEnd(.stopped, "Stopped; no archive was made"))
                 case .failure(let error):
-                    job.onRetry = { self.create(sources, as: format, password: password, at: destination) }
+                    // A name something else has by now is chosen again.
+                    job.onRetry = error is AOMFileSlot.Failure ? { self.create(sources, as: format, password: password) }
+                        : { self.create(sources, as: format, password: password, at: slot) }
                     job.end(AOMJobEnd(.failed, error.localizedDescription))
                 }
             }

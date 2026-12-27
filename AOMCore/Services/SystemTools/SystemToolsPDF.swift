@@ -262,7 +262,11 @@ public enum PDFTools {
     /// are (no recompression); other images are drawn losslessly. A4 and
     /// Letter pages turn landscape for wide images and keep a 36 pt margin.
     public static func imagesToPDF(_ images: [URL], pageSize: PageSize, to output: URL) throws -> Int {
-        guard let consumer = CGDataConsumer(url: output as CFURL),
+        // 9.6.2: written beside the file that has the name. One that was to be
+        // replaced was emptied first, and deleted when no image could be read.
+        let slot = AOMFileSlot(output), staged = slot.staged()
+        defer { try? FileManager.default.removeItem(at: staged) }
+        guard let consumer = CGDataConsumer(url: staged as CFURL),
               let context = CGContext(consumer: consumer, mediaBox: nil, nil) else {
             throw Failure.notWritten(output.lastPathComponent)
         }
@@ -295,10 +299,9 @@ public enum PDFTools {
             pages += 1
         } }
         context.closePDF()
-        guard pages > 0 else {
-            try? FileManager.default.removeItem(at: output)
-            throw Failure.noImages
-        }
+        guard pages > 0 else { throw Failure.noImages }
+        guard CGPDFDocument(staged as CFURL)?.numberOfPages == pages else { throw Failure.notWritten(output.lastPathComponent) }
+        try slot.publish(staged)
         return pages
     }
 

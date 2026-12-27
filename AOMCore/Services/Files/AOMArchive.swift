@@ -434,12 +434,14 @@ public enum AOMArchive {
     /// Blocking. Returns what can't be packed (a socket), and why. 9.3 (U1):
     /// everything is counted first, for `report` to say how far it is. 9.4:
     /// `forWindows`: names that Windows shows as they are here, without what
-    /// only a Mac has a use for.
+    /// only a Mac has a use for. 9.6.2: `slot`: the destination as it was when
+    /// somebody chose it; what was put there since is left as it is.
     @discardableResult
     public static func create(_ items: [URL], format: Format, passphrase: String? = nil, forWindows: Bool = false, to destination: URL,
-                              isCancelled: () -> Bool = { false }, report: (AOMJobProgress) -> Void = { _ in }) throws -> [AOMJobFailure] {
+                              over slot: AOMFileSlot? = nil, isCancelled: () -> Bool = { false }, report: (AOMJobProgress) -> Void = { _ in }) throws -> [AOMJobFailure] {
         let password = passphrase?.isEmpty == false ? passphrase : nil
         if password != nil, !format.supportsPassword { throw Failure.passwordNotSupported(format.title) }
+        let slot = slot ?? AOMFileSlot(destination)
         let names = AOMArchiveNamesBegin()
         defer { AOMArchiveNamesEnd(names) }
         guard let writer = archive_write_new() else { throw Failure.write("no memory") }
@@ -486,7 +488,11 @@ public enum AOMArchive {
             }
             try add(item)
             if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
-               let walker = FileManager.default.enumerator(at: item, includingPropertiesForKeys: keys) {
+               let walker = FileManager.default.enumerator(at: item, includingPropertiesForKeys: keys, options: [], errorHandler: { url, error in
+                   // A folder that can't be opened was left out without a word.
+                   skipped.append(AOMJobFailure(relativePath(of: url, under: base) ?? url.lastPathComponent, error.localizedDescription))
+                   return true
+               }) {
                 for case let url as URL in walker { try autoreleasepool { try add(url) } }
             }
         }
@@ -537,7 +543,7 @@ public enum AOMArchive {
             }) {}
         }
         guard archive_write_close(writer) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
-        guard rename(partial.path, destination.path) == 0 else { throw Failure.write(String(cString: strerror(errno))) }
+        try slot.publish(partial)
         completed = true
         return skipped
     }

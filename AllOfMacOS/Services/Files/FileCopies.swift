@@ -43,9 +43,10 @@ enum SearchablePDF {
     }
 
     enum Failure: LocalizedError, Equatable {
-        case hasWords, noWords
+        case hasWords, noWords, unreadable(Int)
         var errorDescription: String? {
             switch self {
+            case .unreadable(let page): "Page \(page) can’t be read, so no copy was made."
             case .hasWords: "Every page can be searched already."
             case .noWords: "No words were found on its pages."
             }
@@ -63,7 +64,8 @@ enum SearchablePDF {
         for index in 0..<count {
             if line?.isStopped == true { throw CancellationError() }
             line?.report(AOMJobProgress("Reading page \(index + 1)", done: Int64(index), total: Int64(count), unit: .items))
-            guard let page = source.page(at: index) else { continue }
+            // One that can't be read was left out of the copy without a word.
+            guard let page = source.page(at: index) else { throw Failure.unreadable(index + 1) }
             var made: PDFPage?
             if !PDFTools.hasWords(page), let image = PDFTools.render(page, dpi: dpi) {
                 let lines = try await read(image)
@@ -80,7 +82,7 @@ enum SearchablePDF {
             folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? folder
         }
         let place = AOMPathPolicy.uniqueURL(folder.appendingPathComponent(file.deletingPathExtension().lastPathComponent + " searchable.pdf"))
-        try PDFTools.write(result, to: place) { PDFDocument(url: $0)?.pageCount == result.pageCount }
+        try PDFTools.write(result, to: place) { PDFDocument(url: $0)?.pageCount == count }
         return (place, pages)
     }
 }
@@ -114,7 +116,8 @@ enum PhotoLocation {
                     job.end(AOMJobEnd(.failed, made.failures.first?.reason ?? "The files couldn’t be put on the clipboard"))
                     return
                 }
-                let said = made.cleaned == 0 ? "Copied; none of them told a place"
+                let said = !made.failures.isEmpty ? "Copied \(AOMJobUnit.files.count(Int64(made.files.count))); \(made.failures.count) left out"
+                    : made.cleaned == 0 ? "Copied; none of them told a place"
                     : "Copied; the location is out of \(made.cleaned == 1 ? "1 file" : "\(made.cleaned) files")"
                 job.end(AOMJobEnd(made.failures.isEmpty ? .done : .failed, said, failures: made.failures))
                 if made.failures.isEmpty { AOMExtraNotice.say("Ready to Paste", made.cleaned == 0 ? "No location in it" : "Without location", symbol: "location.slash", key: "photoLocation") }
@@ -128,8 +131,8 @@ enum PhotoLocation {
         var ready: [URL] = [], cleaned = 0, failures: [AOMJobFailure] = []
         for (index, file) in files.enumerated() where line?.isStopped != true {
             line?.report(AOMJobProgress("Copying", done: Int64(index), total: Int64(files.count), unit: .files, detail: file.lastPathComponent))
-            guard await LocationRemover.hasLocation(file) else { ready.append(file); continue }
             do {
+                guard try await LocationRemover.hasLocation(file) else { ready.append(file); continue }
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let place = AOMPathPolicy.uniqueURL(folder.appendingPathComponent(file.lastPathComponent))
                 try await LocationRemover.copy(file, to: place)

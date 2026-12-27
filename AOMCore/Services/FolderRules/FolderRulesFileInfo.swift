@@ -16,6 +16,9 @@ public struct FolderRuleFileInfo: Equatable, Sendable {
     public var isScreenCapture = false
     /// Bytes; for folders and packages the total of their contents.
     public var size: Int64 = 0
+    /// 9.6.2: false for a folder that wasn't counted to its end: `size` is the
+    /// least it holds then, and nothing says that it is small.
+    public var sizeIsWhole = true
     public var dateAdded: Date?
     public var dateCreated: Date?
     public var dateModified: Date?
@@ -274,7 +277,8 @@ public enum FolderRuleFileReader {
             return nil
         }
         var size = Int64(values.fileSize ?? 0)
-        if isDirectory { size = directorySizes ? directorySize(url) : 0 }
+        let counted = isDirectory && directorySizes ? directorySize(url) : nil
+        if isDirectory { size = counted?.bytes ?? 0 }
         let whereFroms = FolderRuleMetadata.attribute(FolderRuleMetadata.whereFromsAttribute, at: path)
             .map(FolderRuleMetadata.decodeWhereFroms) ?? []
         let screenCapture = FolderRuleMetadata.attribute(FolderRuleMetadata.screenCaptureAttribute, at: path)
@@ -287,6 +291,7 @@ public enum FolderRuleFileReader {
                                       dateModified: values.contentModificationDate, dateLastOpened: lastUsed,
                                       whereFroms: whereFroms, tags: values.tagNames ?? [],
                                       device: UInt64(UInt32(bitPattern: status.st_dev)), inode: UInt64(status.st_ino), depth: depth)
+        info.sizeIsWhole = counted?.isWhole ?? true
         info.isCloudOnly = !isDirectory && isCloudOnly(ubiquitous: values.isUbiquitousItem ?? false,
                                                        status: values.ubiquitousItemDownloadingStatus, flags: UInt32(status.st_flags))
         return info
@@ -309,20 +314,29 @@ public enum FolderRuleFileReader {
         return false
     }
 
+    public struct FolderSize: Equatable, Sendable {
+        public var bytes: Int64 = 0
+        /// Everything in it was counted.
+        public var isWhole = true
+    }
+
     /// The total size of a folder's contents, stopping after 20,000 items.
-    public static func directorySize(_ url: URL) -> Int64 {
+    public static func directorySize(_ url: URL, limit: Int = 20_000) -> FolderSize {
+        final class Problems { var any = false }
+        let problems = Problems()
         guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey],
-                                                              options: [], errorHandler: { _, _ in true }) else { return 0 }
+                                                              options: [], errorHandler: { _, _ in problems.any = true; return true }) else {
+            return FolderSize(isWhole: false)
+        }
         var total: Int64 = 0
         var count = 0
         for case let item as URL in enumerator {
             count += 1
-            if count > 20_000 { break }
-            if let values = try? item.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), values.isRegularFile == true {
-                total += Int64(values.fileSize ?? 0)
-            }
+            if count > limit { problems.any = true; break }
+            guard let values = try? item.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]) else { problems.any = true; continue }
+            if values.isRegularFile == true { total += Int64(values.fileSize ?? 0) }
         }
-        return total
+        return FolderSize(bytes: total, isWhole: !problems.any)
     }
 
     public enum ListingError: Error, Equatable {

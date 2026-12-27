@@ -222,14 +222,14 @@ final class AOM95FilesTests: XCTestCase {
                                       kCGImagePropertyOrientation: 6]
         for (name, type) in [("photo.jpg", UTType.jpeg), ("photo.heic", .heic), ("photo.png", .png)] {
             let file = try write(picture(1, size: CGSize(width: 320, height: 240)), name, facts, type: type)
-            guard await LocationRemover.hasLocation(file) else { XCTAssertNotEqual(type, .jpeg); continue }
+            guard try await LocationRemover.hasLocation(file) else { XCTAssertNotEqual(type, .jpeg); continue }
             let made = await PhotoLocation.copies(of: [file])
             XCTAssertEqual(made.cleaned, 1, name)
             let copy = try XCTUnwrap(made.files.first)
             XCTAssertEqual(copy.lastPathComponent, name)
-            let stays = await LocationRemover.hasLocation(copy)
+            let stays = try await LocationRemover.hasLocation(copy)
             XCTAssertFalse(stays, name)
-            let original = await LocationRemover.hasLocation(file)
+            let original = try await LocationRemover.hasLocation(file)
             XCTAssertTrue(original, "the original keeps its own")
             let source = try XCTUnwrap(CGImageSourceCreateWithURL(copy as CFURL, nil))
             let kept = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], exif = kept?[kCGImagePropertyExifDictionary] as? [CFString: Any]

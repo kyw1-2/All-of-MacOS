@@ -788,18 +788,20 @@ final class CaptureHistory: ObservableObject {
         let generation = entries.first(where: { $0.id == id })?.beginCacheWrite() ?? 0
         captureHistoryIOQueue.async { [weak self] in
             var wrote = false
-            let isFirst = !FileManager.default.fileExists(atPath: url.path)
+            // 9.6.2: beside the picture that is there, which stays whole until
+            // the new one is; an edit on a full disk left half of either.
+            let staged = directory.appendingPathComponent(".\(id.uuidString)-\(generation).partial")
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                if let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) {
+                if let destination = CGImageDestinationCreateWithURL(staged as CFURL, UTType.png.identifier as CFString, 1, nil) {
                     CGImageDestinationAddImage(destination, image, nil)
-                    wrote = CGImageDestinationFinalize(destination)
+                    wrote = CGImageDestinationFinalize(destination) && rename(staged.path, url.path) == 0
                 }
             } catch {
                 historyLog.error("Could not save history cache: \(error.localizedDescription, privacy: .public)")
             }
             // Half a picture would pass for one in the index behind it.
-            if !wrote, isFirst { try? FileManager.default.removeItem(at: url) }
+            if !wrote { try? FileManager.default.removeItem(at: staged) }
             guard let self else { return }
             Task { @MainActor in
                 guard let stored = self.entries.first(where: { $0.id == id }) else { return }

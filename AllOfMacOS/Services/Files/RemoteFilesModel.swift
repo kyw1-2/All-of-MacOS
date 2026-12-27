@@ -357,12 +357,14 @@ final class RemoteFilesModel: ObservableObject {
         task("Upload \(Self.named(files)) to \(location.connection.name)", AOMJobProgress("Uploading", total: Int64(files.count)),
              with: location.connection, inPlaceOf: old, stopped: "Stopped before anything was uploaded",
              again: { [weak self] in self?.upload(files, to: location, inPlaceOf: $0) }) { [self] job, client in
-            let items = try await RemoteTransfer.items(in: location.folder, client: client)
+            let seen = try await RemoteTransfer.items(in: location.folder, client: client), items = seen ?? []
             let taken = RemoteTransfer.taken(files, among: items)
             var choice: FilesConflictChoice?
-            if !taken.isEmpty {
-                guard let answer = await job.answer(to: RemoteTransfer.question(taken, in: location.name)) else { throw CancellationError() }
+            if seen == nil || !taken.isEmpty {
+                let question = seen == nil ? RemoteTransfer.questionUnseen(in: location.name) : RemoteTransfer.question(taken, in: location.name)
+                guard let answer = await job.answer(to: question) else { throw CancellationError() }
                 choice = FilesConflictChoice(rawValue: answer)
+                if seen == nil, choice == .skip { return AOMJobEnd(.stopped, "Nothing was uploaded") }
             }
             var sent: [(file: URL, path: String)] = [], failures: [(item: URL, reason: String)] = []
             for (file, target) in zip(files, RemoteTransfer.targets(files, in: location.folder, among: items, choice: choice)) {

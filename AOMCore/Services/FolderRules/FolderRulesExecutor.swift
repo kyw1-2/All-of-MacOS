@@ -396,7 +396,8 @@ public struct FolderRuleExecutor {
     }
 
     private func addTags(_ item: URL, _ wanted: [String]) throws -> Step {
-        let existing = (try? item.resourceValues(forKeys: [.tagNamesKey]))?.tagNames ?? []
+        // Tags that can't be read are not none: writing would take them away.
+        let existing = try FinderTags.readNow(item)
         let lowered = Set(existing.map { $0.lowercased() })
         var added: [String] = []
         for raw in wanted {

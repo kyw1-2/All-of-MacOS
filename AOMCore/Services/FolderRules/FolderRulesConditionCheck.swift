@@ -111,7 +111,8 @@ public struct FolderRuleConditionCheck: Equatable, Identifiable, Sendable {
             guard let date = FolderRuleMatcher.date(of: attribute, info) else { return "no date" }
             return age(now.timeIntervalSince(date))
         case .size:
-            return ByteCountFormatter.string(fromByteCount: info.size, countStyle: .file)
+            let size = ByteCountFormatter.string(fromByteCount: info.size, countStyle: .file)
+            return info.sizeIsWhole ? size : "at least \(size), not counted to the end"
         case .downloadedFrom:
             return info.downloadHosts.first ?? "no download source"
         case .tags:

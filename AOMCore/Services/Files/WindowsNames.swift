@@ -95,16 +95,26 @@ public enum WholeFileNames {
         guard WindowsNames.isInPieces(name) else { return .wasWhole }
         let folder = (path as NSString).deletingLastPathComponent, whole = WindowsNames.whole(name)
         let from = "\(folder)/\(name)", to = "\(folder)/\(whole)"
-        // To the disk both are the same name, so nothing else can be in the way.
-        guard rename(from, to) == 0 else { return .failed(String(cString: strerror(errno))) }
+        // To most disks both are the same name. One that keeps them apart may
+        // hold another file under the whole one, which a rename would replace.
+        var old = stat(), there = stat()
+        guard lstat(from, &old) == 0 else { return .failed(String(cString: strerror(errno))) }
+        if lstat(to, &there) == 0 {
+            guard old.st_dev == there.st_dev, old.st_ino == there.st_ino else { return .failed("another file already has that name") }
+            guard rename(from, to) == 0 else { return .failed(String(cString: strerror(errno))) }
+        } else {
+            do { try AOMFileSlot.nameNew(from, to) } catch { return .failed(error.localizedDescription) }
+        }
         if storedName(to).map(WindowsNames.isInPieces) == false { return .renamed }
         // One that keeps the old spelling for a file it finds is told in two steps.
         let between = "\(folder)/.\(UUID().uuidString.prefix(8)).renaming"
         guard rename(to, between) == 0 else { return .failed(String(cString: strerror(errno))) }
-        guard renamex_np(between, to, UInt32(RENAME_EXCL)) == 0 else {
-            let reason = String(cString: strerror(errno))
-            _ = rename(between, from)
-            return .failed(reason)
+        do { try AOMFileSlot.nameNew(between, to) } catch {
+            // Its old name back, unless somebody has taken that as well.
+            if (try? AOMFileSlot.nameNew(between, from)) == nil {
+                return .failed("it is in the same folder as “\((between as NSString).lastPathComponent)” now; both of its names were taken")
+            }
+            return .failed(error.localizedDescription)
         }
         return storedName(to).map(WindowsNames.isInPieces) == false ? .renamed : .failed("this disk writes names in pieces")
     }

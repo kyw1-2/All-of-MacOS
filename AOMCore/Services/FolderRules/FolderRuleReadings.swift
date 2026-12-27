@@ -57,7 +57,7 @@ final class FolderRuleReadings {
     private let now: () -> Date
     private var lists: [String: Reading<[FolderRuleFileReader.Entry]>] = [:]
     private var items: [String: Reading<FolderRuleFileInfo?>] = [:]
-    private var sizes: [String: Reading<Int64>] = [:]
+    private var sizes: [String: Reading<FolderRuleFileReader.FolderSize>] = [:]
     /// The folders listed since the last full pass began.
     private var visited: Set<String> = []
     /// A folder below a link and where macOS says its items are: the items of
@@ -104,11 +104,15 @@ final class FolderRuleReadings {
             if info?.isCloudOnly != true { keep(info, stamp, in: &items, path) }
         }
         info?.depth = depth
-        if directorySizes, info?.isDirectory == true { info?.size = size(of: url, stamp) }
+        if directorySizes, info?.isDirectory == true {
+            let counted = size(of: url, stamp)
+            info?.size = counted.bytes
+            info?.sizeIsWhole = counted.isWhole
+        }
         return info
     }
 
-    private func size(of folder: URL, _ stamp: Stamp?) -> Int64 {
+    private func size(of folder: URL, _ stamp: Stamp?) -> FolderRuleFileReader.FolderSize {
         let path = folder.path
         let stamp = stamp.flatMap { $0.age(now()) >= Self.settledFolder ? $0 : nil }
         if let kept = value(sizes[path], stamp) { return kept }

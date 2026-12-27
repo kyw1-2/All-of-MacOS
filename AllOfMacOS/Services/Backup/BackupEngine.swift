@@ -56,6 +56,9 @@ struct BackupSet: Codable, Identifiable, Equatable {
     /// one waits. Optional: sets saved before have neither.
     var failuresInARow: Int?
     var waitsUntil: Date?
+    /// 9.6.2: copies that weren't the same as their originals. The next run
+    /// makes them again whatever their size and date say.
+    var suspects: [String]?
 
     /// Why the sets are looked at.
     enum Occasion: Equatable {
@@ -420,6 +423,8 @@ enum BackupEngine {
         // Part of a folder is no plan: a file that wasn't reached would count as removed.
         guard !sourceScan.stopped, !destinationScan.stopped else { return BackupResult(cancelled: true) }
         respell(&destinationScan.entries, like: sourceScan.entries, in: destination)
+        // Taken for missing, so they are copied again and read back.
+        for path in set.suspects ?? [] where sourceScan.entries[path] != nil { destinationScan.entries[path]?.modified = .distantPast }
         let plan = BackupPlanner.plan(source: sourceScan, destination: destinationScan, mode: set.mode)
         let available = freeSpace(at: destination)
         guard BackupPlanner.hasRoom(needed: plan.bytesToCopy, available: available) else {
@@ -834,7 +839,13 @@ final class BackupModel: ObservableObject {
         switch outcome {
         case .success(let result):
             // 7.35 (P0-01): a partial read is a problem to see, not a success.
-            set.ended(result.cancelled ? .stopped : .finished, at: Date())
+            // 9.6.2: one that didn't copy or keep everything is no good backup
+            // to count a week from; it is tried again like one that failed.
+            set.ended(result.cancelled ? .stopped : result.failed ? .failed : .finished, at: Date())
+            let uncopied = Set(result.failures.map(\.item))
+            let left = (set.suspects ?? []).filter { result.cancelled || uncopied.contains($0) }
+            let bad = Set(left).union(result.verifyFailures).sorted()
+            set.suspects = bad.isEmpty ? nil : Array(bad.prefix(2_000))
             set.lastSummary = result.summary
             set.lastFailed = result.failed || result.partial
             if !result.verifyFailures.isEmpty {

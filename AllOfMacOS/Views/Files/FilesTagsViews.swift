@@ -107,7 +107,7 @@ struct FilesTagsEditor: View {
     @State private var lists: [[String]] = []
     @State private var input = ""
     @State private var result: String?
-    @State private var undo: [URL: [String]]?
+    @State private var undo: [URL: FinderTags.Change]?
     @State private var working = false
 
     var body: some View {
@@ -197,7 +197,7 @@ struct FilesTagsEditor: View {
         }
     }
 
-    private func revert(_ before: [URL: [String]]) {
+    private func revert(_ before: [URL: FinderTags.Change]) {
         working = true
         Task {
             let restored = await Task.detached(priority: .userInitiated) { FinderTags.restore(before) }.value

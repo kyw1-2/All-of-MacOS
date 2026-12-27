@@ -1215,6 +1215,8 @@ public struct SFTPClient: RemoteClient {
         _ = try await run(["get -p " + source + " " + destination], for: Self.transferLimit)
     }
 
+    private enum Naming { case done, refused, asideOnly }
+
     /// 9.3: a file gets its name on the server when all of it is there. One that
     /// was stopped, or whose connection was lost, left a part of itself under
     /// the name, in place of the file that had it.
@@ -1224,7 +1226,9 @@ public struct SFTPClient: RemoteClient {
         }
         let source = try Self.quoteAbsolutePath(local.path)
         let destination = try Self.quoteAbsolutePath(path)
-        let staged = try Self.quoteAbsolutePath("/" + (parts.dropLast() + [".aom-part-" + UUID().uuidString.prefix(8)]).joined(separator: "/"))
+        let mark = UUID().uuidString.prefix(8), asideName = ".aom-old-" + mark
+        let staged = try Self.quoteAbsolutePath("/" + (parts.dropLast() + [".aom-part-" + mark]).joined(separator: "/"))
+        let aside = try Self.quoteAbsolutePath("/" + (parts.dropLast() + [asideName]).joined(separator: "/"))
         // "-" lets a mkdir of a folder that exists fail quietly; every
         // missing level is made, top down. Validate before preparing a batch.
         let folders = try RemotePath.ancestors(path).map { "-mkdir " + (try Self.quoteAbsolutePath($0)) }
@@ -1233,15 +1237,35 @@ public struct SFTPClient: RemoteClient {
         func remove() async { await Task.detached { _ = try? await run(["-rm " + staged], for: 20) }.value }
         do {
             _ = try await run(folders + ["put -p " + source + " " + staged], for: Self.transferLimit)
-            // A server without OpenSSH's own rename gives no name that is in use;
-            // all of the new file is there by now, so the old one can go. A Stop
-            // doesn't come between the two.
-            let isNamed = await Task.detached {
-                if (try? await run([name])) != nil { return true }
-                return (try? await run(["-rm " + destination, name])) != nil
+            // A server without OpenSSH's own rename gives no name that is in use.
+            // 9.6.2: the old file steps aside and goes when the new one has its
+            // name, or comes back; it was deleted first, and an upload that
+            // broke off there left neither. A Stop doesn't come between.
+            let naming = await Task.detached { () -> Naming in
+                if (try? await run([name])) != nil { return .done }
+                guard (try? await run(["rename " + destination + " " + aside])) != nil else { return .refused }
+                if (try? await run([name])) != nil {
+                    _ = try? await run(["-rm " + aside], for: 20)
+                    return .done
+                }
+                return (try? await run(["rename " + aside + " " + destination])) != nil ? .refused : .asideOnly
             }.value
-            if !isNamed {
-                // One that takes files and nothing else: under its name at once.
+            switch naming {
+            case .done: break
+            case .asideOnly: throw RemoteError.sftp("The new file couldn't get its name. The old one is on the server as “\(asideName)”.")
+            case .refused:
+                // One that takes files and nothing else: under its name at once,
+                // but never over a file that is there.
+                var isThere = true
+                do { _ = try await run(["ls -la " + destination]) } catch RemoteError.sftp(let message)
+                    where message.contains("not found") || message.contains("doesn't allow") {
+                    // It isn't, or this is a server that shows nothing; the
+                    // person was asked about that one.
+                    isThere = false
+                }
+                guard !isThere else {
+                    throw RemoteError.sftp("This server doesn't allow replacing “\(parts.last ?? "")”; the file there is as it was. Choose Keep Both.")
+                }
                 _ = try await run(["put -p " + source + " " + destination], for: Self.transferLimit)
                 await remove()
             }

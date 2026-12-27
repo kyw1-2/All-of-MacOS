@@ -237,10 +237,19 @@ public struct RemoteSyncLocalRoot: Sendable {
             : renameat(AT_FDCWD, stagedFile.path, directory, leaf)
         if statusCode != 0, expected == nil, errno == ENOTSUP {
             // 9.3.1: a disk that has no such rename (exFAT, some servers) took no
-            // new file at all. The name is looked at once more instead.
+            // new file at all. 9.6.2: an empty file of our own takes the name,
+            // which nobody else can make then; one made meanwhile stays.
+            let held = openat(directory, leaf, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW, 0o600)
+            guard held >= 0 else { throw errno == EEXIST ? Failure.fileChanged : POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            _ = Darwin.close(held)
             var there = stat()
-            guard fstatat(directory, leaf, &there, AT_SYMLINK_NOFOLLOW) != 0, errno == ENOENT else { throw Failure.fileChanged }
+            guard fstatat(directory, leaf, &there, AT_SYMLINK_NOFOLLOW) == 0, there.st_size == 0 else { throw Failure.fileChanged }
             statusCode = renameat(AT_FDCWD, stagedFile.path, directory, leaf)
+            if statusCode != 0 {
+                let code = errno
+                _ = unlinkat(directory, leaf, 0)
+                errno = code
+            }
         }
         guard statusCode == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
