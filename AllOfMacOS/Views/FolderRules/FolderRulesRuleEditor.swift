@@ -132,9 +132,9 @@ struct FolderRulesRuleEditor: View {
         if !rule.problems.isEmpty { return AOMStatus("Incomplete", tone: .warning) }
         if savedEnabled(rule) {
             if !engine.moduleOn || !engine.config.isEnabled || !engine.gateIsOpen() { return AOMStatus("Paused", tone: .neutral) }
-            return AOMStatus("On", tone: .success)
         }
-        return AOMStatus("Off", tone: .neutral)
+        // The switch already announces its value. Reserve status for exceptions.
+        return nil
     }
 
     // MARK: Conditions
@@ -1178,20 +1178,24 @@ struct FolderRulesResultTable: View {
                 .labelStyle(.iconOnly)
         }
         .buttonStyle(AOMSoftButtonStyle())
-        .controlSize(.small)
+        .controlSize(.regular)
         .help(open ? "Hide the conditions for \(item.info.name)" : "Show which conditions \(item.info.name) meets")
         .accessibilityLabel(open ? "Hide conditions for \(item.info.name)" : "Check conditions for \(item.info.name)")
     }
 
     private func table(_ items: [FolderRulePreviewItem]) -> some View {
-        Grid(alignment: .topLeading, horizontalSpacing: AOMSpace.x4, verticalSpacing: AOMSpace.x3) {
+        Grid(alignment: .topLeading, horizontalSpacing: AOMSpace.x4, verticalSpacing: AOMSpace.x2) {
             GridRow {
-                Text("Now").font(AOMFont.callout.weight(.semibold))
-                Text("After the Rule").font(AOMFont.callout.weight(.semibold))
+                Text("Current File").font(AOMFont.headline)
+                Text("After the Rule").font(AOMFont.headline)
             }
             .foregroundStyle(AOMColor.textGuide)
+            Divider().gridCellUnsizedAxes(.horizontal)
             ForEach(items) { item in
-                GridRow(alignment: .top) {
+                if item.id != items.first?.id {
+                    Divider().gridCellUnsizedAxes(.horizontal)
+                }
+                GridRow(alignment: .center) {
                     FolderPreviewFile(item: item,
                                       picked: item.state == .willRun ? model.pickedPreviewItems.contains(item.id) : nil,
                                       onPick: { model.togglePicked(item) })
