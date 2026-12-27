@@ -20,14 +20,15 @@ public struct ServerHealth: Equatable, Sendable {
         public init(name: String, state: String) { (self.name, self.state) = (name, state) }
     }
 
-    /// Of the last minute, and how many cores share it.
-    public var load = 0.0, cores = 0
+    /// Of the last minute, nil where the server didn't tell, and how many cores share it.
+    public var load: Double?
+    public var cores = 0
     /// Shares from 0 to 1; nil where the server didn't tell.
     public var processor: Double?
     public var memory: Double?
     /// The fullest first.
     public var disks: [Disk] = []
-    public var uptime: TimeInterval = 0
+    public var uptime: TimeInterval?
     /// Those that stopped first, then as the person named them.
     public var services: [Service] = []
     /// Docker's, where the server lets this user ask.
@@ -44,11 +45,12 @@ public struct ServerHealth: Equatable, Sendable {
     }
 
     public enum Failure: LocalizedError, Equatable {
-        case notLinux(String), noAnswer
+        case notLinux(String), noAnswer, cutShort
 
         public var errorDescription: String? {
             switch self {
             case .notLinux(let system): return "This works with Linux servers; this one runs \(system)."
+            case .cutShort: return "The answer ended early. AOM asks again later."
             case .noAnswer: return "The server let AOM in but runs no commands for it."
             }
         }
@@ -104,10 +106,13 @@ public struct ServerHealth: Equatable, Sendable {
         guard let system = parts["system"]?.first?.trimmingCharacters(in: .whitespaces), !system.isEmpty else { throw Failure.noAnswer }
         guard system == "Linux" else { throw Failure.notLinux(String(system.prefix(40))) }
 
+        // 9.6.2: half an answer read as a server at rest that had just begun.
+        guard parts["end"] != nil else { throw Failure.cutShort }
+
         var health = ServerHealth()
-        health.load = parts["load"]?.first.flatMap { $0.split(separator: " ").first }.flatMap { Double($0) } ?? 0
+        health.load = parts["load"]?.first.flatMap { $0.split(separator: " ").first }.flatMap { Double($0) }
         health.cores = parts["cores"]?.first.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 0
-        health.uptime = parts["uptime"]?.first.flatMap { $0.split(separator: " ").first }.flatMap { Double($0) } ?? 0
+        health.uptime = parts["uptime"]?.first.flatMap { $0.split(separator: " ").first }.flatMap { Double($0) }
         health.memory = memory(parts["memory"] ?? [])
         health.disks = disks(parts["disks"] ?? [])
         if let before = parts["before"]?.first, let after = parts["after"]?.first { health.processor = processor(before, after) }

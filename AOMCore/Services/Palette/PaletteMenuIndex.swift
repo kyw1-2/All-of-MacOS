@@ -386,13 +386,15 @@ public final class PaletteMenuIndex: @unchecked Sendable {
     /// Chooses `item`: presses the element read with the snapshot, and when
     /// the app rebuilt its menus since (the element is gone), reads them
     /// again and presses the item at the same path. Call off the main thread.
+    /// 9.6.2: no answer doesn't say that nothing ran, so only an element that
+    /// is gone is looked for again; a new window or an export came twice.
     public func press(_ item: PaletteMenuItem, in snapshot: PaletteMenuSnapshot) -> AXError {
         if let element = snapshot.elements[item.id] {
             let result = PaletteMenuReader.press(element)
-            if result != .invalidUIElement && result != .cannotComplete { return result }
+            if result != .invalidUIElement { return result }
         }
         invalidate(pid: snapshot.pid)
-        guard let menus = reader(snapshot.pid) else { return .cannotComplete }
+        guard let menus = reader(snapshot.pid) else { return .invalidUIElement }
         guard let fresh = PaletteMenuFlattener.flatten(menus).first(where: { $0.item.id == item.id }),
               let element = fresh.element else { return .invalidUIElement }
         return PaletteMenuReader.press(element)
@@ -402,7 +404,7 @@ public final class PaletteMenuIndex: @unchecked Sendable {
         switch error {
         case .apiDisabled: return "All of MacOS isn't allowed to use Accessibility"
         case .invalidUIElement: return "the menu item is no longer there"
-        case .cannotComplete: return "the app didn't respond"
+        case .cannotComplete: return "the app didn't say whether it ran"
         case .actionUnsupported: return "the item can't be chosen this way"
         default: return "the app refused it (error \(error.rawValue))"
         }

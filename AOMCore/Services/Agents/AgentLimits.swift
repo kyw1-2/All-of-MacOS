@@ -42,7 +42,7 @@ public struct AgentLimit: Codable, Equatable, Sendable, Identifiable {
     public var owner: String { [agent.name, group].compactMap { $0 }.joined(separator: " ") }
 
     /// "5h", "7d".
-    public var short: String { minutes % 1440 == 0 ? "\(minutes / 1440)d" : minutes >= 60 ? "\(minutes / 60)h" : "\(minutes)m" }
+    public var short: String { minutes % 1440 == 0 ? "\(minutes / 1440)d" : minutes % 60 == 0 ? "\(minutes / 60)h" : "\(minutes)m" }
     /// "5-hour limit", "weekly limit".
     public var name: String {
         switch minutes {
@@ -50,7 +50,7 @@ public struct AgentLimit: Codable, Equatable, Sendable, Identifiable {
         case 1440: "daily limit"
         case 40_320...44_640: "monthly limit"
         case _ where minutes % 1440 == 0: "\(minutes / 1440)-day limit"
-        case _ where minutes >= 60: "\(minutes / 60)-hour limit"
+        case _ where minutes % 60 == 0: "\(minutes / 60)-hour limit"
         default: "\(minutes)-minute limit"
         }
     }
@@ -125,6 +125,12 @@ public enum AgentLimits {
         return number.doubleValue
     }
 
+    /// A window's length. 9.6.2: looked at before it is made a whole number,
+    /// which ends the app for one that is too large.
+    static func minutes(_ value: Any?) -> Int? {
+        number(value).flatMap { (1...100_000).contains($0) ? Int($0) : nil }
+    }
+
     static func date(_ value: Any?) -> Date? {
         number(value).flatMap { $0 > 1_000_000_000 && $0 < 10_000_000_000 ? Date(timeIntervalSince1970: $0) : nil }
     }
@@ -172,7 +178,7 @@ public enum AgentLimits {
               let seen = (entry["timestamp"] as? String).flatMap(time) else { return [] }
         return ["primary", "secondary"].compactMap { key in
             guard let limit = limits[key] as? [String: Any], let used = number(limit["used_percent"]),
-                  let minutes = number(limit["window_minutes"]).map(Int.init), (1...100_000).contains(minutes) else { return nil }
+                  let minutes = minutes(limit["window_minutes"]) else { return nil }
             let resets = date(limit["resets_at"]) ?? number(limit["resets_in_seconds"]).map { seen.addingTimeInterval($0) }
             return AgentLimit(agent: .codex, minutes: minutes, used: used, resets: resets, seen: seen)
         }

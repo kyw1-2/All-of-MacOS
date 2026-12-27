@@ -158,7 +158,8 @@ final class ServerWatch: ObservableObject, AOMExtraService {
         let names = services[server.id.uuidString] ?? []
         do {
             let health = try await ask(server, names)
-            guard !Task.isCancelled, isRunning else { return }
+            // Other services were chosen meanwhile: theirs is on its way.
+            guard !Task.isCancelled, isRunning, names == services[server.id.uuidString] ?? [] else { return }
             states[server.id] = State(health: health, at: Date())
             tell(news.read(health, id: server.id, name: server.name))
         } catch is CancellationError {
@@ -225,8 +226,8 @@ extension ServerHealth {
         var parts: [String] = []
         if trouble == nil, !services.isEmpty { parts.append(services.count == 1 ? "\(services[0].name) runs" : "All \(services.count) services run") }
         if let containers { parts.append("\(containers.running) of \(containers.all) container\(containers.all == 1 ? "" : "s") run\(containers.running == 1 ? "s" : "")") }
-        parts.append("Load \(load.formatted(.number.precision(.fractionLength(2))))" + (cores > 0 ? " on \(cores) core\(cores == 1 ? "" : "s")" : ""))
-        parts.append("up \(Self.length(uptime))")
+        if let load { parts.append("Load \(load.formatted(.number.precision(.fractionLength(2))))" + (cores > 0 ? " on \(cores) core\(cores == 1 ? "" : "s")" : "")) }
+        if let uptime { parts.append("up \(Self.length(uptime))") }
         return parts.joined(separator: " · ")
     }
 

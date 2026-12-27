@@ -413,6 +413,8 @@ final class MenuBarTriggers {
         bands = NSScreen.screens.map { MenuBarTriggerPolicy.band(screen: $0.frame, visibleMaxY: $0.visibleFrame.maxY) }
     }
 
+    private static func screen(at point: CGPoint) -> NSScreen? { NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) } }
+
     fileprivate func inBar(_ point: CGPoint) -> Bool { bands.contains { $0.contains(point) } }
 
     private func handle(_ type: NSEvent.EventType, flags: NSEvent.ModifierFlags, scroll: CGFloat) {
@@ -431,7 +433,7 @@ final class MenuBarTriggers {
             // macOS 27 ignores the clock while anything is hidden: hand it over.
             if MenuBarNativeHiding.shared.handleClockClick(at: point) { return }
             guard MenuBarPrefs.showOnEmptyClick else { return }
-            MenuBarHitTest.whenEmpty(at: point) { MenuBarHider.shared.toggleFromTrigger() }
+            MenuBarHitTest.whenEmpty(at: point) { MenuBarHider.shared.toggleFromTrigger(on: Self.screen(at: point)) }
         case .leftMouseUp:
             if arranging { endArranging() }
         case .scrollWheel:
@@ -440,7 +442,7 @@ final class MenuBarTriggers {
             guard now - lastScroll > 0.6 else { return }
             lastScroll = now
             // Scrolling down (or right) shows, up (or left) hides — as in Bartender.
-            if scroll < 0 { hider.revealFromTrigger() } else { hider.hideFromTrigger() }
+            if scroll < 0 { hider.revealFromTrigger(on: Self.screen(at: point)) } else { hider.hideFromTrigger() }
         case .mouseMoved, .leftMouseDragged:
             if inBar(point) { pointerInBar() } else if revealedByHover || hoverWork != nil { pointerLeftBar() }
         default:
@@ -472,7 +474,7 @@ final class MenuBarTriggers {
     /// when it leaves the menu bar for the hover-hide delay.
     func revealByHover() {
         revealedByHover = true
-        MenuBarHider.shared.revealFromTrigger()
+        MenuBarHider.shared.revealFromTrigger(on: Self.screen(at: NSEvent.mouseLocation))
     }
 
     private func pointerLeftBar() {

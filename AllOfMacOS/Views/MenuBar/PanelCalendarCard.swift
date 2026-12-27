@@ -151,12 +151,15 @@ struct PanelCalendarCard: View {
             // 9.3.1: as the minute turns. Every 30 s from the panel's opening
             // the clocks were up to half a minute behind the menu bar's.
             TimelineView(.everyMinute) { context in
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     ForEach(zones, id: \.self) { identifier in
                         if let zone = TimeZone(identifier: identifier) {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(PanelCalendar.city(identifier)).font(AOMFont.caption).foregroundStyle(AOMCraftColor.inkSecondary).lineLimit(1)
                                 Text(Self.time(context.date, zone)).font(AOMFont.badge.monospacedDigit().weight(.semibold))
+                                if let day = Self.day(context.date, zone) {
+                                    Text(day).font(AOMFont.caption).foregroundStyle(AOMCraftColor.inkSecondary).lineLimit(1)
+                                }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -170,9 +173,16 @@ struct PanelCalendarCard: View {
         // One formatter per zone, not a new one every 30 s (7.29); 7.40: from
         // the shared, locked cache instead of an unguarded static dictionary.
         let formatter = AOMFormatters.date("HH:mm", timeZone: zone)
-        let day = Calendar.current.dateComponents(in: zone, from: date).day != Calendar.current.dateComponents(in: local, from: date).day
         let offset = offsetText(seconds: zone.secondsFromGMT(for: date) - local.secondsFromGMT(for: date))
-        return formatter.string(from: date) + (offset.isEmpty ? "" : " " + offset) + (day ? " ·" : "")
+        return formatter.string(from: date) + (offset.isEmpty ? "" : " " + offset)
+    }
+
+    /// 9.6.2: "Tomorrow" or "Yesterday" there, nil on the same day. A dot stood
+    /// for both.
+    static func day(_ date: Date, _ zone: TimeZone, local: TimeZone = .current) -> String? {
+        func number(_ zone: TimeZone) -> Int { Int(((date.timeIntervalSince1970 + Double(zone.secondsFromGMT(for: date))) / 86_400).rounded(.down)) }
+        let ahead = number(zone) - number(local)
+        return ahead == 0 ? nil : ahead > 0 ? "Tomorrow" : "Yesterday"
     }
 
     /// Pure (DeepSeek D4): "+5:30", "-3:30", "+9h", "" for the same offset —

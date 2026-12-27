@@ -15,8 +15,9 @@ final class AOMFocusVisibility: ObservableObject {
     @Published private(set) var keyboardDriven = false
     private var monitor: Any?
 
-    /// Tab, ← → ↓ ↑, Home, End, Page Up, Page Down.
-    static let navigationKeys: Set<UInt16> = [48, 123, 124, 125, 126, 115, 119, 116, 121]
+    /// Tab, ← → ↓ ↑, Home, End, Page Up, Page Down, and F6, which goes to
+    /// the window's next part (9.6.2).
+    static let navigationKeys: Set<UInt16> = [48, 123, 124, 125, 126, 115, 119, 116, 121, 97]
 
     private init() {
         // Local monitor: AOM's own windows only, never another app's keys.

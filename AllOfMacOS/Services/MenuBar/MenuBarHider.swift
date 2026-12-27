@@ -235,19 +235,20 @@ final class MenuBarHider: NSObject {
     // MARK: 7.10 — Bartender's triggers
 
     /// A click on empty menu bar space: show if hidden, hide if shown.
-    func toggleFromTrigger() {
+    /// `screen`: whose menu bar was used; the active one where nobody says.
+    func toggleFromTrigger(on screen: NSScreen? = nil) {
         if MenuBarStripController.shared.isVisible { MenuBarStripController.shared.dismiss(); return }
-        if isCollapsed { revealFromTrigger() } else { hideFromTrigger() }
+        if isCollapsed { revealFromTrigger(on: screen) } else { hideFromTrigger() }
     }
 
     /// Shows the hidden icons where the settings say: in the menu bar, or in
     /// the Bar — also when the menu bar has no room for them (Bartender:
     /// "the Bar will show these items instead").
-    func revealFromTrigger(includeAlways: Bool = false) {
+    func revealFromTrigger(includeAlways: Bool = false, on screen: NSScreen? = nil) {
         guard isRunning else { return }
         // Already showing the Hidden ones: Show All adds Always Hidden (Gemini 7.10).
         if !isCollapsed { if includeAlways, !showsAll { expand(all: true) }; return }
-        if Self.revealMode == .bar || (MenuBarPrefs.barWhenNoRoom && !hasRoomForHidden(includeAlways: includeAlways)) {
+        if Self.revealMode == .bar || (MenuBarPrefs.barWhenNoRoom && !hasRoomForHidden(includeAlways: includeAlways, on: screen)) {
             MenuBarStripController.shared.show(includeAlways: includeAlways)
             return
         }
@@ -262,9 +263,11 @@ final class MenuBarHider: NSObject {
 
     /// The hidden icons fit between the app's menus (or the notch) and the
     /// icons already shown. Widths come from the last read of the menu bar.
-    func hasRoomForHidden(includeAlways: Bool) -> Bool {
+    /// 9.6.2: on the display it was asked on; a wide one beside a MacBook said
+    /// there was room next to the notch.
+    func hasRoomForHidden(includeAlways: Bool, on asked: NSScreen? = nil) -> Bool {
         let model = MenuBarLayoutModel.shared
-        guard let screen = NSScreen.main, !model.items.isEmpty else { return true }
+        guard let screen = asked ?? NSScreen.main, !model.items.isEmpty else { return true }
         func width(_ entry: MenuBarLayoutItem) -> CGFloat {
             max(18, entry.item.frame?.width ?? model.images[entry.imageKey]?.size.width ?? 28)
         }

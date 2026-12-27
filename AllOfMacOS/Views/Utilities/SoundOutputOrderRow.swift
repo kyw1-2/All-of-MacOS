@@ -45,7 +45,7 @@ struct SoundOutputOrderRow: View {
     }
 
     private func state(_ row: SoundOutputOrderService.Row, isHere: Bool) -> String? {
-        service.current == row.uid ? "Playing" : isHere ? nil : "Not connected"
+        service.current == row.uid ? "In use" : isHere ? nil : "Not connected"
     }
 
     private func actions(_ row: SoundOutputOrderService.Row, isHere: Bool, handle: AOMReorderHandle) -> [AOMBarAction] {

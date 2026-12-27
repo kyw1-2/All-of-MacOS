@@ -128,11 +128,11 @@ final class AOM7401Tests: XCTestCase {
 
     func testHeadphoneEQSaysWhetherTheCurveIsInUse() {
         XCTAssertEqual(HeadphoneEQCard.appliedStatus(curve: "Harman", output: "AirPods Pro", playing: true),
-                       "“Harman” is in use — AirPods Pro is playing now")
+                       "“Harman” is in use — AirPods Pro is the output now")
         XCTAssertEqual(HeadphoneEQCard.appliedStatus(curve: "Harman", output: "AirPods Pro", playing: false),
-                       "“Harman” switches in when AirPods Pro plays")
+                       "“Harman” switches in when AirPods Pro is the output")
         XCTAssertEqual(HeadphoneEQCard.appliedStatus(curve: "", output: "AirPods Pro", playing: true),
-                       "No curve in use — AirPods Pro is playing now")
+                       "No curve in use — AirPods Pro is the output now")
         XCTAssertEqual(HeadphoneEQCard.appliedStatus(curve: "", output: "AirPods Pro", playing: false),
                        "No curve for AirPods Pro")
     }

@@ -80,18 +80,21 @@ public enum ClaudeExtension {
           let at = 0
 
           on('session.measure', async ($, e, next) => {
-            const limits = e.rateLimits
-              .filter(limit => limit.kind === 'five_hour' || limit.kind === 'seven_day')
-              .map(({ kind, percentUsed, resetsAt }) => ({ kind, percentUsed, resetsAt }))
-            const text = JSON.stringify(limits)
-            const now = await $.clock.now()
+            // Whatever goes wrong here stays here.
+            try {
+              const limits = e.rateLimits
+                .filter(limit => limit.kind === 'five_hour' || limit.kind === 'seven_day')
+                .map(({ kind, percentUsed, resetsAt }) => ({ kind, percentUsed, resetsAt }))
+              const text = JSON.stringify(limits)
+              const now = await $.clock.now()
 
-            // The file is there for as long as All of MacOS wants to know.
-            if (limits.length > 0 && (text !== last || now - at >= 60_000) && (await $.fs.exists(FILE))) {
-              await $.fs.write(FILE, JSON.stringify({ version: 1, seen: now, limits }))
-              last = text
-              at = now
-            }
+              // The file is there for as long as All of MacOS wants to know.
+              if (limits.length > 0 && (text !== last || now - at >= 60_000) && (await $.fs.exists(FILE))) {
+                await $.fs.write(FILE, JSON.stringify({ version: 1, seen: now, limits }))
+                last = text
+                at = now
+              }
+            } catch {}
 
             return next(e)
           })

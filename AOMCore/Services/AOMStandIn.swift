@@ -33,6 +33,8 @@ public final class AOMStandIn {
     public nonisolated static let ownPatience: TimeInterval = 2
     static let outsidePatience: TimeInterval = 0.5
     static let closingPatience: TimeInterval = 0.05
+    /// How often each app is asked to take the keys back.
+    static let rounds = 3
 
     private let mainWindow: () -> NSWindow?
     private var window: Window?
@@ -246,9 +248,12 @@ public final class AOMStandIn {
         let behind = Self.ownerOfTopWindow(in: list, except: own).flatMap(NSRunningApplication.init(processIdentifier:))
         let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
         // The next one is asked only if the one before didn't come forward.
-        let apps = [front, behind, finder].compactMap { $0 }.filter(canTake)
-        guard tries < apps.count else { return }
-        let app = apps[tries]
+        var apps: [NSRunningApplication] = []
+        for app in [front, behind, finder] { if let app, canTake(app), !apps.contains(app) { apps.append(app) } }
+        // 9.6.2: nobody took them. They are offered again for a while, then this
+        // window goes: it stayed, and what was typed went nowhere.
+        guard !apps.isEmpty, tries < apps.count * Self.rounds else { leave(); return }
+        let app = apps[tries % apps.count]
         tries += 1
         NSApp.yieldActivation(to: app)
         _ = app.activate(options: [])

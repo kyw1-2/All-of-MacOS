@@ -174,4 +174,127 @@ final class AOM962Tests: XCTestCase {
         }
         XCTAssertTrue(PreferenceResetRegistry.resets(TimeTracker.Key.idleMinutes))
     }
+
+    // MARK: Pictures and films
+
+    func testAMomentThatWasCutOutPlaysNowhere() {
+        let clips = [AOMStudioClip(start: 0, end: 2), AOMStudioClip(start: 5, end: 8), AOMStudioClip(start: 0, end: 2)]
+        XCTAssertEqual(AOMStudioClip.outputTime(of: 6, clips: clips, near: 0), 3)
+        XCTAssertNil(AOMStudioClip.outputTime(of: 3, clips: clips, near: 0))
+        XCTAssertEqual(AOMStudioClip.outputTime(of: 1, clips: clips, near: 5), 6, "the one that plays now")
+    }
+
+    func testAnExportTakesTheFirstFreeName() throws {
+        let folder = try folder(), source = folder.appendingPathComponent("Film.mp4")
+        try Data("film".utf8).write(to: source)
+        var names = Set<String>()
+        for turn in 0..<2 {
+            let staged = RecordingExportService.staged(beside: source)
+            try Data("\(turn)".utf8).write(to: staged)
+            let made = try RecordingExportService.publish(staged, for: source, suffix: "Trim")
+            XCTAssertEqual(try String(contentsOf: made, encoding: .utf8), "\(turn)")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
+            names.insert(made.lastPathComponent)
+        }
+        XCTAssertEqual(names.count, 2)
+        XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "film")
+    }
+
+    func testTextReadsOnEveryAccent() {
+        let accents: [NSColor] = [.systemBlue, .systemPurple, .systemPink, .systemRed, .systemOrange, .systemYellow, .systemGreen, .systemGray, .systemTeal]
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            NSAppearance(named: name)?.performAsCurrentDrawingAppearance {
+                for accent in accents {
+                    let fill = AOMContrast.fill(accent)
+                    XCTAssertGreaterThanOrEqual(AOMContrast.ratio(fill, AOMContrast.controlInk(on: fill)), AOMContrast.enough, "\(accent) \(name.rawValue)")
+                    XCTAssertGreaterThanOrEqual(AOMContrast.ratio(accent, AOMContrast.ink(on: accent)), AOMContrast.enough, "\(accent)")
+                }
+            }
+        }
+    }
+
+    // MARK: What is said
+
+    func testMoneyIsReadWithEitherDecimalMark() {
+        for (text, plain) in ["12,50": "12.50", "1,250": "1250", "1.250,50": "1250.50", "1,250.50": "1250.50", "1,234,567": "1234567", "$12,5": "$12.5", "100": "100"] {
+            XCTAssertEqual(AOMCurrency.plainNumber(text), plain, text)
+        }
+        for text in ["12,34,5", "1,25.50,3"] { XCTAssertNil(AOMCurrency.plainNumber(text), text) }
+    }
+
+    func testAnHourWithoutItsDegreesDoesntMoveTheOthers() throws {
+        let json = #"{"current":{"time":"2026-12-27T01:15","temperature_2m":3,"weather_code":1,"is_day":1},"hourly":{"time":["2026-12-27T00:00","2026-12-27T01:00","2026-12-27T02:00"],"temperature_2m":[null,4,5],"weather_code":[0,3,null],"is_day":[0,0,0]}}"#
+        let city = WeatherCity(id: 1, name: "Test", country: nil, admin1: nil, latitude: 0, longitude: 0, timezone: "UTC")
+        let reading = try MenuBarWeather.parseForecast(Data(json.utf8), city: city, unit: .celsius, now: Date())
+        XCTAssertEqual(reading.hours?.map(\.time), ["2026-12-27T01:00", "2026-12-27T02:00"])
+        XCTAssertEqual(reading.hours?.map(\.code), [3, -1], "not told isn't clear")
+    }
+
+    func testABatteryThatIsFullIsntOnBattery() {
+        func note(_ percent: Int, charging: Bool, limit: Int? = nil, onPower: Bool?) -> String {
+            AOMPanelStatus.battery(.init(percent: percent, charging: charging, limit: limit, onPower: onPower)).note
+        }
+        XCTAssertEqual(note(100, charging: false, onPower: true), "Fully charged")
+        XCTAssertEqual(note(83, charging: false, onPower: true), "Not charging")
+        XCTAssertEqual(note(80, charging: false, limit: 80, onPower: true), "Limit 80%")
+        XCTAssertEqual(note(60, charging: false, limit: 80, onPower: false), "On battery")
+    }
+
+    func testAClockSaysWhichDayItIsThere() throws {
+        let seoul = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul")), york = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        // New Year's Day, one in the morning in Seoul.
+        let night = try Date("2026-12-31T16:00:00Z", strategy: .iso8601)
+        XCTAssertEqual(PanelCalendarCard.day(night, york, local: seoul), "Yesterday")
+        XCTAssertEqual(PanelCalendarCard.day(night, seoul, local: york), "Tomorrow")
+        XCTAssertNil(PanelCalendarCard.day(night, seoul, local: seoul))
+    }
+
+    func testEveryUtilityIsFoundByItsName() {
+        for link in AOMUtilityLink.all { XCTAssertEqual(AOMUtilityLink.matching(link.title).filter { $0.id == link.id }.count, 1, link.title) }
+        for (words, id) in ["용량 줄이기": "fitSize", "카메라": "mirror", "변환 영상": "convert"] {
+            XCTAssertTrue(AOMUtilityLink.matching(words).contains { $0.id == id }, words)
+        }
+        XCTAssertTrue(AOMUtilityLink.matching(" ").isEmpty)
+    }
+
+    func testABraceInANameIsNoToken() {
+        XCTAssertEqual(BatchRename.expand("{name} {nn} {x}", name: "report-{n}", number: 3, dateText: { "d" }), "report-{n} 03 {x}")
+    }
+
+    func testHeatFromBeforeSleepDoesntCount() {
+        let start = Date(timeIntervalSince1970: 0)
+        var heat = SensorThreshold()
+        XCTAssertFalse(heat.record(over: true, at: start, duration: 300))
+        XCTAssertFalse(heat.record(over: true, at: start.addingTimeInterval(3_600), duration: 300))
+    }
+
+    // MARK: Programs
+
+    func testAProgramCancelledBeforeItsStartDoesntRun() throws {
+        let mark = try folder().appendingPathComponent("ran"), handle = AOMProcessRunner.Handle()
+        handle.cancel()
+        let result = AOMProcessRunner.run("/usr/bin/touch", [mark.path], timeout: 5, handle: handle)
+        XCTAssertTrue(result.cancelled)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: mark.path))
+    }
+
+    func testALineTooLongIsLetGoAndTheNextIsRead() {
+        let reader = AgentPipeReader(lineLimit: 8)
+        XCTAssertEqual(reader.appendOutput(Data("ab".utf8)), [])
+        XCTAssertEqual(reader.appendOutput(Data("c\n12345".utf8)), ["abc"])
+        XCTAssertEqual(reader.appendOutput(Data("67890".utf8)), [])
+        XCTAssertEqual(reader.appendOutput(Data("more\nnext".utf8)), [])
+        XCTAssertEqual(reader.finishOutput(Data()), ["next"])
+    }
+
+    func testAWindowTooLongToBeOneIsUnknown() {
+        XCTAssertNil(AgentLimits.minutes(1e300))
+        XCTAssertNil(AgentLimits.minutes(0))
+        XCTAssertEqual(AgentLimits.minutes(300), 300)
+        XCTAssertEqual(AgentLimit(agent: .codex, minutes: 90, used: 1, resets: nil, seen: Date()).short, "90m")
+    }
+
+    func testHalfAnAnswerOfAServerIsNone() {
+        XCTAssertThrowsError(try ServerHealth.read("@system\nLinux\n@load\n0.1", services: [])) { XCTAssertEqual($0 as? ServerHealth.Failure, .cutShort) }
+    }
 }

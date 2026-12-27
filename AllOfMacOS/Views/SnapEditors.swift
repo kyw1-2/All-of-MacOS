@@ -752,7 +752,8 @@ struct WindowLayoutsEditor: View {
                         .keyboardShortcut(.cancelAction)
                     Button("Restore") {
                         previewing = nil
-                        manager.restoreLayout(name: layout.name) { _ in }
+                        // 9.6.2: what was shown, or a word that the windows changed.
+                        manager.restoreLayout(name: layout.name, reviewed: plan) { _ in }
                     }.aomPrimaryButton()
                     .keyboardShortcut(.defaultAction)
                     .disabled(plan.moves.isEmpty || manager.layoutBusy)

@@ -179,9 +179,11 @@ final class PaletteLauncherData: ObservableObject {
         var error: String?
         var loading = true
         var shown = PaletteLauncherData.folderPage
+        /// How many of a search's finds are drawn.
+        var matches = PaletteLauncherData.folderMatchLimit
 
         static func == (a: Folder, b: Folder) -> Bool {
-            a.url == b.url && a.items.count == b.items.count && a.error == b.error && a.loading == b.loading && a.shown == b.shown
+            a.url == b.url && a.items.count == b.items.count && a.error == b.error && a.loading == b.loading && a.shown == b.shown && a.matches == b.matches
         }
     }
 
@@ -206,6 +208,12 @@ final class PaletteLauncherData: ObservableObject {
     func showMoreOfFolder() {
         guard var current = folder else { return }
         current.shown += Self.folderPage
+        folder = current
+    }
+
+    func showMoreMatches() {
+        guard var current = folder else { return }
+        current.matches += Self.folderMatchLimit
         folder = current
     }
 

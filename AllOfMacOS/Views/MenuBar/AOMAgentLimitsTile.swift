@@ -25,7 +25,8 @@ struct AOMAgentLimitsTileHost: View {
     }
 
     static func state(_ limits: [AgentLimit], isOn: Bool, now: Date = Date()) -> AOMTileState {
-        let tight = AgentLimits.tightest(limits, at: now)
+        // 9.6.2: as in the panel's line: an old figure isn't the one of now.
+        let fresh = limits.filter { !$0.isStale(at: now) }, tight = AgentLimits.tightest(fresh, at: now)
         let run: @MainActor () -> Void = { AOMSettingsLink.open(AOMSettingsLink.agentLimits) }
         guard isOn else {
             return AOMTileState(title: "Agent Limits", subtitle: "Turn on in Settings", symbol: AOMExtra.agentLimits.symbol,
@@ -36,7 +37,7 @@ struct AOMAgentLimitsTileHost: View {
                                 ?? "Known after the next answer",
                             symbol: AOMExtra.agentLimits.symbol, fraction: tight.map { min(1, $0.used / 100) },
                             value: tight.map { "\($0.percent)%" },
-                            bars: limits.filter { !$0.isOver(at: now) }.sorted { $0.used > $1.used }.prefix(4).map {
+                            bars: fresh.filter { !$0.isOver(at: now) }.sorted { $0.used > $1.used }.prefix(4).map {
                                 .init(id: $0.id, title: "\($0.brief) \($0.short)", value: "\($0.percent)%",
                                       fraction: min(1, $0.used / 100), isHigh: $0.used >= 90)
                             }, run: run)

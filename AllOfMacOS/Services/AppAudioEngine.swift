@@ -1685,7 +1685,8 @@ final class AppAudioEngine {
         }
         // The chain runs at the device's rate: EQ, Magic Boost and Overdrive
         // are built for it (a rate change rebuilds the session).
-        let mixer = MixerBox(gain: storedGain(bundleID: bundleID), muted: false,
+        // 9.6.2: silent until it is known that this is still the receiver.
+        let mixer = MixerBox(gain: storedGain(bundleID: bundleID), muted: true,
                              magicBoost: UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMagicBoost(bundleID)),
                              eq: appEQ(bundleID: bundleID, sampleRate: rate), sampleRate: rate)
         tune(mixer, bundleID: bundleID, outputUID: uid)
@@ -1723,6 +1724,7 @@ final class AppAudioEngine {
         let stream = direct.stream
         direct.mixer.gain = gain
         Self.tune(direct.mixer, bundleID: bundleID, outputUID: device.uid)
+        direct.mixer.muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(bundleID))
         let session = Session(pid: pid, bundleID: bundleID, tapID: direct.tapID, aggregateID: direct.aggregateID,
                               procID: nil, box: .passRetained(direct.mixer), gain: gain, muted: false)
         session.processIDs = ids.sorted()

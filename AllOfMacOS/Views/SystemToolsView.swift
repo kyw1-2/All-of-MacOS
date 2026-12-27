@@ -462,7 +462,7 @@ extension SystemToolsModel.ToolResult {
 
 /// D29: whether a tool's last run can be taken back, said under its result.
 enum SystemToolUndoNote {
-    static let trashRecovery = "No Undo in AOM. Use Put Back in Finder’s Trash while the items are still there."
+    static let trashRecovery = "Finder’s Trash can put the items back while they are still there."
 
     static func note(_ id: SystemToolID, kind: SystemToolKind) -> String? {
         switch id {

@@ -13,10 +13,15 @@ import Foundation
 public final class AgentPipeReader: @unchecked Sendable {
     private let lock = NSLock()
     private var pending = Data()
+    /// How much of it holds no line end, as looked at before.
+    private var scanned = 0
+    /// In a line that is longer than any answer: the rest of it is let go.
+    private var skipping = false
+    private let lineLimit: Int
     private var errorTail = Data()
     private let errorLimit: Int
 
-    public init(errorLimit: Int = 4000) { self.errorLimit = errorLimit }
+    public init(errorLimit: Int = 4000, lineLimit: Int = 64 << 20) { (self.errorLimit, self.lineLimit) = (errorLimit, lineLimit) }
 
     /// Appends a stdout chunk; returns the complete lines it finished.
     public func appendOutput(_ chunk: Data) -> [String] {
@@ -48,17 +53,24 @@ public final class AgentPipeReader: @unchecked Sendable {
 
     private func takeLines(includingPartial: Bool) -> [String] {
         var lines: [String] = []
-        var start = pending.startIndex
-        while let newline = pending[start...].firstIndex(of: 0x0A) {
-            lines.append(String(decoding: pending[start..<newline], as: UTF8.self))
+        var start = pending.startIndex, from = start + scanned
+        // 9.6.2: a long line was searched again from its beginning at each piece.
+        while let newline = pending[from...].firstIndex(of: 0x0A) {
+            if skipping { skipping = false } else { lines.append(String(decoding: pending[start..<newline], as: UTF8.self)) }
             start = pending.index(after: newline)
+            from = start
         }
         if includingPartial, start < pending.endIndex {
-            lines.append(String(decoding: pending[start...], as: UTF8.self))
+            if !skipping { lines.append(String(decoding: pending[start...], as: UTF8.self)) }
             start = pending.endIndex
         }
         // Once: taken off per line, the rest moved forward each time.
         pending.removeSubrange(pending.startIndex..<start)
+        if pending.count > lineLimit || skipping {
+            skipping = !pending.isEmpty || skipping
+            pending = Data()
+        }
+        scanned = pending.count
         return lines
     }
 

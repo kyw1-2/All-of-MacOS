@@ -37,10 +37,14 @@ public enum AOMProcessRunner {
             lock.lock(); cancelled = true; let running = process; lock.unlock()
             if let running, running.isRunning { AOMProcessRunner.stop(running) }
         }
-        fileprivate func attach(_ process: Process) -> Bool {
+        /// 9.6.2: starts it unless it was cancelled first; one that ended in a
+        /// moment had already done its work.
+        fileprivate func launch(_ process: Process) throws -> Bool {
             lock.lock(); defer { lock.unlock() }
+            guard !cancelled else { return false }
+            try process.run()
             self.process = process
-            return !cancelled
+            return true
         }
     }
 
@@ -68,7 +72,14 @@ public enum AOMProcessRunner {
         let errReader = PipeReader(err.fileHandleForReading, into: collected, error: true)
         let finished = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in finished.signal() }
-        do { try process.run() } catch {
+        do {
+            if let handle {
+                guard try handle.launch(process) else {
+                    outReader.close(draining: false); errReader.close(draining: false)
+                    return Result(status: -1, stdout: Data(), stderr: Data(), cancelled: true)
+                }
+            } else { try process.run() }
+        } catch {
             outReader.close(draining: false); errReader.close(draining: false)
             return Result(status: -1, stdout: Data(), stderr: Data(), launchError: error.localizedDescription)
         }
@@ -82,8 +93,6 @@ public enum AOMProcessRunner {
                 try? inputPipe.fileHandleForWriting.close()
             }
         }
-        var cancelled = false
-        if let handle, !handle.attach(process) { cancelled = true; stop(process) }
         var timedOut = false
         var exited = true
         if finished.wait(timeout: .now() + max(0.05, timeout)) == .timedOut {
@@ -93,7 +102,7 @@ public enum AOMProcessRunner {
             // child stuck in the kernel (uninterruptible), even after SIGKILL.
             exited = finished.wait(timeout: .now() + killGrace + 1) == .success
         }
-        cancelled = cancelled || (handle?.isCancelled ?? false)
+        let cancelled = handle?.isCancelled ?? false
         // The rest of the output reaches the handlers shortly after the exit;
         // whatever a grandchild still holds open is drained without waiting.
         // Not readDataToEndOfFile: a grandchild that kept the pipe open would

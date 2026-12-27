@@ -84,7 +84,7 @@ public struct CodexTalk: AgentTalk {
         guard let limits = own as? [String: Any] else { return [] }
         return ["primary", "secondary"].compactMap { key in
             guard let limit = limits[key] as? [String: Any], let used = AgentLimits.number(limit["usedPercent"]),
-                  let minutes = AgentLimits.number(limit["windowDurationMins"]).map({ Int($0) }), (1...100_000).contains(minutes) else { return nil }
+                  let minutes = AgentLimits.minutes(limit["windowDurationMins"]) else { return nil }
             return AgentLimit(agent: .codex, minutes: minutes, used: used, resets: AgentLimits.date(limit["resetsAt"]), seen: now)
         }
     }

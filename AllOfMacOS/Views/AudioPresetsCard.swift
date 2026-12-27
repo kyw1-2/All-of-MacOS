@@ -220,10 +220,10 @@ struct HeadphoneEQCard: View {
 
     nonisolated static func appliedStatus(curve: String, output: String, playing: Bool) -> String {
         switch (curve.isEmpty, playing) {
-        case (true, true): return "No curve in use — \(output) is playing now"
+        case (true, true): return "No curve in use — \(output) is the output now"
         case (true, false): return "No curve for \(output)"
-        case (false, true): return "“\(curve)” is in use — \(output) is playing now"
-        case (false, false): return "“\(curve)” switches in when \(output) plays"
+        case (false, true): return "“\(curve)” is in use — \(output) is the output now"
+        case (false, false): return "“\(curve)” switches in when \(output) is the output"
         }
     }
 

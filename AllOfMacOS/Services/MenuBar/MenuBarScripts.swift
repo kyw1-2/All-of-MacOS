@@ -267,6 +267,9 @@ final class MenuBarScripts: NSObject, ObservableObject {
     private var screenUse: AnyCancellable?
     private var screenInUse = true
     private var inFlight: Set<String> = []
+    /// The runs under way, ended when their script is switched off (9.6.2).
+    private var runs: [String: StreamingCommand] = [:]
+    private var ending: Set<String> = []
     private var afterIntervalRun: [String: Script] = [:]
     @MainActor private final class LiveScript {
         let script: Script
@@ -384,7 +387,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
 
     /// Runs `script` now unless a run is under way; its output replaces the item's.
     func run(_ script: Script) {
-        guard isEnabled, script.isStreamable || !inFlight.contains(script.id) else { return }
+        guard isEnabled, script.isStreamable || !inFlight.contains(script.id) || ending.contains(script.id) else { return }
         // Do not use a UI fingerprint cache as execution authorization.
         guard let contents = approved(script) else { revokeChanged(script); return }
         if let previous = streams[script.id] {
@@ -394,7 +397,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
             return
         }
         if inFlight.contains(script.id) {
-            if script.isStreamable { afterIntervalRun[script.id] = script }
+            if script.isStreamable || ending.contains(script.id) { afterIntervalRun[script.id] = script }
             return
         }
         if script.isStreamable { startStream(script, contents); return }
@@ -402,17 +405,20 @@ final class MenuBarScripts: NSObject, ObservableObject {
         lastRun[script.id] = Date()
         if shown[script.id] == nil { setStatus(.running, script) }
         let command = Self.command(script.url, firstLine: contents.firstLine, arguments: [], timeout: 60)
+        runs[script.id] = command
         Task { @MainActor in
             let result: StreamingCommand.Result
             do { result = try await command.run(onLine: nil) }
             catch { result = .init(status: -1, stdout: "", stderr: error.localizedDescription, timedOut: false, cancelled: false) }
             self.inFlight.remove(script.id)
+            self.runs[script.id] = nil
+            let wasEnded = self.ending.remove(script.id) != nil
             if let pending = self.afterIntervalRun.removeValue(forKey: script.id) {
                 self.run(pending)
                 return
             }
             // Turned off, revoked or edited meanwhile: nothing to show.
-            guard self.isEnabled, self.trusted(script) else { return }
+            guard !wasEnded, self.isEnabled, self.trusted(script) else { return }
             self.show(script, result: result)
         }
     }
@@ -897,6 +903,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
         afterIntervalRun[path] = nil
         lastRun[path] = nil
         if let session = streams[path] { retire(session) }
+        if let run = runs[path], ending.insert(path).inserted { run.cancel() }
         removeShown(path)
     }
 
@@ -909,7 +916,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
     func stopForTermination() { stop() }
 
     private func stop() {
-        for path in Set(shown.keys).union(timers.keys).union(streams.keys).union(afterIntervalRun.keys) { remove(path) }
+        for path in Set(shown.keys).union(timers.keys).union(streams.keys).union(afterIntervalRun.keys).union(runs.keys) { remove(path) }
         attemptedStreams.removeAll()
         screenUse = nil
         if !scripts.isEmpty { scripts = [] }

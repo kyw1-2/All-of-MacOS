@@ -101,6 +101,7 @@ struct AOMFeatureDirectory: View {
     @Binding var query: String
     @Binding var scope: AOMDirectoryScope
     @Binding var focusSearch: Bool
+    let openUtility: (AOMUtilityLink) -> Void
     @FocusState private var searchFocused: Bool
     /// 7.65: the Setup Guide speaks the Mac's language (Korean or English);
     /// its search finds either.
@@ -122,6 +123,7 @@ struct AOMFeatureDirectory: View {
                     .onSubmit {
                         let results = pages
                         if results.count == 1, let tab = results.first { open(tab) }
+                        else if results.isEmpty, utilities.count == 1, let link = utilities.first { openUtility(link) }
                         else if results.isEmpty, let topic = topics.first { topic.open() }
                         // Only a Settings pane answers: Return did nothing (9.3.1).
                         else if results.isEmpty, let category = settings.first { AOMSettingsLink.open(category) }
@@ -141,7 +143,8 @@ struct AOMFeatureDirectory: View {
             let results = pages
             let matchedSettings = settings
             let matchedTopics = topics
-            if results.isEmpty && matchedSettings.isEmpty && matchedTopics.isEmpty {
+            let matchedUtilities = utilities
+            if results.isEmpty && matchedSettings.isEmpty && matchedTopics.isEmpty && matchedUtilities.isEmpty {
                 AOMEmptyState("No matching tools", systemImage: "magnifyingglass",
                               message: "Try a task like screenshot, clipboard or audio, or browse all tools.") {
                     Button("Show All Tools") { query = ""; scope = .all }
@@ -154,6 +157,12 @@ struct AOMFeatureDirectory: View {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                     .aomPreviewSection("workspace.tools", ["count": results.count, "filtered": !query.isEmpty])
 #endif
+                }
+                if !matchedUtilities.isEmpty {
+                    VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+                        AOMSectionTitle("Utilities")
+                        AOMDirectoryGrid { ForEach(matchedUtilities) { AOMDirectoryRow(link: $0, open: openUtility) } }
+                    }
                 }
                 if !matchedTopics.isEmpty {
                     AOMSection(scope == .setup ? nil : "Setup Guide") {
@@ -192,6 +201,11 @@ struct AOMFeatureDirectory: View {
     /// Every page but this one.
     private var pages: [AOMMainTab] {
         scope == .setup ? [] : AOMFeatureSearch.results(query: query, group: scope.group).filter { $0 != .home }
+    }
+
+    /// 9.6.2: the utilities a search finds. They went away with the first letter.
+    private var utilities: [AOMUtilityLink] {
+        scope == .setup || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : AOMUtilityLink.matching(query)
     }
 
     /// The Settings panes that a search finds.
@@ -297,6 +311,36 @@ struct AOMUtilityLink: Identifiable {
     let symbol: String
     let tint: AOMTint
     let target: Target
+
+    /// What it is looked for by, besides its name.
+    private static let words: [String: String] = [
+        "mirror": "webcam meeting 거울 미러 카메라 마이크 회의 화상",
+        "colorStudio": "colour picker hex palette 색상 색 컬러 스포이드 팔레트 대비",
+        "twoFactor": "two factor otp authenticator 인증 코드 이중 2단계 오티피",
+        "convert": "converter mp4 mp3 heic webp 변환 영상 동영상 소리 사진 이미지 형식",
+        "fitSize": "compress reduce shrink smaller attachment mb 압축 용량 크기 줄이기 첨부 사진",
+        "hangulText": "hangul hwpx document markdown 한글 문서 변환 텍스트",
+        "cleaning": "clean keyboard wipe lock 청소 닦기 키보드 잠금 화면",
+        "cheatSheet": "hotkeys cheat sheet keyboard 단축키 목록 키보드",
+        "floatingMixer": "volume sound equalizer 믹서 볼륨 소리 앱별",
+        "displays": "monitor screen resolution 모니터 디스플레이 화면 밝기 해상도 배치",
+        "floatingMenus": "palette widget 메뉴 팔레트 위젯 띄우기",
+        "clickHints": "keyboard mouse click letters 클릭 힌트 키보드 마우스 없이",
+        "hyperKey": "caps lock remap modifier 하이퍼 키 캡스락 바꾸기 리매핑",
+        "inputSources": "language keyboard 입력 소스 한영 전환 언어",
+        "linkRules": "default browser url router 브라우저 링크 기본 주소",
+        "shortcuts": "hotkeys keyboard 단축키 키보드",
+    ]
+
+    /// Those that hold every word of a search.
+    @MainActor static func matching(_ query: String) -> [AOMUtilityLink] {
+        let wanted = query.split(whereSeparator: \.isWhitespace)
+        guard !wanted.isEmpty else { return [] }
+        return all.filter { link in
+            let text = "\(link.title) \(link.detail) \(words[link.id] ?? "")"
+            return wanted.allSatisfy { text.localizedStandardContains(String($0)) }
+        }
+    }
 
     @MainActor static let all: [AOMUtilityLink] = [
         .init(id: "mirror", title: "Mirror", detail: "Camera and microphone before a meeting", symbol: "video.fill", tint: .green,

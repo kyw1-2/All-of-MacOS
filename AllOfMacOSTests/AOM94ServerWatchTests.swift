@@ -82,6 +82,7 @@ final class AOM94ServerWatchTests: XCTestCase {
         @containers
         @before
         @after
+        @end
         """, services: ["nginx"])
         XCTAssertEqual(alpine.disks, [.init(place: "/", used: 0.5)])
         XCTAssertEqual(try XCTUnwrap(alpine.memory), 0.5, accuracy: 0.001)

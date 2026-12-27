@@ -126,6 +126,9 @@ private struct DockPreviewCard: View {
     @ObservedObject var picture: WindowSwitcherController.Picture
     @State private var isHovered = false
 
+    private var canClose: Bool { card.entry.axWindow != nil }
+    private var canMinimize: Bool { canClose && card.entry.state == .normal }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
         Button { model.chosen(card) } label: {
@@ -150,9 +153,9 @@ private struct DockPreviewCard: View {
         .buttonStyle(.plain)
         .background(isHovered ? AOMColor.rowHover : .clear, in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
         .overlay(alignment: .topTrailing) {
-            if isHovered, card.entry.axWindow != nil {
+            if isHovered, canClose {
                 HStack(spacing: 0) {
-                    if card.entry.state == .normal {
+                    if canMinimize {
                         AOMIconButton("minus", label: "Minimize") { model.minimizes(card) }
                     }
                     AOMIconButton("xmark", label: "Close") { model.closes(card) }
@@ -163,7 +166,11 @@ private struct DockPreviewCard: View {
         }
         .onHover { isHovered = $0 }
         .accessibilityLabel([card.entry.title.isEmpty ? model.name : card.entry.title, card.entry.state.label].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAction(named: "Close") { model.closes(card) }
+        // 9.6.2: the same two without a pointer, and only where they work.
+        .accessibilityActions {
+            if canMinimize { Button("Minimize") { model.minimizes(card) } }
+            if canClose { Button("Close") { model.closes(card) } }
+        }
     }
 
     @ViewBuilder private var face: some View {

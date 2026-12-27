@@ -1572,10 +1572,13 @@ final class TitleBarWindowSnap {
     @MainActor
     private func hideOthers(keeping pid: pid_t, _ report: @escaping (Bool) -> Void) {
         let own = ProcessInfo.processInfo.processIdentifier
-        NSRunningApplication(processIdentifier: pid)?.activate(options: [])
+        // 9.6.2: as from the Dock: with nothing brought forward nothing is
+        // hidden, and an app AOM is paused for keeps its windows.
+        guard let kept = NSRunningApplication(processIdentifier: pid), kept.isActive || kept.activate(options: []) else { report(false); return }
         var refused: [String] = []
         for app in NSWorkspace.shared.runningApplications
-        where app.activationPolicy == .regular && app.processIdentifier != pid && app.processIdentifier != own && !app.isHidden {
+        where app.activationPolicy == .regular && app.processIdentifier != pid && app.processIdentifier != own && !app.isHidden
+            && !TriggerSuppression.shared.isPaused(forApp: app.bundleIdentifier) {
             if !app.hide() { refused.append(app.localizedName ?? "?") }
         }
         if !refused.isEmpty {
