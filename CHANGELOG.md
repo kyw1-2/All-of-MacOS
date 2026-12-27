@@ -1,3 +1,24 @@
+## [9.6.2] - 2026-12-27 — As it says
+
+An audit of 9.6.0 named 190 places. 164 are done here; the rest and why are in docs/audit-9.6.2.md.
+
+- **Files**: a new archive, a received file, a PDF or an export never takes the place of one that is there. When a server can't list a folder or a transfer fails, nothing there is removed. Undo of a tag takes back only that tag. A backup that fails its check is tried again.
+- **Recordings**: a pause leaves nothing of the pause in the film. Restart puts the first take in the Trash. A key pressed on another display isn't shown. Whatever is saved can be opened again.
+- **Hiding**: Hide Personal Data covers the whole of a key or a block, and looks at the picture as it will be shared. "Copy without location" copies nothing when the location can't be taken out.
+- **Clipboard**: an item deleted or made private no longer shows in previews, the paste queue or connected AI tools. A timer or a cut never touches something copied since.
+- **Typing**: a snippet, a password from the Keychain or a changed keyboard goes to the app it was meant for, or nowhere.
+- **Automations**: a retry doesn't repeat steps that ran. What a rule turned off stays off, and one that was cancelled doesn't arrange windows later.
+- **Sound**: recording says when it didn't start or was cut. The volume you drag stays with the device you began on.
+- **All Features** finds utilities by name, in English and Korean. "Show More" lists files past the first 200.
+- **Status**: a battery that is plugged in isn't "On battery", a speed not measured yet isn't 0, a server that answered in part isn't healthy, and a repository with commits to pull isn't up to date.
+- **Text** on buttons and chips reads on every accent color, yellow and orange included.
+- **Hangul and kana**: Return, Esc and the arrows finish the word first in the clipboard, capture and snippet panels.
+- **World clocks** say Tomorrow or Yesterday. **Weather** hours stand at their own time when one is missing.
+- **Currency**: "12,50" is twelve and a half, not 1,250.
+- **VoiceOver** reaches every day in the capture gallery, and closing or minimizing a window from the Dock preview.
+
+No decompiled code was used.
+
 ## [9.6.1] - 2026-12-27 — Now, with something in it
 
 - **Hourly weather**: when nothing is planned, Now in the menu bar panel shows the next eight hours in that place, with the chance of rain and what the rest of the day brings. With something planned, the events stand there as before and the arrow opens the hours.

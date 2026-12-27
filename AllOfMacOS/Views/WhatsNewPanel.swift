@@ -30,6 +30,10 @@ enum WhatsNew {
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
         // 9.6
+        Item(version: "9.6.2", symbol: "checkmark.shield", title: "Files Stay Whole",
+             detail: "Archives, received files, backups and exports never take the place of one that is there, and Undo changes only what it did."),
+        Item(version: "9.6.2", symbol: "magnifyingglass", title: "Every Tool by Name",
+             detail: "The search in All Features finds utilities too, in English and Korean: try mirror, 용량 or 카메라."),
         Item(version: "9.6.1", symbol: "cloud.sun", title: "The Hours Ahead",
              detail: "With nothing planned, Now in the menu bar panel shows the weather hour by hour, with the chance of rain.",
              note: "New"),

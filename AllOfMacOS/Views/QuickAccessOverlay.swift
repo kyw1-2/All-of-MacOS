@@ -95,7 +95,7 @@ final class QuickAccessOverlayController {
     private let swipeTracker = QuickAccessSwipeTracker()
     private var closeTimer: Task<Void, Never>?
     private var localMonitor: Any?
-    private let entry: CaptureHistoryEntry
+    let entry: CaptureHistoryEntry
     private var stackIndex: Int
     private var secondsRemaining: TimeInterval?
     private var resumedAt: TimeInterval?

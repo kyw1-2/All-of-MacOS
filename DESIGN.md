@@ -5,6 +5,15 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.6.2 — it says what is so
+
+- **Not known is its own state.** What couldn't be read is never 0, Off, None or Up to date; it says that it isn't known, or how old the figure is ("Was 61%").
+- **Done is said when it is done.** A press that got no answer says so. It isn't repeated by itself.
+- **Undo takes back one thing**: what that press changed, and only while it is still as the press left it.
+- **Ink on a color comes from `AOMContrast`**: 4.5 to 1 at least, on every accent. No view picks white by itself.
+- **While a word is being composed**, Return, Esc and the arrows belong to the input method (`hasMarkedText`).
+- **What a hover shows has a key or an accessibility action** that does the same.
+
 ## 9.6.1 — an empty place shows something useful
 
 - **"Nothing" is not content.** Where a list has nothing to come, the next most useful thing stands in its place (the hours' weather on Now). The words come back only when there is nothing else to show.

@@ -137,13 +137,15 @@ final class CaptureCoordinator {
     /// from the screen (they remain restorable from Capture History).
     func confirmCloseAllQuickAccess() {
         guard !overlayControllers.isEmpty else { return }
-        let unsaved = overlayControllers.filter(\.hasUnsavedMedia).count
+        let waiting = overlayControllers.filter(\.hasUnsavedMedia), unsaved = waiting.count
         if unsaved > 0 {
             let alert = NSAlert()
             alert.messageText = "Do you want to close all overlays?"
-            alert.informativeText = unsaved == 1
-                ? "One capture has not been saved. It stays available in Capture History."
-                : "\(unsaved) captures have not been saved. They stay available in Capture History."
+            // 9.6.2: with the history off, or past what it keeps, they don't.
+            let kept = Set(CaptureHistory.shared.entries.map(\.id)), lost = waiting.filter { !kept.contains($0.entry.id) }.count
+            alert.informativeText = (unsaved == 1 ? "One capture has not been saved. " : "\(unsaved) captures have not been saved. ")
+                + (lost == 0 ? (unsaved == 1 ? "It stays available in Capture History." : "They stay available in Capture History.")
+                    : "\(lost == unsaved ? (lost == 1 ? "It isn’t" : "They aren’t") : lost == 1 ? "One isn’t" : "\(lost) aren’t") in Capture History and can be gone when AOM quits.")
             alert.addButton(withTitle: "Close All")
             alert.addButton(withTitle: "Cancel")
             guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn else { return }
