@@ -224,7 +224,7 @@ final class AOM962Tests: XCTestCase {
 
     func testAnHourWithoutItsDegreesDoesntMoveTheOthers() throws {
         let json = #"{"current":{"time":"2026-12-27T01:15","temperature_2m":3,"weather_code":1,"is_day":1},"hourly":{"time":["2026-12-27T00:00","2026-12-27T01:00","2026-12-27T02:00"],"temperature_2m":[null,4,5],"weather_code":[0,3,null],"is_day":[0,0,0]}}"#
-        let city = WeatherCity(id: 1, name: "Test", country: nil, admin1: nil, latitude: 0, longitude: 0, timezone: "UTC")
+        let city = WeatherCity(id: 1, name: "Test", admin: nil, country: nil, timezone: "UTC", latitude: 0, longitude: 0)
         let reading = try MenuBarWeather.parseForecast(Data(json.utf8), city: city, unit: .celsius, now: Date())
         XCTAssertEqual(reading.hours?.map(\.time), ["2026-12-27T01:00", "2026-12-27T02:00"])
         XCTAssertEqual(reading.hours?.map(\.code), [3, -1], "not told isn't clear")
