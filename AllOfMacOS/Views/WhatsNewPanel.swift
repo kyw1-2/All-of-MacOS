@@ -29,6 +29,12 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.5.8
+        Item(version: "9.5.8", symbol: "circle.circle", title: "100% in Full",
+             detail: "A limit that is used up shows its whole figure beside the ring in the menu bar panel. Pop-up menus are gray on every page, and tool windows line up.",
+             note: "New"),
+        Item(version: "9.5.8", symbol: "folder", title: "Hide a Recent Folder",
+             detail: "Beside an Open or Save dialog, right-click a recent folder and choose Hide from Recent. Undo is right there, and Files can show it again."),
         // 9.5.7
         Item(version: "9.5.7", symbol: "macwindow", title: "Quieter Pages",
              detail: "Every page shares one set of margins and text sizes. A chosen row is a soft gray, small text is easier to read, and buttons are easier to hit.",

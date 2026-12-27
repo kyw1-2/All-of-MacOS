@@ -1,3 +1,14 @@
+## [9.5.8] - 2026-12-27 — Figures that fit
+
+- **Menu bar panel**: a limit at 100% is shown whole beside its ring. It was cut to "10…". A longer word such as No answer no longer runs into the next ring.
+- **Open and Save dialogs**: Hide from Recent leaves a folder out of the recent ones, with Undo right there and Show Again in Files. When the list is longer than the panel, the names of its parts stand over it and a press goes there.
+- **Settings, Audio, Menu Bar**: pop-up menus are gray, as on the other pages.
+- **Tool windows**: titles and rows begin on one line, and the empty row above Compare is gone. Compare shows longer file names.
+- **System Tools**: cards in a row are the same height.
+- **Archives, Color Studio**: rows line up with their title, and a color's code is shown whole.
+
+No decompiled code was used.
+
 ## [9.5.7] - 2026-12-27 — Quieter pages
 
 One set of margins, text sizes and list styles on every page. Nothing was taken away.

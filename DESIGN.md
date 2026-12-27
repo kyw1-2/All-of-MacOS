@@ -5,6 +5,14 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.5.8 — figures that fit
+
+- A column of figures is as wide as its widest value in its heaviest type: lay the value over that one, hidden. No width in points, and no smaller type to make it fit. A sample for pictures holds the widest value.
+- A pop-up is grey under any accent (`AOMPopUp`). Blue is for the one leading action.
+- In a tool window the leading line, the section titles and the rows share one left edge. ⓘ stands with the tools when there is no leading line; no row is drawn for it alone.
+- Cards in one row are one height. A value that gets copied is shown whole.
+- What is hidden from a list can be brought back twice: at once where it was hidden, and later in settings.
+
 ## 9.5.7 — Quiet Native
 
 This section supersedes earlier values and examples. The [reference index](docs/AOM-9.5.7-UI-References.md) maps the existing Exa studies to these decisions.
