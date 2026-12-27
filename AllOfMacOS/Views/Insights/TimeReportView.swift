@@ -56,6 +56,8 @@ struct TimeReportView: View {
     @AppStorage(TimeTracker.Key.titles) private var titles = true
     @AppStorage(TimeTracker.Key.idleMinutes) private var idleMinutes = 5.0
     @State private var confirmingErase = false
+    @State private var showsAllApps = false
+    static let topApps = 15
     @Environment(\.undoManager) private var undoManager
 
     private var days: Int {
@@ -109,8 +111,15 @@ struct TimeReportView: View {
             if let sums, total > 0 {
                 let apps = TimeReport.byApp(sums)
                 categoryBar(TimeReport.byCategory(sums, categories: tracker.categories), total: total)
-                AOMSection("Apps", detail: "\(apps.count)") {
-                    ForEach(apps.prefix(15)) { row in appRow(row, total: total, isExcluded: excluded.contains(row.id)) }
+                AOMSection("Apps", detail: "\(apps.count)", accessory: {
+                    // 9.5.9: the sixteenth and on were counted, and out of reach.
+                    if apps.count > Self.topApps {
+                        Button(showsAllApps ? "Show Top \(Self.topApps)" : "Show All") { showsAllApps.toggle() }
+                            .controlSize(.small)
+                            .accessibilityLabel(showsAllApps ? "Show the top \(Self.topApps) apps" : "Show all \(apps.count) apps")
+                    }
+                }) {
+                    ForEach(showsAllApps ? apps[...] : apps.prefix(Self.topApps)) { row in appRow(row, total: total, isExcluded: excluded.contains(row.id)) }
                 }
             }
             AOMSection("Tracking") {
@@ -151,7 +160,10 @@ struct TimeReportView: View {
             }
             AOMSection("Data") {
                 HStack {
-                    Button("Export CSV…", action: export).disabled(total <= 0)
+                    Menu("Export CSV") {
+                        ForEach(TimeReport.Export.allCases, id: \.self) { kind in Button(kind.title) { export(kind) } }
+                    }
+                    .menuStyle(.aomSoft).fixedSize().disabled(total <= 0)
                         .help(total > 0 ? "Saves what the figures above cover" : "Nothing is tracked in this period")
                     Button("Show Files") {
                         // Gone after Erase All, and before the first day (9.3.1: nothing happened).
@@ -251,9 +263,9 @@ struct TimeReportView: View {
         }
     }
 
-    private func export() {
+    private func export(_ kind: TimeReport.Export) {
         let days = self.days, tracker = self.tracker
-        let panel = AOMFilePicker.save(name: "AOM Time \(TimeTracker.dayKey(Date())).csv", types: [.commaSeparatedText])
+        let panel = AOMFilePicker.save(name: "AOM Time \(TimeTracker.dayKey(Date())).csv", types: [.commaSeparatedText], message: kind.contents(span))
         guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
         Task {
             // 9.3.1: finished days are let go while nobody looks, and were
@@ -262,7 +274,10 @@ struct TimeReportView: View {
             let segments = tracker.segments(on: TimeTracker.dayKeys(days, now: Date())), projects = tracker.projects
             let failure = await Task.detached(priority: .userInitiated) { () -> String? in
                 do {
-                    try TimeReport.csv(segments.flatMap { $0 }, projects: projects).write(to: url, atomically: true, encoding: .utf8)
+                    let all = segments.flatMap { $0 }
+                    let text = kind == .summary ? TimeReport.csv(TimeReport.Sums(all, projects: projects))
+                        : TimeReport.csv(all, projects: projects, titles: kind == .sessionsWithTitles)
+                    try text.write(to: url, atomically: true, encoding: .utf8)
                     return nil
                 } catch { return error.localizedDescription }
             }.value

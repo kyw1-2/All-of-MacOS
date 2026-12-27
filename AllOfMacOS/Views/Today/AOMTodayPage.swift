@@ -216,17 +216,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     /// What pressing a row does; nil when there is nothing to open. An event
     /// opens in Calendar, or its call when that is on or near (9.2, re-review
     /// 11-33: only the next one did anything).
-    private func opener(of item: AOMBoardItem) -> (() -> Void)? {
-        switch item.kind {
-        case .agent: return { AgentAlerts.shared.open(String(item.id.dropFirst("agent.".count))) }
-        case .focus: return { openPage(.focus) }
-        case .dday: return { openPage(.menuBar) }
-        case .automation: return { openPage(.insights) }
-        case .classwork, .event:
-            guard let event = source.event(of: item) else { return nil }
-            return { MeetingAlerts.joins(event, now: Date()) ? MeetingAlerts.open(event) : PaletteSchedule.open(event) }
-        }
-    }
+    private func opener(of item: AOMBoardItem) -> (() -> Void)? { source.opener(of: item, openPage: openPage) }
 
     /// Who is waiting right now: a coding agent, a Focus round to start.
     private func asking(_ rows: [AOMBoardItem]) -> [AOMTodayNote] {

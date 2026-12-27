@@ -70,8 +70,12 @@ final class FocusSession {
         }
     }
 
-    /// Starts the saved plan.
-    func startPlan() { begin(FocusRun(plan: Self.plan, start: Date())) }
+    /// Starts the saved plan. 9.5.9: never over a session that runs or waits for
+    /// its next round; a button that was drawn before it began ended it.
+    func startPlan() {
+        guard run == nil else { return }
+        begin(FocusRun(plan: Self.plan, start: Date()))
+    }
 
     /// One session of `minutes` (the launcher's "focus 50m"), with the saved protection.
     func start(minutes: Int) {
@@ -120,8 +124,18 @@ final class FocusSession {
         current.pausedUntil = Date().addingTimeInterval(TimeInterval(Self.pauseMinutes * 60))
         run = current
         schedule()
-        FocusEnvironment.shared.system.showHUD(symbol: "pause.circle", title: "Focus Paused for \(Self.pauseMinutes) Minutes",
-                                               detail: "Every app opens; the round keeps counting", seconds: 1.6)
+        FocusEnvironment.shared.system.showHUD(symbol: "pause.circle", title: "Apps Open for \(Self.pauseMinutes) Minutes",
+                                               detail: "The timer goes on", seconds: 1.6)
+        changed()
+    }
+
+    /// 9.5.9: the five minutes end early.
+    func resumeBlocking() {
+        guard var current = run, current.pausedUntil != nil else { return }
+        current.pausedUntil = nil
+        run = current
+        hideBlockedApps()
+        schedule()
         changed()
     }
 
@@ -252,7 +266,7 @@ final class FocusSession {
         guard blocks, let app, let id = app.bundleIdentifier, Self.blockedApps.contains(id) else { return }
         let system = FocusEnvironment.shared.system
         guard system.hide(pid: app.processIdentifier) else { return }
-        let hint = canInterrupt ? "Pause Focus in the launcher" : "Focus runs until it ends"
+        let hint = canInterrupt ? "Open Blocked Apps is in the launcher" : "Focus runs until it ends"
         system.showHUD(symbol: "moon.fill", title: "\(app.localizedName ?? "This app") waits for Focus",
                        detail: "\(KeepAwakeDurationQuery.title(minutes: minutesLeft ?? 1)) left · \(hint)",
                        seconds: 1.6)

@@ -206,19 +206,48 @@ enum TimeReport {
         return "\(Int(seconds)) s"
     }
 
-    /// CSV: start, end, app, title, project, minutes, amount.
-    static func csv(_ segments: [TimeSegment], projects: [TimeProject]) -> String {
-        let formatter = AOMFormatters.iso8601
-        func field(_ value: String) -> String {
-            value.contains(where: { $0 == "," || $0 == "\"" || $0.isNewline }) ? "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : value
+    /// What a file may hold. 9.5.9: window titles only where they were asked
+    /// for; they name documents, people and pages.
+    enum Export: CaseIterable {
+        case summary, sessions, sessionsWithTitles
+
+        var title: String {
+            switch self {
+            case .summary: "Summary by App…"
+            case .sessions: "Sessions…"
+            case .sessionsWithTitles: "Sessions with Window Titles…"
+            }
         }
-        var lines = ["start,end,app,title,project,minutes,amount"]
+
+        /// Said in the save panel, before anything is written.
+        func contents(_ span: String) -> String {
+            switch self {
+            case .summary: "\(span): each app with its minutes. No window titles."
+            case .sessions: "\(span): each session with its app, times, project and amount. No window titles."
+            case .sessionsWithTitles: "\(span): each session with its app, times, project, amount and window title. Titles recorded earlier are in it too."
+            }
+        }
+    }
+
+    private static func field(_ value: String) -> String {
+        value.contains(where: { $0 == "," || $0 == "\"" || $0.isNewline }) ? "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : value
+    }
+
+    /// CSV: app, minutes.
+    static func csv(_ sums: Sums) -> String {
+        (["app,minutes"] + byApp(sums).map { field($0.name) + "," + String(format: "%.1f", $0.seconds / 60) }).joined(separator: "\n") + "\n"
+    }
+
+    /// CSV: start, end, app, title (if asked for), project, minutes, amount.
+    static func csv(_ segments: [TimeSegment], projects: [TimeProject], titles: Bool) -> String {
+        let formatter = AOMFormatters.iso8601
+        var lines = [titles ? "start,end,app,title,project,minutes,amount" : "start,end,app,project,minutes,amount"]
         for segment in segments.sorted(by: { $0.start < $1.start }) {
             let project = project(for: segment, in: projects)
             let amount = project.map { (segment.duration / 3600 * $0.rate * 100).rounded() / 100 } ?? 0
-            lines.append([formatter.string(from: segment.start), formatter.string(from: segment.end), field(segment.app),
-                          field(segment.title ?? ""), field(project?.name ?? ""),
-                          String(format: "%.1f", segment.duration / 60), String(format: "%.2f", amount)].joined(separator: ","))
+            lines.append(([formatter.string(from: segment.start), formatter.string(from: segment.end), field(segment.app)]
+                          + (titles ? [field(segment.title ?? "")] : [])
+                          + [field(project?.name ?? ""), String(format: "%.1f", segment.duration / 60), String(format: "%.2f", amount)]).joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
     }

@@ -280,8 +280,15 @@ struct AOMLiveDesk: View {
 
     private func keep() {
         let name = "Layout \(Date().formatted(.dateTime.month(.abbreviated).day().hour().minute()))"
-        WindowManager.shared.saveLayout(name: name) { done in
-            say(done ? "Kept as “\(name)”" : "Couldn't read the windows. Try again.", done ? .success : .warning, nil)
+        // 9.5.9: two in one minute are two layouts; the second took the first one's place.
+        WindowManager.shared.saveLayout(name: name, asNew: true) { done in
+            let manager = WindowManager.shared
+            guard done, let kept = manager.layouts.last else {
+                say(manager.lastLayoutResult, .warning, nil)
+                if manager.layouts.count >= WindowManager.layoutLimit { manageLayouts() }
+                return
+            }
+            say("Saved \(WindowManager.windows(kept.windows.count)) as “\(kept.name)”", .success) { manager.removeLayout(kept.id) }
         }
     }
 

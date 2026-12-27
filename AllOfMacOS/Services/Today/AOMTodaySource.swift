@@ -85,6 +85,21 @@ final class AOMTodaySource: ObservableObject {
         }
     }
 
+    /// What pressing a row does, on Today and in the menu bar's Now (9.5.9:
+    /// there an event, a D-day and an automation only led to Today). nil when
+    /// there is nothing to open.
+    func opener(of item: AOMBoardItem, openPage: @escaping (AOMMainTab) -> Void) -> (() -> Void)? {
+        switch item.kind {
+        case .agent: return { AgentAlerts.shared.open(String(item.id.dropFirst("agent.".count))) }
+        case .focus: return { openPage(.focus) }
+        case .dday: return { openPage(.menuBar) }
+        case .automation: return { openPage(.insights) }
+        case .classwork, .event:
+            guard let event = event(of: item) else { return nil }
+            return { MeetingAlerts.joins(event, now: Date()) ? MeetingAlerts.open(event) : PaletteSchedule.open(event) }
+        }
+    }
+
     /// The calendar's event a row stands for.
     func event(of item: AOMBoardItem) -> PaletteSchedule.Event? {
         item.id.hasPrefix("event.") ? inCalendar[String(item.id.dropFirst("event.".count))] : nil

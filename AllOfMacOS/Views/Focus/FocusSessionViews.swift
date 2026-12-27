@@ -129,8 +129,12 @@ struct FocusSessionSection: View {
     private func face(_ run: FocusRun, now: Date, awaits: Bool) -> some View {
         face(progress: awaits ? 1 : run.progress(at: now), isBreak: run.phase.isBreak,
              clock: awaits ? "0:00" : AOMIslandModel.clock(Int(run.remaining(at: now).rounded(.up))),
-             under: run.isPaused(at: now) ? "Paused, apps open" : "Until " + run.phaseEnd.formatted(date: .omitted, time: .shortened),
+             under: run.isPaused(at: now) ? Self.openWords(run) : "Until " + run.phaseEnd.formatted(date: .omitted, time: .shortened),
              spoken: Self.spoken(run, now: now, awaits: awaits))
+    }
+
+    static func openWords(_ run: FocusRun) -> String {
+        run.pausedUntil.map { "Apps open until " + $0.formatted(date: .omitted, time: .shortened) } ?? "Apps open"
     }
 
     private func running(_ run: FocusRun, awaits: Bool) -> some View {
@@ -171,7 +175,10 @@ struct FocusSessionSection: View {
                     }
                     if session.canInterrupt {
                         if run.phase == .focus, !awaits, !paused {
-                            Button("Pause \(FocusSession.pauseMinutes) Minutes") { session.pause() }
+                            Button("Open Apps for \(FocusSession.pauseMinutes) Min") { session.pause() }
+                                .help("Blocked apps open for \(FocusSession.pauseMinutes) minutes. The timer goes on.")
+                        } else if paused, !awaits {
+                            Button("Block Apps Again") { session.resumeBlocking() }
                         }
                         Button("End Session") { session.stop(announce: true) }
                     }

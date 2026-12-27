@@ -154,6 +154,7 @@ struct AOMNowPage: View {
     @ObservedObject private var source = AOMTodaySource.shared
     @ObservedObject private var weather = MenuBarWeather.shared
     @AppStorage(PanelCalendar.enabledKey) private var showsMonth = false
+    @State private var focusRevision = 0
 
     var body: some View {
         let now = Date()
@@ -181,7 +182,7 @@ struct AOMNowPage: View {
             .padding(AOMSpace.x2)
             .aomPanelTile()
             HStack(spacing: AOMSpace.x2) {
-                start("moon", "Focus") { FocusSession.shared.startPlan() }
+                focusButton
                 start("viewfinder", "Capture", after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureArea() }
                 start("doc.on.clipboard", "Clipboard", after: AOMMenuBarPanelStyle.panelDelay) { ClipboardPanelController.shared.toggle() }
                 start("timer", "Timer", after: AOMMenuBarPanelStyle.panelDelay) { actions.openLauncher("timer ") }
@@ -202,8 +203,25 @@ struct AOMNowPage: View {
         .onChange(of: board.rows.count) { _, _ in DispatchQueue.main.async { actions.resized() } }
     }
 
+    /// 9.5.9: starts a session only where there is none. It ended the one that
+    /// ran, a locked one too. What a press does is looked up again as it comes.
+    private var focusButton: some View {
+        let focus = FocusSession.shared
+        let title = Self.focusTitle(isRunning: focus.run != nil, awaitsNextRound: focus.awaitsNextRound)
+        return start(focus.run == nil ? "moon" : "moon.fill", title,
+                     spoken: focus.run == nil ? "Start Focus, \(FocusSession.plan.focusMinutes) minutes" : title) {
+            if focus.run == nil { focus.startPlan() } else if focus.awaitsNextRound { focus.startNextRound() } else { open(.focus) }
+        }
+        .id(focusRevision)
+        .onReceive(NotificationCenter.default.publisher(for: FocusSession.didChange)) { _ in focusRevision += 1 }
+    }
+
+    static func focusTitle(isRunning: Bool, awaitsNextRound: Bool) -> String {
+        !isRunning ? "Focus" : awaitsNextRound ? "Next Round" : "View Focus"
+    }
+
     /// A way to start something: its symbol over its whole name.
-    private func start(_ symbol: String, _ title: String, after delay: TimeInterval = 0,
+    private func start(_ symbol: String, _ title: String, after delay: TimeInterval = 0, spoken: String? = nil,
                        _ run: @escaping () -> Void) -> some View {
         Button {
             actions.close()
@@ -217,7 +235,8 @@ struct AOMNowPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
-        .accessibilityLabel(title)
+        .accessibilityLabel(spoken ?? title)
+        .help(spoken ?? title)
     }
 
     private func open(_ page: AOMMainTab) {
@@ -226,11 +245,9 @@ struct AOMNowPage: View {
     }
 
     private func open(_ item: AOMBoardItem) {
-        switch item.kind {
-        case .agent: actions.close(); AgentAlerts.shared.open(String(item.id.dropFirst("agent.".count)))
-        case .focus: open(.focus)
-        case .classwork, .event, .dday, .automation: open(.home)
-        }
+        guard let run = source.opener(of: item, openPage: { AppDelegate.current?.showMainWindow(on: $0) }) else { return open(.home) }
+        actions.close()
+        DispatchQueue.main.async(execute: run)
     }
 }
 

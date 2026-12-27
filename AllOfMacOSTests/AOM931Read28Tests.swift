@@ -230,7 +230,7 @@ final class AOM931Read28Tests: XCTestCase {
             TimeSegment(start: t0.addingTimeInterval(Double(index) * 60), end: t0.addingTimeInterval(Double(index) * 60 + 30),
                         bundleID: "app", app: "App", title: title)
         }
-        let csv = TimeReport.csv(segments, projects: [])
+        let csv = TimeReport.csv(segments, projects: [], titles: true)
         for title in titles {
             XCTAssertTrue(csv.contains("\"" + title.replacingOccurrences(of: "\"", with: "\"\"") + "\""), title.debugDescription)
         }

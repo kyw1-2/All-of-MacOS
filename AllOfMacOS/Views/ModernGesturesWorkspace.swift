@@ -34,6 +34,8 @@ struct ModernGesturesWorkspace: View {
     @State private var showingGroupsEditor = false
     @State private var showingBrowseActions = false
     @State private var checkingShortcut = false
+    /// 9.5.9: "Run to Here" that would do again what was done.
+    @State private var repeating: AOMStepReview.Request?
     @State private var selectedDeviceCategory: TriggerCategory = .all
     @State private var searchQuery = ""
     @State private var expandedDeviceGroups: Set<String> = []
@@ -428,6 +430,12 @@ struct ModernGesturesWorkspace: View {
                 selection = AOMListSelection(identity(trigger))
                 appState.selectedAction = nil
                 compactShowsEditor = true
+            }
+        }
+        .aomSheet(item: $repeating) { request in
+            AOMStepReview(request: request, cancel: { repeating = nil }) {
+                repeating = nil
+                runToHere(request.step, in: request.automation, reviewed: request.actions)
             }
         }
         .aomSheet(isPresented: $showingGroupsEditor) {
@@ -1952,12 +1960,18 @@ struct ModernGesturesWorkspace: View {
 
     /// 9.4 (U13): this step and those before it that didn't run well the last
     /// time. A file that was moved isn't moved again to try the step after it.
-    private func runToHere(_ step: UUID, in id: AutomationEditorID) {
+    /// `reviewed`: the steps as the person saw them; asked again if they changed.
+    private func runToHere(_ step: UUID, in id: AutomationEditorID, reviewed: [TriggerAction]? = nil) {
         guard !PresetManager.isUIPreview, runStates[id] != .running, let live = beginEditing(id), live.canRunEditorSteps,
               let index = live.actions.firstIndex(where: { $0.id == step }) else { return }
         let kept = AutomationRuns.shared.stepsToKeep(before: step, in: live.actions, of: live.id)
         let steps = live.actions[...index].filter { !kept.contains($0.id) }
         guard ActionTree.problem(Array(steps)) == nil, ActionTree.missing(Array(steps)) == nil else { return }
+        let again = AutomationRuns.shared.stepsToRepeat(before: step, in: live.actions, of: live.id)
+        if !again.isEmpty, reviewed != Array(steps) {
+            repeating = .init(automation: id, step: step, actions: Array(steps), again: Set(again), keptCount: kept.count)
+            return
+        }
         runStates[id] = .running
         appState.applyEdits()
         ActionExecutor.executeActions(Array(steps), fromTrackpad: live.input.category == .trackpad, triggerID: live.id, kept: kept) { ok in

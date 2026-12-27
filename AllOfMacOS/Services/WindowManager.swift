@@ -218,7 +218,8 @@ final class WindowManager: ObservableObject {
 
     static func windows(_ count: Int) -> String { "\(count) window\(count == 1 ? "" : "s")" }
 
-    func saveLayout(name: String, completion: @escaping (Bool) -> Void) {
+    /// `asNew`: beside one of the same name, never in its place.
+    func saveLayout(name: String, asNew: Bool = false, completion: @escaping (Bool) -> Void) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.count <= 128 else {
             lastLayoutResult = name.isEmpty ? "Give the layout a name first." : "Use a name of 128 characters or fewer."
@@ -227,8 +228,16 @@ final class WindowManager: ObservableObject {
         }
         readPlacements { found in
             guard let found else { self.lastLayoutResult = Self.stillMoving; completion(false); return }
-            completion(self.keep(found.map(\.placement), as: name))
+            completion(self.keep(found.map(\.placement), as: asNew ? Self.freeName(name, among: self.layouts.map(\.name)) : name))
         }
+    }
+
+    static let layoutLimit = 20
+
+    /// "Layout", "Layout (2)", "Layout (3)".
+    nonisolated static func freeName(_ name: String, among taken: [String]) -> String {
+        guard taken.contains(name) else { return name }
+        return (2...).lazy.map { "\(name) (\($0))" }.first { !taken.contains($0) } ?? name
     }
 
     private var displayFrames: [String: CGRect] {
@@ -245,7 +254,7 @@ final class WindowManager: ObservableObject {
         let existing = layouts.firstIndex { $0.name == name }
         if let existing { layouts[existing].windows = windows }
         else {
-            guard layouts.count < 20 else { lastLayoutResult = "Up to 20 layouts can be saved."; return false }
+            guard layouts.count < Self.layoutLimit else { lastLayoutResult = "Up to \(Self.layoutLimit) layouts can be saved. Remove one first."; return false }
             layouts.append(SavedWindowLayout(name: name, windows: windows))
         }
         layouts[existing ?? (layouts.count - 1)].displayFrames = displayFrames
@@ -263,7 +272,7 @@ final class WindowManager: ObservableObject {
     }
     /// 9.3.1: a removed layout comes back with Undo, to its place in the list.
     func bringBackLayout(_ layout: SavedWindowLayout, at index: Int) {
-        guard layouts.count < 20, !layouts.contains(where: { $0.id == layout.id || $0.name == layout.name }) else { return }
+        guard layouts.count < Self.layoutLimit, !layouts.contains(where: { $0.id == layout.id || $0.name == layout.name }) else { return }
         let previousLayouts = layouts
         layouts.insert(layout, at: min(max(0, index), layouts.count))
         if !persistLayouts() { layouts = previousLayouts; lastLayoutResult = "Could not bring the layout back." }

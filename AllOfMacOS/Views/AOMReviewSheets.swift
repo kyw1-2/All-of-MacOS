@@ -51,6 +51,45 @@ private struct ReviewLine: View {
     }
 }
 
+/// "Run to Here" where steps that ran well would run once more (9.5.9). Reading
+/// it runs nothing.
+struct AOMStepReview: View {
+    struct Request: Identifiable {
+        let automation: AutomationEditorID
+        let step: UUID
+        let actions: [TriggerAction]
+        let again: Set<UUID>
+        let keptCount: Int
+        var id: UUID { step }
+        var running: [TriggerAction] { actions.filter(\.isEnabled) }
+    }
+
+    let request: Request
+    let cancel: () -> Void
+    let confirm: () -> Void
+
+    static func detail(again: Int, kept: Int) -> String {
+        let first = again == 1 ? "1 step ran the last time and will run again." : "\(again) steps ran the last time and will run again."
+        return kept == 0 ? first : first + (kept == 1 ? " 1 is left as it was." : " \(kept) are left as they were.")
+    }
+
+    var body: some View {
+        let running = request.running
+        ReviewSheet(title: "Run to Here", detail: Self.detail(again: request.again.count, kept: request.keptCount),
+                    action: running.count == 1 ? "Run 1 Step" : "Run \(running.count) Steps",
+                    blocked: running.isEmpty, cancel: cancel, confirm: confirm) {
+            List(running) { action in
+                ReviewLine(name: action.displayName, result: request.again.contains(action.id) ? "Runs again" : "Runs",
+                           skipped: request.again.contains(action.id))
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .aomCardBackground(radius: AOMRadius.well)
+        }
+        .frame(width: 440, height: 380)
+    }
+}
+
 struct AOMRewriteReview: View {
     let title: String
     let original: String

@@ -161,16 +161,14 @@ struct SceneEditor: View {
     @State var scene: SceneProfile
     let onSave: (SceneProfile) -> Void
     let onCancel: () -> Void
-    /// 7.60 (line audit W21): an automation runs a scene by its id, so a new
-    /// scene gets one only once it is saved; before, Cancel left a trigger
-    /// that ran nothing.
-    private var isSaved: Bool { SceneStore.shared.scenes.contains { $0.id == scene.id } }
+    /// 9.5.9: what is to run it by itself, added once the scene is saved. It
+    /// was added at once, and ran the scene after Cancel too.
+    @State private var newTriggers: [SystemTriggerKind] = []
     @ObservedObject private var windows = WindowManager.shared
     /// Read once when the editor opens, not on every keystroke (7.3 review).
     @State private var outputs: [AudioOutputDevice] = []
     /// 9.2: the open apps too, and when one opens or quits.
     @State private var openApps: [SceneApp] = []
-    @State private var automationRevision = 0
     @FocusState private var nameFocused: Bool
     /// As it was when the editor opened, and what Done found missing.
     @State private var opened: SceneProfile?
@@ -231,18 +229,28 @@ struct SceneEditor: View {
                 }
                 // 7.22 (DeepSeek 7.21 report §4.6): the scene runs by itself.
                 Section("5 · Run by itself") {
-                    let triggers = automationRevision >= 0 ? SceneAutomation.triggers(for: scene, in: AppState.current?.currentPreset.triggers ?? []) : []
+                    let triggers = SceneAutomation.triggers(for: scene, in: AppState.current?.currentPreset.triggers ?? [])
+                    let taken = SceneAutomation.kinds(of: triggers) + newTriggers
                     ForEach(triggers) { trigger in
                         Label(trigger.input.displayName, systemImage: "bolt").foregroundStyle(trigger.isEnabled ? AOMColor.text : AOMColor.textGuide)
                     }
+                    ForEach(newTriggers, id: \.self) { kind in
+                        HStack {
+                            Label(TriggerInput.systemEvent(kind).displayName, systemImage: "bolt")
+                            Spacer()
+                            Text("Added on Save").aomText(AOMFont.callout, AOMColor.textGuide)
+                            Button { newTriggers.removeAll { $0 == kind } } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Remove \(TriggerInput.systemEvent(kind).displayName)")
+                        }
+                    }
                     Menu("Add a Trigger") {
                         ForEach(SceneAutomation.choices, id: \.title) { choice in
-                            Button(choice.title) { SceneAutomation.add(choice.kind, for: scene); automationRevision += 1 }
+                            Button(choice.title) { newTriggers.append(choice.kind) }.disabled(taken.contains(choice.kind))
                         }
                     }
                     .fixedSize()
-                    .disabled(!isSaved || scene.name.trimmingCharacters(in: .whitespaces).isEmpty)
-                    AOMEditorNote("Adds an automation that runs this scene; change or remove it in Automation › Other Triggers. Save the scene first if it is new.")
+                    AOMEditorNote("Save adds an automation that runs this scene; change or remove it in Automation › Other Triggers.")
                 }
                 if !scene.problems.isEmpty {
                     Section {
@@ -258,7 +266,7 @@ struct SceneEditor: View {
                 Button("Cancel", role: .cancel) { onCancel() }
                 AOMSaveButton(missing: scene.problems.map { problem in
                     .init(message: problem) { if scene.name.aomIsBlank { nameFocused = true } }
-                }) { onSave(scene) }
+                }) { save() }
             }
             .padding(AOMSpace.x3)
         }
@@ -277,10 +285,18 @@ struct SceneEditor: View {
     /// away as Cancel does. It saves them; with nothing changed it closes, and
     /// with something missing it says what, as Save does.
     private func done() {
-        if scene == opened { return onCancel() }
-        guard let problem = scene.problems.first else { return onSave(scene) }
+        if scene == opened, newTriggers.isEmpty { return onCancel() }
+        guard let problem = scene.problems.first else { return save() }
         missing = problem
         if scene.name.aomIsBlank { nameFocused = true }
+    }
+
+    private func save() {
+        onSave(scene)
+        // Where the scene is by now, and only what it doesn't have yet.
+        guard SceneStore.shared.scenes.contains(where: { $0.id == scene.id }) else { return }
+        SceneAutomation.add(newTriggers, for: scene)
+        newTriggers = []
     }
 
     private func readOpenApps() {
@@ -355,14 +371,26 @@ enum SceneAutomation {
         }
     }
 
-    static func add(_ kind: SystemTriggerKind, for scene: SceneProfile) {
+    static func kinds(of triggers: [Trigger]) -> [SystemTriggerKind] {
+        triggers.compactMap { if case .systemEvent(let kind) = $0.input { kind } else { nil } }
+    }
+
+    /// Pure: the automations for `kinds` the scene hasn't got, one of each.
+    static func made(_ kinds: [SystemTriggerKind], for scene: SceneProfile, beside triggers: [Trigger]) -> [Trigger] {
+        var taken = Set(Self.kinds(of: Self.triggers(for: scene, in: triggers)))
+        return kinds.filter { taken.insert($0).inserted }.map { kind in
+            var parameters = ActionParameters()
+            parameters.sceneID = scene.id.uuidString
+            parameters.sceneName = scene.name
+            var trigger = Trigger(name: "Scene: \(scene.name)", input: .systemEvent(kind))
+            trigger.actions = [TriggerAction(actionType: .runScene, parameters: parameters)]
+            return trigger
+        }
+    }
+
+    static func add(_ kinds: [SystemTriggerKind], for scene: SceneProfile) {
         guard let state = AppState.current else { return }
-        var parameters = ActionParameters()
-        parameters.sceneID = scene.id.uuidString
-        parameters.sceneName = scene.name
-        var trigger = Trigger(name: "Scene: \(scene.name)", input: .systemEvent(kind))
-        trigger.actions = [TriggerAction(actionType: .runScene, parameters: parameters)]
-        state.addTrigger(trigger)
+        made(kinds, for: scene, beside: state.currentPreset.triggers).forEach(state.addTrigger)
     }
 }
 

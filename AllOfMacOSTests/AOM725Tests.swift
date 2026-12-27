@@ -115,7 +115,7 @@ final class AOM725Tests: XCTestCase {
         XCTAssertEqual(categories[.neutral], 1800)
         let billed = TimeReport.byProject(sums, projects: [project])
         XCTAssertEqual(billed.first?.amount, 50)
-        let csv = TimeReport.csv(segments, projects: [project]).split(separator: "\n")
+        let csv = TimeReport.csv(segments, projects: [project], titles: true).split(separator: "\n")
         XCTAssertEqual(csv.first, "start,end,app,title,project,minutes,amount")
         XCTAssertTrue(csv.contains { $0.contains("\"News, today\"") }, "commas are quoted")
         XCTAssertEqual(TimeReport.duration(3_720), "1 h 2 min")

@@ -564,8 +564,11 @@ extension QuickCommandPalette {
             }
             if focus.canInterrupt {
                 if run.phase == .focus, !focus.awaitsNextRound, !run.isPaused(at: Date()) {
-                    command("focus.pause", "Pause Focus \(FocusSession.pauseMinutes) Minutes", "Every app opens; the round keeps counting · 집중 잠시 멈춤", "pause.circle",
+                    command("focus.pause", "Open Blocked Apps for \(FocusSession.pauseMinutes) Minutes", "Focus goes on counting · 집중 잠시 멈춤", "pause.circle",
                             keywords: "focus pause snooze break allow apps 집중 멈춤 잠깐 미루기") { focus.pause() }
+                } else if run.isPaused(at: Date()) {
+                    command("focus.resume", "Block Apps Again", "Ends the open minutes of this Focus round · 앱 다시 막기", "moon.fill",
+                            keywords: "focus resume block apps 집중 다시 막기 재개") { focus.resumeBlocking() }
                 }
                 let left = focus.minutesLeft.map { "\(KeepAwakeDurationQuery.title(minutes: $0)) left" } ?? "Waiting for the next round"
                 command("focus.end", "End Focus Session", "\(left) · 집중 끝내기", "moon.zzz",

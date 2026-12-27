@@ -228,6 +228,19 @@ final class AutomationRuns {
         }.map(\.id)
     }
 
+    /// 9.5.9: of the steps "Run to Here" would run, those before `step` that ran
+    /// well the last time and run once more, because AOM started since or they
+    /// were changed. A file they moved is moved again, so it is asked first.
+    func stepsToRepeat(before step: UUID, in actions: [TriggerAction], of trigger: UUID) -> [UUID] {
+        load()
+        guard let last = runs[trigger]?.last(where: { !$0.isMiss }) else { return [] }
+        let kept = Set(stepsToKeep(before: step, in: actions, of: trigger))
+        return actions.prefix { $0.id != step }.filter { action in
+            action.isEnabled && !kept.contains(action.id)
+                && last.steps.contains { $0.id == action.id && ($0.outcome == .ran || $0.outcome == .kept) }
+        }.map(\.id)
+    }
+
     func clear() {
         runs = [:]
         lastSteps = [:]

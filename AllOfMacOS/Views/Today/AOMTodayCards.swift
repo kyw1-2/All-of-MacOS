@@ -51,7 +51,7 @@ struct AOMTodayFocusCard: View {
                  value: awaits ? "0:00" : AOMIslandModel.clock(Int(run.remaining(at: now).rounded(.up))), unit: nil, isBreak: run.phase.isBreak,
                  spoken: FocusSessionSection.spoken(run, now: now, awaits: awaits))
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                Text(awaits ? "Break over" : run.isPaused(at: now) ? "Paused, apps open"
+                Text(awaits ? "Break over" : run.isPaused(at: now) ? FocusSessionSection.openWords(run)
                      : [run.phase.title, run.roundText].compactMap { $0 }.joined(separator: " "))
                     .aomText(AOMFont.callout, AOMColor.textGuide)
                 if awaits {
