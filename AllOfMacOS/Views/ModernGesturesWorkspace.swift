@@ -1471,18 +1471,23 @@ struct ModernGesturesWorkspace: View {
         let peers = inputs.others(trigger)
         return VStack(alignment: .leading, spacing: AOMSpace.x3) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x3) {
+                HStack(spacing: AOMSpace.x2) {
                     inputLabel(trigger)
-                    Spacer(minLength: 0)
+                    Spacer(minLength: AOMSpace.x1)
+                    AOMFoldButton("Full Sentence", isExpanded: $showsSentence)
                     whenControls(trigger, input: input)
                 }
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                    inputLabel(trigger)
+                    HStack(spacing: AOMSpace.x2) {
+                        inputLabel(trigger)
+                        Spacer(minLength: AOMSpace.x1)
+                        AOMFoldButton("Full Sentence", isExpanded: $showsSentence)
+                    }
                     whenControls(trigger, input: input)
                 }
             }
-            AOMFoldButton("Full Sentence", isExpanded: $showsSentence)
             if showsSentence {
+                Divider()
                 AutomationSentenceView(parts: AutomationSentence.parts(trigger, scope: recipeScope(trigger).aomInSentence),
                                        editInput: { toggleInput(trigger, input, to: true) },
                                        open: { openStep($0, of: trigger) },
@@ -1503,8 +1508,9 @@ struct ModernGesturesWorkspace: View {
 
     private func inputLabel(_ trigger: Trigger) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            Text("When").aomText(AOMFont.body, AOMColor.textGuide)
+            Text("When").aomText(AOMFont.headline, AOMColor.textGuide)
             Text(trigger.input.displayName).aomText(AOMFont.headline, AOMColor.text)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
