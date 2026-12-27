@@ -29,6 +29,12 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.5.9
+        Item(version: "9.5.9", symbol: "checkmark.circle", title: "Presses That Do What They Say",
+             detail: "Focus never replaces a running session, layouts are never saved over each other, and Run to Here asks only when a step would run twice.",
+             note: "New"),
+        Item(version: "9.5.9", symbol: "arrow.counterclockwise", title: "Nothing Lost on the Way",
+             detail: "A failed export keeps your edits, scans take more pages, pinboard rules can be undone, and a repository that couldn’t be read says so."),
         // 9.5.8
         Item(version: "9.5.8", symbol: "circle.circle", title: "100% in Full",
              detail: "A limit that is used up shows its whole figure beside the ring in the menu bar panel. Pop-up menus are gray on every page, and tool windows line up.",

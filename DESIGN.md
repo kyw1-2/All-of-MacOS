@@ -5,6 +5,16 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.5.9 — a press does what it says
+
+- A button that starts something never replaces what is running. Its title follows the state, and the state is read again at the press.
+- What isn't known is said as what it is: "Not read", "Was 61%", "Couldn’t Check". It is never 0, empty or up to date. The last figure stays while a new one is asked for.
+- An action on many things says how many before it runs. Undo takes back only what that press did.
+- A failure keeps the work and the way to try again. Clearing what is done never clears what failed.
+- Ask first only when something that already happened would happen again. A first try asks nothing.
+- An export leaves out what is private unless it is chosen by name.
+- "N more" is a button. Whatever a pointer can choose, the keys can reach, and they skip what can't be chosen.
+
 ## 9.5.8 — figures that fit
 
 - A column of figures is as wide as its widest value in its heaviest type: lay the value over that one, hidden. No width in points, and no smaller type to make it fit. A sample for pictures holds the widest value.

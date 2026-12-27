@@ -1,3 +1,25 @@
+## [9.5.9] - 2026-12-27 — Presses that do what they say
+
+- **Focus**: Start never replaces a session that is running. The button reads View Focus or Next Round then. Apps opened for five minutes can be blocked again early, and the end time is shown.
+- **Scenes**: new automations are marked "Added on Save" and are made only when the scene is saved, one for each event.
+- **Window Tiling**: two layouts saved in the same minute are both kept. The message names the layout and has Undo. At 20 layouts, the list opens instead.
+- **Automation**: Run to Here asks first only when steps that already ran would run again, and names them.
+- **Recap**: Export CSV offers a summary, sessions, or sessions with window titles. Titles are left out unless you choose them. Show All lists every app.
+- **Agent usage**: an old figure reads "Was 61%", a finished period "New period", and one never read "Not read". The last figure stays while a new one is asked for.
+- **Repositories**: one that couldn't be read has its own section with Retry and no longer counts as up to date.
+- **Clipboard**: a pinboard's rules show how many copies they will pin, and Undo takes back only those.
+- **Recording editor**: a failed export leaves the window and the edits in place.
+- **Scan with iPhone**: Add Pages keeps the pages already scanned. Choose the page a table is read from, or copy the text of all.
+- **Folder Rules**: files with the same name show their folder in the review.
+- **Tasks**: Clear Finished keeps what failed. Dismiss Failed is separate.
+- **Audio**: the arrow keys skip an output that can't be chosen.
+- **Notch**: "N more" shows the other activities.
+- **Compare**: ⌘[ and ⌘] go from change to change.
+- **Launcher**: Type in English is a setting. A snippet with a mistake offers Fix Snippet.
+- **Local Servers**: Force Stop names the port, the project, the folder and the process.
+
+No decompiled code was used.
+
 ## [9.5.8] - 2026-12-27 — Figures that fit
 
 - **Menu bar panel**: a limit at 100% is shown whole beside its ring. It was cut to "10…". A longer word such as No answer no longer runs into the next ring.
