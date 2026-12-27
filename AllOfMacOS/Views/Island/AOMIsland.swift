@@ -227,6 +227,8 @@ struct AOMIslandBody: View {
                 HStack(spacing: AOMSpace.x3) {
                     AOMIslandHero(activity: first, activate: activate)
                     if shown.count > 1 {
+                        Divider().overlay(AOMColor.islandInkSecondary.opacity(0.25))
+                            .padding(.vertical, AOMSpace.x3).accessibilityHidden(true)
                         VStack(spacing: 0) { ForEach(shown.dropFirst()) { AOMIslandRow(activity: $0, activate: activate) } }
                             .frame(width: AOMSize.islandRows)
                     }
@@ -334,6 +336,8 @@ struct AOMIslandHero: View {
                 HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
                     Text(activity.trailing.isEmpty ? activity.leading : activity.trailing)
                         .font(activity.hasFigure ? AOMFont.islandFigure : AOMFont.islandWord)
+                        .minimumScaleFactor(0.8)
+                        .monospacedDigit()
                         .foregroundStyle(AOMIslandBody.color(activity.tone))
                         .contentTransition(.numericText())
                         .layoutPriority(1)
@@ -346,7 +350,6 @@ struct AOMIslandHero: View {
                     Spacer(minLength: 0)
                 }
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
                 .contentShape(Rectangle())
             }
             .buttonStyle(AOMIslandButtonStyle(inset: 0))
@@ -368,8 +371,8 @@ struct AOMIslandHero: View {
 }
 
 /// Something less urgent: its symbol, its name and its figure. A press does
-/// what its first action does, which takes the figure's place under the
-/// pointer; the second one, where there is one, is the cross at its end.
+/// what its first action does. Never replace a clock with a hover label.
+/// The secondary action has a dedicated target.
 struct AOMIslandRow: View {
     let activity: AOMLiveActivity
     let activate: (AOMLiveActivity, String) -> Void
@@ -384,8 +387,9 @@ struct AOMIslandRow: View {
                         .frame(width: AOMIcon.row)
                     Text(activity.leading).font(AOMFont.glance(activity.leading, AOMFont.body, korean: AOMFont.title).weight(.medium)).foregroundStyle(AOMColor.islandInk).truncationMode(.middle)
                     Spacer(minLength: AOMSpace.x1)
-                    Text(hovering ? activity.actions.first?.title ?? activity.trailing : activity.trailing)
-                        .font(hovering ? AOMFont.body.weight(.semibold) : AOMFont.metric)
+                    Text(activity.trailing.isEmpty ? (activity.actions.first?.title ?? "") : activity.trailing)
+                        .font(AOMFont.metric)
+                        .monospacedDigit()
                         .foregroundStyle(hovering ? AOMColor.islandInk : AOMIslandBody.color(activity.tone))
                         .fixedSize()
                 }
@@ -401,7 +405,7 @@ struct AOMIslandRow: View {
                 Button { activate(activity, second.id) } label: {
                     Image(systemName: second.id == "repeat" ? "arrow.clockwise" : "xmark")
                         .font(AOMFont.badge).foregroundStyle(AOMColor.islandInkSecondary)
-                        .frame(width: AOMSpace.x5, height: AOMSpace.x6).contentShape(Rectangle())
+                        .frame(width: AOMSpace.x7, height: AOMSpace.x7).contentShape(Rectangle())
                 }
                 .buttonStyle(AOMIslandButtonStyle())
                 .help(second.title)
