@@ -209,7 +209,7 @@ struct AOMActionMenu: ViewModifier {
             .overlay {
                 if isOpen, let ring {
                     RoundedRectangle(cornerRadius: ring, style: .continuous)
-                        .strokeBorder(AOMColor.accent, lineWidth: 2)
+                        .strokeBorder(AOMColor.strongLine, lineWidth: 2)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }

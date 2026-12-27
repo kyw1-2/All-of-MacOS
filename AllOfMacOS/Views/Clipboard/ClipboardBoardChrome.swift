@@ -122,6 +122,7 @@ enum ClipboardCardSnippet {
 struct ClipboardSearchBar: View {
     @Binding var text: String
     var focus: FocusState<Bool>.Binding
+    @ObservedObject private var focusVisibility = AOMFocusVisibility.shared
     /// "12 matches" while a search or filter narrows the board.
     var resultLabel: String?
     var indexing: Bool
@@ -196,7 +197,7 @@ struct ClipboardSearchBar: View {
         .background(focused ? AOMColor.object : (hovering ? AOMColor.groupHover : AOMColor.group), in: Capsule())
         .overlay {
             Capsule()
-                .strokeBorder(focused ? AOMColor.focusRing : (contrast == .increased ? AOMColor.strongLine : Color.clear),
+                .strokeBorder(focused && focusVisibility.keyboardDriven ? AOMColor.focusRing : (focused || contrast == .increased ? AOMColor.strongLine : Color.clear),
                               lineWidth: focused ? 2 : 1)
                 .clipShape(Capsule())
                 .allowsHitTesting(false)

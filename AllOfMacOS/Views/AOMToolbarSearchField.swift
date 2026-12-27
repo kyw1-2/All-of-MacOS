@@ -33,6 +33,7 @@ struct AOMPageSearchField: View {
     let prompt: String
     var focusRequest: Binding<Bool>?
     @State private var focused = false
+    @ObservedObject private var focusVisibility = AOMFocusVisibility.shared
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -40,7 +41,7 @@ struct AOMPageSearchField: View {
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: AOMButtonMetrics.height(.regular))
             .background(AOMColor.controlFill(scheme), in: Capsule())
-            .overlay { if focused { Capsule().strokeBorder(AOMColor.accent, lineWidth: 1.5) } }
+            .overlay { if focused { Capsule().strokeBorder(focusVisibility.keyboardDriven ? AOMColor.focusRing : AOMColor.strongLine, lineWidth: 1.5) } }
     }
 }
 

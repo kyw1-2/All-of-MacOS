@@ -61,11 +61,8 @@ struct AOMFocusRingModifier: ViewModifier {
 // MARK: - Object cards (7.46)
 
 extension View {
-    /// 7.46 (DESIGN.md "Calm canvas, real objects"): the card of an object —
-    /// a clip, a capture, a tile. `AOMColor.object` and the card's one shadow;
-    /// under the pointer its fill changes. A selected card gets a 2 pt accent ring
-    /// just outside its edge (7.66; 3 pt before), grey while the window is inactive or `dimSelection`
-    /// (the search field has the keyboard). No scale, ever.
+    /// Selected objects use neutral ink. The edge is quieter while
+    /// searching or when the window is inactive.
     func aomObjectCard(selected: Bool = false, dimSelection: Bool = false,
                        radius: CGFloat = AOMRadius.card) -> some View {
         modifier(AOMObjectCard(selected: selected, dimSelection: dimSelection, radius: radius))

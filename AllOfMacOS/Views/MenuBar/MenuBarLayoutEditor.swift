@@ -1401,18 +1401,10 @@ struct MenuBarMap: View {
             .overlay {
                 if selected {
                     RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-                        .strokeBorder(windowState == .inactive ? ink.opacity(0.75) : AOMColor.accent, lineWidth: 2)
+                        .strokeBorder(windowState == .inactive ? ink.opacity(0.75) : ink, lineWidth: 2)
                 }
             }
-            // 7.37 (D4): where the keyboard is, in the system's focus colour
-            // (the selection keeps the accent ring inside it).
-            .overlay {
-                if cursor {
-                    RoundedRectangle(cornerRadius: AOMRadius.control + AOMSpace.x0_5, style: .continuous)
-                        .strokeBorder(AOMColor.focusRing, lineWidth: 2)
-                        .padding(-2)
-                }
-            }
+            .aomFocusRing(cursor, radius: AOMRadius.control)
             .contentShape(Rectangle())
             .onTapGesture { cursorID = entry.id; selectedID = entry.id; focused.wrappedValue = true }
             .help(label)

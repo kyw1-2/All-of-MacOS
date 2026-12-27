@@ -113,13 +113,13 @@ struct ClipboardCardView: View, Equatable {
                 .strokeBorder(AOMColor.hairline, lineWidth: 0.5)
                 .allowsHitTesting(false)
         }
-        // Paste draws a ring outside the card: accent while the shelf has
+        // The shelf shows a stronger neutral outline while it has
         // focus, gray while typing in the search field.
         .overlay {
             if isSelected {
                 ClipboardCardAnchor(id: entry.id).allowsHitTesting(false).accessibilityHidden(true)
                 RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
-                    .strokeBorder(searchActive ? AOMColor.textGuide : AOMColor.accent, lineWidth: 2)
+                    .strokeBorder(searchActive ? AOMColor.textGuide : AOMColor.text, lineWidth: 2)
                     .padding(-2)
                     .allowsHitTesting(false)
             }

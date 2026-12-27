@@ -819,7 +819,7 @@ struct CaptureShelfCard: View, Equatable {
         .overlay { shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5).allowsHitTesting(false) }
         .overlay {
             if isChosen {
-                shape.strokeBorder(searchActive ? AOMColor.textGuide : AOMColor.accent, lineWidth: 2)
+                shape.strokeBorder(searchActive ? AOMColor.textGuide : AOMColor.text, lineWidth: 2)
                     .padding(-2).allowsHitTesting(false)
             }
         }
