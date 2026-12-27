@@ -508,7 +508,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
 
     /// "62%, resets 4:10 PM", "New since 4:10 PM".
     nonisolated static func words(_ limit: AgentLimit, now: Date) -> String {
-        if limit.isOver(at: now) { return limit.resets.map { "New since \(clock($0, now: now))" } ?? "Reading expired" }
+        if limit.isOver(at: now) { return limit.resets.map { "New since \(clock($0, now: now))" } ?? "Previous period, \(limit.percent)% used" }
         let state = limit.isReached ? "Limit reached" : "\(limit.percent)% used"
         return [state, limit.resets.map { "resets \(clock($0, now: now))" }].compactMap { $0 }.joined(separator: ", ")
     }

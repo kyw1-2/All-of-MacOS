@@ -184,14 +184,14 @@ struct AOMUsageDetails: View {
                 Text(problem).aomText(AOMFont.callout, AOMColor.warningText)
             }
             ForEach(cell.readings) { limit in
-                let expired = limit.isOver(at: cell.now) || limit.isStale(at: cell.now)
+                let isNow = !limit.isOver(at: cell.now) && !limit.isStale(at: cell.now)
                 if limit.id == cell.readings.first?.id || limit.group != previousGroup(of: limit) { Divider() }
                 VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     HStack {
                         Text([limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst)
                         Spacer()
-                        Text(expired ? "Expired · was \(limit.percent)%" : "\(limit.percent)% used")
-                            .aomText(AOMFont.headline.monospacedDigit(), !expired && limit.percent >= 90 ? AOMColor.warningText : AOMColor.text)
+                        Text(AOMAgentUsage.figure(limit, now: cell.now))
+                            .aomText(AOMFont.headline.monospacedDigit(), isNow && limit.percent >= 90 ? AOMColor.warningText : AOMColor.text)
                             .fixedSize()
                     }
                     .aomText(AOMFont.body, AOMColor.text)
@@ -232,7 +232,7 @@ struct AOMAgentTable: View {
                     ProgressView().controlSize(.small).accessibilityLabel("Refreshing usage")
                 } else if let seen = cells.flatMap(\.readings).map(\.seen).max() {
                     Text(seen, style: .time).aomText(AOMFont.caption, AOMColor.textGuide)
-                        .help("Most recent reading across all agents")
+                        .help("The newest reading. Each agent’s details have its own time.")
                         .accessibilityLabel("Last reading \(seen.formatted(date: .abbreviated, time: .shortened))")
                 }
                 Button { monitor.ask(ifOlderThan: 0) } label: {
@@ -340,8 +340,8 @@ enum AOMAgentUsage {
                 let busy = asking.contains(agent)
                 let trouble = busy ? nil : trouble
                 let why = steps[agent].map(AgentSetUp.words) ?? trouble.map { AgentLimitsMonitor.words($0, of: agent) }
-                    ?? (busy || own.isEmpty ? "Checking usage…" : "Last reading expired")
-                let fallback = busy || own.isEmpty ? "Asking…" : "Expired"
+                    ?? (busy ? "Checking usage…" : reason(own, now: now))
+                let fallback = busy ? "Asking…" : word(own, now: now)
                 return Cell(agent: agent, percent: nil, lines: [], word: steps[agent].map(word) ?? trouble.map(word) ?? fallback,
                             canSetUp: steps[agent] == nil && AgentSetUp.title(trouble, of: agent) != nil,
                             help: ([agent.name, why] + known).joined(separator: "\n"), readings: own, trouble: trouble, reason: why, now: now)
@@ -355,6 +355,23 @@ enum AOMAgentUsage {
                         readings: own, trouble: trouble,
                         reason: asking.contains(agent) ? "Refreshing…" : trouble == .missing ? "From local activity" : trouble.map { AgentLimitsMonitor.words($0, of: agent) }, now: now)
         }
+    }
+
+    /// 9.5.9: "Expired" stood for a figure that is only old and for a period
+    /// that is over, and "Asking…" where nobody asked. Pure.
+    static func word(_ own: [AgentLimit], now: Date) -> String {
+        guard !own.isEmpty else { return "Not read" }
+        return own.filter { !$0.isOver(at: now) }.max { $0.used < $1.used }.map { "Was \($0.percent)%" } ?? "New period"
+    }
+
+    static func reason(_ own: [AgentLimit], now: Date) -> String {
+        guard !own.isEmpty else { return "Not read yet" }
+        return own.allSatisfy { $0.isOver(at: now) } ? "A new period began. Its use hasn’t been read yet." : "These figures are old. Refresh to update them."
+    }
+
+    /// One limit in its agent's details.
+    static func figure(_ limit: AgentLimit, now: Date) -> String {
+        limit.isOver(at: now) ? "Previous period · \(limit.percent)%" : limit.isStale(at: now) ? "Last \(limit.percent)%" : "\(limit.percent)% used"
     }
 
     /// Only once little is left: which limit it is, and when it begins anew.

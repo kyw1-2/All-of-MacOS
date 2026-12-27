@@ -389,6 +389,9 @@ public final class AOMJobs: ObservableObject {
     /// Clear: whatever ended.
     public func clearEnded() { clear { _ in true } }
 
+    /// 9.5.9: what failed goes on its own; "Clear" took its Try Again too.
+    public func dismissFailed() { clear(\.hasTrouble) }
+
     public var hasEnded: Bool { listed.contains(where: \.state.isEnded) }
 
     private func clear(_ goes: (AOMJobEnd) -> Bool) {

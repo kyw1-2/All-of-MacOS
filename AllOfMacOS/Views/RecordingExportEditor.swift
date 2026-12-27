@@ -1049,6 +1049,7 @@ struct RecordingExportEditor: View {
         let selected = exportClips
         saveProject()
         Task {
+            var succeeded = false
             do {
                 guard var file = projectFile else { throw AOMStudioProjectFile.Problem.sourceChanged }
                 do { try file.checkRecording() }
@@ -1072,13 +1073,14 @@ struct RecordingExportEditor: View {
                         outputSuffix: "Cut", clips: selected)
                 }
                 resultURL = exported
+                succeeded = true
                 report("Saved \(exported.lastPathComponent). The original recording was not modified.", tone: .success)
             } catch {
-                report("Couldn't export: \(error.localizedDescription)", tone: .danger)
+                report("Couldn't export: \(error.localizedDescription) Your edits are kept.", tone: .danger)
             }
             isExporting = false
             Self.exporting.remove(source)
-            RecordingExportEditorController.shared.exportFinished(source)
+            RecordingExportEditorController.shared.exportFinished(source, succeeded: succeeded)
         }
     }
 
@@ -1232,11 +1234,16 @@ final class RecordingExportEditorController: NSObject, NSWindowDelegate, AOMUnsa
     /// Windows the user asked to close while they exported (Codex F12).
     private var closeWhenDone: Set<URL> = []
 
-    /// Closes the window if the user tried to while its export ran.
-    func exportFinished(_ source: URL) {
+    /// Closes the window if the user tried to while its export ran. 9.5.9:
+    /// not when it failed; the reason went with the window.
+    func exportFinished(_ source: URL, succeeded: Bool) {
         guard closeWhenDone.remove(source) != nil, let window = windows[source] else { return }
-        window.close()
+        if succeeded { return window.close() }
+        GestureHUD.shared.show(title: "Not Exported", detail: "The window is still open, with the reason and your edits", kind: .failure)
     }
+
+    /// The window of a recording, as tests find it.
+    func window(for source: URL) -> NSWindow? { windows[AOMStudioSourceLink.resolve(source)] }
 
     func open(source: URL) {
         let source = AOMStudioSourceLink.resolve(source)

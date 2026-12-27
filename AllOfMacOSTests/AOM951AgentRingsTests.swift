@@ -166,7 +166,7 @@ final class AOM951AgentRingsTests: XCTestCase {
         XCTAssertEqual([cell.word, cell.lines.isEmpty ? "" : "lines"], ["Sign In", ""])
         XCTAssertTrue(cell.canSetUp)
         XCTAssertTrue(cell.help.contains("Weekly limit: 0% used, as of"), cell.help)
-        XCTAssertEqual(AgentLimitsMonitor.words(old[0], now: now), "Reading expired")
+        XCTAssertEqual(AgentLimitsMonitor.words(old[0], now: now), "Previous period, 3% used")
         XCTAssertFalse(limit(.claude, 300, 3, resets: nil, seen: -50).isStale(at: now))
         XCTAssertTrue(limit(.claude, 300, 3, resets: nil, seen: -61).isStale(at: now), "the app looks a few times a day")
         XCTAssertFalse(limit(.codex, 10_080, 3, seen: -61).isStale(at: now), "nobody worked in it since")

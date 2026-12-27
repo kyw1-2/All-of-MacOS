@@ -45,7 +45,15 @@ final class RepositoriesModel: ObservableObject {
     }
 
     var waiting: [Row] { rows.filter(\.isWaiting) }
-    var others: [Row] { rows.filter { !$0.isWaiting } }
+    /// Read, and nothing waits. 9.5.9: one git couldn't read counted as up to date.
+    var others: [Row] { rows.filter { $0.status != nil && !$0.isWaiting } }
+    var unread: [Row] { rows.filter { $0.status == nil } }
+
+    /// Pure: what the window says under its name.
+    nonisolated static func summary(waiting: Int, unread: Int, all: Int) -> String {
+        let first = waiting > 0 ? "\(waiting) of \(all) wait for you" : unread == 0 ? "All \(all) up to date" : "None waits for you"
+        return unread == 0 ? first : first + " · \(unread) couldn’t be checked"
+    }
     var agentFolders: [String] { defaults.stringArray(forKey: Self.agentsKey) ?? [] }
     var hidden: [String] { defaults.stringArray(forKey: Self.hiddenKey) ?? [] }
 
@@ -135,6 +143,9 @@ final class RepositoriesModel: ObservableObject {
             self.isReading = false
         }
     }
+
+    /// One that couldn't be read, once more; git only looks.
+    func retry(_ row: Row) { readAgain([row.path]) }
 
     /// Only those something changed in.
     private func readAgain(_ paths: Set<String>) {

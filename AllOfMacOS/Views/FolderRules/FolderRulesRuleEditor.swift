@@ -1112,7 +1112,7 @@ struct FolderRulesResultTable: View {
                 if let review = confirmation {
                     AOMFolderReview(name: review.rule.name, offPage: offPage,
                                     summary: Self.runReview(review.items, approves: !review.rule.actionsNeedingApproval.isEmpty),
-                                    rows: review.items.map { ($0.info.name, $0.steps.joined(separator: " → ")) },
+                                    rows: Self.reviewRows(review.items, in: engine.config.folder(review.rule.folderID)?.url),
                                     blocked: model.previewLoading || model.isPreviewStale || !engine.gateIsOpen(),
                                     cancel: { confirmation = nil }) {
                         confirmation = nil
@@ -1148,6 +1148,20 @@ struct FolderRulesResultTable: View {
 
     private var savedRuleIsOn: Bool {
         engine.moduleOn && engine.config.isEnabled && (model.draftBase?.isEnabled ?? rule.isEnabled)
+    }
+
+    /// 9.5.9: a file in a folder below says where it is, so two of one name are
+    /// two; and one that will share its name on the way says so in its own row. Pure.
+    static func reviewRows(_ items: [FolderRulePreviewItem], in folder: URL?) -> [(name: String, steps: String)] {
+        let key = { (item: FolderRulePreviewItem) in item.steps.joined(separator: "\n") + "\n" + item.info.name.lowercased() }
+        let counts = Dictionary(items.map { (key($0), 1) }, uniquingKeysWith: +)
+        let root = folder.map { $0.standardizedFileURL.path + "/" }
+        return items.map { item in
+            let path = item.info.url.standardizedFileURL.path
+            let name = root.flatMap { path.hasPrefix($0) ? String(path.dropFirst($0.count)) : nil } ?? item.info.name
+            let steps = item.steps.joined(separator: " → ")
+            return (name, (counts[key(item)] ?? 0) > 1 ? steps + " (same name as another; gets a number)" : steps)
+        }
     }
 
     /// The last look before a run: what happens to how many, the names that

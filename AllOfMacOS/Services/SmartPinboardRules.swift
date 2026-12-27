@@ -49,6 +49,22 @@ final class SmartPinboardRuleStore: ObservableObject {
     }
 }
 
+/// What a board's rules find in History. Pure.
+struct SmartPinboardPlan: Equatable, Sendable {
+    /// On no pinboard: these would be pinned.
+    var loose: Set<UUID> = []
+    var here = 0
+    var elsewhere = 0
+
+    var button: String { loose.isEmpty ? "Pin Matching Copies" : loose.count == 1 ? "Pin 1 Copy" : "Pin \(loose.count) Copies" }
+
+    var note: String {
+        guard !loose.isEmpty || here + elsewhere > 0 else { return "No copies in History match" }
+        let others = [here > 0 ? "\(here) already here" : nil, elsewhere > 0 ? "\(elsewhere) on other pinboards, left there" : nil].compactMap { $0 }
+        return others.joined(separator: " · ")
+    }
+}
+
 extension ClipboardStore {
     /// Pins a just-captured copy to the pinboards its Smart Rules choose.
     func fileBySmartRules(_ entryID: UUID, rules: SmartPinboardRuleStore = .shared) {
@@ -64,13 +80,35 @@ extension ClipboardStore {
     /// 9.2 (re-review 04-30): all of them, looked through off the main thread;
     /// it stopped at the newest 200 and didn't say so.
     func smartRuleMatches(_ boardRules: [SmartPinboardRule]) async -> Set<UUID> {
-        guard !boardRules.isEmpty else { return [] }
-        let loose = entries.filter { $0.pinboardIDs.isEmpty }
+        await smartRulePlan(boardRules, boardID: UUID()).loose
+    }
+
+    /// 9.5.9: the same, with how many match and are on the board, or on
+    /// another one, where they stay.
+    func smartRulePlan(_ boardRules: [SmartPinboardRule], boardID: UUID) async -> SmartPinboardPlan {
+        guard !boardRules.isEmpty else { return SmartPinboardPlan() }
+        let entries = entries
         return await Task.detached(priority: .userInitiated) {
-            Set(loose.filter { entry in
+            var plan = SmartPinboardPlan()
+            for entry in entries {
                 let copy = SmartPinboardRuleStore.candidate(entry)
-                return boardRules.contains { SmartPinboardEngine.verdict($0, copy) == .matched }
-            }.map(\.id))
+                guard boardRules.contains(where: { SmartPinboardEngine.verdict($0, copy) == .matched }) else { continue }
+                if entry.pinboardIDs.isEmpty { plan.loose.insert(entry.id) }
+                else if entry.pinboardIDs.contains(boardID) { plan.here += 1 }
+                else { plan.elsewhere += 1 }
+            }
+            return plan
         }.value
+    }
+
+    /// Pins what the plan found and nobody put anywhere since. Those it pinned.
+    func pin(_ plan: SmartPinboardPlan, boardID: UUID) -> Set<UUID> {
+        let ids = Set(entries.filter { plan.loose.contains($0.id) && $0.pinboardIDs.isEmpty }.map(\.id))
+        return pin(entryIDs: ids, boardID: boardID) > 0 ? ids : []
+    }
+
+    /// Undo of that: only those still where it put them.
+    func unfile(_ ids: Set<UUID>, boardID: UUID) {
+        restorePinboards(Dictionary(uniqueKeysWithValues: entries.filter { ids.contains($0.id) && $0.pinboardIDs == [boardID] }.map { ($0.id, []) }))
     }
 }

@@ -13,13 +13,20 @@ struct PhoneScanView: View {
         AOMToolScaffold(focus: "Scan with iPhone", detail: model.pages.isEmpty ? nil : model.pages.count == 1 ? "1 page" : "\(model.pages.count) pages",
                         help: "Your iPhone or iPad opens its camera when you choose it. It has to use the same Apple Account as this Mac, with Wi-Fi and Bluetooth on for both. The pages go into your captures.",
                         helpTopic: "Scan with iPhone", showsStatus: false) {
-            PhoneScanButton(title: model.pages.isEmpty ? "Choose iPhone or iPad…" : "Scan More…", take: model.take)
-                .fixedSize()
+            if model.pages.isEmpty {
+                PhoneScanButton(title: "Choose iPhone or iPad…") { model.take($0) }.fixedSize()
+            } else {
+                PhoneScanButton(title: "Add Pages…") { model.take($0, adding: true) }.fixedSize()
+                PhoneScanButton(title: "New Scan…") { model.take($0) }.fixedSize()
+                    .help("Starts over here. The pages you have stay in your captures.")
+            }
             Spacer(minLength: AOMSpace.x2)
-            if let first = model.pages.first {
-                Button("Copy Table") { AOMFileToolsLauncher.copyTable(first) }
-                    .help(model.pages.count == 1 ? "Opens the page’s table as cells" : "Opens the table of the first page as cells")
-                Button(model.isReading ? "Reading…" : "Copy Text") { model.copyText() }
+            if model.pages.indices.contains(model.selected) {
+                let page = model.selected
+                Button(model.pages.count == 1 ? "Copy Table" : "Table of Page \(page + 1)…") { AOMFileToolsLauncher.copyTable(model.pages[page]) }
+                    .monospacedDigit()
+                    .help(model.pages.count == 1 ? "Opens the page’s table as cells" : "Opens the table of page \(page + 1) as cells. Press another page to choose it.")
+                Button(model.isReading ? "Reading…" : model.pages.count == 1 ? "Copy Text" : "Copy All Text") { model.copyText() }
                     .aomPrimaryButton()
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.isReading)
@@ -35,18 +42,31 @@ struct PhoneScanView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: AOMSpace.x3) {
                         ForEach(model.pages.indices, id: \.self) { index in
-                            Image(decorative: model.pages[index], scale: 2)
-                                .resizable().aspectRatio(contentMode: .fit)
-                                .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                                .overlay { RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 1) }
-                                .accessibilityLabel("Page \(index + 1)")
+                            let isSelected = index == model.selected && model.pages.count > 1
+                            Button { model.select(index) } label: {
+                                VStack(spacing: AOMSpace.x1) {
+                                    Image(decorative: model.pages[index], scale: 2)
+                                        .resizable().aspectRatio(contentMode: .fit)
+                                        .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                                        .overlay { RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 1) }
+                                    if model.pages.count > 1 {
+                                        Text("\(index + 1)").aomText(AOMFont.callout.weight(isSelected ? .semibold : .regular).monospacedDigit(), isSelected ? AOMColor.text : AOMColor.textGuide)
+                                    }
+                                }
+                                .padding(AOMSpace.x2)
+                                .background(isSelected ? AOMColor.sunken : .clear, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Page \(index + 1)")
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
                 }
                 .scrollIndicators(.aomQuiet)
             }
         }
-        .frame(minWidth: 480, minHeight: 320)
+        .frame(minWidth: 540, minHeight: 320)
     }
 }
 
@@ -112,10 +132,11 @@ struct PhoneScanButton: NSViewRepresentable {
 }
 
 extension AOMFileToolsLauncher {
-    static func scanWithPhone() {
-        AOMToolWindows.shared.show(PhoneScanView.window, title: "Scan with iPhone", size: NSSize(width: 600, height: 440),
-                                   minSize: NSSize(width: 480, height: 320), autosave: "AOMPhoneScanWindow") {
-            PhoneScanView(model: PhoneScanModel())
+    /// `pages`: only the pictures of the previews.
+    static func scanWithPhone(pages: [CGImage] = []) {
+        AOMToolWindows.shared.show(PhoneScanView.window, title: "Scan with iPhone", size: NSSize(width: 640, height: 460),
+                                   minSize: NSSize(width: 540, height: 320), autosave: "AOMPhoneScanWindow") {
+            PhoneScanView(model: PhoneScanModel(pages: pages))
         }
     }
 }

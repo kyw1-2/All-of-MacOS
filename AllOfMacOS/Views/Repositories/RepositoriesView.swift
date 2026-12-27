@@ -20,7 +20,7 @@ struct RepositoriesView: View {
 
     private var detail: String? {
         guard model.hasRead, !model.rows.isEmpty else { return nil }
-        return model.waiting.isEmpty ? "All \(model.rows.count) up to date" : "\(model.waiting.count) of \(model.rows.count) wait for you"
+        return RepositoriesModel.summary(waiting: model.waiting.count, unread: model.unread.count, all: model.rows.count)
     }
 
     var body: some View {
@@ -41,12 +41,12 @@ struct RepositoriesView: View {
         .onAppear { model.startViewing() }
         .onDisappear { model.stopViewing() }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("repositories.list", ["waiting": model.waiting.count, "others": model.others.count])
+        .aomPreviewSection("repositories.list", ["waiting": model.waiting.count, "others": model.others.count, "unread": model.unread.count])
 #endif
     }
 
     @ViewBuilder private var content: some View {
-        let waiting = shown(model.waiting), others = shown(model.others)
+        let waiting = shown(model.waiting), others = shown(model.others), unread = shown(model.unread)
         if let problem = model.problem {
             AOMNotice(.error, "Git Isn’t Installed", detail: problem) {
                 Button("Copy Command") { AOMPlainText.write("xcode-select --install") }
@@ -59,13 +59,16 @@ struct RepositoriesView: View {
                           message: "Add the folder your projects are in. AOM finds the repositories inside it.") {
                 Button("Add Folder…") { addFolder() }.aomPrimaryButton()
             }
-        } else if waiting.isEmpty, others.isEmpty {
+        } else if waiting.isEmpty, others.isEmpty, unread.isEmpty {
             AOMEmptyState.noResults(for: query) { query = "" }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.x4) {
                     if !waiting.isEmpty {
                         AOMSection("Waiting for You", detail: "\(waiting.count)") { rows(waiting) }
+                    }
+                    if !unread.isEmpty {
+                        AOMSection("Couldn’t Check", detail: "\(unread.count)") { rows(unread) }
                     }
                     if !others.isEmpty {
                         AOMSection("Up to Date", detail: "\(others.count)") { rows(others) }
@@ -126,10 +129,12 @@ struct RepositoryRow: View {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 HStack(spacing: AOMSpace.x2) {
                     Text(row.name).aomText(AOMFont.headline, AOMColor.text).lineLimit(1).truncationMode(.middle)
-                    Label(row.status?.branch ?? "No branch", systemImage: "arrow.triangle.branch")
-                        .labelStyle(.titleAndIcon)
-                        .aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
-                        .help(row.status?.upstream.map { "Follows \($0)" } ?? "Follows no branch of a remote")
+                    if let status = row.status {
+                        Label(status.branch ?? "No branch", systemImage: "arrow.triangle.branch")
+                            .labelStyle(.titleAndIcon)
+                            .aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
+                            .help(status.upstream.map { "Follows \($0)" } ?? "Follows no branch of a remote")
+                    }
                 }
                 Text(place).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).truncationMode(.middle).help(row.path)
             }
@@ -139,7 +144,9 @@ struct RepositoryRow: View {
                 .multilineTextAlignment(.trailing)
                 .lineLimit(2)
                 .layoutPriority(1)
-            if let first = actions.first {
+            if row.status == nil {
+                Button("Retry") { model.retry(row) }.disabled(model.isReading).help("Reads it again; nothing in it changes")
+            } else if let first = actions.first {
                 Button(first.title.replacingOccurrences(of: "Open in ", with: "")) { first.run() }.help(first.title)
             }
             AOMActionsButton("Actions for \(row.name)") { actions }
@@ -151,7 +158,7 @@ struct RepositoryRow: View {
         .contentShape(Rectangle())
         .aomActionMenu { actions }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(row.name), \(row.status?.branch ?? "no branch")\(words.isEmpty ? "" : ", " + words)")
+        .accessibilityLabel("\(row.name), \(row.status.map { $0.branch ?? "no branch" } ?? "couldn’t be checked")\(words.isEmpty ? "" : ", " + words)")
         .accessibilityActions { AOMSpokenActions { actions } }
     }
 

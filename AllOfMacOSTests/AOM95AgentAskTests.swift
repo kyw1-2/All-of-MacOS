@@ -147,7 +147,7 @@ final class AOM95AgentAskTests: XCTestCase {
         XCTAssertEqual(local.map(\.canSetUp), [false])
         XCTAssertEqual(local.first?.percentage(for: 10_080), "0%")
         XCTAssertFalse(local.first?.help.contains("agy") ?? true)
-        XCTAssertEqual(AOMAgentUsage.cells([], troubles: [:], present: [.codex], now: now).map(\.word), ["Asking…"])
+        XCTAssertEqual(AOMAgentUsage.cells([], troubles: [:], present: [.codex], now: now).map(\.word), ["Not read"])
     }
 
     func testTheOwnerOfALimit() {

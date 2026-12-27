@@ -43,7 +43,9 @@ struct AgentLimitsRows: View {
         if let step = setUp.steps[agent] { return AgentSetUp.words(step) }
         if hasReading(limits, now: now) { return pace(limits, now: now) }
         if let problem = setUp.problems[agent] { return problem }
-        guard let trouble = monitor.troubles[agent] else { return monitor.present.contains(agent) ? "Asking…" : "Not on this Mac" }
+        guard let trouble = monitor.troubles[agent] else { 
+            return monitor.asking.contains(agent) ? "Asking…" : limits.isEmpty && !monitor.present.contains(agent) ? "Not on this Mac" : AOMAgentUsage.reason(limits, now: now)
+        }
         return AgentLimitsMonitor.words(trouble, of: agent)
     }
 
@@ -58,7 +60,7 @@ struct AgentLimitsRows: View {
     }
 
     private func bar(_ limit: AgentLimit, now: Date) -> some View {
-        let isOver = limit.isOver(at: now), words = AgentLimitsMonitor.words(limit, now: now)
+        let isOver = limit.isOver(at: now), words = (limit.isStale(at: now) && !isOver ? "Last read: " : "") + AgentLimitsMonitor.words(limit, now: now)
         return VStack(alignment: .leading, spacing: AOMSpace.x1) {
             HStack(spacing: AOMSpace.x2) {
                 Text([limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst)

@@ -12,8 +12,13 @@ struct SmartPinboardRulesSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: [SmartPinboardRule] = []
     @State private var loaded = false
-    @State private var filedNote: String?
-    @State private var isFiling = false
+    /// What the rules as they stand find; nil while it is looked up.
+    @State private var plan: SmartPinboardPlan?
+    @State private var filed: Set<UUID> = []
+
+    private var live: [SmartPinboardRule] {
+        draft.filter { $0.isEnabled && SmartPinboardEngine.problem(in: $0) == nil }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,6 +44,14 @@ struct SmartPinboardRulesSheet: View {
         }
         .frame(width: 620, height: 560)
         .background(AOMColor.canvas)
+        .task(id: Look(rules: live, history: store.revision, count: recount)) {
+            plan = nil
+            guard !live.isEmpty else { return }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            let found = await store.smartRulePlan(live, boardID: board.id)
+            if !Task.isCancelled { plan = found }
+        }
+        .onChange(of: live) { _, _ in filed = [] }
         .onAppear {
             guard !loaded else { return }
             rules.prune(keeping: store.boards)
@@ -47,6 +60,13 @@ struct SmartPinboardRulesSheet: View {
             loaded = true
         }
     }
+
+    private struct Look: Equatable {
+        let rules: [SmartPinboardRule]
+        let history: Int
+        let count: Int
+    }
+    @State private var recount = 0
 
     private var header: some View {
         HStack(spacing: AOMSpace.x3) {
@@ -103,11 +123,16 @@ struct SmartPinboardRulesSheet: View {
 
     private var footer: some View {
         HStack(spacing: AOMSpace.x2) {
-            Button("File Matching Copies") { fileHistory() }
-                .disabled(isFiling || draft.allSatisfy { !$0.isEnabled || SmartPinboardEngine.problem(in: $0) != nil })
-                .help("Pin the copies in History that these rules match")
-            if let filedNote {
-                Text(filedNote).aomText(AOMFont.callout, AOMColor.textGuide)
+            Button(plan?.button ?? "Pin Matching Copies") { fileHistory() }
+                .monospacedDigit()
+                .disabled(plan?.loose.isEmpty ?? true)
+                .help("Pins the copies in History that these rules match and that are on no pinboard")
+            if !filed.isEmpty {
+                Text(filed.count == 1 ? "Pinned 1 copy" : "Pinned \(filed.count) copies").aomText(AOMFont.callout, AOMColor.textGuide)
+                Button("Undo") { store.unfile(filed, boardID: board.id); filed = []; count() }
+            } else if !live.isEmpty {
+                Text(plan?.note ?? "Looking in History…").aomText(AOMFont.callout, AOMColor.textGuide)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             Button("Cancel") { dismiss() }
@@ -126,14 +151,14 @@ struct SmartPinboardRulesSheet: View {
     /// Only what is in the history now. 9.3.1: it saved the rules as well, so
     /// Cancel left them on for every copy to come.
     private func fileHistory() {
-        let live = draft.filter { $0.isEnabled && SmartPinboardEngine.problem(in: $0) == nil }
-        isFiling = true
-        Task {
-            let pinned = await store.pin(entryIDs: store.smartRuleMatches(live), boardID: board.id)
-            isFiling = false
-            filedNote = pinned == 0 ? "No copies in History match" : "Pinned \(pinned) cop\(pinned == 1 ? "y" : "ies")"
-        }
+        guard let plan else { return }
+        filed = store.pin(plan, boardID: board.id)
+        count()
     }
+
+    /// Counted before anything is pressed (9.5.9), and again as the rules or
+    /// History change.
+    private func count() { recount += 1 }
 
     private func add(_ template: Template) {
         draft.append(SmartPinboardRule(name: template.name, boardID: board.id, matchAll: template.matchAll,

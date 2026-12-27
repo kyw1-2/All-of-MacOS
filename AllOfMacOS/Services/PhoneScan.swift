@@ -10,19 +10,26 @@ final class PhoneScanModel: ObservableObject {
     @Published private(set) var pages: [CGImage] = []
     @Published private(set) var isReading = false
     @Published private(set) var problem: String?
+    /// The page Copy Table reads.
+    @Published private(set) var selected = 0
     private let history: CaptureHistory
 
-    init(history: CaptureHistory = .shared) { self.history = history }
+    init(history: CaptureHistory = .shared, pages: [CGImage] = []) {
+        self.history = history
+        self.pages = pages
+    }
 
     /// What macOS hands over: a PDF of scanned pages, or one photo.
-    func take(_ pasteboard: NSPasteboard) -> Bool {
+    /// `adding`: after the pages that are here (9.5.9: "Scan More…" took their place).
+    func take(_ pasteboard: NSPasteboard, adding: Bool = false) -> Bool {
         let images = Self.images(from: pasteboard)
         guard !images.isEmpty else {
             problem = "macOS handed over nothing AOM can read. Try once more."
             return false
         }
         problem = nil
-        pages = images
+        selected = adding ? pages.count : 0
+        pages = (adding ? pages : []) + images
         // The last page first, so that the first is on top of the history.
         for image in images.reversed() {
             let size = CGRect(x: 0, y: 0, width: CGFloat(image.width) / 2, height: CGFloat(image.height) / 2)
@@ -32,6 +39,12 @@ final class PhoneScanModel: ObservableObject {
     }
 
     func forgetProblem() { problem = nil }
+
+    func select(_ page: Int) { if pages.indices.contains(page) { selected = page } }
+
+    nonisolated static func source(_ read: Int, of all: Int) -> String {
+        all == 1 ? "From 1 page" : read == all ? "From \(all) pages" : "From \(read) of \(all) pages; no text on the others"
+    }
 
     /// The text of every page, a blank line between two.
     func copyText() {
@@ -48,7 +61,7 @@ final class PhoneScanModel: ObservableObject {
                 if texts.isEmpty {
                     GestureHUD.shared.show(title: "No Text Detected", detail: TextCaptureController.nothingFound)
                 } else if AOMPlainText.write(texts.joined(separator: "\n\n")) {
-                    GestureHUD.shared.show(title: "Text Copied", detail: pages.count == 1 ? "From 1 page" : "From \(pages.count) pages")
+                    GestureHUD.shared.show(title: "Text Copied", detail: Self.source(texts.count, of: pages.count))
                 }
             } catch {
                 GestureHUD.shared.show(title: "Text Recognition Failed", detail: error.localizedDescription, kind: .failure)

@@ -288,8 +288,13 @@ struct AOMJobList: View {
             HStack {
                 Text("Tasks").aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x4)
-                if jobs.glance.troubled + jobs.glance.finished > 0 {
-                    Button("Clear Finished") { jobs.clearEnded() }.controlSize(.small)
+                if jobs.glance.troubled > 0 {
+                    Button("Dismiss Failed") { jobs.dismissFailed() }.controlSize(.small)
+                        .help("Takes them off this list, with their Try Again")
+                }
+                if jobs.glance.finished > 0 {
+                    Button("Clear Finished") { jobs.seen() }.controlSize(.small)
+                        .help("Takes those that ended well off this list")
                 }
             }
             if jobs.listed.isEmpty {
