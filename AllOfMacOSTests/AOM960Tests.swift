@@ -220,5 +220,6 @@ final class AOM960Tests: XCTestCase {
             XCTAssertFalse(action.rawValue.isEmpty)
         }
         XCTAssertEqual(WindowNeighborFocus.directions.count, 4)
+        XCTAssertEqual(QuickCommandPalette.windowNeighbors.compactMap { WindowNeighborFocus.directions[$0.type] }, [.left, .right, .up, .down])
     }
 }
