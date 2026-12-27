@@ -136,6 +136,8 @@ public enum SubmissionCheck {
         public var overCount: Int?
         public var verdict = Verdict.noRules
 
+        public init() {}
+
         public var known: Int { rows.count - unknown }
         public var breaksARule: Bool { bytes == nil || overTotal != nil || overCount != nil || rows.contains { !$0.breaches.isEmpty } }
         public func rows(in group: Group) -> [Row] { rows.filter { $0.group == group } }
