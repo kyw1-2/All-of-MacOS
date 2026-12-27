@@ -35,11 +35,32 @@ public enum FileReturnPlan {
     public static func soon(_ now: Date) -> Date { now.addingTimeInterval(30 * 60) }
 
     /// "Tomorrow at 9:00" by the calendar and time zone of now.
-    public static func tomorrow(_ now: Date, calendar: Calendar = .current) -> Date { now }
+    public static func tomorrow(_ now: Date, calendar: Calendar = .current) -> Date {
+        let next = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+            ?? now.addingTimeInterval(86400)
+        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: next) ?? next
+    }
 
-    /// What Today shows: past its time and not finished, then the rest of today; by time.
-    public static func today(_ items: [FileReturn], now: Date, calendar: Calendar = .current) -> [FileReturn] { [] }
+    public static func today(_ items: [FileReturn], now: Date, calendar: Calendar = .current) -> [FileReturn] {
+        items.filter { $0.due <= now || calendar.isDate($0.due, inSameDayAs: now) }
+            .sorted { ($0.due, $0.created, $0.id.uuidString) < ($1.due, $1.created, $1.id.uuidString) }
+    }
 
-    /// "Today, 5:30 PM", "Tomorrow, 9:00 AM", "Jan 9, 9:00 AM"; with the zone when it isn't this one's.
-    public static func words(_ date: Date, now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String { "" }
+    public static func words(_ date: Date, now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        let f = DateFormatter()
+        f.locale = locale
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        let day: String
+        if calendar.isDate(date, inSameDayAs: now) {
+            day = "Today"
+        } else if calendar.isDate(date, inSameDayAs: tomorrow(now, calendar: calendar)) {
+            day = "Tomorrow"
+        } else {
+            f.setLocalizedDateFormatFromTemplate(calendar.isDate(date, equalTo: now, toGranularity: .year) ? "MMMd" : "yMMMd")
+            day = f.string(from: date)
+        }
+        f.setLocalizedDateFormatFromTemplate(calendar.timeZone.identifier == TimeZone.current.identifier ? "jm" : "jmz")
+        return day + ", " + f.string(from: date)
+    }
 }

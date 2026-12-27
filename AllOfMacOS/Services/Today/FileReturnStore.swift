@@ -4,7 +4,7 @@ import AppKit
 /// 9.8: the files to come back to. Today and the launcher read the same store.
 @MainActor
 final class FileReturnStore: ObservableObject {
-    static let shared = FileReturnStore()
+    static let shared = FileReturnStore.local()
     /// Posted on the main queue after `items` changed.
     nonisolated static let didChange = Notification.Name("AOMFileReturnsDidChange")
 
@@ -25,27 +25,280 @@ final class FileReturnStore: ObservableObject {
     /// By time.
     @Published private(set) var items: [FileReturn] = []
     /// A notification was pressed; the app shows that row.
-    var onOpen: ((UUID) -> Void)?
+    var onOpen: ((UUID) -> Void)? {
+        didSet {
+            if let (id, version) = waiting, let onOpen {
+                waiting = nil
+                if valid(id, version) { onOpen(id) }
+            }
+        }
+    }
 
-    init(items: [FileReturn] = []) { self.items = items }
+    private var waiting: (UUID, Int)?
+    private let alerts: FileReturnAlerts
+    private let files: FileReturnFiles
+    private let now: () -> Date
+    private let save: ([FileReturn]) throws -> Void
+    private var started = false
+    private var busy = false
+    private var queue: [CheckedContinuation<Void, Never>] = []
+    private var observer: NSObjectProtocol?
 
-    /// Once at launch: takes the notifications' answers and compares what macOS has waiting.
-    func start() {}
+    convenience init(items: [FileReturn] = []) {
+        self.init(items: items, alerts: FileReturnNotifications(), files: FileReturnFiles(), now: Date.init, save: { _ in })
+    }
 
-    /// The one kept for this same file, wherever it was moved.
-    func existing(for url: URL) -> FileReturn? { nil }
+    init(items: [FileReturn], alerts: FileReturnAlerts, files: FileReturnFiles, now: @escaping () -> Date,
+         save: @escaping ([FileReturn]) throws -> Void) {
+        self.items = Self.sorted(items)
+        self.alerts = alerts
+        self.files = files
+        self.now = now
+        self.save = save
+    }
 
-    /// Keeps it, or moves the one kept already. Asks macOS for permission the first time only.
-    func remind(_ url: URL, at date: Date) async -> Kept { .failed("") }
+    private static func local() -> FileReturnStore {
+        guard !AOMSupportDirectory.isRunningTests, !PresetManager.isUIPreview else { return FileReturnStore() }
+        let url = AOMSupportDirectory.file("FileReturns/reminders.plist")
+        let restored: [FileReturn]?
+        do {
+            restored = try PropertyListDecoder().decode([FileReturn].self, from: Data(contentsOf: url))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            restored = []
+        } catch {
+            restored = nil
+        }
+        let intact = restored.map { rows in
+            Set(rows.map(\.id)).count == rows.count && rows.allSatisfy { $0.version > 0 && $0.version < Int.max }
+        } ?? false
+        let store = FileReturnStore(items: intact ? (restored ?? []) : [], alerts: FileReturnNotifications(),
+                                    files: FileReturnFiles(), now: Date.init) { rows in
+            guard intact else { throw CocoaError(.fileReadCorruptFile) }
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try PropertyListEncoder().encode(rows).write(to: url, options: .atomic)
+        }
+        store.canReconcile = intact
+        return store
+    }
 
-    func move(_ id: UUID, to date: Date) async -> Kept { .failed("") }
+    private var canReconcile = true
 
-    /// Done or no longer wanted: the row, its bookmark and its notifications go.
-    func finish(_ id: UUID) {}
+    func start() {
+        guard !started else { return }
+        started = true
+        alerts.install { [weak self] id, version, opened in
+            guard let self, self.valid(id, version) else { return false }
+            if opened {
+                if let onOpen = self.onOpen { onOpen(id) }
+                else { self.waiting = (id, version) }
+            }
+            return true
+        }
+        guard canReconcile else { return }
+        observer = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.reconcile() }
+        }
+        Task { await reconcile() }
+    }
 
-    /// Mounts nothing and shows no dialog.
-    func find(_ id: UUID) async -> Place { .missing("") }
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
 
-    /// The person picked the file themself.
-    func relink(_ id: UUID, to url: URL) async -> Bool { false }
+    private func valid(_ id: UUID, _ version: Int) -> Bool {
+        items.contains { $0.id == id && $0.version == version && $0.notifies }
+    }
+
+    private static func sorted(_ rows: [FileReturn]) -> [FileReturn] {
+        rows.sorted { ($0.due, $0.created, $0.id.uuidString) < ($1.due, $1.created, $1.id.uuidString) }
+    }
+
+    @discardableResult private func commit(_ rows: [FileReturn]) -> Bool {
+        let updated = Self.sorted(rows)
+        do { try save(updated) } catch { return false }
+        items = updated
+        NotificationCenter.default.post(name: Self.didChange, object: self)
+        return true
+    }
+
+    // Awaiting permission or adding a request releases the main actor. Serialize writers
+    // across those suspension points; finish() can still cancel one immediately.
+    private func acquire() async {
+        if busy { await withCheckedContinuation { queue.append($0) } }
+        else { busy = true }
+    }
+
+    private func release() {
+        if queue.isEmpty { busy = false }
+        else { queue.removeFirst().resume() }
+    }
+
+    func existing(for url: URL) -> FileReturn? {
+        guard let key = files.identity(url) else { return nil }
+        return items.first { files.key($0.bookmark) == key }
+    }
+
+    func remind(_ url: URL, at date: Date) async -> Kept {
+        await acquire()
+        defer { release() }
+        guard date > now(), date.timeIntervalSinceReferenceDate.isFinite else { return .failed("Choose a later time.") }
+        let adapter = files
+        guard let bookmark = await Task.detached(priority: .userInitiated, operation: { adapter.make(url) }).value,
+              let key = files.key(bookmark) else { return .failed("Choose a local file.") }
+        let previous = items.first { files.key($0.bookmark) == key }
+        var next = previous ?? FileReturn(name: url.lastPathComponent, due: date, created: now())
+        next.name = url.lastPathComponent
+        next.bookmark = bookmark
+        return await keep(next, previous: previous, at: date)
+    }
+
+    func move(_ id: UUID, to date: Date) async -> Kept {
+        await acquire()
+        defer { release() }
+        guard let row = items.first(where: { $0.id == id }) else { return .failed("Reminder not found.") }
+        return await keep(row, previous: row, at: date)
+    }
+
+    private func keep(_ item: FileReturn, previous: FileReturn?, at date: Date) async -> Kept {
+        guard date > now(), date.timeIntervalSinceReferenceDate.isFinite, item.version < Int.max else {
+            return .failed("Choose a later time.")
+        }
+        var next = item
+        next.version += previous == nil ? 0 : 1
+        next.due = date
+        next.timeZone = TimeZone.current.identifier
+        next.notifies = await alerts.permitted(ask: true)
+        guard date > now(), !Task.isCancelled,
+              items.first(where: { $0.id == next.id }) == previous else { return .failed("Reminder changed.") }
+        let others = items.filter { $0.id != next.id }
+        guard commit(others + [next]) else { return .failed("Couldn't save the reminder.") }
+        guard next.notifies else {
+            alerts.remove(next.id)
+            return .todayOnly(date)
+        }
+        do {
+            try await alerts.put(next)
+        } catch {
+            guard valid(next.id, next.version) else { return .failed("Reminder removed.") }
+            // A failed replacement may have left the old request in place.
+            let pending = await alerts.pending()
+            guard valid(next.id, next.version) else { return .failed("Reminder removed.") }
+            if pending[next.id] == next.version { return .notifies(date) }
+            let rest = items.filter { $0.id != next.id }
+            if let previous, previous.notifies, pending[next.id] == previous.version, commit(rest + [previous]) {
+                return .failed("Couldn't change the time. The old reminder remains.")
+            }
+            next.notifies = false
+            alerts.remove(next.id)
+            guard commit(rest + [next]) else { return .failed("Couldn't update the reminder.") }
+            return .todayOnly(date)
+        }
+        guard valid(next.id, next.version) else {
+            alerts.remove(next.id)
+            return .failed("Reminder removed.")
+        }
+        return .notifies(date)
+    }
+
+    func finish(_ id: UUID) {
+        guard items.contains(where: { $0.id == id }), commit(items.filter { $0.id != id }) else { return }
+        if waiting?.0 == id { waiting = nil }
+        alerts.remove(id)
+    }
+
+    func find(_ id: UUID) async -> Place {
+        await acquire()
+        defer { release() }
+        let missing = Place.missing("Can't find this file. Reconnect it or choose it again.")
+        guard var item = items.first(where: { $0.id == id }) else { return missing }
+        let adapter = files, data = item.bookmark
+        guard let result = await Task.detached(priority: .userInitiated, operation: { adapter.resolve(data) }).value,
+              items.contains(item), let key = files.key(data), key == files.key(result.bookmark) else { return missing }
+        if result.bookmark != data || item.name != result.url.lastPathComponent {
+            item.bookmark = result.bookmark
+            item.name = result.url.lastPathComponent
+            commit(items.filter { $0.id != id } + [item])
+        }
+        return .here(result.url)
+    }
+
+    func relink(_ id: UUID, to url: URL) async -> Bool {
+        await acquire()
+        defer { release() }
+        let adapter = files
+        guard var item = items.first(where: { $0.id == id }),
+              let data = await Task.detached(priority: .userInitiated, operation: { adapter.make(url) }).value,
+              let key = files.key(data), items.contains(item),
+              !items.contains(where: { $0.id != id && files.key($0.bookmark) == key }) else { return false }
+        item.name = url.lastPathComponent
+        item.bookmark = data
+        return commit(items.filter { $0.id != id } + [item])
+    }
+
+    func reconcile() async {
+        await acquire()
+        defer { release() }
+        let pending = await alerts.pending()
+        for id in pending.keys where !items.contains(where: { $0.id == id && $0.notifies && $0.due > now() }) {
+            alerts.remove(id)
+        }
+        guard items.contains(where: { $0.notifies && $0.due > now() }) else { return }
+        let allowed = await alerts.permitted(ask: false)
+        for var row in items where row.notifies && row.due > now() && valid(row.id, row.version) {
+            if allowed && pending[row.id] == row.version { continue }
+            if allowed {
+                do {
+                    try await alerts.put(row)
+                    if !valid(row.id, row.version) { alerts.remove(row.id) }
+                    continue
+                } catch { }
+            }
+            guard valid(row.id, row.version) else { continue }
+            row.notifies = false
+            if commit(items.filter { $0.id != row.id } + [row]) { alerts.remove(row.id) }
+        }
+    }
+}
+
+/// Keep identity with the bookmark. A stale bookmark can resolve to a new file
+/// at the old path; neither that path nor an inode alone proves identity.
+struct FileReturnFiles: Sendable {
+    struct Target: Sendable {
+        let url: URL
+        let bookmark: Data
+    }
+    private struct Record: Codable {
+        let identity: String
+        let data: Data
+    }
+    var identity: @Sendable (URL) -> String? = { FileReturnFiles.identify($0) }
+    var key: @Sendable (Data) -> String? = { (try? PropertyListDecoder().decode(Record.self, from: $0))?.identity }
+    var make: @Sendable (URL) -> Data? = { FileReturnFiles.bookmark($0) }
+    var resolve: @Sendable (Data) -> Target? = { data in
+        guard let record = try? PropertyListDecoder().decode(Record.self, from: data) else { return nil }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: record.data, options: [.withoutUI, .withoutMounting],
+                                 relativeTo: nil, bookmarkDataIsStale: &stale),
+              FileReturnFiles.identify(url) == record.identity else { return nil }
+        return Target(url: url, bookmark: stale ? (FileReturnFiles.bookmark(url) ?? data) : data)
+    }
+
+    private static func identify(_ url: URL) -> String? {
+        guard url.isFileURL, (url.host ?? "").isEmpty else { return nil }
+        let clean = URL(fileURLWithPath: url.path)
+        guard let values = try? clean.resourceValues(forKeys: [.volumeIsLocalKey, .volumeUUIDStringKey, .isAliasFileKey]),
+              values.volumeIsLocal == true, values.isAliasFile != true, let volume = values.volumeUUIDString else { return nil }
+        var info = stat()
+        guard lstat(clean.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+        return "\(volume):\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)"
+    }
+
+    private static func bookmark(_ url: URL) -> Data? {
+        guard let key = identify(url),
+              let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil),
+              identify(url) == key else { return nil }
+        return try? PropertyListEncoder().encode(Record(identity: key, data: data))
+    }
 }
