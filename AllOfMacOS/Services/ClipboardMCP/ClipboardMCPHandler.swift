@@ -191,6 +191,8 @@ enum ClipboardMCPHandler {
             return date
         }
 
+        func asksForContent(boards: [ClipboardPinboard]) -> Bool { ClipboardSearchQuery(query, boards: boards).hasContentTerms }
+
         /// Pure: what is found, newest first. A match on a hidden item's content
         /// would tell the client what it holds, one guess at a time; such items
         /// answer to metadata only.
@@ -352,7 +354,7 @@ enum ClipboardMCPHandler {
             await ClipboardIntelligence.shared.classifyInBackground(Array(matches.prefix(search.limit)))
             // 9.6.2: as it is now. What was deleted, edited or locked away while
             // it was looked for is neither told nor counted.
-            return found(stillShown(matches, store: store), search, store: store)
+            return found(stillShown(matches, asksForContent: search.asksForContent(boards: store.boards), store: store), search, store: store)
         case "read_item":
             let item = try entry(arguments, store: store)
             await ClipboardIntelligence.shared.classifyInBackground([item])
@@ -376,11 +378,12 @@ enum ClipboardMCPHandler {
         }
     }
 
-    /// The matches that are still to be seen, unchanged, in the order they were found.
-    static func stillShown(_ matches: [ClipboardEntry], store: ClipboardStore) -> [ClipboardEntry] {
+    /// The matches that are still to be seen, unchanged, in the order they were
+    /// found. One that turned out to be a secret answers to metadata only.
+    static func stillShown(_ matches: [ClipboardEntry], asksForContent: Bool, store: ClipboardStore) -> [ClipboardEntry] {
         let now = Dictionary(store.visibleEntries().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return matches.compactMap { match in
-            now[match.id].flatMap { $0.contentVersion == match.contentVersion && !isSecret($0) ? $0 : nil }
+            now[match.id].flatMap { $0.contentVersion == match.contentVersion && !(asksForContent && isSecret($0)) ? $0 : nil }
         }
     }
 

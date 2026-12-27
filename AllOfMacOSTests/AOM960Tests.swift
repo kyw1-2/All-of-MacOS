@@ -177,7 +177,7 @@ final class AOM960Tests: XCTestCase {
         model.query = "budget"
         XCTAssertEqual(model.summary, "No matches")
         model.count = 200; model.index = 1
-        XCTAssertEqual(model.summary, "2 of 200")
+        XCTAssertEqual(model.summary, "2 of 200+", "the look stops at 200, so there may be more")
         for phase: ScreenFindModel.Phase in [.reading, .ready, .changed, .failed("No window")] {
             model.phase = phase
             XCTAssertLessThanOrEqual(NSHostingView(rootView: ScreenFindBar(model: model)).fittingSize.width, ScreenFindPanel.width)

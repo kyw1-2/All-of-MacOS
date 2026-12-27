@@ -24,7 +24,10 @@ final class AOM962Tests: XCTestCase {
         // Chosen anew, the one that is there now may be replaced.
         try AOMFileSlot(place).publish(staged)
         XCTAssertEqual(try String(contentsOf: place, encoding: .utf8), "new")
-        XCTAssertThrowsError(try AOMFileSlot.nameNew(place.path, place.path))
+        let other = folder.appendingPathComponent("b.txt")
+        try Data("other".utf8).write(to: other)
+        XCTAssertThrowsError(try AOMFileSlot.nameNew(other.path, place.path))
+        XCTAssertEqual(try String(contentsOf: place, encoding: .utf8), "new")
     }
 
     func testASaveThatWaitsForTheDiskSaysWhatWentWrong() throws {
