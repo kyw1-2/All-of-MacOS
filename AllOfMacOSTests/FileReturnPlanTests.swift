@@ -1,8 +1,14 @@
 import XCTest
+import UserNotifications
 @testable import AOMCore
 @testable import AllOfMacOS
 
 final class FileReturnPlanTests: XCTestCase {
+    func testUnrelatedAlertKeepsItsPresentation() {
+        XCTAssertEqual(FileReturnNotifications.originalOptions(hasText: true, sound: false, badge: false), [.list, .banner])
+        XCTAssertEqual(FileReturnNotifications.originalOptions(hasText: false, sound: true, badge: true), [.sound, .badge])
+    }
+
     func testLocalTomorrowAcrossDSTAndOverdueRows() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))

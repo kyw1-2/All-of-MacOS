@@ -79,17 +79,36 @@ final class FileReturnNotifications: NSObject, FileReturnAlerts, UNUserNotificat
         center?.removeDeliveredNotifications(withIdentifiers: ids)
     }
 
+    // A center with no delegate presents the original notification. A delegate
+    // that omits willPresent, in contrast, implicitly silences it.
+    static func originalOptions(hasText: Bool, sound: Bool, badge: Bool) -> UNNotificationPresentationOptions {
+        var options: UNNotificationPresentationOptions = hasText ? [.list, .banner] : []
+        if sound { options.insert(.sound) }
+        if badge { options.insert(.badge) }
+        return options
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                            withCompletionHandler completion: @escaping (UNNotificationPresentationOptions) -> Void) {
         guard let (id, version) = Self.key(notification.request) else {
-            if previous?.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: completion) == nil {
-                completion([])
+            if let previous {
+                if previous.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: completion) == nil {
+                    completion([])
+                }
+            } else {
+                let content = notification.request.content
+                let text = !content.title.isEmpty || !content.subtitle.isEmpty || !content.body.isEmpty
+                completion(Self.originalOptions(hasText: text, sound: content.sound != nil, badge: content.badge != nil))
             }
             return
         }
         Task { @MainActor in
             completion(handle?(id, version, false) == true ? [.banner, .list, .sound] : [])
         }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, openSettingsFor notification: UNNotification?) {
+        previous?.userNotificationCenter?(center, openSettingsFor: notification)
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
