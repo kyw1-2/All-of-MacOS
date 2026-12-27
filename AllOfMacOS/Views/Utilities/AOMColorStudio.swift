@@ -150,6 +150,7 @@ struct AOMColorStudioView: View {
                         Image(systemName: "doc.on.doc").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
                     }
                     .padding(.horizontal, AOMSpace.x3)
+                    .padding(.vertical, AOMSpace.x1)
                     .frame(minHeight: AOMSize.rowSingle)
                     .contentShape(Rectangle())
                 }

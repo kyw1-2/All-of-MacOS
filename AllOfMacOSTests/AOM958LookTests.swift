@@ -22,15 +22,15 @@ final class AOM958LookTests: XCTestCase {
     /// "100%" was "10…": its column was 32 points wide.
     func testAFullLimitIsWholeAndNothingMoves() throws {
         func size(_ used: Double) throws -> CGSize { NSHostingView(rootView: AOMAgentRingCell(cell: try cell(used))).fittingSize }
-        let full = try size(100), ring = AOMSize.usageRing + AOMSpace.x1 + AOMSpace.x0_5
+        let full = try size(100), ring = AOMSize.usageRing + AOMSpace.x1
         XCTAssertGreaterThanOrEqual(full.width - ring + 0.5, width("7d", .regular) + AOMSpace.x1 + width("100%", .semibold))
         XCTAssertEqual(try size(0).width, full.width, accuracy: 0.5, "the ring stands still from 0 to 100")
-        XCTAssertLessThanOrEqual(full.width * 3, AOMSize.menuPanelWidth - 2 * AOMSpace.x3 - 2 * AOMSpace.x2)
+        XCTAssertLessThanOrEqual(full.width * 3, AOMSize.menuPanelWidth - 2 * AOMSpace.x3 - 2 * AOMSpace.x1)
     }
 
     /// The words that stand in for figures stay inside a third of the panel.
     func testEveryWordFitsItsPlace() {
-        let third = (AOMSize.menuPanelWidth - 2 * AOMSpace.x3 - 2 * AOMSpace.x2) / 3
+        let third = (AOMSize.menuPanelWidth - 2 * AOMSpace.x3 - 2 * AOMSpace.x1) / 3
         for trouble: AgentTrouble in [.missing, .signedOut, .old, .none, .silent] {
             for cell in AOMAgentUsage.cells([], troubles: [.codex: trouble], present: [.codex], now: now) {
                 XCTAssertLessThanOrEqual(NSHostingView(rootView: AOMAgentRingCell(cell: cell)).fittingSize.width, third, cell.word ?? "")

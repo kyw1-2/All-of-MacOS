@@ -80,7 +80,7 @@ struct AOMAgentUsageLine: View {
             if let cell = cells.first(where: { $0.agent == expanded }) {
                 Divider()
                 AOMUsageDetails(cell: cell, close: dismiss, open: open)
-                    .padding(.horizontal, AOMSpace.x1)
+                    .padding(.horizontal, AOMSpace.x2)
                     // "Refreshing…", a problem or a further limit makes it taller while it is open.
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in DispatchQueue.main.async(execute: resized) }
             }
@@ -108,7 +108,7 @@ struct AOMAgentUsageLine: View {
             if expanded != nil && !PresetManager.isUIPreview { AOMStatusPanelController.shared.escapeStep = nil }
         }
         .padding(.vertical, AOMSpace.x3)
-        .padding(.horizontal, AOMSpace.x2)
+        .padding(.horizontal, AOMSpace.x1)
         .aomPanelTile()
         .aomActionMenu(ring: AOMMenuBarPanelStyle.tileRadius) {
             [.settings("Agent Limits", at: AOMSettingsLink.agentLimits),
@@ -396,7 +396,8 @@ struct AOMAgentRingCell: View {
     let cell: AOMAgentUsage.Cell
 
     var body: some View {
-        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+        // Nearer to its own ring than to the next one.
+        HStack(spacing: AOMSpace.x1) {
             ZStack {
                 if let percent = cell.percent {
                     AOMRing(fraction: Double(percent) / 100, tint: cell.agent.tint, lineWidth: 4)
@@ -423,10 +424,8 @@ struct AOMAgentRingCell: View {
                 }
             }
             .lineLimit(1)
+            // The hidden value keeps the rings still while the figures change.
             .fixedSize()
-            // The rings stand still while the figures change. A longer word moves
-            // its own ring; it never runs into the next one.
-            .frame(minWidth: AOMSize.usageFigures, alignment: .leading)
         }
         .contentShape(Rectangle())
     }
