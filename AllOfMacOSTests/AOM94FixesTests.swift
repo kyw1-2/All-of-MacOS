@@ -76,7 +76,7 @@ final class AOM94FixesTests: XCTestCase {
     func testADeletedSceneComesBackWhereItWas() throws {
         let store = SceneStore(url: try folder().appendingPathComponent("scenes.json"))
         let scenes = ["Work", "Call", "Home"].map { SceneProfile(name: $0) }
-        scenes.forEach(store.save)
+        for scene in scenes { store.save(scene) }
         store.delete(scenes[1].id)
         store.restore(scenes[1], at: 1)
         store.restore(scenes[1], at: 0)
