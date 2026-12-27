@@ -441,17 +441,23 @@ struct ClipboardStudioView: View {
 #endif
             }
         }
-        .padding(.horizontal, AOMSpace.pageMargin)
     }
 
     // 7.38: the page's column is a method of its own; as one chain the body
     // took 0.23 s to type-check.
     private func pageColumn(_ snapshot: ClipboardResultSnapshot?, state: ClipboardEmptyContent) -> some View {
         VStack(spacing: 0) {
-            VStack(spacing: AOMSpace.x3) {
-                header(count: snapshot?.entries.count).padding(.horizontal, AOMSpace.pageMargin)
-                boardBar
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AOMSpace.x4) {
+                    boardBar
+                    header(count: snapshot?.entries.count).frame(minWidth: 356, idealWidth: 410, maxWidth: 480)
+                }
+                VStack(spacing: AOMSpace.x2) {
+                    header(count: snapshot?.entries.count)
+                    boardBar
+                }
             }
+            .padding(.horizontal, AOMSpace.pageMargin)
             .padding(.top, AOMSpace.pageTop)
             // Copies made while storage is blocked are listed but not saved:
             // the library says so above the list, with the way to fix it.
@@ -1320,7 +1326,7 @@ struct ClipboardStudioView: View {
         return VStack(spacing: 0) {
             detailHeader(entry)
                 .padding(.horizontal, AOMSpace.x5)
-                .padding(.vertical, AOMSpace.x4)
+                .padding(.vertical, AOMSpace.x3)
             AOMDivider().padding(.horizontal, AOMSpace.x5)
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.x4) {
@@ -1330,6 +1336,7 @@ struct ClipboardStudioView: View {
                     } else {
                         readingSurface(entry)
                     }
+                    AOMDivider()
                     // 8.17 (U02): the item's own note and tags.
                     ClipNotesTagsEditor(store: store, entry: entry)
                     if !entry.fileURLs.isEmpty {
@@ -1392,7 +1399,7 @@ struct ClipboardStudioView: View {
             guard liveReadableEntry(matching: entry) != nil else { return }
             detailContent = (entry.contentVersion, size, nil)
         })
-        .frame(maxWidth: .infinity, minHeight: media ? AOMSize.tileMin : AOMSize.textPreviewMinHeight,
+        .frame(maxWidth: .infinity, minHeight: media ? AOMSize.tileMin : AOMSize.rowDetail,
                alignment: well ? .center : .topLeading)
         // Prose reads straight off the card; a picture or a file sits
         // in a well.
@@ -2144,7 +2151,7 @@ private struct ClipboardStudioCard: View, Equatable {
         .overlay {
             if isAtCursor {
                 RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-                    .strokeBorder(AOMColor.accent, lineWidth: 2)
+                    .strokeBorder(AOMColor.text, lineWidth: 2)
                     .allowsHitTesting(false)
             }
         }

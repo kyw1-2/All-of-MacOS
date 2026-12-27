@@ -22,8 +22,15 @@ struct ClipNotesTagsEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            tagsRow
-            noteArea
+            if !editingNote && !entry.hasNote && entry.tagList.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: AOMSpace.x2) { tagsRow; noteArea }
+                    VStack(alignment: .leading, spacing: AOMSpace.x2) { tagsRow; noteArea }
+                }
+            } else {
+                tagsRow
+                noteArea
+            }
         }
         .onChange(of: entry.id) { _, _ in editingNote = false; tagInput = "" }
         .onDisappear(perform: keepNote)
@@ -35,7 +42,7 @@ struct ClipNotesTagsEditor: View {
                 Image(systemName: "tag").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
                 TextField("Add tag", text: $tagInput)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 140)
+                    .frame(minWidth: 120, idealWidth: 140, maxWidth: entry.tagList.isEmpty ? .infinity : 160)
                     .focused($tagFocused)
                     .onSubmit { addTyped() }
                     .help("Type a tag and press Return. Commas add several; # is optional.")
@@ -44,7 +51,7 @@ struct ClipNotesTagsEditor: View {
                         ForEach(entry.tagList, id: \.self) { tag in
                             HStack(spacing: AOMSpace.x1) {
                                 Text(tag).font(AOMFont.callout.weight(.medium))
-                                Button { remove(tag) } label: { Image(systemName: "xmark").font(AOMFont.badge) }
+                                Button { remove(tag) } label: { Image(systemName: "xmark").font(AOMFont.badge).frame(width: AOMSpace.x6, height: AOMSpace.x6).contentShape(Rectangle()) }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("Remove tag \(tag)")
                             }

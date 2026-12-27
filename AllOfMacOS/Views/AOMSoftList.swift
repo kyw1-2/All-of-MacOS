@@ -32,12 +32,10 @@ struct AOMRowPlate: View {
     var radius: CGFloat = AOMRadius.well
     @Environment(\.colorScheme) private var scheme
     @Environment(\.aomContrast) private var contrast
-    @Environment(\.aomPageTab) private var pageTab
-
-    /// A page's own colour; the accent outside the main window. Light enough
-    /// that the row's text keeps its colour and its contrast.
+    // A semantic tint can be supplied explicitly. Selection does not
+    // inherit the module icon’s colour.
     static func fill(_ tint: AOMTint?, dark: Bool) -> Color {
-        guard let tint else { return AOMColor.accent.opacity(dark ? 0.22 : 0.11) }
+        guard let tint else { return AOMColor.chromeSelection }
         // Nearly black on a dark sidebar: plain light instead.
         if dark, tint == .ink { return Color.white.opacity(0.14) }
         return dark ? tint.bottomColor.opacity(0.24) : tint.topColor.opacity(0.16)
@@ -46,7 +44,7 @@ struct AOMRowPlate: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if selected || ringed {
-            shape.fill(selected ? Self.fill(tint ?? pageTab?.identity.tint, dark: scheme == .dark) : .clear)
+            shape.fill(selected ? Self.fill(tint, dark: scheme == .dark) : .clear)
                 .overlay {
                     if ringed { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
                     else if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }

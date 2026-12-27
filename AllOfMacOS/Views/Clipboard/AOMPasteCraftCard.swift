@@ -84,11 +84,10 @@ struct AOMPasteCraftCard: View {
         .frame(width: 236, height: 236)
         .overlay(
             shape.strokeBorder(
-                isSelected ? Color.accentColor : AOMCraftColor.hairline,
-                lineWidth: isSelected ? 3.5 : 0.5
+                isSelected ? AOMColor.text : AOMCraftColor.hairline,
+                lineWidth: isSelected ? 2 : 0.5
             )
         )
-        .shadow(color: .black.opacity(isSelected ? 0.18 : 0.10), radius: isSelected ? 10 : 5, y: 3)
         .accessibilityAddTraits(.aomSelected(isSelected))
     }
 
