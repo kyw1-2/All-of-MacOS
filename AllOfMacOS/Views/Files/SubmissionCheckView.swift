@@ -262,7 +262,7 @@ struct SubmissionCheckView: View {
         AOMSection(SubmissionCheck.title(group, in: model.result), detail: rows.count.formatted()) {
             LazyVStack(spacing: 0) {
                 ForEach(rows) { row in
-                    SubmissionCheckRow(row: row, isFirst: row.id == rows.first?.id, fit: model.canFit(row) ? { model.fit(row) } : nil)
+                    SubmissionCheckRow(row: row, isFirst: row.id == rows.first?.id, canFit: model.canFit(row)) { model.fit(row) }
                 }
             }
         }
@@ -290,7 +290,8 @@ struct SubmissionCheckView: View {
 private struct SubmissionCheckRow: View {
     let row: SubmissionCheck.Row
     let isFirst: Bool
-    let fit: (@MainActor () -> Void)?
+    let canFit: Bool
+    let fit: @MainActor () -> Void
 
     /// By its kind where the file isn't at hand: a server that doesn't answer
     /// isn't asked for a picture.
@@ -323,7 +324,7 @@ private struct SubmissionCheckRow: View {
                 .font(AOMFont.callout)
             }
             Spacer(minLength: AOMSpace.x2)
-            if let fit { Button("Fit to a Size…") { fit() }.help("Makes a smaller copy beside it; the file stays as it is") }
+            if canFit { Button("Fit to a Size…") { fit() }.help("Makes a smaller copy beside it; the file stays as it is") }
             if row.seen.mark != nil {
                 AOMIconButton("folder", label: "Show \(row.item.name) in Finder") { FilesFileActions.reveal([row.item.url]) }
             }
