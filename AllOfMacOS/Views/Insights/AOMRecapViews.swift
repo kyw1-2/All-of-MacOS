@@ -49,6 +49,7 @@ struct AOMRecapPoster: View {
                         }
                     }
                 }
+                .padding(.horizontal, AOMSpace.rowInset)
                 .padding(.bottom, AOMSpace.x3)
                 .overlay(alignment: .bottom) { Divider() }
             }

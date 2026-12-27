@@ -249,7 +249,6 @@ enum AOMSize {
     static let boardTime: CGFloat = 66
     static let boardTimeCompact: CGFloat = 52
     static let boardRule: CGFloat = 2
-    static let boardKindRule = CGSize(width: 4, height: 18)
     /// The panel's mini ribbon.
     static let ribbonMini: CGFloat = 28
     /// The context dot on AOM's menu bar mark (4 pt) and its inset.
@@ -258,7 +257,7 @@ enum AOMSize {
     /// The context's disc in the sidebar's footer.
     static let contextDisc: CGFloat = 20
     /// Today's quick actions: the least width of one.
-    static let todayChip: CGFloat = 160
+    static let todayChip: CGFloat = 168
     /// A place in All Tools: two lines of what it is for, and all twelve in
     /// the smallest window.
     static let directoryRow: CGFloat = 70

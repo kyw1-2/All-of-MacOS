@@ -663,7 +663,7 @@ extension QuickCommandPalette {
             }
             .frame(width: fieldWidth, alignment: .leading)
             .frame(maxHeight: .infinity)
-            .background(AOMCraftColor.well)
+            .background(AOMCraftColor.well, in: Rectangle())
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("launcher.action.header", [
@@ -696,7 +696,7 @@ extension QuickCommandPalette {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AOMCraftColor.well)
+        .background(AOMCraftColor.well, in: Rectangle())
         .overlay(alignment: .leading) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Actions for \(item.title)")

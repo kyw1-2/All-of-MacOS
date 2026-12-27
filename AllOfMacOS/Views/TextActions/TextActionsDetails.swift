@@ -181,6 +181,7 @@ struct TextActionsBarDetail: View {
                 names
             }
         }
+        .padding(.horizontal, AOMSpace.rowInset)
         .padding(.bottom, AOMSpace.x2)
         .overlay(alignment: .bottom) { Divider() }
     }

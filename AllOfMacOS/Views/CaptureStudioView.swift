@@ -1974,7 +1974,7 @@ private struct CaptureCard: View {
         .overlay {
             // Around the picture, as around every object that is chosen.
             if isSelected {
-                shape
+                RoundedRectangle(cornerRadius: AOMRadius.well + 3, style: .continuous)
                     .strokeBorder(activeState == .inactive || !isFocused ? AOMColor.openTick : AOMColor.text, lineWidth: 2)
                     .padding(-3)
                     .allowsHitTesting(false)

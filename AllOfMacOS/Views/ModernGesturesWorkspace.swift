@@ -1474,16 +1474,16 @@ struct ModernGesturesWorkspace: View {
                 HStack(spacing: AOMSpace.x2) {
                     inputLabel(trigger)
                     Spacer(minLength: AOMSpace.x1)
-                    AOMFoldButton("Full Sentence", isExpanded: $showsSentence)
+                    sentenceButton
                     whenControls(trigger, input: input)
                 }
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    inputLabel(trigger)
                     HStack(spacing: AOMSpace.x2) {
-                        inputLabel(trigger)
+                        whenControls(trigger, input: input)
                         Spacer(minLength: AOMSpace.x1)
-                        AOMFoldButton("Full Sentence", isExpanded: $showsSentence)
+                        sentenceButton
                     }
-                    whenControls(trigger, input: input)
                 }
             }
             if showsSentence {
@@ -1504,6 +1504,12 @@ struct ModernGesturesWorkspace: View {
         .padding(.vertical, AOMSpace.x2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .aomCardBackground()
+    }
+
+    private var sentenceButton: some View {
+        AOMFoldButton("Sentence", isExpanded: $showsSentence)
+            .fixedSize()
+            .help("Read the whole automation as one sentence")
     }
 
     private func inputLabel(_ trigger: Trigger) -> some View {

@@ -95,7 +95,7 @@ struct MenuBarLayoutEditor: View {
                 selectedItemPanel(lanes, artwork: artwork)
                     .id("menu.selected")
                 VStack(alignment: .leading, spacing: 0) {
-                    placementBar.padding(.vertical, AOMSpace.x2)
+                    placementBar.padding(.trailing, AOMSpace.x3).padding(.vertical, AOMSpace.x2)
                     AOMRowDivider()
                     ForEach(MenuBarSection.allCases) { section in
                         if section != .shown { AOMRowDivider() }

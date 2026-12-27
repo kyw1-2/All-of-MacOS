@@ -71,7 +71,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
         .onAppear {
             // Now, not when this view was made (9.3.1).
             source.refresh(force: true)
-            if shows(.weather), PresetManager.isUIPreview { MenuBarWeather.shared.loadSample(now: clock) }
+            if PresetManager.isUIPreview { MenuBarWeather.shared.loadSample(now: clock) }
         }
         // Pages stay alive behind the selected one: the clock, the weather,
         // the calendar and AOM's own work are read only while Today is on
@@ -85,7 +85,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 clock = Date()
                 source.refresh(now: clock)
                 work.look(now: clock)
-                if shows(.weather) { MenuBarWeather.shared.refreshForToday(now: clock) }
+                MenuBarWeather.shared.refreshForToday(now: clock)
                 // On the minute, so what is next counts down with the menu
                 // bar's clock.
                 let rest = 60 - clock.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
@@ -108,6 +108,8 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 }
             }
             .layoutPriority(1)
+            // Settings offers the weather here; small, and gone when it is off.
+            AOMWeatherChip()
             Spacer(minLength: 0)
             if notes.count == 1, let note = notes.first {
                 AOMTodayNoteRow(note: note)

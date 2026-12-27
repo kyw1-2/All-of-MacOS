@@ -83,7 +83,7 @@ struct FocusSessionSection: View {
                     }
                     Button(action: start) { Label("Start Focus", systemImage: "play.fill") }
                         .aomPrimaryButton()
-                        .controlSize(.large)
+                        .controlSize(.extraLarge)
                         .fixedSize()
                         .keyboardShortcut(.return, modifiers: [.command])
                 }
@@ -217,6 +217,8 @@ struct FocusSessionSection: View {
                 Spacer(minLength: 0)
             }
         }
+        // On the same line as the section titles and rows under it.
+        .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) { Divider() }

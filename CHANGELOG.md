@@ -1,3 +1,16 @@
+## [9.5.7] - 2026-12-27 — Quieter pages
+
+One set of margins, text sizes and list styles on every page. Nothing was taken away.
+
+- **Everywhere**: a chosen row or card is marked in gray or with a dark edge, not in the page's colour or blue. The keyboard's focus ring is still there when you move with the keys. Keys, badges and times are 12 pt, small buttons are larger, and a press shows at once.
+- **Today**: agent usage and what is next come first, recent activity stands beside them, and a line under the date counts the day's runs, captures and copies.
+- **Menu bar panel**: an agent's details take less room and no longer repeat the warning above them. The entry field has a button that clears it.
+- **Clipboard**: pinboards and the search share one line where there is room. Clear Filters stays in sight while the filters scroll.
+- **Menu Bar, System Tools, Recap, Files**: what stood in a second header is in the first, so the page's work begins higher.
+- **Text Actions, Focus**: the bar's place comes before its preview. Start Focus is beside the minutes, with when the whole plan ends.
+- **Notch**: a running clock stays in view under the pointer.
+- **Review sheets**: file rules, window layouts and rewritten clips share one form, with the buttons always at the bottom.
+
 ## [9.5.6] - 2026-12-27 — Usage details and clearer actions
 
 - Now and Today share per-agent details, refresh, and fixed five-hour and weekly slots. A ring that says Sign In still signs in at one press. Installing agy asks once and then goes on to Google's sign-in.

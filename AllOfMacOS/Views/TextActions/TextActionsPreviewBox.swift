@@ -193,7 +193,7 @@ struct TextActionsPreviewBox: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, AOMSpace.x1)
                     .padding(.vertical, AOMSpace.x0_5)
-                    .background(AOMColor.chromeSelection, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                    .background(AOMColor.selection.opacity(0.25), in: Rectangle())
                     .accessibilityLabel("Sample selection: \(sample.text)")
                 if settings.position == .below { sampleBar(focused: item?.id) }
             }

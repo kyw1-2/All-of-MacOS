@@ -29,6 +29,12 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.5.7
+        Item(version: "9.5.7", symbol: "macwindow", title: "Quieter Pages",
+             detail: "Every page shares one set of margins and text sizes. A chosen row is a soft gray, small text is easier to read, and buttons are easier to hit.",
+             note: "New"),
+        Item(version: "9.5.7", symbol: "sun.max", title: "Today in One Look",
+             detail: "Agent usage and what is next stand first, with recent activity beside them and the day’s figures in a line under the date."),
         // 9.5.6
         Item(version: "9.5.6", symbol: "chart.pie", title: "Usage Details",
              detail: "Open a ring in Now or a row in Today to see each model, reset time and last reading. Refresh one agent or all three. Installing agy asks once, then goes on to Google’s sign-in.",

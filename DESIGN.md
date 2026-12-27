@@ -14,7 +14,7 @@ This section supersedes earlier values and examples. The [reference index](docs/
 - Use the canvas for reading and navigation. Group related editable rows once. Use a separator between subsections. A selected row has a quiet fill. Pointer presses change fill immediately, with no accent outline. Keep contrast borders and focus feedback for keyboard navigation.
 - A toolbar carries actions for its entire window. Put local actions with their subject. An empty area explains the next step with a single title and an available action. Keep all existing commands reachable on a narrow window.
 - A sheet has a leading title and summary, a scrollable body, then Cancel and the named operation in a stable trailing footer. Preserve action eligibility and existing shortcuts. Keep popovers attached to their owner.
-- Today leads with what needs action, activity and usage. Weather stays available in Now. Keep app icons and rings in the menu bar, one horizontal line of three rings in Now and named rows in Today. The capture strip stays at the top. Keep the menu bar backdrop, overlay activation guard and current confirmation policy.
+- Today leads with what needs action, activity and usage. The weather is one small button beside the date, as Menu Bar settings promise. Keep app icons and rings in the menu bar, one horizontal line of three rings in Now and named rows in Today. The capture strip stays at the top. Keep the menu bar backdrop, overlay activation guard and current confirmation policy.
 - CI fixtures use inert callbacks. No setup, login or filesystem operation is allowed from a preview.
 
 ## 9.5.6 — readings, actions and recovery

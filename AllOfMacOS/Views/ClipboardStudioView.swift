@@ -366,7 +366,7 @@ struct ClipboardStudioView: View {
                           tone: state.status.tone ?? .neutral, symbol: state.status == .loading ? "hourglass" : "lock")
         case .saving, .paused:
             // A toolbar shows no switch's own label.
-            Text("Save History").aomText(AOMFont.callout, AOMColor.text).accessibilityHidden(true)
+            Text("Save History").aomText(AOMFont.callout, AOMColor.text).padding(.leading, AOMSpace.x2).accessibilityHidden(true)
             Toggle("Save History", isOn: Binding(get: { saving.status.isSaving }, set: { setSaving($0) }))
                 .toggleStyle(.switch)
                 .controlSize(.small)

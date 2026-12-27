@@ -89,8 +89,8 @@ struct AOMObjectCard: ViewModifier {
                 // 7.66 (redesign): 2 pt, 1 pt off the edge (3 pt, 4 pt off
                 // before) — the selection marks the object, not the page.
                 if selected {
-                    shape.strokeBorder(activeState == .inactive || dimSelection ? AOMColor.textTertiary : AOMColor.text,
-                                      lineWidth: 2)
+                    RoundedRectangle(cornerRadius: radius + 3, style: .continuous)
+                        .strokeBorder(activeState == .inactive || dimSelection ? AOMColor.openTick : AOMColor.text, lineWidth: 2)
                         .padding(-3)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
