@@ -375,8 +375,13 @@ struct ModernWindowSnappingView: View {
                         .font(AOMFont.callout)
                         .padding(.horizontal, AOMSpace.x3)
                         .frame(height: AOMButtonMetrics.height(.large))
-                        .background(current ? AOMColor.accent.opacity(0.16) : AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                        .overlay { if current { RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.accent, lineWidth: 1.5) } }
+                        .background(current ? AOMColor.chromeSelection : AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                        .overlay(alignment: .topTrailing) {
+                            if current {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(AOMColor.text)
+                                    .padding(AOMSpace.x1).accessibilityHidden(true)
+                            }
+                        }
                         .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                     }
                     .buttonStyle(.plain)
@@ -410,7 +415,7 @@ struct ModernWindowSnappingView: View {
         case .front: "One-Time Placement"
         }
         let subtitle = switch placement {
-        case .windows: "Drag a window here and the real one goes there"
+        case .windows: "Drag to move a window"
         case .zones: "Windows snap into place as you drag or swipe them"
         case .front: "Moves the front window once"
         }

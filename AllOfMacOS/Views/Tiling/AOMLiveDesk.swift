@@ -215,12 +215,18 @@ struct AOMLiveDesk: View {
     @ViewBuilder private var places: some View {
         if let window = chosen {
             let now = place(of: window)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x3) { name(window); Spacer(minLength: AOMSpace.x2); buttons(window, now) }
-                VStack(alignment: .leading, spacing: AOMSpace.x2) { name(window); buttons(window, now) }
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AOMSpace.x3) { name(window); Spacer(minLength: AOMSpace.x2); buttons(window, now) }
+                    VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                        name(window)
+                        buttons(window, now)
+                    }
+                }
+                Text(Self.keys(displays: desk.displays.count))
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
             }
-            .padding(.horizontal, AOMSpace.x3)
-            .padding(.vertical, AOMSpace.x2)
+            .padding(AOMSpace.x3)
             .frame(maxWidth: .infinity, alignment: .leading)
             .aomCardBackground()
         }
@@ -231,8 +237,9 @@ struct AOMLiveDesk: View {
             AOMDeskIcon(bundleID: window.bundleID).frame(width: AOMIcon.launcherTile, height: AOMIcon.launcherTile)
             VStack(alignment: .leading, spacing: 0) {
                 Text(window.title.isEmpty ? window.app : window.title).aomText(AOMFont.headline, AOMColor.text).truncationMode(.middle)
-                Text("\(window.app), \(Int(window.frame.width)) × \(Int(window.frame.height))").aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
-                Text(Self.keys(displays: desk.displays.count)).aomText(AOMFont.callout, AOMColor.textGuide)
+                let size = "\(Int(window.frame.width)) × \(Int(window.frame.height))"
+                Text(window.title.isEmpty || window.title == window.app ? size : "\(window.app) · \(size)")
+                    .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
             }
             .lineLimit(1)
         }
@@ -254,6 +261,7 @@ struct AOMLiveDesk: View {
                 .accessibilityLabel(layout.rawValue)
                 .accessibilityAddTraits(.aomSelected(now == layout, base: .isButton))
             }
+            Divider().frame(height: AOMSpace.x5).accessibilityHidden(true)
             Menu("More") {
                 ForEach(Self.more, id: \.0) { group in
                     Section(group.0) { ForEach(group.1, id: \.self) { layout in Button(layout.rawValue) { place(window, layout) } } }
