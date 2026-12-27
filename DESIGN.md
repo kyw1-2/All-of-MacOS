@@ -7,6 +7,10 @@ current rulebook. Where an older ledger disagrees, this file wins. The sources f
 
 ## 9.6.2 — it says what is so
 
+- **Today is one surface.** Two columns with a line between, not a card for each part. The agenda has the first column to itself from three lines on; under that the agents' usage stands over it.
+- **An event has a dot in its colour**, the one the day's line gives it. No bars or bands of colour beside a row.
+- **In the panel, what has a time is one tile**: the weather, what comes next, the day's line, all from the same leading edge. "Open AOM" has the fill of the round buttons at the foot.
+
 - **Not known is its own state.** What couldn't be read is never 0, Off, None or Up to date; it says that it isn't known, or how old the figure is ("Was 61%").
 - **Done is said when it is done.** A press that got no answer says so. It isn't repeated by itself.
 - **Undo takes back one thing**: what that press changed, and only while it is still as the press left it.

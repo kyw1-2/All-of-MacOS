@@ -1,7 +1,11 @@
 ## [9.6.2] - 2026-12-27 — As it says
 
-An audit of 9.6.0 named 190 places. 164 are done here; the rest and why are in docs/audit-9.6.2.md.
+An audit of 9.6.0 named 190 places. 164 are done here; the rest and why are in docs/audit-9.6.2.md. Now and Today are arranged anew after 55 apps of their kind (docs/AOM-9.6.1-Now-Today-UI-References.md).
 
+- **Now** has the weather and what comes next in one place under the search field, and **Open AOM** beside the pages. The day's line says its hours.
+- **Today** leads with the agenda on a busy day: up to five lines, a place under each name, with the agents' usage over Recent Activity. A quiet day keeps the usage first, so neither column stands empty.
+- **Recent copies** in the panel say Copy where pasting directly is off, and stop when their board is locked meanwhile.
+- **Dark**: "AOM is on" and the title of a running recording are readable in the panel.
 - **Files**: a new archive, a received file, a PDF or an export never takes the place of one that is there. When a server can't list a folder or a transfer fails, nothing there is removed. Undo of a tag takes back only that tag. A backup that fails its check is tried again.
 - **Recordings**: a pause leaves nothing of the pause in the film. Restart puts the first take in the Trash. A key pressed on another display isn't shown. Whatever is saved can be opened again.
 - **Hiding**: Hide Personal Data covers the whole of a key or a block, and looks at the picture as it will be shared. "Copy without location" copies nothing when the location can't be taken out.
