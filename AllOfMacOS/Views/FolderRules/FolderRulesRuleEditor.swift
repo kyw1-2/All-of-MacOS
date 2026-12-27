@@ -1110,28 +1110,14 @@ struct FolderRulesResultTable: View {
             .accessibilityHint(guidance ?? "Confirm the changes before this one-time run")
             .sheet(isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } })) {
                 if let review = confirmation {
-                    VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                        Text("Run “\(review.rule.name)” on \(review.items.count == 1 ? "1 item" : "\(review.items.count) items")?")
-                            .aomText(AOMFont.headline, AOMColor.text)
-                        if offPage > 0 { Text("\(offPage) selected on other pages") }
-                        Text(Self.runReview(review.items, approves: !review.rule.actionsNeedingApproval.isEmpty))
-                            .aomText(AOMFont.callout, AOMColor.textGuide)
-                        List(review.items, id: \.id) { item in
-                            VStack(alignment: .leading) {
-                                Text(item.info.name)
-                                Text(item.steps.joined(separator: " → ")).aomText(AOMFont.callout, AOMColor.textGuide)
-                            }
-                        }
-                        HStack {
-                            Spacer()
-                            Button("Cancel") { confirmation = nil }.keyboardShortcut(.cancelAction)
-                            Button("Run Once") { confirmation = nil; model.runPicked(review) }
-                                .keyboardShortcut(.defaultAction)
-                                .disabled(model.previewLoading || model.isPreviewStale || !engine.gateIsOpen())
-                        }
+                    AOMFolderReview(name: review.rule.name, offPage: offPage,
+                                    summary: Self.runReview(review.items, approves: !review.rule.actionsNeedingApproval.isEmpty),
+                                    rows: review.items.map { ($0.info.name, $0.steps.joined(separator: " → ")) },
+                                    blocked: model.previewLoading || model.isPreviewStale || !engine.gateIsOpen(),
+                                    cancel: { confirmation = nil }) {
+                        confirmation = nil
+                        model.runPicked(review)
                     }
-                    .padding(AOMSpace.x5)
-                    .frame(minWidth: 470, idealWidth: 550, minHeight: 340, idealHeight: 460)
                 }
             }
         }

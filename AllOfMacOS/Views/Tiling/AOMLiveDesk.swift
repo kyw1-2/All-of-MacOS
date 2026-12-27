@@ -477,39 +477,11 @@ struct AOMDeskLayouts: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Kept layouts")
         .sheet(item: $review) { item in
-            VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                Text(item.layout.name).aomText(AOMFont.cardTitle, AOMColor.text)
-                if item.plan.displaysChanged { Text("The display arrangement changed.") }
-                let unknown = item.plan.skipped.filter { $0.reason == .windowNotFound || $0.reason == .displayAmbiguous }.count
-                Text("\(item.plan.moves.count) can move · \(item.plan.skipped.count - unknown) skipped · \(unknown) unmatched")
-                AOMDeskCover(layout: item.layout)
-                List {
-                    ForEach(item.plan.moves, id: \.placement) { move in
-                        Text("\(name(item.layout.windows[move.placement])) → Display \(move.display + 1)")
-                    }
-                    ForEach(item.plan.skipped, id: \.placement) { skip in
-                        Text("\(name(item.layout.windows[skip.placement])) · \(skip.reason.text)")
-                    }
-                }
-                HStack {
-                    Spacer()
-                    Button("Cancel") { review = nil }.keyboardShortcut(.cancelAction)
-                    Button(item.plan.moves.count == 1 ? "Move 1 Window" : "Move \(item.plan.moves.count) Windows") {
-                        review = nil
-                        apply(item.layout, plan: item.plan)
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(item.plan.moves.isEmpty)
-                }
+            AOMLayoutReview(layout: item.layout, plan: item.plan, cancel: { review = nil }) {
+                review = nil
+                apply(item.layout, plan: item.plan)
             }
-            .padding(AOMSpace.x5)
-            .frame(width: 480, height: 420)
         }
-    }
-
-    private func name(_ window: SavedWindowPlacement) -> String {
-        let app = AOMAppDisplayName.name(window.bundleID)
-        return window.title.isEmpty ? app : "\(app): \(window.title)"
     }
 
     private func restore(_ layout: SavedWindowLayout) {

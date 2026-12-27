@@ -85,6 +85,13 @@ struct AOMAgentUsageLine: View {
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in DispatchQueue.main.async(execute: resized) }
             }
         }
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        .onAppear {
+            if PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-expanded-usage") {
+                expanded = .antigravity
+            }
+        }
+        #endif
         .onChange(of: expanded) { _, current in
             if !PresetManager.isUIPreview {
                 let panel = AOMStatusPanelController.shared

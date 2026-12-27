@@ -63,12 +63,17 @@ final class AgentSetUp: ObservableObject {
         }
     }
 
-    private func confirmDownload(update: Bool) {
+    static func downloadAlert(update: Bool) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = update ? "Update Google’s agy command?" : "Install Google’s agy command?"
         alert.informativeText = "AOM will download agy from Google’s release on GitHub, verify its signature and put it in ~/.local/bin to read Antigravity usage. If you aren’t signed in yet, Google’s sign-in then opens in your browser."
         alert.addButton(withTitle: update ? "Update" : "Install")
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        return alert
+    }
+
+    private func confirmDownload(update: Bool) {
+        let alert = Self.downloadAlert(update: update)
         guard AOMOverlayActivation.runModal(alert) == .alertFirstButtonReturn,
               steps[.antigravity] == nil else { return }
         fetch(update: update)

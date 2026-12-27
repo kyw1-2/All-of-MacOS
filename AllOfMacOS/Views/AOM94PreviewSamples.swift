@@ -11,6 +11,10 @@ enum AOM94PreviewSamples {
     static func openIfRequested() {
         let arguments = ProcessInfo.processInfo.arguments
         guard PresetManager.isUIPreview else { return }
+        let prefix = "--aom-preview-review-"
+        if let key = arguments.first(where: { $0.hasPrefix(prefix) }) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showReview(String(key.dropFirst(prefix.count))) }
+        }
         if arguments.contains("--aom-preview-tables") {
             AOMFileToolsLauncher.show(CopyTableModel(image: nil, tables: [table], isEstimate: arguments.contains("--aom-preview-table-estimate")))
         }
@@ -58,6 +62,38 @@ enum AOM94PreviewSamples {
             AppRest.shared.showForPreview(["Notion", "Slack"])
             AOMToolWindows.shared.show("newRows", title: "New in 9.5", size: NSSize(width: 720, height: 980),
                                        minSize: NSSize(width: 600, height: 500), autosave: "AOMNewRowsPreview") { AOM95Gallery() }
+        }
+    }
+
+    // Exercise production views in real sheets. No setup coordinator or live action.
+    private static func showReview(_ key: String) {
+        guard PresetManager.isUIPreview, let host = NSApp.windows.first(where: { $0.isVisible && $0.frame.width >= 600 }) else { return }
+        func sheet<Content: View>(_ content: Content, _ width: CGFloat, _ height: CGFloat) {
+            let panel = NSWindow(contentViewController: NSHostingController(rootView: content))
+            panel.title = "Review " + key
+            panel.setContentSize(NSSize(width: width, height: height))
+            host.beginSheet(panel)
+        }
+        switch key {
+        case "agy":
+            AgentSetUp.downloadAlert(update: false).beginSheetModal(for: host) { _ in }
+        case "rewrite":
+            sheet(AOMRewriteReview(title: "Remove Tracking Parameters",
+                                   original: "https://example.org/guide?lang=ko&utm_source=notes&utm_campaign=winter",
+                                   result: "https://example.org/guide?lang=ko", cancel: {}, confirm: {}), 620, 360)
+        case "folder":
+            sheet(AOMFolderReview(name: "File invoices", offPage: 1, summary: "3 files will move to Invoices.",
+                                  rows: [("December.pdf", "Move to Invoices"), ("Receipt.pdf", "Rename to Receipt 2.pdf → Move to Invoices"),
+                                         ("서울 출장 정산서.pdf", "Move to Invoices")],
+                                  blocked: false, cancel: {}, confirm: {}), 540, 410)
+        case "layout":
+            let frame = CGRect(x: 0, y: 0, width: 0.5, height: 1)
+            let windows = [SavedWindowPlacement(bundleID: "com.apple.finder", title: "Downloads", identifier: "a", displayID: "built-in", normalizedFrame: frame),
+                           SavedWindowPlacement(bundleID: "com.apple.Notes", title: "회의 메모", identifier: "b", displayID: "external", normalizedFrame: frame)]
+            var plan = SavedWindowRestorePlan.make(windows, candidates: windows, displayIDs: ["built-in"], visibleFrames: [host.frame])
+            plan.displaysChanged = true
+            sheet(AOMLayoutReview(layout: SavedWindowLayout(name: "Writing", windows: windows), plan: plan, cancel: {}, confirm: {}), 480, 420)
+        default: break
         }
     }
 

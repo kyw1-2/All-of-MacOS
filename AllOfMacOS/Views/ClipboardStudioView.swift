@@ -1924,42 +1924,16 @@ struct ClipboardStudioView: View {
     // MARK: - Helpers
 
     private func copyPreview(_ review: CopyReview) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            Text(review.recipe.title).aomText(AOMFont.cardTitle, AOMColor.text)
-            HStack(alignment: .top, spacing: AOMSpace.x3) {
-                rewriteColumn("Original", review.original)
-                Divider()
-                rewriteColumn("Result", review.result)
+        AOMRewriteReview(title: review.recipe.title, original: review.original, result: review.result,
+                         cancel: { copyReview = nil }) {
+            copyReview = nil
+            let current = review.entries.compactMap { $0.resolve(liveEntry($0.id)) }
+            guard current.count == review.entries.count else {
+                toast.show("Selection changed. Preview the current items again.", tone: .warning)
+                return
             }
-            HStack {
-                Spacer()
-                Button("Cancel") { copyReview = nil }.keyboardShortcut(.cancelAction)
-                Button("Copy Result") {
-                    copyReview = nil
-                    let current = review.entries.compactMap { $0.resolve(liveEntry($0.id)) }
-                    guard current.count == review.entries.count else {
-                        toast.show("Selection changed. Preview the current items again.", tone: .warning)
-                        return
-                    }
-                    copy(current, as: .rewritten(review.recipe), reviewed: true)
-                }.keyboardShortcut(.defaultAction)
-            }
+            copy(current, as: .rewritten(review.recipe), reviewed: true)
         }
-        .padding(AOMSpace.x5)
-        .frame(minWidth: 540, idealWidth: 660, minHeight: 300, idealHeight: 400)
-    }
-
-    private func rewriteColumn(_ title: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            Text(title).aomText(AOMFont.headline, AOMColor.text)
-            ScrollView {
-                Text(verbatim: String(text.prefix(4000))).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if text.prefix(4001).count > 4000 {
-                Text("First 4,000 characters shown").aomText(AOMFont.caption, AOMColor.textGuide)
-            }
-        }.frame(maxWidth: .infinity)
     }
 
     private func copy(_ entries: [ClipboardEntry], as form: ClipActionList.Form = .full, reviewed: Bool = false) {
