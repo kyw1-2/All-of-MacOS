@@ -164,6 +164,15 @@ extension QuickCommandPalette {
               type: .snapWindowRightTwoThirds, keywords: "3분할 오른쪽 2/3 two thirds"),
         .init(id: "center", title: "Center Window", subtitle: "Center the front window on its screen",
               type: .centerWindow, keywords: "가운데 center"),
+        // 9.6: the window beside the one in front.
+        .init(id: "focusLeft", title: "Focus Window Left", subtitle: "Type in the window on the left; nothing moves · 왼쪽 창으로",
+              type: .focusWindowLeft, keywords: "switch neighbor beside 왼쪽 창 포커스 이동 옆 창"),
+        .init(id: "focusRight", title: "Focus Window Right", subtitle: "Type in the window on the right; nothing moves · 오른쪽 창으로",
+              type: .focusWindowRight, keywords: "switch neighbor beside 오른쪽 창 포커스 이동 옆 창"),
+        .init(id: "focusUp", title: "Focus Window Above", subtitle: "Type in the window above; nothing moves · 위쪽 창으로",
+              type: .focusWindowUp, keywords: "switch neighbor up top 위 위쪽 창 포커스 이동"),
+        .init(id: "focusDown", title: "Focus Window Below", subtitle: "Type in the window below; nothing moves · 아래쪽 창으로",
+              type: .focusWindowDown, keywords: "switch neighbor down bottom 아래 아래쪽 창 포커스 이동"),
     ]
 
     var trimmed: String { PaletteSearch.trimmedQuery(query) }

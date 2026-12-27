@@ -670,6 +670,16 @@ final class WindowManager: ObservableObject {
         if type == .undoWindowPlacement { undoLastPlacement(completion: completion); return }
         if type == .saveWindowLayout { saveLayout(name: parameters.windowLayoutName ?? "", completion: completion); return }
         if type == .restoreWindowLayout { restoreLayout(name: parameters.windowLayoutName ?? "", completion: completion); return }
+        // 9.6: nothing moves, so there is nothing to undo.
+        if let direction = WindowNeighborFocus.directions[type] {
+            guard let target = target ?? captureTarget(), let current = frame(of: target, within: Self.patience) else {
+                fail("No accessible focused window", completion); return
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { WindowNeighborFocus.focus(direction, from: target, frame: current, completion: completion) }
+            }
+            return
+        }
         let request = history.begin()
         guard !layoutBusy else { completion(false); return }
         // Pointer-follow moves and resizes pick their own window under the cursor.

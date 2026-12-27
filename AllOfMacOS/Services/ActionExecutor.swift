@@ -727,7 +727,7 @@ class ActionExecutor {
              .snapWindowTopLeftSixth, .snapWindowTopCenterSixth, .snapWindowTopRightSixth,
              .snapWindowBottomLeftSixth, .snapWindowBottomCenterSixth, .snapWindowBottomRightSixth,
              .moveWindowLeft, .moveWindowRight, .moveWindowUp, .moveWindowDown,
-             .bringWindowToFront, .maximizeWindowUnderCursor, .minimizeWindowUnderCursor, .closeWindowUnderCursor:
+             .bringWindowToFront, .focusWindowLeft, .focusWindowRight, .focusWindowUp, .focusWindowDown, .maximizeWindowUnderCursor, .minimizeWindowUnderCursor, .closeWindowUnderCursor:
             break // Completed above; these actions must finish before the next step.
 
         // Mouse & Trackpad: all completed above, like the window actions.

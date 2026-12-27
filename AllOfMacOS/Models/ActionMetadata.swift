@@ -96,6 +96,14 @@ extension ActionType {
                                      description: "Nudges the window down by a tenth of the display.")
         case .bringWindowToFront: return ActionMetadata(category: .windowManagement, symbol: "macwindow.on.rectangle",
                                      description: "Raises the window above other windows of the same app.")
+        case .focusWindowLeft: return ActionMetadata(category: .windowManagement, symbol: "arrow.left.to.line",
+                                     description: "Types into the window on the left; no window moves.")
+        case .focusWindowRight: return ActionMetadata(category: .windowManagement, symbol: "arrow.right.to.line",
+                                     description: "Types into the window on the right; no window moves.")
+        case .focusWindowUp: return ActionMetadata(category: .windowManagement, symbol: "arrow.up.to.line",
+                                     description: "Types into the window above; no window moves.")
+        case .focusWindowDown: return ActionMetadata(category: .windowManagement, symbol: "arrow.down.to.line",
+                                     description: "Types into the window below; no window moves.")
         case .showPinnedWindowPicker: return ActionMetadata(category: .windowManagement, symbol: "pin",
                                      description: "Choose a live window to keep above other windows.")
         case .selectWindowToPin: return ActionMetadata(category: .windowManagement, symbol: "pin",
