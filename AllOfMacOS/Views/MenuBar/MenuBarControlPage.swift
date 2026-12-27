@@ -99,6 +99,21 @@ struct MenuBarControlPage: View {
         tab == .layout || tab == .items || tab == .general
     }
 
+    // A healthy layout needs only the pane switcher and its two actions.
+    // Keep the full heading whenever it carries a status or a recovery action.
+    private var compactLayout: Bool {
+        tab == .layout && headline == nil && summary == nil && !showsReadAgain
+            && (layout.isSample || modules.isOn(.menuBarHider))
+    }
+
+    private var guideButton: some View {
+        Button { setup = true } label: {
+            Label(setupDone || PresetManager.isUIPreview ? "Icon Guide" : "Set Up Icons…",
+                  systemImage: "questionmark.circle")
+        }
+        .help("Learn how to place and reveal menu bar icons")
+    }
+
     @ViewBuilder private var pageHeader: some View {
         if usesIconLayout {
             AOMPageHeader(tab == .layout ? "Menu Bar Layout" : tab.shortTitle, subtitle: summary,
@@ -106,14 +121,10 @@ struct MenuBarControlPage: View {
                 if showsReadAgain { readAgainButton }
                 if tab == .layout, !layout.isSample, !modules.isOn(.menuBarHider), trusted {
                     Button("Turn On Hiding") { modules.set(.menuBarHider, on: true) }
-                        .controlSize(.small)
+                        .controlSize(.regular)
                         .help("Apply Hidden and Always Hidden placements")
                 }
-                Button { setup = true } label: {
-                    Label(setupDone || PresetManager.isUIPreview ? "Icon Guide" : "Set Up Icons…",
-                          systemImage: "questionmark.circle")
-                }
-                .help("Learn how to place and reveal menu bar icons")
+                guideButton
             }
         } else {
             AOMPageHeader(tab.shortTitle, subtitle: tab.instructions)
@@ -150,12 +161,13 @@ struct MenuBarControlPage: View {
 
     var body: some View {
         AOMPage(spacing: AOMSpace.x4) {
-            pageHeader
+            if !compactLayout { pageHeader }
             moveFailure
             HStack(spacing: AOMSpace.x2) {
                 AOMScopeBar(items: MenuBarSettingsTab.quickPanes.map {
                     AOMScopeItem(id: $0.rawValue, title: $0.shortTitle, symbol: $0.symbol)
                 }, selection: $tabRaw, accessibilityLabel: "Menu bar section", wrapsLabels: true)
+                if compactLayout { guideButton.fixedSize() }
                 settingsMenu
                 if tab != .layout {
                     Button { tabRaw = MenuBarSettingsTab.layout.rawValue } label: {

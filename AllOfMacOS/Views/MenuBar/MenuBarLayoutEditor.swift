@@ -88,14 +88,15 @@ struct MenuBarLayoutEditor: View {
                     }
                     mapActions
                 }
-                .padding(AOMSpace.x4)
+                .padding(AOMSpace.x3)
                 .aomCardBackground()
                 // Don't make someone scroll past a page of unrelated
                 // icons to move the one they found with Search.
                 selectedItemPanel(lanes, artwork: artwork)
                     .id("menu.selected")
-                placementBar
                 VStack(alignment: .leading, spacing: 0) {
+                    placementBar.padding(.vertical, AOMSpace.x2)
+                    AOMRowDivider()
                     ForEach(MenuBarSection.allCases) { section in
                         if section != .shown { AOMRowDivider() }
                         strip(section, items: lanes[section] ?? [], labels: labels, artwork: artwork)
@@ -352,7 +353,7 @@ struct MenuBarLayoutEditor: View {
                 .help("Read the menu bar again")
             }
         }
-        .controlSize(.small)
+        .controlSize(.regular)
     }
 
     @ViewBuilder private var mapActions: some View {
@@ -365,7 +366,7 @@ struct MenuBarLayoutEditor: View {
                 Spacer(minLength: AOMSpace.x2)
                 revealControls
             }
-            .controlSize(.small)
+            .controlSize(.regular)
         }
     }
 
@@ -386,7 +387,7 @@ struct MenuBarLayoutEditor: View {
             }
             newItemDestination
         }
-        .controlSize(.small)
+        .controlSize(.regular)
     }
 
     private var placementState: MenuBarPlacementState {
