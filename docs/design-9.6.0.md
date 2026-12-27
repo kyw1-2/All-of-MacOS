@@ -11,8 +11,8 @@ Items 1 to 4 of the specification for new utilities. Items 5 to 8 ask for checks
 
 ## Measured
 
-- Go to Folder with a file's own path and Return selects the file and leaves the dialog open: macOS 15 and 27, in the column view. The list and icon views were not measured.
-- The dialog tells the path of what is selected, so "Selected" is said only after it was seen. Otherwise the panel says which folder it went to and which file to choose there.
+- Go to Folder with a file's own path and Return selects the file and leaves the dialog open: macOS 15 and 27, in the icon, list and column views.
+- The dialog tells the path of what is selected, so "Selected" is said only after it was seen (17 to 75 ms). The icon view of macOS 27 selects the file too but doesn't tell; there the panel says where it went and asks to check that the file is selected.
 - A dialog doesn't tell whether it takes a type of file, or only folders. The panel can't say so beforehand.
 - Vision found the three faces in a public group photo on both systems. Large pictures are also looked at in parts, for small faces in a video call.
 

@@ -27,6 +27,7 @@ struct ScreenFindBar: View {
         .frame(height: Self.height)
         .aomFloatingSurface(.panel, radius: AOMRadius.card)
         .onAppear { typing = true }
+        .onExitCommand { model.close() }
         .accessibilityElement(children: .contain)
     }
 

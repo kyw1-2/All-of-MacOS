@@ -426,7 +426,7 @@ public final class FilesDialogHelper {
             case .success(true):
                 self.show(.done("Selected “\(file.name)”"), seconds: 4)
             case .success(false):
-                self.show(.told("In \(FilesPath.displayName(folder.path)) now. Choose “\(file.name)” there."), seconds: 8)
+                self.show(.told("Went to \(FilesPath.displayName(folder.path)). Check that “\(file.name)” is selected."), seconds: 8)
             case .failure(let failure):
                 self.show(.failed("Couldn't select “\(file.name)” because \(failure.reason)"))
                 if failure == .fileChanged { self.loadFiles() }

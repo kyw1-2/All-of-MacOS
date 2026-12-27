@@ -69,10 +69,6 @@ final class ScreenFind {
                                    detail: "Allow All of MacOS in System Settings › Privacy & Security › \(AOMPermission.screenRecording.title).", kind: .permission)
             return
         }
-        guard !IsSecureEventInputEnabled() else {
-            GestureHUD.shared.show(title: "A password is being typed", detail: "Find on Screen reads nothing meanwhile", icon: "lock")
-            return
-        }
         model.query = ""
         read()
     }

@@ -333,7 +333,7 @@ private struct AOMDialogFoldersGallery: View {
         return model
     }
 
-    @StateObject private var few = Self.model(1, status: .told("In Downloads now. Choose “project-report.pdf” there."))
+    @StateObject private var few = Self.model(1, status: .told("Went to Downloads. Check that “project-report.pdf” is selected."))
     @StateObject private var many = Self.model(9)
 
     var body: some View {
