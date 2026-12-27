@@ -1,5 +1,6 @@
 import XCTest
 @testable import AOMCore
+@testable import AllOfMacOS
 
 final class QuoteFormatterTests: XCTestCase {
     func testRemovedPartsAreOnlyInWhole() {
@@ -26,5 +27,17 @@ final class QuoteFormatterTests: XCTestCase {
         XCTAssertEqual(QuoteFormatter.text(body, title: "Guide.pdf", address: "", as: .plain), body + "\n\nGuide.pdf")
         XCTAssertEqual(QuoteFormatter.text(body, title: "[Guide]", address: "https://example.org/(a)", as: .markdown),
                        "> 한글 👩‍💻\n>\n> \\!\\[x\\]\\(a\\) \\<b\\>\n\n— [\\[Guide\\]](https://example.org/%28a%29)")
+    }
+
+    func testCopyFallbackAndBlockedTargetsNeverAskForASource() async {
+        var selection = TextSelection(text: "excerpt", traits: TextSelectionClassifier.classify("excerpt"),
+                                      attributes: TextSelectionAttributes(selectedText: "excerpt"), element: nil,
+                                      pid: 0, bundleID: "fictional.app", appName: "Example", source: .copy)
+        let copied = await QuoteSourceResolver.source(of: selection)
+        XCTAssertNil(copied)
+        selection.source = .accessibility
+        selection.attributes.isBlocked = true
+        let blocked = await QuoteSourceResolver.source(of: selection)
+        XCTAssertNil(blocked)
     }
 }
