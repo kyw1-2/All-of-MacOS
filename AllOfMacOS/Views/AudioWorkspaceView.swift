@@ -255,8 +255,10 @@ struct AudioWorkspaceView: View {
         let gain = Double(min(max(app.gain, 0), 1)) * Double(app.overdrive)
         return ScrollViewReader { proxy in AOMInspector {
             AOMInspectorSection(app.name, showsDivider: false) {
-                AOMInspectorRow("App mix", text: mix.status == .off ? "Not applied" : mix.rowStatus(muted: app.muted, timed: until != nil))
-                AOMInspectorRow("Volume", text: "\(AOMVolumeScale.percent(gain))%, \(AOMVolumeScale.decibels(gain))")
+                if mix.status != .off {
+                    AOMInspectorRow("App mix", text: mix.rowStatus(muted: app.muted, timed: until != nil))
+                }
+                AOMInspectorRow(mix.status == .off ? "Saved Level" : "Volume", text: "\(AOMVolumeScale.percent(gain))%, \(AOMVolumeScale.decibels(gain))")
                 if mix.canEdit {
                     AOMInspectorRow(mix.status == .applied ? "Output" : "Saved Output") {
                         AudioAppRouteMenu(app: app, compact: true)
@@ -317,16 +319,16 @@ struct AudioWorkspaceView: View {
             .aomCoachAnchor("audio.mixing")
     }
 
-    private var mixerStatus: AOMStatus {
+    private var mixerStatus: AOMStatus? {
         guard service.isSupported else { return AOMStatus("Unavailable", tone: .warning) }
-        guard service.soundEnabled else { return AOMStatus("Mixing off · Settings saved", tone: .neutral) }
+        guard service.soundEnabled else { return nil }
         return AOMStatus("Mixing on", tone: .success)
     }
 
     /// One line: the state in words, then what it is doing.
     private var subtitle: String {
-        guard service.isSupported else { return "Unavailable, needs macOS 14.2 or newer" }
-        guard service.soundEnabled else { return "Apps play directly through macOS." }
+        guard service.isSupported else { return "Requires macOS 14.2 or newer" }
+        guard service.soundEnabled else { return "macOS plays audio directly. Your mix is saved." }
         let playing = service.apps.lazy.filter(\.isPlaying).count
         let applied = service.apps.reduce(into: 0) { count, app in
             if outputs.status(for: app, enabled: true) == .applied { count += 1 }
@@ -2148,7 +2150,7 @@ struct ApplicationAudioRow: View {
             // D18: the effects are in the inspector; this shows them there.
             Button(action: onSelect) {
                 Image(systemName: "sidebar.trailing")
-                    .foregroundStyle(isSelected ? AOMColor.accent : AOMColor.textSecondary)
+                    .foregroundStyle(isSelected ? AOMColor.text : AOMColor.textSecondary)
                     .frame(width: AudioRowMetrics.buttonWidth, height: AudioRowMetrics.buttonHeight)
                     .contentShape(Rectangle())
             }
