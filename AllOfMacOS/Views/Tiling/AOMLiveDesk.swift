@@ -522,6 +522,7 @@ struct AOMDeskLayouts: View {
 /// A kept layout as a small desk: every window where it was, with its icon.
 struct AOMDeskCover: View {
     let layout: SavedWindowLayout
+    var showsName = true
 
     var body: some View {
         let displays = layout.windows.reduce(into: [String]()) { if !$0.contains($1.displayID) { $0.append($1.displayID) } }.prefix(3)
@@ -544,7 +545,7 @@ struct AOMDeskCover: View {
                     }
                 }
             }
-            Text(layout.name).aomText(AOMFont.callout, AOMColor.text).lineLimit(1)
+            if showsName { Text(layout.name).aomText(AOMFont.callout, AOMColor.text).lineLimit(1) }
         }
         .padding(AOMSpace.x2)
         .frame(width: AOMSize.deskCover.width, height: AOMSize.deskCover.height)

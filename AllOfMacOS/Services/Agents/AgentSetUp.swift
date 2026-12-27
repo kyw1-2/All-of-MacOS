@@ -66,7 +66,7 @@ final class AgentSetUp: ObservableObject {
     static func downloadAlert(update: Bool) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = update ? "Update Google’s agy command?" : "Install Google’s agy command?"
-        alert.informativeText = "AOM will download agy from Google’s release on GitHub, verify its signature and put it in ~/.local/bin to read Antigravity usage. If you aren’t signed in yet, Google’s sign-in then opens in your browser."
+        alert.informativeText = "To read Antigravity usage, AOM downloads agy from Google’s GitHub release, verifies its signature and installs it in ~/.local/bin.\n\nIf needed, Google sign-in opens in your browser."
         alert.addButton(withTitle: update ? "Update" : "Install")
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         return alert
