@@ -132,7 +132,8 @@ struct SettingsChangedPane<Rows: View>: View {
             Text(stored.words(change.newValue) ?? "A new value").aomText(AOMFont.body, AOMColor.text).lineLimit(1)
             Text(change.author.title).aomText(AOMFont.caption, AOMColor.textGuide).lineLimit(2)
                 .frame(maxWidth: AOMFeatureSize.changeAuthor, alignment: .leading)
-            AOMIconButton("arrow.uturn.backward", label: "Put \(title) back to what it was before") { changed.undo(change) }
+            AOMIconButton("arrow.uturn.backward", label: changed.isCurrent(change) ? "Put \(title) back to what it was before"
+                          : "It was changed again since. Set \(title) to “\(stored.words(change.oldValue) ?? "another value")”") { changed.undo(change) }
         }
         .padding(.vertical, AOMSpace.x1)
     }

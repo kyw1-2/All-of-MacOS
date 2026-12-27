@@ -217,6 +217,10 @@ final class PaletteRecentFiles: ObservableObject {
         }
         observers.append(observer)
         queries.append(query)
-        query.start()
+        guard !query.start() else { return }
+        // 9.6.2: one that can't begin never ends either, and "Searching" stayed.
+        queries.removeAll { $0 === query }
+        pending = max(0, pending - 1)
+        if pending == 0 { isLoading = false }
     }
 }

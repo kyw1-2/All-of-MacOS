@@ -23,10 +23,16 @@ enum SensorMenuMetric: String, CaseIterable, Identifiable {
 
 struct SensorThreshold {
     private var firstReading: Date?
+    private var lastReading: Date?
     private var alerted = false
+    /// 9.6.2: longer without a reading, the Mac slept or nobody looked: what was
+    /// before it doesn't count as the same stretch.
+    static let longestGap: TimeInterval = 150
 
     mutating func record(over threshold: Bool, at date: Date, duration: TimeInterval) -> Bool {
         guard threshold else { self = .init(); return false }
+        if let lastReading, date.timeIntervalSince(lastReading) > max(Self.longestGap, duration / 2) { firstReading = nil }
+        lastReading = date
         if firstReading == nil { firstReading = date }
         guard !alerted, let firstReading, date.timeIntervalSince(firstReading) >= duration else { return false }
         alerted = true

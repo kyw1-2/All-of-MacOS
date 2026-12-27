@@ -175,24 +175,37 @@ final class ClosedThingsWatcher: ObservableObject {
     }
 
     func reopen(_ id: UUID) {
-        guard let thing = closed.take(id) else { return }
+        // 9.6.2: it leaves the list once it is open, so one that failed can be tried again.
+        guard let thing = closed.things.first(where: { $0.id == id }), opening.insert(id).inserted else { return }
         let there = thing.documents.filter { FileManager.default.fileExists(atPath: $0.path) }
         guard thing.isApp || !there.isEmpty else {
+            opening.remove(id)
+            _ = closed.take(id)
             GestureHUD.shared.show(title: "\(thing.title) is gone", detail: "It was moved or deleted since", icon: "questionmark.folder")
             return
         }
         let how = NSWorkspace.OpenConfiguration()
         let done: (NSRunningApplication?, Error?) -> Void = { _, error in
-            guard let error else { return }
-            DispatchQueue.main.async { GestureHUD.shared.show(title: "\(thing.title) didn't open", detail: error.localizedDescription, icon: "exclamationmark.triangle") }
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                let watcher = ClosedThingsWatcher.shared
+                watcher.opening.remove(id)
+                guard let error else {
+                    _ = watcher.closed.take(id)
+                    let gone = thing.documents.count - there.count
+                    GestureHUD.shared.show(title: thing.title, detail: gone == 0 ? "Opened again" : "Opened again; \(gone) of its files \(gone == 1 ? "is" : "are") gone",
+                                           icon: thing.isApp ? "app.badge" : "arrow.uturn.backward")
+                    return
+                }
+                GestureHUD.shared.show(title: "\(thing.title) didn't open", detail: error.localizedDescription, icon: "exclamationmark.triangle")
+            } }
         }
         if there.isEmpty {
             NSWorkspace.shared.openApplication(at: thing.app.url, configuration: how, completionHandler: done)
         } else {
             NSWorkspace.shared.open(there.reversed(), withApplicationAt: thing.app.url, configuration: how, completionHandler: done)
         }
-        GestureHUD.shared.show(title: thing.title, detail: "Opened again", icon: thing.isApp ? "app.badge" : "arrow.uturn.backward")
     }
+    private var opening = Set<UUID>()
 
     func forgetAll() { closed.clear() }
 

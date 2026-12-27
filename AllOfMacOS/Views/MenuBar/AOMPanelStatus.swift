@@ -29,6 +29,9 @@ enum AOMPanelStatus {
         let percent: Int
         let charging: Bool
         let limit: Int?
+        /// 9.6.2: the charger is connected; nil when nobody said. Full, or held
+        /// back by macOS, it read "On battery".
+        var onPower: Bool? = nil
     }
 
     /// The figure that waits for a second reading.
@@ -86,9 +89,13 @@ enum AOMPanelStatus {
 
     static func battery(_ battery: Battery) -> Meter {
         let percent = min(100, max(0, battery.percent))
-        let level: Level = battery.charging ? .normal : percent <= 10 ? .critical : percent <= 20 ? .high : .normal
+        let level: Level = battery.charging || battery.onPower == true ? .normal : percent <= 10 ? .critical : percent <= 20 ? .high : .normal
         let note: String
-        if battery.charging { note = "Charging" } else if let limit = battery.limit { note = "Limit \(limit)%" } else { note = "On battery" }
+        if battery.charging { note = "Charging" }
+        else if battery.onPower == false { note = "On battery" }
+        else if let limit = battery.limit { note = "Limit \(limit)%" }
+        else if battery.onPower == true { note = percent >= 100 ? "Fully charged" : "Not charging" }
+        else { note = "On battery" }
         return Meter(id: "battery", title: "Battery", symbol: batterySymbol(percent, charging: battery.charging),
                      value: "\(percent)%", spoken: "Battery, \(percent) percent, " + note.lowercased(),
                      fraction: Double(percent) / 100, level: level, note: note)
@@ -126,9 +133,9 @@ enum AOMPanelStatus {
     @MainActor static func meters(_ monitor: SystemStatusMonitor, _ care: HardwareCareModel) -> [Meter] {
         if PresetManager.isUIPreview { return sample }
         let battery: Battery? = if let percent = care.power?.percent {
-            .init(percent: percent, charging: care.power?.isCharging == true, limit: care.nativeLimit)
+            .init(percent: percent, charging: care.power?.isCharging == true, limit: care.nativeLimit, onPower: care.power?.externalConnected)
         } else {
-            monitor.battery.map { .init(percent: $0.percent, charging: $0.isCharging, limit: care.nativeLimit) }
+            monitor.battery.map { .init(percent: $0.percent, charging: $0.isCharging, limit: care.nativeLimit, onPower: $0.onPower) }
         }
         let network = monitor.address.map {
             SystemStatus.networkLabel(ssid: monitor.wifiSSID, kind: monitor.networkKind, interface: $0.interface)

@@ -141,7 +141,7 @@ final class SnippetCaretForm: ObservableObject {
 
     private func installKeys() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, event.window === self.panel else { return event }
+            guard let self, event.window === self.panel, (self.panel?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return event }
             switch event.keyCode {
             case 53: self.cancel(); return nil                            // Esc
             case 36, 76:                                                  // ↩ / Enter

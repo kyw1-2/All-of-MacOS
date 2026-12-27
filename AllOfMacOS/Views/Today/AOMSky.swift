@@ -133,11 +133,30 @@ struct AOMSkyNow {
     /// network, and the hour it was taken in stayed "Now": at ten past three
     /// the next one said 15.
     static func ahead(_ hours: [WeatherHour], zone: TimeZone, now: Date) -> [WeatherHour] {
+        let current = hourKey(zone: zone, now: now)
+        return Array(hours.drop { String($0.time.prefix(13)) < current })
+    }
+
+    /// "2026-12-22T14" there, as the forecast writes it.
+    static func hourKey(zone: TimeZone, now: Date) -> String {
         var clock = Calendar(identifier: .gregorian)
         clock.timeZone = zone
         let parts = clock.dateComponents([.year, .month, .day, .hour], from: now)
-        let current = String(format: "%04d-%02d-%02dT%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0, parts.hour ?? 0)
-        return Array(hours.drop { String($0.time.prefix(13)) < current })
+        return String(format: "%04d-%02d-%02dT%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0, parts.hour ?? 0)
+    }
+
+    /// 9.6.2: whether an hour of the forecast is the one it is there, and the
+    /// reading still tells what it is like now. After a day without a network
+    /// yesterday's degrees stood under "Now".
+    static func isNow(_ hour: WeatherHour, _ reading: WeatherReading, in city: WeatherCity?, at now: Date) -> (hour: Bool, reading: Bool) {
+        let isHour = hour.time.hasPrefix(hourKey(zone: zone(of: city), now: now))
+        return (isHour, isHour && abs(now.timeIntervalSince(reading.fetchedAt)) < 5_400)
+    }
+
+    /// The days of a forecast from the one it is there.
+    static func days(_ days: [WeatherDay], in city: WeatherCity?, at now: Date) -> (days: [WeatherDay], today: String) {
+        let today = String(hourKey(zone: zone(of: city), now: now).prefix(10))
+        return (Array(days.drop { $0.date < today }), today)
     }
 
     /// "Sunrise 07:43" before it, "Sunset 17:17" until it.
@@ -220,12 +239,13 @@ struct AOMHourStrip: View {
         HStack(spacing: 0) {
             ForEach(Array(shown.enumerated()), id: \.offset) { index, hour in
                 // Now is the reading itself, as it says above.
-                let isNow = index == 0, rain = hour.rain ?? 0
-                let code = isNow ? reading.code : hour.code, degrees = AOMSkyNow.degrees(isNow ? reading.temperature : hour.temperature)
+                let (isNow, isRead) = index == 0 ? AOMSkyNow.isNow(hour, reading, in: MenuBarWeather.shared.city, at: Date()) : (false, false)
+                let rain = hour.rain ?? 0
+                let code = isRead ? reading.code : hour.code, degrees = AOMSkyNow.degrees(isRead ? reading.temperature : hour.temperature)
                 let clock = String(hour.time.suffix(5).prefix(2))
                 VStack(spacing: AOMSpace.x0_5) {
                     Text(isNow ? "Now" : clock).aomText(AOMFont.callout.monospacedDigit(), isNow ? AOMColor.text : AOMColor.textGuide)
-                    WeatherGlyph(code: code, isDay: isNow ? reading.isDay : hour.isDay, size: AOMDisplaySize.hourGlyph)
+                    WeatherGlyph(code: code, isDay: isRead ? reading.isDay : hour.isDay, size: AOMDisplaySize.hourGlyph)
                         .frame(height: AOMSpace.x5)
                     Text(degrees).aomText(AOMFont.metric, AOMColor.text)
                     if isWet {

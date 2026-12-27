@@ -317,6 +317,13 @@ struct AudioSoundLines: View {
 
     // MARK: Quiet apps
 
+    /// 9.6.2: with more than eight that play, the others were called quiet.
+    static func foldedWords(_ apps: [AppAudioState]) -> String {
+        let playing = apps.filter(\.isPlaying).count, quiet = apps.count - playing
+        return [playing > 0 ? "\(playing) more playing" : nil, quiet > 0 ? "\(quiet) quiet app\(quiet == 1 ? "" : "s")" : nil]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+
     private func quietRow(_ plan: AudioSoundLinesPlan) -> some View {
         let names = plan.quiet.map(\.name).joined(separator: ", ")
         // With eight lines there is no room: the list has them all.
@@ -328,7 +335,7 @@ struct AudioSoundLines: View {
                 HStack(spacing: -AOMSpace.x1) {
                     ForEach(plan.quiet.prefix(4)) { AudioIdentityIcon(app: $0, size: AOMIcon.row) }
                 }
-                Text(plan.quiet.count == 1 ? "1 quiet app" : "\(plan.quiet.count) quiet apps")
+                Text(Self.foldedWords(plan.quiet))
                     .aomText(AOMFont.body, AOMColor.text)
                 Spacer(minLength: AOMSpace.x2)
                 Text(isFull ? "Show as List" : "Show").aomText(AOMFont.callout, AOMColor.textGuide)

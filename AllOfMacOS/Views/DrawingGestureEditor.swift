@@ -269,7 +269,8 @@ private struct DrawingEditorSheet: View {
     @State private var ignoreDirection: Bool
     init(trigger: Trigger, save: @escaping (String, [[DrawingPoint]], Double, Bool) -> Void) {
         self.save = save
-        _name = State(initialValue: trigger.input.displayName)
+        // 9.6.2: the name itself. "Drawing: " in front of it was saved too, once more each time.
+        if case .drawingPattern(let own) = trigger.input { _name = State(initialValue: own) } else { _name = State(initialValue: trigger.input.displayName) }
         _samples = State(initialValue: trigger.drawingSamples)
         _certainty = State(initialValue: trigger.drawingCertainty)
         _ignoreDirection = State(initialValue: trigger.drawingIgnoreDirection)

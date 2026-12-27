@@ -22,19 +22,10 @@ extension AOMColor {
     /// (yellow, orange, cyan, green) get near-black; the rest keep white.
     /// Derived from WCAG relative luminance of the fill, so it also holds for
     /// the user's accent choices in Settings → Appearance.
-    static func onAccent(_ accent: Color) -> Color {
-        guard let rgb = NSColor(accent).usingColorSpace(.deviceRGB) else { return .white }
-        func linear(_ c: CGFloat) -> CGFloat { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-        let luminance = 0.2126 * linear(rgb.redComponent)
-            + 0.7152 * linear(rgb.greenComponent)
-            + 0.0722 * linear(rgb.blueComponent)
-        // Above ~0.35 white text drops below ~3:1 contrast while black rises
-        // past ~8:1, so the light accents flip to a dark label.
-        if luminance > 0.35 {
-            return Color(nsColor: NSColor(srgbRed: 0.08, green: 0.08, blue: 0.09, alpha: 1))
-        }
-        return .white
-    }
+    static func onAccent(_ accent: Color) -> Color { Color(nsColor: AOMContrast.controlInk(on: NSColor(accent))) }
+
+    /// An accent under text: a little deeper where white wouldn't read on it (9.6.2).
+    static func textFill(_ accent: Color) -> Color { Color(nsColor: AOMContrast.fill(NSColor(accent))) }
 }
 
 extension View {
@@ -515,11 +506,12 @@ private struct AOMToastModelPresenter: ViewModifier {
                             .fixedSize(horizontal: false, vertical: true)
                             .help(message)
                         if let title = model.actionTitle {
-                            Button(title) { model.performAction() }
+                            let button = Button(title) { model.performAction() }
                                 .aomGlassButton()
                                 .controlSize(.small)
-                                // A hidden page's toast must not take ⌘Z.
-                                .aomShortcut("z")
+                            // A hidden page's toast must not take ⌘Z, nor one that
+                            // shows a file or scans again (9.6.2).
+                            if model.isUndo { button.aomShortcut("z") } else { button }
                         }
                     }
                     .font(AOMFont.body.weight(.medium))
@@ -745,6 +737,7 @@ final class AOMToastModel: ObservableObject {
     @Published private(set) var tone: AOMTone = .success
     @Published private(set) var actionTitle: String?
     private(set) var action: (() -> Void)?
+    var isUndo: Bool { actionTitle == "Undo" }
     /// 7.40.2: whether the action on screen is an Undo that only the toast holds.
     private var actionNeedsUndoHandOff = false
     private var task: Task<Void, Never>?

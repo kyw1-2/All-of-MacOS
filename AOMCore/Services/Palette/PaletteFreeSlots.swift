@@ -92,7 +92,13 @@ public enum PaletteFreeSlots {
         time.timeZone = zone
         time.locale = Locale(identifier: "en_US_POSIX")
         time.dateFormat = "HH:mm"
-        let parts = slots.sorted { $0.start < $1.start }.map { "\(day.string(from: $0.start)) \(time.string(from: $0.start))–\(time.string(from: $0.end))" }
+        // 9.6.2: across the change to summer time each has the name of its own.
+        let isMixed = Set(slots.flatMap { [zone.secondsFromGMT(for: $0.start), zone.secondsFromGMT(for: $0.end)] }).count > 1
+        let parts = slots.sorted { $0.start < $1.start }.map {
+            "\(day.string(from: $0.start)) \(time.string(from: $0.start))–\(time.string(from: $0.end))"
+                + (isMixed ? " (\(zone.abbreviation(for: $0.start) ?? zone.identifier))" : "")
+        }
+        if isMixed { return parts.joined(separator: korean ? " 또는 " : " or ") }
         let zoneName = zone.abbreviation(for: slots.first?.start ?? Date()) ?? zone.identifier
         return parts.joined(separator: korean ? " 또는 " : " or ") + " (\(zoneName))"
     }

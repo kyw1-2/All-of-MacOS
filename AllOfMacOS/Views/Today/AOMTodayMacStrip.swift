@@ -127,9 +127,9 @@ extension AOMMacInstrument {
     @MainActor static func all(_ monitor: SystemStatusMonitor, _ care: HardwareCareModel, _ network: NetworkThroughput) -> [Self] {
         if PresetManager.isUIPreview { return sample }
         let battery: AOMPanelStatus.Battery? = if let percent = care.power?.percent {
-            .init(percent: percent, charging: care.power?.isCharging == true, limit: care.nativeLimit)
+            .init(percent: percent, charging: care.power?.isCharging == true, limit: care.nativeLimit, onPower: care.power?.externalConnected)
         } else {
-            monitor.battery.map { .init(percent: $0.percent, charging: $0.isCharging, limit: care.nativeLimit) }
+            monitor.battery.map { .init(percent: $0.percent, charging: $0.isCharging, limit: care.nativeLimit, onPower: $0.onPower) }
         }
         return [cpu(monitor.cpuPercent, history: monitor.snapshot.cpuSamples.map(\.percent),
                     degrees: care.sample.sensors.first { $0.id == SensorMenuMetric.temperature.channel }?.value),
@@ -188,7 +188,11 @@ extension AOMMacInstrument {
             return Self(id: networkID, title: "Network", figure: "Offline", note: "", ticks: .flow(down: [], up: []), isHigh: true,
                         help: "No connection", spoken: "Network, offline")
         }
-        let now = samples.last ?? .init(received: 0, sent: 0)
+        // Nothing measured yet isn't nothing sent (9.6.2).
+        guard let now = samples.last else {
+            return Self(id: networkID, title: "Network", figure: AOMPanelStatus.measuring, note: "", ticks: .flow(down: [], up: []),
+                        help: "\(name), measuring", spoken: "Network, \(name), measuring")
+        }
         let top = max(quiet, samples.map { max($0.received, $0.sent) }.max() ?? 0)
         let down = NetworkThroughput.format(now.received), up = NetworkThroughput.format(now.sent)
         return Self(id: networkID, title: "Network", figure: down, note: "↑ \(up)",

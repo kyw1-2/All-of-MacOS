@@ -162,10 +162,13 @@ final class SettingsChangeLog: ObservableObject {
         changes = kept
     }
 
+    private static let writing = DispatchQueue(label: "com.kyw.allofmacos.settings-changes", qos: .utility)
+
     private func save() {
         guard let file else { return }
         let changes = changes
-        Task.detached(priority: .utility) {
+        // 9.6.2: in their order; a slow one came back over a cleared list.
+        Self.writing.async {
             guard let data = try? JSONEncoder().encode(changes) else { return }
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: file, options: .atomic)

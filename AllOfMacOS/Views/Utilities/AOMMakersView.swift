@@ -27,9 +27,15 @@ enum AOMMakers {
     }
 
     static func copyQR(_ text: String) {
-        guard let image = qr(text, side: 1_024) else { return }
+        guard let image = qr(text, side: 1_024) else {
+            GestureHUD.shared.show(title: "No QR Code", detail: "This text is too long for one", icon: "qrcode")
+            return
+        }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([image])
+        guard NSPasteboard.general.writeObjects([image]) else {
+            GestureHUD.shared.show(title: "QR Code Not Copied", detail: "macOS didn’t take it. Try again.", icon: "exclamationmark.triangle")
+            return
+        }
         GestureHUD.shared.show(title: "QR Code Copied", detail: String(text.prefix(40)), icon: "qrcode")
     }
 
@@ -45,7 +51,10 @@ enum AOMMakers {
         item.setString(AOMPasswordMaker.make(length: length, symbols: symbols), forType: .string)
         item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([item])
+        guard NSPasteboard.general.writeObjects([item]) else {
+            GestureHUD.shared.show(title: "Password Not Copied", detail: "macOS didn’t take it. Try again.", icon: "exclamationmark.triangle")
+            return
+        }
         GestureHUD.shared.show(title: "Password Copied", detail: "\(length) characters, not kept in history", icon: "key.fill")
     }
 }
@@ -73,8 +82,8 @@ struct AOMQRCodeView: View {
             .background { RoundedRectangle(cornerRadius: AOMRadius.panel, style: .continuous).fill(.white).aomCardShadow() }
             Text(text).aomText(AOMFont.body, AOMColor.textGuide).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
             HStack(spacing: AOMSpace.x2) {
-                Button("Save as Image…", action: save)
-                Button("Copy Image") { AOMMakers.copyQR(text) }.aomPrimaryButton().keyboardShortcut("c", modifiers: .command)
+                Button("Save as Image…", action: save).disabled(code == nil)
+                Button("Copy Image") { AOMMakers.copyQR(text) }.aomPrimaryButton().keyboardShortcut("c", modifiers: .command).disabled(code == nil)
             }
             .controlSize(.large)
         }

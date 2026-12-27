@@ -58,7 +58,7 @@ struct AOMPanelPagesView: View {
     private var footer: some View {
         HStack(spacing: AOMSpace.x2) {
             Toggle(isOn: Binding(get: { model.engineOn }, set: { _ in model.toggleEngine() })) {
-                Text(model.engineOn ? "AOM is on" : "Paused").font(AOMFont.body.weight(.medium))
+                Text(model.engineOn ? "AOM is on" : "Paused").aomText(AOMFont.body.weight(.medium), AOMColor.text)
             }
             .toggleStyle(.switch).controlSize(.small).fixedSize()
             .accessibilityLabel("AOM automation engine")

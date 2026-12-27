@@ -361,6 +361,7 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         // the reading was taken in ("2026-12-22T14:15" → "2026-12-22T14").
         let hourTimes = (hourly?["time"] as? [Any])?.compactMap { $0 as? String } ?? []
         let from = (current["time"] as? String).flatMap { now in hourTimes.firstIndex { $0.prefix(13) >= now.prefix(13) } } ?? 0
+        let firstHour = hourTimes.indices.contains(from) ? hourTimes[from] : ""
         func upcoming(_ key: String) -> [Double]? {
             (hourly?[key] as? [Any]).map { Array($0.dropFirst(from).prefix(Self.hoursAhead)).compactMap { ($0 as? NSNumber)?.doubleValue } }
         }
@@ -390,17 +391,20 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
             guard temps.indices.contains(index), let temp = temps[index] else { return nil }
             return WeatherHour(time: times[index], temperature: temp,
                                rain: rains.indices.contains(index) ? rains[index].map { Int($0.rounded()) } : nil,
-                               code: codes.indices.contains(index) ? Int(codes[index] ?? 0) : 0,
+                               // -1: not told, which isn't a clear sky (9.6.2).
+                               code: codes.indices.contains(index) ? Int(codes[index] ?? -1) : -1,
                                isDay: days.indices.contains(index) ? (days[index] ?? 1) == 1 : true)
         }
-        let ahead = Array(hourRows.dropFirst(from).prefix(Self.hoursAhead))
+        // By its time: a row without a temperature isn't in the list, and the
+        // forecast began an hour late for each.
+        let ahead = Array(hourRows.drop { $0.time < firstHour }.prefix(Self.hoursAhead))
         reading.hours = ahead.isEmpty ? nil : ahead
         reading.timeline = hourRows.isEmpty ? nil : hourRows
         let dates = strings(daily, "time"), highs = numbers(daily, "temperature_2m_max"), lows = numbers(daily, "temperature_2m_min")
         let dayCodes = numbers(daily, "weather_code"), dayRain = numbers(daily, "precipitation_probability_max")
         let dayRows: [WeatherDay] = dates.indices.compactMap { index in
             guard highs.indices.contains(index), lows.indices.contains(index), let high = highs[index], let low = lows[index] else { return nil }
-            return WeatherDay(date: dates[index], code: dayCodes.indices.contains(index) ? Int(dayCodes[index] ?? 0) : 0,
+            return WeatherDay(date: dates[index], code: dayCodes.indices.contains(index) ? Int(dayCodes[index] ?? -1) : -1,
                               high: high, low: low, rain: dayRain.indices.contains(index) ? dayRain[index].map { Int($0.rounded()) } : nil)
         }
         reading.days = dayRows.isEmpty ? nil : dayRows

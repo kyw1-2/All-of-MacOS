@@ -282,6 +282,8 @@ final class ClipboardPanelController {
     @discardableResult
     func handleEscape() -> Bool {
         guard isVisible else { return false }
+        // 9.6.2: a letter that is still put together takes Esc for itself.
+        if (panel?.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
         // The preview owns Escape while its editor or discard prompt is active.
         if state.editor != nil || state.preview != nil || state.editingTitleID != nil { return false }
         if !state.pendingDeletion.isEmpty {
@@ -817,6 +819,8 @@ final class ClipboardPanelController {
                 return event
             }
             if self.state.editingTitleID != nil { return event }
+            // The keys of an input method choose and end what is put together.
+            if (self.panel?.firstResponder as? NSTextView)?.hasMarkedText() == true, !event.modifierFlags.contains(.command) { return event }
             if event.modifierFlags.contains(.command), event.keyCode == 3 {
                 self.state.searchFocusToken = UUID()
                 return nil

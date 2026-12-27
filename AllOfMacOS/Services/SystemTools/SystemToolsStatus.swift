@@ -187,7 +187,20 @@ enum SystemStatus {
         }.first
     }
 
-    static func ipv4Addresses() -> [InterfaceAddress] {
+    /// 9.6.2: what the Mac is reached by: its IPv4 address, or on a network
+    /// that has only the new kind, that of its own port. A tunnel's says nothing
+    /// of a connection.
+    static func reachedAddress() -> InterfaceAddress? {
+        preferredAddress(ipv4Addresses()) ?? newAddress(addresses(AF_INET6))
+    }
+
+    static func newAddress(_ addresses: [InterfaceAddress]) -> InterfaceAddress? {
+        preferredAddress(addresses.filter { $0.interface.hasPrefix("en") && !$0.address.lowercased().hasPrefix("fe80") && $0.address != "::1" })
+    }
+
+    static func ipv4Addresses() -> [InterfaceAddress] { addresses(AF_INET) }
+
+    private static func addresses(_ family: Int32) -> [InterfaceAddress] {
         var head: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&head) == 0, let first = head else { return [] }
         defer { freeifaddrs(head) }
@@ -196,7 +209,7 @@ enum SystemStatus {
         while let entry = cursor {
             defer { cursor = entry.pointee.ifa_next }
             let flags = Int32(entry.pointee.ifa_flags)
-            guard let address = entry.pointee.ifa_addr, address.pointee.sa_family == UInt8(AF_INET),
+            guard let address = entry.pointee.ifa_addr, address.pointee.sa_family == UInt8(family),
                   flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0 else { continue }
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             guard getnameinfo(address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
@@ -466,7 +479,7 @@ final class SystemStatusMonitor: ObservableObject {
             next.disk = SystemStatus.startupDisk()
             next.battery = SystemStatus.battery()
             next.hasBattery = next.battery != nil
-            next.address = SystemStatus.preferredAddress(SystemStatus.ipv4Addresses())
+            next.address = SystemStatus.reachedAddress()
             next.wifiSSID = CWWiFiClient.shared().interface()?.ssid()
             next.networkKind = next.address.flatMap { SystemStatus.interfaceKind(bsdName: $0.interface) }
         }

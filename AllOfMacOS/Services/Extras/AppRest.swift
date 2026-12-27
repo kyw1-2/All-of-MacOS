@@ -193,7 +193,10 @@ final class AppRest: ObservableObject, AOMExtraService {
             .union([getpid()]).subtracting([pid])
         let stops = way == .stop
         queue.async {
-            let heard = AOMInUse.sound().map { $0.playing.union($0.recording) } ?? []
+            // 9.6.2: when nobody can say whether it plays or records, it isn't
+            // stopped, only slowed down.
+            let sound = AOMInUse.sound(), heard = sound.map { $0.playing.union($0.recording) } ?? []
+            let stops = stops && sound != nil
             let family = heard.contains(pid) ? [] : Self.family(of: pid, others: others, parents: FocusSystemProbes.parentMap(), responsible: { Self.responsible($0) })
             AOMMain.async { [weak self] in
                 guard let self else { return }

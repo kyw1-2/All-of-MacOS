@@ -94,6 +94,11 @@ struct DormantFeature: Identifiable {
             isOn: routerOn, kind: .turnOn) {
                 var settings = PaletteLinkRouter.shared.settings
                 settings.isEnabled = true
+                // 9.6.2: as in Settings: other links stay with the browser used until now.
+                if let previous = PaletteLinkRouter.shared.currentBrowserBundleID,
+                   settings.fallbackBrowserBundleID == PaletteLinkRouterSettings().fallbackBrowserBundleID {
+                    settings.fallbackBrowserBundleID = previous
+                }
                 settings.save()
                 if !PaletteLinkRouter.shared.isDefaultBrowser {
                     // macOS asks first, in its own dialog.
@@ -121,11 +126,11 @@ struct DormantFeature: Identifiable {
             place: "Launcher › Dim Behind Front Window", isOn: dim, kind: .turnOn) { WindowDimmer.shared.setEnabled(true) })
 
         // R04
-        let rules = AppInputSourcesSettings(defaults: defaults).rules.count
+        let input = AppInputSourcesSettings(defaults: defaults), rules = input.rules.count
         list.append(DormantFeature(
             id: "R04", title: "Input source per app", symbol: "keyboard.badge.ellipsis",
-            state: "\(rules) app rule\(rules == 1 ? "" : "s")", why: "English in Codex, Claude and editors; Korean in documents",
-            place: "Settings › Typing & Input", isOn: rules >= 4, kind: .open) { AOMSettingsLink.open(AOMSettingsLink.inputSourceRules) })
+            state: (input.isEnabled ? "" : "Off, ") + "\(rules) app rule\(rules == 1 ? "" : "s")", why: "English in Codex, Claude and editors; Korean in documents",
+            place: "Settings › Typing & Input", isOn: input.isEnabled && (rules > 0 || input.remembers || input.fallback != nil), kind: .open) { AOMSettingsLink.open(AOMSettingsLink.inputSourceRules) })
 
         // R05, R07, R08, R16: triggers
         let triggers = AppState.current?.currentPreset.triggers ?? []

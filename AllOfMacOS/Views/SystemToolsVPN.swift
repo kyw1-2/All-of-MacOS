@@ -297,6 +297,7 @@ struct VPNSheet: View {
 
     private var summary: String {
         if model.lastServices == nil { return emptyMessage }
+        if model.listFailed { return "Can’t be checked now" }
         let up = model.services.filter { $0.state == .connected }
         if up.isEmpty { return model.services.isEmpty ? "No VPN is set up in System Settings" : "Not connected" }
         return "Connected: " + up.map(\.name).joined(separator: ", ")
@@ -346,7 +347,7 @@ struct VPNSheet: View {
                                   symbol: service.state == .connected ? "lock.shield.fill" : "lock.shield",
                                   help: help(for: service)) {
                         HStack(spacing: AOMSpace.x2) {
-                            AOMStatusPill(service.state.title, tone: service.state == .connected ? .success
+                            AOMStatusPill(model.listFailed ? "Was \(service.state.title.lowercased())" : service.state.title, tone: model.listFailed ? .neutral : service.state == .connected ? .success
                                           : (service.state == .connecting || service.state == .disconnecting) ? .info : .neutral)
                             if model.busy.contains(service.id) {
                                 ProgressView().controlSize(.small)

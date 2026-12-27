@@ -254,7 +254,7 @@ struct AOMFilterChip: View {
                 if let count {
                     Text("\(count)")
                         .monospacedDigit()
-                        .foregroundStyle(selected ? onAccentText.opacity(0.85) : AOMColor.textGuide)
+                        .foregroundStyle(selected ? onAccentText : AOMColor.textGuide)
                 }
                 if showsClear && selected {
                     Image(systemName: "xmark").imageScale(.small).accessibilityHidden(true)
@@ -267,7 +267,7 @@ struct AOMFilterChip: View {
             .frame(height: AOMFeatureSize.chip)
             .background {
                 if selected {
-                    Capsule().fill(Color.accentColor)
+                    Capsule().fill(AOMColor.textFill(Color.accentColor))
                 } else {
                     Capsule().fill(restingFill)
                 }

@@ -94,7 +94,8 @@ struct WeatherMenuCard: View {
                 // From the hour it is now, not the one it was read in.
                 let hours = AOMSkyNow.ahead(reading, in: city, at: Date())
                 if hours.count > 1 { hourly(hours) }
-                if let days = reading.days, days.count > 1 { weekly(days, now: reading) }
+                let (days, today) = AOMSkyNow.days(reading.days ?? [], in: city, at: Date())
+                if days.count > 1 { weekly(days, today: today, now: reading) }
             } else {
                 Text(city == nil ? "Choose a city below to see the weather." : "No reading yet — Refresh when you're online.")
                     .font(AOMFont.callout).foregroundStyle(.aomGuide)
@@ -207,9 +208,10 @@ struct WeatherMenuCard: View {
             ForEach(Array(hours.prefix(8).enumerated()), id: \.offset) { index, hour in
                 VStack(spacing: 3) {
                     // Now is the reading itself, so it matches the big number (Gemini 7.9).
-                    let now = index == 0 ? reading : nil
-                    Text(index == 0 ? "Now" : hourLabel(hour.time)).font(AOMFont.badge.weight(index == 0 ? .semibold : .regular))
-                        .foregroundStyle(.aomInk(quiet: index != 0)).lineLimit(1).minimumScaleFactor(0.8)
+                    let (isNow, isRead) = reading.flatMap { index == 0 ? AOMSkyNow.isNow(hour, $0, in: city, at: Date()) : nil } ?? (false, false)
+                    let now = isRead ? reading : nil
+                    Text(isNow ? "Now" : hourLabel(hour.time)).font(AOMFont.badge.weight(isNow ? .semibold : .regular))
+                        .foregroundStyle(.aomInk(quiet: !isNow)).lineLimit(1).minimumScaleFactor(0.8)
                     WeatherGlyph(code: now?.code ?? hour.code, isDay: now?.isDay ?? hour.isDay, size: 13).frame(height: 16)
                     Text("\(Int((now?.temperature ?? hour.temperature).rounded()))°").font(AOMFont.caption.weight(.semibold).monospacedDigit())
                     Text(hour.rain.map { $0 >= 20 ? "\($0)%" : " " } ?? " ")
@@ -223,12 +225,13 @@ struct WeatherMenuCard: View {
         .weatherWell(radius: AOMRadius.control)
     }
 
-    private func weekly(_ days: [WeatherDay], now: WeatherReading) -> some View {
+    private func weekly(_ days: [WeatherDay], today: String, now: WeatherReading) -> some View {
         let lowest = days.map(\.low).min() ?? 0, highest = days.map(\.high).max() ?? 1
         return VStack(spacing: 2) {
-            ForEach(Array(days.prefix(7).enumerated()), id: \.offset) { index, day in
+            ForEach(Array(days.prefix(7).enumerated()), id: \.offset) { _, day in
+                let isToday = day.date == today
                 HStack(spacing: 6) {
-                    Text(index == 0 ? "Today" : dayLabel(day.date)).font(AOMFont.caption.weight(index == 0 ? .semibold : .regular))
+                    Text(isToday ? "Today" : dayLabel(day.date)).font(AOMFont.caption.weight(isToday ? .semibold : .regular))
                         .frame(width: 46, alignment: .leading).lineLimit(1)
                     WeatherGlyph(code: day.code, isDay: true, size: 12).frame(width: 20)
                     Text(day.rain.map { $0 >= 20 ? "\($0)%" : "" } ?? "")
@@ -237,7 +240,7 @@ struct WeatherMenuCard: View {
                     Text("\(Int(day.low.rounded()))°").font(AOMFont.caption.monospacedDigit()).foregroundStyle(.aomGuide)
                         .frame(width: 30, alignment: .trailing)
                     WeatherRangeBar(low: day.low, high: day.high, lowest: lowest, highest: highest,
-                                    current: index == 0 ? now.temperature : nil, fahrenheit: now.unit == .fahrenheit)
+                                    current: isToday ? now.temperature : nil, fahrenheit: now.unit == .fahrenheit)
                         .frame(height: 5)
                     Text("\(Int(day.high.rounded()))°").font(AOMFont.caption.weight(.medium).monospacedDigit())
                         .frame(width: 30, alignment: .trailing)

@@ -43,8 +43,8 @@ public struct BatteryTelemetry: Equatable {
             t.systemWatts = watts("SystemLoad")
             // What goes into (+) or comes out of (−) the battery: the adapter's
             // power minus what the Mac draws. Derived, so no sign is assumed.
-            if let load = t.systemWatts {
-                let input = t.externalConnected ? (t.adapterWatts ?? 0) : 0
+            // 9.6.2: a charger that doesn't tell what it gives isn't one that gives nothing.
+            if let load = t.systemWatts, let input = t.externalConnected ? t.adapterWatts : 0 {
                 let flow = input - load
                 t.batteryWatts = abs(flow) < 0.3 ? 0 : flow
             }

@@ -105,7 +105,7 @@ private struct AOMButtonBody: View {
 
     private var fill: Color {
         if prominent {
-            let base = destructive ? AOMColor.danger : AOMColor.accent
+            let base = AOMColor.textFill(destructive ? AOMColor.danger : AOMColor.accent)
             return configuration.isPressed ? base.opacity(AOMDim.pressed) : (hovering ? base.opacity(AOMDim.hover) : base)
         }
         let dark = scheme == .dark
@@ -116,7 +116,7 @@ private struct AOMButtonBody: View {
     }
 
     private var foreground: Color {
-        if prominent { return .white }
+        if prominent { return AOMColor.onAccent(destructive ? AOMColor.danger : AOMColor.accent) }
         return destructive ? AOMColor.dangerText : AOMColor.text
     }
 

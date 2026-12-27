@@ -90,7 +90,11 @@ final class ScratchpadController: NSObject, NSWindowDelegate {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
-            if event.keyCode == 53 { self.hide(); return nil }
+            if event.keyCode == 53 {
+                if (self.panel?.firstResponder as? NSTextView)?.hasMarkedText() == true { return event }
+                self.hide()
+                return nil
+            }
             if event.modifierFlags.contains(.command), AOMKeyLetter.of(event) == "n" {
                 // Held down, one new note and not ten (9.3.1).
                 if !event.isARepeat { ScratchpadStore.shared.add() }

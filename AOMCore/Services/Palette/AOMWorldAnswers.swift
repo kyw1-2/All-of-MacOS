@@ -349,9 +349,38 @@ public enum AOMCurrency {
         return request(query, nil)
     }
 
+    /// Pure. 9.6.2: the number with a point for its decimals and nothing between
+    /// its thousands. Every comma was dropped, and 12,50 € counted as 1,250 €.
+    /// Nil for one that can't be read ("12,34,5").
+    static func plainNumber(_ text: String) -> String? {
+        let isPart: (Character) -> Bool = { $0.isNumber || $0 == "." || $0 == "," }
+        guard let start = text.firstIndex(where: isPart) else { return text }
+        let end = text[start...].firstIndex { !isPart($0) } ?? text.endIndex
+        let number = String(text[start..<end])
+        guard number.contains(",") else { return text }
+        func groups(_ part: Substring, _ separator: Character) -> String? {
+            let parts = part.split(separator: separator, omittingEmptySubsequences: false)
+            guard parts.count > 1 else { return String(part) }
+            guard let first = parts.first, (1...3).contains(first.count), parts.dropFirst().allSatisfy({ $0.count == 3 }) else { return nil }
+            return parts.joined()
+        }
+        var plain: String?
+        if let comma = number.lastIndex(of: ","), let point = number.lastIndex(of: ".") {
+            // The last of the two is the decimal one.
+            let (mark, other): (String.Index, Character) = comma > point ? (comma, ".") : (point, ",")
+            let decimals = number[number.index(after: mark)...]
+            if let whole = groups(number[..<mark], other), whole.allSatisfy(\.isNumber), decimals.allSatisfy(\.isNumber) { plain = whole + "." + decimals }
+        } else if let whole = groups(number[...], ",") {
+            plain = whole
+        } else if number.filter({ $0 == "," }).count == 1 {
+            plain = number.replacingOccurrences(of: ",", with: ".")
+        }
+        return plain.map { text[..<start] + $0 + text[end...] }
+    }
+
     /// "$100", "usd 100", "100usd", "100 달러", "10만원", "3k eur" → amount and code.
     static func money(_ raw: String, known: Set<String>) -> (Double, String)? {
-        let text = raw.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "")
+        guard let text = plainNumber(raw.replacingOccurrences(of: " ", with: "")) else { return nil }
         let isDigit: (Character) -> Bool = { $0.isNumber || $0 == "." }
         guard let first = text.first else { return nil }
         if !isDigit(first) {

@@ -249,9 +249,7 @@ public enum AnnotationTextRenderer {
 
     /// Black or white, whichever reads better on `color`.
     public static func contrastingColor(for color: NSColor) -> NSColor {
-        let rgb = color.usingColorSpace(.sRGB) ?? color
-        let luminance = 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent
-        return luminance > 0.6 ? NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1) : NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        AOMContrast.ink(on: color)
     }
 
     public static func attributedText(_ text: String, style: AnnotationStyle, font: NSFont,

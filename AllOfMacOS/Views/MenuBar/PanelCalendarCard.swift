@@ -65,11 +65,13 @@ enum PanelCalendar {
     }
 
     /// The days (start of day) that hold any part of an event.
-    static func busyDays(_ busy: [PaletteFreeSlots.Busy], calendar: Calendar = .current) -> Set<Date> {
+    static func busyDays(_ busy: [PaletteFreeSlots.Busy], within month: DateInterval? = nil, calendar: Calendar = .current) -> Set<Date> {
         var days = Set<Date>()
         for item in busy {
-            var day = calendar.startOfDay(for: item.start)
-            let last = item.end > item.start ? item.end.addingTimeInterval(-1) : item.start
+            // 9.6.2: one that began long before the month still marks its days.
+            var day = calendar.startOfDay(for: max(item.start, month?.start ?? item.start))
+            var last = item.end > item.start ? item.end.addingTimeInterval(-1) : item.start
+            if let month { last = min(last, month.end.addingTimeInterval(-1)) }
             var guardCount = 0
             while day <= last, guardCount < 62 {
                 days.insert(day)
@@ -124,18 +126,20 @@ struct PanelCalendarCard: View {
         if let day {
             let isToday = calendar.isDateInToday(day)
             let hasEvents = busy.contains(calendar.startOfDay(for: day))
-            Button(action: onOpenSchedule) {
-                VStack(spacing: 1) {
-                    Text("\(calendar.component(.day, from: day))")
-                        .aomText(AOMFont.callout.monospacedDigit().weight(isToday ? .bold : .regular), isToday ? Color.white : AOMColor.text)
-                        .frame(width: AOMSpace.x6, height: AOMSpace.x6)
-                        .background(isToday ? AnyShapeStyle(AOMTint.red.tile) : AnyShapeStyle(.clear), in: Circle())
-                    Circle().fill(hasEvents ? Color.accentColor : Color.clear).frame(width: 4, height: 4)
-                }
+            let cell = VStack(spacing: 1) {
+                Text("\(calendar.component(.day, from: day))")
+                    .aomText(AOMFont.callout.monospacedDigit().weight(isToday ? .bold : .regular), isToday ? Color.white : AOMColor.text)
+                    .frame(width: AOMSpace.x6, height: AOMSpace.x6)
+                    .background(isToday ? AnyShapeStyle(AOMTint.red.tile) : AnyShapeStyle(.clear), in: Circle())
+                Circle().fill(hasEvents ? Color.accentColor : Color.clear).frame(width: 4, height: 4)
             }
-            .buttonStyle(.plain)
-            .help("Open Today")
-            .accessibilityLabel(Text(day, format: .dateTime.month(.wide).day()) + Text(hasEvents ? ", has events" : ""))
+            let name = Text(day, format: .dateTime.month(.wide).day()) + Text(hasEvents ? ", has events" : "")
+            // 9.6.2: only this day has a page to open; every one of them did it.
+            if isToday {
+                Button(action: onOpenSchedule) { cell }.buttonStyle(.plain).help("Open Today").accessibilityLabel(name)
+            } else {
+                cell.accessibilityElement(children: .ignore).accessibilityLabel(name)
+            }
         } else {
             Color.clear.frame(height: AOMSpace.x6 + AOMSpace.x1)
         }
@@ -197,7 +201,7 @@ struct PanelCalendarCard: View {
             // 9.3.1: also a month that couldn't be read says nothing about
             // the one on screen now.
             guard calendar.isDate(shown, equalTo: month, toGranularity: .month) else { return }
-            busy = items.map { PanelCalendar.busyDays($0) } ?? []
+            busy = items.map { PanelCalendar.busyDays($0, within: interval) } ?? []
         }
     }
 }

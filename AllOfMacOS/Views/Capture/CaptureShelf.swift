@@ -287,6 +287,8 @@ final class CaptureShelfController {
     @discardableResult
     func handleEscape() -> Bool {
         guard isVisible, state.pendingRemoval == nil else { return false }
+        // 9.6.2: a letter that is still put together takes Esc for itself.
+        if (panel?.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
         if state.preview != nil {
             closePreview()
         } else if state.stepBack() {

@@ -212,12 +212,12 @@ final class FileToolsModel: ObservableObject {
                 let output = folder.appendingPathComponent("\(mode.rawValue).pdf")
                 do {
                     try service.compressPDF(url: url, to: output, mode: mode)
-                    options.append(.init(mode: mode, file: output, size: CleanupTools.allocatedSize(output)))
+                    options.append(.init(mode: mode, file: output, size: PDFComparison.bytes(output)))
                 } catch {
                     firstError = firstError ?? error.localizedDescription
                 }
             }
-            let original = CleanupTools.allocatedSize(url)
+            let original = PDFComparison.bytes(url)
             let found = options
             let problem = firstError
             await MainActor.run {
@@ -852,6 +852,9 @@ struct PDFComparison: Identifiable {
     let options: [Option]
     /// The temporary folder both versions were written to.
     let folder: URL
+
+    /// 9.6.2: what is sent, not the blocks it takes on this disk.
+    static func bytes(_ url: URL) -> Int64 { Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
 
     /// Pure: "−62%", or nil when it isn't smaller.
     static func saving(original: Int64, compressed: Int64) -> String? {

@@ -56,16 +56,27 @@ enum BatchRename {
     /// 1,000-file preview against 29 ms now. The date is asked for only when
     /// the template has {date}, and the preview asks once per set.
     static func expand(_ text: String, name: String, number: Int, dateText: () -> String) -> String {
+        withoutActuallyEscaping(dateText) { fill(text, name: name, number: number, dateText: $0) }
+    }
+
+    private static func fill(_ text: String, name: String, number: Int, dateText: @escaping () -> String) -> String {
         guard text.contains("{") else { return text }
-        var result = text.replacingOccurrences(of: "{name}", with: name)
-        if result.contains("{n") {
-            result = result
-                .replacingOccurrences(of: "{nnn}", with: String(format: "%03d", number))
-                .replacingOccurrences(of: "{nn}", with: String(format: "%02d", number))
-                .replacingOccurrences(of: "{n}", with: String(number))
+        // 9.6.2: once, from the front: a file called "report-{n}" keeps its braces.
+        let tokens: [(String, () -> String)] = [("{name}", { name }), ("{nnn}", { String(format: "%03d", number) }),
+                                                ("{nn}", { String(format: "%02d", number) }), ("{n}", { String(number) }), ("{date}", dateText)]
+        var result = "", rest = Substring(text)
+        while let brace = rest.firstIndex(of: "{") {
+            result += rest[..<brace]
+            rest = rest[brace...]
+            if let (token, value) = tokens.first(where: { rest.hasPrefix($0.0) }) {
+                result += value()
+                rest = rest.dropFirst(token.count)
+            } else {
+                result += "{"
+                rest = rest.dropFirst()
+            }
         }
-        if result.contains("{date}") { result = result.replacingOccurrences(of: "{date}", with: dateText()) }
-        return result
+        return result + rest
     }
 
     /// Pure: 2026-11-21 in the Mac's time zone, without a formatter.

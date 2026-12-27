@@ -27,18 +27,20 @@ public struct ClickHintsPillStyle {
         appearance?.performAsCurrentDrawingAppearance {
             accentColor = (accent.usingColorSpace(.sRGB) ?? accent).cgColor
         }
+        if let deep = NSColor(cgColor: accentColor) { accentColor = AOMContrast.fill(deep).cgColor }
+        let onAccent = NSColor(cgColor: accentColor).map { AOMContrast.controlInk(on: $0).cgColor } ?? CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
         let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
         let black = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
         if increasedContrast {
             return ClickHintsPillStyle(fill: dark ? black : white, text: dark ? white : black, border: dark ? white : black,
-                                       borderWidth: 1.5, accent: accentColor, onAccent: white, halo: nil,
+                                       borderWidth: 1.5, accent: accentColor, onAccent: onAccent, halo: nil,
                                        font: font, height: size.height, padding: (size.height * 0.3).rounded())
         }
         return ClickHintsPillStyle(
             fill: dark ? CGColor(srgbRed: 0.17, green: 0.17, blue: 0.18, alpha: 0.98) : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.98),
             text: dark ? CGColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 1) : CGColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1),
             border: dark ? CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.38) : CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.32),
-            borderWidth: 1, accent: accentColor, onAccent: white,
+            borderWidth: 1, accent: accentColor, onAccent: onAccent,
             halo: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: dark ? 0.6 : 0.35),
             font: font, height: size.height, padding: (size.height * 0.3).rounded())
     }
