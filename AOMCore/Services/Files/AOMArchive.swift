@@ -442,6 +442,9 @@ public enum AOMArchive {
         let password = passphrase?.isEmpty == false ? passphrase : nil
         if password != nil, !format.supportsPassword { throw Failure.passwordNotSupported(format.title) }
         let slot = slot ?? AOMFileSlot(destination)
+        guard slot.url.path.utf8.elementsEqual(destination.path.utf8) else {
+            throw AOMFileSlot.Failure.changed(destination.lastPathComponent)
+        }
         let names = AOMArchiveNamesBegin()
         defer { AOMArchiveNamesEnd(names) }
         guard let writer = archive_write_new() else { throw Failure.write("no memory") }
@@ -458,8 +461,7 @@ public enum AOMArchive {
         // 7.59 (line audit W03): written beside the destination and moved over
         // it only when complete, so a failed or cancelled archive leaves a file
         // of that name as it was (it used to be truncated, then deleted).
-        let partial = destination.deletingLastPathComponent()
-            .appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString.prefix(8)).partial")
+        let partial = slot.staged()
         guard archive_write_open_filename(writer, partial.path) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
         // 7.29.2: a protected archive is the owner's alone (ZIP keeps the
         // names readable; umask made it 0644). Set while it's still empty.

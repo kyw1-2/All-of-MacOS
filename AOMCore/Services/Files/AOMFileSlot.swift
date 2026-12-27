@@ -41,36 +41,38 @@ public struct AOMFileSlot: Equatable, Sendable {
 
     /// A hidden name on the same disk, for the file while it is written.
     public func staged() -> URL {
-        url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString.prefix(8)).partial")
+        url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).partial")
     }
 
     /// Gives the finished file its name.
     public func publish(_ staged: URL) throws {
         let name = url.lastPathComponent
-        guard let stamp else {
+        // A previously occupied name that disappeared is a new destination too.
+        // Never fall through to a replacing rename after a failed lookup.
+        let current = Self.stamp(url.path)
+        guard let stamp, let current else {
             do { try Self.nameNew(staged.path, url.path) } catch let error as POSIXError where error.code == .EEXIST { throw Failure.changed(name) }
             return
         }
-        // Gone by now is no reason to stop: the name is free then.
-        if let now = Self.stamp(url.path), now != stamp { throw Failure.changed(name) }
+        guard current == stamp else { throw Failure.changed(name) }
         guard rename(staged.path, url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 
-    /// Gives an item a name that nothing has; EEXIST where something does. A
-    /// disk without that kind of rename (exFAT, some servers) has the name taken
-    /// by an empty file of our own first, which nobody else can make then.
+    /// Prefer an atomic no-replace move. For volumes without RENAME_EXCL use
+    /// Foundation's non-replacing move, including for directories. An empty
+    /// file at the destination is not proof that we own it, even on failure.
     public static func nameNew(_ from: String, _ to: String) throws {
         if renamex_np(from, to, UInt32(RENAME_EXCL)) == 0 { return }
-        guard errno == ENOTSUP || errno == EINVAL else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        let held = open(to, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW, 0o600)
-        guard held >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        close(held)
-        var now = stat()
-        guard lstat(to, &now) == 0, now.st_size == 0 else { throw POSIXError(.EEXIST) }
-        guard rename(from, to) == 0 else {
-            let code = errno
-            unlink(to)
-            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        let code = errno
+        guard code == ENOTSUP || code == EINVAL else { throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO) }
+        try moveWithoutReplacing(from, to)
+    }
+
+    static func moveWithoutReplacing(_ from: String, _ to: String) throws {
+        do {
+            try FileManager.default.moveItem(atPath: from, toPath: to)
+        } catch let error as CocoaError where error.code == .fileWriteFileExists {
+            throw POSIXError(.EEXIST)
         }
     }
 }

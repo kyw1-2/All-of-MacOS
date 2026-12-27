@@ -19,6 +19,28 @@ final class AOM93FilesTests: XCTestCase {
         XCTAssertTrue(done())
     }
 
+    func testFallbackDoesNotReplaceAnEmptyFileAndCanMoveDirectories() throws {
+        let root = try folder(), source = root.appendingPathComponent("source"), taken = root.appendingPathComponent("taken")
+        try Data([1]).write(to: source)
+        try Data().write(to: taken)
+        XCTAssertThrowsError(try AOMFileSlot.moveWithoutReplacing(source.path, taken.path)) { error in
+            XCTAssertEqual((error as? POSIXError)?.code, .EEXIST)
+        }
+        XCTAssertEqual(try Data(contentsOf: taken), Data())
+        XCTAssertEqual(try Data(contentsOf: source), Data([1]))
+        let directory = root.appendingPathComponent("before"), moved = root.appendingPathComponent("after")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        try AOMFileSlot.moveWithoutReplacing(directory.path, moved.path)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: moved.path), [])
+    }
+
+    func testArchiveRefusesASlotForAnotherFile() throws {
+        let root = try folder(), other = root.appendingPathComponent("other.zip")
+        try Data([1]).write(to: other)
+        XCTAssertThrowsError(try AOMArchive.create([], format: .zip, to: root.appendingPathComponent("new.zip"), over: AOMFileSlot(other)))
+        XCTAssertEqual(try Data(contentsOf: other), Data([1]))
+    }
+
     // MARK: Copying
 
     func testACopyKeepsWhatAnItemHas() throws {
