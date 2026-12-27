@@ -497,6 +497,30 @@ final class AOM93ServerTests: XCTestCase {
         XCTAssertEqual(plan.unchanged, 2)
     }
 
+    @MainActor func testNewSiblingDuringFirstUploadSurvivesTheNextUpload() async throws {
+        let server = Server(), local = try folder("Projects")
+        try papers(["a.txt", "b.txt"], in: local)
+        let model = pair(server, connection("NAS"), local, .upload)
+        let plan = try await previewed(model)
+        XCTAssertEqual(plan.uploads, 2)
+        await server.hold("a.txt", "b.txt")
+        model.runSync()
+        let job = try XCTUnwrap(model.tasks.first)
+        try await wait { await server.moving == 1 }
+        // Publish the other name after the first folder check, in either order.
+        let aFirst = await server.asked.contains("upload /projects/a.txt")
+        let other = aFirst ? "b.txt" : "a.txt"
+        let path = "/projects/" + other
+        await server.put(path, "other", Date())
+        await server.letGo()
+        try await wait { job.state.isEnded }
+        let bytes = await server.texts[path]
+        let attempts = await server.count("upload " + path)
+        XCTAssertEqual(bytes, "other")
+        XCTAssertEqual(attempts, 0)
+        XCTAssertEqual(job.state.end?.failures.map(\.item), [other])
+    }
+
     @MainActor func testRetryDoesNotOverwriteASameSizeFileAddedDuringBackoff() async throws {
         let server = Server(), local = try folder("Projects")
         try papers(["a.txt"], in: local)
