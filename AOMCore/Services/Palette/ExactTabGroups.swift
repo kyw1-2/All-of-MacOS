@@ -46,6 +46,24 @@ public struct ExactTabGroup: Identifiable, Equatable, Sendable {
 }
 
 public enum ExactTabGroups {
-    /// Addresses open twice or more, in the order first met.
-    public static func groups(_ tabs: [OpenTab]) -> [ExactTabGroup] { [] }
+    /// String equality folds canonically equivalent Unicode, so compare bytes instead.
+    public static func groups(_ tabs: [OpenTab]) -> [ExactTabGroup] {
+        var seen = Set<String>()
+        var order: [Data] = []
+        var buckets: [Data: [OpenTab]] = [:]
+        for tab in tabs {
+            guard !tab.tabID.isEmpty, !tab.windowID.isEmpty, !tab.session.isEmpty,
+                  QuoteFormatter.isAddress(tab.url),
+                  seen.insert("\(tab.browserID)|\(tab.session)|\(tab.tabID)").inserted else { continue }
+            let key = Data(tab.url.utf8)
+            if buckets[key] == nil { order.append(key) }
+            buckets[key, default: []].append(tab)
+        }
+        return order.compactMap { key in
+            guard let members = buckets[key], members.count > 1, let first = members.first else { return nil }
+            let base = first.url.prefix { $0 != "?" && $0 != "#" }
+            let host = String(base.dropFirst(first.url.lowercased().hasPrefix("https:") ? 8 : 7))
+            return ExactTabGroup(id: first.url, tabs: members, host: host)
+        }
+    }
 }

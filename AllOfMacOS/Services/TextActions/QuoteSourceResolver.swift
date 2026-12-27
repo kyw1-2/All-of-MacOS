@@ -1,9 +1,78 @@
 import AOMCore
 import AppKit
+import ApplicationServices
 
-/// 9.8: the source of a selection, only when it is certain. Reads no
-/// clipboard, presses no keys and loads nothing.
+/// A source is only a hint if either the document or the selection could have changed.
 enum QuoteSourceResolver {
-    /// Nil when it isn't certain: the person types it.
-    static func source(of selection: TextSelection) async -> QuoteSource? { nil }
+    static func source(of selection: TextSelection) async -> QuoteSource? {
+        guard selection.source == .accessibility, let bundle = selection.bundleID,
+              TextActionsGate.check(selection.attributes) == nil,
+              let before = await snapshot(selection, bundle), !Task.isCancelled else { return nil }
+        if before.web {
+            guard let first = await NormalWindowTabReader.active(in: bundle),
+                  first.url.utf8.elementsEqual(before.address.utf8),
+                  let last = await NormalWindowTabReader.active(in: bundle),
+                  first == last, first.url.utf8.elementsEqual(last.url.utf8),
+                  await snapshot(selection, bundle) == before, !Task.isCancelled else { return nil }
+            return QuoteFormatter.source(title: first.title, url: first.url)
+        }
+        guard let file = URL(string: before.address), file.isFileURL,
+              (file.host ?? "").isEmpty, file.path != "/", !file.lastPathComponent.isEmpty,
+              await snapshot(selection, bundle) == before, !Task.isCancelled else { return nil }
+        return QuoteSource(title: file.lastPathComponent)
+    }
+
+    private struct Snapshot: Equatable {
+        let address: String
+        let web: Bool
+        let window: TextSelectionElement
+        let range: TextSelectionRange?
+        let bounds: CGRect?
+    }
+
+    private static func snapshot(_ selection: TextSelection, _ bundle: String) async -> Snapshot? {
+        guard await MainActor.run(body: {
+            let app = NSWorkspace.shared.frontmostApplication
+            return app?.processIdentifier == selection.pid && app?.bundleIdentifier == bundle
+        }) else { return nil }
+        return await withCheckedContinuation { continuation in
+            TextSelectionReader.queue.async {
+                continuation.resume(returning: inspect(selection, bundle))
+            }
+        }
+    }
+
+    private static func inspect(_ selection: TextSelection, _ bundle: String) -> Snapshot? {
+        guard let original = selection.element,
+              let (attrs, current) = TextSelectionReader.readAttributes(pid: selection.pid),
+              original == current, TextActionsGate.check(attrs) == nil, !attrs.isControl,
+              attrs.selectedText?.utf8.elementsEqual(selection.text.utf8) == true,
+              attrs.range == selection.attributes.range else { return nil }
+        if let range = attrs.range {
+            guard range.length > 0 else { return nil }
+        } else {
+            // Chromium can expose text markers instead of a CFRange.
+            guard let bounds = attrs.bounds, !bounds.isEmpty, bounds == selection.attributes.bounds else { return nil }
+        }
+        let app = AOMAX.app(selection.pid)
+        AXUIElementSetMessagingTimeout(app, TextSelectionReader.readTimeout)
+        guard let window = TextSelectionReader.element(app, kAXFocusedWindowAttribute),
+              let owner = TextSelectionReader.element(current.element, kAXWindowAttribute),
+              CFEqual(owner, window) else { return nil }
+        AXUIElementSetMessagingTimeout(window, TextSelectionReader.readTimeout)
+        let web = PaletteBrowserTabs.browsers.contains { $0.bundleID == bundle }
+        let address: String
+        if web {
+            guard attrs.role == "AXWebArea", !attrs.isSettable,
+                  let url = AOMAX.attribute(current.element, kAXURLAttribute) as? URL else { return nil }
+            address = url.absoluteString
+        } else {
+            guard attrs.role != "AXWebArea", attrs.role != "AXTextField",
+                  let path = TextSelectionReader.string(window, kAXDocumentAttribute),
+                  let document = URL(string: path), document.isFileURL else { return nil }
+            address = path
+        }
+        return Snapshot(address: address, web: web, window: TextSelectionElement(window),
+                        range: attrs.range, bounds: attrs.bounds)
+    }
 }
