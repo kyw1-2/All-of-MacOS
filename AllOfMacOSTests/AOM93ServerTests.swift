@@ -498,11 +498,23 @@ final class AOM93ServerTests: XCTestCase {
     }
 
     @MainActor func testNewSiblingDuringFirstUploadSurvivesTheNextUpload() async throws {
+        try await checkNewSibling(existingFiles: 0)
+    }
+
+    @MainActor func testNewSiblingInALargeFolderAlsoSurvivesTheNextUpload() async throws {
+        try await checkNewSibling(existingFiles: 201)
+    }
+
+    @MainActor private func checkNewSibling(existingFiles: Int) async throws {
         let server = Server(), local = try folder("Projects")
         try papers(["a.txt", "b.txt"], in: local)
         let model = pair(server, connection("NAS"), local, .upload)
         let plan = try await previewed(model)
         XCTAssertEqual(plan.uploads, 2)
+        // The first upload sees a full folder without adding work to the plan.
+        for i in 0..<existingFiles {
+            await server.put("/projects/old-\(i).txt", "kept", Date())
+        }
         await server.hold("a.txt", "b.txt")
         model.runSync()
         let job = try XCTUnwrap(model.tasks.first)
