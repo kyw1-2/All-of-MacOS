@@ -430,7 +430,7 @@ extension QuickCommandPalette {
         let layout = style.twoLines
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x0_5))
             : AnyLayout(HStackLayout(spacing: AOMSpace.x2))
-        return HStack(spacing: AOMSpace.x2) {
+        return HStack(spacing: AOMSpace.x3) {
             if let checked = item.checked {
                 Image(systemName: checked ? "checkmark.square.fill" : "square")
                     .aomText(AOMFont.title, checked ? AOMColor.accent : AOMCraftColor.inkSecondary)
@@ -451,7 +451,7 @@ extension QuickCommandPalette {
                 }
             }
             .layoutPriority(1)
-            Spacer(minLength: 0)
+            Spacer(minLength: AOMSpace.x1)
             if navigation.isRoot, !showsActions, launcherFavorites.contains(item.id),
                Self.showsFavoriteMark(item, selected: selected, quickRun: quickRun),
                LauncherFavorites.allows(item, switches: .shared) {
@@ -460,6 +460,7 @@ extension QuickCommandPalette {
                     .accessibilityHidden(true)
             }
             rowMetadata(item, style: style, quickRun: quickRun)
+                .layoutPriority(2)
         }
         .frame(height: style.height)
     }
@@ -509,9 +510,7 @@ extension QuickCommandPalette {
         } else if let keys = item.shortcut {
             // Read a chord as one unit. Avoid allocating modifier arrays
             // and drawing a separate plate and border around each key.
-            Text(keys)
-                .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
-                .lineLimit(1)
+            AOMCraftKeycap(text: keys).fixedSize()
         } else if item.pushes, item.accessory == nil {
             Image(systemName: "chevron.right")
                 .aomText(AOMFont.caption.weight(.semibold), AOMCraftColor.inkSecondary)
@@ -679,6 +678,7 @@ extension QuickCommandPalette {
         let rows = listing.rows
         let actions = listing.actions
         return VStack(alignment: .leading, spacing: 0) {
+            Divider()
             if let editor = inlineActionEditor {
                 inlineActionForm(editor, item: item)
             } else {
@@ -686,7 +686,7 @@ extension QuickCommandPalette {
                     VStack(alignment: .leading, spacing: AOMSpace.x1) {
                         Text("No matching actions").aomText(AOMFont.headline, AOMColor.text)
                         Button("Clear Filter") { actionQuery = ""; isActionSearchFocused = true }
-                            .buttonStyle(.link)
+                            .buttonStyle(AOMSoftButtonStyle())
                     }
                     .padding(AOMSpace.x3)
                     Spacer(minLength: 0)
@@ -697,6 +697,7 @@ extension QuickCommandPalette {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AOMCraftColor.well)
+        .overlay(alignment: .leading) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Actions for \(item.title)")
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -861,7 +862,7 @@ extension QuickCommandPalette {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: action.symbol ?? (index == 0 ? "return" : "bolt"))
                     .aomText(AOMFont.callout.weight(.medium), action.isDestructive ? AOMColor.dangerText
-                             : isCurrent ? AOMColor.accent : AOMCraftColor.inkSecondary)
+                             : isCurrent ? AOMCraftColor.ink : AOMCraftColor.inkSecondary)
                     .frame(width: AOMIcon.row)
                     .accessibilityHidden(true)
                 Text(action.title)
@@ -873,13 +874,12 @@ extension QuickCommandPalette {
             }
             .padding(.horizontal, AOMSpace.x2)
             .padding(.vertical, AOMSpace.x1)
-            .frame(minHeight: AOMSpace.x8)
+            .frame(minHeight: AOMSize.rowStandard)
             .background(isCurrent ? launcherSelection : .clear,
                         in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .aomCalmHover(radius: AOMRadius.control)
+        .buttonStyle(AOMRowButtonStyle())
         .accessibilityAddTraits(.aomSelected(isCurrent, base: .isButton))
     }
 }
