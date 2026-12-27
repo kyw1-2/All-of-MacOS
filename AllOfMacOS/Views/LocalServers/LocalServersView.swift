@@ -62,9 +62,12 @@ struct LocalServersView: View {
                 }
                 if !system.isEmpty {
                     AOMSection("Apps and macOS", detail: "\(system.count)", accessory: {
-                        Button(showsSystem ? "Hide" : "Show") { showsSystem.toggle() }
-                            .controlSize(.small)
-                            .accessibilityLabel(showsSystem ? "Hide Apps and macOS" : "Show Apps and macOS")
+                        // A search shows what it found, whatever this says.
+                        if query.aomIsBlank {
+                            Button(showsSystem ? "Hide" : "Show") { showsSystem.toggle() }
+                                .controlSize(.small)
+                                .accessibilityLabel(showsSystem ? "Hide Apps and macOS" : "Show Apps and macOS")
+                        }
                     }) {
                         if showsSystem || !query.aomIsBlank { rows(system) } else {
                             Text("AirPlay, sharing and other apps that answer on a port.")

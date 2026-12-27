@@ -19,7 +19,11 @@ extension QuickCommandPalette {
         let template = snippet.usesPlaceholders ? SnippetTemplate.parse(snippet.text) : nil
         let preview = template.map { PaletteSnippets.preview($0) } ?? .init(text: snippet.text)
         let fields = (try? template?.get()).map(SnippetTemplate.fields) ?? []
-        let primary = !fields.isEmpty
+        // 9.5.9: one with a mistake opens where it is fixed; it closed the
+        // launcher and typed nothing.
+        let primary = preview.problem != nil
+            ? PaletteAction(title: "Fix Snippet", symbol: "pencil") { editTrigger(snippet.id) }
+            : !fields.isEmpty
             ? PaletteAction(title: "Fill In…", symbol: "keyboard", effect: .stay) {
                 PaletteSnippetForm.shared.begin(.init(snippetID: snippet.id, fields: fields))
                 push(.snippetArguments(snippet.id))

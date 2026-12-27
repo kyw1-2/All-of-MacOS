@@ -7,7 +7,7 @@ import Foundation
 /// Hangul ("ㅏㅑㅣㅣ" for "kill"). While the panel is open the ASCII-capable
 /// layout the user has (ABC, U.S.) is selected; on close the previous input
 /// source comes back, unless the user changed it meanwhile.
-/// `defaults write com.kyw.allofmacos AOMLauncherSwitchesToEnglish -bool false` turns it off.
+/// Settings › General › Type in English in the launcher turns it off.
 @MainActor
 enum PaletteInputSource {
     static let defaultsKey = "AOMLauncherSwitchesToEnglish"

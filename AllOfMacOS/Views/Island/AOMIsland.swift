@@ -35,8 +35,9 @@ struct AOMIslandBody: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.aomContrast) private var contrast
     @State private var rimBoost = 0.0
+    @State private var page = 0
 
-    private var rows: (rows: [AOMLiveActivity], more: Int) { AOMIslandModel.expanded(activities) }
+    private var rows: (rows: [AOMLiveActivity], more: Int) { AOMIslandModel.expanded(activities, page: page) }
     private var rect: CGRect {
         geometry.island(mode, rows: rows.rows.count,
                         wing: transient.map { AOMIslandGeometry.wing(for: $0.title) } ?? AOMIslandGeometry.compactWing)
@@ -242,6 +243,7 @@ struct AOMIslandBody: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(rows.more > 0 ? "Island, \(rows.more) more not shown" : "Island")
         .accessibilityAction(.escape, toggle)
+        .onDisappear { page = 0 }
     }
 
     /// What it is, and how or where, either side of the notch.
@@ -253,18 +255,32 @@ struct AOMIslandBody: View {
                 Image(systemName: first.symbol).foregroundStyle(Self.color(first.tone))
                 Text(first.leading).foregroundStyle(AOMColor.islandInk).truncationMode(.middle)
             }
+            .accessibilityHidden(true)
             .font(AOMFont.headline)
             .padding(.leading, AOMSpace.x4)
             .frame(width: ear, alignment: .leading)
             if geometry.notched { Color.clear.frame(width: geometry.notch.width) }
-            Text(more > 0 ? "\(more) more" : "")
-                .font(AOMFont.callout.weight(.medium)).foregroundStyle(AOMColor.islandInkSecondary)
-                .padding(.trailing, AOMSpace.x4)
-                .frame(width: ear, alignment: .trailing)
+            Group {
+                if more > 0 {
+                    Button { page += 1 } label: {
+                        HStack(spacing: AOMSpace.x1) {
+                            Text("\(more) more")
+                            Image(systemName: "chevron.down").font(AOMFont.badge)
+                        }
+                        .font(AOMFont.callout.weight(.medium)).foregroundStyle(AOMColor.islandInkSecondary)
+                        .padding(.vertical, AOMSpace.x1).padding(.leading, AOMSpace.x3)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Shows the next ones")
+                    .accessibilityLabel("Show the next activities, \(more) more")
+                }
+            }
+            .padding(.trailing, AOMSpace.x4)
+            .frame(width: ear, alignment: .trailing)
         }
         .lineLimit(1)
         .frame(height: height)
-        .accessibilityHidden(true)
     }
 
     private func detached(_ activity: AOMLiveActivity) -> some View {

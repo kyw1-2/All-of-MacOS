@@ -67,11 +67,22 @@ final class LocalServersModel: ObservableObject {
         GestureHUD.shared.show(title: "URL Copied", detail: url)
     }
 
-    static func question(_ server: LocalServer) -> (title: String, message: String) {
+    /// 9.5.9: as exact as Stop; two "node"s asked the same question.
+    static func forceQuestion(_ server: LocalServer) -> (title: String, message: String) {
+        ("Force \(server.name)\(server.project.map { " of \($0)" } ?? "") to Stop?",
+         "\(place(server)) (process \(server.pid)). It didn't end when it was asked to. Forced, it can't save or tidy up first.")
+    }
+
+    /// "It answers on port 3000 in ~/work/site".
+    private static func place(_ server: LocalServer) -> String {
         let port = server.ports.count == 1 ? "port \(server.ports[0].port)" : "ports " + server.ports.map { String($0.port) }.joined(separator: ", ")
         let place = server.folder.map { " in \(($0 as NSString).abbreviatingWithTildeInPath)" } ?? ""
-        return ("Stop \(server.name)\(server.project.map { " of \($0)" } ?? "")?",
-                "It answers on \(port)\(place). It is asked to end, as with ⌃C in its terminal; the port is free after that.")
+        return "It answers on \(port)\(place)"
+    }
+
+    static func question(_ server: LocalServer) -> (title: String, message: String) {
+        ("Stop \(server.name)\(server.project.map { " of \($0)" } ?? "")?",
+                "\(place(server)). It is asked to end, as with ⌃C in its terminal; the port is free after that.")
     }
 
     func stop(_ server: LocalServer) {
@@ -82,8 +93,8 @@ final class LocalServersModel: ObservableObject {
 
     /// For one that stayed: ended at once, without a chance to tidy up.
     func forceStop(_ server: LocalServer) {
-        guard AOMDelete.ask(.forGood, "Force \(server.name) to Stop?",
-                            "It didn't end when it was asked to. Forced, it can't save or tidy up first.", button: "Force Stop") else { return }
+        let question = Self.forceQuestion(server)
+        guard AOMDelete.ask(.forGood, question.title, question.message, button: "Force Stop") else { return }
         end(server, with: SIGKILL)
     }
 

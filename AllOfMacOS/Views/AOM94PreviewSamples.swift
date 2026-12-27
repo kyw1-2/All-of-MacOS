@@ -27,7 +27,7 @@ enum AOM94PreviewSamples {
             AOMFileToolsLauncher.repositories()
         }
         if arguments.contains("--aom-preview-save-open") { AOMFileToolsLauncher.saveWhatsOpen() }
-        if arguments.contains("--aom-preview-phone-scan") { AOMFileToolsLauncher.scanWithPhone() }
+        if arguments.contains("--aom-preview-phone-scan") { AOMFileToolsLauncher.scanWithPhone(pages: scans) }
         if RecordingPreviewSample.isOn { RecordingPreviewSample.open() }
         if arguments.contains("--aom-preview-utilities") {
             AOMToolWindows.shared.show("utilities", title: "AOM Utilities", size: NSSize(width: 720, height: 860),
@@ -55,7 +55,7 @@ enum AOM94PreviewSamples {
             for (agent, app) in zip(CodingAgent.allCases, ["Calendar", "Notes", "Music"]) where AOMAgentMark.icon(agent) == nil {
                 AOMAgentMark.icons[agent] = NSWorkspace.shared.icon(forFile: "/System/Applications/\(app).app")
             }
-            AOMToolWindows.shared.show("agentRings", title: "Agent Limits", size: NSSize(width: 720, height: 720),
+            AOMToolWindows.shared.show("agentRings", title: "Agent Limits", size: NSSize(width: 720, height: 980),
                                        minSize: NSSize(width: 600, height: 500), autosave: "AOMAgentRingsPreview") { AOMAgentRingsGallery() }
         }
         // 9.5.8: the folders beside an Open dialog: a few, and more than fit.
@@ -91,6 +91,10 @@ enum AOM94PreviewSamples {
                                   rows: [("December.pdf", "Move to Invoices"), ("Receipt.pdf", "Rename to Receipt 2.pdf → Move to Invoices"),
                                          ("서울 출장 정산서.pdf", "Move to Invoices")],
                                   blocked: false, cancel: {}, confirm: {}), 540, 410)
+        case "steps":
+            let steps = [ActionType.openURL, .moveWindowLeft, .showHUD].map { TriggerAction(actionType: $0) }
+            sheet(AOMStepReview(request: .init(automation: .init(preset: UUID(), trigger: UUID()), step: steps[2].id, actions: steps,
+                                               again: Set(steps.prefix(2).map(\.id)), keptCount: 1), cancel: {}, confirm: {}), 440, 380)
         case "layout":
             let frame = CGRect(x: 0, y: 0, width: 0.5, height: 1)
             let windows = [SavedWindowPlacement(bundleID: "com.apple.finder", title: "Downloads", identifier: "a", displayID: "built-in", normalizedFrame: frame),
@@ -112,6 +116,18 @@ enum AOM94PreviewSamples {
         return AppUpdatesModel(rows: [one("Raycast", "1.99.2", "1.100.0", feed), one("KakaoTalk", "26.10.0", "26.11.1", .store),
                                       one("IINA", "1.4.1", "1.4.1", feed), one("Keynote", "15.1", "15.1", .store),
                                       one("Hancom Office", "12.30", nil, nil)], checkedAt: Date())
+    }
+
+    /// Three blank sheets with a few grey lines.
+    private static var scans: [CGImage] {
+        (1...3).compactMap { page in
+            guard let context = AOMBitmap.context(width: 620, height: 877) else { return nil }
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 620, height: 877))
+            context.setFillColor(CGColor(gray: 0.7, alpha: 1))
+            for line in 0..<(8 + page * 3) { context.fill(CGRect(x: 60, y: 780 - line * 40, width: 500 - (line * 37 + page * 50) % 180, height: 12)) }
+            return context.makeImage()
+        }
     }
 
     static let table = RecognizedTable([["교시", "월", "화", "수", "목", "금"],
@@ -147,7 +163,8 @@ enum AOM94PreviewSamples {
                 one("/dev/worktrees/my-app-search", "# branch.oid 1\n# branch.head agent/search"),
                 one("/dev/portfolio-site", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\nu UU x"),
                 one("/dev/notes", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -4"),
-                one("/dev/dotfiles", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0")]
+                one("/dev/dotfiles", "# branch.oid 1\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0"),
+                .init(path: home + "/dev/old-thesis", problem: "git took longer than 10 seconds")]
     }
 }
 
@@ -213,6 +230,14 @@ private struct AOMAgentRingsGallery: View {
                             steps: [.antigravity: .browser(nil)], now: Date())
     }
 
+    /// 9.5.9: old, in a new period, and never read. None of them is 0 %.
+    private static var old: [AOMAgentUsage.Cell] {
+        let now = Date()
+        return AOMAgentUsage.cells([AgentLimit(agent: .claude, minutes: 10_080, used: 61, resets: now.addingTimeInterval(90_000), seen: now.addingTimeInterval(-50_000)),
+                                    AgentLimit(agent: .codex, minutes: 300, used: 88, resets: now.addingTimeInterval(-900), seen: now.addingTimeInterval(-9_000))],
+                                   troubles: [:], present: Set(CodingAgent.allCases), now: now)
+    }
+
     private func bar(_ scheme: ColorScheme) -> some View {
         HStack(spacing: AOMSpace.x5) {
             ForEach(Self.samples.indices, id: \.self) {
@@ -237,12 +262,19 @@ private struct AOMAgentRingsGallery: View {
                     VStack(spacing: AOMSpace.x4) {
                         AOMAgentUsageLine(cells: Self.uneven, open: {}, refresh: {})
                         AOMAgentUsageLine(cells: Self.unread, open: {}, refresh: {})
+                        AOMAgentUsageLine(cells: Self.old, open: {}, refresh: {})
                     }
                 }
                 // What a press on a ring opens: with readings, and with something to set up.
                 HStack(alignment: .top, spacing: AOMSpace.x4) {
                     ForEach([true, false], id: \.self) { reads in
                         AOMUsageDetails(cell: reads ? AOMAgentUsage.cells(AOMAgentUsage.sample(Date()), troubles: [:], present: [], now: Date())[2] : Self.uneven[2], close: {}, open: {})
+                            .padding(AOMSpace.x4).frame(maxWidth: .infinity).aomCardBackground()
+                    }
+                }
+                HStack(alignment: .top, spacing: AOMSpace.x4) {
+                    ForEach(Self.old.prefix(2)) { cell in
+                        AOMUsageDetails(cell: cell, close: {}, open: {})
                             .padding(AOMSpace.x4).frame(maxWidth: .infinity).aomCardBackground()
                     }
                 }

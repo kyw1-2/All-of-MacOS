@@ -31,6 +31,8 @@ final class FileCompareModel: ObservableObject {
         /// The first changed row, where the list opens.
         var firstChange: Int?
         var summary: String
+        /// Where each change begins; lines changed in a row are one.
+        var changes: [Int] = []
     }
 
     /// An image comparison. The pictures are as large as a screen shows them:
@@ -237,7 +239,7 @@ final class FileCompareModel: ObservableObject {
         let summary = counts.added == 0 && counts.removed == 0 ? "The texts are the same."
             : "\(counts.removed) \(counts.removed == 1 ? "line" : "lines") removed, \(counts.added) added"
         return TextResult(rows: rows, added: counts.added, removed: counts.removed,
-                          firstChange: rows.firstIndex(where: \.changed), summary: summary)
+                          firstChange: rows.firstIndex(where: \.changed), summary: summary, changes: FileCompareRows.changes(rows))
     }
 }
 
@@ -252,6 +254,11 @@ enum FileCompareRows {
 
     static func rightMarker(_ row: TextDiff.Row) -> String {
         row.kind == .added || row.kind == .modified ? "+" : ""
+    }
+
+    /// The first row of each run of changed ones.
+    static func changes(_ rows: [TextDiff.Row]) -> [Int] {
+        rows.indices.filter { rows[$0].changed && ($0 == 0 || !rows[$0 - 1].changed) }
     }
 
     private static func quoted(_ text: String) -> String {
@@ -289,6 +296,8 @@ struct FileCompareView: View {
     /// once per result, so a list you scrolled stays where you left it.
     @State private var scrolledGeneration: Int?
     @StateObject private var shownRows = FileCompareShownRows()
+    /// Which change Previous and Next are at.
+    @State private var change = 0
 
     var body: some View {
         AOMToolScaffold(focus: focus, detail: focusDetail,
@@ -405,7 +414,21 @@ struct FileCompareView: View {
 
     private var textCard: some View {
         let rows = model.text?.rows ?? []
-        return AOMSection("Lines", fillsHeight: true) {
+        let changes = model.text?.changes ?? []
+        return AOMSection("Lines", fillsHeight: true, accessory: {
+            if !changes.isEmpty {
+                HStack(spacing: AOMSpace.x2) {
+                    Text("Change \(change + 1) of \(changes.count)").aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                    Button { change -= 1 } label: { Image(systemName: "chevron.up") }
+                        .disabled(change <= 0).keyboardShortcut("[", modifiers: .command)
+                        .help("Previous change (⌘[)").accessibilityLabel("Previous change")
+                    Button { change += 1 } label: { Image(systemName: "chevron.down") }
+                        .disabled(change >= changes.count - 1).keyboardShortcut("]", modifiers: .command)
+                        .help("Next change (⌘])").accessibilityLabel("Next change")
+                }
+                .controlSize(.small)
+            }
+        }) {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     columnTitle(model.compared?.left.lastPathComponent ?? "Left")
@@ -441,7 +464,12 @@ struct FileCompareView: View {
                     .environment(\.defaultMinListRowHeight, 1)
                     // 7.30: open at the first change, with a few lines above it
                     // (a new result always comes after the list was taken down).
-                    .task(id: model.generation) { await scrollToFirstChange(proxy) }
+                    .task(id: model.generation) { change = 0; await scrollToFirstChange(proxy) }
+                    .onChange(of: change) { _, index in
+                        guard changes.indices.contains(index), scrolledGeneration == model.generation else { return }
+                        proxy.scrollTo(FileCompareModel.scrollTarget(firstChange: changes[index]), anchor: .top)
+                        AccessibilityNotification.Announcement("Change \(index + 1) of \(changes.count). " + FileCompareRows.description(rows[changes[index]])).post()
+                    }
                 }
             }
         }

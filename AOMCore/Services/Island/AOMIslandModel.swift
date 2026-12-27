@@ -180,9 +180,15 @@ public enum AOMIslandModel {
     }
 
     /// The open island's rows and how many more there are.
-    public static func expanded(_ activities: [AOMLiveActivity]) -> (rows: [AOMLiveActivity], more: Int) {
-        let list = ordered(activities)
-        return (Array(list.prefix(expandedLimit)), max(0, list.count - expandedLimit))
+    /// 9.5.9: `page` turns the small rows on, and round again at the end; those
+    /// past the fourth were only counted.
+    public static func expanded(_ activities: [AOMLiveActivity], page: Int = 0) -> (rows: [AOMLiveActivity], more: Int) {
+        let list = ordered(activities), more = max(0, list.count - expandedLimit)
+        guard more > 0 else { return (list, 0) }
+        let size = expandedLimit - 1, others = list.dropFirst(), pages = (others.count + size - 1) / size
+        // The last ones fill their page, so the island keeps its height.
+        let start = min(max(0, page) % pages * size, others.count - size)
+        return ([list[0]] + others.dropFirst(start).prefix(size), more)
     }
 
     /// What the island is now. A value change wins for its 1.6 s unless the

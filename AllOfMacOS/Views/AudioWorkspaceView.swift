@@ -847,6 +847,10 @@ struct AudioWorkspaceDirectory: Equatable {
         self.transports = transports
     }
 
+    /// Whether an app's sound can go there now: the menu, a line's end and the
+    /// keys ask the same (9.5.9). AirPlay needs AOM's HomePod effects.
+    func canTake(_ device: AudioOutputDevice, airPlayEffects: Bool) -> Bool { airPlayEffects || !airPlay.contains(device.uid) }
+
     var currentIsAirPlay: Bool { current.map { airPlay.contains($0.uid) } ?? false }
 
     func name(_ device: AudioOutputDevice) -> String {
@@ -2387,7 +2391,7 @@ struct AudioAppRouteMenu: View {
             Divider()
             ForEach(directory.devices) { device in
                 Toggle(directory.name(device), isOn: choice(device))
-                    .disabled(directory.airPlay.contains(device.uid) && !service.airPlayProcessingEnabled)
+                    .disabled(!directory.canTake(device, airPlayEffects: service.airPlayProcessingEnabled))
             }
             if !directory.airPlay.isEmpty && !service.airPlayProcessingEnabled {
                 Text("AirPlay needs HomePod effects in Devices & Effects.")

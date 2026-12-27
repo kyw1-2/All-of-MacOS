@@ -68,10 +68,11 @@ struct AudioSoundLinesPlan: Equatable {
         return isKept ? "Kept: \(name)" : "To \(name)"
     }
 
-    /// The card one further up or down, for ⌥↑ and ⌥↓.
-    func neighbour(of app: AppAudioState, by step: Int) -> Card? {
+    /// The card one further up or down, for ⌥↑ and ⌥↓, past those that can't
+    /// be chosen now. Onto the Mac's own output it always can.
+    func neighbour(of app: AppAudioState, by step: Int, where canTake: (AudioOutputDevice) -> Bool = { _ in true }) -> Card? {
         guard let end = ends[app.id], var index = cards.firstIndex(where: { $0.uid == end }) else { return nil }
-        repeat { index += step } while cards.indices.contains(index) && cards[index].device == nil
+        repeat { index += step } while cards.indices.contains(index) && !(cards[index].device.map { cards[index].isSystem || canTake($0) } ?? false)
         return cards.indices.contains(index) ? cards[index] : nil
     }
 }
@@ -298,7 +299,9 @@ struct AudioSoundLines: View {
     private func distance(_ point: CGPoint, _ frame: CGRect) -> CGFloat { max(frame.minY - point.y, point.y - frame.maxY, 0) }
 
     private func move(_ app: AppAudioState, by step: Int, plan: AudioSoundLinesPlan) {
-        guard display(app).canEdit, let card = plan.neighbour(of: app, by: step) else { return }
+        guard display(app).canEdit, let card = plan.neighbour(of: app, by: step, where: {
+            outputs.directory.canTake($0, airPlayEffects: service.airPlayProcessingEnabled)
+        }) else { return }
         send(app, to: card)
     }
 

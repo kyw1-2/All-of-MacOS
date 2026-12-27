@@ -812,7 +812,7 @@ enum SettingsCatalog {
         "appearance": "Theme", "theme": "Theme", "accentColor": "Theme",
         "translucentWindow": "Glass", "translucentLevel": "Glass",
         "contexts": "Contexts", "modules": "On and off", "moduleSettings": "Settings for each tool",
-        "launcherTheme": "Launcher", "launcherOpacity": "Launcher", "launcherMaterial": "Launcher",
+        "launcherTheme": "Launcher", "launcherInput": "Launcher", "launcherOpacity": "Launcher", "launcherMaterial": "Launcher",
         "launcherFavorites": "Launcher",
         "hud": "Feedback", "hudPosition": "Feedback", "hudSize": "Feedback", "hudScreen": "Feedback",
         "hudValues": "Feedback", "hudGestures": "Feedback", "hudCompleted": "Feedback",
@@ -917,6 +917,8 @@ enum SettingsCatalog {
                  ["favorites", "favourites", "pins", "star", "즐겨찾기", "런처", "런치바", "고정", "순서", "해제"],
                  made(LauncherFavoritesRow())),
             item("launcherTheme", .general, "Launcher theme", "Colors for the launcher", ["theme", "테마", "런처", "launcher", "raycast", "dark", "light", "midnight", "ocean", "다크", "라이트"], made(LauncherThemeRow())),
+            // 9.5.9: it was on since 6.8 and could be turned off only in Terminal.
+            item("launcherInput", .general, "Type in English in the launcher", "The launcher opens in English and gives your input source back", ["input source", "입력 소스", "한영", "한/영", "한글", "영어", "런처", "런치바", "launcher", "english", "korean", "ime", "keyboard"], made(HubToggleRow(icon: "character.cursor.ibeam", tint: .indigo, title: "Type in English in the launcher", subtitle: "Your input source comes back when it closes", key: PaletteInputSource.defaultsKey, fallback: true))),
             item("launcherOpacity", .general, "Launcher opacity", "How much of the theme color lies over the blurred desktop", ["투명도", "불투명도", "opacity", "transparency", "런처", "launcher", "blur", "블러"], made(HubSliderRow(icon: "square.lefthalf.filled", tint: .indigo, title: "Launcher opacity", subtitle: "Lower shows more of the desktop behind", key: AOMLauncherAppearance.opacityKey, fallback: AOMLauncherAppearance.defaultOpacity, range: AOMLauncherAppearance.opacityRange, step: 0.02, percent: true))),
             item("launcherMaterial", .general, "Launcher material", "Frosted blur or Liquid Glass", ["glass", "liquid glass", "frosted", "blur", "유리", "블러", "런처", "launcher"], made(HubChoiceRow(icon: "drop.halffull", tint: .indigo, title: "Launcher material", subtitle: Self.launcherMaterialNote, key: AOMLauncherAppearance.materialKey, fallback: AOMLauncherMaterial.frosted.rawValue, options: AOMLauncherMaterial.allCases.map { ($0.title, $0.rawValue) }))),
         ] + feedbackItems() + [
