@@ -155,9 +155,10 @@ struct TextActionsPreviewPane: View {
                 TextActionsPreviewBox(settings: settings, sample: $sample, selectedAction: selectedAction,
                                       actionIsOn: actionIsOn, readOnly: $readOnly, edit: edit)
             }
-            .padding(AOMSpace.x4)
+            .padding(.horizontal, AOMSpace.rowInset)
+            .padding(.vertical, AOMSpace.x3)
             .frame(maxWidth: .infinity)
-            .aomObjectCard()
+            .aomCardBackground()
         }
     }
 }
@@ -192,11 +193,11 @@ struct TextActionsPreviewBox: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, AOMSpace.x1)
                     .padding(.vertical, AOMSpace.x0_5)
-                    .background(AOMColor.selection.opacity(0.25), in: Rectangle())
+                    .background(AOMColor.chromeSelection, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                     .accessibilityLabel("Sample selection: \(sample.text)")
                 if settings.position == .below { sampleBar(focused: item?.id) }
             }
-            .frame(maxWidth: .infinity, minHeight: 104)
+            .frame(maxWidth: .infinity, minHeight: AOMSpace.x12 + AOMSpace.x6)
             AOMDivider()
             feedback(for: item)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -264,14 +265,15 @@ struct TextActionsPreviewBox: View {
                         .fixedSize()
                     }
                     if id != selectedAction {
-                        Button("Edit") { edit(id) }
+                        Button("Edit", systemImage: "pencil") { edit(id) }
+                            .controlSize(.regular)
                             .accessibilityLabel("Edit " + id.title)
                             .help("Edit " + id.title)
                     }
                 }
                 Text(result)
                     .font(variants.isEmpty ? AOMFont.body : AOMFont.body.monospaced())
-                    .foregroundStyle(item.kind == .action ? AOMColor.textGuide : AOMColor.text)
+                    .foregroundStyle(AOMColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("Preview result: \(result)")
                 if !variants.isEmpty {
