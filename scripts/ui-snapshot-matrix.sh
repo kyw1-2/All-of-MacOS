@@ -589,7 +589,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     MIN_WINDOWS=2 shot "tool-returns-reminder-${mode}" --aom-preview-file-tool "reminder:1" --aom-preview-activate
     MIN_WINDOWS=2 shot "tool-returns-tabs-${mode}" --aom-preview-launcher --aom-preview-palette-route sameTabs --aom-preview-activate
     MIN_WINDOWS=2 shot "tool-returns-files-${mode}" --aom-preview-launcher --aom-preview-palette-route fileReminders --aom-preview-activate
-    shot "tool-returns-today-${mode}" --aom-preview-tab today --aom-preview-file-reminder
+    shot "tool-returns-today-${mode}" --aom-preview-tab 1 --aom-preview-size 980x652 --aom-preview-file-reminder --aom-preview-activate
   fi
   if wants tool-compare; then
     MIN_WINDOWS=2 shot "tool-compare-${mode}" --aom-preview-file-tool "compare:$SAMPLES/before.swift|$SAMPLES/after.swift" --aom-preview-activate
