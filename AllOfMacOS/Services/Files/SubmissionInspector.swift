@@ -21,7 +21,7 @@ struct SubmissionInspector: Sendable {
             // Its own copy: `getmntinfo` hands every caller the same one.
             let count = getfsstat(nil, 0, MNT_NOWAIT)
             guard count > 0 else { return Mounts() }
-            var list = [statfs](repeating: statfs(), count: Int(count) + 4)
+            var list: [statfs] = Array(repeating: statfs(), count: Int(count) + 4)
             let got = getfsstat(&list, Int32(list.count * MemoryLayout<statfs>.stride), MNT_NOWAIT)
             var mounts = Mounts()
             for disk in list.prefix(max(0, Int(got))) {
