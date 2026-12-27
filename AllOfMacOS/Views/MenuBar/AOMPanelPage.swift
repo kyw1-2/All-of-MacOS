@@ -123,7 +123,7 @@ private struct AOMPanelEntryField: View {
     var body: some View {
         HStack(spacing: AOMSpace.x2) {
             Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
-            TextField("Type: timer 10, focus 90, capture", text: $entry)
+            TextField("Search or type a command", text: $entry)
                 .textFieldStyle(.plain)
                 .font(AOMFont.entry)
                 .focused($isFocused)
@@ -133,6 +133,13 @@ private struct AOMPanelEntryField: View {
                     submit(text)
                 }
                 .accessibilityLabel("Quick entry")
+                .help("Try timer 10, focus 90 or capture")
+            if !entry.isEmpty {
+                AOMIconButton("xmark.circle.fill", label: "Clear command") {
+                    entry = ""
+                    isFocused = true
+                }
+            }
         }
         .padding(.horizontal, AOMSpace.x3)
         .frame(height: AOMMenuBarPanelStyle.fieldHeight)
@@ -152,7 +159,7 @@ struct AOMNowPage: View {
         let now = Date()
         let day = source.board(now: now)
         let board = AOMTodayBoard.shown(day.filter { $0.status != .past }, limit: AOMTodayBoard.panelLimit)
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
             AOMPanelEntryField(submit: actions.openLauncher)
             AOMAgentUsageCard(close: actions.close) { DispatchQueue.main.async { actions.resized() } }
             AOMSkyTile(now: now, nowHour: source.nowHour(now), resized: {
@@ -165,8 +172,11 @@ struct AOMNowPage: View {
                 } else {
                     ForEach(board.rows) { item in AOMBoardRow(item: item, now: now, compact: true) { open(item) } }
                 }
-                AOMDayRibbonView(blocks: source.ribbon(now: now), nowHour: source.nowHour(now))
-                    .padding(.horizontal, AOMSpace.x1)
+                let blocks = source.ribbon(now: now)
+                if !blocks.isEmpty {
+                    AOMDayRibbonView(blocks: blocks, nowHour: source.nowHour(now))
+                        .padding(.horizontal, AOMSpace.x1)
+                }
             }
             .padding(AOMSpace.x2)
             .aomPanelTile()

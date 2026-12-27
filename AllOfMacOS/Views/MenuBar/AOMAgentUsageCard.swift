@@ -72,7 +72,7 @@ struct AOMAgentUsageLine: View {
                     .focused($ringFocus, equals: cell.agent)
                 }
             }
-            if let note {
+            if let note, expanded.map({ note.hasPrefix($0.name + " ") }) != true {
                 Text(note).aomText(AOMFont.caption, AOMColor.warningText).lineLimit(2).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -156,6 +156,11 @@ struct AOMUsageDetails: View {
     @ObservedObject private var setup = AgentSetUp.shared
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
 
+    private func previousGroup(of limit: AgentLimit) -> String? {
+        guard let index = cell.readings.firstIndex(where: { $0.id == limit.id }), index > 0 else { return nil }
+        return cell.readings[index - 1].group
+    }
+
     /// One line: Antigravity counts four limits, and the panel holds them all.
     private func times(_ limit: AgentLimit) -> String {
         let reset = limit.resets.map { "\(limit.isOver(at: cell.now) ? "Reset" : "Resets") \(AgentLimitsMonitor.clock($0, now: cell.now))" }
@@ -165,10 +170,10 @@ struct AOMUsageDetails: View {
     var body: some View {
         let agent = cell.agent
         let busy = monitor.asking.contains(agent)
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack {
                 AOMAgentMark(agent: agent).frame(width: AOMSize.usageAppIcon, height: AOMSize.usageAppIcon)
-                Text(agent.name).aomText(AOMFont.headline, AOMColor.text)
+                Text(agent.name).aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Done", action: close).keyboardShortcut(.cancelAction)
             }
@@ -179,13 +184,15 @@ struct AOMUsageDetails: View {
                 Text(problem).aomText(AOMFont.callout, AOMColor.warningText)
             }
             ForEach(cell.readings) { limit in
-                Divider()
-                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                let expired = limit.isOver(at: cell.now) || limit.isStale(at: cell.now)
+                if limit.id == cell.readings.first?.id || limit.group != previousGroup(of: limit) { Divider() }
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     HStack {
                         Text([limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst)
                         Spacer()
-                        Text(limit.isOver(at: cell.now) || limit.isStale(at: cell.now) ? "Expired · was \(limit.percent)%" : "\(limit.percent)% used")
-                            .monospacedDigit().fontWeight(.medium)
+                        Text(expired ? "Expired · was \(limit.percent)%" : "\(limit.percent)% used")
+                            .aomText(AOMFont.headline.monospacedDigit(), !expired && limit.percent >= 90 ? AOMColor.warningText : AOMColor.text)
+                            .fixedSize()
                     }
                     .aomText(AOMFont.body, AOMColor.text)
                     Text(times(limit)).aomText(AOMFont.callout, AOMColor.textGuide)
@@ -219,17 +226,21 @@ struct AOMAgentTable: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: AOMSpace.x2) {
-                Text("Agent Usage").aomText(AOMFont.headline, AOMColor.text).accessibilityAddTraits(.isHeader)
+                Text("Agent Usage").aomText(AOMFont.cardTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if let seen = cells.flatMap(\.readings).map(\.seen).max() {
+                if !monitor.asking.isEmpty {
+                    ProgressView().controlSize(.small).accessibilityLabel("Refreshing usage")
+                } else if let seen = cells.flatMap(\.readings).map(\.seen).max() {
                     Text(seen, style: .time).aomText(AOMFont.caption, AOMColor.textGuide)
                         .help("Most recent reading across all agents")
                         .accessibilityLabel("Last reading \(seen.formatted(date: .abbreviated, time: .shortened))")
                 }
                 Button { monitor.ask(ifOlderThan: 0) } label: {
                     Image(systemName: "arrow.clockwise")
+                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
                 .disabled(!monitor.asking.isEmpty || PresetManager.isUIPreview)
                 .accessibilityLabel("Refresh all usage")
                 .help("Refresh all usage")
@@ -403,6 +414,7 @@ struct AOMAgentRingCell: View {
                         Text(line.title).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                         Text(line.percent.map { "\($0)%" } ?? "—")
                             .aomText(AOMFont.caption.weight(line.isLead ? .semibold : .regular).monospacedDigit(), line.isTight ? AOMColor.warningText : AOMColor.text)
+                            .frame(minWidth: AOMSpace.x8, alignment: .trailing)
                     }
                 }
             }
