@@ -380,7 +380,7 @@ struct FilesShelfSection: View {
 /// downloads start higher; it opens to a row of files' height while
 /// something is dragged over it, and closes again if the drag goes away.
 private struct FilesShelfDropZone: View {
-    static let emptyHeight: CGFloat = 62
+    static let emptyHeight: CGFloat = AOMSize.rowDetail + AOMSpace.x1
     let targeted: Bool
     let hint: String
     let actionTitle: String
@@ -396,7 +396,7 @@ private struct FilesShelfDropZone: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Text(targeted ? "Release to Add to Shelf" : "Drop Files Here")
-                    .font(AOMFont.section)
+                    .font(AOMFont.headline)
                 if targeted {
                     Text("Originals stay in place.").aomText(AOMFont.callout, AOMColor.textGuide)
                 }
@@ -414,22 +414,29 @@ private struct FilesShelfDropZone: View {
                         Image(systemName: opening.wrappedValue ? "gearshape.fill" : "gearshape")
                             .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                     }
-                    .font(AOMFont.callout)
-                    .foregroundStyle(AOMColor.textGuide)
+                    .font(AOMFont.body)
+                    .foregroundStyle(AOMColor.text)
+                    .frame(minHeight: AOMSpace.x7)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(AOMRowButtonStyle())
                 .accessibilityLabel(opening.wrappedValue ? "Hide Shelf Options" : "Show Shelf Options")
                 .help("How the shelf opens")
             }
         }
-        .padding(.horizontal, AOMSpace.x5)
-        .padding(.vertical, AOMSpace.x3)
+        .padding(.horizontal, AOMSpace.rowInset)
+        .padding(.vertical, AOMSpace.x2)
         .frame(maxWidth: .infinity, minHeight: Self.emptyHeight)
         .help("Drag between apps. Originals stay in place.")
         .aomAnimation(.quick, value: targeted)
         .background((targeted ? AOMColor.groupHover : AOMColor.group).clipShape(shape).padding(.vertical, targeted ? -AOMSpace.x1 : 0))
-        .overlay(shape.strokeBorder(AOMColor.strongLine, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+        .overlay {
+            if targeted {
+                shape.strokeBorder(AOMColor.strongLine, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+            } else {
+                shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5)
+            }
+        }
         .contentShape(shape)
         .help(hint)
         .accessibilityElement(children: .contain)

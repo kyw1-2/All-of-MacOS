@@ -99,12 +99,12 @@ struct FilesPage: View {
         let manual = !settings.dialogHelper && !gestures
         let status = moduleOn ? AOMStatus(manual ? "Manual" : "On", tone: manual ? .neutral : .success) : AOMStatus("Off", tone: .neutral)
         return AOMPage {
-            AOMPageHeader("Shelf and Places", subtitle: state.subtitle, status: status,
+            AOMPageHeader("Drop Shelf", subtitle: state.subtitle, status: status,
                           help: "Files puts folders one click away in every Open and Save dialog, holds dragged files on a shelf while you switch apps, and lists the newest downloads and screenshots.") {
                 Button {
                     FilesModule.showShelf()
                 } label: {
-                    Label("Show Drop Shelf", systemImage: "tray.and.arrow.down")
+                    Label("Show Shelf", systemImage: "tray.and.arrow.down")
                 }
                 .aomPrimaryButton()
                 .help(shortcutHelp)
