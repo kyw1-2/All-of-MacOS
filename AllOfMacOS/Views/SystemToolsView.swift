@@ -113,15 +113,17 @@ struct SystemToolsView: View {
         AOMPage {
             let projection = SystemToolsProjection(available: SystemToolCatalog.available, favorites: model.favorites,
                                                    selected: selectedGroup, term: term)
-            // A result reports the previous action, never replaces navigation.
-            AOMPageHeader(searching ? "Search Results" : "This Mac",
-                          subtitle: searching ? nil : "macOS \(SystemInfo.versionText(ProcessInfo.processInfo.operatingSystemVersion)), \(SystemToolCatalog.available.count) tools",
-                          status: searching ? AOMStatus(projection.count == 1 ? "1 tool" : "\(projection.count) tools", tone: .neutral) : nil,
-                          help: "Search all categories. Star a tool to keep it at the top.") {
-                Button { AOMSetupRoute.stats.open() } label: {
-                    Label("Menu Bar Stats", systemImage: "cpu")
+            if !showsMac {
+                // A result reports the previous action, never replaces navigation.
+                AOMPageHeader(searching ? "Search Results" : "This Mac",
+                              subtitle: searching ? nil : "macOS \(SystemInfo.versionText(ProcessInfo.processInfo.operatingSystemVersion)), \(SystemToolCatalog.available.count) tools",
+                              status: searching ? AOMStatus(projection.count == 1 ? "1 tool" : "\(projection.count) tools", tone: .neutral) : nil,
+                              help: "Search all categories. Star a tool to keep it at the top.") {
+                    Button { AOMSetupRoute.stats.open() } label: {
+                        Label("Menu Bar Stats", systemImage: "cpu")
+                    }
+                    .help("Show CPU, memory or network speed beside the AOM icon")
                 }
-                .help("Show CPU, memory or network speed beside the AOM icon")
             }
             if let result = model.lastResult {
                 lastResultStrip(result)

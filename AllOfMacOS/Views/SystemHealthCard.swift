@@ -16,17 +16,19 @@ struct SystemHealthCard: View {
     var body: some View {
         let health = AOMPanelStatus.health(monitor), plan = AOMMacPlan.now(monitor, care)
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            HStack(spacing: AOMSpace.x3) {
+            let days = Int(monitor.uptime / 86_400)
+            let system = "macOS \(SystemInfo.versionText(ProcessInfo.processInfo.operatingSystemVersion)) · \(SystemToolCatalog.available.count) tools"
+            AOMPageHeader("This Mac", subtitle: days > 0 ? system + (days == 1 ? " · 1 day up" : " · \(days) days up") : system,
+                          help: "Search all categories. Star a tool to keep it at the top.") {
                 AOMFoldButton("System Overview", isExpanded: $expanded)
-                let days = Int(monitor.uptime / 86_400)
-                if days > 0 {
-                    Text(days == 1 ? "Uptime 1 day" : "Uptime \(days) days").aomText(AOMFont.callout, AOMColor.textGuide)
-                }
-                Spacer()
                 Button(showsChart ? "Hide Chart" : "Show Chart") {
                     withAnimation(reduceMotion ? nil : AOMMotion.standard) { showsChart.toggle() }
                 }
                 .help("The processor's last minute, the memory or the startup disk, with its processes")
+                Button { AOMSetupRoute.stats.open() } label: {
+                    Label("Menu Bar Stats", systemImage: "cpu")
+                }
+                .help("Show CPU, memory or network speed beside the AOM icon")
             }
             if expanded || showsScore || chosen != nil {
                 diagram(plan, health)
