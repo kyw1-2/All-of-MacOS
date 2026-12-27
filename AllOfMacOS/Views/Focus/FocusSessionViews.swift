@@ -59,10 +59,12 @@ struct FocusSessionSection: View {
     private func planLine(now: Date) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
             Text("\(plan.focusMinutes)").aomText(AOMFont.ringClock, AOMColor.text).contentTransition(.numericText())
-            Text("min").aomText(AOMFont.section, AOMColor.textGuide)
-            Text("·").foregroundStyle(AOMColor.textGuide)
-            Text("Done at " + Self.finish(plan, from: now).formatted(date: .omitted, time: .shortened))
-                .aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                Text(plan.rounds == 1 ? "minutes" : "min per round")
+                    .aomText(AOMFont.headline, AOMColor.text)
+                Text("Plan ends " + Self.finish(plan, from: now).formatted(date: .omitted, time: .shortened))
+                    .aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
+            }
             Spacer(minLength: 0)
         }
         .lineLimit(1)
@@ -73,22 +75,20 @@ struct FocusSessionSection: View {
         let start = { FocusSession.shared.startPlan() }
         return card {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                // 9.3.1: goes with the minutes. The page left open for an hour
-                // said the plan would be done at a time that was nearly over.
-                if isVisible {
-                    TimelineView(.everyMinute) { planLine(now: $0.date) }
-                } else {
-                    planLine(now: Date())
-                }
-                AOMTimeRuler(title: "Focus", minutes: binding(\.focusMinutes), range: FocusSessionPlan.focusRange, submit: start)
                 HStack(spacing: AOMSpace.x3) {
-                    sentence
-                    Spacer(minLength: 0)
+                    if isVisible {
+                        TimelineView(.everyMinute) { planLine(now: $0.date) }
+                    } else {
+                        planLine(now: Date())
+                    }
                     Button(action: start) { Label("Start Focus", systemImage: "play.fill") }
                         .aomPrimaryButton()
-                        .controlSize(.extraLarge)
+                        .controlSize(.large)
+                        .fixedSize()
                         .keyboardShortcut(.return, modifiers: [.command])
                 }
+                AOMTimeRuler(title: "Focus", minutes: binding(\.focusMinutes), range: FocusSessionPlan.focusRange, submit: start)
+                sentence
             }
             .frame(minWidth: AOMSize.focusPlan, maxWidth: .infinity)
         } side: { EmptyView() }
@@ -217,9 +217,9 @@ struct FocusSessionSection: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(AOMSpace.x6)
+        .padding(.vertical, AOMSpace.x3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .aomCardBackground(radius: AOMRadius.panel)
+        .overlay(alignment: .bottom) { Divider() }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("focus.session", ["running": FocusSession.shared.run != nil, "minutes": plan.focusMinutes, "rounds": plan.rounds])
 #endif
@@ -266,10 +266,10 @@ struct FocusWeekChart: View {
         let height = most > 0 ? size.height * CGFloat(day.minutes) / CGFloat(most) : 0
         return VStack(spacing: AOMSpace.x2) {
             ZStack(alignment: .bottom) {
-                Capsule().fill(AOMTint.indigo.bottomColor.opacity(0.12))
+                Capsule().fill(AOMColor.chromeSelection)
                 if day.minutes > 0 {
-                    Capsule().fill(isToday ? AnyShapeStyle(AOMTint.indigo.tile) : AnyShapeStyle(AOMTint.indigo.bottomColor.opacity(0.62)))
-                        .frame(height: max(width, height))
+                    Capsule().fill(isToday ? AOMColor.accent : AOMColor.textGuide)
+                        .frame(height: height)
                 }
             }
             .frame(width: width, height: size.height)
