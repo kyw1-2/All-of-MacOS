@@ -15,6 +15,13 @@ final class AOM90TodayTests: XCTestCase {
         XCTAssertFalse(AOMTodayLayout(width: 420).cardsSideBySide)
     }
 
+    func testPanelRibbonKeepsMidnightInsideTheLastPixel() {
+        XCTAssertEqual(AOMDayRibbonView.offset(hour: 6, width: 300, mark: 4), 0)
+        XCTAssertEqual(AOMDayRibbonView.offset(hour: 15, width: 300, mark: 4), 150)
+        XCTAssertEqual(AOMDayRibbonView.offset(hour: 23.99, width: 300, mark: 4), 296)
+        XCTAssertEqual(AOMDayRibbonView.offset(hour: 24, width: 300, mark: 2), 298)
+    }
+
     func testASingleRequestSharesOnlyAWideHeadline() {
         let narrow = AOMTodayLayout(width: AOMSize.todayTwoColumns - 1)
         let wide = AOMTodayLayout(width: AOMSize.todayTwoColumns)

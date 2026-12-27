@@ -3,8 +3,8 @@ import SwiftUI
 
 /// One line for one thing, as an airport board gives a flight (9.0-p; N014):
 /// the time, the name with where or how after it,
-/// and a word or a button at the end. Nothing wraps; a long place gives way
-/// to the name.
+/// and a word or a button at the end. Today gives a place its own line.
+/// The panel and the activity log keep the compact, single-line layout.
 struct AOMBoardLine<End: View>: View {
     let time: String
     let title: String
@@ -12,6 +12,7 @@ struct AOMBoardLine<End: View>: View {
     var past = false
     /// The menu bar's Now page.
     var compact = false
+    var agendaKind: AOMBoardItem.Kind?
     @ViewBuilder let end: End
 
     var body: some View {
@@ -19,7 +20,18 @@ struct AOMBoardLine<End: View>: View {
             Text(time)
                 .aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
                 .frame(width: compact ? AOMSize.boardTimeCompact : AOMSize.boardTime, alignment: .leading)
-            HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+                .overlay(alignment: .trailing) {
+                    if let agendaKind {
+                        Capsule()
+                            .fill(AOMTint.Day(agendaKind).color)
+                            .frame(width: AOMSize.boardRule, height: AOMSize.rowSingle)
+                            .accessibilityHidden(true)
+                    }
+                }
+            let words = agendaKind == nil
+                ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: AOMSpace.x2))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x0_5))
+            words {
                 Text(title)
                     .aomText(compact ? AOMFont.body.weight(.medium) : AOMFont.headline.weight(.semibold), past ? AOMColor.textGuide : AOMColor.text)
                     .layoutPriority(1)
@@ -30,7 +42,7 @@ struct AOMBoardLine<End: View>: View {
         }
         .lineLimit(1)
         .padding(.horizontal, AOMSpace.x2)
-        .frame(minHeight: compact ? AOMSize.boardRowCompact : AOMSize.boardRow)
+        .frame(minHeight: compact ? AOMSize.boardRowCompact : agendaKind == nil ? AOMSize.boardRow : AOMSize.rowDouble + AOMSpace.x3)
         .contentShape(Rectangle())
     }
 }
@@ -48,7 +60,7 @@ struct AOMBoardRow: View {
         // How far off a day is ends its line; it is said once.
         let detail = item.detail == ending ? "" : item.detail
         let line = AOMBoardLine(time: item.timeLabel(now: now), title: item.title, detail: compact ? "" : detail,
-                                past: item.status == .past, compact: compact) {
+                                past: item.status == .past, compact: compact, agendaKind: compact ? nil : item.kind) {
             switch item.status {
             case .now, .waiting, .due: AOMBoardStatus(status: item.status)
             case .planned, .past: Text(ending).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide).fixedSize()

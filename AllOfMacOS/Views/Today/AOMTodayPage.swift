@@ -176,6 +176,10 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 }
                 .padding(.horizontal, -AOMSpace.x2)
             }
+            if !shown.isEmpty || hasLive {
+                Spacer(minLength: 0)
+                Divider()
+            }
             offers
         }
         .padding(AOMSpace.x4)

@@ -187,7 +187,7 @@ private struct AOMPanelTile: ViewModifier {
                 if contrast == .increased {
                     shape.strokeBorder(AOMColor.strongLine, lineWidth: 1).allowsHitTesting(false)
                 } else if scheme == .light {
-                    shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5).allowsHitTesting(false)
+                    shape.strokeBorder(AOMColor.hairline.opacity(0.55), lineWidth: 1).allowsHitTesting(false)
                 }
             }
     }
