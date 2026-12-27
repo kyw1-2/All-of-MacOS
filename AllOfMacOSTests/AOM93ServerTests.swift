@@ -497,6 +497,24 @@ final class AOM93ServerTests: XCTestCase {
         XCTAssertEqual(plan.unchanged, 2)
     }
 
+    @MainActor func testRetryDoesNotOverwriteASameSizeFileAddedDuringBackoff() async throws {
+        let server = Server(), local = try folder("Projects")
+        try papers(["a.txt"], in: local)
+        let model = pair(server, connection("NAS"), local, .upload)
+        _ = try await previewed(model)
+        await server.refuse("a.txt", .http(503, ""))
+        model.runSync()
+        let job = try XCTUnwrap(model.tasks.first)
+        try await wait { await server.asked.contains("upload /projects/a.txt") }
+        await server.put("/projects/a.txt", "other", Date())
+        try await wait { job.state.isEnded }
+        let bytes = await server.texts["/projects/a.txt"]
+        let attempts = await server.count("upload /projects/a.txt")
+        XCTAssertEqual(bytes, "other")
+        XCTAssertEqual(attempts, 1)
+        XCTAssertEqual(job.state.end?.failures.map(\.item), ["a.txt"])
+    }
+
     @MainActor func testASyncTriesOnlyWhatFailedAgain() async throws {
         let server = Server(), nas = connection("NAS"), local = try folder("Projects")
         try papers(["a.txt", "b.txt"], in: local)
