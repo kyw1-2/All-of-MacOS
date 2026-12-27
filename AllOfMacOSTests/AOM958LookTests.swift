@@ -72,6 +72,6 @@ final class AOM958LookTests: XCTestCase {
         model.finder = folders(12, .finder)
         XCTAssertTrue(FilesDialogPanelController.overflows(model))
         XCTAssertEqual(FilesDialogPanelView.places(model), [.finder, .favorites, .recent])
-        XCTAssertLessThanOrEqual(FilesDialogPanelController.contentHeight(for: model), 620)
+        XCTAssertLessThanOrEqual(FilesDialogPanelController.contentHeight(for: model), FilesDialogPanelController.maxHeight)
     }
 }

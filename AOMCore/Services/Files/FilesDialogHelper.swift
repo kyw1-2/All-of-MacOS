@@ -15,6 +15,8 @@ public final class FilesDialogPanelModel: ObservableObject {
         case working(String)
         case done(String)
         case failed(String)
+        /// 9.6: neither done nor failed: what is left to do by hand.
+        case told(String)
     }
 
     @Published public var appName = ""
@@ -26,6 +28,8 @@ public final class FilesDialogPanelModel: ObservableObject {
     @Published public var showsRecents = true
     @Published public var clipboard: FilesFolderEntry?
     @Published public var showsClipboard = true
+    /// 9.6: finished downloads and screenshots; none beside a Save dialog.
+    @Published public var files: [FilesAttachable] = []
     @Published public var status: Status?
     /// Takes back what the status tells, while it is told.
     @Published public var undo: (() -> Void)?
@@ -33,6 +37,7 @@ public final class FilesDialogPanelModel: ObservableObject {
     @Published public var busy = false
 
     public var jump: (String) -> Void = { _ in }
+    public var select: (FilesAttachable) -> Void = { _ in }
     public var allowFinder: () -> Void = {}
     public var excludeApp: () -> Void = {}
     public var hideForThisDialog: () -> Void = {}
@@ -74,7 +79,8 @@ public final class FilesDialogHelper {
         model.excludeApp = { [weak self] in self?.excludeCurrentApp() }
         model.hideForThisDialog = { [weak self] in self?.hideForThisDialog() }
         model.openFilesPage = { AOMAppHooks.openFilesPage() }
-        model.refreshClipboard = { [weak self] in self?.loadClipboard() }
+        model.refreshClipboard = { [weak self] in self?.loadClipboard(); self?.loadFiles() }
+        model.select = { [weak self] in self?.select($0) }
     }
 
     /// Starts or stops with the switch, the Accessibility permission and Pause AOM.
@@ -204,6 +210,8 @@ public final class FilesDialogHelper {
         model.finder = []
         model.recents = []
         rawRecents = nil
+        model.files = []
+        loadFiles()
         model.finderState = settings.showsFinderWindows ? .loading : .off
         loadClipboard()
         let wantsFinder = settings.showsFinderWindows
@@ -333,6 +341,25 @@ public final class FilesDialogHelper {
         }
     }
 
+    /// The files, read away from the main thread; asked again when the
+    /// pointer comes to the panel, for a download that finished meanwhile.
+    private func loadFiles() {
+        guard settings.showsRecentFiles, attached?.classification.kind == .open, !AOMUIPreview.isActive, !model.busy else { return }
+        let generation = attachmentGeneration
+        Task { [weak self] in
+            let files = await Self.attachables()
+            guard let self, self.attachmentGeneration == generation, self.model.files != files else { return }
+            self.model.files = files
+        }
+    }
+
+    nonisolated private static func attachables() async -> [FilesAttachable] {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? home.appendingPathComponent("Downloads")
+        let shots = [FilesRecentScanner.screenshotFolder(preference: AOMAppHooks.systemPreference, home: home), CaptureSettings.saveDirectory]
+        return FilesAttachList.read(downloads: downloads, shots: shots.filter { FilesAttachList.isReadable($0) })
+    }
+
     private func loadClipboard() {
         guard settings.showsClipboardPath, !AOMUIPreview.isActive else { model.clipboard = nil; return }
         let change = NSPasteboard.general.changeCount
@@ -376,6 +403,33 @@ public final class FilesDialogHelper {
                 self.applyRecents(jumps: FilesRecentFolderStore.shared.jumps, newest: self.rawRecents?.newest ?? [])
             case .failure(let failure):
                 self.show(.failed("Couldn't go to “\(name)” because \(failure.reason)"))
+            }
+        }
+    }
+
+    /// 9.6: selects a file in the dialog. Open, Attach or Upload stays the
+    /// person's to press.
+    private func select(_ file: FilesAttachable) {
+        guard let dialog = attached, !model.busy else { return }
+        guard AOMAppHooks.automationAllows(.system), !AOMAppHooks.isPausedForApp(dialog.bundleID) else {
+            show(.failed("Couldn't select it because AOM is paused"))
+            return
+        }
+        let generation = attachmentGeneration, folder = file.url.deletingLastPathComponent()
+        model.busy = true
+        model.undo = nil
+        model.status = .working("Selecting \(file.name)…")
+        tracker.select(file, in: dialog, frontmostPID: { FilesDialogHelper.focusedApplicationPID() }) { [weak self] result in
+            guard let self, self.attachmentGeneration == generation else { return }
+            self.model.busy = false
+            switch result {
+            case .success(true):
+                self.show(.done("Selected “\(file.name)”"), seconds: 4)
+            case .success(false):
+                self.show(.told("In \(FilesPath.displayName(folder.path)) now. Choose “\(file.name)” there."), seconds: 8)
+            case .failure(let failure):
+                self.show(.failed("Couldn't select “\(file.name)” because \(failure.reason)"))
+                if failure == .fileChanged { self.loadFiles() }
             }
         }
     }

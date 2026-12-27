@@ -691,6 +691,9 @@ extension QuickCommandPalette {
                 keys: captureKeys(.ocr)) {
             CaptureCoordinator.shared.captureText()
         }
+        // 9.6: a word in what the front window shows, pictures and videos too.
+        command("screen.find", "Find on Screen", "Mark a word in the window in front, even in a picture · 화면에서 찾기", "text.magnifyingglass",
+                keywords: "find search text word highlight screen window ocr picture image video 화면 찾기 검색 글자 단어 표시") { ScreenFind.shared.toggle() }
         // 9.4: a table as cells.
         command("capture.table", "Copy Table", "Select a table on the screen and get its cells · 표 복사", "tablecells",
                 keywords: "table cells spreadsheet excel numbers csv tsv markdown ocr 표 엑셀 넘버스 시트 셀 칸") {

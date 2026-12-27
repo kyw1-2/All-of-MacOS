@@ -165,6 +165,10 @@ extension AnnotationEditorView {
             Button("Hide Private Info") { hidePrivateInfo() }
                 .disabled(smartHighlightBusy)
                 .help("Covers emails, phone and card numbers and keys with Secure Blur")
+            // 9.6: the faces, each under a cover of its own.
+            Button("Cover Faces") { coverFaces() }
+                .disabled(smartHighlightBusy)
+                .help("Finds faces on this Mac and puts a solid cover on each, to move, delete or add to")
             Divider()
             Button("Layers…") { layersPopover = true }
             Button("Insert Image Layer From File…") { insertImageLayerFromFile() }
@@ -714,6 +718,47 @@ extension AnnotationEditorView {
                 status = "Covered \(SensitiveTextScanner.summary(categories)) with Secure Blur. Undo removes them."
             } catch {
                 status = "Text recognition failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// 9.6: a solid cover on each face that is found. They are objects like any
+    /// other: moved, resized, deleted, or all undone at once. The picture that
+    /// is copied or saved has them in its pixels.
+    func coverFaces() {
+        guard !smartHighlightBusy else { return }
+        let source = document.croppedImage, backing = scale
+        smartHighlightBusy = true
+        status = "Looking for faces…"
+        Task {
+            defer { smartHighlightBusy = false }
+            do {
+                let faces = try await FaceFinder.faces(in: source)
+                guard document.croppedImage === source else {
+                    status = Self.changedMeanwhile
+                    return
+                }
+                guard !faces.isEmpty else {
+                    status = "No faces found. Some can be missed, so check the image before sharing."
+                    return
+                }
+                let pixels = CGSize(width: source.width, height: source.height)
+                let points = CGSize(width: pixels.width / backing, height: pixels.height / backing)
+                let covered = document.objects.filter { $0.kind.isRedaction }.map(\.rect)
+                let covers = faces.map { AnnotationSmartTextMatcher.annotationRect(from: $0, pixelSize: pixels, scale: backing) }
+                    .filter { face in !covered.contains { $0.contains(face) } }
+                    .map { AnnotationObject(kind: .redact, rect: FaceFinder.cover($0, within: points), style: AnnotationStyle()) }
+                guard !covers.isEmpty else {
+                    status = "Every face found is covered already. Check for any that were missed."
+                    return
+                }
+                document.addObjects(covers)
+                selectedID = nil
+                cropMode = false
+                tool = .move
+                status = "Covered \(covers.count == 1 ? "1 face" : "\(covers.count) faces"). Check for any that were missed; Redact adds more."
+            } catch {
+                status = "Couldn’t look for faces: \(error.localizedDescription)"
             }
         }
     }

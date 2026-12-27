@@ -341,7 +341,7 @@ struct FilesPage: View {
         AOMSection("Open and Save Dialogs",
                    help: "When an Open or Save dialog is in front, a panel beside it lists folders. A click presses ⌘⇧G in the dialog, enters the folder's path and presses Return, then checks that the dialog went there.") {
             AOMToggleRow("Show folders beside Open and Save dialogs",
-                         detail: "Finder windows, favorites, recent folders and the clipboard's path",
+                         detail: "Finder windows, favorites, recent folders and files, and the clipboard's path",
                          symbol: "macwindow.on.rectangle", isOn: $settings.dialogHelper)
             DisclosureGroup("See the dialog panel", isExpanded: illustrationBinding) {
                 FilesDialogIllustration(active: settings.dialogHelper)
@@ -375,6 +375,8 @@ struct FilesPage: View {
                 }
                 AOMToggleRow("The clipboard's path", detail: "When the clipboard holds a file or a path to one", indent: true,
                              isOn: $settings.showsClipboardPath)
+                AOMToggleRow("Recent files", detail: "New downloads and screenshots, to select in an Open dialog", indent: true,
+                             isOn: $settings.showsRecentFiles)
                 AOMToggleRow("⌘⌥1 to ⌘⌥9 go to favorites", detail: "While a dialog is in front", indent: true,
                              isOn: $settings.favoriteShortcuts)
             }

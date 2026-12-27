@@ -60,7 +60,7 @@ enum AOM94PreviewSamples {
         }
         // 9.5.8: the folders beside an Open dialog: a few, and more than fit.
         if arguments.contains("--aom-preview-dialog-folders") {
-            AOMToolWindows.shared.show("dialogFolders", title: "Go to Folder", size: NSSize(width: 580, height: 680),
+            AOMToolWindows.shared.show("dialogFolders", title: "Go to Folder", size: NSSize(width: 1010, height: 740),
                                        minSize: NSSize(width: 560, height: 500), autosave: "AOMDialogFoldersPreview") { AOMDialogFoldersGallery() }
         }
         if arguments.contains("--aom-preview-new-rows") {
@@ -288,6 +288,16 @@ private struct AOMAgentRingsGallery: View {
     }
 }
 
+private struct AOMScreenFindMarks: NSViewRepresentable {
+    func makeNSView(context: Context) -> ScreenFindMarksView {
+        let view = ScreenFindMarksView(frame: CGRect(x: 0, y: 0, width: ScreenFindPanel.width, height: 150))
+        view.show([CGRect(x: 20, y: 20, width: 90, height: 18), CGRect(x: 180, y: 60, width: 90, height: 18), CGRect(x: 60, y: 100, width: 90, height: 18)], current: 1)
+        return view
+    }
+
+    func updateNSView(_ view: ScreenFindMarksView, context: Context) {}
+}
+
 private struct AOMDialogFoldersGallery: View {
     private static func model(_ windows: Int, status: FilesDialogPanelModel.Status? = nil) -> FilesDialogPanelModel {
         func entries(_ names: [String], _ source: FilesFolderEntry.Source) -> [FilesFolderEntry] {
@@ -299,18 +309,42 @@ private struct AOMDialogFoldersGallery: View {
         model.finder = entries((1...windows).map { "Project \($0)" }, .finder)
         model.favorites = entries(["Desktop", "Documents", "Downloads", "강의 자료"], .favorite)
         model.recents = entries(["Invoices", "References", "Photos"], .recent)
+        let files: [(String, String, String?, TimeInterval)] = [
+            ("project-report.pdf", "PDF", "Downloads", 120), ("Screenshot 2026-12-27 at 6.40.12 PM.png", "Screenshot", nil, 900),
+            ("project-report.pdf", "PDF", "Invoices", 86_000),
+        ]
+        model.files = files.map { name, kind, place, age in
+            FilesAttachable(url: URL(fileURLWithPath: "/Sample Files/\(place ?? "Desktop")/\(name)"), added: Date().addingTimeInterval(-age), kind: kind, place: place)
+        }
         model.status = status
-        if status != nil { model.undo = {} }
+        model.undo = nil
         return model
     }
 
-    @StateObject private var few = Self.model(1, status: .done("Hidden from Recent"))
+    private static let states: [(String, ScreenFindModel.Phase, Int)] = [
+        ("", .reading, 0), ("budget", .ready, 7), ("예산", .ready, 0), ("budget", .changed, 0), ("budget", .failed("No window"), 0),
+    ]
+    private static let finds: [ScreenFindModel] = states.map { query, phase, count in
+        let model = ScreenFindModel()
+        model.query = query
+        model.phase = phase
+        model.count = count
+        model.index = min(1, max(0, count - 1))
+        return model
+    }
+
+    @StateObject private var few = Self.model(1, status: .told("In Downloads now. Choose “project-report.pdf” there."))
     @StateObject private var many = Self.model(9)
 
     var body: some View {
         HStack(alignment: .top, spacing: AOMSpace.x5) {
             FilesDialogPanelView(model: few).frame(height: FilesDialogPanelController.contentHeight(for: few))
             FilesDialogPanelView(model: many).frame(height: FilesDialogPanelController.contentHeight(for: many))
+            // 9.6: Find on Screen as it reads, finds, finds nothing, and after the window changed.
+            VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                ForEach(0..<Self.finds.count, id: \.self) { ScreenFindBar(model: Self.finds[$0]).frame(width: ScreenFindPanel.width) }
+                AOMScreenFindMarks().frame(width: ScreenFindPanel.width, height: 150)
+            }
         }
         .padding(AOMSpace.x5)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

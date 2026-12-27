@@ -117,7 +117,7 @@ final class FilesDialogPanelController {
         min(fullHeight(for: model), maxHeight)
     }
 
-    private static let maxHeight: CGFloat = 620
+    static let maxHeight: CGFloat = 680
 
     /// More folders than the panel can show at once.
     static func overflows(_ model: FilesDialogPanelModel) -> Bool { fullHeight(for: model) > maxHeight }
@@ -130,6 +130,7 @@ final class FilesDialogPanelController {
         section(model.favorites.count)
         if model.showsRecents && !model.recents.isEmpty { section(model.recents.count) }
         if model.showsClipboard && model.clipboard != nil { section(1) }
+        if !model.files.isEmpty { section(model.files.count) }
         if model.status != nil { height += 52 }
         return height
     }
@@ -157,6 +158,9 @@ struct FilesDialogPanelView: View {
                         if model.showsClipboard, let clipboard = model.clipboard {
                             section("Clipboard") { row(clipboard) }.id(Place.clipboard)
                         }
+                        if !model.files.isEmpty {
+                            section("Recent Files") { ForEach(model.files) { fileRow($0) } }.id(Place.files)
+                        }
                     }
                     .padding(.horizontal, AOMSpace.x1 + AOMSpace.x0_5)
                     .padding(.bottom, AOMSpace.x2)
@@ -173,12 +177,13 @@ struct FilesDialogPanelView: View {
         .accessibilityLabel("Folders for \(model.appName)'s \(model.kind == .save ? "Save" : "Open") dialog")
     }
 
-    enum Place: String { case finder = "Finder", favorites = "Favorites", recent = "Recent", clipboard = "Clipboard" }
+    enum Place: String { case finder = "Finder", favorites = "Favorites", recent = "Recent", clipboard = "Clipboard", files = "Files" }
 
     static func places(_ model: FilesDialogPanelModel) -> [Place] {
         var places: [Place] = model.finderState == .off ? [.favorites] : [.finder, .favorites]
         if model.showsRecents, !model.recents.isEmpty { places.append(.recent) }
-        if model.showsClipboard, model.clipboard != nil { places.append(.clipboard) }
+        // Five names don't fit; the clipboard's one row is right above the files.
+        if !model.files.isEmpty { places.append(.files) } else if model.showsClipboard, model.clipboard != nil { places.append(.clipboard) }
         return places
     }
 
@@ -324,6 +329,37 @@ struct FilesDialogPanelView: View {
         .accessibilityValue(shortcut ?? "")
     }
 
+    /// 9.6: a press selects the file in the dialog, and nothing more.
+    private func fileRow(_ file: FilesAttachable) -> some View {
+        let detail = [file.kind, file.place, AOMRelativeTime.string(file.added)].compactMap { $0 }.aomMetaLine()
+        return Button { model.select(file) } label: {
+            HStack(spacing: AOMSpace.x2) {
+                Image(nsImage: FilesIcons.icon(file.url.path))
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: AOMIcon.row, height: AOMIcon.row)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(file.name).aomText(AOMFont.body, AOMColor.text).lineLimit(1).truncationMode(.middle)
+                    Text(detail).aomText(AOMFont.caption, AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, AOMSpace.x2)
+            .frame(height: Self.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control))
+        .disabled(model.busy)
+        .help("Select \(file.name) in the dialog\n\(FilesPath.abbreviated(file.url.path))")
+        .aomActionMenu(ring: AOMRadius.control) {
+            FileActionList(urls: [file.url], page: .init(say: { _, _ in }), live: { [file.url] }).actions(only: [.showInFinder, .copyPath])
+        }
+        .accessibilityLabel("Select \(file.name)")
+        .accessibilityValue(detail)
+        .accessibilityHint("Selects it in the dialog. You press Open.")
+    }
+
     private func note(_ text: String, symbol: String?, progress: Bool = false) -> some View {
         HStack(spacing: AOMSpace.x2) {
             if progress {
@@ -349,6 +385,7 @@ struct FilesDialogPanelView: View {
         case .working(let message): tone = .info; text = message
         case .done(let message): tone = .success; text = message
         case .failed(let message): tone = .danger; text = message
+        case .told(let message): tone = .info; text = message
         }
         return VStack(spacing: 0) {
             AOMDivider()

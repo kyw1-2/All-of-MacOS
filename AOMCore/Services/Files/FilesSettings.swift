@@ -27,6 +27,7 @@ public final class FilesSettings: ObservableObject {
         public static let recentFolders = "AOMFilesDialogRecentFolders"
         static let newestFiles = "AOMFilesDialogNewestFiles"
         public static let hiddenRecents = "AOMFilesDialogHiddenRecents"
+        public static let recentFiles = "AOMFilesDialogRecentFiles"
         static let clipboardPath = "AOMFilesDialogClipboardPath"
         public static let shortcuts = "AOMFilesDialogShortcuts"
         public static let favorites = "AOMFilesFavorites"
@@ -49,6 +50,8 @@ public final class FilesSettings: ObservableObject {
     @Published public private(set) var hiddenRecents: [String] {
         didSet { defaults.set(hiddenRecents, forKey: Key.hiddenRecents); changed() }
     }
+    /// 9.6: the newest downloads and screenshots, beside an Open dialog.
+    @Published public var showsRecentFiles: Bool { didSet { store(showsRecentFiles, Key.recentFiles) } }
     @Published public var showsClipboardPath: Bool { didSet { store(showsClipboardPath, Key.clipboardPath) } }
     /// ⌘⌥1–9 jump to the first nine favourites while a dialog is open.
     @Published public var favoriteShortcuts: Bool { didSet { store(favoriteShortcuts, Key.shortcuts) } }
@@ -93,6 +96,7 @@ public final class FilesSettings: ObservableObject {
         showsRecentFolders = flag(Key.recentFolders, true)
         includesNewestFiles = flag(Key.newestFiles, true)
         hiddenRecents = defaults.stringArray(forKey: Key.hiddenRecents) ?? []
+        showsRecentFiles = flag(Key.recentFiles, true)
         showsClipboardPath = flag(Key.clipboardPath, true)
         favoriteShortcuts = flag(Key.shortcuts, false)
         favorites = defaults.stringArray(forKey: Key.favorites) ?? FilesPath.defaultFavorites()

@@ -23,6 +23,10 @@ public struct FilesDialogState {
 public enum FilesJumpFailure: Error, Equatable {
     case noDialog, notFrontmost, secureInput, noAccessibility, folderMissing
     case goToDidNotOpen, fieldNotFound, couldNotEnterPath, notAccepted
+    /// 9.6: the file isn't there any more, or another one has its name.
+    case fileChanged
+    /// Go to Folder was closed by hand (Esc).
+    case cancelled
 
     public var reason: String {
         switch self {
@@ -34,7 +38,9 @@ public enum FilesJumpFailure: Error, Equatable {
         case .goToDidNotOpen: return "the dialog didn't open Go to Folder"
         case .fieldNotFound: return "Go to Folder had no path field"
         case .couldNotEnterPath: return "the path couldn't be entered"
-        case .notAccepted: return "the dialog didn't accept the folder"
+        case .notAccepted: return "the dialog didn't accept it"
+        case .fileChanged: return "it was moved, deleted or replaced"
+        case .cancelled: return "Go to Folder was closed"
         }
     }
 }
@@ -304,6 +310,30 @@ public final class FilesDialogTracker: @unchecked Sendable {
         }
     }
 
+    /// 9.6: selects `file` in the Open dialog `asked`, and only that: the way a
+    /// jump goes, with the file's own path. Measured on macOS 15 and 27: Return
+    /// in Go to Folder selects the file and leaves the dialog open. True when
+    /// the dialog was seen with the file selected, false when it went to the
+    /// folder and doesn't tell.
+    func select(_ file: FilesAttachable, in asked: FilesDialogState, frontmostPID: @escaping @Sendable () -> pid_t?,
+                completion: @escaping @MainActor (Result<Bool, FilesJumpFailure>) -> Void) {
+        queue.async {
+            let result = self.performSelection(of: file, in: asked, frontmostPID: frontmostPID)
+            DispatchQueue.main.async { MainActor.assumeIsolated { completion(result) } }
+        }
+    }
+
+    private func performSelection(of file: FilesAttachable, in asked: FilesDialogState,
+                                  frontmostPID: @escaping () -> pid_t?) -> Result<Bool, FilesJumpFailure> {
+        guard let dialog = current, dialog.isSameDialog(as: asked), dialog.classification.kind == .open else { return .failure(.noDialog) }
+        guard file.isStillThere, FilesAttachList.isFinished(file.url) else { return .failure(.fileChanged) }
+        if case .failure(let failure) = performJump(to: file.url, frontmostPID: frontmostPID) { return .failure(failure) }
+        let seen = wait(1.5) { FilesDialogSelection.holds(file.url, in: FilesDialogSelection.read(in: dialog.element)) ? true : nil }
+        // It may have been closed or opened by hand meanwhile.
+        guard FilesAX.string(dialog.element, kAXRoleAttribute) != nil else { return .failure(.noDialog) }
+        return .success(seen ?? false)
+    }
+
     private func performJump(to folder: URL, frontmostPID: @escaping () -> pid_t?) -> Result<URL, FilesJumpFailure> {
         guard let dialog = current else { return .failure(.noDialog) }
         guard AXIsProcessTrusted() else { return .failure(.noAccessibility) }
@@ -334,6 +364,8 @@ public final class FilesDialogTracker: @unchecked Sendable {
         }
         usleep(120_000)
         guard front() else { return .failure(.notFrontmost) }
+        // 9.6: with Go to Folder closed by hand, Return would press Open.
+        guard goToSheet(in: dialog) != nil else { return .failure(.cancelled) }
         FilesKeys.post(CGKeyCode(kVK_Return))
         let closed = wait(3.0, { self.goToSheet(in: dialog) == nil ? true : nil }) ?? false
         guard closed else {
