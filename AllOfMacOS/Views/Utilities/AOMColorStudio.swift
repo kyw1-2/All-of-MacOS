@@ -61,8 +61,8 @@ final class AOMColorShelf: ObservableObject {
     }
 
     static func open() {
-        AOMToolWindows.shared.show("color-studio", title: "Color Studio", size: NSSize(width: 560, height: 540),
-                                   minSize: NSSize(width: 500, height: 540), autosave: "AOMColorStudio") { AOMColorStudioView() }
+        AOMToolWindows.shared.show("color-studio", title: "Color Studio", size: NSSize(width: 560, height: 564),
+                                   minSize: NSSize(width: 500, height: 564), autosave: "AOMColorStudio") { AOMColorStudioView() }
     }
 
     static let samples = ["#1D70F0", "#EE612C", "#18A263", "#F0930F", "#8E47E6", "#EA3A6E", "#0F9F92"].compactMap(AOMColorFormat.parse)
@@ -99,7 +99,8 @@ struct AOMColorStudioView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
             hero
-            formats
+            // A code on two lines keeps its height in a low window.
+            formats.fixedSize(horizontal: false, vertical: true)
             contrast
             shelfRow
         }
