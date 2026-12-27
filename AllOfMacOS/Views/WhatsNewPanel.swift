@@ -30,6 +30,8 @@ enum WhatsNew {
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
         // 9.6
+        Item(version: "9.6.3", symbol: "folder", title: "Check Each File Before Syncing",
+             detail: "Even in large server folders, sync checks the next file before uploading or deleting. If someone added a file there since the preview, it stays in place."),
         Item(version: "9.6.2", symbol: "calendar.day.timeline.left", title: "The Day Comes First",
              detail: "The menu bar panel has the weather and what comes next in one place, and Today leads with your agenda on a busy day."),
         Item(version: "9.6.2", symbol: "checkmark.shield", title: "Files Stay Whole",

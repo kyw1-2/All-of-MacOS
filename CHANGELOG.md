@@ -1,3 +1,8 @@
+## [9.6.3] - 2026-12-28 — Check each server file before syncing
+
+- **Files → Sync**: before each upload or remote deletion, AOM reads the destination folder again, including folders with more than 200 entries. If someone adds the next file during an earlier upload, AOM leaves their file alone and asks you to compare again.
+- If the folder listing is incomplete or the exact file name cannot be verified, AOM skips the change. Large batches may take longer. This checks the state immediately before the request; it does not lock the server during the transfer.
+
 ## [9.6.2] - 2026-12-27 — As it says
 
 An audit of 9.6.0 named 190 places. 164 are done here; the rest and why are in docs/audit-9.6.2.md. Now and Today are arranged anew after 55 apps of their kind (docs/AOM-9.6.1-Now-Today-UI-References.md).
