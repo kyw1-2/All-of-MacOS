@@ -165,7 +165,6 @@ struct AOMSkyTile: View {
     let moment: AOMSkyNow
     let now: Date
     var alwaysOpen = false
-    let resized: () -> Void
     @AppStorage("AOMPanelShowsForecast") private var expanded = false
     let open: () -> Void
     @ObservedObject private var weather = MenuBarWeather.shared
@@ -199,8 +198,7 @@ struct AOMSkyTile: View {
                 }
                 if showsHours { AOMHourStrip(reading: reading, hours: hours) }
             }
-            .padding(.horizontal, alwaysOpen ? AOMSpace.x1 : AOMSpace.x3)
-            .onChange(of: showsHours) { _, _ in resized() }
+            .padding(.horizontal, AOMSpace.x2)
         }
     }
 }

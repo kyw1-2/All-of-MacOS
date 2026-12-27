@@ -15,6 +15,15 @@ final class AOM90TodayTests: XCTestCase {
         XCTAssertFalse(AOMTodayLayout(width: 420).cardsSideBySide)
     }
 
+    func testASingleRequestSharesOnlyAWideHeadline() {
+        let narrow = AOMTodayLayout(width: AOMSize.todayTwoColumns - 1)
+        let wide = AOMTodayLayout(width: AOMSize.todayTwoColumns)
+        XCTAssertFalse(narrow.inlineRequest(count: 1))
+        XCTAssertFalse(wide.inlineRequest(count: 0))
+        XCTAssertTrue(wide.inlineRequest(count: 1))
+        XCTAssertFalse(wide.inlineRequest(count: 2))
+    }
+
     /// Everything on now, then three things to come; what waits has a list of
     /// its own, and the rest is one click away.
     func testNowAndNextIsWhatIsOnAndThree() {

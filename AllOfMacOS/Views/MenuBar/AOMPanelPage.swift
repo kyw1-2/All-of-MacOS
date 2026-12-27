@@ -50,9 +50,26 @@ struct AOMPanelPagesView: View {
     }
 
     private var pages: some View {
-        AOMSegmented("Panel page", selection: $page, fills: true, AOMPanelPage.allCases) { Text($0.title).tag($0) }
-            .labelsHidden()
-            .controlSize(.large)
+        HStack(spacing: AOMSpace.x2) {
+            AOMSegmented("Panel page", selection: $page, AOMPanelPage.allCases) { Text($0.title).tag($0) }
+                .labelsHidden()
+                .controlSize(.large)
+            Spacer(minLength: 0)
+            Button {
+                actions.close()
+                actions.openWindow()
+            } label: {
+                Label("Open AOM", systemImage: "macwindow")
+                    .labelStyle(.titleAndIcon)
+                    .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
+                    .padding(.horizontal, AOMSpace.x2)
+                    .frame(minHeight: AOMSize.rowSingle)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
+            .accessibilityLabel("Open All of MacOS")
+            .help("Open All of MacOS")
+        }
     }
 
     private var footer: some View {
@@ -64,7 +81,6 @@ struct AOMPanelPagesView: View {
             .accessibilityLabel("AOM automation engine")
             .help(model.engineOn ? "Pause gestures, shortcuts and automations" : "Resume AOM")
             Spacer(minLength: 0)
-            button("macwindow", "Open All of MacOS") { actions.close(); actions.openWindow() }
             button("gearshape", "Settings") { actions.close(); actions.openSettings() }
             button("ellipsis", "All Commands", actions.showAllCommands)
         }
@@ -134,7 +150,11 @@ private struct AOMPanelEntryField: View {
                 }
                 .accessibilityLabel("Quick entry")
                 .help("Try timer 10, focus 90 or capture")
-            if !entry.isEmpty {
+            if entry.isEmpty {
+                Image(systemName: "return")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .accessibilityHidden(true)
+            } else {
                 AOMIconButton("xmark.circle.fill", label: "Clear command") {
                     entry = ""
                     isFocused = true
@@ -166,13 +186,14 @@ struct AOMNowPage: View {
         let showsHours = board.rows.isEmpty && sky.ahead(weather.city, at: now).count > 1
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             AOMPanelEntryField(submit: actions.openLauncher)
-            AOMAgentUsageCard(close: actions.close) { DispatchQueue.main.async { actions.resized() } }
-            AOMGlanceLine(showSystem: showSystem, close: actions.close)
-            if !showsHours { skyTile(sky, at: now) }
+            // The forecast and the agenda share one surface and one leading edge.
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                if showsHours {
-                    skyTile(sky, at: now, alwaysOpen: true).padding(.vertical, AOMSpace.x1)
-                } else if board.rows.isEmpty {
+                if sky.reading != nil {
+                    skyTile(sky, at: now, alwaysOpen: showsHours)
+                        .padding(.vertical, AOMSpace.x1)
+                    if !showsHours { Divider().padding(.horizontal, AOMSpace.x2) }
+                }
+                if board.rows.isEmpty && !showsHours {
                     HStack(spacing: AOMSpace.x2) {
                         Text(AOMTodayBoard.nothingLeft(day)).aomText(AOMFont.body, AOMColor.textGuide)
                         if weather.showsInToday, weather.city == nil {
@@ -196,7 +217,13 @@ struct AOMNowPage: View {
             .padding(AOMSpace.x2)
             .aomPanelTile()
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(board.rows.isEmpty ? AOMTodayBoard.nothingLeft(day) : "Next")
+            .accessibilityLabel(showsHours ? "Hourly Forecast" : board.rows.isEmpty ? AOMTodayBoard.nothingLeft(day) : "Next")
+            // The rain row and the ribbon can change height without a change in event count.
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in
+                DispatchQueue.main.async { actions.resized() }
+            }
+            AOMAgentUsageCard(close: actions.close) { DispatchQueue.main.async { actions.resized() } }
+            AOMGlanceLine(showSystem: showSystem, close: actions.close)
             HStack(spacing: AOMSpace.x2) {
                 focusButton
                 start("viewfinder", "Capture", after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureArea() }
@@ -213,15 +240,10 @@ struct AOMNowPage: View {
             source.refresh()
             if PresetManager.isUIPreview { weather.loadSample() } else { weather.refreshForToday() }
         }
-        .onChange(of: weather.forToday == nil) { _, _ in DispatchQueue.main.async { actions.resized() } }
-        // 9.3.1: today's events are read after the panel opened, and their rows
-        // pushed the clips below its foot.
-        .onChange(of: board.rows.count) { _, _ in DispatchQueue.main.async { actions.resized() } }
-        .onChange(of: showsHours) { _, _ in DispatchQueue.main.async { actions.resized() } }
     }
 
     private func skyTile(_ sky: AOMSkyNow, at now: Date, alwaysOpen: Bool = false) -> some View {
-        AOMSkyTile(moment: sky, now: now, alwaysOpen: alwaysOpen, resized: { DispatchQueue.main.async { actions.resized() } }) { open(.home) }
+        AOMSkyTile(moment: sky, now: now, alwaysOpen: alwaysOpen) { open(.home) }
     }
 
     /// The sample day always has something in it.
@@ -258,7 +280,8 @@ struct AOMNowPage: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: run)
         } label: {
             VStack(spacing: AOMSpace.x1) {
-                Image(systemName: symbol).aomText(AOMFont.headline, AOMColor.text)
+                Image(systemName: symbol).aomText(AOMFont.section, AOMColor.text)
+                    .accessibilityHidden(true)
                 Text(title).aomText(AOMFont.callout.weight(.medium), AOMColor.text).lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: AOMSize.actionRow)
