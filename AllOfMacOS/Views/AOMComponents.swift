@@ -390,7 +390,8 @@ struct AOMSection<Content: View, Accessory: View>: View {
                 AOMDisclosureRows(title, detail: names, isExpanded: $isOpen) { content }
                     .environment(\.aomFoldedSections, [:])
             }
-            .aomCard(padding: 0)
+            .padding(.vertical, AOMSpace.x1)
+            .overlay(alignment: .top) { AOMRowDivider().allowsHitTesting(false) }
             .accessibilityElement(children: .contain)
         } else { section }
     }
@@ -538,7 +539,7 @@ struct AOMSettingRow<Control: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: AOMSpace.rowGap) {
-            label.modifier(AOMLabelTap(action: onLabelTap))
+            label.contentShape(Rectangle()).modifier(AOMLabelTap(action: onLabelTap))
             Spacer(minLength: AOMSpace.x2)
             control
                 .labelsHidden()
@@ -565,7 +566,7 @@ struct AOMSettingRow<Control: View>: View {
                 // 5.0: a System Settings row icon in the page's hue.
                 AOMRowIcon(symbol: symbol)
             }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 HStack(alignment: .center, spacing: AOMSpace.x1) {
                     Text(guide: title)
                         .aomText(AOMFont.body, AOMColor.text)

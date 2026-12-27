@@ -20,13 +20,11 @@ import UniformTypeIdentifiers
 // Increase Contrast adds a solid edge.
 
 enum AOMButtonMetrics {
-    /// On the published floors: mini 22 (HIG's macOS minimum is 20), small 26
-    /// (WCAG 2.5.8: 24), regular 30 (HIG's macOS default is 28), large 36,
-    /// extra large 44 (HIG Buttons' hit region).
+    /// Minimum target heights from 24 pt to 44 pt, independent of label length.
     static func height(_ size: ControlSize) -> CGFloat {
         switch size {
-        case .mini: return 22
-        case .small: return 26
+        case .mini: return 24
+        case .small: return 28
         case .large: return 36
         case .extraLarge: return 44
         default: return 30
@@ -35,7 +33,7 @@ enum AOMButtonMetrics {
 
     static func font(_ size: ControlSize) -> Font {
         switch size {
-        case .mini: return .subheadline.weight(.medium)
+        case .mini: return .callout.weight(.medium)
         case .small: return .callout.weight(.medium)
         case .large: return .body.weight(.semibold)
         case .extraLarge: return .title3.weight(.semibold)
@@ -111,9 +109,9 @@ private struct AOMButtonBody: View {
             return configuration.isPressed ? base.opacity(AOMDim.pressed) : (hovering ? base.opacity(AOMDim.hover) : base)
         }
         let dark = scheme == .dark
-        let rest = dark ? 0.12 : 0.065
+        let rest = dark ? 0.10 : 0.055
         let hover = dark ? 0.17 : 0.10
-        let press = dark ? 0.22 : 0.14
+        let press = dark ? 0.24 : 0.16
         return Color.primary.opacity(configuration.isPressed ? press : (hovering ? hover : rest))
     }
 
@@ -146,7 +144,7 @@ private struct AOMButtonBody: View {
             .scaleEffect(configuration.isPressed && !reduceMotion ? AOMMotion.pressScale : 1)
             .onHover { inside in if isEnabled { hovering = inside } else { hovering = false } }
             .animation(reduceMotion ? nil : Self.hoverCurve, value: hovering)
-            .animation(reduceMotion ? nil : Self.pressCurve, value: configuration.isPressed)
+            .animation(reduceMotion || configuration.isPressed ? nil : Self.pressCurve, value: configuration.isPressed)
     }
 }
 
@@ -162,17 +160,17 @@ extension View {
     /// the system's, tinted with the accent beside AOM's own.
     func aomSheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
                                  @ViewBuilder content: @escaping () -> Content) -> some View {
-        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().aomButtonDefaults() }
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().font(AOMFont.body).aomButtonDefaults() }
     }
 
     func aomSheet<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                                      @ViewBuilder content: @escaping (Item) -> Content) -> some View {
-        sheet(item: item, onDismiss: onDismiss) { content($0).aomButtonDefaults() }
+        sheet(item: item, onDismiss: onDismiss) { content($0).font(AOMFont.body).aomButtonDefaults() }
     }
 
     func aomPopover<Content: View>(isPresented: Binding<Bool>, attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
                                    arrowEdge: Edge = .top, @ViewBuilder content: @escaping () -> Content) -> some View {
-        popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) { content().aomButtonDefaults() }
+        popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) { content().font(AOMFont.body).aomButtonDefaults() }
     }
 
     /// 8.4 (HIG Buttons: "Always include a press state for a custom button"):
@@ -188,7 +186,7 @@ private struct AOMPressDip: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scaleEffect(pressed && !reduceMotion ? AOMMotion.pressScale : 1)
-            .animation(reduceMotion ? nil : AOMMotion.pressSpring, value: pressed)
+            .animation(reduceMotion || pressed ? nil : AOMMotion.pressSpring, value: pressed)
     }
 }
 

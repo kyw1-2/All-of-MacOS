@@ -5,6 +5,18 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.5.7 — Quiet Native
+
+This section supersedes earlier values and examples. The [reference index](docs/AOM-9.5.7-UI-References.md) maps the existing Exa studies to these decisions.
+
+- Use 24 pt page margins, 16 pt below system chrome, 20 pt between tasks and 8 pt from a heading to its contents. Rows align to a 16 pt inset. Keep 28/36/44 pt list heights and the 8/12/18/26 corner steps.
+- Use 17 pt semibold for a work area, 15 pt for a group, 13 pt for controls and rows and 12 pt for metadata, keys and badges. Align changing numbers with tabular digits. A primary measurement may be larger. Keep native toolbar labels and standard keyboard focus.
+- Use the canvas for reading and navigation. Group related editable rows once. Use a separator between subsections. A selected row has a quiet fill. Pointer presses change fill immediately, with no accent outline. Keep contrast borders and focus feedback for keyboard navigation.
+- A toolbar carries actions for its entire window. Put local actions with their subject. An empty area explains the next step with a single title and an available action. Keep all existing commands reachable on a narrow window.
+- A sheet has a leading title and summary, a scrollable body, then Cancel and the named operation in a stable trailing footer. Preserve action eligibility and existing shortcuts. Keep popovers attached to their owner.
+- Today leads with what needs action, activity and usage. Weather stays available in Now. Keep app icons and rings in the menu bar, one horizontal line of three rings in Now and named rows in Today. The capture strip stays at the top. Keep the menu bar backdrop, overlay activation guard and current confirmation policy.
+- CI fixtures use inert callbacks. No setup, login or filesystem operation is allowed from a preview.
+
 ## 9.5.6 — readings, actions and recovery
 
 - Now keeps a single row of rings. Its selected agent expands in the panel so the panel keeps the keyboard. Today uses a popover. Keep both standard periods in place and identify every other period. Show reading times, models and resets in the disclosure.
@@ -368,7 +380,7 @@ Pages share the rules, not a template. `AOMMainTab.archetype` names each page's 
 
 | Archetype | Pages | Structure |
 |---|---|---|
-| Today | Today | 9.0-p: a 120 pt band (greeting, weather, time), then Now and Next beside Waiting for You from 760 pt and over it below, then The Day; every other card is folded in Customize Today |
+| Today | Today | Current actions, usage by agent, recent work and the day’s captures and copies |
 | Hub (8.18) | Workspace | on Now a greeting and the date with today's line in words first (8.15: the Today screens of Things, Cadence and OneMacTools), then the launcher field (Raycast, Linear) with the status beside it — its menu holds Pause, All Tools and Insights — then what needs you and what runs, then three quick actions of one width in the user's order (one accent and one keycap style) with the rest as rows, then recent work beside today's counts (repeated runs are one line with a count and their times); from 900 pt Today and This Mac stack instead of sharing a switch, and each figure carries seven thin bars for its week — today in the label colour, earlier days in the guide ink; the full charts are Insights' — and the status shows a thin ring for the share of modules ready beside the count in words; Now lists no tool grids unless View › Show Tool Groups is on — View All Tools opens All Tools |
 | Board | Clipboard, Recap | 9.0: Recap is the poster, the heatmap, the folded log and Ready to Turn On (see the 9.0 section); content first: Clipboard is a list with the item beside it (Notes, Mail; 7.66) — the source app's icon, the title over the kind and the source, the time at the end — and a saved Gallery choice keeps the board of cards, whose header is one neutral line with the app's icon at 16 pt. Activity opens on its chart with the period and its total beside it (the busiest bar a line under the total) and the event log under it, listing the same span; picking an hour (or ←/→ on the chart) narrows both, Esc returns; no failure filter, since a run's failure isn't recorded; totals fold away |
 | Studio | Capture, Menu Bar | 9.4: one bar with the six ways to capture, each with its icon, name and keys (icons over names in a narrow window), the timer and More at its end; how much there is stands under the page's name. The gallery is a wall (`AOMPictureWall`): every line as wide as the page, every picture in its own proportions with its name and time under it, and with three days or more a rail of the days down the edge (`CaptureDayRail`; press or drag to go there). A selection pins Copy (filled), Save As… and Annotate at the bottom. The studio: the selected capture on a dark mat (Fit or 100 %; a click zooms to that point; = or ⌘0 actual size, − or ⌘9 Fit, arrows look around, Esc fits) with a filmstrip under it, the Library one click away (CleanShot); after a delete the keyboard stays on the neighbour or the empty state's action. Menu Bar: the menu bar's map — its real order across the full width, each section bracketed and counted, so the page header counts nothing while all is well — over three short lanes (picture and name side by side at every width), the selected icon's moves and settings under them; on the map ⌥← and ⌥→ move the icon into the section beside it; the other panes sit behind a Settings menu (Bartender, Ice) |
@@ -415,7 +427,7 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
 - tool pages start with their header; no page draws a band, rail or stations; Audio opens on its master line (a card),
   then its channels; Today on its one sentence and this Mac; Capture's stage fits without
   upscaling and pans within the capture;
-- no secondary sentences below 12 pt and no text below 11 pt; fixed sizes that equal a text style use the style;
+- no authored labels, timestamps or keycaps below 12 pt; fixed sizes that equal a text style use the style;
 - no emoji as icons; menus mark the current choice with the system checkmark (`Toggle`), not "✓" in the title;
 - page headers read as phrases (no "A · B" strings, no "Word — fragment" labels);
 - a dotted metadata line has three parts at most (`AOMMeta`, `aomMetaLine()`); lists and sentences use commas;

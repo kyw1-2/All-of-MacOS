@@ -179,11 +179,15 @@ final class AOM90ThemeTests: XCTestCase {
         XCTAssertLessThan(Self.rgb(hover).r, Self.rgb(AOMThemePalette.resolved(.group, dark: false, increased: false)).r)
     }
 
-    /// Page margins and section gaps grow. Four corners, each concentric with
+    /// Shared workspace rhythm. Four corners, each concentric with
     /// the next; the one filled button is a capsule and no other is (9.0-o).
     func testNineOhSpacingAndRadii() {
-        XCTAssertEqual(AOMSpace.pageMargin, 28)
-        XCTAssertEqual(AOMSpace.sectionGap, 28)
+        XCTAssertEqual(AOMSpace.pageMargin, 24)
+        XCTAssertEqual(AOMSpace.pageTop, 16)
+        XCTAssertEqual(AOMSpace.sectionGap, 20)
+        XCTAssertEqual(AOMSpace.titleGap, 8)
+        XCTAssertEqual(AOMButtonMetrics.height(.mini), 24)
+        XCTAssertEqual(AOMButtonMetrics.height(.small), 28)
         XCTAssertEqual(AOMRadius.steps, [8, 12, 18, 26])
         for size in [ControlSize.mini, .small, .regular, .large, .extraLarge] {
             XCTAssertEqual(AOMButtonMetrics.radius(size, prominent: true), AOMButtonMetrics.height(size) / 2)

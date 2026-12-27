@@ -90,7 +90,7 @@ struct AOMCardSurface: ViewModifier {
     }
 }
 
-/// The fill every card shares. Light: white on one short shadow. Dark: a
+/// Stationary groups use a fine edge in both appearances. Dark uses a
 /// lighter fill with one hairline and no shadow, since black on black says
 /// nothing. Under the pointer the fill changes and nothing lifts (N021). With
 /// Increase Contrast or Show Borders every card has the same 1 pt line.
@@ -110,7 +110,7 @@ struct AOMCardFill<S: InsettableShape>: View {
         } else if scheme == .dark {
             shape.fill(color).overlay { shape.strokeBorder(.white.opacity(0.06), lineWidth: 0.5) }
         } else {
-            shape.fill(color).aomCardShadow()
+            shape.fill(color).overlay { shape.strokeBorder(AOMColor.hairline.opacity(0.55), lineWidth: 0.5) }
         }
     }
 }
@@ -672,8 +672,8 @@ struct AOMEmptyState<Actions: View>: View {
         // (Things 3's "a clean sheet of paper"), as macOS's own empty lists
         // are drawn. A region too low for the symbol keeps the words.
         ViewThatFits(in: .vertical) {
-            VStack(spacing: AOMSpace.x4) {
-                AOMTitleMark(systemImage, font: .system(size: AOMDisplaySize.glyph))
+            VStack(spacing: AOMSpace.x3) {
+                AOMTitleMark(systemImage, font: AOMFont.hero).accessibilityHidden(true)
                 words
             }
             words
@@ -705,7 +705,7 @@ struct AOMEmptyState<Actions: View>: View {
             // 8.4 (design-8.4 R1): the action that starts an empty page
             // is the page's one big button.
             .controlSize(.large)
-            .padding(.top, AOMSpace.x2)
+            .padding(.top, AOMSpace.x1)
         }
     }
 }

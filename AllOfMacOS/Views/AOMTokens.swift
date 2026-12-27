@@ -50,17 +50,11 @@ enum AOMSpace {
     static let x10: CGFloat = 40
     static let x12: CGFloat = 48
 
-    // 9.0: 28 pt page margins and 32 pt between sections (was 20 / 24): the
-    // redesign gives the page more air and fewer, larger things. 16 pt inside
-    // cards and at the ends of rows, so nothing sits in a card's round corner.
     static let x7: CGFloat = 28
-    static let pageMargin = x7
-    /// From the toolbar to the top of a page's first content, on every page,
-    /// so switching pages never moves the first line up or down.
-    static let pageTop = x5
-    static let sectionGap: CGFloat = 28
-    /// Section title ↔ its card.
-    static let titleGap: CGFloat = 6
+    static let pageMargin = x6
+    static let pageTop = x4
+    static let sectionGap = x5
+    static let titleGap = x2
     static let cardPadding = x4
     static let tileGap = x2
     /// Leading and trailing inset of a row's content; section titles and
@@ -356,8 +350,8 @@ enum AOMFont {
     static let sentence = Font.system(size: AOMDisplaySize.sentence, weight: .medium)
     /// A tool page's name beside its symbol: Large Title (26) bold.
     static let toolTitle = Font.largeTitle.weight(.bold)
-    /// A card's title: Title 2 (17) bold.
-    static let cardTitle = Font.title2.weight(.bold)
+    /// Work area, one step above a section.
+    static let cardTitle = Font.title2.weight(.semibold)
     /// Title 3 (15) medium: onboarding steps, editor and sheet titles.
     static let title = Font.title3.weight(.medium)
     /// Title 2 (17) bold: page and discovery headings.
@@ -379,8 +373,8 @@ enum AOMFont {
     /// 8.4 (design-8.4 R2): was Subheadline (11); text people read is
     /// 12 pt or more, and hierarchy comes from colour and weight.
     static let caption = Font.callout
-    /// Subheadline (11) medium: badges and keycaps, never sentences (8.4: was 10).
-    static let badge = Font.subheadline.weight(.medium)
+    /// Keep keys and status at the same floor as secondary text.
+    static let badge = Font.callout.weight(.medium)
     /// Key codes, paths, logs, JSON.
     static let mono = Font.callout.monospaced()
     /// Body (13) medium: live values in rows; any changing number also gets
@@ -394,7 +388,7 @@ enum AOMFont {
     /// (files tidied today). Never a sentence.
     static let display = Font.system(.title, design: .rounded).weight(.semibold).monospacedDigit()
     /// Time stamps in live logs and history rows.
-    static let timestamp = Font.subheadline.monospacedDigit()
+    static let timestamp = Font.callout.monospacedDigit()
     /// 7.23: Quick Entry's one field (Title 3, 15).
     static let entry = Font.title3
     /// 7.23 (DeepSeek design reference §4): calculator answers, right-aligned figures.
