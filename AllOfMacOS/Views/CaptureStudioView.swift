@@ -710,6 +710,7 @@ struct CaptureStudioView: View {
         return ViewThatFits(in: .horizontal) {
             toolBar(shown, .inline)
             toolBar(shown, .double)
+            toolBar(shown, .compact)
             toolBar(shown, .stacked)
         }
         .padding(AOMSpace.x1)
@@ -720,15 +721,19 @@ struct CaptureStudioView: View {
 #endif
     }
 
-    private enum ToolLook { case inline, double, stacked }
+    private enum ToolLook { case inline, double, compact, stacked }
 
     private func toolBar(_ shown: [Tool], _ look: ToolLook) -> some View {
         HStack(spacing: AOMSpace.x0_5) {
             ForEach(shown) { tile($0, look) }
             Rectangle().fill(AOMColor.hairline).frame(width: 1, height: AOMSpace.x6).padding(.horizontal, AOMSpace.x1)
                 .accessibilityHidden(true)
-            selfTimerMenu
-            moreMenu.padding(.trailing, AOMSpace.x2)
+            HStack(spacing: AOMSpace.x2) {
+                selfTimerMenu
+                moreMenu
+            }
+            .controlSize(.regular)
+            .padding(.horizontal, AOMSpace.x1)
         }
     }
 
@@ -743,11 +748,11 @@ struct CaptureStudioView: View {
                 AOMTitleMark(tool.symbol, color: tool.id == "record" ? AOMTone.recording.color : AOMColor.text)
                     .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                 words {
-                    Text(stacked ? tool.short : tool.title).aomText(AOMFont.body.weight(.semibold), AOMColor.text)
+                    Text(stacked || look == .compact ? tool.short : tool.title).aomText(AOMFont.body.weight(.semibold), AOMColor.text)
                     if let step = tool.step {
                         Label(step.title, systemImage: "exclamationmark.triangle.fill").labelStyle(.titleAndIcon)
                             .aomText(stacked ? AOMFont.badge : AOMFont.callout, AOMColor.warningText)
-                    } else if !stacked, let keys = tool.shortcut {
+                    } else if !stacked, look != .compact, let keys = tool.shortcut {
                         Text(keys).aomText(AOMFont.callout, AOMColor.textGuide)
                     }
                 }
@@ -755,14 +760,14 @@ struct CaptureStudioView: View {
                 .fixedSize()
             }
             .padding(.horizontal, AOMSpace.x2)
-            .frame(maxWidth: .infinity, minHeight: AOMSize.captureTool)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
             .contentShape(Rectangle())
         }
         .buttonStyle(AOMRowButtonStyle())
         .disabled(tool.disabled)
         .help(tool.help ?? (tool.shortcut.map { "\(tool.title) (\($0))" } ?? tool.title))
         .accessibilityLabel(tool.title)
-        .accessibilityValue(tool.step?.title ?? "")
+        .accessibilityValue(tool.step?.title ?? tool.shortcut ?? "")
     }
 
     /// 7.48: the Self-Timer and how long it counts (Capture Settings'
@@ -1969,8 +1974,8 @@ private struct CaptureCard: View {
         .overlay {
             // Around the picture, as around every object that is chosen.
             if isSelected {
-                RoundedRectangle(cornerRadius: AOMRadius.well + 3, style: .continuous)
-                    .strokeBorder(activeState == .inactive || !isFocused ? AOMColor.openTick : AOMColor.accent, lineWidth: 2)
+                shape
+                    .strokeBorder(activeState == .inactive || !isFocused ? AOMColor.openTick : AOMColor.text, lineWidth: 2)
                     .padding(-3)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -2343,7 +2348,7 @@ private struct CaptureFilmstrip: View {
                 .clipShape(shape)
                 .overlay {
                     if selected {
-                        shape.strokeBorder(active ? AOMColor.accent : AOMColor.textGuide, lineWidth: 2)
+                        shape.strokeBorder(active ? AOMColor.text : AOMColor.textGuide, lineWidth: 2)
                             .padding(-3)
                     }
                 }
