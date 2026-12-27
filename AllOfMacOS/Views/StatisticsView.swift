@@ -298,19 +298,16 @@ struct StatisticsView: View {
             AOMRecapPoster(recap: recap, isLow: isLow, selectedDay: selectedBucket,
                            chooseDay: recap.span == .week && hasLog ? { day in
                 selectedBucket = selectedBucket == day ? nil : day
-            } : nil) {
+            } : nil, showsHours: $showsHours) {
                 AOMRecapPoster.saveImage(recap, scheme: colorScheme) { saved in
                     toast.show(saved ? "Saved the poster" : "Couldn't save the poster")
                 }
             }
             .onExitCommand { selectedBucket = nil; heatHour = nil }
-            DisclosureGroup("Runs by Hour", isExpanded: $showsHours) {
-                if showsHours { whatRanSection(week.heat, now: now) }
-            }
-            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "When in the day automations ran"))
             .onChange(of: showsHours) { _, expanded in
                 if !expanded { heatHour = nil }
             }
+            if showsHours { whatRanSection(week.heat, now: now) }
             if series.buckets.isEmpty, heatHour == nil {
                 if logRunsOnly || !hasInputs { noRuns(figures, hasInputs: hasInputs, showNumbers: showNumbers) }
             }

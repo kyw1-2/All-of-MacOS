@@ -13,6 +13,7 @@ struct AOMRecapPoster: View {
     var isLow = false
     var selectedDay: Date?
     var chooseDay: ((Date) -> Void)?
+    var showsHours: Binding<Bool>?
     var save: (() -> Void)?
     @Environment(\.aomContrast) private var contrast
 
@@ -23,9 +24,14 @@ struct AOMRecapPoster: View {
             } else {
                 VStack(alignment: .leading, spacing: AOMSpace.x3) {
                     HStack {
-                        Text("Activity").aomText(AOMFont.cardTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
-                        Text("Runs, captures and copies").aomText(AOMFont.callout, AOMColor.textGuide)
-                        Spacer()
+                        Text(recap.span.barsTitle).aomText(AOMFont.cardTitle, AOMColor.text)
+                            .accessibilityAddTraits(.isHeader)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: AOMSpace.x2)
+                        if let showsHours {
+                            AOMFoldButton("Runs by Hour", isExpanded: showsHours)
+                                .help("Show when automations ran by hour")
+                        }
                         if let save {
                             Button("Save as Image…", systemImage: "square.and.arrow.down", action: save)
                                 .help("Save a poster without app names or window titles")
@@ -43,9 +49,8 @@ struct AOMRecapPoster: View {
                         }
                     }
                 }
-                .padding(.horizontal, AOMSpace.x4)
-                .padding(.vertical, AOMSpace.x3)
-                .aomCardBackground()
+                .padding(.bottom, AOMSpace.x3)
+                .overlay(alignment: .bottom) { Divider() }
             }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
