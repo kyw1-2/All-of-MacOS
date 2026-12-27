@@ -109,11 +109,10 @@ enum RemoteSync {
     static func run(_ operations: [Operation], of review: Review, client: any RemoteClient, line: AOMJobLine) async -> Run {
         var landed: [String: Entry] = [:], recovery: [URL] = []
         let meter = RemoteMeter("Syncing", operations.map { review.bytes(of: $0) }, line)
-        let there = There(client)
         let outcome = await RemoteTransfer.each(operations, line: line, endsAll: endsAll,
                                                 next: { meter.next($0.path, review.bytes(of: $0)) }, { operation in
             do {
-                if let entry = try await carryOut(operation, of: review, client: client, there: there, moved: { meter.moved($0) }) {
+                if let entry = try await carryOut(operation, of: review, client: client, moved: { meter.moved($0) }) {
                     landed[operation.path] = entry
                 }
             } catch RemoteSyncLocalRoot.Failure.recovery(let folder) {
@@ -178,39 +177,23 @@ enum RemoteSync {
         var errorDescription: String? { "It changed on the server since the preview, so it was left as it is. Compare again." }
     }
 
-    /// 9.6.2: the server's side, looked at again right before a file there is
-    /// replaced, made or deleted. Only this Mac's side was; what somebody else
-    /// had put there since the preview was written over. A folder's list serves
-    /// the files of the next few seconds, so a folder of a thousand files isn't
-    /// listed a thousand times. A second try always asks again: the first may
-    /// have got there without an answer, or somebody else may have the name by
-    /// now, and a file of the same size is no proof of which.
-    fileprivate actor There {
-        private let client: any RemoteClient
-        private var lists: [String: (listing: RemoteDirectoryListing?, at: ContinuousClock.Instant)] = [:]
-        private var tried = Set<String>()
-        private static let fresh: Duration = .seconds(5)
-
-        init(_ client: any RemoteClient) { self.client = client }
-
-        func check(_ path: String, is expected: Entry?) async throws {
-            let folder = (path as NSString).deletingLastPathComponent
-            let isAgain = !tried.insert(path).inserted
-            let listing: RemoteDirectoryListing?
-            if !isAgain, let known = lists[folder], known.at.duration(to: .now) < Self.fresh {
-                listing = known.listing
-            } else {
-                // No folder: the upload makes it.
-                do { listing = try await client.listDirectory(folder) } catch RemoteError.notFound { listing = nil }
-                lists[folder] = (listing, .now)
-            }
-            // The name is compared as text: a server may keep Hangul in pieces.
-            let item = listing?.items.first { $0.path == path }
-            // A list that was cut short doesn't say that a name is free.
-            if item == nil, let listing, !listing.complete { throw RemoteChange.changed }
-            if item?.isFolder == true { throw RemoteChange.changed }
-            guard RemoteSync.isAsCompared(item.map { Entry(size: $0.size, modified: $0.modified) }, expected) else { throw RemoteChange.changed }
+    /// Each attempt needs a fresh observation. A previous request might have
+    /// succeeded without a reply, or another writer might have taken the name.
+    /// Equal byte counts alone never authorise retrying a new upload.
+    private static func checkRemote(_ path: String, expected: Entry?, client: any RemoteClient) async throws {
+        let folder = (path as NSString).deletingLastPathComponent
+        let listing: RemoteDirectoryListing
+        do {
+            listing = try await client.listDirectory(folder)
+        } catch RemoteError.notFound {
+            guard expected == nil else { throw RemoteChange.changed }
+            return
         }
+        guard listing.complete, listing.skippedUnsafeCount == 0 else { throw RemoteChange.changed }
+        let item = listing.items.first { $0.path == path }
+        if let item, item.isFolder || !item.path.utf8.elementsEqual(path.utf8) { throw RemoteChange.changed }
+        let now = item.map { Entry(size: $0.size, modified: $0.modified) }
+        guard isAsCompared(now, expected) else { throw RemoteChange.changed }
     }
 
     /// Pure: the server's file is the one of the comparison.
@@ -224,7 +207,7 @@ enum RemoteSync {
     /// The local file is looked at again right before it is read, replaced or
     /// deleted: it must still be the one that was compared. Returns what a
     /// download left here.
-    private static func carryOut(_ operation: Operation, of review: Review, client: any RemoteClient, there: There,
+    private static func carryOut(_ operation: Operation, of review: Review, client: any RemoteClient,
                                  moved: @escaping @Sendable (Int64) -> Void) async throws -> Entry? {
         let path = operation.path, root = review.root
         try root.checkSelection()
@@ -236,7 +219,7 @@ enum RemoteSync {
         case .upload:
             let snapshot = try root.snapshotForUpload(path, expected: version)
             defer { withExtendedLifetime(snapshot) {} }
-            try await there.check(remote, is: review.sides.remote[path])
+            try await checkRemote(remote, expected: review.sides.remote[path], client: client)
             try Task.checkCancellation()
             try await client.upload(snapshot.file, to: remote, moved: moved)
         case .download:
@@ -248,7 +231,7 @@ enum RemoteSync {
             try Task.checkCancellation()
             return try root.commitDownload(temporary, relativePath: path, expected: expected, reviewedVersion: version)
         case .deleteRemote:
-            try await there.check(remote, is: review.sides.remote[path])
+            try await checkRemote(remote, expected: review.sides.remote[path], client: client)
             try Task.checkCancellation()
             try root.checkSelection()
             _ = try root.matchingFile(path, expected: nil)
