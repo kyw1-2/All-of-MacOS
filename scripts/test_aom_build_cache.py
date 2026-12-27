@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -35,6 +36,43 @@ def seed(root):
         if module != NATIVE:
             put(root / folder / (module + ".swiftmodule"), bytes.fromhex("e29ca80e") + bytes(20))
     put(root / PRODUCT, TITLE).chmod(0o755)
+
+
+class MergeSourceTimes(unittest.TestCase):
+    def test_merge_cannot_reuse_other_parents_source_timestamp(self):
+        script = Path(__file__).resolve().with_name("ci-restore-mtimes.sh")
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            t0, t1, t2, t3 = range(1_700_000_000, 1_700_000_004)
+
+            def git(*args, at=t0):
+                date = f"{at} +0000"
+                return subprocess.run(
+                    ["git", "-c", "user.name=AOM CI", "-c", "user.email=ci@example.invalid",
+                     "-c", "commit.gpgSign=false", *args], cwd=repo, check=True,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                    env={**os.environ, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date},
+                ).stdout.strip()
+
+            git("init", "-b", "published")
+            stable = put(repo / "Unchanged.swift", b"same")
+            source = put(repo / "Input.swift", b"base")
+            git("add", "Unchanged.swift", "Input.swift")
+            git("commit", "-m", "base")
+            base = git("rev-parse", "HEAD")
+            put(source, b"cached")
+            git("commit", "-am", "published", at=t2)
+            subprocess.run(["bash", script], cwd=repo, check=True)
+            self.assertEqual(int(source.stat().st_mtime), t2)
+
+            git("checkout", "-b", "candidate", base)
+            put(source, b"edited")  # same length, different contents
+            git("commit", "-am", "candidate", at=t1)
+            git("merge", "--no-ff", "-s", "ours", "published", "-m", "keep candidate", at=t3)
+            subprocess.run(["bash", script], cwd=repo, check=True)
+            self.assertEqual(source.read_bytes(), b"edited")
+            self.assertEqual(int(source.stat().st_mtime), t3)
+            self.assertEqual(int(stable.stat().st_mtime), t0)
 
 
 class Proof(unittest.TestCase):

@@ -11,7 +11,10 @@ import os, subprocess
 seen = set()
 tracked = set(subprocess.run(["git", "ls-files", "-z"], capture_output=True, check=True).stdout.decode().split("\0"))
 tracked.discard("")
-log = subprocess.run(["git", "log", "--format=@%ct", "--name-only", "--no-renames", "-z"],
+# A merge may keep a file from either parent. Without the per-parent diffs,
+# the first name found can be from the other side and a restored .build may
+# reuse that parent's object for different contents (9.6.3, RemoteSync.swift).
+log = subprocess.run(["git", "log", "--topo-order", "-m", "--format=@%ct", "--name-only", "--no-renames", "-z"],
                      capture_output=True, check=True).stdout.decode()
 stamp = None
 for token in log.replace("\n", "\0").split("\0"):
