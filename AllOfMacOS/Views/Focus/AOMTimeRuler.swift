@@ -124,7 +124,8 @@ private struct AOMTimeScale: View, Animatable {
                 tick.opacity = contrast == .increased || five ? 1 : max(0.3, 1 - Double(abs(x - middle) / max(1, middle)) * 0.7)
                 tick.fill(Path(roundedRect: CGRect(x: x - AOMSize.tick / 2, y: foot - height, width: AOMSize.tick, height: height), cornerRadius: AOMSize.tick / 2),
                           with: .color(five ? AOMColor.text : AOMColor.openTick))
-                if five {
+                // A figure cut in half at the edge read as another number.
+                if five, x >= AOMSpace.x3, x <= size.width - AOMSpace.x3 {
                     let near = abs(Double(minute) - value) < 0.5
                     tick.draw(Text("\(minute)").font(near ? AOMFont.metric : AOMFont.callout.monospacedDigit()).foregroundStyle(near ? AOMColor.text : AOMColor.textGuide),
                               at: CGPoint(x: x, y: size.height - AOMSpace.x2), anchor: .center)
