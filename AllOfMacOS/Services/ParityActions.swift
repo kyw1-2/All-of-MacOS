@@ -195,10 +195,11 @@ enum SelectedTextReader {
         return AOMAX.string(focused, kAXSelectedTextAttribute)
     }
 
-    private static var isCopying = false
+    // On the main thread only, like everything here.
+    nonisolated(unsafe) private static var isCopying = false
 
     /// Pure: whether what is on the clipboard now can be the answer to the ⌘C.
-    static func isAnswer(types: [NSPasteboard.PasteboardType], asked: pid_t?, front: pid_t?) -> Bool {
+    nonisolated static func isAnswer(types: [NSPasteboard.PasteboardType], asked: pid_t?, front: pid_t?) -> Bool {
         front == asked && !types.contains(.init("com.apple.is-remote-clipboard"))
     }
 
