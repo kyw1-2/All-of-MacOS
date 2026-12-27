@@ -38,6 +38,8 @@ public final class FilesDialogPanelModel: ObservableObject {
     public var hideForThisDialog: () -> Void = {}
     public var openFilesPage: () -> Void = {}
     public var refreshClipboard: () -> Void = {}
+
+    public init() {}
 }
 
 /// The Open and Save dialog helper: follows the tracker, decides whether the
