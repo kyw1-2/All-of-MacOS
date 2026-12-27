@@ -154,7 +154,7 @@ private struct AOMPanelPressBody: View {
     let scale: CGFloat
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.aomReduceMotion) private var reduceMotion
 
     var body: some View {
         configuration.label
@@ -176,11 +176,19 @@ extension View {
 private struct AOMPanelTile: ViewModifier {
     let radius: CGFloat
     @Environment(\.aomContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .background(AOMMenuBarPanelStyle.groupFill, in: shape)
-            .overlay { if contrast == .increased { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1).allowsHitTesting(false) } }
+            .overlay {
+                // White modules can disappear into a bright desktop behind the panel.
+                if contrast == .increased {
+                    shape.strokeBorder(AOMColor.strongLine, lineWidth: 1).allowsHitTesting(false)
+                } else if scheme == .light {
+                    shape.strokeBorder(AOMColor.hairline.opacity(0.55), lineWidth: 1).allowsHitTesting(false)
+                }
+            }
     }
 }

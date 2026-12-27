@@ -45,13 +45,20 @@ enum AOMMenuBarPanelClips {
         }
     }
 
+    /// The row can outlive its visibility while an image is being prepared.
+    /// Check the same history scope when admitting and delivering the copy.
+    static func current(_ clip: ClipboardLibraryIntent, in store: ClipboardStore) -> ClipboardEntry? {
+        guard store.settings.enabled, !store.paused else { return nil }
+        return clip.resolve(store.visibleEntries().first { $0.id == clip.id })
+    }
+
     /// `closingPanel`: a click on the row. Without it the panel stays, and
     /// the copy only goes to the clipboard.
     static func paste(_ clip: ClipboardLibraryIntent, copyOnly: Bool, closingPanel: Bool = false) {
         let panel = AOMStatusPanelController.shared
         let store = ClipboardStore.shared
         let foreground = NSWorkspace.shared.frontmostApplication
-        let liveEntry = { clip.resolve(store.entries.first { $0.id == clip.id }) }
+        let liveEntry = { Self.current(clip, in: store) }
         guard liveEntry() != nil,
               let request = panel.beginClipboardRequest(closingPanel: closingPanel) else { return }
         let target = request.target
@@ -162,9 +169,10 @@ struct AOMPanelClipsCard: View {
 
     private func row(_ entry: ClipboardEntry) -> some View {
         let clip = ClipboardLibraryIntent(entry)
+        let direct = clipboard.settings.pasteDirectly && model.accessibilityTrusted
         let title = entry.title.replacingOccurrences(of: "\n", with: " ")
         return Button {
-            AOMMenuBarPanelClips.paste(clip, copyOnly: NSEvent.modifierFlags.contains(.option), closingPanel: true)
+            AOMMenuBarPanelClips.paste(clip, copyOnly: !direct || NSEvent.modifierFlags.contains(.option), closingPanel: true)
         } label: {
             HStack(spacing: AOMSpace.x2) {
                 AOMRowIcon(symbol: AOMMenuBarPanelClips.symbol(entry.kind))
@@ -178,13 +186,15 @@ struct AOMPanelClipsCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control))
-        .help("Paste into the app in front (⌥-click copies)")
+        .help(direct ? "Paste into the app in front (⌥-click copies)" : "Copy to the clipboard")
         .contextMenu {
-            Button("Paste") { AOMMenuBarPanelClips.paste(clip, copyOnly: false, closingPanel: true) }
+            if direct {
+                Button("Paste") { AOMMenuBarPanelClips.paste(clip, copyOnly: false, closingPanel: true) }
+            }
             Button("Copy") { AOMMenuBarPanelClips.paste(clip, copyOnly: true) }
         }
         .accessibilityLabel(title)
-        .accessibilityHint("Pastes it into the app in front")
+        .accessibilityHint(direct ? "Pastes it into the app in front" : "Copies it to the clipboard")
         .accessibilityAction(named: "Copy") { AOMMenuBarPanelClips.paste(clip, copyOnly: true) }
     }
 }

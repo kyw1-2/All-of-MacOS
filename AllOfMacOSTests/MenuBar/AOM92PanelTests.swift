@@ -30,6 +30,22 @@ final class AOM92PanelTests: XCTestCase {
         for changed in [edited, once] { XCTAssertNil(row.resolve(changed, now: now)) }
     }
 
+    func testPanelRechecksVisibilityAfterChoosingACopy() async throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let store = ClipboardStore(directory: path)
+        await store.ready()
+        let item = try XCTUnwrap(store.createTextItem("a note"))
+        let board = store.createBoard(name: "Notes")
+        store.pin(entryID: item.id, boardID: board.id)
+        let intent = ClipboardLibraryIntent(try XCTUnwrap(store.visibleEntries().first { $0.id == item.id }))
+        XCTAssertNotNil(AOMMenuBarPanelClips.current(intent, in: store))
+        store.setBoardLocked(id: board.id, locked: true)
+        XCTAssertNil(AOMMenuBarPanelClips.current(intent, in: store))
+        store.markBoardUnlocked(id: board.id)
+        XCTAssertNil(AOMMenuBarPanelClips.current(intent, in: store), "Only the board may reveal this item")
+    }
+
     func testAPasteBelongsToThePanelItCameFrom() {
         typealias Panel = AOMStatusPanelController
         XCTAssertTrue(Panel.ownsClipboardRequest(4, current: 4, isShown: false, closedForRequest: true, overlayOwnsKeys: false))

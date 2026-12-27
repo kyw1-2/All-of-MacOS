@@ -258,6 +258,7 @@ struct AOMTodayWorkCard: View {
     let now: Date
     var compact = false
     @State private var expandedActivity = false
+    @Environment(\.aomReduceMotion) private var reduceMotion
     let openPage: (AOMMainTab) -> Void
     let newAutomation: () -> Void
     @ObservedObject private var jobs = AOMJobs.shared
@@ -284,7 +285,10 @@ struct AOMTodayWorkCard: View {
                 // begin under the title.
                 VStack(spacing: 0) { ForEach(shown) { row($0) } }.padding(.horizontal, -AOMSpace.x2)
                 if compact && min(capacity, work.lines.count) > 3 {
-                    Button(expandedActivity ? "Show Less" : "Show All") { expandedActivity.toggle() }.buttonStyle(.link)
+                    Button(expandedActivity ? "Show Less" : "Show All (\(min(capacity, work.lines.count)))") {
+                        withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { expandedActivity.toggle() }
+                    }
+                    .buttonStyle(.link)
                 }
             }
         }

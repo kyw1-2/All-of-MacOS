@@ -65,8 +65,12 @@ struct AOMAgentUsageLine: View {
                         if expanded == cell.agent { dismiss() } else { expanded = cell.agent }
                     }) {
                         AOMAgentRingCell(cell: cell)
+                            .frame(maxWidth: .infinity, minHeight: AOMSize.actionRow)
+                            .background(expanded == cell.agent ? AOMColor.chromeSelection : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                            .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.aomIf(expanded == cell.agent, .isSelected))
                     .focused($ringFocus, equals: cell.agent)
                 }
             }
@@ -101,7 +105,7 @@ struct AOMAgentUsageLine: View {
         .onDisappear {
             if expanded != nil && !PresetManager.isUIPreview { AOMStatusPanelController.shared.escapeStep = nil }
         }
-        .padding(.vertical, AOMSpace.x3)
+        .padding(.vertical, AOMSpace.x1)
         .padding(.horizontal, AOMSpace.x1)
         .aomPanelTile()
         .aomActionMenu(ring: AOMMenuBarPanelStyle.tileRadius) {
@@ -133,6 +137,7 @@ struct AOMAgentUsageButton<Style: ButtonStyle, Content: View>: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(cell.signsIn ? "Sign In, \(cell.agent.name)" : "\(cell.agent.name) usage")
             .accessibilityValue(cell.accessibleValue)
+            .accessibilityAddTraits(.isButton)
             .accessibilityHint(cell.signsIn ? "Opens its sign-in in your browser" : "Show usage details and refresh options")
             .popover(isPresented: $showing) {
                 AOMUsageDetails(cell: cell, close: { showing = false }, open: open)

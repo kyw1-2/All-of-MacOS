@@ -761,6 +761,7 @@ private struct AOMSidebarRowTitle<Badge: View>: View {
         HStack(spacing: AOMSpace.x1) {
             Text(title)
                 .font(short ? AOMFont.body : nil)
+                .foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(AOMColor.text))
                 .fontWeight(selected ? .semibold : .regular)
                 .lineLimit(1)
                 .frame(height: short ? AOMSize.sidebarRowShort - AOMSpace.x2 : nil)

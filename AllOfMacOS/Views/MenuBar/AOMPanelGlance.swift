@@ -121,7 +121,8 @@ struct AOMGlanceLine: View {
         let cells = PresetManager.isUIPreview ? AOMGlance.sample
             : AOMGlance.line(battery: reading.battery, disk: reading.disk, memory: reading.memory, device: AOMGlance.emptiest(bluetooth.devices))
         HStack(spacing: 0) {
-            ForEach(cells) { cell in
+            ForEach(Array(cells.enumerated()), id: \.element.id) { index, cell in
+                if index > 0 { AOMDivider(axis: .vertical).padding(.vertical, AOMSpace.x2) }
                 Button { press(cell) } label: { face(cell) }
                     .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
                     .help(cell.target == .system ? "\(cell.spoken). Show System" : "\(cell.spoken). Open Bluetooth Settings")
@@ -131,6 +132,7 @@ struct AOMGlanceLine: View {
                     .accessibilityAddTraits(.isButton)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .aomPanelTile()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("This Mac")
@@ -141,7 +143,7 @@ struct AOMGlanceLine: View {
         VStack(spacing: AOMSpace.x0_5) {
             HStack(spacing: AOMSpace.x1) {
                 Image(systemName: cell.symbol).aomText(AOMFont.body, cell.isHigh ? AOMColor.warningText : AOMColor.textGuide)
-                Text(cell.value).aomText(AOMFont.headline.monospacedDigit(), cell.isHigh ? AOMColor.warningText : AOMColor.text)
+                Text(cell.value).aomText(AOMFont.metric, cell.isHigh ? AOMColor.warningText : AOMColor.text)
             }
             Text(cell.note).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide).truncationMode(.middle)
         }
