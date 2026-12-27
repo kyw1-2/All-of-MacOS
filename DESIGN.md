@@ -5,6 +5,13 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.6.1 — an empty place shows something useful
+
+- **"Nothing" is not content.** Where a list has nothing to come, the next most useful thing stands in its place (the hours' weather on Now). The words come back only when there is nothing else to show.
+- **A thing is shown once.** When the hours stand in the day's place, the weather line above them goes.
+- **A panel's line serves everyone.** What only one app needs, such as when a limit begins anew, stands a press away in that app's details.
+- **A glance is a figure and words**: three at most, always in one order, orange only when low. It is read as the panel opens and once a minute while seen.
+
 ## 9.6.0 — tools for one moment
 
 - **Say only what was seen.** "Selected" is said when the dialog shows the file selected; otherwise say where it went and what is left to do.

@@ -3,7 +3,8 @@ import SwiftUI
 
 /// What is used of each coding agent's limits on the Now page: one line, a ring
 /// for each agent with its app's icon inside, and beside it the percentages of
-/// its five hours and its week. Opening Now asks once; nothing polls.
+/// its five hours and its week. Opening Now asks once; nothing polls. When a
+/// limit begins anew stands in its details, a press away (9.6.1).
 struct AOMAgentUsageCard: View {
     let close: () -> Void
     let resized: () -> Void
@@ -23,9 +24,8 @@ struct AOMAgentUsageCard: View {
     private func content(now: Date) -> some View {
         let isPreview = PresetManager.isUIPreview, limits = isPreview ? AOMAgentUsage.sample(now) : monitor.limits
         let cells = isPreview ? AOMAgentUsage.cells(limits, troubles: [:], present: [], now: now) : isOn ? monitor.cells(now: now) : []
-        let note = cells.isEmpty ? nil : AOMAgentUsage.note(limits, now: now)
         return VStack(spacing: 0) {
-            if !cells.isEmpty { AOMAgentUsageLine(cells: cells, note: note, open: open, refresh: { monitor.ask(ifOlderThan: 0) }, resized: resized) }
+            if !cells.isEmpty { AOMAgentUsageLine(cells: cells, open: open, refresh: { monitor.ask(ifOlderThan: 0) }, resized: resized) }
         }
         // It may come once the panel is open.
         .onAppear {
@@ -33,7 +33,6 @@ struct AOMAgentUsageCard: View {
             if !isPreview { monitor.ask() }
         }
         .onChange(of: cells.map { $0.lines.map(\.id) }) { _, _ in DispatchQueue.main.async(execute: resized) }
-        .onChange(of: note) { _, _ in DispatchQueue.main.async(execute: resized) }
     }
 
     private func open() {
@@ -45,7 +44,6 @@ struct AOMAgentUsageCard: View {
 /// The agents side by side.
 struct AOMAgentUsageLine: View {
     let cells: [AOMAgentUsage.Cell]
-    var note: String?
     let open: () -> Void
     let refresh: () -> Void
     var resized: () -> Void = {}
@@ -71,10 +69,6 @@ struct AOMAgentUsageLine: View {
                     .frame(maxWidth: .infinity)
                     .focused($ringFocus, equals: cell.agent)
                 }
-            }
-            if let note, expanded.map({ note.hasPrefix($0.name + " ") }) != true {
-                Text(note).aomText(AOMFont.caption, AOMColor.warningText).lineLimit(2).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             // A child popover can take key away from the nonactivating panel.
             if let cell = cells.first(where: { $0.agent == expanded }) {

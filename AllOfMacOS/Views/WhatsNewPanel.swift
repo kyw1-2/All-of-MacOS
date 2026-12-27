@@ -30,6 +30,12 @@ enum WhatsNew {
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
         // 9.6
+        Item(version: "9.6.1", symbol: "cloud.sun", title: "The Hours Ahead",
+             detail: "With nothing planned, Now in the menu bar panel shows the weather hour by hour, with the chance of rain.",
+             note: "New"),
+        Item(version: "9.6.1", symbol: "battery.75percent", title: "This Mac on One Line",
+             detail: "Battery time left, free storage and the emptiest connected device stand under the agents. Press a ring to see when its limit resets."),
+        // 9.6.0
         Item(version: "9.6.0", symbol: "text.magnifyingglass", title: "Find on Screen",
              detail: "Run Find on Screen in the launcher and type a word: every match in the front window is marked, even in a picture. Return goes to the next.",
              note: "New"),

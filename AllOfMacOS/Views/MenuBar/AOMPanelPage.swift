@@ -26,7 +26,7 @@ struct AOMPanelPagesView: View {
                     ForEach(sessions) { session in AOMPanelSessionRow(session: session) }
                     AOMPanelJobs(resized: actions.resized)
                     switch page {
-                    case .now: AOMNowPage(model: model, actions: actions)
+                    case .now: AOMNowPage(model: model, actions: actions) { page = .system }
                     case .system: AOMSystemPage(actions: actions)
                     case .tools:
                         AOMToolsPage(model: model, actions: actions, commands: quickActions, sessionIDs: Set(sessions.map(\.id)))
@@ -151,6 +151,7 @@ private struct AOMPanelEntryField: View {
 struct AOMNowPage: View {
     let model: AOMMenuBarPanelModel
     let actions: AOMMenuBarPanelActions
+    let showSystem: () -> Void
     @ObservedObject private var source = AOMTodaySource.shared
     @ObservedObject private var weather = MenuBarWeather.shared
     @AppStorage(PanelCalendar.enabledKey) private var showsMonth = false
@@ -159,17 +160,30 @@ struct AOMNowPage: View {
     var body: some View {
         let now = Date()
         let day = source.board(now: now)
-        let board = AOMTodayBoard.shown(day.filter { $0.status != .past }, limit: AOMTodayBoard.panelLimit)
+        let board = AOMTodayBoard.shown(isFreeSample ? [] : day.filter { $0.status != .past }, limit: AOMTodayBoard.panelLimit)
+        let sky = AOMSkyNow(weather, at: now, hour: source.nowHour(now))
+        // 9.6.1: a day with nothing to come shows its hours' weather there.
+        let showsHours = board.rows.isEmpty && sky.ahead(weather.city, at: now).count > 1
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             AOMPanelEntryField(submit: actions.openLauncher)
             AOMAgentUsageCard(close: actions.close) { DispatchQueue.main.async { actions.resized() } }
-            AOMSkyTile(now: now, nowHour: source.nowHour(now), resized: {
-                DispatchQueue.main.async { actions.resized() }
-            }) { open(.home) }
+            AOMGlanceLine(showSystem: showSystem, close: actions.close)
+            if !showsHours { skyTile(sky, at: now) }
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                if board.rows.isEmpty {
-                    Text(AOMTodayBoard.nothingLeft(day)).aomText(AOMFont.body, AOMColor.textGuide)
-                        .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
+                if showsHours {
+                    skyTile(sky, at: now, alwaysOpen: true).padding(.vertical, AOMSpace.x1)
+                } else if board.rows.isEmpty {
+                    HStack(spacing: AOMSpace.x2) {
+                        Text(AOMTodayBoard.nothingLeft(day)).aomText(AOMFont.body, AOMColor.textGuide)
+                        if weather.showsInToday, weather.city == nil {
+                            Button("Add Weather…") {
+                                actions.close()
+                                DispatchQueue.main.async { MenuBarWeather.openCityPicker() }
+                            }
+                            .help("Choose a city. Only its name and place are sent, to Open-Meteo.")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
                 } else {
                     ForEach(board.rows) { item in AOMBoardRow(item: item, now: now, compact: true) { open(item) } }
                 }
@@ -181,6 +195,8 @@ struct AOMNowPage: View {
             }
             .padding(AOMSpace.x2)
             .aomPanelTile()
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(board.rows.isEmpty ? AOMTodayBoard.nothingLeft(day) : "Next")
             HStack(spacing: AOMSpace.x2) {
                 focusButton
                 start("viewfinder", "Capture", after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureArea() }
@@ -201,6 +217,20 @@ struct AOMNowPage: View {
         // 9.3.1: today's events are read after the panel opened, and their rows
         // pushed the clips below its foot.
         .onChange(of: board.rows.count) { _, _ in DispatchQueue.main.async { actions.resized() } }
+        .onChange(of: showsHours) { _, _ in DispatchQueue.main.async { actions.resized() } }
+    }
+
+    private func skyTile(_ sky: AOMSkyNow, at now: Date, alwaysOpen: Bool = false) -> some View {
+        AOMSkyTile(moment: sky, now: now, alwaysOpen: alwaysOpen, resized: { DispatchQueue.main.async { actions.resized() } }) { open(.home) }
+    }
+
+    /// The sample day always has something in it.
+    private var isFreeSample: Bool {
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-free-day")
+        #else
+        false
+        #endif
     }
 
     /// 9.5.9: starts a session only where there is none. It ended the one that

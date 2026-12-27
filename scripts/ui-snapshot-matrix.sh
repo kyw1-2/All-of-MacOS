@@ -514,6 +514,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
       MIN_WINDOWS=2 shot "review-$name-$mode" "--aom-preview-review-$name" --aom-preview-tab 1 --aom-preview-activate
     done
     MIN_WINDOWS=2 shot "expanded-usage-$mode" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-journey --aom-preview-expanded-usage --aom-preview-activate
+    MIN_WINDOWS=2 shot "menubarpanel-free-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-free-day --aom-preview-activate
   fi
   if wants new-windows; then
     for name in tables servers repositories save-open phone-scan; do

@@ -1,3 +1,12 @@
+## [9.6.1] - 2026-12-27 — Now, with something in it
+
+- **Hourly weather**: when nothing is planned, Now in the menu bar panel shows the next eight hours in that place, with the chance of rain and what the rest of the day brings. With something planned, the events stand there as before and the arrow opens the hours.
+- **This Mac on one line**: how long the battery lasts, free storage, and the connected Bluetooth device with the least battery, or the memory in use when none is connected. It takes the place of the line about an agent's reset time. A figure turns orange when it is low. Press one for the System page or Bluetooth Settings.
+- **Reset times**: press an agent's ring to see them, as before. Today still names a limit that is nearly used up.
+- **Forecast**: the hours stand on the panel's own surface instead of a colored sky.
+
+No decompiled code was used.
+
 ## [9.6.0] - 2026-12-27 — Four tools for one moment
 
 - **Recent files in Open dialogs**: the panel beside an Open dialog lists the newest finished downloads and screenshots. A press selects the file in the dialog; Open or Attach stays yours to press. Files › Open and Save Dialogs has the switch.
