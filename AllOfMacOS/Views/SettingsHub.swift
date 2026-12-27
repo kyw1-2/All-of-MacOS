@@ -1585,7 +1585,7 @@ struct SettingsHubView: View {
                         .frame(minHeight: AOMSize.rowSingle)
                         .contentShape(Rectangle())
                         .tag(cat)
-                        .aomRowPlate(category == cat && !isSearching, tint: cat.identity.tint)
+                        .aomRowPlate(category == cat && !isSearching)
                     }
                 } header: {
                     if let header = group.header {
@@ -1690,23 +1690,16 @@ struct SettingsHubView: View {
         }
     }
 
-    /// The pane's own header (System Settings' General and Privacy open with
-    /// theirs): a large icon tile, the name and what the pane is for.
+    // Navigation owns the title and the sidebar owns the icon. Keep a
+    // single line of orientation at the top of the scrolling content.
     private var paneHero: some View {
-        HStack(spacing: AOMSpace.x4) {
-            AOMIconTile(identity: category.identity, size: AOMIcon.paneTile)
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(category.title).aomText(AOMFont.focus, AOMColor.text)
-                    .accessibilityAddTraits(.isHeader)
-                Text(category.purpose).aomText(AOMFont.body, AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(AOMSpace.x4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .aomCardBackground()
-        .accessibilityElement(children: .combine)
+        Text(category.purpose)
+            .aomText(AOMFont.body, AOMColor.textGuide)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, AOMSpace.rowInset)
+            .accessibilityLabel(category.title + ". " + category.purpose)
+            .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder
@@ -1773,7 +1766,7 @@ struct SettingsHubView: View {
             let selected = SettingsSearchNavigation.row(in: hits, selected: searchSelectionID)
             ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: AOMSpace.x6) {
+                LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     if !isSearching { paneHero }
                     ForEach(sections) { section in
                         if isSearching {
@@ -1937,10 +1930,10 @@ struct SettingsHubView: View {
                                 .accessibilityHidden(true)
                         }
                         .padding(.horizontal, AOMSpace.rowInset)
-                        .frame(minHeight: AOMSize.tokenHeight)
+                        .frame(minHeight: AOMSize.rowStandard)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(AOMRowButtonStyle())
                     .disabled(sheet != nil)
                     .help("Show \(first.title) in \(revealCategory.title)")
                     .accessibilityAddTraits(.isHeader)
