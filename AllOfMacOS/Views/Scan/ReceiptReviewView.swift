@@ -14,7 +14,7 @@ struct ReceiptReviewView: View {
 
     @ObservedObject var model: ReceiptReviewModel
     let close: @MainActor () -> Void
-    @AppStorage("AOMReceiptRowsHeader") private var header = true
+    @AppStorage("AOMReceiptRowsHeader") private var header = false
     @FocusState private var focus: Cell?
     @State private var chosen: Cell?
 

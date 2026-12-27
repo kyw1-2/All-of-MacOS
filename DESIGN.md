@@ -5,6 +5,13 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.8.0 — only what is in doubt
+
+- **What is certain is done at once**; what isn't is asked in one small window, filled in as far as it is known.
+- **A value has its evidence beside it**: the page, scrolled to the line the value was read from. A mark on the value says it needs a look, and what the page offers stands under its row, one press each.
+- **A row that can be finished has Done on it.** Showing the thing doesn't finish it.
+- **A list says what it didn't read.** "Nothing open twice" is only said of the windows that were compared.
+
 ## 9.7.0 — an answer before the list
 
 - **A check opens with its answer**: how many, how much and by how much it is too much, in the title line; what that means under it. Then the limits, then a line for each file.

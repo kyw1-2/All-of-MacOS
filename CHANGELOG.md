@@ -1,3 +1,10 @@
+## [9.8.0] - 2026-12-28 — Back to it
+
+- **Drop Shelf → Remind Me**: come back to a file in 30 minutes, tomorrow at 9:00 or at a time you pick. macOS tells you, and a press shows the file in Finder. Today keeps it on its list until you press **Done**; **File Reminders** in the launcher has the later ones too. A file that is moved, renamed or saved again is still found. With notifications off for AOM, Today shows it.
+- **Text Actions → Copy with Source**: the selected text with the title and address of its page, as plain text or Markdown. Where the page is certain it is copied at once; otherwise a small window asks. What follows “?” in an address is left out unless you keep it. Off until you switch it on.
+- **Launcher → Tabs with the Same Address**: tabs open twice or more in Chrome, Arc, Edge, Brave and Vivaldi, with their window and place. Pressing one goes there; none is closed. Private windows are never read. Safari doesn’t say which windows are private, so it isn’t read.
+- **Scan with iPhone → Receipt Rows…**: date, merchant, amount and currency of each scanned receipt as rows for Numbers, Excel or Google Sheets, or as CSV. The page stands beside them with the line each value came from. Only what is in doubt is marked, such as 03/04 or two totals. It is read on this Mac.
+
 ## [9.7.0] - 2026-12-28 — Ready to hand in
 
 - **Drop Shelf → Check Submission…**: can these files be sent together? It says how many there are, how much they come to and by how much that is over a limit you type, such as 25 MB. Under **More Limits**: the size of each file, their number and the accepted types.

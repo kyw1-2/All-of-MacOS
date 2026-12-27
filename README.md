@@ -122,7 +122,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
 
 - **Capture Modes**: Slim adaptive toolbar led by **Capture Area** (`⇧⌘4`), **Window** (`⇧⌘5`) and **Full Screen** (`⇧⌘3`), with **All-In-One**, **Scrolling Capture** (`⌥⇧⌘S`), **OCR Text Capture (`⇧⌘2`)**, QR recognition and **Screen Ruler (`⇧⌘7`)** under More and **Record Screen** (`⌥⇧⌘R`) at its end, plus Self-Timer, Pin Last Capture (`⌥⇧⌘P`), Toggle Desktop Icons (`⌥⇧⌘D`), and Capture History (`⇧⌘6`): recent captures in a strip along the top of the screen, as `⇧⌘V` shows clips along the bottom.
 - **Finish on the selection**: Copy, Save, Annotate or Pin with `⌘C`, `⌘S`, `⌘E` and `⌘P` before the picture is taken; `1`, `2` and `3` draw an arrow, a box or a cover on it.
-- **Copy Table**: select a table on the screen and paste its cells into Numbers, Excel or Google Sheets, or as CSV or Markdown. **Scan with iPhone** brings paper in as a capture.
+- **Copy Table**: select a table on the screen and paste its cells into Numbers, Excel or Google Sheets, or as CSV or Markdown. **Scan with iPhone** brings paper in as a capture, and **Receipt Rows** makes a spreadsheet row of each receipt.
 - **My Scripts**: your own scripts in a capture's menu.
 - **Recording Timeline**: trim parts, move shortcut labels and zooms, see the pauses before they are cut and bring any cut back, all under the player; `⌘Z` takes back every edit.
 - **Recording Studio & Export**: Records screen MP4/GIF with 60 Hz pointer tracking, One-Euro cursor smoothing, zoom follow & manual zoom ranges, click rings, keystroke overlay, camera bubble (auto-fading during pauses), custom canvas/backgrounds, and non-destructive pause removal (**Cut Silences**).
@@ -159,6 +159,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
   - **Open/Save Dialog Panel**: Attaches a quick-jump sidebar beside standard macOS file dialogs showing open Finder windows, Favorites (`⌘⌥1–⌘⌥9`), recent folders, and the clipboard path.
   - **Drop Shelf**: Shake the pointer or push dragged files to the screen edge to collect items into multiple named/pinned shelves.
   - **Check Submission**: from the shelf's menu, whether the files are all there, fit a limit together and would clash by name where they are sent.
+  - **Remind Me**: come back to a file on the shelf in 30 minutes, tomorrow at 9:00 or at a time you pick; it stands in Today until it is done.
   - **File Utilities**: **Two-Pane File Browser** (drag copy/move with collision handling), **Compare PDFs** (linked scrolling + text parity check), **Compare Folders** (byte-for-byte diff + Copy Missing), **Extract from ZIP** (selective extraction + Quick Look), **Storage Map** (ring chart + size scanner), **Batch Rename** (`{date} {name} {nn}` + undo), and Image/Video/PDF conversion.
 - **Finder helpers** (off until you switch them on): `⌘X` and `⌘V` move files, `⌘V` makes a file of a copied picture, New File, Copy Path and Open in Terminal on a right-click, Space looks into a zip or tar, and Korean names stay whole in a ZIP for Windows.
 - **Fit to a Size**: a copy of a picture, PDF, film or sound under the size you type; the original stays as it is.

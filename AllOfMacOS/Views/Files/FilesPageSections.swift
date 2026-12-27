@@ -334,6 +334,7 @@ struct FilesShelfSection: View {
                 quickLook(urls, index)
             },
             opensTools: true,
+            reminds: !facts[item].isFolder,
             pin: (item.isPinned, { if !PresetManager.isUIPreview { shelf.toggleItemPin(item.id) } }),
             remove: (item.received ? "Remove from Shelf…" : "Remove from Shelf", { remove([item]) }),
             say: { toast.show($0, tone: $1) }),
@@ -751,6 +752,7 @@ struct FilesRecentList: View {
             if let target = targets(file) { quickLook(target.urls, target.index) }
         }
         page.opensTools = true
+        page.reminds = true
         if canTrash { page.trash = { trash(file) } }
         return FileActionList(urls: [file.url], folders: file.isFolder ? [file.url] : [], page: page) {
             guard !PresetManager.isUIPreview, !FilesPageSamples.enabled, pageActivity.isActive, loaded, readable,

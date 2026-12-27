@@ -233,6 +233,16 @@ public enum ReceiptFields {
         if choices[.merchant] == nil, let heading = headings.first {
             offer(.merchant, heading.text.trimmingCharacters(in: .whitespacesAndNewlines), heading)
         }
+        if choices[.currency] == nil {
+            if let sign = lines.first(where: { $0.text.contains("$") }) {
+                // Whose dollar it is isn't said: the likeliest first, to press.
+                for code in ["USD", "CAD", "AUD"] { offer(.currency, code, sign) }
+            } else if let korean = choices[.amount]?.first, !korean.value.contains("."),
+                      lines.contains(where: { has("[가-힣]", $0.text) }) {
+                // A Korean receipt seldom prints its currency.
+                offer(.currency, "KRW", korean.line)
+            }
+        }
         row.candidates = choices
         for field in ReceiptField.allCases {
             let candidates = choices[field] ?? []

@@ -59,8 +59,8 @@ final class FileReturnNotifications: NSObject, FileReturnAlerts, UNUserNotificat
         guard let center, item.due > Date() else { throw CocoaError(.featureUnsupported) }
         let content = UNMutableNotificationContent()
         content.categoryIdentifier = Self.category
-        content.title = "A file is ready to revisit"
-        content.body = "Open Today to find it."
+        content.title = item.name
+        content.body = "Time to come back to this file. Click to show it in Finder."
         content.sound = .default
         content.userInfo = ["version": item.version]
         let identifier = Self.prefix + item.id.uuidString

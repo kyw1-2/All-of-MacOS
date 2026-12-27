@@ -29,6 +29,16 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.8
+        Item(version: "9.8.0", symbol: "bell", title: "Come Back to a File",
+             detail: "Remind Me, in the Drop Shelf's menu, brings a file back in 30 minutes, tomorrow or when you say. Today keeps it until it's done.",
+             note: "New"),
+        Item(version: "9.8.0", symbol: "tablecells", title: "Receipts as Rows",
+             detail: "Scan receipts with your iPhone and copy date, merchant, amount and currency into a spreadsheet, checked beside the picture.",
+             note: "New"),
+        Item(version: "9.8.0", symbol: "quote.opening", title: "Copy with Source",
+             detail: "Text Actions can copy a selection with the title and address of its page. The launcher also finds tabs that are open twice.",
+             note: "New"),
         // 9.7
         Item(version: "9.7.0", symbol: "checklist", title: "Ready to Hand In?",
              detail: "Check Submission, in the Drop Shelf's menu, says whether the files are all there, fit a limit together and clash by name.",

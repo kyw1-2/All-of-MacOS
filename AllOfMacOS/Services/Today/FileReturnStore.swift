@@ -137,7 +137,13 @@ final class FileReturnStore: ObservableObject {
 
     func existing(for url: URL) -> FileReturn? {
         guard let key = files.identity(url) else { return nil }
-        return items.first { files.key($0.bookmark) == key }
+        return kept(key, at: url.path)
+    }
+
+    /// The same file, or the one saved again under the same name in the same
+    /// place: most apps write a new file and put it where the old one was.
+    private func kept(_ key: String, at path: String) -> FileReturn? {
+        items.first { files.key($0.bookmark) == key } ?? items.first { files.path($0.bookmark) == path }
     }
 
     func remind(_ url: URL, at date: Date) async -> Kept {
@@ -147,7 +153,7 @@ final class FileReturnStore: ObservableObject {
         let adapter = files
         guard let bookmark = await Task.detached(priority: .userInitiated, operation: { adapter.make(url) }).value,
               let key = files.key(bookmark) else { return .failed("Choose a local file.") }
-        let previous = items.first { files.key($0.bookmark) == key }
+        let previous = kept(key, at: url.path)
         var next = previous ?? FileReturn(name: url.lastPathComponent, due: date, created: now())
         next.name = url.lastPathComponent
         next.bookmark = bookmark
@@ -215,7 +221,8 @@ final class FileReturnStore: ObservableObject {
         guard var item = items.first(where: { $0.id == id }) else { return missing }
         let adapter = files, data = item.bookmark
         guard let result = await Task.detached(priority: .userInitiated, operation: { adapter.resolve(data) }).value,
-              items.contains(item), let key = files.key(data), key == files.key(result.bookmark) else { return missing }
+              items.contains(item), let key = files.key(data),
+              result.isSavedAgain || key == files.key(result.bookmark) else { return missing }
         if result.bookmark != data || item.name != result.url.lastPathComponent {
             item.bookmark = result.bookmark
             item.name = result.url.lastPathComponent
@@ -262,26 +269,34 @@ final class FileReturnStore: ObservableObject {
     }
 }
 
-/// Keep identity with the bookmark. A stale bookmark can resolve to a new file
-/// at the old path; neither that path nor an inode alone proves identity.
+/// Keep identity with the bookmark. A file that turns up somewhere else has to
+/// be the same one; under the same name in the same place it was saved again.
 struct FileReturnFiles: Sendable {
     struct Target: Sendable {
         let url: URL
         let bookmark: Data
+        /// Another file by its number, under the same name in the same place.
+        var isSavedAgain = false
     }
     private struct Record: Codable {
         let identity: String
         let data: Data
+        var path: String?
     }
     var identity: @Sendable (URL) -> String? = { FileReturnFiles.identify($0) }
     var key: @Sendable (Data) -> String? = { (try? PropertyListDecoder().decode(Record.self, from: $0))?.identity }
+    var path: @Sendable (Data) -> String? = { (try? PropertyListDecoder().decode(Record.self, from: $0))?.path }
     var make: @Sendable (URL) -> Data? = { FileReturnFiles.bookmark($0) }
     var resolve: @Sendable (Data) -> Target? = { data in
         guard let record = try? PropertyListDecoder().decode(Record.self, from: data) else { return nil }
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: record.data, options: [.withoutUI, .withoutMounting],
                                  relativeTo: nil, bookmarkDataIsStale: &stale),
-              FileReturnFiles.identify(url) == record.identity else { return nil }
+              let identity = FileReturnFiles.identify(url) else { return nil }
+        guard identity == record.identity else {
+            guard url.path == record.path, let again = FileReturnFiles.bookmark(url) else { return nil }
+            return Target(url: url, bookmark: again, isSavedAgain: true)
+        }
         return Target(url: url, bookmark: stale ? (FileReturnFiles.bookmark(url) ?? data) : data)
     }
 
@@ -299,6 +314,6 @@ struct FileReturnFiles: Sendable {
         guard let key = identify(url),
               let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil),
               identify(url) == key else { return nil }
-        return try? PropertyListEncoder().encode(Record(identity: key, data: data))
+        return try? PropertyListEncoder().encode(Record(identity: key, data: data, path: url.path))
     }
 }

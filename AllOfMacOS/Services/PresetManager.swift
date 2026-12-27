@@ -171,6 +171,7 @@ class PresetManager {
         var keys = [
             "AOMAccentColor",
             "AOMAppearance",
+            "AOMReceiptRowsHeader",
             "AOMPressDragThreshold",
             "AOMTipTapMinRestTime",
             "AOMSuppressMouseDuringDrawing",
