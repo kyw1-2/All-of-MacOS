@@ -138,7 +138,17 @@ extension FileNameIndex {
     }
 
     static func best(_ hits: [FileNameHit], _ limit: Int) -> [FileNameHit] {
-        Array(hits.map { ($0, $0.path.utf8.count) }.sorted { ($0.0.rank, $0.1, $0.0.path) < ($1.0.rank, $1.1, $1.0.path) }.prefix(limit).map(\.0))
+        guard limit > 0 else { return [] }
+        if FileRankPrefix.worthwhile(count: hits.count, limit: limit) {
+            return FileRankPrefix.indices(count: hits.count, limit: limit) { i, j in
+                let a = hits[i], b = hits[j]
+                if a.rank != b.rank { return a.rank < b.rank }
+                let x = a.path.utf8.count, y = b.path.utf8.count
+                if x != y { return x < y }
+                return a.path == b.path ? i < j : a.path < b.path
+            }.map { hits[$0] }
+        }
+        return Array(hits.map { ($0, $0.path.utf8.count) }.sorted { ($0.0.rank, $0.1, $0.0.path) < ($1.0.rank, $1.1, $1.0.path) }.prefix(limit).map(\.0))
     }
 
     static func rank(_ bytes: UnsafeBufferPointer<UInt8>, start: Int, end: Int, hit: Int, length: Int, words: Int) -> Int {

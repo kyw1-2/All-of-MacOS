@@ -52,7 +52,20 @@ public enum FilesRecentScanner {
             return FilesRecentFile(url: url, added: added, size: folderLike ? nil : values?.fileSize.map(Int64.init),
                                    isFolder: folderLike)
         }
-        return Array(sorted(files).prefix(max(0, limit)))
+        return newest(files, limit: limit)
+    }
+
+    static func newest(_ files: [FilesRecentFile], limit: Int) -> [FilesRecentFile] {
+        guard limit > 0 else { return [] }
+        guard FileRankPrefix.worthwhile(count: files.count, limit: limit) else {
+            return Array(sorted(files).prefix(limit))
+        }
+        return FileRankPrefix.indices(count: files.count, limit: limit) { i, j in
+            let a = files[i], b = files[j]
+            if a.added != b.added { return a.added > b.added }
+            let order = a.url.lastPathComponent.localizedStandardCompare(b.url.lastPathComponent)
+            return order == .orderedSame ? i < j : order == .orderedAscending
+        }.map { files[$0] }
     }
 
     public static func sorted(_ files: [FilesRecentFile]) -> [FilesRecentFile] {
