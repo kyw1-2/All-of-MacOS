@@ -816,12 +816,30 @@ final class ClipboardStore: ObservableObject {
 
     nonisolated static func ordered(_ entries: [ClipboardEntry], board: UUID?, boards: [ClipboardPinboard]) -> [ClipboardEntry] {
         guard let board, let order = boards.first(where: { $0.id == board })?.itemOrder else { return entries }
-        let positions = Dictionary(order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
-        return entries.enumerated().sorted {
-            let left = positions[$0.element.id] ?? (order.count + $0.offset)
-            let right = positions[$1.element.id] ?? (order.count + $1.offset)
-            return left < right
-        }.map(\.element)
+        guard entries.count > 1, !order.isEmpty else { return entries }
+        // Walk the board once. Only index visible matches, even for a very
+        // large board. A repeated order ID is consumed just once. Chain any
+        // duplicate entry IDs in source order, including restored archives.
+        var heads: [UUID: Int] = [:]
+        heads.reserveCapacity(entries.count)
+        var next: [Int: Int] = [:]
+        for i in entries.indices.reversed() {
+            if let following = heads.updateValue(i, forKey: entries[i].id) { next[i] = following }
+        }
+        var result: [ClipboardEntry] = []
+        for id in order {
+            guard var i = heads.removeValue(forKey: id) else { continue }
+            if result.isEmpty { result.reserveCapacity(entries.count) }
+            while true {
+                result.append(entries[i])
+                guard let following = next[i] else { break }
+                i = following
+            }
+            if heads.isEmpty { return result }
+        }
+        guard !result.isEmpty else { return entries }
+        for entry in entries where heads[entry.id] != nil { result.append(entry) }
+        return result
     }
 
     func moveBoard(_ id: UUID, before target: UUID) {
