@@ -177,11 +177,11 @@ private struct AOMBarContextWriter<ID: Equatable>: ViewModifier {
             DispatchQueue.main.async { own = (context, own.revision &+ 1) }
             return
         }
-        guard AOMNavigation.shared.selected == tab else { return }
+        guard AOMNavigation.shared.shown == tab else { return }
         let context = make()
         let writer = writer
         DispatchQueue.main.async {
-            guard AOMNavigation.shared.selected == tab else { return }
+            guard AOMNavigation.shared.shown == tab else { return }
             AOMBarContexts.shared.set(context, for: tab, writer: writer)
         }
     }
@@ -261,7 +261,7 @@ struct AOMActionBar: View {
     @ObservedObject private var contexts = AOMBarContexts.shared
 
     var body: some View {
-        let tab = navigation.selected
+        let tab = navigation.shown
         if let context = contexts.contexts[tab], context.isShown {
             let revision = contexts.revision
             AOMBarStrip(context: context, nativeEdge: nativeEdge) { run($0, tab: tab, revision: revision) }
@@ -269,7 +269,7 @@ struct AOMActionBar: View {
     }
 
     private func run(_ action: AOMBarAction, tab: AOMMainTab, revision: Int) {
-        guard navigation.selected == tab, contexts.revision == revision else { return }
+        guard navigation.shown == tab, contexts.revision == revision else { return }
         action.run()
     }
 }
@@ -353,7 +353,7 @@ struct AOMSelectionToolbarItem: ToolbarContent {
     @ObservedObject private var contexts = AOMBarContexts.shared
 
     var body: some ToolbarContent {
-        let hasSelection = contexts.contexts[navigation.selected]?.actions.isEmpty == false
+        let hasSelection = contexts.contexts[navigation.shown]?.actions.isEmpty == false
         if #available(macOS 15.0, *) {
             item.hidden(!hasSelection)
         } else if hasSelection {
@@ -365,7 +365,7 @@ struct AOMSelectionToolbarItem: ToolbarContent {
         ToolbarItem(placement: .automatic) {
             AOMToolbarActions(appState: appState, paletteKeys: paletteKeys,
                               showingCommandPalette: $showingCommandPalette)
-                .id(navigation.selected)
+                .id(navigation.shown)
         }
     }
 }
@@ -381,7 +381,7 @@ struct AOMToolbarActions: View {
     @State private var showsActions = false
 
     var body: some View {
-        let tab = navigation.selected
+        let tab = navigation.shown
         let context = contexts.contexts[tab]
         Button { showsActions.toggle() } label: {
             Label("Actions", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
@@ -402,7 +402,7 @@ struct AOMToolbarActions: View {
                                sections: panelSections(tab: tab, context: context),
                                dismiss: { showsActions = false },
                                canRun: { [revision = contexts.revision] action in
-                                   guard navigation.selected == tab else { return false }
+                                   guard navigation.shown == tab else { return false }
                                    if context?.actions.contains(where: { $0.id == action.id || $0.choices.contains { $0.id == action.id } }) == true {
                                        return contexts.revision == revision
                                    }
@@ -421,7 +421,7 @@ struct AOMToolbarActions: View {
     /// has said nothing new for a moment, since every new word closes it.
     private func openForPreview() {
         guard PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains("--aom-preview-actions"),
-              contexts.contexts[navigation.selected]?.actions.isEmpty == false else { return }
+              contexts.contexts[navigation.shown]?.actions.isEmpty == false else { return }
         let revision = contexts.revision
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.5))

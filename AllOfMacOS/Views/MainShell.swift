@@ -277,11 +277,10 @@ final class AOMSidebarSelection {
         revision &+= 1
         guard next != source else { return nil }
         let ticket = revision
-        let activity = navigation.activity(for: source)
-        let visit = activity.generation
+        let visit = navigation.visit
         return { [weak self, weak navigation] in
             guard self?.revision == ticket, let navigation, navigation.selected == source,
-                  activity.isActive, activity.generation == visit else { return }
+                  navigation.visit == visit else { return }
             navigation.selected = next
         }
     }

@@ -19,13 +19,47 @@ final class AOMNavigation: ObservableObject {
     @Published var selected: AOMMainTab = .home {
         didSet {
             guard selected != oldValue else { return }
+            visit &+= 1
             history?.record(from: oldValue, to: selected)
-            // In the same transaction as the selection, so the leaves that
-            // observe these flip in the render that shows the new page.
-            activities[oldValue]?.setActive(false)
-            activities[selected]?.setActive(true)
             if persistsLastPage { UserDefaults.standard.set(selected.rawValue, forKey: MainWindow.lastPageKey) }
+            // A page that is kept comes with the press. One that has to be
+            // built comes a frame later, so the sidebar and the title answer
+            // first and the pages passed on the way are never built (9.9).
+            if windowVisible, isKept?(selected) == false {
+                let ticket = visit
+                Self.afterFrame { [weak self] in
+                    guard let self, visit == ticket else { return }
+                    show(selected)
+                }
+            } else {
+                show(selected)
+            }
         }
+    }
+
+    /// The page the window draws: `selected`, or for a frame the one before it.
+    @Published private(set) var shown: AOMMainTab = .home
+    /// Goes up with every page chosen, so a request from before is known.
+    private(set) var visit: UInt64 = 0
+    /// Whether the page host still has the page. Without a host, a page is
+    /// shown at once.
+    var isKept: ((AOMMainTab) -> Bool)?
+
+    private func show(_ tab: AOMMainTab) {
+        guard tab != shown else { return }
+        // In the same transaction, so the leaves that observe these flip in
+        // the render that shows the new page.
+        activities[shown]?.setActive(false)
+        activities[tab]?.setActive(true)
+        shown = tab
+    }
+
+    /// Once what was changed so far has been drawn.
+    private static func afterFrame(_ work: @escaping @MainActor () -> Void) {
+        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, Int.max) { _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { work() } }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
     private var activities: [AOMMainTab: AOMPageActivity] = [:]
@@ -34,7 +68,7 @@ final class AOMNavigation: ObservableObject {
     /// asks once, when it builds the page) and the same object afterwards.
     func activity(for tab: AOMMainTab) -> AOMPageActivity {
         if let existing = activities[tab] { return existing }
-        let activity = AOMPageActivity(isActive: tab == selected, windowVisible: windowVisible)
+        let activity = AOMPageActivity(isActive: tab == shown, windowVisible: windowVisible)
         activities[tab] = activity
         return activity
     }

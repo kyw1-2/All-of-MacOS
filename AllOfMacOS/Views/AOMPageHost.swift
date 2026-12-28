@@ -64,7 +64,7 @@ struct AOMPageHost<Page: View>: View {
     @MainActor private func letGoOfOtherPages() async {
         try? await Task.sleep(for: AOMPageRetention.outOfSight)
         guard !Task.isCancelled, !navigation.windowVisible else { return }
-        let kept = visited.filter { $0 == navigation.selected || AOMPageRetention.holds($0) }
+        let kept = visited.filter { $0 == navigation.shown || AOMPageRetention.holds($0) }
         guard kept.count < visited.count else { return }
         for page in visited where !kept.contains(page) { memory.sizes[page] = nil }
         recent.removeAll { !kept.contains($0) }
@@ -72,7 +72,7 @@ struct AOMPageHost<Page: View>: View {
     }
 
     var body: some View {
-        let selected = navigation.selected
+        let selected = navigation.shown
         // The new page is in the list from the first render of the switch;
         // `visited` catches up in `onChange` with the same order.
         let pages = Self.live(selecting: selected, after: visited, recent: recent)
@@ -96,7 +96,7 @@ struct AOMPageHost<Page: View>: View {
             .frame(width: live.width, height: live.height, alignment: .topLeading)
             .onChange(of: live, initial: true) { _, size in
                 memory.live = size
-                memory.sizes[navigation.selected] = size
+                memory.sizes[navigation.shown] = size
             }
         }
         .background(AOMPageFocusProbe(memory: memory))
@@ -107,6 +107,9 @@ struct AOMPageHost<Page: View>: View {
             memory.lettingGo?.cancel()
             memory.lettingGo = visible ? nil : Task { await letGoOfOtherPages() }
         }
+        .onChange(of: visited, initial: true) { _, pages in memory.pages = pages }
+        // The host may be another one when the window opens again.
+        .onAppear { navigation.isKept = { [weak memory] tab in memory?.pages.contains(tab) ?? true } }
         .onChange(of: selected, initial: true) { _, tab in
             var order = recent.filter { $0 != tab }
             order.append(tab)
@@ -186,6 +189,8 @@ final class AOMPageHostMemory {
     var lettingGo: Task<Void, Never>?
     var live: CGSize = .zero
     var sizes: [AOMMainTab: CGSize] = [:]
+    /// The pages that are built.
+    var pages: [AOMMainTab] = []
     weak var probe: NSView?
 
     /// A page that was hidden keeps no keyboard focus: typing, Delete and
