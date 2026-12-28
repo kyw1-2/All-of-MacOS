@@ -14,6 +14,7 @@ there, and `AOM93ActionTableTests` holds this table to it. "On the screen" is a 
 | Paste As |  |  | Clips |
 | Open |  | Double-click a file, ↩ in the recent files | Files |
 | Copy | ⌘C | ↩ or double-click in the list of clips | Captures, Clips, Files, On the screen |
+| Copy as Steps |  |  | Captures, Files |
 | Copy as Plain Text |  |  | Clips |
 | Add to Paste Stack |  |  | Clips |
 | Edit… | ⌘E |  | Clips |
@@ -26,6 +27,7 @@ there, and `AOM93ActionTableTests` holds this table to it. "On the screen" is a 
 | AirDrop… |  |  | Files |
 | Make ZIP |  |  | Files |
 | For Windows |  |  | Files |
+| Make a Copy for Excel |  |  | Files |
 | As Markdown |  |  | Files |
 | Copy Without Location |  |  | Files |
 | Make Searchable |  |  | Files |
