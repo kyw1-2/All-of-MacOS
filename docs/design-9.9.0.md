@@ -14,7 +14,7 @@ Asked for: the services as fast as they can be made (Codex), and the screens gon
 | Today | 18:30 in the schedule, 2:14 AM beside the limits | One way of writing the time |
 | Clipboard rows | An empty line took one of the lines shown | Empty lines are left out of the row, not of the clip |
 | Edit Controls, small tiles | The resize badge lay on the value | The value steps aside while editing |
-| Files | "Shelf gestures and the Open and Save helper are off.", cut in a narrow window | "Its gestures and the save helper are off." |
+| Files | "Shelf gestures and the Open and Save helper are off.", cut in a narrow window | "Its gestures and Open and Save helper are off." |
 
 What the tests hold: with a page that isn't kept, the press changes the selection and leaves the old page standing; of three pages chosen in one turn only the last is built; each press tells the views once. How long a page takes to build is the same as before: the change is in what comes first and in what is not built at all.
 
