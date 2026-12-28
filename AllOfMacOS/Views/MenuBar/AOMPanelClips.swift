@@ -125,7 +125,7 @@ struct AOMPanelClipsCard: View {
     var body: some View {
         let state = AOMPanelClipboardState.current(model, clipboard)
         let clips = clipboard.paused || !clipboard.settings.enabled ? []
-            : AOMMenuBarPanelClips.rows(clipboard.visibleEntries())
+            : clipboard.visiblePrefix(AOMMenuBarPanelClips.limit, unexpiredAt: Date())
         Group {
             if state.hasProblem || !clips.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {

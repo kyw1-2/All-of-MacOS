@@ -931,6 +931,28 @@ final class ClipboardStore: ObservableObject {
         Self.withoutLocked(entries, locked: lockedBoardsHidden(viewing: board))
     }
 
+    /// The launcher and menu panel never reveal a locked pinboard.
+    /// Apply visibility before counting rows, and only the panel also
+    /// skips expired items here. Actions still recheck the live entry.
+    func visiblePrefix(_ limit: Int, unexpiredAt now: Date? = nil) -> [ClipboardEntry] {
+        Self.visiblePrefix(entries, locked: lockedBoardsHidden(viewing: nil), limit: limit, unexpiredAt: now)
+    }
+
+    nonisolated static func visiblePrefix(_ entries: [ClipboardEntry], locked: Set<UUID>, limit: Int,
+                                          unexpiredAt now: Date?) -> [ClipboardEntry] {
+        guard limit > 0 else { return [] }
+        if locked.isEmpty && now == nil { return Array(entries.prefix(limit)) }
+        var rows: [ClipboardEntry] = []
+        rows.reserveCapacity(min(limit, entries.count))
+        for entry in entries {
+            if !locked.isEmpty && !entry.pinboardIDs.isDisjoint(with: locked) { continue }
+            if let now, entry.hasExpired(at: now) { continue }
+            rows.append(entry)
+            if rows.count == limit { break }
+        }
+        return rows
+    }
+
     /// What may be on the screen outside the shelf's own list: everything but
     /// the items of pinboards that are locked now. 9.6.2: a preview in a window
     /// of its own and the paste stack kept showing what was locked behind them.
