@@ -6,7 +6,7 @@ What 9.11.0 took from them:
 
 - **The total is itself the button** (Excel for Windows, SumClip): the bar shows "Total 23,500원" and a click copies it. Average and count are in its help, as they are asked for less.
 - **An amount that is unclear is left out of the offer** (SumClip marks a line with several numbers as doubtful): AOM shows no total instead of a guess.
-- **Same width, one gap, a number to each** (Cropped and other guide makers): steps are scaled to one width so their edges line up, and the number is a filled circle with the ink that reads best on it.
+- **One left edge, one gap, a number to each** (Cropped and other guide makers): steps share one left edge and one gap. A picture that is too wide is made to fit, a small one is not blown up, and the number is a filled circle in a column of its own, so it covers nothing.
 - **Say what a weekday count leaves out** (Raycast, Tinycast and Solve all say holidays aren't counted): the answer's second line says it each time.
 - **Cells go out as tab-separated text** (Varlig and others): Numbers, Excel and Google Sheets all take it, so there is one menu item and no format to choose.
 - **A copy with a byte-order mark, beside the original** (what the Korean and Japanese guides do by hand in a text editor): one press, and the original is never written to.
