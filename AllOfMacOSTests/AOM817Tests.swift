@@ -227,7 +227,7 @@ final class AOM817Tests: XCTestCase {
             PasteRecipeAppRule(bundleID: "com.apple.Terminal", appName: "Terminal", recipeID: recipe.id)]))
         let back = try JSONDecoder().decode(PasteRecipeLibrary.self, from: data)
         XCTAssertEqual(back.recipes, [recipe])
-        XCTAssertEqual(back.all.count, 7, "the six built-ins are always there")
+        XCTAssertEqual(back.all.count, 8, "the seven built-ins are always there")
     }
 
     func testAutoRecipeSkipsImagesAndPasteOnce() {

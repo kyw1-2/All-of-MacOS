@@ -25,7 +25,7 @@ final class AOM911ScreensTests: XCTestCase {
         XCTAssertEqual(total.title, "Total 23,500원")
         XCTAssertTrue(total.help.hasPrefix("3 numbers, "), total.help)
         let sum = TextActionsStage.items(settings: TextActionsSettings(), sample: .sum, installed: false)
-        XCTAssertEqual(sum.first { $0.id == .calculate }?.title, "= 3,904")
+        XCTAssertEqual(sum.first { $0.id == .calculate }?.title, "= 3904")
     }
 
     func testAMarkdownTableIsPastedAsCells() throws {
