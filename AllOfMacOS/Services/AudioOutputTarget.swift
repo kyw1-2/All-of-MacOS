@@ -63,6 +63,9 @@ enum AudioOutputOrigin: Equatable {
 struct AudioVolumeRequest {
     enum Change: Equatable {
         case set(Double), step(Double), toggleMute
+        // A ceiling must neither replace a waiting manual fader change nor
+        // be interpreted as a request to turn the output up.
+        case limit(Double)
     }
     private struct Member {
         let points: Double

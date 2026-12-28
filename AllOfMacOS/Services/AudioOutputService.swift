@@ -301,6 +301,13 @@ final class AudioOutputService {
         requestVolume(.set(percent), expected: expected, completion: completion)
     }
 
+    static func limitChange(_ percent: Double) -> AudioVolumeRequest.Change { .limit(percent) }
+
+    func limitVolume(percent: Double, expected: AudioOutputDevice, completion: @escaping (Bool) -> Void) {
+        guard percent.isFinite, (0...100).contains(percent) else { completion(false); return }
+        requestVolume(Self.limitChange(percent), expected: expected, completion: completion)
+    }
+
     func toggleOutputMute(expected: AudioOutputDevice? = nil, completion: @escaping (Bool) -> Void) {
         requestVolume(.toggleMute, expected: expected, completion: completion)
     }
@@ -431,7 +438,7 @@ final class AudioOutputService {
         }
         guard let property = volumeProperty(device) else { return false }
         guard let initial = hardwareVolume(device, property), request.isCurrent else { done(false, "Cannot read the selected output"); return true }
-        guard let requested = level(for: request, from: initial) else { done(false, Self.savedVolumeIsInvalid); return true }
+        guard let requested = level(for: request, from: initial) else { done(false, Self.skippedLevel(request)); return true }
         if case .step(let step) = request.change, step > 0, requested == initial {
             // 9.3.1: a step up at 100% has what it asked for, as one down at 0%
             // has. Each notch of a wheel turned on was a failure in the log,
@@ -455,9 +462,19 @@ final class AudioOutputService {
 
     private static let savedVolumeIsInvalid = "Saved volume is invalid. Set a level to unmute."
 
-    /// The level a change asks for. Nil: an unmute whose saved level can't be used.
-    private static func level(for request: AudioVolumeRequest, from initial: Float) -> Float? {
+    private static func skippedLevel(_ request: AudioVolumeRequest) -> String {
+        if case .limit = request.change { return "Volume already within limit" }
+        return savedVolumeIsInvalid
+    }
+
+    /// Nil means leave the level alone, including a stale ceiling.
+    static func level(for request: AudioVolumeRequest, from initial: Float) -> Float? {
         switch request.change {
+        case .limit(let value):
+            // The original read was before admission to the volume queue.
+            // Resolve against the scalar after earlier writes completed.
+            let cap = Float(value / 100)
+            return initial.isFinite && initial > cap ? cap : nil
         case .set(let value): return Float(value / 100)
         case .step(let value): return steppedVolume(initial, percentagePoints: value)
         case .toggleMute:
@@ -476,7 +493,7 @@ final class AudioOutputService {
                                     done: @escaping (Bool, String) -> Void) {
         let target = request.target, device = target.id
         guard let initial = Self.volume(of: target), current() else { done(false, "Cannot read the selected output"); return }
-        guard let level = Self.level(for: request, from: initial) else { done(false, Self.savedVolumeIsInvalid); return }
+        guard let level = Self.level(for: request, from: initial) else { done(false, Self.skippedLevel(request)); return }
         if MonitorControls.shared.outputLevel(device: device, uid: target.uid) != nil {
             DisplayMediaKeys.shared.setOutputVolume(target: target, level: level, isCurrent: { request.isCurrent }) { ok in
                 guard current() else { done(false, changed); return }
