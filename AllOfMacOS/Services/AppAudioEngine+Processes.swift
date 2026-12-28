@@ -352,17 +352,6 @@ extension AppAudioEngine {
         appIdentitySnapshot.compactMap { $0.bundleID == bundleID && $0.pid > 0 ? $0.pid : nil }
     }
 
-    /// AOM's own volume for an output without one (9.2): the sessions that
-    /// play to it take the step at once, and the next sync, off the main
-    /// thread, adds an app that needs a session only now. Each step used to
-    /// read the whole process table on the main thread.
-    func setDeviceGain(_ gain: Float, uid: String) {
-        for session in sessions.values where session.outputUID == uid && !session.isAirPlay {
-            session.box.takeUnretainedValue().deviceGain = gain
-        }
-        scheduleSync()
-    }
-
     func setMagicBoost(_ enabled: Bool, bundleID: String) {
         UserDefaults.standard.set(enabled, forKey: AOMDefaultsKey.audioMagicBoost(bundleID))
         updateEffects()

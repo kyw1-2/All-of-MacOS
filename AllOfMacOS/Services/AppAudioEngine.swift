@@ -152,6 +152,26 @@ final class AppAudioEngine {
         airPlayCaptureFailures.removeAll()
     }
 
+    /// Software-only outputs. Existing sessions take the step immediately;
+    /// a background sweep attaches apps that need processing only now.
+    func setDeviceGain(_ gain: Float, uid: String) {
+        Self.publishDeviceGain(gain, uid: uid, sessions: sessions, snapshot: &controlSnapshot, gate: &syncGate)
+        scheduleSync()
+    }
+
+    static func publishDeviceGain(_ gain: Float, uid: String, sessions: [pid_t: Session],
+                                  snapshot: inout AudioControlSnapshot, gate: inout AudioControlSyncGate) {
+        // A capture already being made takes its gain from controlSnapshot.
+        // A gather already reading the old preference must not put it back.
+        gate.invalidate()
+        snapshot.softwareGains[uid] = gain == 1 ? nil : gain
+        for session in sessions.values where session.outputUID == uid && !session.isAirPlay {
+            let mixer = session.box.takeUnretainedValue()
+            if session.isResting { mixer.prepareRestingGain(gain) }
+            else { mixer.deviceGain = gain }
+        }
+    }
+
     func invalidatePendingControl() {
         syncGate.invalidate()
         airPlayRecovery.cancelAll()
