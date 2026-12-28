@@ -64,12 +64,13 @@ final class AOM90MenuBarTests: XCTestCase {
         XCTAssertEqual(layout, AOMTileLayout.standard)
         let placed = layout.placed()
         // Memory 2×2 at the left, Drag to Snap and Save Copies 2×1 beside it,
-        // then four round keys in one row.
+        // the two sliders, then three full rows of round keys (9.10).
         XCTAssertEqual(placed.first { $0.spec.id == "memory" }.map { [$0.column, $0.row] }, [0, 0])
         XCTAssertEqual(placed.first { $0.spec.id == "snap" }.map { [$0.column, $0.row] }, [2, 0])
         XCTAssertEqual(placed.first { $0.spec.id == "saveCopies" }.map { [$0.column, $0.row] }, [2, 1])
-        XCTAssertEqual(placed.filter { $0.spec.size == .unit }.map(\.row), [2, 2, 2, 2])
-        XCTAssertEqual(layout.rowCount, 3)
+        XCTAssertEqual(["volume", "brightness"].map { id in placed.first { $0.spec.id == id }?.row }, [2, 2])
+        XCTAssertEqual(placed.filter { $0.spec.size == .unit }.map(\.row), [3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5])
+        XCTAssertEqual(layout.rowCount, 6)
     }
 
     /// Tile size and order persist.
@@ -81,10 +82,10 @@ final class AOM90MenuBarTests: XCTestCase {
         XCTAssertEqual(layout.tiles.first?.id, "shelf")
         layout.remove("warmth")
         XCTAssertFalse(layout.contains("warmth"))
-        layout.add("keepAwake")
-        XCTAssertTrue(layout.contains("keepAwake"))
-        layout.add("keepAwake")
-        XCTAssertEqual(layout.tiles.filter { $0.id == "keepAwake" }.count, 1)
+        layout.add("mirror")
+        XCTAssertTrue(layout.contains("mirror"))
+        layout.add("mirror")
+        XCTAssertEqual(layout.tiles.filter { $0.id == "mirror" }.count, 1)
         layout.save(defaults)
         XCTAssertEqual(AOMTileLayout.load(defaults), layout)
     }

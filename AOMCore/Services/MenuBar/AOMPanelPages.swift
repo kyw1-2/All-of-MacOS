@@ -97,9 +97,9 @@ public enum AOMTileGroup: String, CaseIterable, Sendable {
 
     public var tiles: [String] {
         switch self {
-        case .mac: ["memory", "keepAwake", "brightness", "warmth", "agentLimits", "cleaning"]
+        case .mac: ["memory", "wifi", "bluetooth", "darkMode", "brightness", "warmth", "keepAwake", "focus", "agentLimits", "lock", "cleaning"]
         case .sound: ["volume", "appAudio", "micMute"]
-        case .capture: ["captureArea", "recording", "color", "mirror"]
+        case .capture: ["captureArea", "copyText", "recording", "color", "mirror"]
         case .keeping: ["clipboard", "saveCopies", "shelf"]
         case .windows: ["snap"]
         }
@@ -114,13 +114,18 @@ public struct AOMTileLayout: Equatable, Sendable {
     /// Tiles the gallery offers, in its order.
     public static let available = AOMTileGroup.allCases.flatMap(\.tiles)
 
-    /// The spec's default: Memory 2×2, Drag to Snap and Save Copies 2×1,
-    /// then Area, Clips, Warm and Shelf as round keys.
+    /// 9.10: Memory 2×2 with Drag to Snap and Save Copies beside it, the two
+    /// sliders, then round keys: the Mac's own switches, what AOM captures and
+    /// keeps, and what runs. Seven stood here before, over an empty page.
     public static let standard = AOMTileLayout(tiles: [
-        AOMTileSpec(id: "memory", size: .large), AOMTileSpec(id: "snap", size: .wide),
-        AOMTileSpec(id: "saveCopies", size: .wide), AOMTileSpec(id: "captureArea", size: .unit),
-        AOMTileSpec(id: "clipboard", size: .unit), AOMTileSpec(id: "warmth", size: .unit),
-        AOMTileSpec(id: "shelf", size: .unit),
+        AOMTileSpec(id: "memory", size: .large), AOMTileSpec(id: "snap", size: .wide), AOMTileSpec(id: "saveCopies", size: .wide),
+        AOMTileSpec(id: "volume", size: .wide), AOMTileSpec(id: "brightness", size: .wide),
+        AOMTileSpec(id: "wifi", size: .unit), AOMTileSpec(id: "bluetooth", size: .unit),
+        AOMTileSpec(id: "darkMode", size: .unit), AOMTileSpec(id: "warmth", size: .unit),
+        AOMTileSpec(id: "captureArea", size: .unit), AOMTileSpec(id: "copyText", size: .unit),
+        AOMTileSpec(id: "clipboard", size: .unit), AOMTileSpec(id: "shelf", size: .unit),
+        AOMTileSpec(id: "focus", size: .unit), AOMTileSpec(id: "keepAwake", size: .unit),
+        AOMTileSpec(id: "micMute", size: .unit), AOMTileSpec(id: "appAudio", size: .unit),
     ])
 
     public var tiles: [AOMTileSpec]

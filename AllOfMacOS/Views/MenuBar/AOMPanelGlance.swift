@@ -62,14 +62,22 @@ struct AOMGlance: Identifiable, Equatable {
 
     /// The connected device with the least left. A case doesn't count while
     /// what it holds tells its own.
-    @MainActor static func emptiest(_ devices: [BluetoothBatteries.Device]) -> Device? {
+    @MainActor static func emptiest(_ devices: [BluetoothBatteries.Device]) -> Device? { Self.devices(devices).first }
+
+    /// Every connected device that tells its battery, the emptiest first.
+    @MainActor static func devices(_ devices: [BluetoothBatteries.Device]) -> [Device] {
         devices.filter(\.connected).compactMap { device -> Device? in
             let worn = device.levels.filter { $0.part != "Case" }
             guard let percent = (worn.isEmpty ? device.levels : worn).map(\.percent).min() else { return nil }
             return Device(name: device.name, symbol: BluetoothBatteries.symbol(device.kind), percent: percent)
         }
-        .min { ($0.percent, $0.name) < ($1.percent, $1.name) }
+        .sorted { ($0.percent, $0.name) < ($1.percent, $1.name) }
     }
+
+    static let sampleDevices: [BluetoothBatteries.Device] = [
+        .init(name: "AirPods Pro", address: "", kind: "Headphones", connected: true, levels: [.init(part: "Left", percent: 18), .init(part: "Right", percent: 22)]),
+        .init(name: "Magic Keyboard", address: "", kind: "Keyboard", connected: true, levels: [.init(part: "", percent: 64)]),
+    ]
 
     /// Fixed readings for UI snapshots.
     static let sample = line(battery: .init(percent: 76, isCharging: false, onPower: false, cycleCount: nil, healthPercent: nil, minutesRemaining: 250),
