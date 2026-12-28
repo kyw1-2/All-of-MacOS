@@ -75,4 +75,32 @@ final class ReceiptFieldsTests: XCTestCase {
         model.leaveOut(row.id, true)
         XCTAssertTrue(model.csv(header: true).isEmpty)
     }
+
+    func testDoNotGuessBetweenNamesOrReadDistantNumbers() {
+        let row = read(["Market", "Bakery", "2026-01-02", "Total USD (10.00)"])
+        XCTAssertTrue(row.doubts.contains(.merchant))
+        XCTAssertTrue(row.doubts.contains(.amount))
+        let lines = [ReceiptLine("Total", box: CGRect(x: 0, y: 0.9, width: 0.3, height: 0.05)),
+                     ReceiptLine("7500", box: CGRect(x: 0, y: 0.1, width: 0.3, height: 0.05))]
+        XCTAssertNil(ReceiptFields.read(lines, page: 0).values[.amount])
+    }
+
+    @MainActor func testStopDiscardsLateOCR() async throws {
+        let space = CGColorSpaceCreateDeviceGray()
+        let context = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8,
+                                              bytesPerRow: 2, space: space, bitmapInfo: 0))
+        let image = try XCTUnwrap(context.makeImage())
+        let model = ReceiptReviewModel(pages: [image, image])
+        var calls = 0
+        model.recognize = { [weak model] _ in
+            calls += 1
+            model?.stop()
+            return [ReceiptLine("Too late")]
+        }
+        model.start()
+        for _ in 0..<100 where model.reading != nil { await Task.yield() }
+        XCTAssertEqual(calls, 1)
+        XCTAssertNil(model.reading)
+        XCTAssertTrue(model.rows.isEmpty)
+    }
 }

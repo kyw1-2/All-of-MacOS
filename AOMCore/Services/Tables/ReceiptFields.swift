@@ -79,13 +79,13 @@ public struct ReceiptRow: Identifiable, Equatable, Sendable {
 }
 
 public enum ReceiptFields {
-    private static let yearFirst = #"\b([12][0-9]{3})[-./년]\s*([0-9]{1,2})[-./월]\s*([0-9]{1,2})(?:일)?(?![0-9])"#
+    private static let yearFirst = #"(?<![0-9])([12][0-9]{3})[-./년]\s*([0-9]{1,2})[-./월]\s*([0-9]{1,2})(?:일)?(?![0-9])"#
     private static let shortFirst = #"(?<![0-9])([0-9]{1,2})[./-]([0-9]{1,2})[./-]([12][0-9]{3})(?![0-9])"#
     private static let amountPattern = #"^-?(?:[0-9]{1,12}|[0-9]{1,3}(?:,[0-9]{3}){1,3})(?:\.[0-9]{1,2})?$"#
-    private static let excluded = #"(?i)sub\s*total|tax|\bvat\b|change|balance|tendered|discount|tip\b|gratuity|points|card\s*(?:no|num|ending|#)|\*{2,}|소계|세액|부가세|공급가|거스름|잔액|받은금액|할인|카드번호|승인번호|포인트"#
+    private static let excluded = #"(?i)sub\s*total|tax|\bvat\b|change|balance|tendered|discount|tip\b|gratuity|points|card\s*(?:no|num|ending|#)|(?:visa|amex|mastercard)\s*\d{4}\b|\*{2,}|소계|세액|부가세|공급가|과세금액|면세금액|거스름|잔액|받은금액|할인|카드번호|승인번호|포인트"#
     private static let total = #"(?i)\b(?:grand\s+total|total(?:\s+(?:due|paid|amount))?|amount\s+(?:due|paid|charged)|net\s+paid|paid|refund)\b|합계|총액|총금액|총결제|결제금액|승인금액|청구금액|지불금액|환불금액|취소금액"#
     private static let payment = #"(?i)^(?:cash|credit|debit|visa|mastercard|현금|신용카드|체크카드)\s*[:：]?\s*[\d₩$€]"#
-    private static let label = #"(?i)^(?:merchant(?:\s+name)?|store(?:\s+name)?|상호명?|가맹점명?|매장명)\s*[:：]?\s*"#
+    private static let label = #"(?i)^(?:merchant(?:\s+name)?|store(?:\s+name)?|상호명?|가맹점명?|매장명)(?:\s*[:：]\s*|\s+)"#
     private static let currencies = Set(Locale.Currency.isoCurrencies.map(\.identifier))
 
     private static func matches(_ pattern: String, _ text: String) -> [[String]] {
@@ -171,12 +171,12 @@ public enum ReceiptFields {
         }
         var headings: [ReceiptLine] = []
         var dated = 0, totals = 0, tender = 0, explicitNames = 0
-        var dollar = false
+        var dollar = false, uncertainAmount = false
         if lines.isEmpty { row.notes.insert(.unreadable) }
         for (i, line) in lines.enumerated() {
             let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let flat = text.replacingOccurrences(of: #"(?<=[가-힣])\s+(?=[가-힣])"#, with: "", options: .regularExpression)
-            if has(#"(?i)\b(refund(?:ed)?|cancel(?:led|ed)?|void(?:ed)?|return)\b|환불|승인취소|결제취소|반품|취소금액"#, flat) {
+            if has(#"(?i)\b(refund(?:ed)?|cancel(?:led|ed)?|void(?:ed)?|return)\b|환불|취소|반품"#, flat) {
                 row.notes.insert(.refund)
             }
 
@@ -216,22 +216,30 @@ public enum ReceiptFields {
             guard has(total, flat) else { continue }
             var origin = line
             var amounts = values(in: text)
-            if amounts.isEmpty, i + 1 < lines.count {
+            if amounts.isEmpty, !has("[0-9]", text), i + 1 < lines.count {
                 let next = lines[i + 1]
                 let rest = next.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if has(#"^(?:[A-Z]{3}\s*)?[-−$€₩￦£0-9][0-9.,\s원$€₩￦£-]*(?:[A-Z]{3})?$"#, rest),
+                let gap = line.box.minY - next.box.maxY
+                let adjacent = line.box.isEmpty || next.box.isEmpty ||
+                    (gap <= 1.5 * max(line.box.height, next.box.height) && next.box.midY <= line.box.maxY)
+                if adjacent, has(#"^(?:[A-Z]{3}\s*)?[-−$€₩￦£0-9][0-9.,\s원$€₩￦£-]*(?:[A-Z]{3})?$"#, rest),
                    !has(excluded, rest) {
                     amounts = values(in: rest)
                     origin = next
                 }
             }
             guard !amounts.isEmpty else { continue }
+            if amounts.count > 1 || has(#"(?:[-−]\s*[$€₩£]|\([^)]*[0-9][^)]*\))"#, origin.text) {
+                uncertainAmount = true
+            }
             totals += 1
             for value in amounts { offer(.amount, value, origin) }
         }
 
-        if choices[.merchant] == nil, let heading = headings.first {
-            offer(.merchant, heading.text.trimmingCharacters(in: .whitespacesAndNewlines), heading)
+        if choices[.merchant] == nil {
+            for heading in headings {
+                offer(.merchant, heading.text.trimmingCharacters(in: .whitespacesAndNewlines), heading)
+            }
         }
         if choices[.currency] == nil {
             if let sign = lines.first(where: { $0.text.contains("$") }) {
@@ -252,7 +260,7 @@ public enum ReceiptFields {
         if dollar && !["USD","AUD","CAD","NZD","HKD","SGD","MXN","TWD"].contains(row.values[.currency] ?? "") {
             row.doubts.insert(.currency)
         }
-        if row.notes.contains(.refund) || tender > 1 { row.doubts.insert(.amount) }
+        if uncertainAmount || row.notes.contains(.refund) || tender > 1 { row.doubts.insert(.amount) }
         if explicitNames > 1 || (totals > 1 && dated > 1) {
             row.notes.insert(.several)
             row.doubts.formUnion(ReceiptField.allCases)
