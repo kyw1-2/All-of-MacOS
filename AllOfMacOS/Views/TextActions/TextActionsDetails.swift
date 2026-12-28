@@ -82,7 +82,7 @@ struct TextActionsBarDetail: View {
     /// page's band) so the page still opens on its name and state.
     var stage: AnyView? = nil
     @ObservedObject private var shortcuts = CaptureShortcuts.shared
-    @AppStorage("AOMTextActionsMoreOptions") private var showsMore = false
+    @AppStorage("AOMTextActionsMoreOptions") private var showsMore = true
 
     var body: some View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
