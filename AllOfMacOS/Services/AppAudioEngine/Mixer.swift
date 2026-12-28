@@ -64,6 +64,32 @@ nonisolated struct AudioTapInput {
 nonisolated enum Mixer {
     static func clamp(_ gain: Float) -> Float { gain.isFinite ? min(max(gain, 0), 2) : 1 }
 
+    /// A constant block needs at most one multiplier per side. During a
+    /// change keep sample-by-sample stepping, including on the mono path.
+    @inline(__always)
+    static func applyLevels(_ box: MixerBox, frames: Int, balanced: Bool) {
+        if box.gainRamp.isSettled && box.leftBalanceRamp.isSettled && box.rightBalanceRamp.isSettled {
+            let gain = box.gainRamp.current
+            let l = balanced ? gain * box.leftBalanceRamp.current : gain
+            let r = balanced ? gain * box.rightBalanceRamp.current : gain
+            guard l != 1 || r != 1 else { return }
+            let left = box.left, right = box.right
+            for index in 0..<frames {
+                left[index] *= l
+                right[index] *= r
+            }
+            return
+        }
+        for index in 0..<frames {
+            let gain = box.gainRamp.next()
+            // Both side ramps advance every sample, so a bypassed block
+            // never leaves them behind their target.
+            let leftBalance = box.leftBalanceRamp.next(), rightBalance = box.rightBalanceRamp.next()
+            box.left[index] *= balanced ? gain * leftBalance : gain
+            box.right[index] *= balanced ? gain * rightBalance : gain
+        }
+    }
+
     /// Advance every stage by the output clock, not by the input byte count.
     /// A short tap is zero-padded *before* the chain: otherwise delayed audio
     /// stays frozen in Boost/Overdrive and jumps out when capture resumes.
@@ -102,14 +128,7 @@ nonisolated enum Mixer {
             }
             box.filter(frames: count)
             box.boostProcessor.process(left: box.left, right: box.right, frames: count, enabled: box.renderBoost)
-            for index in 0..<count {
-                let gain = box.gainRamp.next()
-                // Both side ramps advance every sample, so a bypassed block
-                // never leaves them behind their target.
-                let leftBalance = box.leftBalanceRamp.next(), rightBalance = box.rightBalanceRamp.next()
-                box.left[index] *= balanced ? gain * leftBalance : gain
-                box.right[index] *= balanced ? gain * rightBalance : gain
-            }
+            applyLevels(box, frames: count, balanced: balanced)
             // No class reference is copied into a local here (no retain on
             // the render thread). One Overdrive whose release follows the
             // route (`beginRender`).
