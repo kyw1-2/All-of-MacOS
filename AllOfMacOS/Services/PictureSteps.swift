@@ -64,7 +64,7 @@ enum PictureSteps {
                 board.clearContents()
                 guard board.writeObjects([item]) else { throw CaptureError.captureFailed("The clipboard did not accept the picture.") }
                 job.end(end(steps: count - sheet.skipped, skipped: sheet.skipped))
-                AOMExtraNotice.say("Ready to Paste", "\(count - sheet.skipped) steps in one picture", symbol: "list.number", key: "pictureSteps")
+                AOMExtraNotice.say("Ready to Paste", "\(count - sheet.skipped) steps in one picture" + (sheet.wasReduced ? ", made smaller to fit" : ""), symbol: "list.number", key: "pictureSteps")
             } catch is CancellationError {
                 job.end(AOMJobEnd(.stopped, "Stopped; the clipboard is as it was"))
             } catch {
