@@ -67,7 +67,12 @@ final class DuckMusic: AOMExtraService {
         var paused = false
 
         /// Pure: moved since by hand, it stays where it is.
-        func isUntouched(_ now: Double) -> Bool { abs(now - lowered) <= 2 }
+        func isUntouched(_ now: Double) -> Bool {
+            // A change to or from silence is intentional even inside the
+            // rounding tolerance. A requested duck all the way to zero
+            // still restores when it has stayed there.
+            (now == 0) == (lowered == 0) && abs(now - lowered) <= 2
+        }
     }
 
     // MARK: Running
