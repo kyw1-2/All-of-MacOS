@@ -6,11 +6,10 @@ import UniformTypeIdentifiers
 /// copy beside it that Excel reads. The original is never written to.
 @MainActor
 enum ExcelCSV {
-    nonisolated static let extensions: Set<String> = ["csv", "tsv"]
-    nonisolated static func isOne(_ url: URL) -> Bool { extensions.contains(url.pathExtension.lowercased()) }
+    nonisolated static func isOne(_ url: URL) -> Bool { url.pathExtension.lowercased() == "csv" }
 
     static func pick() {
-        let panel = AOMFilePicker.open(multiple: true, types: [.commaSeparatedText, .tabSeparatedText])
+        let panel = AOMFilePicker.open(multiple: true, types: [.commaSeparatedText])
         panel.message = "Choose CSV files whose words are broken in Excel. The originals stay as they are."
         panel.prompt = "Make a Copy"
         guard AOMOverlayActivation.runModal(panel) == .OK else { return }

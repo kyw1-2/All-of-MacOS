@@ -312,7 +312,7 @@ extension QuickCommandPalette {
                     AOMFileToolsLauncher.comparePDFs([hit.url])
                 }, at: 0)
                 secondaries.insert(PaletteAction(title: "Make Searchable", symbol: "text.magnifyingglass") { SearchablePDF.make([hit.url]) }, at: 0)
-            case (false, "csv"), (false, "tsv"):
+            case (false, "csv"):
                 secondaries.insert(PaletteAction(title: "Make a Copy for Excel", symbol: "tablecells") { ExcelCSV.make([hit.url]) }, at: 0)
             case (false, "hwp"), (false, "hwpx"):
                 secondaries.insert(PaletteAction(title: "Copy as Markdown", symbol: "doc.richtext") { HangulText.copy([hit.url]) }, at: 0)

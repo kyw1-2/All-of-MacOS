@@ -16,7 +16,7 @@ final class AOM911ScreensTests: XCTestCase {
         XCTAssertFalse(files(["1.png"]).contains { $0.verb == .copyAsSteps }, "one picture has no order")
         XCTAssertFalse(files(["1.png", "a.txt"]).contains { $0.verb == .copyAsSteps })
         XCTAssertTrue(files(["거래내역.CSV"]).contains { $0.verb == .forExcel })
-        XCTAssertFalse(files(["a.csv", "a.xlsx"]).contains { $0.verb == .forExcel })
+        XCTAssertFalse(files(["a.csv", "a.tsv"]).contains { $0.verb == .forExcel }, "only what the copy can be made of")
     }
 
     func testAmountsShowTheirTotalWhereASumShowsItsResult() throws {

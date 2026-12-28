@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import ImageIO
 import UniformTypeIdentifiers
 
 /// 9.11: "Copy as Steps". Several captures or pictures under each other in one,
