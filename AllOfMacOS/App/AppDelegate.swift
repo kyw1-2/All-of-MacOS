@@ -147,6 +147,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         }
     }
     private var statusExpiryTip: String?
+    /// 9.10: the reading in the menu bar, and the readings it has stood for since.
+    private var statusReading: (shown: StatsReadout.Value?, held: Int) = (nil, 0)
     /// What stands beside the reading, until a minute of it moves or a change
     /// is told.
     private var statusBesideReading: (live: AOMMenuBarStatus.Live?, tokens: [(MenuBarToken, String)], until: Date?)?
@@ -1592,6 +1594,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                                                   countdowns: AOMMenuBarStatus.countdowns(live: live, now: now), now: now))
         statusBesideReading = pinned.isStat ? (live, tokens, MenuBarStatusClock.nextMinute(
             after: now, towards: AOMMenuBarStatus.countdowns(live: live, now: now))) : nil
+        statusReading = (StatsReadout.shared.value, 0)
         applyStatusTitle(to: button, live: live, tokens: tokens, pinned: pinnedText, spokenReading: StatsReadout.shared.value?.spoken)
     }
 
@@ -1604,6 +1607,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             return
         }
         let reading = StatsReadout.shared.value
+        guard StatsReadout.isWorthDrawing(reading, over: statusReading.shown, held: statusReading.held) else {
+            statusReading.held += 1
+            return
+        }
+        statusReading = (reading, 0)
         applyStatusTitle(to: button, live: beside.live, tokens: beside.tokens, pinned: reading?.text, spokenReading: reading?.spoken)
     }
 

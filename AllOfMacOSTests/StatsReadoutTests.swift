@@ -15,6 +15,26 @@ final class StatsReadoutTests: XCTestCase {
         XCTAssertEqual(AOMMenuBarStatus.Pinned(rawValue: "weather"), .weather)
     }
 
+    /// 9.10: a point up or down isn't worth drawing the status item again.
+    func testAFigureThatHardlyMovesWaits() {
+        func cpu(_ value: Double) -> StatsReadout.Value? { StatsReadout.usage(.cpu, cpu: value, memory: nil) }
+        func draws(_ next: StatsReadout.Value?, _ shown: StatsReadout.Value?, _ held: Int = 0) -> Bool {
+            StatsReadout.isWorthDrawing(next, over: shown, held: held)
+        }
+        XCTAssertFalse(draws(cpu(31), cpu(30)))
+        XCTAssertFalse(draws(cpu(28), cpu(30)))
+        XCTAssertTrue(draws(cpu(33), cpu(30)))
+        XCTAssertTrue(draws(cpu(31), cpu(30), 4), "ten seconds at most")
+        XCTAssertFalse(draws(cpu(30), cpu(30), 9))
+        XCTAssertTrue(draws(cpu(30), nil))
+        XCTAssertTrue(draws(nil, cpu(30)))
+        let links: StatsReadout.Counters = ["en0": (0, 0)]
+        let slow = StatsReadout.network(from: links, to: ["en0": (2_000, 0)], elapsed: 1)
+        let other = StatsReadout.network(from: links, to: ["en0": (2_100, 0)], elapsed: 1)
+        XCTAssertNotNil(slow)
+        XCTAssertTrue(draws(other, slow), "a rate has no small step")
+    }
+
     func testFirstIntervalAndStopping() {
         let reader = StatsReadout()
         XCTAssertTrue(reader.configure(.cpu))

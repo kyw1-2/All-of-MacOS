@@ -94,6 +94,21 @@ final class StatsReadout: ObservableObject {
         if value != next { value = next }
     }
 
+    /// 9.10: macOS draws the whole status item again, twice, for each new
+    /// title: most of what AOM used at rest went into a percentage that
+    /// moved by a point. One that moved by less than three waits, ten
+    /// seconds at most; the panel and Settings follow every reading.
+    static func isWorthDrawing(_ next: Value?, over shown: Value?, held: Int) -> Bool {
+        guard next != shown else { return false }
+        guard held < 4, let next, let shown, next.readings.map(\.id) == shown.readings.map(\.id) else { return true }
+        return zip(next.readings, shown.readings).contains { new, old in
+            guard new.value.hasSuffix("%"), let now = Int(new.value.dropLast()), let then = Int(old.value.dropLast()) else {
+                return new.value != old.value
+            }
+            return abs(now - then) >= 3
+        }
+    }
+
     static func usage(_ pin: Pin, cpu: Double?, memory: SystemStatus.Memory?) -> Value? {
         var readings: [Reading] = []
         var parts: [String] = []

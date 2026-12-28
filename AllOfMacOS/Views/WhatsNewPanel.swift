@@ -34,6 +34,8 @@ enum WhatsNew {
              detail: "Switches and tools are big capsules, as in Control Center: symbol, name and state in one, lit while on."),
         Item(version: "9.10.0", symbol: "macwindow", title: "A See-Through Page",
              detail: "The main window lets the desktop through, with fewer lines and more room. Reduce Transparency keeps it solid."),
+        Item(version: "9.10.0", symbol: "speaker.wave.2", title: "Sound That Keeps to Your Choice",
+             detail: "The volume limit only turns down, music you muted stays muted, and recordings follow an app that restarts."),
         // 9.9
         Item(version: "9.9.0", symbol: "hare", title: "It Answers First",
              detail: "The sidebar changes with your press, and a page not opened before follows. Pages you pass on the way are no longer built."),

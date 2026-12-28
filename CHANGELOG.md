@@ -5,6 +5,10 @@
 - **Today** has its actions, this Mac, what is next and recent activity on panes of their own instead of one ruled card.
 - **Fewer lines**: rows on a page are parted by space, and lists stand at the page's full height instead of floating as cards.
 - **Buttons, pop-ups and segments** share one capsule shape and are a little larger.
+- **Sound, seven faults mended**: the volume limit after waking or unplugging only ever turns down; music you muted by hand during a call stays muted after it; an app that went quiet comes back at the volume of the output it now plays on; a new volume or mute is no longer undone by a reading begun before it. After Core Audio restarts, apps are told apart correctly again. A recording follows an app whose process was replaced, and a change of channels no longer breaks it.
+- **Less work for sound**: an equalizer curve several apps share is worked out once, and a level that stands still is applied once per block. The sound is the same, bit for bit. Measured parts are in docs/design-9.10.0.md.
+- **Less work elsewhere**: automation conditions, sync checks, backup plans and the menu bar's app list do the same with less.
+- **CPU and memory in the menu bar** are drawn again when they move by three points or after ten seconds, not for every point. Most of what AOM used at rest was macOS drawing its icon again.
 
 ## [9.9.0] - 2026-12-28 — It answers first
 
