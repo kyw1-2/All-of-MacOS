@@ -28,7 +28,8 @@ final class AOMNavigation: ObservableObject {
             if windowVisible, isKept?(selected) == false {
                 let ticket = visit
                 Self.afterFrame { [weak self] in
-                    guard let self, visit == ticket else { return }
+                    guard let self, visit == ticket, selected != shown else { return }
+                    objectWillChange.send()
                     show(selected)
                 }
             } else {
@@ -38,7 +39,9 @@ final class AOMNavigation: ObservableObject {
     }
 
     /// The page the window draws: `selected`, or for a frame the one before it.
-    @Published private(set) var shown: AOMMainTab = .home
+    /// Not published by itself: with the press, `selected` has already told
+    /// the views, and once is enough; a frame later it is told by hand.
+    private(set) var shown: AOMMainTab = .home
     /// Goes up with every page chosen, so a request from before is known.
     private(set) var visit: UInt64 = 0
     /// Whether the page host still has the page. Without a host, a page is

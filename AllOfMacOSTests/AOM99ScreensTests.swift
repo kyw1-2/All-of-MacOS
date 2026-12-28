@@ -29,18 +29,23 @@ final class AOM99ScreensTests: XCTestCase {
     func testPagesPassedOnTheWayAreNotBuilt() async {
         let navigation = AOMNavigation(history: nil, persistsLastPage: false)
         navigation.isKept = { _ in false }
-        var built: [AOMMainTab] = []
-        let follow = navigation.$shown.dropFirst().sink { built.append($0) }
+        // Each press tells the views once, and so does the page that comes.
+        var told = 0
+        let follow = navigation.objectWillChange.sink { told += 1 }
         defer { follow.cancel() }
-        for tab in [AOMMainTab.audio, .files, .focus] { navigation.selected = tab }
+        for tab in [AOMMainTab.audio, .files, .focus] {
+            navigation.selected = tab
+            XCTAssertEqual(navigation.shown, .home)
+        }
         await until { navigation.shown == .focus }
         try? await Task.sleep(for: .milliseconds(60))
-        XCTAssertEqual(built, [.focus])
+        XCTAssertEqual(told, 4)
         // There and back before a frame: nothing to build.
         navigation.selected = .audio
         navigation.selected = .focus
         try? await Task.sleep(for: .milliseconds(60))
-        XCTAssertEqual(built, [.focus])
+        XCTAssertEqual(navigation.shown, .focus)
+        XCTAssertEqual(told, 6, "the two presses, and no page")
     }
 
     func testWithoutAPageHostAPageIsShownAtOnce() {
