@@ -34,6 +34,23 @@ private struct ReviewSheet<BodyContent: View>: View {
     }
 }
 
+private enum ReviewHeight {
+    /// As high as what it lists, up to `most`; from there on the list scrolls.
+    /// Two rows stood in a sheet made for five (9.9).
+    static func of(rows: Int, beside: CGFloat, most: CGFloat) -> CGFloat {
+        min(most, beside + 51 * CGFloat(max(1, rows)))
+    }
+}
+
+private extension View {
+    /// One quiet field. A white card on a white sheet was a broken line round
+    /// its corners.
+    func aomReviewList() -> some View {
+        let shape = RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
+        return listStyle(.plain).scrollContentBackground(.hidden).background(AOMColor.sunken).clipShape(shape)
+    }
+}
+
 private struct ReviewLine: View {
     let name: String
     let result: String
@@ -82,12 +99,9 @@ struct AOMStepReview: View {
                 ReviewLine(name: action.displayName, result: request.again.contains(action.id) ? "Runs again" : "Runs",
                            skipped: request.again.contains(action.id))
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .aomCardBackground(radius: AOMRadius.well)
+            .aomReviewList()
         }
-        // As high as its steps, and scrolling from six on (9.9).
-        .frame(width: 440, height: min(420, 150 + 51 * CGFloat(max(1, running.count))))
+        .frame(width: 440, height: ReviewHeight.of(rows: running.count, beside: 150, most: 420))
     }
 }
 
@@ -153,12 +167,10 @@ struct AOMLayoutReview: View {
                         ReviewLine(name: name(layout.windows[skip.placement]), result: "Skip · \(skip.reason.text)", skipped: true)
                     }
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .aomCardBackground(radius: AOMRadius.well)
+                .aomReviewList()
             }
         }
-        .frame(width: 480, height: 420)
+        .frame(width: 480, height: ReviewHeight.of(rows: plan.moves.count + plan.skipped.count, beside: 260, most: 480))
     }
 
     private func name(_ window: SavedWindowPlacement) -> String {
@@ -190,10 +202,8 @@ struct AOMFolderReview: View {
                     ReviewLine(name: rows[index].name, result: rows[index].steps)
                 }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .aomCardBackground(radius: AOMRadius.well)
+            .aomReviewList()
         }
-        .frame(minWidth: 470, idealWidth: 550, minHeight: 340, idealHeight: 460)
+        .frame(width: 540, height: ReviewHeight.of(rows: rows.count, beside: summary.isEmpty ? 155 : 200, most: 460))
     }
 }
