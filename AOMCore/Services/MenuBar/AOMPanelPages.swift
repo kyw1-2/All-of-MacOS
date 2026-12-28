@@ -157,7 +157,8 @@ public struct AOMTileLayout: Equatable, Sendable {
 
     /// The quick action a tile already is, so the page never offers one twice.
     static let sameAs = ["captureArea": "qa.captureArea", "clipboard": "qa.clipboardHistory", "shelf": "qa.dropShelf",
-                         "micMute": "qa.muteMicrophone", "recording": "qa.recordScreen"]
+                         "micMute": "qa.muteMicrophone", "recording": "qa.recordScreen",
+                         "copyText": "qa.copyText", "keepAwake": "focus.awake"]
 
     /// Whether a tile on the page does what the command `id` does.
     public func covers(command id: String) -> Bool { tiles.contains { Self.sameAs[$0.id] == id } }

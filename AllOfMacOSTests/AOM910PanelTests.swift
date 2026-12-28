@@ -59,6 +59,8 @@ final class AOM910PanelTests: XCTestCase {
         for toggle in AOMPanelSwitch.allCases { XCTAssertTrue(AOMTileLayout.standard.contains(toggle.rawValue), toggle.rawValue) }
         for id in ["copyText", "focus", "lock"] { XCTAssertTrue(AOMTileLayout.available.contains(id), id) }
         XCTAssertEqual(AOMTileLayout.standard.tiles.count, 17)
+        // A command a tile already does takes no second place under the tiles.
+        for id in ["qa.copyText", "focus.awake", "qa.captureArea"] { XCTAssertTrue(AOMTileLayout.standard.covers(command: id), id) }
     }
 
     /// Before macOS has answered a press can't turn anything over.
