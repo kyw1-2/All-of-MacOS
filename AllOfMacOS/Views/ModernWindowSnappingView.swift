@@ -32,7 +32,7 @@ struct ModernWindowSnappingView: View {
     @StateObject private var toast = AOMToastModel()
     @State private var selectedDisplayID: Int?
     /// 7.36 (spec §03): gestures, the grid, keys, the Dock and advanced options fold here.
-    @AppStorage("AOMTilingShowsMoreSettings") private var showsMore = false
+    @AppStorage("AOMTilingShowsMoreSettings") private var showsMore = true
     @State private var zoneEdit: ZoneEdit?
 
     private struct ZoneEdit: Identifiable {
@@ -183,7 +183,7 @@ struct ModernWindowSnappingView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.automatic)
-            .defaultScrollAnchor(PreviewScrollAnchor.current)
+            .defaultScrollAnchor(UnitPoint(x: 0, y: 0.45))
             .aomScrollEdge()
             // D02: two columns from 900 pt, back to one below 900 only after
             // 20 pt of hysteresis, so a resize across it doesn't reorder the

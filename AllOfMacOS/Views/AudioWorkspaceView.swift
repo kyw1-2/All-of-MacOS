@@ -55,7 +55,7 @@ struct AudioWorkspaceView: View {
     @State private var metering = false
     @State private var expiry: TimeInterval = 0
     /// Reuse the existing preference; each pane retains its own filter.
-    @AppStorage("AOMAudioDevicesShown") private var devicesShown = previewAlertFailure
+    @AppStorage("AOMAudioDevicesShown") private var devicesShown = true
     /// Confirmations for the page and its rows (design-3.4.0 b.5).
     @StateObject private var toast = AOMToastModel()
     @StateObject private var outputs = AudioWorkspaceOutputs()
