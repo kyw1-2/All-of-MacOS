@@ -336,28 +336,43 @@ struct AOMModuleGrid: Layout {
         return lines
     }
 
-    private struct Spot { let index: Int; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat }
+    struct Spot: Equatable { let index: Int; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat }
 
     private func spots(_ width: CGFloat, _ subviews: Subviews) -> (spots: [Spot], height: CGFloat) {
-        let columns = even ? Self.evenColumns(width: width, count: subviews.count, minimum: minimum, gap: gap)
-            : Self.columns(width: width, count: subviews.filter { !$0[AOMModuleWide.self] }.count, minimum: minimum, gap: gap)
+        plan(width: width, wide: subviews.map { $0[AOMModuleWide.self] }) { index, width in
+            subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        }
+    }
+
+    /// A single layout pass only. Never share a measurement across a text,
+    /// environment, subview or proposal change.
+    func plan(width: CGFloat, wide: [Bool], measure: (Int, CGFloat) -> CGSize) -> (spots: [Spot], height: CGFloat) {
+        let columns = even ? Self.evenColumns(width: width, count: wide.count, minimum: minimum, gap: gap)
+            : Self.columns(width: width, count: wide.reduce(0) { $0 + ($1 ? 0 : 1) }, minimum: minimum, gap: gap)
         let one = (width - gap * CGFloat(columns - 1)) / CGFloat(columns)
-        // What grows past two lines of words in one column, or whose control
-        // would press its name together, takes two.
-        let spans = subviews.map { view in
-            if view[AOMModuleWide.self] { return columns }
+        var heights = [CGFloat?](repeating: nil, count: wide.count)
+        let spans = wide.indices.map { i in
+            if wide[i] { return columns }
             if even { return 1 }
-            let size = view.sizeThatFits(ProposedViewSize(width: one, height: nil))
+            let size = measure(i, one)
+            heights[i] = size.height
             return size.height > AOMSize.module + AOMSpace.x3 || size.width > one + 1 ? 2 : 1
         }
         var spots: [Spot] = [], y: CGFloat = 0
+        spots.reserveCapacity(wide.count)
         for line in Self.lines(spans: spans, columns: columns) {
             let widths = Self.widths(spans: line.map { min(columns, spans[$0]) }, width: width, gap: gap)
-            let height = zip(line, widths).map { subviews[$0].sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+            var height: CGFloat = -.infinity
+            for i in line {
+                let w = widths[i - line.lowerBound]
+                if w == one, let saved = heights[i] { height = max(height, saved) }
+                else { height = max(height, measure(i, w).height) }
+            }
             var x: CGFloat = 0
-            for (index, wide) in zip(line, widths) {
-                spots.append(Spot(index: index, x: x, y: y, width: wide, height: height))
-                x += wide + gap
+            for i in line {
+                let w = widths[i - line.lowerBound]
+                spots.append(Spot(index: i, x: x, y: y, width: w, height: height))
+                x += w + gap
             }
             y += height + gap
         }
