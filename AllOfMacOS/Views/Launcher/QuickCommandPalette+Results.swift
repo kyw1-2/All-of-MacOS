@@ -414,6 +414,20 @@ extension QuickCommandPalette {
         return items
     }
 
+    /// The caller has already removed locked boards. Test the inexpensive
+    /// chip first, then match each candidate at most once, up to a full page.
+    nonisolated static func historyPage(_ visible: [ClipboardEntry], search: ClipboardSearchQuery?,
+                                        boards: [ClipboardPinboard], kind: ClipboardEntry.Kind?) -> [ClipboardEntry] {
+        if search == nil && kind == nil { return Array(visible.prefix(300)) }
+        var page: [ClipboardEntry] = []
+        for entry in visible where kind == nil || kind == entry.kind {
+            if let search, !search.matches(entry, boards: boards) { continue }
+            page.append(entry)
+            if page.count == 300 { break }
+        }
+        return page
+    }
+
     // Clipboard History (Raycast, Spotlight in macOS 26): every entry, not
     // the root's 20; ↩ pastes into the app that was in front.
     func clipboardHistoryItems() -> [PaletteItem] {
@@ -426,14 +440,7 @@ extension QuickCommandPalette {
         let visible = clipboardStore.visibleEntries()
         // For the first letter already: this search runs on the main thread.
         ClipboardTextIndex.shared.prepare(visible, revision: clipboardStore.revision)
-        let matching = search.map { query in
-            visible.lazy.filter { query.matches($0, boards: boards) }
-        }
-        // 7.2 (report 05 §3-E): the kind filter of the chips (⇥).
-        let kind = clipboardFilter
-        let source: LazyFilterSequence<[ClipboardEntry]> = matching
-            ?? visible.lazy.filter { _ in true }
-        let entries: [ClipboardEntry] = Array(source.filter { kind == nil || $0.kind == kind }.prefix(300))
+        let entries = Self.historyPage(visible, search: search, boards: boards, kind: clipboardFilter)
         let key = PaletteResultsCache.ClipKey(revision: clipboardStore.revision,
                                               minute: Int(Date().timeIntervalSinceReferenceDate / 60), pasteTitle: pasteTitle,
                                               target: target?.processIdentifier)

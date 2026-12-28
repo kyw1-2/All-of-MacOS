@@ -433,6 +433,12 @@ final class PaletteResultsCache: ObservableObject {
         return entries.map { entry in
             if let kept = clips[entry.id] { return kept }
             let row = make(entry)
+            if clips.count >= 600 {
+                // One minute of unrelated queries can visit the full archive.
+                // At two pages, retain hits on the current page, not old actions.
+                let keptIDs = Set(entries.prefix(300).map(\.id))
+                clips = clips.filter { keptIDs.contains($0.key) }
+            }
             clips[entry.id] = row
             return row
         }
