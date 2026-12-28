@@ -76,13 +76,10 @@ struct ClickHintsDetail: View {
             }
 
             AOMModuleSection("Hints") {
-                AOMSettingRow("Label letters", detail: alphabet.wrappedValue.sample, symbol: "character.cursor.ibeam") {
-                    AOMPopUp("Label letters", selection: alphabet, ClickHintsAlphabet.allCases) { Text($0.title).tag($0) }
+                AOMChoiceRow("Label letters", detail: alphabet.wrappedValue.sample, symbol: "character.cursor.ibeam", selection: alphabet,
+                             ClickHintsAlphabet.allCases.map { ($0, $0.title) })
                     .help("Home Row keeps labels on the keys under your fingers")
-                }
-                AOMSettingRow("Hint size", symbol: "textformat.size") {
-                    AOMPopUp("Hint size", selection: size, ClickHintsSize.allCases) { Text($0.title).tag($0) }
-                }
+                AOMChoiceRow("Hint size", symbol: "textformat.size", selection: size, ClickHintsSize.allCases.map { ($0, $0.title) })
                 AOMToggleRow("Include the menu bar", detail: "The front app's menus get hints too", symbol: "menubar.rectangle", isOn: $includesMenuBar)
                 AOMToggleRow("Include the Dock", detail: "Dock items get hints too", symbol: "dock.rectangle", isOn: $includesDock)
                 AOMToggleRow("Start in search", detail: "Type part of a name first; / switches to labels", symbol: "magnifyingglass", isOn: $startsInSearch)

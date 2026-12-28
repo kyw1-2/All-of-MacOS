@@ -17,7 +17,7 @@ import SwiftUI
 
 enum AOMFeatureSize {
     /// Filter and scope chips: one small button high.
-    static let chip: CGFloat = 26
+    static let chip: CGFloat = 32
     /// The bar beside a changed setting, and the column of who changed it.
     static let changedBar: CGFloat = 2
     static let changeAuthor: CGFloat = 120

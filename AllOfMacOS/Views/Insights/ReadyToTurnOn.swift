@@ -23,16 +23,14 @@ struct ReadyToTurnOnSection: View {
     var body: some View {
         let off = items.filter { !$0.isOn }
         let on = items.filter(\.isOn)
-        AOMSection("Ready to Turn On", detail: off.isEmpty ? "All on" : "\(off.count) of \(items.count) waiting",
+        AOMModuleSection("Ready to Turn On", detail: off.isEmpty ? "All on" : "\(off.count) of \(items.count) waiting",
                    help: "Features already in AOM that are off or not set up yet. Turn On flips one switch; Open goes to the place to set it up. Nothing changes until you click.") {
-            ForEach(off) { item in row(item) }
+            ForEach(off) { item in module(item) }
             if !on.isEmpty {
-                DisclosureGroup(isExpanded: $showsOn) {
-                    ForEach(on) { item in row(item) }
-                } label: {
-                    Text("On (\(on.count))").aomText(AOMFont.callout, AOMColor.textGuide)
-                }
-                .aomRowInset()
+                AOMFoldButton("On (\(on.count))", isExpanded: $showsOn)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .aomModuleWide()
+                if showsOn { ForEach(on) { item in module(item) } }
             }
         }
         .onAppear(perform: reload)
@@ -40,17 +38,25 @@ struct ReadyToTurnOnSection: View {
         .aomObserving(changes)
     }
 
-    private func row(_ item: DormantFeature) -> some View {
-        AOMSettingRow(item.title, detail: "\(item.state) · \(item.why)", symbol: item.symbol, help: item.place) {
-            if !item.isOn || item.kind == .open {
-                Button(item.buttonTitle) {
-                    item.run()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { reload() }
-                }
-                .controlSize(.small)
-            } else {
-                AOMStatusPill("On", tone: .success, symbol: "checkmark.circle.fill")
+    /// 9.10: pressed anywhere; a small button stood at the end of a line each.
+    @ViewBuilder private func module(_ item: DormantFeature) -> some View {
+        let detail = "\(item.state) · \(item.why)"
+        if !item.isOn || item.kind == .open {
+            Button {
+                item.run()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { reload() }
+            } label: {
+                AOMModuleFace(title: item.title, detail: detail, symbol: item.symbol, lit: item.isOn) { AOMModuleValue(item.buttonTitle) }
             }
+            .buttonStyle(AOMModuleButtonStyle(lit: item.isOn))
+            .help(item.place)
+            .accessibilityLabel("\(item.buttonTitle) \(item.title)")
+            .accessibilityHint(detail)
+        } else {
+            AOMModuleFace(title: item.title, detail: detail, symbol: item.symbol, lit: true) { AOMModuleValue("On") }
+                .background { AOMModuleFill(lit: true) }
+                .help(item.place)
+                .accessibilityElement(children: .combine)
         }
     }
 

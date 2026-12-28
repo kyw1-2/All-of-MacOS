@@ -203,10 +203,21 @@ enum AOMSize {
     static let module: CGFloat = 64
     static let moduleDisc: CGFloat = 40
     static let moduleMin: CGFloat = 248
+    /// What a page works on, and a folded part's line: a step under a module.
+    static let workTab = CGSize(width: 112, height: 44)
+    static let foldRow: CGFloat = 48
+    static let foldDisc: CGFloat = 32
+    /// A way to capture, and a place to put a window.
+    static let captureTile: CGFloat = 156
+    static let placeButton = CGSize(width: 64, height: 48)
+    static let placeShape = CGSize(width: 44, height: 30)
     /// What a module's name keeps beside a pop-up or slider.
     static let moduleWords: CGFloat = 132
     /// The switch of a whole page, at the end of its header.
-    static let moduleHeader: CGFloat = 188
+    static let moduleHeader: CGFloat = 220
+    static let ruleSwitch: CGFloat = 160
+    /// The Mac's output beside it: a name, a slider and its figure.
+    static let audioOutput: CGFloat = 340
     /// A kept window layout as a small desk (9.4).
     static let deskCover = CGSize(width: 148, height: 104)
     /// The day: a lane of blocks, the least width of an hour's column, and
@@ -607,7 +618,7 @@ enum AOMColor {
     static func controlFill(_ scheme: ColorScheme) -> Color { Color.primary.opacity(scheme == .dark ? 0.12 : 0.065) }
     /// 9.10: a card on the page, see-through; solid where the person asked for it.
     static func pane(_ scheme: ColorScheme, active: Bool) -> Color {
-        Color.white.opacity(scheme == .dark ? (active ? 0.11 : 0.07) : (active ? 0.88 : 0.70))
+        Color.white.opacity(scheme == .dark ? (active ? 0.11 : 0.07) : (active ? 0.82 : 0.58))
     }
     /// 9.10: a module: grey glass at rest, lit while it is on.
     static func module(_ scheme: ColorScheme, lit: Bool, active: Bool, solid: Bool) -> Color {
@@ -1210,8 +1221,8 @@ enum AOMTranslucency {
         var page: (light: CGFloat, dark: CGFloat) {
             switch self {
             case .subtle: return (0.78, 0.90)
-            case .balanced: return (0.58, 0.78)
-            case .clear: return (0.40, 0.66)
+            case .balanced: return (0.50, 0.70)
+            case .clear: return (0.36, 0.60)
             }
         }
         /// The blur under everything — heavy at every level (7.9).

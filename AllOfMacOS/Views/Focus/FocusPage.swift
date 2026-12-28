@@ -217,12 +217,8 @@ struct FocusRemindersSection: View {
                          isOn: $settings.settings.eyeBreaksEnabled)
             AOMToggleRow("Stand-up reminders", detail: "Take a moment to stand up and stretch", symbol: "figure.stand",
                          isOn: $settings.settings.standBreaksEnabled)
-            AOMSettingRow("Stand-up interval", symbol: "timer", indent: true) {
-                AOMPopUp("Stand-up interval", selection: $settings.settings.standMinutes,
-                          FocusIntervalChoices.including(options.standMinutes, in: Self.standChoices), id: \.self) {
-                    Text("\($0) min").tag($0)
-                }
-            }
+            AOMChoiceRow("Stand-up interval", symbol: "timer", indent: true, selection: $settings.settings.standMinutes,
+                         FocusIntervalChoices.including(options.standMinutes, in: Self.standChoices).map { ($0, "\($0) min") })
             .disabled(!options.standBreaksEnabled)
         }
     }

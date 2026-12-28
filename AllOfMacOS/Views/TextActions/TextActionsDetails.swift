@@ -168,33 +168,13 @@ struct TextActionsBarDetail: View {
     /// Layout and labels change the stage itself. They are safe to
     /// configure before the system-wide selection monitor is enabled.
     private var presentationControls: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: AOMSpace.x4) {
-                placement
-                Spacer(minLength: 0)
-                names
-            }
-            VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                placement
-                names
-            }
+        AOMModuleGrid {
+            AOMChoiceRow("Position", symbol: settings.position == .above ? "arrow.up.to.line" : "arrow.down.to.line",
+                         selection: $settings.position, [(.above, "Above the selection"), (.below, "Below the selection")])
+            AOMToggleRow("Show action names", symbol: "textformat", isOn: $settings.showsNames)
         }
+        .environment(\.aomModules, true)
         .padding(.bottom, AOMSpace.x2)
-    }
-
-    private var placement: some View {
-        AOMSegmented("Position", selection: $settings.position) {
-            Text("Above").tag(TextActionBarPosition.above)
-            Text("Below").tag(TextActionBarPosition.below)
-        }
-        .fixedSize()
-        .accessibilityLabel("Position relative to selection")
-    }
-
-    private var names: some View {
-        Toggle("Show action names", isOn: $settings.showsNames)
-            .toggleStyle(.checkbox)
-            .fixedSize()
     }
 
     private var shortcutDetail: String {

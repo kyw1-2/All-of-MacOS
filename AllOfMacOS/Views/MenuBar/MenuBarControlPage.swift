@@ -163,20 +163,15 @@ struct MenuBarControlPage: View {
         AOMPage(spacing: AOMSpace.x4) {
             if !compactLayout { pageHeader }
             moveFailure
-            HStack(spacing: AOMSpace.x2) {
-                AOMScopeBar(items: MenuBarSettingsTab.quickPanes.map {
-                    AOMScopeItem(id: $0.rawValue, title: $0.shortTitle, symbol: $0.symbol)
-                }, selection: $tabRaw, accessibilityLabel: "Menu bar section", wrapsLabels: true)
-                if compactLayout { guideButton.fixedSize() }
-                settingsMenu
-                if tab != .layout {
-                    Button { tabRaw = MenuBarSettingsTab.layout.rawValue } label: {
-                        Label("Menu Bar Layout", systemImage: "chevron.left")
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .keyboardShortcut(.cancelAction)
-                    .help("Return to Layout (Esc)")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AOMSpace.x2) {
+                    sections
+                    Spacer(minLength: AOMSpace.x2)
+                    pageActions
+                }
+                VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                    sections
+                    HStack(spacing: AOMSpace.x2) { pageActions }
                 }
             }
             pane
@@ -201,6 +196,24 @@ struct MenuBarControlPage: View {
         })
         .onChange(of: usesIconLayout) { _, usesLayout in
             if usesLayout && AXIsProcessTrusted() { layout.refresh(quietly: true) }
+        }
+    }
+
+    private var sections: some View {
+        AOMWorkTabs("Menu bar section", selection: $tabRaw, MenuBarSettingsTab.quickPanes.map { ($0.rawValue, $0.shortTitle, $0.symbol) })
+    }
+
+    @ViewBuilder private var pageActions: some View {
+        if compactLayout { guideButton.fixedSize() }
+        settingsMenu.fixedSize()
+        if tab != .layout {
+            Button { tabRaw = MenuBarSettingsTab.layout.rawValue } label: {
+                Label("Menu Bar Layout", systemImage: "chevron.left")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .keyboardShortcut(.cancelAction)
+            .help("Return to Layout (Esc)")
         }
     }
 

@@ -21,9 +21,8 @@ struct FolderRulesRuleEditor: View {
         if let rule = model.draft {
             AOMPage(maxWidth: AOMSize.readableWidth) {
                 AOMPageHeader(rule.name.isEmpty ? "Untitled rule" : rule.name, subtitle: subtitle(rule), status: status(rule), identity: false) {
-                    Toggle("Rule", isOn: Binding(get: { savedEnabled(rule) }, set: { model.setEnabled($0) }))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
+                    AOMModuleToggle(title: "Rule", symbol: "power", isOn: Binding(get: { savedEnabled(rule) }, set: { model.setEnabled($0) }))
+                        .frame(width: AOMSize.ruleSwitch)
                         .help(savedEnabled(rule) ? "Turns this rule off" : "Shows what the rule would do, then turns it on")
                         .accessibilityLabel(rule.name.isEmpty ? "Rule" : "Rule: " + rule.name)
                         .accessibilityHint(savedEnabled(rule) ? "Turns this rule off" : "Review matching items before turning this rule on")

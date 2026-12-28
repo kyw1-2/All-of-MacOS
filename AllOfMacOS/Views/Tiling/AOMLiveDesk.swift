@@ -247,12 +247,14 @@ struct AOMLiveDesk: View {
     }
 
     private func buttons(_ window: AOMDesk.Window, _ now: CustomSnapZone.Layout?) -> some View {
-        HStack(spacing: AOMSpace.x1) {
+        HStack(spacing: AOMSpace.x2) {
             ForEach(Self.quick, id: \.self) { layout in
                 Button { place(window, layout) } label: {
-                    AOMLayoutDiagram(layout: layout, highlighted: now == layout).frame(width: 36, height: 24).padding(AOMSpace.x1)
+                    AOMLayoutDiagram(layout: layout, highlighted: now == layout)
+                        .frame(width: AOMSize.placeShape.width, height: AOMSize.placeShape.height)
+                        .frame(width: AOMSize.placeButton.width, height: AOMSize.placeButton.height)
                 }
-                .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
+                .buttonStyle(AOMModuleButtonStyle(lit: now == layout))
                 .focused($keyed, equals: layout)
                 .onHover { inside in
                     if inside { pointed = layout } else if pointed == layout { pointed = nil }
@@ -261,7 +263,6 @@ struct AOMLiveDesk: View {
                 .accessibilityLabel(layout.rawValue)
                 .accessibilityAddTraits(.aomSelected(now == layout, base: .isButton))
             }
-            Divider().frame(height: AOMSpace.x5).accessibilityHidden(true)
             Menu("More") {
                 ForEach(Self.more, id: \.0) { group in
                     Section(group.0) { ForEach(group.1, id: \.self) { layout in Button(layout.rawValue) { place(window, layout) } } }
@@ -275,6 +276,7 @@ struct AOMLiveDesk: View {
             Button("Save Layout", systemImage: "plus", action: keep)
                 .help("Save the positions of all windows")
         }
+        .controlSize(.large)
         .fixedSize()
     }
 

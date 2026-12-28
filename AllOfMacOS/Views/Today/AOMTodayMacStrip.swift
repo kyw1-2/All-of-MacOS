@@ -3,7 +3,8 @@ import SwiftUI
 
 // Charts share the live readings and expand in place on demand.
 
-/// This Mac on five panes: processor, memory, free storage, battery and network.
+/// This Mac on one pane: processor, memory, free storage, battery and network,
+/// each pressed on its own (9.10: five white cards in a row before).
 /// Read only while the page is on screen. A press opens System Tools.
 struct AOMTodayMacStrip: View {
     /// All in one row, or three to a row.
@@ -26,8 +27,8 @@ struct AOMTodayMacStrip: View {
     var body: some View {
         let cells = AOMMacInstrument.all(monitor, care, network)
         HStack(spacing: AOMSpace.x1) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2 + AOMSpace.x0_5), count: inOneRow ? cells.count : 3),
-                      spacing: AOMSpace.x2 + AOMSpace.x0_5) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: inOneRow ? cells.count : 3),
+                      spacing: AOMSpace.x1) {
                 ForEach(cells) { button($0) }
             }
             .frame(maxWidth: .infinity)
@@ -36,6 +37,10 @@ struct AOMTodayMacStrip: View {
                 expanded.toggle()
             }
         }
+        .padding(.leading, AOMSpace.x1)
+        .padding(.trailing, AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x1)
+        .aomCardBackground()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("This Mac")
         .aomOnPageVisibilityChange { visible in
@@ -87,7 +92,7 @@ private struct AOMMacInstrumentButton: View, Equatable {
 
     var body: some View {
         Button(action: openPage) { AOMMacInstrumentView(cell: cell, expanded: expanded) }
-            .buttonStyle(AOMCardButtonStyle())
+            .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
             .help("\(cell.help). Open System Tools")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(cell.spoken)
@@ -262,7 +267,7 @@ private struct AOMMacInstrumentView: View {
             .minimumScaleFactor(0.85)
             .padding(.horizontal, AOMSpace.x3)
             .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
-            .frame(maxWidth: .infinity, minHeight: AOMSize.module + AOMSpace.x3)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.module + AOMSpace.x1)
         }
     }
 

@@ -110,19 +110,16 @@ struct LidAwakeSection: View {
             } else if case .ended(let why) = lid.state {
                 AOMSettingRow("It ended", detail: why, symbol: "powersleep", indent: true) { EmptyView() }
             }
-            AOMSettingRow("For", detail: "Then the lid puts the Mac to sleep again", symbol: "timer", indent: true) {
-                AOMPopUp("For", selection: $minutes) {
-                    ForEach(LidAwake.choices, id: \.self) { Text($0 < 60 ? "\($0) Minutes" : $0 == 60 ? "1 Hour" : "\($0 / 60) Hours").tag($0) }
-                }
-                .labelsHidden()
-            }
-            AOMSettingRow("End when the battery is under", symbol: "battery.25percent", indent: true) {
-                AOMPopUp("End when the battery is under", selection: $floor) {
-                    ForEach(LidAwake.floors, id: \.self) { Text("\($0)%").tag($0) }
-                }
-                .labelsHidden()
-            }
+            AOMChoiceRow("For", detail: "Then the lid puts the Mac to sleep again", symbol: "timer", indent: true, selection: $minutes,
+                         LidAwake.choices.map { ($0, Self.length($0)) })
+            AOMChoiceRow("End when the battery is under", symbol: "battery.25percent", indent: true, selection: $floor,
+                         LidAwake.floors.map { ($0, "\($0)%") })
         }
+    }
+
+    private static func length(_ minutes: Int) -> String {
+        if minutes < 60 { return "\(minutes) Minutes" }
+        return minutes == 60 ? "1 Hour" : "\(minutes / 60) Hours"
     }
 
     private var status: (title: String, detail: String, symbol: String)? {

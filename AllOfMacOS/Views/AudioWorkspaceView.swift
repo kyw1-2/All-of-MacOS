@@ -124,9 +124,9 @@ struct AudioWorkspaceView: View {
         let compactRows = Self.previewFlags.contains("--aom-preview-compact-audio") || width < AudioRowMetrics.tableMinimum
         HStack(spacing: 0) {
             AOMPage(spacing: AOMSpace.x3) {
-                header
-                // With the lines, the output's card holds it.
-                if !hasLines { AudioMasterLine() }
+                header(switchAtEnd: hasLines)
+                // With the lines, the output's card holds the volume.
+                if !hasLines { mixAndOutput(width: width) }
                 notices
                 deskBar(count: listing.count)
                 if devicesShown {
@@ -304,16 +304,32 @@ struct AudioWorkspaceView: View {
 
     /// The page's one status: what App Audio is doing, one line of context and
     /// its master switch. Off is a state, not a warning (e.6).
-    private var header: some View {
+    private func header(switchAtEnd: Bool) -> some View {
         AOMPageHeader("Audio", subtitle: subtitle, status: mixerStatus,
                       help: "System Output always controls your Mac. App mixing applies individual volumes, outputs and effects. Turn it off to keep those settings and play directly through macOS.") {
-            if service.isSupported { mixSwitch }
+            if service.isSupported, switchAtEnd { mixSwitch.frame(width: AOMSize.moduleHeader) }
+        }
+    }
+
+    /// 9.10: the mixer's switch and the Mac's own output side by side, each a
+    /// large capsule; one over the other in a narrow window.
+    @ViewBuilder private func mixAndOutput(width: CGFloat) -> some View {
+        if !service.isSupported {
+            AudioMasterLine()
+        } else if width == 0 || width >= AOMSize.moduleHeader + AOMSize.audioOutput {
+            HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
+                mixSwitch.frame(width: AOMSize.moduleHeader)
+                AudioMasterLine()
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+            mixSwitch
+            AudioMasterLine()
         }
     }
 
     private var mixSwitch: some View {
         AOMModuleToggle(title: "App mixing", symbol: "slider.vertical.3", isOn: updates.binding(\.soundEnabled))
-            .frame(width: AOMSize.moduleHeader)
             .help(service.soundEnabled ? "Turn off app audio processing" : "Apply saved app levels, outputs and effects")
             .aomCoachAnchor("audio.mixing")
     }
@@ -398,15 +414,26 @@ struct AudioWorkspaceView: View {
     // MARK: Work areas
 
     private func deskBar(count: Int) -> some View {
-        HStack(spacing: AOMSpace.x2) {
-            AOMSegmented("Audio controls", selection: $devicesShown) {
-                Text("Mixer").tag(false)
-                Text("Devices & Effects").tag(true)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x2) {
+                workTabs
+                Spacer(minLength: AOMSpace.x1)
+                mixerOptions(count: count)
             }
-            .labelsHidden()
-            .fixedSize()
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                workTabs
+                HStack(spacing: AOMSpace.x2) { mixerOptions(count: count) }
+            }
+        }
+    }
+
+    private var workTabs: some View {
+        AOMWorkTabs("Audio controls", selection: $devicesShown,
+                    [(false, "Mixer", "slider.horizontal.3"), (true, "Devices & Effects", "hifispeaker")])
             .help("Switch between app volumes and your audio devices without losing either search")
-            Spacer(minLength: AOMSpace.x1)
+    }
+
+    @ViewBuilder private func mixerOptions(count: Int) -> some View {
             if !devicesShown && service.isSupported {
                 if count > 0 {
                     Text(count == 1 ? "1 app" : "\(count) apps")
@@ -425,8 +452,6 @@ struct AudioWorkspaceView: View {
                     .labelStyle(.iconOnly)
                     .help("Add an application to Favorites")
             }
-        }
-        .padding(.horizontal, AOMSpace.x1)
     }
 
     /// Advanced controls are only instantiated on demand. In particular,
@@ -1320,13 +1345,16 @@ struct AudioMasterLine: View {
                 .padding(AOMSpace.x3)
                 .frame(maxWidth: .infinity, minHeight: AOMFeatureSize.outputCardHeight, alignment: .topLeading)
             } else {
-                HStack(spacing: AOMSpace.x3) {
+                let line = HStack(spacing: AOMSpace.x3) {
                     outputMenu.frame(minWidth: 116, alignment: .leading)
                     levelControls(shown)
                 }
                 .padding(.horizontal, AOMSpace.x4)
-                .padding(.vertical, AOMSpace.x3)
-                .aomObjectCard()
+                if floating {
+                    line.padding(.vertical, AOMSpace.x3).aomObjectCard()
+                } else {
+                    line.padding(.trailing, AOMSpace.x1).padding(.vertical, AOMSpace.x2).aomModuleGround()
+                }
             }
         }
     }
@@ -2105,7 +2133,7 @@ struct ApplicationAudioRow: View {
             }
             .frame(minWidth: compact ? AudioRowMetrics.compactIdentityMinWidth
                    : AudioRowMetrics.nameMinWidth + AOMIcon.row + AOMSpace.x2,
-                   maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
+                   maxWidth: .infinity, minHeight: AOMSize.rowDetail, alignment: .leading)
             AudioAppRouteMenu(app: app, compact: true)
                 .frame(width: compact ? AudioRowMetrics.compactRouteWidth : AudioRowMetrics.routeWidth, alignment: .leading)
             volumeControls(display, until: until)

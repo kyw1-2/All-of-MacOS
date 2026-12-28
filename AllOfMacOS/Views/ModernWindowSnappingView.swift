@@ -421,13 +421,9 @@ struct ModernWindowSnappingView: View {
         }
         return AOMPageHeader(title, subtitle: subtitle, status: placement == .zones ? status : nil,
                              help: "Windows places what is open now. Snap Zones sets up automatic placement. Tile Window moves the front window once and includes window pinning.") {
-            AOMSegmented("Window placement", selection: $placement) {
-                Text("Windows").tag(Placement.windows)
-                Text("Snap Zones").tag(Placement.zones)
-                Text("Tile Window").tag(Placement.front)
-            }
-            .labelsHidden()
-            .fixedSize()
+            AOMWorkTabs("Window placement", selection: $placement,
+                        [(.windows, "Windows", "macwindow.on.rectangle"), (.zones, "Snap Zones", "rectangle.split.2x1"),
+                         (.front, "Tile Window", "macwindow")])
             .help("Place the windows that are open, set up automatic snapping, or place the front window once")
             .onChange(of: placement) { _, _ in pointerLayout = nil; focusedLayout = nil }
             SnapUndoButton(command: snapUndoCommand)
@@ -477,39 +473,18 @@ struct ModernWindowSnappingView: View {
                    footer: trackpadSnapOn ? nil : "Turn on Swipe on title bars in Snap Controls.") {
             Group {
                 AOMToggleRow("Haptic feedback", symbol: "hand.tap", indent: true, isOn: $trackpadSnapHaptic)
-                AOMSettingRow("Swipe sensitivity", symbol: "slider.horizontal.3", indent: true, help: Self.sensitivityHelp) {
-                    AOMPopUp("Swipe sensitivity", selection: sensitivitySelection) {
-                        ForEach(Self.sensitivityPresets, id: \.value) { preset in
-                            Text(preset.title).tag(preset.value)
-                        }
-                        // The Settings Hub slider writes any value in 0.5…2;
-                        // one between the presets still shows here.
-                        if Self.preset(trackpadSnapSensitivity, in: Self.sensitivityPresets) == nil {
-                            Text("Custom (\(String(format: "%.2f", trackpadSnapSensitivity))×)")
-                                .tag(trackpadSnapSensitivity)
-                        }
-                    }
-                }
+                // The Settings Hub slider writes any value in 0.5…2; one
+                // between the presets still shows here.
+                AOMChoiceRow("Swipe sensitivity", symbol: "slider.horizontal.3", indent: true, help: Self.sensitivityHelp,
+                             selection: sensitivitySelection,
+                             Self.choices(Self.sensitivityPresets, with: trackpadSnapSensitivity, custom: "%.2f×"))
                 .help(Self.sensitivityHelp)
-                AOMSettingRow("Multi-motion pause", symbol: "timer", indent: true) {
-                    AOMPopUp("Multi-motion pause", selection: motionPauseSelection) {
-                        ForEach(Self.motionPausePresets, id: \.value) { preset in
-                            Text(preset.title).tag(preset.value)
-                        }
-                        // Any other stored value (a backup, the Settings Hub
-                        // slider) still shows here.
-                        if Self.preset(motionPause, in: Self.motionPausePresets) == nil {
-                            Text("Custom (\(String(format: "%.2f", motionPause)) s)").tag(motionPause)
-                        }
-                    }
-                }
+                AOMChoiceRow("Multi-motion pause", symbol: "timer", indent: true, selection: motionPauseSelection,
+                             Self.choices(Self.motionPausePresets, with: motionPause, custom: "%.2f s"))
                 .help(Self.motionPauseHelp)
-                AOMSettingRow("Swipe down on a free window", symbol: "arrow.down.to.line", indent: true, help: "A swipe down on a window that is not snapped, at any length. A snapped window keeps moving between cells, and a maximized or bottom-edge one goes back to its size from before the snap.") {
-                    AOMPopUp("Swipe down on a free window", selection: $trackpadSnapDownAction) {
-                        Text("Minimize (Swish)").tag(SwishSnap.DownAction.minimize.rawValue)
-                        Text("Center").tag(SwishSnap.DownAction.center.rawValue)
-                    }
-                }
+                AOMChoiceRow("Swipe down on a free window", symbol: "arrow.down.to.line", indent: true, help: "A swipe down on a window that is not snapped, at any length. A snapped window keeps moving between cells, and a maximized or bottom-edge one goes back to its size from before the snap.",
+                             selection: $trackpadSnapDownAction,
+                             [(SwishSnap.DownAction.minimize.rawValue, "Minimize (Swish)"), (SwishSnap.DownAction.center.rawValue, "Center")])
                 .help("Choose what a swipe down does to a window that isn't snapped")
             }
             .dependentSetting(on: trackpadSnapOn)
@@ -517,18 +492,8 @@ struct ModernWindowSnappingView: View {
             // title-bar snap, the top-bar Space swipe and every menu-bar and
             // Dock gesture, so it is not indented under Swipe on title bars and
             // stays available while that is off.
-            AOMSettingRow("Hold still to cancel", symbol: "xmark.circle", help: Self.holdCancelHelp) {
-                AOMPopUp("Hold still to cancel", selection: holdCancelSelection) {
-                    ForEach(Self.holdCancelPresets, id: \.value) { preset in
-                        Text(preset.title).tag(preset.value)
-                    }
-                    // The Settings Hub slider writes 0…3 s in 0.5 s steps
-                    // (all presets here); any other value still shows.
-                    if Self.preset(holdCancelSeconds, in: Self.holdCancelPresets) == nil {
-                        Text("Custom (\(String(format: "%.1f", holdCancelSeconds)) s)").tag(holdCancelSeconds)
-                    }
-                }
-            }
+            AOMChoiceRow("Hold still to cancel", symbol: "xmark.circle", help: Self.holdCancelHelp, selection: holdCancelSelection,
+                         Self.choices(Self.holdCancelPresets, with: holdCancelSeconds, custom: "%.1f s"))
             .help(Self.holdCancelHelp)
         }
     }
@@ -543,13 +508,10 @@ struct ModernWindowSnappingView: View {
         // Every row needs Swipe on title bars; Title-bar snap's footer says so.
         AOMModuleSection("Gestures", help: gesturesHelp) {
             Group {
-                AOMSettingRow("Double tap", symbol: "hand.tap", help: "Double tap two fingers on a title bar: put a window AOM snapped back where it was, or center it. With ⌥ Option it hides the app, with ⇧ Shift every other app.") {
-                    AOMPopUp("Double tap", selection: $trackpadSnapDoubleTap) {
-                        Text("Unsnap or Center").tag(SwishSnap.DoubleTap.restoreOrCenter.rawValue)
-                        Text("Center").tag(SwishSnap.DoubleTap.center.rawValue)
-                        Text("Off").tag(SwishSnap.DoubleTap.off.rawValue)
-                    }
-                }
+                AOMChoiceRow("Double tap", symbol: "hand.tap", help: "Double tap two fingers on a title bar: put a window AOM snapped back where it was, or center it. With ⌥ Option it hides the app, with ⇧ Shift every other app.",
+                             selection: $trackpadSnapDoubleTap,
+                             [(SwishSnap.DoubleTap.restoreOrCenter.rawValue, "Unsnap or Center"), (SwishSnap.DoubleTap.center.rawValue, "Center"),
+                              (SwishSnap.DoubleTap.off.rawValue, "Off")])
                 .help("Choose what a two-finger double tap on a title bar does")
                 AOMToggleRow("Pinch gestures", symbol: "arrow.down.right.and.arrow.up.left", help: "Pinch in on a title bar to close the window, twice to quit the app (it may ask to save). Pinch out to enter or leave full screen; with two displays, pinch out twice or hold ⌘ for full screen on the other display.", isOn: $trackpadSnapPinch)
                 .help("Choose what pinching on a title bar does")
@@ -577,13 +539,10 @@ struct ModernWindowSnappingView: View {
         // stays readable and Title-bar snap's footer says why.
         AOMModuleSection("Grid & Layout", help: gridHelp) {
             Group {
-                AOMSettingRow("Grid", symbol: "squareshape.split.3x3", help: "2 × 2: halves and quarters only, never a third. 3 × 2: a longer swipe or a swipe toward an edge reaches thirds and two thirds, and a third swiped down takes its lower half. 3 × 3: a third swiped down becomes its bottom ninth; swipe a ninth toward an edge it touches to grow it to two-ninths, then toward its other edge to four-ninths. A swipe up maximizes; left or right then up in one touch takes that top quarter.") {
-                    AOMPopUp("Grid", selection: trackpadSnapGrid) {
-                        Text("2 × 2 · halves, quarters, no thirds").tag(SwishSnap.Grid.twoByTwo.rawValue)
-                        Text("3 × 2 · thirds, sixths").tag(SwishSnap.Grid.threeByTwo.rawValue)
-                        Text("3 × 3 · ninths").tag(SwishSnap.Grid.threeByThree.rawValue)
-                    }
-                }
+                AOMChoiceRow("Grid", symbol: "squareshape.split.3x3", help: "2 × 2: halves and quarters only, never a third. 3 × 2: a longer swipe or a swipe toward an edge reaches thirds and two thirds, and a third swiped down takes its lower half. 3 × 3: a third swiped down becomes its bottom ninth; swipe a ninth toward an edge it touches to grow it to two-ninths, then toward its other edge to four-ninths. A swipe up maximizes; left or right then up in one touch takes that top quarter.",
+                             selection: trackpadSnapGrid,
+                             [(SwishSnap.Grid.twoByTwo.rawValue, "2 × 2 · halves, quarters, no thirds"),
+                              (SwishSnap.Grid.threeByTwo.rawValue, "3 × 2 · thirds, sixths"), (SwishSnap.Grid.threeByThree.rawValue, "3 × 3 · ninths")])
                 .help("Choose the grid a swipe snaps windows to")
                 AOMToggleRow("Almost maximize", symbol: "arrow.up.left.and.arrow.down.right", isOn: $trackpadSnapAlmost)
                 .help("Swipe up to fill the screen with a small gap; again to maximize")
@@ -643,26 +602,15 @@ struct ModernWindowSnappingView: View {
         // Title-bar snap's footer covers Swipe on title bars being off.
         let footer = trackpadSnapOn && !hotkeysOn ? "Choose a key set to use the center key." : nil
         return AOMModuleSection("Keyboard", help: Self.hotkeysHelp, footer: footer) {
-            AOMSettingRow("Keyboard shortcuts", symbol: "keyboard") {
-                AOMPopUp("Keyboard shortcuts", selection: $trackpadSnapHotkeys) {
-                    Text("Off").tag(SwishSnap.HotkeyScheme.off.rawValue)
-                    Text("⌃⌥ Arrows").tag(SwishSnap.HotkeyScheme.arrows.rawValue)
-                    Text("⌃⌥ WASD").tag(SwishSnap.HotkeyScheme.wasd.rawValue)
-                    Text("⌃⌥ IJKL").tag(SwishSnap.HotkeyScheme.ijkl.rawValue)
-                    Text("⌃⌥ HJKL").tag(SwishSnap.HotkeyScheme.hjkl.rawValue)
-                    Text("⌃⌥ ,AOE").tag(SwishSnap.HotkeyScheme.dvorak.rawValue)
-                }
-            }
+            AOMChoiceRow("Keyboard shortcuts", symbol: "keyboard", selection: $trackpadSnapHotkeys,
+                         [(SwishSnap.HotkeyScheme.off.rawValue, "Off"), (SwishSnap.HotkeyScheme.arrows.rawValue, "⌃⌥ Arrows"),
+                          (SwishSnap.HotkeyScheme.wasd.rawValue, "⌃⌥ WASD"), (SwishSnap.HotkeyScheme.ijkl.rawValue, "⌃⌥ IJKL"),
+                          (SwishSnap.HotkeyScheme.hjkl.rawValue, "⌃⌥ HJKL"), (SwishSnap.HotkeyScheme.dvorak.rawValue, "⌃⌥ ,AOE")])
             .help("⌃⌥ and a key swipes the front window that way")
             .dependentSetting(on: trackpadSnapOn)
-            AOMSettingRow("Center key", symbol: "dot.square", indent: true) {
-                AOMPopUp("Center key", selection: $hotkeyCenter) {
-                    Text("⌃⌥ Esc").tag(SwishSnap.HotkeyCenterKey.escape.rawValue)
-                    Text("⌃⌥ ⌫ Delete").tag(SwishSnap.HotkeyCenterKey.backspace.rawValue)
-                    Text("⌃⌥ ↩ Return").tag(SwishSnap.HotkeyCenterKey.return.rawValue)
-                    Text("Off").tag(SwishSnap.HotkeyCenterKey.off.rawValue)
-                }
-            }
+            AOMChoiceRow("Center key", symbol: "dot.square", indent: true, selection: $hotkeyCenter,
+                         [(SwishSnap.HotkeyCenterKey.escape.rawValue, "⌃⌥ Esc"), (SwishSnap.HotkeyCenterKey.backspace.rawValue, "⌃⌥ ⌫ Delete"),
+                          (SwishSnap.HotkeyCenterKey.return.rawValue, "⌃⌥ ↩ Return"), (SwishSnap.HotkeyCenterKey.off.rawValue, "Off")])
             .help(Self.centerKeyHelp)
             // Both parents off dims it once.
             .dependentSetting(on: trackpadSnapOn && hotkeysOn)
@@ -983,6 +931,14 @@ struct ModernWindowSnappingView: View {
     /// is Quick), or nil for a value between them.
     static func preset(_ value: Double, in presets: [PickerPreset]) -> PickerPreset? {
         presets.first { abs($0.value - value) < 0.001 }
+    }
+
+    /// Pure: a setting's choices, with the value it has when that is none of
+    /// them ("Custom (1.40×)"): a backup or Settings' slider writes any.
+    static func choices(_ presets: [PickerPreset], with value: Double, custom format: String) -> [(Double, String)] {
+        var choices: [(Double, String)] = presets.map { ($0.value, $0.title) }
+        if preset(value, in: presets) == nil { choices.append((value, "Custom (\(String(format: format, value)))")) }
+        return choices
     }
 
     private var sensitivitySelection: Binding<Double> {

@@ -48,20 +48,16 @@ struct AudioQuietSections: View {
 struct AOMDuckWayRow: View {
     @AppStorage(DuckMusic.pausesKey) private var pauses = false
     @AppStorage(DuckMusic.levelKey) private var level = DuckMusic.usualLevel
+    private static let ways: [(Int, String)] = [(10, "At 10%"), (25, "At 25%"), (40, "At 40%"), (50, "At 50%"), (-1, "Paused")]
 
     var body: some View {
-        AOMSettingRow("Music meanwhile", detail: pauses ? "Music and Spotify pause; other apps go to \(Int(level.rounded()))%" : nil, symbol: "speaker.wave.1", indent: true) {
-            AOMPopUp("Music meanwhile", selection: Binding(get: { pauses ? -1 : Int(level.rounded()) }, set: { new in
-                pauses = new < 0
-                if new >= 0 { level = Double(new) }
-                NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
-            })) {
-                ForEach([10, 25, 40, 50], id: \.self) { Text("At \($0)%").tag($0) }
-                Divider()
-                Text("Paused").tag(-1)
-            }
-            .labelsHidden()
-        }
+        AOMChoiceRow("Music meanwhile", detail: pauses ? "Music and Spotify pause; other apps go to \(Int(level.rounded()))%" : nil,
+                     symbol: "speaker.wave.1", indent: true,
+                     selection: Binding(get: { pauses ? -1 : Int(level.rounded()) }, set: { new in
+                         pauses = new < 0
+                         if new >= 0 { level = Double(new) }
+                         NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+                     }), Self.ways)
     }
 }
 

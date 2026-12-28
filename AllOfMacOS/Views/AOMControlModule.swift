@@ -36,6 +36,7 @@ struct AOMModuleDisc: View {
     var lit = false
     var tint: Color?
     var isBusy = false
+    var size = AOMSize.moduleDisc
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -49,7 +50,7 @@ struct AOMModuleDisc: View {
                     .foregroundStyle(lit ? AOMColor.onAccent(AOMColor.accent) : tint ?? AOMColor.text)
             }
         }
-        .frame(width: AOMSize.moduleDisc, height: AOMSize.moduleDisc)
+        .frame(width: size, height: size)
         .background(lit ? AOMColor.accent : AOMColor.controlFill(scheme), in: Circle())
         .accessibilityHidden(true)
     }
@@ -128,10 +129,17 @@ struct AOMModuleToggle: View {
     var help: String?
     @Binding var isOn: Bool
 
+    private var state: String { isOn ? "On" : "Off" }
+
+    /// How it stands is always written: under the name, or at the end where
+    /// the line under the name says what it does.
     var body: some View {
         Button { isOn.toggle() } label: {
-            AOMModuleFace(title: title, detail: detail ?? (isOn ? "On" : "Off"), symbol: symbol, lit: isOn) {
-                if help != nil { Color.clear.frame(width: AOMIcon.hitArea, height: 1) }
+            AOMModuleFace(title: title, detail: detail ?? state, symbol: symbol, lit: isOn) {
+                HStack(spacing: AOMSpace.x1) {
+                    if detail != nil { AOMModuleValue(state) }
+                    if help != nil { Color.clear.frame(width: AOMIcon.hitArea, height: 1) }
+                }
             }
         }
         .buttonStyle(AOMModuleButtonStyle(lit: isOn))
@@ -146,12 +154,145 @@ struct AOMModuleToggle: View {
     }
 }
 
+/// How a module stands now, at its end.
+struct AOMModuleValue: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(guide: text).aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide).lineLimit(1)
+    }
+}
+
+/// One of a few choices. All of the capsule opens the menu, and the choice
+/// stands under the name, as Control Center writes which Focus is on. It was a
+/// small pop-up at the end of the line, and only that was pressed.
+struct AOMModuleMenu<Items: View>: View {
+    let title: String
+    var detail: String?
+    let value: String
+    let symbol: String
+    var help: String?
+    @ViewBuilder let items: Items
+
+    var body: some View {
+        Menu { items } label: {
+            AOMModuleFace(title: title, detail: detail ?? value, symbol: symbol) {
+                HStack(spacing: AOMSpace.x1) {
+                    if detail != nil { AOMModuleValue(value) }
+                    Image(systemName: "chevron.up.chevron.down")
+                        .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide).imageScale(.small)
+                    if help != nil { Color.clear.frame(width: AOMIcon.hitArea, height: 1) }
+                }
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(AOMModuleButtonStyle())
+        .menuIndicator(.hidden)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .accessibilityHint(detail ?? "")
+        .overlay(alignment: .trailing) {
+            if let help { AOMInfoButton(help, topic: title).padding(.trailing, AOMSpace.x3) }
+        }
+    }
+}
+
+/// A setting with a few choices: a module among modules, and a row with the
+/// system's pop-up anywhere else.
+struct AOMChoiceRow<Value: Hashable>: View {
+    let title: String
+    var detail: String?
+    let symbol: String
+    var help: String?
+    var indent = false
+    @Binding var selection: Value
+    let choices: [(value: Value, title: String)]
+    @Environment(\.aomModules) private var modules
+
+    init(_ title: String, detail: String? = nil, symbol: String, indent: Bool = false, help: String? = nil,
+         selection: Binding<Value>, _ choices: [(Value, String)]) {
+        self.title = title
+        self.detail = detail
+        self.symbol = symbol
+        self.help = help
+        self.indent = indent
+        self._selection = selection
+        self.choices = choices.map { (value: $0.0, title: $0.1) }
+    }
+
+    /// Pure: the words of what is chosen; nothing for a value that isn't listed.
+    static func words(_ value: Value, _ choices: [(value: Value, title: String)]) -> String {
+        choices.first { $0.value == value }?.title ?? ""
+    }
+
+    private var options: some View { ForEach(choices, id: \.value) { Text($0.title).tag($0.value) } }
+
+    var body: some View {
+        if modules {
+            AOMModuleMenu(title: title, detail: detail, value: Self.words(selection, choices), symbol: symbol, help: help) {
+                Picker(title, selection: $selection) { options }.pickerStyle(.inline).labelsHidden()
+            }
+        } else {
+            AOMSettingRow(title, detail: detail, symbol: symbol, indent: indent, help: help) {
+                AOMPopUp(title, selection: $selection) { options }
+            }
+        }
+    }
+}
+
+/// What a page is working on, one of two or three: big capsules, the chosen one
+/// lit. Filters and sizes stay the system's small segments.
+struct AOMWorkTabs<Value: Hashable>: View {
+    struct Item: Identifiable {
+        let id: Value
+        let title: String
+        let symbol: String
+    }
+
+    let label: String
+    @Binding var selection: Value
+    let items: [Item]
+
+    init(_ label: String, selection: Binding<Value>, _ items: [(Value, String, String)]) {
+        self.label = label
+        self._selection = selection
+        self.items = items.map { Item(id: $0.0, title: $0.1, symbol: $0.2) }
+    }
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x2) {
+            ForEach(items) { item in
+                let chosen = item.id == selection
+                Button { selection = item.id } label: {
+                    HStack(spacing: AOMSpace.x2) {
+                        Image(systemName: item.symbol).font(AOMFont.section).symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(chosen ? AOMColor.accent : AOMColor.textGuide)
+                        Text(item.title).aomText(AOMFont.headline.weight(.semibold), chosen ? AOMColor.text : AOMColor.textGuide).lineLimit(1)
+                    }
+                    .padding(.horizontal, AOMSpace.x4)
+                    .frame(minWidth: AOMSize.workTab.width, minHeight: AOMSize.workTab.height)
+                }
+                .buttonStyle(AOMModuleButtonStyle(lit: chosen))
+                .accessibilityLabel(item.title)
+                .accessibilityAddTraits(.aomSelected(chosen, base: .isButton))
+            }
+        }
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+}
+
 /// Modules side by side, as many as fit, each as high as the tallest beside it.
-/// One that needs the width takes more of the line, a notice all of it, and the
-/// last of a line reaches its end, so no line ends in a hole.
+/// One that needs the width takes more of the line, a notice all of it, and
+/// those of one line share it evenly, so no line ends in a hole or in one that
+/// is longer than its neighbours.
 struct AOMModuleGrid: Layout {
     var minimum: CGFloat = AOMSize.moduleMin
     var gap: CGFloat = AOMSpace.x2 + AOMSpace.x0_5
+    /// Every line holds as many as the others (eight as 8, 4 + 4 or pairs).
+    var even = false
 
     /// Pure: how many stand side by side in `width`; one fewer where the last
     /// line would hold a single one.
@@ -159,6 +300,19 @@ struct AOMModuleGrid: Layout {
         let fit = max(1, Int((width + gap) / (minimum + gap)))
         let used = min(fit, max(1, count))
         return used > 2 && count > used && count % used == 1 ? used - 1 : used
+    }
+
+    /// Pure: the most that fit side by side with every line full.
+    static func evenColumns(width: CGFloat, count: Int, minimum: CGFloat, gap: CGFloat) -> Int {
+        let fit = max(1, Int((width + gap) / (minimum + gap)))
+        return (1...max(1, min(fit, count))).last { count % $0 == 0 } ?? 1
+    }
+
+    /// Pure: how wide each of a line is, by the places it takes.
+    static func widths(spans: [Int], width: CGFloat, gap: CGFloat) -> [CGFloat] {
+        let places = max(1, spans.reduce(0, +))
+        let one = (width - gap * CGFloat(places - 1)) / CGFloat(places)
+        return spans.map { one * CGFloat($0) + gap * CGFloat($0 - 1) }
     }
 
     /// Pure: which stand on each line.
@@ -179,26 +333,22 @@ struct AOMModuleGrid: Layout {
     private struct Spot { let index: Int; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat }
 
     private func spots(_ width: CGFloat, _ subviews: Subviews) -> (spots: [Spot], height: CGFloat) {
-        let columns = Self.columns(width: width, count: subviews.filter { !$0[AOMModuleWide.self] }.count, minimum: minimum, gap: gap)
+        let columns = even ? Self.evenColumns(width: width, count: subviews.count, minimum: minimum, gap: gap)
+            : Self.columns(width: width, count: subviews.filter { !$0[AOMModuleWide.self] }.count, minimum: minimum, gap: gap)
         let one = (width - gap * CGFloat(columns - 1)) / CGFloat(columns)
         // What grows past two lines of words in one column, or whose control
         // would press its name together, takes two.
         let spans = subviews.map { view in
             if view[AOMModuleWide.self] { return columns }
+            if even { return 1 }
             let size = view.sizeThatFits(ProposedViewSize(width: one, height: nil))
             return size.height > AOMSize.module + AOMSpace.x3 || size.width > one + 1 ? 2 : 1
         }
         var spots: [Spot] = [], y: CGFloat = 0
         for line in Self.lines(spans: spans, columns: columns) {
-            var x: CGFloat = 0, widths: [CGFloat] = []
-            for index in line {
-                let span = CGFloat(min(columns, spans[index]))
-                let wide = one * span + gap * (span - 1)
-                widths.append(index == line.upperBound - 1 ? width - x : wide)
-                x += wide + gap
-            }
+            let widths = Self.widths(spans: line.map { min(columns, spans[$0]) }, width: width, gap: gap)
             let height = zip(line, widths).map { subviews[$0].sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
-            x = 0
+            var x: CGFloat = 0
             for (index, wide) in zip(line, widths) {
                 spots.append(Spot(index: index, x: x, y: y, width: wide, height: height))
                 x += wide + gap

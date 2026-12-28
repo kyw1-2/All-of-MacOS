@@ -120,24 +120,27 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
         let next = AOMTodayBoard.nowAndNext(rows, limit: AOMTodayLayout.agendaLimit).rows
         if shows(.work), fit.listsSideBySide {
             let leads = AOMTodayLayout.agendaLeads(rows: next.count, hasLive: hasLive)
-            HStack(alignment: .top, spacing: Self.gap) {
+            // 9.10: what is next and what was done on one pane, told apart by
+            // the room between them. Two or three cards with an edge each
+            // made a dashboard of it.
+            HStack(alignment: .top, spacing: AOMSpace.x2) {
                 nowAndNext(rows, agendaLeads: leads)
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .aomCardBackground()
-                VStack(alignment: .leading, spacing: Self.gap) {
+                VStack(alignment: .leading, spacing: 0) {
                     if leads { AOMTodayAgentLine(now: clock) }
                     workCard(compact: leads ? AOMTodayAgentLine.isShown(at: clock) : !hasLive && next.isEmpty)
                         .frame(maxHeight: .infinity, alignment: .top)
-                        .aomCardBackground()
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .fixedSize(horizontal: false, vertical: true)
+            .aomCardBackground()
         } else {
-            VStack(alignment: .leading, spacing: Self.gap) {
-                nowAndNext(rows, agendaLeads: false).aomCardBackground()
-                if shows(.work) { workCard().aomCardBackground() }
+            VStack(alignment: .leading, spacing: 0) {
+                nowAndNext(rows, agendaLeads: false)
+                if shows(.work) { workCard() }
             }
+            .aomCardBackground()
         }
     }
 
@@ -305,7 +308,7 @@ struct AOMTodayLayout: Equatable {
 /// starts no watcher. A manual refresh asks for current readings.
 private struct AOMTodayAgentLine: View {
     let now: Date
-    /// On a pane of its own, or over what is next in that one's.
+    /// At the head of a column, or over what is next inside that part.
     var standsAlone = true
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
     @ObservedObject private var setUp = AgentSetUp.shared
@@ -323,14 +326,8 @@ private struct AOMTodayAgentLine: View {
             }
             // Its rows' own inset: the words start where the card's do.
             .padding(.horizontal, standsAlone ? AOMSpace.x3 : -AOMSpace.x1)
-            .padding(.vertical, standsAlone ? AOMSpace.x3 : 0)
-            .modifier(AOMOwnPane(on: standsAlone))
-            if !standsAlone { AOMDivider() }
+            .padding(.top, standsAlone ? AOMSpace.x4 : 0)
+            .padding(.bottom, standsAlone ? 0 : AOMSpace.x3)
         }
     }
-}
-
-private struct AOMOwnPane: ViewModifier {
-    let on: Bool
-    func body(content: Content) -> some View { if on { content.aomCardBackground() } else { content } }
 }

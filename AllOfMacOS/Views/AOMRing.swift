@@ -120,8 +120,8 @@ struct AOMFoldButton: View {
 }
 
 /// A page's folded part: its name with a chevron, and a line on what is in it.
-/// 9.10: the line is a module like the others; it was a card with a chevron on
-/// a disc at its far end.
+/// 9.10: the line is a capsule pressed anywhere, a step lower than the settings
+/// it opens; it was a card with a chevron on a disc at its far end.
 struct AOMDisclosureCardStyle: DisclosureGroupStyle {
     var detail: String?
     var symbol = "slider.horizontal.3"
@@ -133,9 +133,9 @@ struct AOMDisclosureCardStyle: DisclosureGroupStyle {
                 withAnimation(reduceMotion ? nil : AOMMotion.standard) { configuration.isExpanded.toggle() }
             } label: {
                 HStack(spacing: AOMSpace.x3) {
-                    AOMModuleDisc(symbol: symbol)
-                    VStack(alignment: .leading, spacing: 1) {
-                        configuration.label.aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
+                    AOMModuleDisc(symbol: symbol, size: AOMSize.foldDisc)
+                    HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x3) {
+                        configuration.label.aomText(AOMFont.headline.weight(.semibold), AOMColor.text).fixedSize()
                         if let detail { Text(detail).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
@@ -143,9 +143,9 @@ struct AOMDisclosureCardStyle: DisclosureGroupStyle {
                         .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
                         .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
                 }
-                .padding(.leading, (AOMSize.module - AOMSize.moduleDisc) / 2)
+                .padding(.leading, (AOMSize.foldRow - AOMSize.foldDisc) / 2)
                 .padding(.trailing, AOMSpace.x5)
-                .frame(minHeight: AOMSize.module)
+                .frame(minHeight: AOMSize.foldRow)
             }
             .buttonStyle(AOMModuleButtonStyle())
             .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")

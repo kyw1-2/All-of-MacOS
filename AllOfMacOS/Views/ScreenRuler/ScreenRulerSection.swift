@@ -63,14 +63,8 @@ struct ScreenRulerSection: View {
                 }
             }
             AOMToggleRow("Show pixels with points", detail: "On Retina displays, as 120 pt · 240 px", symbol: "squareshape.split.3x3", isOn: $showsBothUnits)
-            AOMSettingRow("Copy format", detail: copyFormat == .css ? "⌘C copies CSS sizes, in points"
-                                                                    : "⌘C copies \(copyFormat.example)", symbol: "doc.on.doc") {
-                AOMPopUp("Copy format", selection: $copyFormatRaw) {
-                    ForEach(ScreenRulerCopyFormat.allCases) { format in
-                        Text(format.title).tag(format.rawValue)
-                    }
-                }
-            }
+            AOMChoiceRow("Copy format", detail: copyFormat == .css ? "⌘C copies CSS sizes, in points" : "⌘C copies \(copyFormat.example)",
+                         symbol: "doc.on.doc", selection: $copyFormatRaw, ScreenRulerCopyFormat.allCases.map { ($0.rawValue, $0.title) })
         }
     }
 

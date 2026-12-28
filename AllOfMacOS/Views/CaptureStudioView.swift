@@ -641,15 +641,15 @@ struct CaptureStudioView: View {
         var step: RecordingStep?
         let action: () -> Void
 
-        /// One word under the icon where six tiles share a narrow row.
-        var short: String {
+        /// Under the name of one without keys.
+        var about: String {
             switch id {
-            case "area": "Area"
-            case "fullScreen": "Full"
-            case "scrolling": "Scroll"
-            case "text": "Text"
-            case "record": "Record"
-            default: title
+            case "area": "Drag a frame"
+            case "window": "Click a window"
+            case "fullScreen": "This display"
+            case "scrolling": "A long page"
+            case "text": "Copies words"
+            default: "Video or GIF"
             }
         }
     }
@@ -700,70 +700,31 @@ struct CaptureStudioView: View {
     /// The modes with a tile of their own, in order; the rest are under More.
     static let tileIDs = ["area", "window", "fullScreen", "scrolling", "text", "record"]
 
-    /// Every way to capture in one bar (9.4; six cards before, a third of the
-    /// first screen with the title over them): each names itself and its keys,
-    /// beside its icon where they fit a line, under its name where they don't,
-    /// and in a narrow window the name alone stands under the icon. The timer
-    /// and the rarer tools end it.
+    /// Every way to capture as a capsule of its own, pressed anywhere, with its
+    /// keys under its name (9.10; one flat bar before): the timer and the
+    /// rarer tools are two more, so every line is full.
     private var captureTiles: some View {
         let shown = Self.tileIDs.compactMap { id in tools.first { $0.id == id } }
-        return ViewThatFits(in: .horizontal) {
-            toolBar(shown, .inline)
-            toolBar(shown, .double)
-            toolBar(shown, .compact)
-            toolBar(shown, .stacked)
+        return AOMModuleGrid(minimum: AOMSize.captureTile, gap: AOMSpace.x2, even: true) {
+            ForEach(shown) { tile($0) }
+            selfTimerMenu
+            moreMenu
         }
-        .padding(AOMSpace.x1)
-        .aomCardBackground()
         .fixedSize(horizontal: false, vertical: true)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("capture.tiles", ["count": shown.count, "step": recordingSteps.first?.title ?? ""])
 #endif
     }
 
-    private enum ToolLook { case inline, double, compact, stacked }
-
-    private func toolBar(_ shown: [Tool], _ look: ToolLook) -> some View {
-        HStack(spacing: AOMSpace.x0_5) {
-            ForEach(shown) { tile($0, look) }
-            Rectangle().fill(AOMColor.hairline).frame(width: 1, height: AOMSpace.x6).padding(.horizontal, AOMSpace.x1)
-                .accessibilityHidden(true)
-            HStack(spacing: AOMSpace.x2) {
-                selfTimerMenu
-                moreMenu
-            }
-            .controlSize(.regular)
-            .padding(.horizontal, AOMSpace.x1)
+    private func tile(_ tool: Tool) -> some View {
+        Button(action: tool.action) {
+            // Record's red is the light a camera shows, the only colour here.
+            AOMModuleFace(title: tool.title, detail: tool.step?.title ?? tool.shortcut ?? tool.about,
+                          symbol: tool.step == nil ? tool.symbol : "exclamationmark.triangle.fill",
+                          tint: tool.step != nil ? AOMColor.warningText : tool.id == "record" ? AOMTone.recording.color : nil,
+                          detailInk: tool.step == nil ? AOMColor.textGuide : AOMColor.warningText)
         }
-    }
-
-    private func tile(_ tool: Tool, _ look: ToolLook) -> some View {
-        let stacked = look == .stacked
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: AOMSpace.x0_5)) : AnyLayout(HStackLayout(spacing: AOMSpace.x2))
-        let words = look == .inline ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: AOMSpace.x2))
-            : AnyLayout(VStackLayout(alignment: stacked ? .center : .leading, spacing: 0))
-        return Button(action: tool.action) {
-            layout {
-                // Record's red is the light a camera shows, the only colour here.
-                AOMTitleMark(tool.symbol, color: tool.id == "record" ? AOMTone.recording.color : AOMColor.text)
-                    .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                words {
-                    Text(stacked || look == .compact ? tool.short : tool.title).aomText(AOMFont.body.weight(.semibold), AOMColor.text)
-                    if let step = tool.step {
-                        Label(step.title, systemImage: "exclamationmark.triangle.fill").labelStyle(.titleAndIcon)
-                            .aomText(stacked ? AOMFont.badge : AOMFont.callout, AOMColor.warningText)
-                    } else if !stacked, look != .compact, let keys = tool.shortcut {
-                        Text(keys).aomText(AOMFont.callout, AOMColor.textGuide)
-                    }
-                }
-                .lineLimit(1)
-                .fixedSize()
-            }
-            .padding(.horizontal, AOMSpace.x2)
-            .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(AOMRowButtonStyle())
+        .buttonStyle(AOMModuleButtonStyle())
         .disabled(tool.disabled)
         .help(tool.help ?? (tool.shortcut.map { "\(tool.title) (\($0))" } ?? tool.title))
         .accessibilityLabel(tool.title)
@@ -774,23 +735,17 @@ struct CaptureStudioView: View {
     /// interval). 9.0: one menu; a click used to start it and only a long
     /// press showed the lengths.
     private var selfTimerMenu: some View {
-        Menu {
+        AOMModuleMenu(title: "Self-Timer", value: "\(selfTimerInterval) seconds", symbol: "timer") {
             Button("Capture an Area in \(selfTimerInterval) Seconds") { CaptureCoordinator.shared.captureWithSelfTimer() }
             Divider()
             AOMPicker("Count Down", selection: $selfTimerInterval, SelfTimerInterval.choices, id: \.self) { Text("\($0) Seconds").tag($0) }
             .pickerStyle(.inline)
-        } label: {
-            Label("\(selfTimerInterval) s Timer", systemImage: "timer").monospacedDigit()
         }
-        .menuStyle(.aomSoft)
-        .fixedSize()
         .help("Self-Timer: capture an area after \(selfTimerInterval) seconds")
-        .accessibilityLabel("Self-Timer")
-        .accessibilityValue("\(selfTimerInterval) seconds")
     }
 
     private var moreMenu: some View {
-        Menu {
+        AOMModuleMenu(title: "More", value: "QR code, ruler", symbol: "ellipsis") {
             ForEach(tools.filter { !Self.tileIDs.contains($0.id) }) { tool in
                 Button { tool.action() } label: { Label(tool.title + (tool.shortcut.map { "  \($0)" } ?? ""), systemImage: tool.symbol) }
             }
@@ -799,11 +754,7 @@ struct CaptureStudioView: View {
             Button { AnnotationEditorController.shared.chooseImageOrProject() } label: { Label("Open and Annotate…", systemImage: "pencil.and.outline") }
             Toggle("Add Copied Text to Clipboard", isOn: Binding(get: { textCapture.additiveClipboard },
                                                                  set: { textCapture.additiveClipboard = $0 }))
-        } label: {
-            Text("More")
         }
-        .menuStyle(.aomSoft)
-        .fixedSize()
         .accessibilityLabel("More capture tools")
         .help("All-In-One, QR Code, Measure Screen and more")
     }
