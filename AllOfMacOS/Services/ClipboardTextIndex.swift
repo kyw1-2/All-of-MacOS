@@ -27,9 +27,7 @@ final class ClipboardTextIndex: @unchecked Sendable {
             var parts = [entry.title, entry.sourceName, entry.text, entry.recognizedText, entry.note].compactMap { $0 }
             if entry.kind == .file { parts += entry.fileURLs.map(\.path) }
             parts += entry.tagList
-            var bytes: [UInt8] = []
-            for part in parts { bytes += ClipboardTextIndex.folded(part); bytes.append(0) }
-            self.bytes = bytes
+            bytes = ClipboardTextIndex.searchBytes(parts)
         }
 
         func are(of entry: ClipboardEntry) -> Bool {
@@ -156,14 +154,43 @@ final class ClipboardTextIndex: @unchecked Sendable {
     /// Whatever the comparison of the language takes for the same becomes the
     /// same here: case, accents, width, and ² or ① for their figures.
     static func folded(_ text: String) -> [UInt8] {
-        var bytes = Array(text.utf8)
-        if bytes.allSatisfy({ $0 < 0x80 }) {
-            for index in bytes.indices where bytes[index] >= 0x41 && bytes[index] <= 0x5A { bytes[index] |= 0x20 }
-            return bytes
+        Array(foldedString(text).utf8)
+    }
+
+    // Reserve once, including the final separator. Appending it after a
+    // large text otherwise often doubles the buffer kept for that clip.
+    static func searchBytes(_ parts: [String]) -> [UInt8] {
+        let strings = parts.map(foldedString)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(strings.reduce(strings.count) { $0 + $1.utf8.count })
+        for string in strings {
+            bytes.append(contentsOf: string.utf8)
+            bytes.append(0)
         }
-        return Array(text.precomposedStringWithCompatibilityMapping
+        return bytes
+    }
+
+    private static func foldedString(_ text: String) -> String {
+        // Swift's ASCII lowercase maps exactly A...Z. Check eight bytes
+        // at a time, including unaligned slices, never past the last byte.
+        var view = text
+        let ascii = view.withUTF8 { buffer -> Bool in
+            let raw = UnsafeRawBufferPointer(buffer)
+            var i = 0
+            while i + 8 <= raw.count {
+                if raw.loadUnaligned(fromByteOffset: i, as: UInt64.self) & 0x8080808080808080 != 0 { return false }
+                i += 8
+            }
+            while i < raw.count {
+                if raw[i] >= 128 { return false }
+                i += 1
+            }
+            return true
+        }
+        if ascii { return text.lowercased() }
+        return text.precomposedStringWithCompatibilityMapping
             .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current)
-            .precomposedStringWithCanonicalMapping.utf8)
+            .precomposedStringWithCanonicalMapping
     }
 
     private static func has(_ bytes: [UInt8], _ needle: [UInt8]) -> Bool {
