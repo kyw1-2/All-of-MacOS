@@ -5,6 +5,18 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.10.0 — big capsules on a see-through page
+
+Control Center is the model for the main window. Sources: `docs/AOM-9.10.0-UI-References.md`.
+
+- **One thing is one capsule** (`AOMModuleToggle`, `AOMModuleFace`, `AOMModuleGrid`): its symbol on a 40 pt disc, its name, and how it stands under it, 64 pt high at least. **All of it is pressed**, never a small switch at the end of a line. On is a lit capsule with the disc in the accent; off is grey glass.
+- **A page's settings are an `AOMModuleSection`**: the same `AOMToggleRow` and `AOMSettingRow`, drawn as modules side by side. A list of things a click selects (automations, rules, text actions) stays a list with switches.
+- **The page and its panes are see-through** (`AOMColor.pane`, `AOMColor.module`, `AOMTranslucency.Level.page`). Reduce Transparency and Increase Contrast make them solid. Plain fills, not one glass effect each.
+- **No lines between rows on a page**; space parts them. Settings and sheets, with lower rows, keep theirs. A row with a switch flips from anywhere on it.
+- **Every button, pop-up and segment is a capsule**, from `AOMControls` and `AOMDesignKit` only. Grey unless it is the main action.
+- **Lists and inspectors stand on the page at its full height**, one line between them. No card beside a card.
+- **A title starts where its panes start.** Only inside a card is it set in.
+
 ## 9.9.0 — the press is answered first
 
 - **What was pressed changes at once**; what has to be built for it comes a frame later. Nothing is built for a page that was only passed on the way.
@@ -417,9 +429,8 @@ Controls never take an identity colour (Today's Start is the ring's indigo, the 
 
 ## Surfaces
 
-- Groups (`aomCard`, `AOMCardSurface`, `AOMSection`, settings rows) are `AOMCardFill` with `AOMColor.group`: opaque,
-  one short shadow in Light; the hover and press steps are `groupHover` and `groupPressed`. A 1 pt
-  hairline appears only with Increase Contrast or Show Borders. Glass is chrome only (toolbar, sidebar, HUDs,
+- Groups (`aomCard`, `AOMCardSurface`, `AOMSection`, settings rows) are `AOMCardFill` with `AOMColor.pane`: see-through
+  (9.10), and `AOMColor.group` with its `groupHover` and `groupPressed` where transparency is off. Glass is chrome only (toolbar, sidebar, HUDs,
   floating panels), never a card.
 - Objects (`aomObjectCard`: a clip, a capture, a tile) are `AOMColor.object`, a card like the rest whose fill changes
   under the pointer. A selected object gets a 2 pt ring 1 pt outside its edge.
@@ -554,7 +565,7 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   never a card's fill; hover and press take 0.12 s (`hoverCurve`); scope chips are text-only with a label fill for
   the selection.
 - since 8.4: size follows importance (`AOMButtonMetrics`: mini 22, small 26, regular 30, large 36, extra
-  large 44; since 9.0-o only the filled one is a capsule). Pages and cards default to regular controls (`AOMPage`); an
+  large 44; since 9.10 each is a capsule). Pages and cards default to regular controls (`AOMPage`); an
   empty page's starting action is large; inspectors, popovers, tables, the floating mixer and the menu bar panel
   stay small, the dense exception Apple keeps. Icon buttons are 28×28 (`AOMIcon.hitArea`). An action or value
   appears without hover: a page's shortcut is always shown, and a selected card keeps its actions; only buttons

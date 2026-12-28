@@ -291,7 +291,7 @@ struct AOMDirectoryRow: View {
             .padding(.vertical, AOMSpace.x2)
             .frame(maxWidth: .infinity, minHeight: AOMSize.directoryRow, alignment: .leading)
         }
-        .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.card))
+        .buttonStyle(AOMModuleButtonStyle())
         .help(detail)
         .accessibilityLabel("Open \(title)")
         .accessibilityHint(detail)

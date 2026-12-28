@@ -1,3 +1,11 @@
+## [9.10.0] - 2026-12-28 — Big, and see-through
+
+- **Capsules you press anywhere**: switches and tools in the main window are large modules as in Control Center, with a symbol, a name and how it stands now. What is on is lit. The small switches at the end of long lines are gone from the pages.
+- **A see-through page**: the desktop's colour comes through, and panes stand a step lighter on it. Reduce Transparency and Increase Contrast keep everything solid.
+- **Today** has its actions, this Mac, what is next and recent activity on panes of their own instead of one ruled card.
+- **Fewer lines**: rows on a page are parted by space, and lists stand at the page's full height instead of floating as cards.
+- **Buttons, pop-ups and segments** share one capsule shape and are a little larger.
+
 ## [9.9.0] - 2026-12-28 — It answers first
 
 - **Pages**: the sidebar and the title change with the press. A page that isn't open yet follows a frame later, and pages passed on the way with the arrow keys are no longer built.

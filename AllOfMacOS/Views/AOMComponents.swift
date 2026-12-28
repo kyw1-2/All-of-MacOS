@@ -483,9 +483,13 @@ extension EnvironmentValues {
 struct AOMRowDivider: View {
     var inset: CGFloat = AOMSpace.rowInset
     var trailingInset: CGFloat = AOMSpace.rowInset
+    /// 9.10: on a page the space between rows parts them; a line under each
+    /// made it look ruled. Settings and sheets, whose rows are lower, keep theirs.
+    @Environment(\.aomPageTab) private var page
+    @Environment(\.aomContrast) private var contrast
 
     var body: some View {
-        AOMDivider()
+        AOMDivider().opacity(page == nil || contrast == .increased ? 1 : 0)
             .padding(.leading, inset)
             .padding(.trailing, trailingInset)
             .accessibilityHidden(true)
