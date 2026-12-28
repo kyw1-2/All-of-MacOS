@@ -816,12 +816,30 @@ final class ClipboardStore: ObservableObject {
 
     nonisolated static func ordered(_ entries: [ClipboardEntry], board: UUID?, boards: [ClipboardPinboard]) -> [ClipboardEntry] {
         guard let board, let order = boards.first(where: { $0.id == board })?.itemOrder else { return entries }
-        let positions = Dictionary(order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
-        return entries.enumerated().sorted {
-            let left = positions[$0.element.id] ?? (order.count + $0.offset)
-            let right = positions[$1.element.id] ?? (order.count + $1.offset)
-            return left < right
-        }.map(\.element)
+        guard entries.count > 1, !order.isEmpty else { return entries }
+        // Walk the board once. Only index visible matches, even for a very
+        // large board. A repeated order ID is consumed just once. Chain any
+        // duplicate entry IDs in source order, including restored archives.
+        var heads: [UUID: Int] = [:]
+        heads.reserveCapacity(entries.count)
+        var next: [Int: Int] = [:]
+        for i in entries.indices.reversed() {
+            if let following = heads.updateValue(i, forKey: entries[i].id) { next[i] = following }
+        }
+        var result: [ClipboardEntry] = []
+        for id in order {
+            guard var i = heads.removeValue(forKey: id) else { continue }
+            if result.isEmpty { result.reserveCapacity(entries.count) }
+            while true {
+                result.append(entries[i])
+                guard let following = next[i] else { break }
+                i = following
+            }
+            if heads.isEmpty { return result }
+        }
+        guard !result.isEmpty else { return entries }
+        for entry in entries where heads[entry.id] != nil { result.append(entry) }
+        return result
     }
 
     func moveBoard(_ id: UUID, before target: UUID) {
@@ -911,6 +929,28 @@ final class ClipboardStore: ObservableObject {
     /// What history, search, the launcher, suggestions and automations see.
     func visibleEntries(revealing board: UUID? = nil) -> [ClipboardEntry] {
         Self.withoutLocked(entries, locked: lockedBoardsHidden(viewing: board))
+    }
+
+    /// The launcher and menu panel never reveal a locked pinboard.
+    /// Apply visibility before counting rows, and only the panel also
+    /// skips expired items here. Actions still recheck the live entry.
+    func visiblePrefix(_ limit: Int, unexpiredAt now: Date? = nil) -> [ClipboardEntry] {
+        Self.visiblePrefix(entries, locked: lockedBoardsHidden(viewing: nil), limit: limit, unexpiredAt: now)
+    }
+
+    nonisolated static func visiblePrefix(_ entries: [ClipboardEntry], locked: Set<UUID>, limit: Int,
+                                          unexpiredAt now: Date?) -> [ClipboardEntry] {
+        guard limit > 0 else { return [] }
+        if locked.isEmpty && now == nil { return Array(entries.prefix(limit)) }
+        var rows: [ClipboardEntry] = []
+        rows.reserveCapacity(min(limit, entries.count))
+        for entry in entries {
+            if !locked.isEmpty && !entry.pinboardIDs.isDisjoint(with: locked) { continue }
+            if let now, entry.hasExpired(at: now) { continue }
+            rows.append(entry)
+            if rows.count == limit { break }
+        }
+        return rows
     }
 
     /// What may be on the screen outside the shelf's own list: everything but
@@ -1826,13 +1866,46 @@ final class ClipboardStore: ObservableObject {
         scheduleSave()
     }
 
+    // The menu refreshes for events unrelated to copies. Store no rows,
+    // only dates and a count. Re-evaluate time even when the revision is
+    // unchanged (including a clock change or a different lookahead).
+    struct ExpiryCounts {
+        private var revision: Int?
+        private var dates: [Date] = []
+        private var once = 0
+
+        mutating func count(_ entries: [ClipboardEntry], revision: Int, at date: Date, within interval: TimeInterval) -> Int {
+            if entries.count > 10_000 {
+                return entries.reduce(0) { count, entry in
+                    guard let expiry = entry.expiresAt else { return count + (entry.pastesOnce ? 1 : 0) }
+                    return count + (expiry.timeIntervalSince(date) <= interval ? 1 : 0)
+                }
+            }
+            if self.revision != revision {
+                dates.removeAll(keepingCapacity: true)
+                once = 0
+                // Borrow the contiguous rows just for this scan. Copying the
+                // whole entry per field also retains every payload and tag.
+                entries.withUnsafeBufferPointer { rows in
+                    for i in rows.indices {
+                        if let expiry = rows[i].expiresAt { dates.append(expiry) }
+                        else if rows[i].burnAfterPaste == true { once += 1 }
+                    }
+                }
+                self.revision = revision
+            }
+            var total = once
+            for expiry in dates where expiry.timeIntervalSince(date) <= interval { total += 1 }
+            return total
+        }
+    }
+
+    private var expiryCounts = ExpiryCounts()
+
     /// Items that will expire within the next day, for the panel badge.
     func expiringSoonCount(within interval: TimeInterval = 86_400) -> Int {
         let date = now()
-        return entries.reduce(0) { count, entry in
-            guard let expiry = entry.expiresAt else { return count + (entry.pastesOnce ? 1 : 0) }
-            return count + (expiry.timeIntervalSince(date) <= interval ? 1 : 0)
-        }
+        return expiryCounts.count(entries, revision: revision, at: date, within: interval)
     }
 
     /// Tests and application termination can await durable storage without

@@ -235,13 +235,16 @@ enum PaletteApplications {
 
     /// Pure, no disk: `known` are the installed apps' paths (a snapshot's).
     static func merged(_ installed: [App], running: [URL], known: Set<String>) -> [App] {
-        var known = known
+        // Most running apps are already listed. Only split unknown
+        // paths into components, and never copy the installed path set.
+        var added = Set<String>()
         var extra: [App] = []
         for url in running where url.pathExtension == "app" {
             let path = url.standardizedFileURL.path
             // The system's own apps are listed from /System/Applications; an
             // app inside another app's bundle is that app's helper.
-            guard !path.hasPrefix("/System/"), !isInsideAnotherBundle(path), known.insert(path).inserted else { continue }
+            guard !path.hasPrefix("/System/"), !known.contains(path),
+                  !isInsideAnotherBundle(path), added.insert(path).inserted else { continue }
             extra.append(App(name: url.deletingPathExtension().lastPathComponent, url: url))
         }
         return extra.isEmpty ? installed : installed + extra
@@ -433,6 +436,12 @@ final class PaletteResultsCache: ObservableObject {
         return entries.map { entry in
             if let kept = clips[entry.id] { return kept }
             let row = make(entry)
+            if clips.count >= 600 {
+                // One minute of unrelated queries can visit the full archive.
+                // At two pages, retain hits on the current page, not old actions.
+                let keptIDs = Set(entries.prefix(300).map(\.id))
+                clips = clips.filter { keptIDs.contains($0.key) }
+            }
             clips[entry.id] = row
             return row
         }

@@ -412,7 +412,7 @@ struct QuickCommandPalette: View {
 
         /// Normalize the query once, including Korean initial consonants.
         /// Keep the fuzzy score for the tie-breaker instead of scoring twice.
-        private struct Matcher {
+        struct Matcher {
             let needle: [UInt8]
             let allowAliasPrefix: Bool
             let aliasNeedle: String
@@ -466,52 +466,72 @@ struct QuickCommandPalette: View {
         static func results(for items: [PaletteItem], query: String,
                             knowledge: PaletteKnowledge = PaletteKnowledge(), now: Date = Date()) -> [PaletteItem] {
             let trimmed = trimmedQuery(query)
-            let ranked = items.filter { $0.placement == .ranked }
+            // Keep the rows (including action closures) in one array. Only
+            // offsets and small sort keys move until the final order is known.
             guard !trimmed.isEmpty else {
-                let suggested = knowledge.suggestions(among: ranked.map(\.id), limit: 5, now: now)
-                let suggestions = suggested.compactMap { id -> PaletteItem? in
-                    guard var item = ranked.first(where: { $0.id == id }) else { return nil }
-                    item.isSuggestion = true
-                    return item
+                let ranked = items.indices.filter { items[$0].placement == .ranked }
+                let suggested = knowledge.suggestions(among: ranked.map { items[$0].id }, limit: 5, now: now)
+                var result: [PaletteItem] = []
+                result.reserveCapacity(ranked.count)
+                for id in suggested {
+                    guard let i = ranked.first(where: { items[$0].id == id }) else { continue }
+                    var row = items[i]
+                    row.isSuggestion = true
+                    result.append(row)
                 }
-                let groups = Dictionary(grouping: ranked.lazy.filter { !suggested.contains($0.id) }, by: \.section)
-                return suggestions + Section.emptyOrder.flatMap { groups[$0] ?? [] }
+                var sections: [Section: [Int]] = [:]
+                for i in ranked where !suggested.contains(items[i].id) {
+                    sections[items[i].section, default: []].append(i)
+                }
+                for section in Section.emptyOrder {
+                    for i in sections[section] ?? [] { result.append(items[i]) }
+                }
+                return result
             }
-            // Fuzzy matches (rank 4) are ordered by how well they match:
-            // "pms" puts Paste and Match Style before Pick Color from Screen.
+
             let matcher = Matcher(trimmed)
-            let pick = knowledge.pick(for: trimmed)
-            var ordered = ranked.compactMap { item -> (item: PaletteItem, rank: Int, closeness: Int, use: Double)? in
-                guard let result = matcher.match(item, matchingSection: true) else { return nil }
-                return (item: item, rank: result.rank, closeness: result.closeness,
-                        use: -knowledge.decayedScore(item.id, now: now))
+            var hits: [(rank: Int, closeness: Int, use: Double, index: Int)] = []
+            var pinned: [Int] = [], fallback: [Int] = []
+            for i in items.indices {
+                switch items[i].placement {
+                case .pinned: pinned.append(i)
+                case .fallback: fallback.append(i)
+                case .ranked:
+                    guard let match = matcher.match(items[i], matchingSection: true) else { continue }
+                    hits.append((match.rank, match.closeness, -knowledge.decayedScore(items[i].id, now: now), i))
+                }
             }
-                .enumerated()
-                .sorted { ($0.element.rank, $0.element.closeness, $0.element.use, $0.offset)
-                    < ($1.element.rank, $1.element.closeness, $1.element.use, $1.offset) }
-                .map(\.element.item)
-            let exactAlias = ordered.first?.userAlias == LauncherAliasStore.canonical(trimmed)
-            if !exactAlias, let pick, let index = ordered.firstIndex(where: { $0.id == pick }), index > 0 {
-                ordered.insert(ordered.remove(at: index), at: 0)
+            hits.sort { $0 < $1 }
+            if let first = hits.first, items[first.index].userAlias != matcher.aliasNeedle,
+               let pick = knowledge.pick(for: trimmed), let i = hits.firstIndex(where: { items[$0.index].id == pick }), i > 0 {
+                hits.insert(hits.remove(at: i), at: 0)
             }
-            return items.filter { $0.placement == .pinned } + ordered + items.filter { $0.placement == .fallback }
+            var result: [PaletteItem] = []
+            result.reserveCapacity(pinned.count + hits.count + fallback.count)
+            for i in pinned { result.append(items[i]) }
+            for hit in hits { result.append(items[hit.index]) }
+            for i in fallback { result.append(items[i]) }
+            return result
         }
 
-        /// 6.7: a launcher screen's rows keep their groups in order; within
-        /// a group, matches rank like the root's (prefix, contains, keywords,
-        /// fuzzy), stable. An empty query lists everything as built.
+        /// Even a group's nonmatching first row establishes its position.
         static func filtered(_ items: [PaletteItem], query: String) -> [PaletteItem] {
             let trimmed = trimmedQuery(query)
             guard !trimmed.isEmpty else { return items }
             let matcher = Matcher(trimmed)
-            var groupOrder: [String: Int] = [:]
-            for item in items where groupOrder[item.group ?? ""] == nil { groupOrder[item.group ?? ""] = groupOrder.count }
-            return items.enumerated().compactMap { offset, item -> (item: PaletteItem, key: (Int, Int, Int))? in
-                guard let level = matcher.match(item, matchingSection: false)?.rank else { return nil }
-                return (item, (groupOrder[item.group ?? ""] ?? 0, level, offset))
+            var groups: [String: Int] = [:]
+            var hits: [(group: Int, rank: Int, index: Int)] = []
+            for i in items.indices {
+                let group = items[i].group ?? ""
+                let position: Int
+                if let known = groups[group] { position = known }
+                else { position = groups.count; groups[group] = position }
+                if let level = matcher.match(items[i], matchingSection: false)?.rank {
+                    hits.append((position, level, i))
+                }
             }
-            .sorted { $0.key < $1.key }
-            .map(\.item)
+            hits.sort { $0 < $1 }
+            return hits.map { items[$0.index] }
         }
     }
 }
