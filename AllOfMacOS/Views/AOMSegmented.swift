@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A few choices side by side in the system's segmented control (9.0-o; N017,
-/// N023, P410). Options are `Text` or `Image` with a `.tag`, as in a Picker.
+/// A few choices side by side in the system's segmented control, a grey capsule
+/// as at the head of the menu bar panel (9.10). Options are `Text` or `Image` with a `.tag`, as in a Picker.
 /// Each choice takes its own width, or they share the one the caller gives
 /// (`fills`). In a row its label starts the line and the choices end it;
 /// `.labelsHidden()` hides the label.
@@ -26,7 +26,7 @@ struct AOMSegmented<Value: Hashable, Options: View>: View {
         }
     }
 
-    private var picker: some View { Picker(title, selection: $selection) { options }.pickerStyle(.segmented) }
+    private var picker: some View { Picker(title, selection: $selection) { options }.pickerStyle(.segmented).aomCapsuleControl() }
 }
 
 extension AOMSegmented {

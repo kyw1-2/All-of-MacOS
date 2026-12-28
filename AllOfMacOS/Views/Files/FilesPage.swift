@@ -175,15 +175,14 @@ struct FilesPage: View {
                 }
                 if arrangement.showsInspectorBeside, let inspectorURL {
                     AOMResizeDivider(width: $inspectorWidth, range: Self.inspectorRange,
-                                     displayed: width, maximum: available - inspectorReserved, line: false)
+                                     displayed: width, maximum: available - inspectorReserved)
                     inspector(inspectorURL)
                         .frame(maxHeight: .infinity)
-                        .aomPaneCard([.vertical, .trailing])
                         .frame(width: width)
                 }
             }
             if !arrangement.showsInspectorBeside, let inspectorURL {
-                inspector(inspectorURL).frame(height: 180).aomPaneCard([.horizontal, .bottom])
+                inspector(inspectorURL).frame(height: 180).aomPaneLine(.top)
             }
         }
         .aomPageGround()
@@ -319,9 +318,9 @@ struct FilesPage: View {
     // MARK: Disk images
 
     private var diskImageSection: some View {
-        AOMSection("Install from DMG",
+        AOMModuleSection("Install from DMG",
                    help: "Right-click a .dmg in Finder, choose Open With, then All of MacOS. AOM mounts the image in the background, finds the app and copies it into Applications. Existing apps ask before replacement.") {
-            AOMSettingRow("Install a Mac app", detail: "Use Open With in Finder or choose a disk image here") {
+            AOMSettingRow("Install a Mac app", detail: "Use Open With in Finder or choose a disk image here", symbol: "shippingbox") {
                 Button("Choose DMG…") {
                     let panel = AOMFilePicker.open(folders: false, multiple: false, types: [UTType(filenameExtension: "dmg") ?? .data])
                     if AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url {
@@ -338,11 +337,44 @@ struct FilesPage: View {
     // MARK: Open and Save dialogs
 
     private var dialogSection: some View {
-        AOMSection("Open and Save Dialogs",
-                   help: "When an Open or Save dialog is in front, a panel beside it lists folders. A click presses ⌘⇧G in the dialog, enters the folder's path and presses Return, then checks that the dialog went there.") {
-            AOMToggleRow("Show folders beside Open and Save dialogs",
-                         detail: "Finder windows, favorites, recent folders and files, and the clipboard's path",
-                         symbol: "macwindow.on.rectangle", isOn: $settings.dialogHelper)
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            AOMModuleSection("Open and Save Dialogs",
+                       help: "When an Open or Save dialog is in front, a panel beside it lists folders. A click presses ⌘⇧G in the dialog, enters the folder's path and presses Return, then checks that the dialog went there.") {
+                AOMToggleRow("Show folders beside Open and Save dialogs",
+                             detail: "Finder windows, favorites, recent folders and files, and the clipboard's path",
+                             symbol: "macwindow.on.rectangle", isOn: $settings.dialogHelper)
+                Group {
+                    AOMToggleRow("Finder windows", detail: "The folders open in the Finder, front to back", symbol: "macwindow", indent: true,
+                                 isOn: $settings.showsFinderWindows)
+                    if settings.showsFinderWindows, let permission = finderPermission, permission != .granted {
+                        AOMSettingRow(permission == .denied ? "Finder access is turned off" : "Finder access",
+                                      detail: finderPermissionDetail(permission), indent: true) {
+                            Button(permission == .denied ? "Open Settings" : "Allow…") { allowFinder(permission) }
+                        }
+                    }
+                    AOMToggleRow("Recent folders", detail: "Folders you went to, and where the newest downloads are", symbol: "clock.arrow.circlepath", indent: true,
+                                 isOn: $settings.showsRecentFolders)
+                    if settings.showsRecentFolders, !settings.hiddenRecents.isEmpty {
+                        AOMSettingRow("Hidden from Recent", detail: Self.hiddenRecentsDetail(settings.hiddenRecents), symbol: "eye.slash", indent: true) {
+                            Menu("Show Again") {
+                                ForEach(settings.hiddenRecents, id: \.self) { path in
+                                    Button(FilesPath.abbreviated(path)) { settings.showRecent(path) }
+                                }
+                                Divider()
+                                Button("Show All") { settings.showAllRecents() }
+                            }
+                            .menuStyle(.aomSoft)
+                        }
+                    }
+                    AOMToggleRow("The clipboard's path", detail: "When the clipboard holds a file or a path to one", symbol: "doc.on.clipboard", indent: true,
+                                 isOn: $settings.showsClipboardPath)
+                    AOMToggleRow("Recent files", detail: "New downloads and screenshots, to select in an Open dialog", symbol: "doc.badge.clock", indent: true,
+                                 isOn: $settings.showsRecentFiles)
+                    AOMToggleRow("⌘⌥1 to ⌘⌥9 go to favorites", detail: "While a dialog is in front", symbol: "star", indent: true,
+                                 isOn: $settings.favoriteShortcuts)
+                }
+                .disabled(!settings.dialogHelper)
+            }
             DisclosureGroup("See the dialog panel", isExpanded: illustrationBinding) {
                 FilesDialogIllustration(active: settings.dialogHelper)
                     .padding(.vertical, AOMSpace.x2)
@@ -350,37 +382,6 @@ struct FilesPage: View {
             .font(AOMFont.callout)
             .padding(.horizontal, AOMSpace.rowInset)
             .padding(.vertical, AOMSpace.x2)
-            Group {
-                AOMToggleRow("Finder windows", detail: "The folders open in the Finder, front to back", indent: true,
-                             isOn: $settings.showsFinderWindows)
-                if settings.showsFinderWindows, let permission = finderPermission, permission != .granted {
-                    AOMSettingRow(permission == .denied ? "Finder access is turned off" : "Finder access",
-                                  detail: finderPermissionDetail(permission), indent: true) {
-                        Button(permission == .denied ? "Open Settings" : "Allow…") { allowFinder(permission) }
-                    }
-                }
-                AOMToggleRow("Recent folders", detail: "Folders you went to, and where the newest downloads are", indent: true,
-                             isOn: $settings.showsRecentFolders)
-                if settings.showsRecentFolders, !settings.hiddenRecents.isEmpty {
-                    AOMSettingRow("Hidden from Recent", detail: Self.hiddenRecentsDetail(settings.hiddenRecents), indent: true) {
-                        Menu("Show Again") {
-                            ForEach(settings.hiddenRecents, id: \.self) { path in
-                                Button(FilesPath.abbreviated(path)) { settings.showRecent(path) }
-                            }
-                            Divider()
-                            Button("Show All") { settings.showAllRecents() }
-                        }
-                        .menuStyle(.aomSoft)
-                    }
-                }
-                AOMToggleRow("The clipboard's path", detail: "When the clipboard holds a file or a path to one", indent: true,
-                             isOn: $settings.showsClipboardPath)
-                AOMToggleRow("Recent files", detail: "New downloads and screenshots, to select in an Open dialog", indent: true,
-                             isOn: $settings.showsRecentFiles)
-                AOMToggleRow("⌘⌥1 to ⌘⌥9 go to favorites", detail: "While a dialog is in front", indent: true,
-                             isOn: $settings.favoriteShortcuts)
-            }
-            .disabled(!settings.dialogHelper)
         }
     }
 

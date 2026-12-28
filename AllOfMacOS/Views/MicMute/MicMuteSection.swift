@@ -18,7 +18,7 @@ struct MicMuteSection: View {
                     Button("Turn On") { switches.set(.micMute, on: true) }
                 }
             }
-            AOMSection("Microphone Mute",
+            AOMModuleSection("Microphone Mute",
                        help: "One shortcut mutes or unmutes the default microphone in every app at once, like a cough button. AOM uses the microphone's own mute switch, or its input volume when it has none.") {
                 stateRow
                 shortcutRow
@@ -29,11 +29,11 @@ struct MicMuteSection: View {
                              help: "A crossed-out microphone sits in the menu bar while the microphone is muted. Click it to unmute.",
                              isOn: $mic.showsMenuBarIndicator)
             }
-            AOMSection("Meetings", footer: "Push-to-talk reads only whether the chosen key is down, never what you type.") {
+            AOMModuleSection("Meetings", footer: "Push-to-talk reads only whether the chosen key is down, never what you type.") {
                 AOMToggleRow("Push to talk", detail: "Hold a key to talk while muted", symbol: "hand.raised",
                              help: "While the microphone is muted, holding the key opens it; letting go mutes it again. Needs Accessibility, which AOM already uses for gestures.",
                              isOn: $mic.pushToTalkEnabled)
-                AOMSettingRow("Key to hold", indent: true) {
+                AOMSettingRow("Key to hold", symbol: "keyboard", indent: true) {
                     AOMPopUp("Key to hold", selection: $mic.pushToTalkKey, MicPushToTalkKey.allCases) { Text($0.title).tag($0) }
                 }
                 .disabled(!mic.pushToTalkEnabled)

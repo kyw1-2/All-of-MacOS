@@ -26,12 +26,12 @@ struct SwishDockMenuBarExtraRows: View {
     private static let missionControlHelp = "In Mission Control and App Exposé, with the pointer on a window: pinch in to close it (twice: quit its app), swipe down to minimize it. Moving a window to another Space is not available: macOS 27 ignores synthetic input in Mission Control."
 
     var body: some View {
-        // A stack, not a Group: a Group would attach `onChange` to every row.
-        VStack(alignment: .leading, spacing: 0) {
+        // Each row is a module of its own in the section's grid.
+        Group {
             Group {
-                AOMToggleRow("Menu bar: tap to scroll to the top", indent: true, isOn: $scrollToTop)
+                AOMToggleRow("Menu bar: tap to scroll to the top", symbol: "arrow.up.to.line", indent: true, isOn: $scrollToTop)
                     .help(Self.scrollToTopHelp)
-                AOMSettingRow("Menu bar: tap, hold and scroll", indent: true) {
+                AOMSettingRow("Menu bar: tap, hold and scroll", symbol: "rectangle.stack", indent: true) {
                     AOMPopUp("Menu bar: tap, hold and scroll", selection: $switcher) {
                         Text("Window switcher").tag(TrackpadUtilityGestures.SwitcherMode.windows.rawValue)
                         Text("App switcher (⌘-Tab)").tag(TrackpadUtilityGestures.SwitcherMode.apps.rawValue)
@@ -40,12 +40,12 @@ struct SwishDockMenuBarExtraRows: View {
                 .help(Self.switcherHelp)
             }
             .dependentSetting(on: menuBarGestures)
-            AOMToggleRow("Mission Control gestures", isOn: $missionControlGestures)
+            AOMToggleRow("Mission Control gestures", symbol: "rectangle.3.group", isOn: $missionControlGestures)
                 .help(Self.missionControlHelp)
-        }
-        .onChange(of: missionControlGestures) { _, _ in
-            // The trackpad stream's consumers changed.
-            NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+                .onChange(of: missionControlGestures) { _, _ in
+                    // The trackpad stream's consumers changed.
+                    NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+                }
         }
     }
 
@@ -59,10 +59,10 @@ struct SwishDockMenuBarExtraRows: View {
         private static let appMenuHelp = "The Dock gestures also work on the front app's own menu, its name next to the Apple menu, for that app."
 
         var body: some View {
-            VStack(alignment: .leading, spacing: 0) {
-                AOMToggleRow("Dock: pinch twice", indent: true, isOn: $dockDoublePinch)
+            Group {
+                AOMToggleRow("Dock: pinch twice", symbol: "arrow.down.right.and.arrow.up.left", indent: true, isOn: $dockDoublePinch)
                     .help(Self.doublePinchHelp)
-                AOMToggleRow("Dock gestures on the app's menu", indent: true, isOn: $appMenuGestures)
+                AOMToggleRow("Dock gestures on the app's menu", symbol: "filemenu.and.selection", indent: true, isOn: $appMenuGestures)
                     .help(Self.appMenuHelp)
             }
             .dependentSetting(on: dockGestures)

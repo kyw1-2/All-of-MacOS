@@ -121,12 +121,12 @@ struct TextActionsBarDetail: View {
         // 7.38 (review): the rows dim while Text Actions is off (inside the
         // section, as `aomDependentRows` asks); the title and the line
         // that tells them from the preview keep their contrast.
-        AOMSection("Show the Bar When",
+        AOMModuleSection("Show the Bar When",
                    footer: settings.isOn ? nil : "Turn on the selection bar to use these triggers.") {
             Group {
-                AOMToggleRow("Dragging across text", isOn: $settings.showsOnDrag)
-                AOMToggleRow("Double- or triple-clicking text", detail: "A word, a line or a paragraph", isOn: $settings.showsOnDoubleClick)
-                AOMToggleRow("Selecting with ⇧ and the arrow keys", detail: "Once the keys rest for a moment",
+                AOMToggleRow("Dragging across text", symbol: "cursorarrow.motionlines", isOn: $settings.showsOnDrag)
+                AOMToggleRow("Double- or triple-clicking text", detail: "A word, a line or a paragraph", symbol: "cursorarrow.click.2", isOn: $settings.showsOnDoubleClick)
+                AOMToggleRow("Selecting with ⇧ and the arrow keys", detail: "Once the keys rest for a moment", symbol: "shift",
                              isOn: $settings.showsOnKeyboardSelection)
             }
             .aomDependentRows(enabled: settings.isOn)
@@ -134,12 +134,12 @@ struct TextActionsBarDetail: View {
     }
 
     private var timing: some View {
-        AOMSection("Timing") {
-            AOMSettingRow("Show after") {
+        AOMModuleSection("Timing") {
+            AOMSettingRow("Show after", symbol: "timer") {
                 AOMRowSlider("Show after", value: $settings.showDelay, in: TextActionsSettings.showDelayRange, step: 0.05,
                              format: AOMRowSlider.seconds)
             }
-            AOMSettingRow("Hide after", detail: "Once the pointer is away from the bar") {
+            AOMSettingRow("Hide after", detail: "Once the pointer is away from the bar", symbol: "eye.slash") {
                 AOMRowSlider("Hide after", value: $settings.hideDelay, in: TextActionsSettings.hideDelayRange, step: 0.5,
                              format: AOMRowSlider.seconds)
             }
@@ -148,10 +148,10 @@ struct TextActionsBarDetail: View {
     }
 
     private var copyFallback: some View {
-        AOMSection("Apps That Hide Their Selection",
+        AOMModuleSection("Apps That Hide Their Selection",
                    footer: "Some web views and Electron apps don't share the selection with Accessibility. This is off until you turn it on.") {
             AOMToggleRow("Use Copy to read the selection",
-                         detail: "Presses ⌘C, then puts the clipboard back; clipboard history skips it",
+                         detail: "Presses ⌘C, then puts the clipboard back; clipboard history skips it", symbol: "doc.on.doc",
                          help: "Only when an app shares nothing, never in password fields or under secure keyboard entry. File selections in Finder are ignored.",
                          isOn: $settings.readsWithCopy)
         }
@@ -159,8 +159,8 @@ struct TextActionsBarDetail: View {
     }
 
     private var shortcut: some View {
-        AOMSection("Shortcut") {
-            AOMSettingRow("Show Text Actions", detail: shortcutDetail) {
+        AOMModuleSection("Shortcut") {
+            AOMSettingRow("Show Text Actions", detail: shortcutDetail, symbol: "command") {
                 Button("Change…") { showShortcutSettings() }
                     .help("Set the shortcut in Settings › Shortcuts")
             }

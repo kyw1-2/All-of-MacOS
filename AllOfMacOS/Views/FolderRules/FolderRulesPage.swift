@@ -152,22 +152,20 @@ struct FolderRulesPage: View {
         return HStack(spacing: 0) {
             FolderRulesListColumn(model: model, engine: engine)
                 .frame(maxHeight: .infinity)
-                .aomPaneCard(.vertical)
                 .padding(.leading, AOMSpace.pageMargin)
                 .frame(width: clampedListWidth)
             AOMResizeDivider(width: $listWidth, range: AOMSize.moduleListRange, paneEdge: .leading,
                              displayed: clampedListWidth,
-                             maximum: pageWidth > 0 ? pageWidth - AOMSize.detailMinimum - AOMWorkbenchPolicy.dividerAllowance : nil, line: false)
+                             maximum: pageWidth > 0 ? pageWidth - AOMSize.detailMinimum - AOMWorkbenchPolicy.dividerAllowance : nil)
             FolderRulesDetail(model: model, engine: engine, inspectorOpen: inspectorOpen, toggleInspector: toggleInspector)
                 .disabled(FolderRulesPageSamples.enabled)
                 .frame(minWidth: AOMSize.detailMinimum, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if isInspectorShown {
                 HStack(spacing: 0) {
                     AOMResizeDivider(width: $inspectorWidth, range: Self.inspectorRange, paneEdge: .trailing,
-                                     displayed: shownInspectorWidth, maximum: inspectorRoom, line: false)
+                                     displayed: shownInspectorWidth, maximum: inspectorRoom)
                     FolderRulesInspector(model: model, engine: engine)
                         .frame(maxHeight: .infinity)
-                        .aomPaneCard([.vertical, .trailing])
                         .frame(width: shownInspectorWidth)
                         .disabled(FolderRulesPageSamples.enabled)
                 }

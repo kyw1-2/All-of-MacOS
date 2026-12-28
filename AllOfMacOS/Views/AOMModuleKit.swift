@@ -55,23 +55,13 @@ extension View {
     }
 }
 
-/// 9.0: a page's list as a card of its own on the page, clear of the
-/// window's edges, where a full-height column with a hairline beside it used
-/// to cut the page in two (macOS 26 floats its sidebars the same way).
-private struct AOMPaneCard: ViewModifier {
-    let edges: Edge.Set
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
-        content
-            .clipShape(shape)
-            .background { AOMCardFill(shape: shape) }
-            .padding(edges, AOMSpace.x3)
-    }
-}
-
 extension View {
-    func aomPaneCard(_ edges: Edge.Set = [.leading, .vertical]) -> some View { modifier(AOMPaneCard(edges: edges)) }
+    /// The line between an inspector and the page beside it, where no handle
+    /// draws one. 9.10: lists and inspectors stand on the page at its full
+    /// height, as in Mail and Notes; they were cards floating beside cards.
+    func aomPaneLine(_ edge: Alignment = .leading) -> some View {
+        overlay(alignment: edge) { AOMDivider(axis: edge == .top ? .horizontal : .vertical) }
+    }
 }
 
 /// A borderless symbol button with a 24 pt hit area, a tooltip and a
@@ -424,7 +414,6 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
                 drillIn.openDetail()
                 return .handled
             }
-            .aomPaneCard(compact ? .all : .vertical)
             .padding(.leading, compact ? 0 : listInset)
             .frame(width: compact ? available : listShown)
             .frame(width: listVisible ? (compact ? available : listShown) : 0)
@@ -435,7 +424,7 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
 
             if !compact {
                 AOMResizeDivider(width: $listWidth, range: listRange, paneEdge: .leading,
-                                 displayed: listShown, maximum: available - AOMSize.detailMinimum - divider, line: false)
+                                 displayed: listShown, maximum: available - AOMSize.detailMinimum - divider)
             }
 
             VStack(spacing: 0) {
@@ -484,7 +473,7 @@ struct AOMListDetail<ListContent: View, Detail: View, InspectorContent: View>: V
 
             if showBeside {
                 AOMResizeDivider(width: inspectorWidth, range: Self.inspectorRange, paneEdge: .trailing,
-                                 displayed: inspectorShown, maximum: inspectorRoom, line: false)
+                                 displayed: inspectorShown, maximum: inspectorRoom)
                 inspector
                     .aomWindowPart(.inspector)
                     .frame(width: inspectorShown)

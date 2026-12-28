@@ -491,8 +491,8 @@ struct AOMTodayActions<Tiles: View>: View {
     var body: some View {
         if total > 0 {
             HStack(alignment: .top, spacing: AOMSpace.x1) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: columns),
-                          alignment: .leading, spacing: AOMSpace.x2) { tiles }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2 + AOMSpace.x0_5), count: columns),
+                          alignment: .leading, spacing: AOMSpace.x2 + AOMSpace.x0_5) { tiles }
                     .layoutPriority(1)
                 if let expanded {
                     AOMIconButton(expanded.wrappedValue ? "chevron.up" : "ellipsis",
@@ -525,41 +525,13 @@ struct AOMTodayActionTile: View {
     private var failed: Bool { if case .failed = state { return true }; return false }
     private var words: String { state == .running ? "Running" : failed ? "Last run failed" : note }
 
-    private func name(lines: Int) -> some View {
-        Text(title).aomText(AOMFont.headline, AOMColor.text).lineLimit(lines).multilineTextAlignment(.leading)
-    }
-
-    private var nameAndNote: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            name(lines: 1)
-            Text(words).aomText(AOMFont.callout, failed ? AOMColor.dangerText : AOMColor.textGuide).lineLimit(1)
-        }
-    }
-
     var body: some View {
         Button(action: action) {
-            HStack(spacing: AOMSpace.x2) {
-                Group {
-                    if state == .running {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: failed ? AOMTone.danger.symbol : symbol)
-                            .font(AOMFont.section)
-                            .foregroundStyle(failed ? AOMColor.danger : active ? tint : AOMColor.textSecondary)
-                    }
-                }
-                .frame(width: AOMIcon.tileBadge)
-                // A name too long for one line takes the second line as well: with
-                // the note under it, three lines touched the button's edges.
-                ViewThatFits(in: .horizontal) {
-                    nameAndNote
-                    if state == .running || failed { nameAndNote } else { name(lines: 2) }
-                }
-            }
-            .padding(.horizontal, AOMSpace.x2 + AOMSpace.x0_5)
-            .frame(maxWidth: .infinity, minHeight: AOMSize.actionRow, alignment: .leading)
+            AOMModuleFace(title: title, detail: words, symbol: failed ? AOMTone.danger.symbol : symbol,
+                          tint: failed ? AOMColor.danger : active ? tint : AOMColor.textSecondary, isBusy: state == .running,
+                          detailInk: failed ? AOMColor.dangerText : AOMColor.textGuide)
         }
-        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.well, dips: true))
+        .buttonStyle(AOMModuleButtonStyle())
         .help(help)
         .accessibilityLabel(title)
         .accessibilityValue(words)
@@ -574,7 +546,7 @@ struct AOMQuickActionReorder: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .aomDropTarget(targeted, radius: AOMRadius.well)
+            .aomDropTarget(targeted, radius: AOMSize.module / 2)
             .draggable(kind.rawValue)
             .dropDestination(for: String.self) { items, _ in
                 guard let dragged = items.first.flatMap(WorkspaceQuickActionKind.init(rawValue:)), dragged != kind else { return false }

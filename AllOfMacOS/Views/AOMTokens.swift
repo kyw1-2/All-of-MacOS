@@ -198,7 +198,11 @@ enum AOMSize {
     static let timeTick: CGFloat = 9
     static let timeRuler: CGFloat = 76
     /// A quick action on Today: a name over its keys.
-    static let actionRow: CGFloat = 50
+    static let actionRow: CGFloat = 64
+    /// 9.10: a module of the main window, its symbol's disc and its least width.
+    static let module: CGFloat = 64
+    static let moduleDisc: CGFloat = 40
+    static let moduleMin: CGFloat = 248
     /// A kept window layout as a small desk (9.4).
     static let deskCover = CGSize(width: 148, height: 104)
     /// The day: a lane of blocks, the least width of an hour's column, and
@@ -597,6 +601,16 @@ enum AOMColor {
     /// 9.0: the soft fill of a field, a pop-up and a segmented track, on a
     /// white card and on the page alike.
     static func controlFill(_ scheme: ColorScheme) -> Color { Color.primary.opacity(scheme == .dark ? 0.12 : 0.065) }
+    /// 9.10: a card on the page, see-through; solid where the person asked for it.
+    static func pane(_ scheme: ColorScheme, active: Bool) -> Color {
+        Color.white.opacity(scheme == .dark ? (active ? 0.11 : 0.07) : (active ? 0.88 : 0.70))
+    }
+    /// 9.10: a module: grey glass at rest, lit while it is on.
+    static func module(_ scheme: ColorScheme, lit: Bool, active: Bool, solid: Bool) -> Color {
+        if solid { return lit ? (active ? groupHover : group) : (active ? groupPressed : groupHover) }
+        if scheme == .dark { return Color.white.opacity(lit ? (active ? 0.24 : 0.20) : (active ? 0.12 : 0.08)) }
+        return lit ? Color.white.opacity(active ? 1 : 0.92) : Color.black.opacity(active ? 0.09 : 0.055)
+    }
     /// 0.5 pt edges; 1 pt with Increase Contrast or Show Borders.
     static let hairline = Color(nsColor: .separatorColor)
     /// Edges under Increase Contrast.
@@ -1186,14 +1200,14 @@ enum AOMTranslucency {
             case .clear: return "Clear"
             }
         }
-        /// The page tint over the blur (light, dark). 9.0: bright enough to
-        /// read as a white page in Light, and in Dark always below the cards,
-        /// which a thinner tint over a bright desktop turned into wells.
+        /// The page tint over the blur (light, dark). 9.10: thin enough to see
+        /// the desktop's colour through it. Cards and modules are see-through
+        /// too, a step lighter than whatever they stand on.
         var page: (light: CGFloat, dark: CGFloat) {
             switch self {
-            case .subtle: return (0.84, 0.96)
-            case .balanced: return (0.70, 0.92)
-            case .clear: return (0.50, 0.87)
+            case .subtle: return (0.78, 0.90)
+            case .balanced: return (0.58, 0.78)
+            case .clear: return (0.40, 0.66)
             }
         }
         /// The blur under everything — heavy at every level (7.9).
