@@ -13,7 +13,7 @@ Control Center is the model for the main window. Sources: `docs/AOM-9.10.0-UI-Re
 - **A page's settings are an `AOMModuleSection`**: the same `AOMToggleRow` and `AOMSettingRow`, drawn as modules side by side. A list of things a click selects (automations, rules, text actions) stays a list with switches.
 - **The page and its panes are see-through** (`AOMColor.pane`, `AOMColor.module`, `AOMTranslucency.Level.page`). Reduce Transparency and Increase Contrast make them solid. Plain fills, not one glass effect each.
 - **No lines between rows on a page**; space parts them. Settings and sheets, with lower rows, keep theirs. A row with a switch flips from anywhere on it.
-- **Every button, pop-up and segment is a capsule**, from `AOMControls` and `AOMDesignKit` only. Grey unless it is the main action.
+- **Every button, pop-up and segment is a capsule**, from `AOMControls` and `AOMDesignKit` only. Grey, with the accent on the main action and on the chosen segment.
 - **Lists and inspectors stand on the page at its full height**, one line between them. No card beside a card.
 - **A title starts where its panes start.** Only inside a card is it set in.
 

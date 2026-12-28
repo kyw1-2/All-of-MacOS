@@ -203,6 +203,8 @@ enum AOMSize {
     static let module: CGFloat = 64
     static let moduleDisc: CGFloat = 40
     static let moduleMin: CGFloat = 248
+    /// The switch of a whole page, at the end of its header.
+    static let moduleHeader: CGFloat = 188
     /// A kept window layout as a small desk (9.4).
     static let deskCover = CGSize(width: 148, height: 104)
     /// The day: a lane of blocks, the least width of an hour's column, and

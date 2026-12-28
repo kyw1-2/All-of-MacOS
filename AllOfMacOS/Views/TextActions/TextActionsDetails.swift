@@ -88,11 +88,9 @@ struct TextActionsBarDetail: View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
             AOMPageHeader("Selection Bar", subtitle: settings.isOn ? "Shows actions when you select text" : "Changes are saved while the bar is off",
                           help: "Select text in any app and a bar appears above it: copy, search, translate, look up, calculate and more. It never takes the keyboard, and it stays out of password fields and the apps you exclude.") {
-                Toggle("Text Actions", isOn: $settings.isOn)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
+                AOMModuleToggle(title: "Text Actions", symbol: "character.cursor.ibeam", isOn: $settings.isOn)
+                    .frame(width: AOMSize.moduleHeader)
                     .help(settings.isOn ? "Stop showing the bar over selected text" : "Show the bar over selected text")
-                    .accessibilityLabel("Text Actions")
             }
             presentationControls
             if let stage { stage }
@@ -181,9 +179,7 @@ struct TextActionsBarDetail: View {
                 names
             }
         }
-        .padding(.horizontal, AOMSpace.rowInset)
         .padding(.bottom, AOMSpace.x2)
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     private var placement: some View {

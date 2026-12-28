@@ -312,10 +312,9 @@ struct AudioWorkspaceView: View {
     }
 
     private var mixSwitch: some View {
-        Toggle("App mixing", isOn: updates.binding(\.soundEnabled))
-            .toggleStyle(.switch)
+        AOMModuleToggle(title: "App mixing", symbol: "slider.vertical.3", isOn: updates.binding(\.soundEnabled))
+            .frame(width: AOMSize.moduleHeader)
             .help(service.soundEnabled ? "Turn off app audio processing" : "Apply saved app levels, outputs and effects")
-            .accessibilityLabel("App mixing")
             .aomCoachAnchor("audio.mixing")
     }
 

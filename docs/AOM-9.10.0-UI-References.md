@@ -6,7 +6,7 @@ What 9.10.0 took from them, with Control Center as the model the user named:
 
 - **The whole module is the button** (Control Center): its symbol on a disc, its name and how it stands, pressed anywhere and lit while it is on. A small switch at the end of a long line is gone from the pages.
 - **Structure is felt, not drawn** (Linear, HIG Layout): modules part by space, so the lines between rows went.
-- **Large controls are capsules** (Apple's new design system, WWDC25): buttons, pop-ups and segments share one shape, and the accent is left for what is on and for the main action.
+- **Large controls are capsules** (Apple's new design system, WWDC25): buttons, pop-ups and segments share one shape, and the accent is left for what is on or chosen and for the main action.
 - **The base is see-through** (HIG Materials): the page lets the desktop's colour in and its panes stand a step lighter. Reduce Transparency and Increase Contrast make both solid.
 - **No card inside a card, one left edge** (the lists of generated-design tells): lists and inspectors stand on the page at its full height, and titles start where the panes do.
 - **One idea to a tile** (HIG Widgets): Today's Mac, actions, next things and activity stand apart instead of sharing one ruled card.

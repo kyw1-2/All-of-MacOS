@@ -30,6 +30,8 @@ struct AOMTodayMacStrip: View {
                       spacing: AOMSpace.x2 + AOMSpace.x0_5) {
                 ForEach(cells) { button($0) }
             }
+            .frame(maxWidth: .infinity)
+            .layoutPriority(1)
             AOMIconButton(expanded ? "chevron.up" : "chart.xyaxis.line", label: expanded ? "Hide System Charts" : "Show System Charts") {
                 expanded.toggle()
             }

@@ -49,9 +49,8 @@ struct AOMRecapPoster: View {
                         }
                     }
                 }
-                .padding(.horizontal, AOMSpace.rowInset)
-                .padding(.bottom, AOMSpace.x3)
-                .overlay(alignment: .bottom) { Divider() }
+                .padding(AOMSpace.cardPadding)
+                .aomCardBackground()
             }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS

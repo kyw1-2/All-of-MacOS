@@ -15,32 +15,16 @@ struct FilesToolDirectory: View {
     ]
 
     var body: some View {
-        // Four in a row, or two by two.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: AOMSpace.x3) { ForEach(Self.tools, id: \.tool) { tile($0) } }
-            Grid(horizontalSpacing: AOMSpace.x3, verticalSpacing: AOMSpace.x3) {
-                GridRow { ForEach(Self.tools.prefix(2), id: \.tool) { tile($0) } }
-                GridRow { ForEach(Self.tools.dropFirst(2), id: \.tool) { tile($0) } }
-            }
-        }
-        .padding(AOMSpace.x1)
-        .aomCardBackground()
-        .fixedSize(horizontal: false, vertical: true)
+        AOMModuleGrid(minimum: AOMFeatureSize.fileTool) { ForEach(Self.tools, id: \.tool) { tile($0) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("File tools")
     }
 
     private func tile(_ entry: Entry) -> some View {
         Button { model.run(entry.tool) } label: {
-            HStack(spacing: AOMSpace.x3) {
-                Image(systemName: entry.symbol).foregroundStyle(AOMColor.textGuide)
-                Text(entry.title).aomText(AOMFont.body, AOMColor.text).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(AOMSpace.x3)
-            .frame(minWidth: AOMFeatureSize.fileTool, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            AOMModuleFace(title: entry.title, detail: entry.summary, symbol: entry.symbol)
         }
-        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
+        .buttonStyle(AOMModuleButtonStyle())
         .help(entry.summary)
         .accessibilityLabel("Open \(entry.title)")
         .accessibilityHint(entry.summary)

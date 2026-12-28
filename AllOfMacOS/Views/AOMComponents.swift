@@ -157,6 +157,7 @@ struct AOMPageHeader<Trailing: View>: View {
     /// a detail pane pass false, so a page shows its mark once.
     var identity = true
     @Environment(\.aomPageTab) private var pageTab
+    @Environment(\.aomTitleInset) private var titleInset
 
     init(_ title: String, subtitle: String? = nil,
          status: AOMStatus? = nil, help: String? = nil, identity: Bool = true,
@@ -270,7 +271,7 @@ struct AOMPageHeader<Trailing: View>: View {
             HStack(spacing: AOMSpace.x2) { trailing }.controlSize(.regular).fixedSize()
         }
         .frame(minHeight: AOMSize.rowDetail)
-        .padding(.horizontal, AOMSpace.rowInset)
+        .padding(.horizontal, titleInset)
         .accessibilityElement(children: .contain)
     }
 }
@@ -628,7 +629,7 @@ struct AOMSettingRow<Control: View>: View {
                     // to use it ("Shake the pointer…"): 3.95:1 in light before.
                     Text(guide: detail)
                         .aomText(modules ? AOMFont.callout : AOMFont.caption, AOMColor.textGuide)
-                        .lineLimit(detailLines)
+                        .lineLimit(modules ? 3 : detailLines)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
                 }

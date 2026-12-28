@@ -76,14 +76,11 @@ struct FolderRulesRuleEditor: View {
                         Text(AutomationSentence.text(FolderRuleSentence.parts(rule, folder: model.config.folder(rule.folderID)?.name)))
                             .aomText(AOMFont.body, AOMColor.text)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, AOMSpace.rowInset)
                     } else {
                         AutomationSentenceView(parts: FolderRuleSentence.parts(rule, folder: model.config.folder(rule.folderID)?.name),
                                                stepHelp: "Change this", open: { id in
                             if id == rule.folderID { model.selection = .folder(id) } else { editorOpen = true }
                         }, scopes: { EmptyView() })
-                            // In line with the titles above and below it.
-                            .padding(.horizontal, AOMSpace.rowInset)
                     }
                 }
                 if editing(rule) {

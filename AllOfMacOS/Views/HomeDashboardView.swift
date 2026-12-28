@@ -425,7 +425,7 @@ struct AOMHomeView: View {
             if kind == .recordScreen && recording.isRecording { stopRecording() } else { kind.run() }
         }
         return AOMTodayActionTile(title: command.title, symbol: command.symbol,
-                                  tint: command.endsRecording ? AOMColor.recording : kind.module.hue,
+                                  tint: command.endsRecording ? AOMColor.recording : AOMColor.text,
                                   note: kind.shortcut ?? kind.module.title, help: command.help, action: perform)
             .modifier(AOMQuickActionReorder(kind: kind) { move($0, before: kind) })
             .contextMenu {

@@ -179,7 +179,7 @@ struct ModernWindowSnappingView: View {
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.pageTop)
                 .padding(.bottom, AOMSpace.x8)
-                .frame(maxWidth: AOMMainTab.snapping.archetype.maxWidth, alignment: .topLeading)
+                .frame(maxWidth: AOMMainTab.snapping.archetype.maxWidth + AOMSpace.pageMargin * 2, alignment: .topLeading)
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.automatic)

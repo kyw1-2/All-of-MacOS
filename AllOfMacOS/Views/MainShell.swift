@@ -122,6 +122,9 @@ struct AOMMainShell<Content: View>: View {
         .background { AOMWorkspaceBackground() }
         .modifier(AOMShellTitle())
         .toolbar { shellToolbar(launcherKeys: launcherKeys) }
+        // The page's own ground reaches up under its controls; pages that start
+        // with a fixed bar had a white band there (9.10).
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .onReceive(AOMJobs.shared.$listed.map { !$0.isEmpty }.removeDuplicates()) { hasJobs = $0 }
     }
 

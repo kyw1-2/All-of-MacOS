@@ -224,11 +224,11 @@ struct FocusSessionSection: View {
                 Spacer(minLength: 0)
             }
         }
-        // On the same line as the section titles and rows under it.
-        .padding(.horizontal, AOMSpace.rowInset)
+        .padding(.horizontal, AOMSpace.x5)
         .padding(.vertical, AOMSpace.x3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) { Divider() }
+        // The clock on a pane of its own, like the modules under it.
+        .aomCardBackground()
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("focus.session", ["running": FocusSession.shared.run != nil, "minutes": plan.focusMinutes, "rounds": plan.rounds])
 #endif

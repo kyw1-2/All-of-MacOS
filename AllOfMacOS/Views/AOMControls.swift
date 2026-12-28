@@ -179,14 +179,12 @@ private struct AOMButtonFrame: Layout {
     }
 }
 
-/// A system pop-up or segments in the panel's shape: a grey capsule of the
-/// buttons' height. What is chosen among views is told by the raised part, so
-/// the accent is left for switches, the main button and the selection.
+/// A system pop-up or segments in the buttons' shape and height.
 private struct AOMCapsuleControl: ViewModifier {
     @Environment(\.controlSize) private var size
 
     func body(content: Content) -> some View {
-        content.buttonBorderShape(.capsule).tint(nil).accentColor(nil).controlSize(size == .regular ? .large : size)
+        content.buttonBorderShape(.capsule).controlSize(size == .regular ? .large : size)
     }
 }
 

@@ -74,7 +74,7 @@ struct AOMModuleFace<End: View>: View {
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 if let detail, !detail.isEmpty {
                     Text(guide: detail).aomText(AOMFont.callout, detailInk)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .multilineTextAlignment(.leading)
