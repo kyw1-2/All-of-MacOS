@@ -18,6 +18,17 @@ Asked for: the services as fast as they can be made (Codex), and the screens gon
 
 What the tests hold: with a page that isn't kept, the press changes the selection and leaves the old page standing; of three pages chosen in one turn only the last is built; each press tells the views once. How long a page takes to build is the same as before: the change is in what comes first and in what is not built at all.
 
+Measured after the release: 9.8.0 and 9.9.0, optimised builds, by turns on the same two CI machines (virtual, slower than a Mac; the ratio counts). The middle of the 13 pages:
+
+| | Machine 1 | Machine 2 |
+| --- | ---: | ---: |
+| A page never opened, until the press is answered | 845 → 153 ms | 948 → 178 ms |
+| A page built again, until the press is answered | 996 → 206 ms | 980 → 196 ms |
+| The page's own work (processor time), never opened | 865 → 864 ms | 1,015 → 1,011 ms |
+| Six pages in passing, processor time | 1,722 → 1,217 ms | 1,911 → 1,290 ms |
+
+A page that is kept, the launcher, the clipboard, the captures, the panel and Settings show no difference beyond what the two machines disagree about.
+
 ## Services (Codex, `codex/9.9-speed`)
 
 A debug build on CI, the median of eight alternating runs with made-up data. Each line is one part, **not the speed of the app**.
