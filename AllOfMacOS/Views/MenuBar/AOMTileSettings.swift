@@ -11,17 +11,18 @@ enum AOMTileSettings: Equatable {
 
     @MainActor static func of(_ tile: String) -> AOMTileSettings {
         switch tile {
-        case "keepAwake", "warmth", "brightness": .page(.tools)
+        case "keepAwake", "warmth", "brightness", "wifi", "bluetooth", "darkMode": .page(.tools)
+        case "focus": .page(.focus)
         case "volume", "appAudio", "micMute": .page(.audio)
         case "snap": .page(.snapping)
         case "shelf": .page(.files)
         case "clipboard", "saveCopies": .settings(SettingsCategory.clipboard.rawValue)
-        case "captureArea": .settings(AOMSettingsLink.captureFormat)
+        case "captureArea", "copyText": .settings(AOMSettingsLink.captureFormat)
         case "recording": .settings(AOMSettingsLink.recordingFormat)
         case "agentLimits": .settings(AOMSettingsLink.agentLimits)
         case "mirror": .settings(SettingsCategory.permissions.rawValue)
         // Nothing to set but the key that starts them.
-        case "color", "cleaning": .settings(AOMSettingsLink.commandKeys)
+        case "color", "cleaning", "lock": .settings(AOMSettingsLink.commandKeys)
         default: .settings(SettingsCategory.menuBar.rawValue)
         }
     }

@@ -314,10 +314,13 @@ struct AOMSystemPage: View {
 
     var body: some View {
         // Read every 2 s, only while this page is on screen.
-        AOMPanelStatusCard(onOpenSystemTools: {
-            actions.close()
-            DispatchQueue.main.async { AppDelegate.current?.showMainWindow(on: .tools) }
-        }, resized: actions.resized)
+        VStack(alignment: .leading, spacing: AOMMenuBarPanelStyle.tileGap) {
+            AOMPanelStatusCard(onOpenSystemTools: {
+                actions.close()
+                DispatchQueue.main.async { AppDelegate.current?.showMainWindow(on: .tools) }
+            }, resized: actions.resized)
+            AOMPanelSystemMore(close: actions.close, resized: actions.resized)
+        }
     }
 }
 
@@ -501,6 +504,10 @@ struct AOMToolsPage: View {
             AOMMemoryTileHost(spec: spec, editing: editing, open: showMemory, resize: resize, remove: remove, actions: menu)
         } else if spec.id == "agentLimits" {
             AOMAgentLimitsTileHost(spec: spec, editing: editing, resize: resize, remove: remove, actions: menu)
+        } else if let toggle = AOMPanelSwitch(rawValue: spec.id) {
+            AOMSwitchTileHost(toggle: toggle, spec: spec, editing: editing, resize: resize, remove: remove, actions: menu)
+        } else if spec.id == "focus" {
+            AOMFocusTileHost(spec: spec, editing: editing, open: showFocus, resize: resize, remove: remove, actions: menu)
         } else {
             AOMTileView(spec: spec, state: state(spec.id), editing: editing, resize: resize, remove: remove, actions: menu)
         }
@@ -610,6 +617,20 @@ struct AOMToolsPage: View {
             return AOMTileState(title: "Area", subtitle: model.screenAllowed ? "Capture" : Self.needsScreen, symbol: "viewfinder", isOn: nil,
                                 needsStep: !model.screenAllowed, reason: model.screenAllowed ? nil : "No access",
                                 run: { close(after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureArea() } })
+        case "copyText":
+            return AOMTileState(title: "Copy Text", subtitle: model.screenAllowed ? "From the screen" : Self.needsScreen, symbol: "text.viewfinder", isOn: nil,
+                                needsStep: !model.screenAllowed, reason: model.screenAllowed ? nil : "No access",
+                                run: { close(after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureText() } })
+        case "wifi", "bluetooth", "darkMode":
+            // Their names in Edit Controls; the tiles ask macOS themselves.
+            return AOMSwitchTileHost.state(AOMPanelSwitch(rawValue: id) ?? .wifi, isOn: nil, run: {})
+        case "focus":
+            return AOMFocusTileHost.state(isRunning: false, awaitsNextRound: false, minutesLeft: nil, run: {})
+        case "lock":
+            return AOMTileState(title: "Lock", subtitle: "The screen", symbol: "lock.fill", isOn: nil,
+                                run: { close(after: AOMMenuBarPanelStyle.panelDelay) {
+                                    ActionExecutor.executeActions([TriggerAction(actionType: .lockScreen)]) { _ in }
+                                } })
         case "clipboard":
             return AOMTileState(title: "Clips", subtitle: "\(clipboard.entries.count) saved", symbol: "list.clipboard.fill", isOn: nil,
                                 value: clipboard.entries.count.formatted(),
@@ -676,6 +697,8 @@ struct AOMToolsPage: View {
 
     /// A press asks macOS for it, as the capture itself does.
     private static let needsScreen = "Needs Screen Recording"
+
+    private func showFocus() { close { AppDelegate.current?.showMainWindow(on: .focus) } }
 
     private func showMemory() { close { AppDelegate.current?.showMainWindow(on: .tools) } }
 
