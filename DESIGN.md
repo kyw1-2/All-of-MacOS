@@ -121,8 +121,8 @@ macOS 27. Nothing here invents a style; it picks the parts of theirs that suit a
    behind its toolbar, which is the system's own bar (`aomPageGround`; N004, N016, N025). A group is a white card
    (#29292C in Dark), lighter than its page in both appearances, never a grey box on white. A tool's colour is on its
    tile and on the plate of what is selected, where it says which tool. With Translucent window on, the canvas is a
-   tint over the window's blur (70 % in Light, 92 % in Dark, where a thinner one over a bright desktop lifts the page
-   to the cards), never a material over a solid page, which reads as grey.
+   tint over the window's blur (9.10: 56 % in Light, 82 % in Dark, where a thinner one over a bright desktop takes the
+   grey words under 4.5:1), never a material over a solid page, which reads as grey.
 2. **Quiet native (9.0-o).** Nothing is drawn that a Mac app would not draw. `scripts/test_quiet_native.py` holds
    the parts a script can see.
    - *Four corners* (`AOMRadius`; N015, N016, N026): 8 for a control, 12 for what sits in a card, 18 for a card, an

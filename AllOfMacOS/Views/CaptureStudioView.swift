@@ -722,7 +722,7 @@ struct CaptureStudioView: View {
             AOMModuleFace(title: tool.title, detail: tool.step?.title ?? tool.shortcut ?? tool.about,
                           symbol: tool.step == nil ? tool.symbol : "exclamationmark.triangle.fill",
                           tint: tool.step != nil ? AOMColor.warningText : tool.id == "record" ? AOMTone.recording.color : nil,
-                          detailInk: tool.step == nil ? AOMColor.textGuide : AOMColor.warningText)
+                          detailInk: tool.step == nil ? nil : AOMColor.warningText)
         }
         .buttonStyle(AOMModuleButtonStyle())
         .disabled(tool.disabled)

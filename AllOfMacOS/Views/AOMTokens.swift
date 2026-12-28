@@ -1217,12 +1217,13 @@ enum AOMTranslucency {
         }
         /// The page tint over the blur (light, dark). 9.10: thin enough to see
         /// the desktop's colour through it. Cards and modules are see-through
-        /// too, a step lighter than whatever they stand on.
+        /// too, a step lighter than whatever they stand on. Dark keeps more of
+        /// the page: over a bright desktop its grey words fall under 4.5:1 first.
         var page: (light: CGFloat, dark: CGFloat) {
             switch self {
             case .subtle: return (0.78, 0.90)
-            case .balanced: return (0.50, 0.70)
-            case .clear: return (0.36, 0.60)
+            case .balanced: return (0.56, 0.82)
+            case .clear: return (0.38, 0.74)
             }
         }
         /// The blur under everything — heavy at every level (7.9).

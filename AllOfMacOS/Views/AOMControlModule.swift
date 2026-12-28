@@ -64,7 +64,9 @@ struct AOMModuleFace<End: View>: View {
     var lit = false
     var tint: Color?
     var isBusy = false
-    var detailInk: Color = AOMColor.textGuide
+    /// Nil: the guide's grey at rest, and the text's own ink on a lit capsule,
+    /// where the grey falls to 3:1 in Dark.
+    var detailInk: Color?
     @ViewBuilder var end: End
 
     var body: some View {
@@ -74,7 +76,7 @@ struct AOMModuleFace<End: View>: View {
                 Text(guide: title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 if let detail, !detail.isEmpty {
-                    Text(guide: detail).aomText(AOMFont.callout, detailInk)
+                    Text(guide: detail).aomText(AOMFont.callout, detailInk ?? (lit ? AOMColor.text : AOMColor.textGuide))
                         .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -91,7 +93,7 @@ struct AOMModuleFace<End: View>: View {
 
 extension AOMModuleFace where End == EmptyView {
     init(title: String, detail: String? = nil, symbol: String, lit: Bool = false, tint: Color? = nil, isBusy: Bool = false,
-         detailInk: Color = AOMColor.textGuide) {
+         detailInk: Color? = nil) {
         self.init(title: title, detail: detail, symbol: symbol, lit: lit, tint: tint, isBusy: isBusy, detailInk: detailInk) { EmptyView() }
     }
 }
@@ -137,7 +139,7 @@ struct AOMModuleToggle: View {
         Button { isOn.toggle() } label: {
             AOMModuleFace(title: title, detail: detail ?? state, symbol: symbol, lit: isOn) {
                 HStack(spacing: AOMSpace.x1) {
-                    if detail != nil { AOMModuleValue(state) }
+                    if detail != nil { AOMModuleValue(state, lit: isOn) }
                     if help != nil { Color.clear.frame(width: AOMIcon.hitArea, height: 1) }
                 }
             }
@@ -157,10 +159,14 @@ struct AOMModuleToggle: View {
 /// How a module stands now, at its end.
 struct AOMModuleValue: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    let lit: Bool
+    init(_ text: String, lit: Bool = false) {
+        self.text = text
+        self.lit = lit
+    }
 
     var body: some View {
-        Text(guide: text).aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide).lineLimit(1)
+        Text(guide: text).aomText(AOMFont.callout.weight(.medium), lit ? AOMColor.text : AOMColor.textGuide).lineLimit(1)
     }
 }
 

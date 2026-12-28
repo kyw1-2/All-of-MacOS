@@ -46,14 +46,14 @@ struct ReadyToTurnOnSection: View {
                 item.run()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { reload() }
             } label: {
-                AOMModuleFace(title: item.title, detail: detail, symbol: item.symbol, lit: item.isOn) { AOMModuleValue(item.buttonTitle) }
+                AOMModuleFace(title: item.title, detail: detail, symbol: item.symbol, lit: item.isOn) { AOMModuleValue(item.buttonTitle, lit: item.isOn) }
             }
             .buttonStyle(AOMModuleButtonStyle(lit: item.isOn))
             .help(item.place)
             .accessibilityLabel("\(item.buttonTitle) \(item.title)")
             .accessibilityHint(detail)
         } else {
-            AOMModuleFace(title: item.title, detail: detail, symbol: item.symbol, lit: true) { AOMModuleValue("On") }
+            AOMModuleFace(title: item.title, detail: detail, symbol: item.symbol, lit: true) { AOMModuleValue("On", lit: true) }
                 .background { AOMModuleFill(lit: true) }
                 .help(item.place)
                 .accessibilityElement(children: .combine)

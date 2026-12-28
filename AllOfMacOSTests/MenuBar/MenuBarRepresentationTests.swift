@@ -184,10 +184,11 @@ final class AOM78Tests: XCTestCase {
     /// the blur's own pass-through (7.37: a test helper; no app code needs it).
     private func passThrough(blur: CGFloat, page: CGFloat) -> CGFloat { blur * (1 - page) }
 
-    /// The page is a page first: 9.0 made its tint thicker than 7.9's, so that
-    /// Light stays bright and Dark keeps the cards above it. What is left of
-    /// the desktop has a floor of its own at every level, in steps of 255 on a
-    /// desktop that swings by 199 behind a blur that passes a tenth (Codex's
+    /// 9.10: the page is glass, and so are the cards on it, which are always a
+    /// step above it (9.0 kept the page nearly solid because its solid cards
+    /// turned into wells over a bright desktop). What bounds it now is reading:
+    /// the grey words over the worst desktop. What is left of the desktop has a
+    /// floor of its own at every level, in steps of 255 on a desktop that swings by 199 behind a blur that passes a tenth (Codex's
     /// measurements of 7.7, which let 8 through at its one level).
     func testWIN01EveryLevelLetsTheDesktopThroughAndNoTextWithIt() {
         let swing: CGFloat = 199, blur: CGFloat = 0.106
@@ -200,8 +201,25 @@ final class AOM78Tests: XCTestCase {
             XCTAssertGreaterThan(thicker.page.dark, thinner.page.dark)
         }
         for each in AOMTranslucency.Level.allCases {
-            XCTAssertGreaterThanOrEqual(each.page.light, 0.5, "at least half of what shows is the page")
-            XCTAssertGreaterThanOrEqual(each.page.dark, 0.87, "the cards stand above it over a bright desktop too")
+            // The material alone, as the CI Mac draws it (247 in Light, 72 in
+            // Dark), moved a whole swing the wrong way by the desktop.
+            let moved = Double(swing * blur)
+            for dark in [false, true] {
+                let grey = { (role: AOMTheme.Role) in AOMTheme().rgb(role, dark: dark) }
+                let behind = (dark ? 72 + moved : 247 - moved) / 255
+                func over(_ top: AOMRGB, _ alpha: Double, _ under: AOMRGB) -> AOMRGB {
+                    let rest = 1 - alpha
+                    return AOMRGB(top.r * alpha + under.r * rest, top.g * alpha + under.g * rest, top.b * alpha + under.b * rest)
+                }
+                let white = AOMRGB(1, 1, 1), black = AOMRGB(0, 0, 0)
+                let page = over(grey(.canvas), Double(dark ? each.page.dark : each.page.light), AOMRGB(behind, behind, behind))
+                let resting = dark ? over(white, 0.08, page) : over(black, 0.055, page)
+                let lit = over(white, dark ? 0.24 : 0.92, page)
+                XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(grey(.textGuide), page), 4.5, "\(each) \(dark): grey words on the page")
+                XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(grey(.textGuide), resting), each == .clear ? 4.2 : 4.5,
+                                            "\(each) \(dark): grey words on a capsule")
+                XCTAssertGreaterThanOrEqual(AOMColorMath.contrast(grey(.text), lit), 4.5, "\(each) \(dark): words on a lit capsule")
+            }
             // A lighter blur let the text of the windows behind show through.
             XCTAssertEqual(each.material, .underWindowBackground)
         }

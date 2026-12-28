@@ -529,7 +529,7 @@ struct AOMTodayActionTile: View {
         Button(action: action) {
             AOMModuleFace(title: title, detail: words, symbol: failed ? AOMTone.danger.symbol : symbol,
                           tint: failed ? AOMColor.danger : active ? tint : AOMColor.textSecondary, isBusy: state == .running,
-                          detailInk: failed ? AOMColor.dangerText : AOMColor.textGuide)
+                          detailInk: failed ? AOMColor.dangerText : nil)
         }
         .buttonStyle(AOMModuleButtonStyle())
         .help(help)

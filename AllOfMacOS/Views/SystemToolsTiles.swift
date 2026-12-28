@@ -61,7 +61,7 @@ struct SystemToolTile: View {
     var body: some View {
         Button(action: run) {
             AOMModuleFace(title: info.title, detail: reading ?? actionTitle, symbol: info.symbol, tint: info.group.tint.bottomColor, isBusy: isRunning,
-                          detailInk: state?.tone == .success && !isRunning ? AOMColor.successText : AOMColor.textGuide) {
+                          detailInk: state?.tone == .success && !isRunning ? AOMColor.successText : nil) {
                 Color.clear.frame(width: AOMIcon.hitArea, height: 1)
             }
         }
