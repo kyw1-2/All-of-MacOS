@@ -11,6 +11,23 @@ Asked for: the main window as good as the menu bar panel, in the manner of Contr
 | Page | An opaque ground with bordered cards | The desktop's colour through it, panes a step lighter, no border |
 | Lines | Between every two rows | Space; a line stays between panes that can be resized, and with Increase Contrast |
 | Buttons, pop-ups, segments | Three shapes | One capsule |
+| Choices in a setting | A pop-up at the end of a line | A capsule: name and what is chosen; pressed anywhere it opens the choices |
+| Parts of a page | A small segmented control | Tabs, 44 pt high, with a symbol |
+| Capture | One flat bar of small words | Eight capsules with their keys, every line full |
+| Window Tiling | Places to press 38 pt high | 64×48 pt, with a shape that can be told apart |
+| Audio | A line for the output, the switch in the title | App mixing beside the output, both capsules |
+| Today | A card for each part | Two panes: this Mac; next, agents and activity |
+
+The first round changed switches that stand further down the pages, so the first screens looked as before. A review of the pictures by a second model (Astra) named that and gave measures; this table's lower half follows it. Left as they were: the panel's look, the focus ruler, the gallery and the clipboard list.
+
+## The menu bar panel
+
+| Page | Before | Now |
+| --- | --- | --- |
+| System | Health and four meters | Also the connection by the second, the four busiest apps, six figures (battery time, power, heat, health, cycles, time on) and connected devices |
+| Tools | 7 controls, 3 rows | 17 controls, 6 rows; three switches of the Mac, Copy Text, Focus and Lock are new |
+
+The new readings run only while the page is seen: the connection each second, the apps each 5 seconds (one `ps`), the sensors each 10. Bluetooth is asked once if the last answer is older than five minutes. A switch shows what macOS says, not what was pressed, and says so when macOS refuses. A layout of one's own is kept.
 
 ## At rest
 

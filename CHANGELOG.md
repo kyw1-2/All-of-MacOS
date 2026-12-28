@@ -2,7 +2,11 @@
 
 - **Capsules you press anywhere**: switches and tools in the main window are large modules as in Control Center, with a symbol, a name and how it stands now. What is on is lit. The small switches at the end of long lines are gone from the pages.
 - **A see-through page**: the desktop's colour comes through, and panes stand a step lighter on it. Reduce Transparency and Increase Contrast keep everything solid.
-- **Today** has its actions, this Mac, what is next and recent activity on panes of their own instead of one ruled card.
+- **Capture** has eight capsules with their keys, the self-timer and More among them. **Window Tiling**'s places are three times as large, and **Audio** has App mixing beside a big system output.
+- **Choices** such as sensitivity, grid or how long are a capsule too: press it anywhere and pick. The parts of a page (Mixer, Layout, By App…) are large tabs with a symbol.
+- **Today** has this Mac on one pane, and what is next, agent usage and recent activity on another, instead of a card each.
+- **Menu bar panel → System** goes on below its meters: the connection by the second with its address, the four busiest apps with their processor and memory (press one to show it, right-click to quit it), how long the battery lasts, power, heat, battery health and time since the last restart, and the batteries of connected devices. It reads only while you look at it.
+- **Menu bar panel → Tools** comes with 17 controls instead of 7: volume and brightness sliders, Wi-Fi, Bluetooth, Dark Mode, Copy Text, Focus, Awake, Mic and App Audio. Lock is new in Edit Controls. A page you arranged yourself stays as it is.
 - **Fewer lines**: rows on a page are parted by space, and lists stand at the page's full height instead of floating as cards.
 - **Buttons, pop-ups and segments** share one capsule shape and are a little larger.
 - **Sound, seven faults mended**: the volume limit after waking or unplugging only ever turns down; music you muted by hand during a call stays muted after it; an app that went quiet comes back at the volume of the output it now plays on; a new volume or mute is no longer undone by a reading begun before it. After Core Audio restarts, apps are told apart correctly again. A recording follows an app whose process was replaced, and a change of channels no longer breaks it.

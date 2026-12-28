@@ -18,6 +18,10 @@ Control Center is the model for the main window. Sources: `docs/AOM-9.10.0-UI-Re
 - **Every button, pop-up and segment is a capsule**, from `AOMControls` and `AOMDesignKit` only. Grey, with the accent on the main action and on the chosen segment.
 - **Lists and inspectors stand on the page at its full height**, one line between them. No card beside a card.
 - **A title starts where its panes start.** Only inside a card is it set in.
+- **Three heights**: 64 pt for a switch, a choice or a tool; 44 pt for the parts of a page (`AOMWorkTabs`) and for places; 32 pt for filters. A choice is `AOMChoiceRow`, never a pop-up at the end of a line.
+- **Modules that are one set fill every line** (`AOMModuleGrid(even: true)`): eight stand 8, 4+4 or 2+2+2+2, not 5+3.
+- **The first screen shows it.** What changes only further down hasn't changed for the person who opens the page.
+- **The panel's readings run while they are seen** (`aomTileReads`), and a switch shows what macOS says, not what was pressed.
 
 ## 9.9.0 — the press is answered first
 

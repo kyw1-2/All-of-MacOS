@@ -32,6 +32,8 @@ enum WhatsNew {
         // 9.10
         Item(version: "9.10.0", symbol: "switch.2", title: "Press It Anywhere",
              detail: "Switches and tools are big capsules, as in Control Center: symbol, name and state in one, lit while on."),
+        Item(version: "9.10.0", symbol: "gauge.with.dots.needle.50percent", title: "A Fuller Menu Bar Panel",
+             detail: "System shows the connection, the busiest apps, battery time and heat. Tools has sliders, Wi-Fi, Bluetooth, Dark and more."),
         Item(version: "9.10.0", symbol: "macwindow", title: "A See-Through Page",
              detail: "The main window lets the desktop through, with fewer lines and more room. Reduce Transparency keeps it solid."),
         Item(version: "9.10.0", symbol: "speaker.wave.2", title: "Sound That Keeps to Your Choice",
