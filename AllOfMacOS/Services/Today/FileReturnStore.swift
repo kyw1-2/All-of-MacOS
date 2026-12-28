@@ -119,6 +119,8 @@ final class FileReturnStore: ObservableObject {
         let updated = Self.sorted(rows)
         do { try save(updated) } catch { return false }
         items = updated
+        keys = BookmarkPositions()
+        paths = BookmarkPositions()
         NotificationCenter.default.post(name: Self.didChange, object: self)
         return true
     }
@@ -136,14 +138,44 @@ final class FileReturnStore: ObservableObject {
     }
 
     func existing(for url: URL) -> FileReturn? {
-        guard let key = files.identity(url) else { return nil }
+        guard !items.isEmpty, let key = files.identity(url) else { return nil }
         return kept(key, at: FileReturnFiles.place(url))
     }
 
     /// The same file, or the one saved again under the same name in the same
     /// place: most apps write a new file and put it where the old one was.
-    private func kept(_ key: String, at path: String) -> FileReturn? {
-        items.first { files.key($0.bookmark) == key } ?? items.first { files.path($0.bookmark) == path }
+    private func kept(_ key: String, at path: @autoclosure () -> String) -> FileReturn? {
+        if let i = keys.first(key, in: items, read: files.key) { return items[i] }
+        if let i = paths.first(path(), in: items, read: files.path) { return items[i] }
+        return nil
+    }
+
+    // Cache only decoded metadata of the immutable saved rows, never the identity
+    // of a live URL. A new snapshot invalidates both partial indexes. Preserve
+    // the first match, including when a later row has the same saved path.
+    private var keys = BookmarkPositions()
+    private var paths = BookmarkPositions()
+
+    private struct BookmarkPositions {
+        private var positions: [String: Int] = [:]
+        private var through = 0
+        private var bytes = 0
+
+        mutating func first(_ value: String, in rows: [FileReturn], read: (Data) -> String?) -> Int? {
+            if let i = positions[value] { return i }
+            for i in through..<rows.count {
+                let field = read(rows[i].bookmark)
+                if i == through, i < 1024, bytes + (field?.utf8.count ?? 0) <= 256 * 1024 {
+                    through += 1
+                    if let field, positions[field] == nil {
+                        bytes += field.utf8.count
+                        positions[field] = i
+                    }
+                }
+                if field == value { return i }
+            }
+            return nil
+        }
     }
 
     func remind(_ url: URL, at date: Date) async -> Kept {
