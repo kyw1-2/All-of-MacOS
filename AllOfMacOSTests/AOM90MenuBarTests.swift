@@ -78,7 +78,7 @@ final class AOM90MenuBarTests: XCTestCase {
         var layout = AOMTileLayout.standard
         layout.resize("captureArea")
         XCTAssertEqual(layout.tiles.first { $0.id == "captureArea" }?.size, .wide)
-        layout.move("shelf", by: -10)
+        layout.move("shelf", by: -layout.tiles.count)
         XCTAssertEqual(layout.tiles.first?.id, "shelf")
         layout.remove("warmth")
         XCTAssertFalse(layout.contains("warmth"))
