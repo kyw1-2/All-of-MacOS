@@ -26,7 +26,7 @@ import SwiftUI
 /// (`--aom-preview-scroll-bottom`), so long pages are reviewed in screenshots.
 enum AOMPreviewHooks {
     static var scrollAnchor: UnitPoint? {
-        AOMUIPreview.isActive && ProcessInfo.processInfo.arguments.contains("--aom-preview-scroll-bottom") ? .bottom : nil
+        AOMUIPreview.isActive ? UnitPoint(x: 0, y: 0.6) : nil
     }
 
     /// `--aom-preview-pointer`: what comes with the pointer is there without it.

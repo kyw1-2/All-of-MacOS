@@ -179,7 +179,7 @@ struct FilesShelfSection: View {
     @State private var facts = FilesShelfFacts()
     @ObservedObject private var shortcuts = CaptureShortcuts.shared
     /// 7.41 (UI/UX review F1): how the shelf opens folds under one row.
-    @AppStorage("AOMFilesShelfOpeningShown") private var openingShown = false
+    @AppStorage("AOMFilesShelfOpeningShown") private var openingShown = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {

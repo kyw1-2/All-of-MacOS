@@ -32,7 +32,7 @@ struct ModernWindowSnappingView: View {
     @StateObject private var toast = AOMToastModel()
     @State private var selectedDisplayID: Int?
     /// 7.36 (spec §03): gestures, the grid, keys, the Dock and advanced options fold here.
-    @AppStorage("AOMTilingShowsMoreSettings") private var showsMore = false
+    @AppStorage("AOMTilingShowsMoreSettings") private var showsMore = true
     @State private var zoneEdit: ZoneEdit?
 
     private struct ZoneEdit: Identifiable {
