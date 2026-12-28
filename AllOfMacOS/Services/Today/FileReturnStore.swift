@@ -137,7 +137,7 @@ final class FileReturnStore: ObservableObject {
 
     func existing(for url: URL) -> FileReturn? {
         guard let key = files.identity(url) else { return nil }
-        return kept(key, at: url.path)
+        return kept(key, at: FileReturnFiles.place(url))
     }
 
     /// The same file, or the one saved again under the same name in the same
@@ -153,7 +153,7 @@ final class FileReturnStore: ObservableObject {
         let adapter = files
         guard let bookmark = await Task.detached(priority: .userInitiated, operation: { adapter.make(url) }).value,
               let key = files.key(bookmark) else { return .failed("Choose a local file.") }
-        let previous = kept(key, at: url.path)
+        let previous = kept(key, at: FileReturnFiles.place(url))
         var next = previous ?? FileReturn(name: url.lastPathComponent, due: date, created: now())
         next.name = url.lastPathComponent
         next.bookmark = bookmark
@@ -294,11 +294,14 @@ struct FileReturnFiles: Sendable {
                                  relativeTo: nil, bookmarkDataIsStale: &stale),
               let identity = FileReturnFiles.identify(url) else { return nil }
         guard identity == record.identity else {
-            guard url.path == record.path, let again = FileReturnFiles.bookmark(url) else { return nil }
+            guard place(url) == record.path, let again = FileReturnFiles.bookmark(url) else { return nil }
             return Target(url: url, bookmark: again, isSavedAgain: true)
         }
         return Target(url: url, bookmark: stale ? (FileReturnFiles.bookmark(url) ?? data) : data)
     }
+
+    /// One way to write it: a bookmark answers /private/var for /var.
+    static func place(_ url: URL) -> String { url.resolvingSymlinksInPath().path }
 
     private static func identify(_ url: URL) -> String? {
         guard url.isFileURL, (url.host ?? "").isEmpty else { return nil }
@@ -314,6 +317,6 @@ struct FileReturnFiles: Sendable {
         guard let key = identify(url),
               let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil),
               identify(url) == key else { return nil }
-        return try? PropertyListEncoder().encode(Record(identity: key, data: data, path: url.path))
+        return try? PropertyListEncoder().encode(Record(identity: key, data: data, path: place(url)))
     }
 }

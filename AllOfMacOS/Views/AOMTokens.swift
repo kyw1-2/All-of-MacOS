@@ -775,7 +775,7 @@ struct AOMTint: Equatable, Hashable {
             case .automation: 0x6C7381
             case .deadline: 0xD43169
             case .agent: 0x1E8449
-            case .file: 0x0F7B8A
+            case .file: 0x117F8F
             }
         }
 
