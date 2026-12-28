@@ -10,7 +10,7 @@ struct MonitorSections: View {
     @ObservedObject private var all = AOMAllBrightness.shared
 
     var body: some View {
-        AOMSection("MacBook and Monitors",
+        AOMModuleSection("MacBook and Monitors",
                    help: "A monitor that you make brighter or darker yourself keeps that distance from then on. It takes its first level from the two sliders.") {
             if all.count > 1, let level = all.level {
                 AOMSettingRow("All displays", detail: "Brighter or darker together, each by its share", symbol: "sun.max") {
@@ -20,13 +20,13 @@ struct MonitorSections: View {
             AOMExtraSwitchRow(.matchBrightness)
             AOMExtraOptions(.matchBrightness) {
                 if monitors.isEmpty {
-                    AOMSettingRow("No monitor is connected", detail: "Its darkest and brightest level are set here", indent: true) { EmptyView() }
+                    AOMSettingRow("No monitor is connected", detail: "Its darkest and brightest level are set here", symbol: "display", indent: true) { EmptyView() }
                 }
                 ForEach(monitors) { monitor in
-                    AOMSettingRow("\(monitor.name) at its darkest", indent: true) { slider("Darkest", monitor, \.darkest) }
-                    AOMSettingRow("\(monitor.name) at its brightest", indent: true) { slider("Brightest", monitor, \.brightest) }
+                    AOMSettingRow("\(monitor.name) at its darkest", symbol: "sun.min", indent: true) { slider("Darkest", monitor, \.darkest) }
+                    AOMSettingRow("\(monitor.name) at its brightest", symbol: "sun.max", indent: true) { slider("Brightest", monitor, \.brightest) }
                     if let offset = curves[monitor.id]?.offset, abs(offset) > 0.01 {
-                        AOMSettingRow("Changed by hand", detail: "\(offset > 0 ? "+" : "−")\(Int((abs(offset) * 100).rounded()))% from its sliders", indent: true) {
+                        AOMSettingRow("Changed by hand", detail: "\(offset > 0 ? "+" : "−")\(Int((abs(offset) * 100).rounded()))% from its sliders", symbol: "hand.draw", indent: true) {
                             Button("Undo the Change") { change(monitor) { $0.offset = 0 } }
                         }
                     }
@@ -35,7 +35,7 @@ struct MonitorSections: View {
             AOMExtraSwitchRow(.builtInDisplay,
                               help: "The built-in screen repeats the monitor and its light goes out, so no window can get lost on it. Without a monitor it comes back by itself, and before the Mac sleeps too.")
             AOMExtraOptions(.builtInDisplay) {
-                AOMSettingRow("To get it back at once", detail: "Press ⌘ eight times, or close and open the lid", indent: true) { EmptyView() }
+                AOMSettingRow("To get it back at once", detail: "Press ⌘ eight times, or close and open the lid", symbol: "command", indent: true) { EmptyView() }
             }
         }
         .onAppear { read() }
@@ -95,7 +95,7 @@ struct LidAwakeSection: View {
     private var hasHelper: Bool { care.helperReady || PresetManager.isUIPreview }
 
     var body: some View {
-        AOMSection("Lid Closed",
+        AOMModuleSection("Lid Closed",
                    help: "It ends with the time, a low battery, Low Power Mode or heat, and when AOM quits. If the lid is closed then, the Mac goes to sleep at once. Heat can’t be turned off here.") {
             AOMExtraSwitchRow(.lidAwake).disabled(!hasHelper && !isOn)
             if !hasHelper {
@@ -110,13 +110,13 @@ struct LidAwakeSection: View {
             } else if case .ended(let why) = lid.state {
                 AOMSettingRow("It ended", detail: why, symbol: "powersleep", indent: true) { EmptyView() }
             }
-            AOMSettingRow("For", detail: "Then the lid puts the Mac to sleep again", indent: true) {
+            AOMSettingRow("For", detail: "Then the lid puts the Mac to sleep again", symbol: "timer", indent: true) {
                 AOMPopUp("For", selection: $minutes) {
                     ForEach(LidAwake.choices, id: \.self) { Text($0 < 60 ? "\($0) Minutes" : $0 == 60 ? "1 Hour" : "\($0 / 60) Hours").tag($0) }
                 }
                 .labelsHidden()
             }
-            AOMSettingRow("End when the battery is under", indent: true) {
+            AOMSettingRow("End when the battery is under", symbol: "battery.25percent", indent: true) {
                 AOMPopUp("End when the battery is under", selection: $floor) {
                     ForEach(LidAwake.floors, id: \.self) { Text("\($0)%").tag($0) }
                 }

@@ -232,6 +232,26 @@ struct AOMStoredSwitch: View {
     }
 }
 
+/// The same as a row or a module of its own.
+struct AOMStoredToggleRow: View {
+    let title: String
+    let detail: String?
+    let symbol: String
+    @AppStorage private var isOn: Bool
+
+    init(_ title: String, detail: String? = nil, symbol: String, key: String, usual: Bool) {
+        (self.title, self.detail, self.symbol) = (title, detail, symbol)
+        _isOn = AppStorage(wrappedValue: usual, key)
+    }
+
+    var body: some View {
+        AOMToggleRow(title, detail: detail, symbol: symbol, isOn: Binding(get: { isOn }, set: {
+            isOn = $0
+            NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
+        }))
+    }
+}
+
 /// The apps chosen, or every app but those left alone.
 private struct AOMLastWindowAppsRows: View {
     @AppStorage(LastWindowQuit.everyKey) private var every = false

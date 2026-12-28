@@ -561,7 +561,8 @@ struct AOMSettingRow<Control: View>: View {
     private var module: some View {
         HStack(spacing: AOMSpace.x3) {
             if let symbol { AOMModuleDisc(symbol: symbol) }
-            words.contentShape(Rectangle()).modifier(AOMLabelTap(action: onLabelTap))
+            words.frame(minWidth: AOMSize.moduleWords, alignment: .leading)
+                .contentShape(Rectangle()).modifier(AOMLabelTap(action: onLabelTap))
             Spacer(minLength: AOMSpace.x1)
             control
                 .labelsHidden()
@@ -788,6 +789,7 @@ struct AOMDisclosureRows<Content: View>: View {
     var detail: String?
     @Binding var isExpanded: Bool
     @ViewBuilder var content: Content
+    @Environment(\.aomModules) private var modules
 
     init(_ title: String = "Advanced", detail: String? = nil, isExpanded: Binding<Bool>,
          @ViewBuilder content: () -> Content) {
@@ -798,6 +800,17 @@ struct AOMDisclosureRows<Content: View>: View {
     }
 
     var body: some View {
+        if modules {
+            // Rows of their own, on a pane among the modules.
+            rows.environment(\.aomModules, false)
+                .background { AOMModuleFill() }
+                .aomModuleWide()
+        } else {
+            rows
+        }
+    }
+
+    private var rows: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(AOMMotion.standard) { isExpanded.toggle() }

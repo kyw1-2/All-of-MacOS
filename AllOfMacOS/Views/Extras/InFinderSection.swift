@@ -10,14 +10,12 @@ struct InFinderSection: View {
     @AppStorage(AOMExtra.finderMenu.key) private var menuIsOn = false
 
     var body: some View {
-        AOMSection("In Finder",
+        AOMModuleSection("In Finder",
                    help: "Cutting copies nothing and deletes nothing: Finder itself moves the files when you paste, asks when a name is taken, and undoes it with ⌘Z. Esc or another copy calls the cut off.") {
             AOMExtraSwitchRow(.finderCut)
             AOMExtraAccessNotice(.finderCut)
             AOMExtraOptions(.finderCut) {
-                AOMSettingRow("Return opens the selection", detail: "Instead of renaming; a second click on the name renames", indent: true) {
-                    AOMStoredSwitch(title: "Return opens the selection", key: FinderCut.returnOpensKey, usual: false)
-                }
+                AOMStoredToggleRow("Return opens the selection", detail: "Instead of renaming; a second click on the name renames", symbol: "return", key: FinderCut.returnOpensKey, usual: false)
             }
             AOMExtraSwitchRow(.finderMenu, help: "Copying and moving go into AOM’s list of tasks, where they can be stopped. In iCloud Drive or Dropbox other apps’ items may stand beside AOM’s.")
             if menuIsOn, !isAllowed {

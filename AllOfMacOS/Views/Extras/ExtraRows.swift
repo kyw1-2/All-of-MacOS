@@ -29,6 +29,7 @@ struct AOMExtraSwitchRow: View {
 struct AOMExtraOptions<Content: View>: View {
     @ViewBuilder var content: Content
     @AppStorage private var isOn: Bool
+    @Environment(\.aomModules) private var modules
 
     init(_ extra: AOMExtra, @ViewBuilder content: () -> Content) {
         self.content = content()
@@ -36,7 +37,11 @@ struct AOMExtraOptions<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) { content }.aomDependentRows(enabled: isOn)
+        if modules {
+            content.aomDependentRows(enabled: isOn)
+        } else {
+            VStack(alignment: .leading, spacing: 0) { content }.aomDependentRows(enabled: isOn)
+        }
     }
 }
 
@@ -46,6 +51,7 @@ struct AOMExtraAppsRow: View {
     let empty: String
     let list: AOMAppList
     @State private var ids: [String] = []
+    @Environment(\.aomModules) private var modules
 
     init(_ title: String, empty: String, list: AOMAppList) {
         (self.title, self.empty, self.list) = (title, empty, list)
@@ -60,12 +66,20 @@ struct AOMExtraAppsRow: View {
         }))
         // In line with the other options of its helper.
         .padding(.leading, AOMSpace.x5)
+        .padding(.trailing, modules ? AOMSpace.x4 : 0)
+        .padding(.vertical, modules ? AOMSpace.x3 : 0)
+        .modifier(AOMAppsGround(shown: modules))
         .aomRowInset()
         .onReceive(NotificationCenter.default.publisher(for: .aomSettingChanged)) { _ in
             let now = list.ids()
             if now != ids { ids = now }
         }
     }
+}
+
+private struct AOMAppsGround: ViewModifier {
+    let shown: Bool
+    func body(content: Content) -> some View { if shown { content.aomModuleGround() } else { content } }
 }
 
 /// Said under a helper that is on and can't hear keys or clicks, and why.

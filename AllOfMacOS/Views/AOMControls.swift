@@ -179,12 +179,13 @@ private struct AOMButtonFrame: Layout {
     }
 }
 
-/// A system pop-up or segments in the buttons' shape and height.
+/// A system pop-up or segments in the buttons' shape and height. A pop-up is
+/// grey like the buttons beside it, not in the window's tint.
 private struct AOMCapsuleControl: ViewModifier {
     @Environment(\.controlSize) private var size
 
     func body(content: Content) -> some View {
-        content.buttonBorderShape(.capsule).controlSize(size == .regular ? .large : size)
+        content.buttonBorderShape(.capsule).tint(nil).accentColor(nil).controlSize(size == .regular ? .large : size)
     }
 }
 
@@ -254,7 +255,20 @@ extension View {
     /// hidden while their parent is off, and dimmed so their titles read as
     /// unavailable too. Apply it inside the section, never to the section.
     func aomDependentRows(enabled: Bool) -> some View {
-        disabled(!enabled).opacity(enabled ? 1 : AOMRowControlMetrics.dependentOpacity)
+        modifier(AOMDependentRows(enabled: enabled))
+    }
+}
+
+private struct AOMDependentRows: ViewModifier {
+    let enabled: Bool
+    @Environment(\.aomModules) private var modules
+    @Environment(\.aomDimmed) private var dimmed
+
+    /// Modules dim themselves; whatever is dimmed here isn't dimmed again inside.
+    func body(content: Content) -> some View {
+        content.disabled(!enabled)
+            .environment(\.aomDimmed, dimmed || (!enabled && !modules))
+            .opacity(enabled || modules ? 1 : AOMRowControlMetrics.dependentOpacity)
     }
 }
 

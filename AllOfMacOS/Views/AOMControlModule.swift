@@ -112,7 +112,7 @@ private struct AOMModuleButtonBody: View {
         configuration.label
             .background { AOMModuleFill(lit: lit, active: isEnabled && (hovering || configuration.isPressed)) }
             .contentShape(AOMModuleFill.shape)
-            .opacity(isEnabled ? 1 : AOMDim.off)
+            .modifier(AOMModuleDim())
             .aomPressDip(configuration.isPressed)
             .onHover { hovering = $0 }
             .aomAnimation(.hover, value: hovering)
@@ -147,8 +147,8 @@ struct AOMModuleToggle: View {
 }
 
 /// Modules side by side, as many as fit, each as high as the tallest beside it.
-/// One that needs the width takes more of the line, and the last of a line
-/// reaches its end, so no line ends in a hole.
+/// One that needs the width takes more of the line, a notice all of it, and the
+/// last of a line reaches its end, so no line ends in a hole.
 struct AOMModuleGrid: Layout {
     var minimum: CGFloat = AOMSize.moduleMin
     var gap: CGFloat = AOMSpace.x2 + AOMSpace.x0_5
@@ -179,10 +179,15 @@ struct AOMModuleGrid: Layout {
     private struct Spot { let index: Int; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat }
 
     private func spots(_ width: CGFloat, _ subviews: Subviews) -> (spots: [Spot], height: CGFloat) {
-        let columns = Self.columns(width: width, count: subviews.count, minimum: minimum, gap: gap)
+        let columns = Self.columns(width: width, count: subviews.filter { !$0[AOMModuleWide.self] }.count, minimum: minimum, gap: gap)
         let one = (width - gap * CGFloat(columns - 1)) / CGFloat(columns)
-        // What grows past two lines of words in one column takes two.
-        let spans = subviews.map { $0.sizeThatFits(ProposedViewSize(width: one, height: nil)).height > AOMSize.module + AOMSpace.x3 ? 2 : 1 }
+        // What grows past two lines of words in one column, or whose control
+        // would press its name together, takes two.
+        let spans = subviews.map { view in
+            if view[AOMModuleWide.self] { return columns }
+            let size = view.sizeThatFits(ProposedViewSize(width: one, height: nil))
+            return size.height > AOMSize.module + AOMSpace.x3 || size.width > one + 1 ? 2 : 1
+        }
         var spots: [Spot] = [], y: CGFloat = 0
         for line in Self.lines(spans: spans, columns: columns) {
             var x: CGFloat = 0, widths: [CGFloat] = []
@@ -217,13 +222,31 @@ struct AOMModuleGrid: Layout {
     }
 }
 
+/// A whole line of the modules: a notice, a list of apps.
+private struct AOMModuleWide: LayoutValueKey { static let defaultValue = false }
+
+/// What can't be used now is dimmed once, by itself or by what holds it.
+private struct AOMModuleDim: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.aomDimmed) private var dimmed
+
+    func body(content: Content) -> some View { content.opacity(isEnabled || dimmed ? 1 : AOMRowControlMetrics.dependentOpacity) }
+}
+
 private struct AOMModulesKey: EnvironmentKey { static let defaultValue = false }
+private struct AOMDimmedKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
     /// The settings of a section stand as modules, not as rows.
     var aomModules: Bool {
         get { self[AOMModulesKey.self] }
         set { self[AOMModulesKey.self] = newValue }
+    }
+
+    /// The rows around are dimmed already.
+    var aomDimmed: Bool {
+        get { self[AOMDimmedKey.self] }
+        set { self[AOMDimmedKey.self] = newValue }
     }
 }
 
@@ -267,5 +290,9 @@ extension View {
     func aomModuleGround() -> some View {
         frame(maxWidth: .infinity, minHeight: AOMSize.module, maxHeight: .infinity, alignment: .leading)
             .background { AOMModuleFill() }
+            .modifier(AOMModuleDim())
     }
+
+    /// Takes a whole line among modules.
+    func aomModuleWide() -> some View { layoutValue(key: AOMModuleWide.self, value: true) }
 }

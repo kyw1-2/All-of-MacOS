@@ -194,9 +194,7 @@ extension View {
     /// Free content (a note, a text editor, a row of buttons) inside a
     /// section card, aligned with the `AOMSettingRow`s around it.
     func aomRowInset() -> some View {
-        padding(.horizontal, AOMSpace.rowInset)
-            .padding(.vertical, AOMSpace.x2)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        modifier(AOMRowInset())
     }
 
     /// A multi-line `TextEditor` as a quiet well with a hairline, so it reads
@@ -321,5 +319,17 @@ struct AOMShortcutRecorderField: View {
             }
         }
         .aomAnimation(.quick, value: recording)
+    }
+}
+
+private struct AOMRowInset: ViewModifier {
+    @Environment(\.aomModules) private var modules
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, modules ? 0 : AOMSpace.rowInset)
+            .padding(.vertical, modules ? 0 : AOMSpace.x2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .aomModuleWide()
     }
 }
