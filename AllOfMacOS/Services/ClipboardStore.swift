@@ -1866,13 +1866,46 @@ final class ClipboardStore: ObservableObject {
         scheduleSave()
     }
 
+    // The menu refreshes for events unrelated to copies. Store no rows,
+    // only dates and a count. Re-evaluate time even when the revision is
+    // unchanged (including a clock change or a different lookahead).
+    struct ExpiryCounts {
+        private var revision: Int?
+        private var dates: [Date] = []
+        private var once = 0
+
+        mutating func count(_ entries: [ClipboardEntry], revision: Int, at date: Date, within interval: TimeInterval) -> Int {
+            if entries.count > 10_000 {
+                return entries.reduce(0) { count, entry in
+                    guard let expiry = entry.expiresAt else { return count + (entry.pastesOnce ? 1 : 0) }
+                    return count + (expiry.timeIntervalSince(date) <= interval ? 1 : 0)
+                }
+            }
+            if self.revision != revision {
+                dates.removeAll(keepingCapacity: true)
+                once = 0
+                // Borrow the contiguous rows just for this scan. Copying the
+                // whole entry per field also retains every payload and tag.
+                entries.withUnsafeBufferPointer { rows in
+                    for i in rows.indices {
+                        if let expiry = rows[i].expiresAt { dates.append(expiry) }
+                        else if rows[i].burnAfterPaste == true { once += 1 }
+                    }
+                }
+                self.revision = revision
+            }
+            var total = once
+            for expiry in dates where expiry.timeIntervalSince(date) <= interval { total += 1 }
+            return total
+        }
+    }
+
+    private var expiryCounts = ExpiryCounts()
+
     /// Items that will expire within the next day, for the panel badge.
     func expiringSoonCount(within interval: TimeInterval = 86_400) -> Int {
         let date = now()
-        return entries.reduce(0) { count, entry in
-            guard let expiry = entry.expiresAt else { return count + (entry.pastesOnce ? 1 : 0) }
-            return count + (expiry.timeIntervalSince(date) <= interval ? 1 : 0)
-        }
+        return expiryCounts.count(entries, revision: revision, at: date, within: interval)
     }
 
     /// Tests and application termination can await durable storage without
