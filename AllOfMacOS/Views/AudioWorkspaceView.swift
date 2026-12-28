@@ -530,9 +530,7 @@ struct AudioWorkspaceView: View {
             }
             // The first and last rows' plates stay clear of the card's corners.
             .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)
-            .background {
-                RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).fill(AOMColor.group)
-            }
+            .aomCardBackground()
         }
     }
 
@@ -1345,15 +1343,31 @@ struct AudioMasterLine: View {
                 .padding(AOMSpace.x3)
                 .frame(maxWidth: .infinity, minHeight: AOMFeatureSize.outputCardHeight, alignment: .topLeading)
             } else {
-                let line = HStack(spacing: AOMSpace.x3) {
-                    outputMenu.frame(minWidth: 116, alignment: .leading)
-                    levelControls(shown)
-                }
-                .padding(.horizontal, AOMSpace.x4)
                 if floating {
-                    line.padding(.vertical, AOMSpace.x3).aomObjectCard()
+                    HStack(spacing: AOMSpace.x3) {
+                        outputMenu.frame(minWidth: 116, alignment: .leading)
+                        levelControls(shown)
+                    }
+                    .padding(.horizontal, AOMSpace.x4)
+                    .padding(.vertical, AOMSpace.x3)
+                    .aomObjectCard()
                 } else {
-                    line.padding(.trailing, AOMSpace.x1).padding(.vertical, AOMSpace.x2).aomModuleGround()
+                    // The name whole on one line with the slider, or over it
+                    // (Control Center's Sound), never broken beside it.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: AOMSpace.x3) {
+                            outputMenu.fixedSize()
+                            levelControls(shown).layoutPriority(1)
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            outputMenu
+                            HStack(spacing: AOMSpace.x2) { levelControls(shown) }
+                        }
+                    }
+                    .padding(.horizontal, AOMSpace.x5)
+                    .padding(.vertical, AOMSpace.x2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .aomModuleGround()
                 }
             }
         }
