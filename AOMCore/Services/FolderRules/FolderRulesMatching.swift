@@ -7,13 +7,19 @@ public enum FolderRuleMatcher {
     /// Items below the top level only count when the rule includes subfolders.
     public static func matches(_ rule: FolderRule, _ info: FolderRuleFileInfo, now: Date) -> Bool {
         guard rule.includeSubfolders || info.depth == 0, !rule.conditions.isEmpty else { return false }
-        let results = evaluate(rule, info.seen(by: rule), now: now)
-        switch rule.match {
-        case .all: return results.allSatisfy { $0 }
-        case .any: return results.contains(true)
-        // "None of these" isn't so for what nobody could tell.
-        case .none: return !results.contains(true) && !rule.conditions.contains { isUntold($0, info) }
+        let visible = info.seen(by: rule)
+        var page: String?
+        // Only the inspector needs every verdict. For a decision, stop as
+        // soon as the remaining conditions cannot change the answer.
+        for condition in rule.conditions {
+            let hit = matches(condition, visible, now: now, page: &page)
+            switch rule.match {
+            case .all: if !hit { return false }
+            case .any: if hit { return true }
+            case .none: if hit || isUntold(condition, info) { return false }
+            }
         }
+        return rule.match != .any
     }
 
     /// A folder counted only in part: whether it is larger or smaller than this
@@ -26,10 +32,18 @@ public enum FolderRuleMatcher {
     /// One verdict per condition, in order (the inspector's ✓ and ✗).
     public static func evaluate(_ rule: FolderRule, _ info: FolderRuleFileInfo, now: Date) -> [Bool] {
         let info = info.seen(by: rule)
-        return rule.conditions.map { matches($0, info, now: now) }
+        var page: String?
+        return rule.conditions.map { matches($0, info, now: now, page: &page) }
     }
 
     public static func matches(_ condition: FolderRuleCondition, _ info: FolderRuleFileInfo, now: Date) -> Bool {
+        var page: String?
+        return matches(condition, info, now: now, page: &page)
+    }
+
+    // Scope the normalized text to this single rule and its OCR visibility.
+    private static func matches(_ condition: FolderRuleCondition, _ info: FolderRuleFileInfo, now: Date,
+                                page: inout String?) -> Bool {
         switch condition.attribute {
         case .name:
             return nameMatches(condition, normalized(info.baseName))
@@ -66,7 +80,8 @@ public enum FolderRuleMatcher {
             // Not a PDF, or its text couldn't be read: no verdict either way
             // (the runner holds a readable-but-unread PDF for review).
             guard let pdf = info.pdf, pdf.state == .read else { return false }
-            let text = FolderRulePDFText.searchable(pdf.text)
+            let text = page ?? FolderRulePDFText.searchable(pdf.text)
+            page = text
             let values = condition.cleanValues.map(FolderRulePDFText.searchable)
             guard !values.isEmpty else { return false }
             let hit = values.contains { text.range(of: $0, options: [.caseInsensitive]) != nil }

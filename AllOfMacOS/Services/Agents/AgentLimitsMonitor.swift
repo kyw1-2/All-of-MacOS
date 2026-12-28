@@ -128,6 +128,11 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         ClaudeAppLink.begin()
         updateClaudeLink()
         let center = NSWorkspace.shared.notificationCenter
+        localeObserver = NotificationCenter.default.addObserver(
+            forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.statusText = StatusText() }
+        }
         workspaceObservers = [
             center.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] note in
                 let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
@@ -178,6 +183,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     }
 
     func stop() {
+        statusText = StatusText()
         guard isOn else { return }
         isOn = false
         generation = UUID()
@@ -190,6 +196,8 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         if !AOMExtras.isOn(.agentLimits) { ClaudeAppLink.end() }
         for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         workspaceObservers.removeAll()
+        if let localeObserver { NotificationCenter.default.removeObserver(localeObserver) }
+        localeObserver = nil
         historyWatcher?.stop()
         historyWatcher = nil
         claudeReceived = false
@@ -492,8 +500,49 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         AOMAgentUsage.cells(limits, troubles: troubles, present: present, steps: AgentSetUp.shared.steps, asking: asking, now: now)
     }
 
+    private var localeObserver: NSObjectProtocol?
+    private var statusText = StatusText()
+
     func statusHelp(now: Date) -> String {
-        cells(now: now).map(\.help).joined(separator: "\n\n")
+        statusText.help(limits, troubles: troubles, present: present, steps: AgentSetUp.shared.steps,
+                        asking: asking, now: now)
+    }
+
+    /// A pinned CPU/network reading may change every two seconds. Keep only
+    /// the adjacent help text while none of its inputs has changed. Relative
+    /// ages need their own clock, so they always use the live formatter.
+    struct StatusText {
+        private struct Key: Equatable {
+            let limits: [AgentLimit]
+            let troubles: [CodingAgent: AgentTrouble]
+            let present: Set<CodingAgent>
+            let asking: Set<CodingAgent>
+            let calendar: Calendar
+            let locale: Locale
+        }
+        private var last: (key: Key, from: Date, until: Date, text: String)?
+
+        @MainActor mutating func help(_ limits: [AgentLimit], troubles: [CodingAgent: AgentTrouble],
+                                      present: Set<CodingAgent>, steps: [CodingAgent: AgentSetUp.Step],
+                                      asking: Set<CodingAgent>, now: Date) -> String {
+            let key = Key(limits: limits, troubles: troubles, present: present, asking: asking,
+                          calendar: .current, locale: .current)
+            if steps.isEmpty, let last, now >= last.from, now < last.until, last.key == key { return last.text }
+            last = nil
+            let text = AOMAgentUsage.cells(limits, troubles: troubles, present: present, steps: steps,
+                                           asking: asking, now: now).map(\.help).joined(separator: "\n\n")
+            guard steps.isEmpty, !limits.isEmpty, limits.count <= 64, text.utf8.count <= 16384,
+                  var end = key.calendar.dateInterval(of: .day, for: now)?.end else { return text }
+            for limit in limits {
+                if !limit.isOver(at: now) {
+                    guard !limit.isOld(at: now) else { return text }
+                    end = min(end, limit.validUntil, limit.seen.addingTimeInterval(600))
+                }
+                if !limit.isStale(at: now) { end = min(end, limit.staleAt) }
+            }
+            last = (key, now, end, text)
+            return text
+        }
     }
 
     /// The agents that stand still, for the island.

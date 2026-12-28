@@ -46,21 +46,51 @@ public enum FileReturnPlan {
             .sorted { ($0.due, $0.created, $0.id.uuidString) < ($1.due, $1.created, $1.id.uuidString) }
     }
 
-    public static func words(_ date: Date, now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
+    // The launcher asks once per row. Only formats are cached, never dates
+    // or file names. In particular, the same row can become "Today" at midnight.
+    private struct Format: Hashable {
+        let calendar: Calendar
+        let locale: Locale
+        let pattern: String
+    }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var formats: [Format: DateFormatter] = [:]
+    private static let changes = NotificationCenter.default.addObserver(
+        forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil
+    ) { _ in
+        lock.lock()
+        formats.removeAll()
+        lock.unlock()
+    }
+
+    private static func formatter(_ pattern: String, _ calendar: Calendar, _ locale: Locale) -> DateFormatter {
+        _ = changes
+        let key = Format(calendar: calendar, locale: locale, pattern: pattern)
+        lock.lock()
+        defer { lock.unlock() }
+        if let existing = formats[key] { return existing }
         let f = DateFormatter()
         f.locale = locale
         f.calendar = calendar
         f.timeZone = calendar.timeZone
+        f.setLocalizedDateFormatFromTemplate(pattern)
+        if formats.count >= 16 { formats.removeAll(keepingCapacity: true) }
+        formats[key] = f
+        return f
+    }
+
+    public static func words(_ date: Date, now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
         let day: String
         if calendar.isDate(date, inSameDayAs: now) {
             day = "Today"
         } else if calendar.isDate(date, inSameDayAs: tomorrow(now, calendar: calendar)) {
             day = "Tomorrow"
         } else {
-            f.setLocalizedDateFormatFromTemplate(calendar.isDate(date, equalTo: now, toGranularity: .year) ? "MMMd" : "yMMMd")
-            day = f.string(from: date)
+            let pattern = calendar.isDate(date, equalTo: now, toGranularity: .year) ? "MMMd" : "yMMMd"
+            day = formatter(pattern, calendar, locale).string(from: date)
         }
-        f.setLocalizedDateFormatFromTemplate(calendar.timeZone.identifier == TimeZone.current.identifier ? "jm" : "jmz")
-        return day + ", " + f.string(from: date)
+        let time = calendar.timeZone.identifier == TimeZone.current.identifier ? "jm" : "jmz"
+        return day + ", " + formatter(time, calendar, locale).string(from: date)
     }
 }
