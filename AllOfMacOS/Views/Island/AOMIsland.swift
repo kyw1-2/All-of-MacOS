@@ -260,7 +260,9 @@ struct AOMIslandBody: View {
             .padding(.leading, AOMSpace.x4)
             .frame(width: ear, alignment: .leading)
             if geometry.notched { Color.clear.frame(width: geometry.notch.width) }
-            Group {
+            // A stack, which keeps its place with nothing in it. As a group this
+            // side was gone and the name slid towards the notch (9.9).
+            HStack(spacing: 0) {
                 if more > 0 {
                     Button { page += 1 } label: {
                         HStack(spacing: AOMSpace.x1) {

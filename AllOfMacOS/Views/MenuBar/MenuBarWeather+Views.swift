@@ -118,7 +118,7 @@ struct WeatherMenuCard: View {
             }
             Spacer(minLength: 4)
             if let reading {
-                Text(reading.fetchedAt.formatted(date: .omitted, time: .shortened))
+                Text(AOMDayRibbon.clock(of: reading.fetchedAt))
                     .font(AOMFont.caption.monospacedDigit()).foregroundStyle(.aomGuide)
                     .help("Updated")
             }

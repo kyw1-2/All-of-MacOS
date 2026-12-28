@@ -36,7 +36,7 @@ struct FilesPage: View {
     static func headerState(moduleOn: Bool, dialogHelper: Bool, shelfGestures: Bool) -> (title: String, subtitle: String) {
         guard moduleOn else { return ("Files is off", AOMMainTab.files.subtitle) }
         if !dialogHelper && !shelfGestures {
-            return ("Drop Shelf is ready", "Shelf gestures and the Open and Save helper are off.")
+            return ("Drop Shelf is ready", "Its gestures and the save helper are off.")
         }
         return ("Files is on", AOMMainTab.files.subtitle)
     }

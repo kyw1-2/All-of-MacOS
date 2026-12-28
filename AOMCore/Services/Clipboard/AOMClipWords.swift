@@ -9,6 +9,12 @@ public enum AOMClipWords {
         String(text.prefix(limit * 2).drop { $0.isWhitespace }.prefix(limit))
     }
 
+    /// Without the empty lines in it: a row three lines high spent one of them
+    /// on the gap after a heading (9.9).
+    public static func closed(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline).filter { !$0.allSatisfy(\.isWhitespace) }.joined(separator: "\n")
+    }
+
     /// Lines that end or stand as code does. Prose with a semicolon in it is
     /// not code: more than a third of the lines have to be.
     public static func looksLikeCode(_ text: String) -> Bool {

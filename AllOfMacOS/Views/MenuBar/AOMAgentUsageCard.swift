@@ -230,7 +230,7 @@ struct AOMAgentTable: View {
                 if !monitor.asking.isEmpty {
                     ProgressView().controlSize(.small).accessibilityLabel("Refreshing usage")
                 } else if let seen = cells.flatMap(\.readings).map(\.seen).max() {
-                    Text(seen, style: .time).aomText(AOMFont.caption, AOMColor.textGuide)
+                    Text(AOMDayRibbon.clock(of: seen)).aomText(AOMFont.caption, AOMColor.textGuide)
                         .help("The newest reading. Each agent’s details have its own time.")
                         .accessibilityLabel("Last reading \(seen.formatted(date: .abbreviated, time: .shortened))")
                 }

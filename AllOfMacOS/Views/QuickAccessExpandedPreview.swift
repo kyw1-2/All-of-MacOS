@@ -72,7 +72,9 @@ struct CapturePreviewContent: View {
                 Spacer(minLength: AOMSpace.x2)
                 if !isVideo { zoomMenu }
             }
-            .padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowDetail)
+            // Beside the window's buttons and as high as their bar. It stood
+            // under them, with an empty strip above it (9.9).
+            .padding(.horizontal, AOMSpace.x3).frame(height: fullSizeChrome ? AOMFeatureSize.barControlHeight : AOMSize.rowDetail)
             .background(.bar)
             AOMDivider()
             canvas
@@ -93,6 +95,7 @@ struct CapturePreviewContent: View {
             .background(.bar)
         }
         .background(AOMColor.canvas)
+        .ignoresSafeArea(.container, edges: fullSizeChrome ? .top : [])
         .background(CaptureKeyEventHandler { handleKey($0) })
         .onAppear {
             if let url = entry.playableVideoURL { player = AVPlayer(url: url) }

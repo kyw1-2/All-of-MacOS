@@ -138,7 +138,7 @@ private struct ClipboardRowFace: View {
                         .background(AOMColor.sunken)
                         .clipShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                 } else {
-                    Text(ClipboardCardTitle.marking(text, terms))
+                    Text(ClipboardCardTitle.marking(AOMClipWords.closed(text), terms))
                         .aomText(isNamed ? AOMFont.callout : AOMFont.body, isNamed ? AOMColor.textGuide : AOMColor.text)
                         .lineLimit(isNamed ? 2 : 3)
                         .multilineTextAlignment(.leading)

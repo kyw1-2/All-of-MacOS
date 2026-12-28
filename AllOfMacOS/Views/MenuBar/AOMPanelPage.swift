@@ -788,7 +788,8 @@ struct AOMTileView: View {
                 key(AOMMenuBarPanelStyle.tileDisc, font: AOMFont.section)
                 Text(state.title).aomText(AOMFont.caption.weight(.medium), AOMColor.text)
                     .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center)
-                if let word = state.word { Text(word).aomText(AOMFont.badge.monospacedDigit(), AOMColor.textGuide).lineLimit(1) }
+                // The resize badge stands there while editing.
+                if let word = state.word, !editing { Text(word).aomText(AOMFont.badge.monospacedDigit(), AOMColor.textGuide).lineLimit(1) }
             }
             .padding(.horizontal, AOMSpace.x1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

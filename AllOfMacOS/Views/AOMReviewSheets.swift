@@ -86,7 +86,8 @@ struct AOMStepReview: View {
             .scrollContentBackground(.hidden)
             .aomCardBackground(radius: AOMRadius.well)
         }
-        .frame(width: 440, height: 380)
+        // As high as its steps, and scrolling from six on (9.9).
+        .frame(width: 440, height: min(420, 150 + 51 * CGFloat(max(1, running.count))))
     }
 }
 

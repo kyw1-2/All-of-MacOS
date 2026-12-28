@@ -443,10 +443,11 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                            step >= 100 ? detail : limit.name, symbol: AOMExtra.agentLimits.symbol, key: "agentLimit", for: step >= 100 ? 5 : 3)
     }
 
-    /// "4:10 PM", or with its day when that isn't today.
+    /// "16:10", or "Thu 16:10" when that isn't today. As the schedule beside it
+    /// on Today and in the panel has it: one page had two clocks (9.9).
     nonisolated static func clock(_ date: Date, now: Date = Date()) -> String {
-        Calendar.current.isDate(date, inSameDayAs: now) ? date.formatted(date: .omitted, time: .shortened)
-            : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+        let time = AOMDayRibbon.clock(of: date)
+        return Calendar.current.isDate(date, inSameDayAs: now) ? time : date.formatted(.dateTime.weekday(.abbreviated)) + " " + time
     }
 
     /// By the clock on the wall, so a Mac that slept through it tells on waking.

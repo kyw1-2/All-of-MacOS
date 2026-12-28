@@ -503,7 +503,7 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         }
         var text = "Weather in \(city.name): \(describe(code: reading.code)), \(Int(reading.temperature.rounded())) degrees"
         if let feels = reading.feelsLike { text += ", feels like \(Int(feels.rounded()))" }
-        return text + ". Updated \(reading.fetchedAt.formatted(date: .omitted, time: .shortened))"
+        return text + ". Updated \(AOMDayRibbon.clock(of: reading.fetchedAt))"
     }
 
     // MARK: Item and menu
