@@ -942,11 +942,12 @@ final class AppAudioEngine {
                     rest(session)
                 } else if session.isResting, appPlaying || !localRoute {
                     // Its output comes back below, on the route it has now.
+                    if let route { Self.routeResting(session, to: route, snapshot: snapshot) }
                     wake(session)
                 }
                 if session.isResting {
                     setCapture(session, on: !muted)
-                    if let route { session.outputUID = route.uid }
+                    if let route { Self.routeResting(session, to: route, snapshot: snapshot) }
                     continue
                 }
                 // A tap created after this snapshot was gathered is read here
@@ -1084,6 +1085,18 @@ final class AppAudioEngine {
         setCapture(session, on: !session.muted)
     }
 
+    static func routeResting(_ session: Session, to device: AudioOutputDevice, snapshot: AudioControlSnapshot) {
+        // The fast wake can render before another sweep supplies a gain.
+        session.box.takeUnretainedValue().prepareRestingGain(snapshot.softwareGain(uid: device.uid))
+        session.outputUID = device.uid
+    }
+
+    static func canResume(_ session: Session, prepared device: AudioOutputDevice, snapshot: AudioControlSnapshot) -> Bool {
+        session.isResting && !session.muted && session.outputUID == device.uid &&
+            snapshot.device(uid: device.uid)?.id == device.id &&
+            snapshot.knownTransport(of: device) != nil && !snapshot.isAirPlay(device)
+    }
+
     private func wake(_ session: Session) {
         guard session.isResting else { return }
         session.isResting = false
@@ -1102,7 +1115,7 @@ final class AppAudioEngine {
         // sound from the start meanwhile.
         MainActor.assumeIsolated {
             SharedOutputRenderer.shared.prepareLocal(device: device) { [weak self, weak session] in
-                guard let self, let session, session.isResting, !session.muted, session.outputUID == device.uid,
+                guard let self, let session, Self.canResume(session, prepared: device, snapshot: self.controlSnapshot),
                       self.sessions[session.pid] === session else { return }
                 self.wake(session)
                 _ = self.moveOutput(session, device: device, isAirPlay: false)
