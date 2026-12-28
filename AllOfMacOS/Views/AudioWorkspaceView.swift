@@ -142,8 +142,8 @@ struct AudioWorkspaceView: View {
             if inspecting, let selected {
                 audioInspector(selected)
                     .frame(maxHeight: .infinity)
-                    .aomPaneCard([.vertical, .trailing])
                     .frame(width: AOMSize.inspectorIdeal)
+                    .aomPaneLine()
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Inspector")
             }

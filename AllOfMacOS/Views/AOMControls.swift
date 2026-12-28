@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 // an older macOS next to flat cards. 6.0 draws two buttons of its own, the
 // way Linear, Raycast and Things do:
 //
-// - `AOMSoftButtonStyle` — the default for every page button: a quiet fill
-//   with the system's own corner, no outline, no shadow; it deepens under
+// - `AOMSoftButtonStyle` — the default for every page button: a quiet capsule,
+//   a circle round a symbol alone, no outline, no shadow; it deepens under
 //   the pointer and when pressed.
 // - `AOMPrimaryButtonStyle` — a page's one main action: a capsule in the
 //   accent with white text. Call sites write `.aomPrimaryButton()` (7.65: one
@@ -27,7 +27,7 @@ enum AOMButtonMetrics {
         case .small: return 28
         case .large: return 36
         case .extraLarge: return 44
-        default: return 30
+        default: return 32
         }
     }
 
@@ -35,7 +35,7 @@ enum AOMButtonMetrics {
         switch size {
         case .mini: return .callout.weight(.medium)
         case .small: return .callout.weight(.medium)
-        case .large: return .body.weight(.semibold)
+        case .large: return .body.weight(.medium)
         case .extraLarge: return .title3.weight(.semibold)
         default: return .body.weight(.medium)
         }
@@ -51,9 +51,9 @@ enum AOMButtonMetrics {
         }
     }
 
-    /// 9.0-o (P410, N023): the page's one filled button is a capsule, so it is
-    /// found at a glance. Every other button has the corner the system's have.
-    static func radius(_ size: ControlSize, prominent: Bool) -> CGFloat { prominent ? height(size) / 2 : AOMRadius.control }
+    /// 9.10: every button is a capsule, as in the menu bar panel. A page's main
+    /// one is told by its colour, not by another shape.
+    static func radius(_ size: ControlSize) -> CGFloat { height(size) / 2 }
 }
 
 /// The default page button.
@@ -121,17 +121,15 @@ private struct AOMButtonBody: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AOMButtonMetrics.radius(controlSize, prominent: prominent), style: .continuous)
-        HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
+        let shape = RoundedRectangle(cornerRadius: AOMButtonMetrics.radius(controlSize), style: .continuous)
+        AOMButtonFrame(height: AOMButtonMetrics.height(controlSize), inset: AOMButtonMetrics.horizontalPadding(controlSize)) { HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
             configuration.label
             if opensMenu, menuIndicator != .hidden {
                 Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
             }
-        }
+        } }
             .aomText(AOMButtonMetrics.font(controlSize), foreground)
             .lineLimit(1)
-            .padding(.horizontal, AOMButtonMetrics.horizontalPadding(controlSize))
-            .frame(minHeight: AOMButtonMetrics.height(controlSize))
             .background(fill, in: shape)
             .overlay {
                 if contrast == .increased {
@@ -148,7 +146,53 @@ private struct AOMButtonBody: View {
     }
 }
 
+/// A label with its room on both sides, or a circle round one that is no wider
+/// than a symbol.
+private struct AOMButtonFrame: Layout {
+    let height: CGFloat
+    let inset: CGFloat
+
+    private func inset(_ label: CGSize) -> CGFloat { label.width <= height * 0.75 ? (height - label.width) / 2 : inset }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let label = subviews.first else { return .zero }
+        let ideal = label.sizeThatFits(.unspecified)
+        let room = inset(ideal) * 2
+        guard let width = proposal.width, width < ideal.width + room else { return CGSize(width: ideal.width + room, height: max(height, ideal.height)) }
+        let tight = label.sizeThatFits(ProposedViewSize(width: max(0, width - room), height: nil))
+        return CGSize(width: tight.width + room, height: max(height, tight.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let label = subviews.first else { return }
+        let room = inset(label.sizeThatFits(.unspecified)) * 2
+        label.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+                    proposal: ProposedViewSize(width: max(0, bounds.width - room), height: nil))
+    }
+
+    /// The label's own baseline: a button stands on the line of the words beside it.
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        guard guide == .firstTextBaseline || guide == .lastTextBaseline, let label = subviews.first else { return nil }
+        let room = inset(label.sizeThatFits(.unspecified)) * 2
+        let size = label.dimensions(in: ProposedViewSize(width: max(0, bounds.width - room), height: nil))
+        return bounds.minY + (bounds.height - size.height) / 2 + size[guide]
+    }
+}
+
+/// A system pop-up or segments in the panel's shape: a grey capsule of the
+/// buttons' height. What is chosen among views is told by the raised part, so
+/// the accent is left for switches, the main button and the selection.
+private struct AOMCapsuleControl: ViewModifier {
+    @Environment(\.controlSize) private var size
+
+    func body(content: Content) -> some View {
+        content.buttonBorderShape(.capsule).tint(nil).accentColor(nil).controlSize(size == .regular ? .large : size)
+    }
+}
+
 extension View {
+    func aomCapsuleControl() -> some View { modifier(AOMCapsuleControl()) }
+
     /// The page default: buttons and menus without a style of their own become
     /// soft. Pop-ups, segments, fields and steppers are the system's.
     func aomButtonDefaults() -> some View {

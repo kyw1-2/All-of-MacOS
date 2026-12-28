@@ -119,11 +119,12 @@ struct AOMFoldButton: View {
     }
 }
 
-/// A page's folded part as a card of its own: its name, a line on what is in
-/// it and a chevron on a disc that turns, where the system draws a bare
-/// triangle beside a heading.
+/// A page's folded part: its name with a chevron, and a line on what is in it.
+/// 9.10: the line is a module like the others; it was a card with a chevron on
+/// a disc at its far end.
 struct AOMDisclosureCardStyle: DisclosureGroupStyle {
     var detail: String?
+    var symbol = "slider.horizontal.3"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
@@ -132,21 +133,21 @@ struct AOMDisclosureCardStyle: DisclosureGroupStyle {
                 withAnimation(reduceMotion ? nil : AOMMotion.standard) { configuration.isExpanded.toggle() }
             } label: {
                 HStack(spacing: AOMSpace.x3) {
-                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                        configuration.label.aomText(AOMFont.section, AOMColor.text)
+                    AOMModuleDisc(symbol: symbol)
+                    VStack(alignment: .leading, spacing: 1) {
+                        configuration.label.aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
                         if let detail { Text(detail).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
-                        .aomText(AOMFont.callout.weight(.bold), AOMColor.textGuide)
+                        .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
                         .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
-                        .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                        .background(AOMColor.sunken, in: Circle())
                 }
-                .padding(.horizontal, AOMSpace.rowInset)
-                .padding(.vertical, AOMSpace.x3)
+                .padding(.leading, (AOMSize.module - AOMSize.moduleDisc) / 2)
+                .padding(.trailing, AOMSpace.x5)
+                .frame(minHeight: AOMSize.module)
             }
-            .buttonStyle(AOMCardButtonStyle(radius: AOMRadius.card))
+            .buttonStyle(AOMModuleButtonStyle())
             .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
             if configuration.isExpanded { configuration.content.transition(.opacity) }
         }

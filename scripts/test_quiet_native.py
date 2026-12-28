@@ -9,8 +9,8 @@
 - No sparkles (N012, N022, N024): a symbol says what the thing is.
 - Rounded is for figures (N003, P426): a view sets no rounded type of its own
   except with steady digits.
-- Capsules are the filled button's (P410, N023): no view gives a bordered
-  button that shape, and fields, pop-ups and segments are the system's.
+- Capsules come from one place (9.10; P410, N023): buttons, pop-ups and segments
+  take the shape from AOMControls and AOMDesignKit, and no view sets it itself.
 - A mark is a symbol (9.0-s; N006, N002): no check, cross, warning, pause,
   return, angle or dot typed into a string. VoiceOver reads a character by its Unicode name and
   the text's weight and colour never fit it."""
@@ -22,8 +22,8 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORNERS = {"control": 8, "well": 12, "card": 18, "panel": 26}
 TOKENS = "AllOfMacOS/Views/AOMTokens.swift"
-# The shape of the one filled button, on systems before Liquid Glass.
-CAPSULE_BUTTON = "AllOfMacOS/Views/AOMDesignKit.swift"
+# Where the controls' shape is given, for every view.
+CAPSULE_BUTTON = ("AllOfMacOS/Views/AOMDesignKit.swift", "AllOfMacOS/Views/AOMControls.swift")
 # Click Hints' halo is part of a hint style a person picks.
 # Where the character is the content: what a person types, copies or searches
 # for, a password's dots, and a list pasted into a preview.
@@ -106,9 +106,9 @@ def problems(name, source):
         for match in re.finditer(r"\.fontDesign\(\s*\.rounded", source):
             if "monospacedDigit" not in source[max(0, match.start() - 160):match.start() + 160]:
                 note(match, "rounded type is for figures (monospacedDigit)")
-    if name != CAPSULE_BUTTON:
+    if name not in CAPSULE_BUTTON:
         for match in re.finditer(r"buttonBorderShape\(\s*\.capsule", source):
-            note(match, "only the filled button is a capsule")
+            note(match, "the capsule comes from AOMControls")
     return found
 
 

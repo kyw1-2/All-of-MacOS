@@ -211,13 +211,13 @@ struct FocusRemindersSection: View {
 
     var body: some View {
         let options = settings.settings
-        AOMSection("Break Reminders", detail: options.eyeBreaksEnabled || options.standBreaksEnabled ? nil : "Off",
+        AOMModuleSection("Break Reminders", detail: options.eyeBreaksEnabled || options.standBreaksEnabled ? nil : "Off",
                    help: "Reminders wait while AOM is paused, and during a call, a presentation or a full-screen app. Time away from the Mac (five minutes without input, sleep or a locked screen) counts as a break.") {
             AOMToggleRow("Eye breaks", detail: "Every 20 minutes, look 20 feet away for 20 seconds", symbol: "eye",
                          isOn: $settings.settings.eyeBreaksEnabled)
             AOMToggleRow("Stand-up reminders", detail: "Take a moment to stand up and stretch", symbol: "figure.stand",
                          isOn: $settings.settings.standBreaksEnabled)
-            AOMSettingRow("Stand-up interval", indent: true) {
+            AOMSettingRow("Stand-up interval", symbol: "timer", indent: true) {
                 AOMPopUp("Stand-up interval", selection: $settings.settings.standMinutes,
                           FocusIntervalChoices.including(options.standMinutes, in: Self.standChoices), id: \.self) {
                     Text("\($0) min").tag($0)

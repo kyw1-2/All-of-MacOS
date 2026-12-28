@@ -122,16 +122,16 @@ struct TimeReportView: View {
                     ForEach(showsAllApps ? apps[...] : apps.prefix(Self.topApps)) { row in appRow(row, total: total, isExcluded: excluded.contains(row.id)) }
                 }
             }
-            AOMSection("Tracking") {
-                AOMToggleRow("Record window titles", isOn: $titles)
+            AOMModuleSection("Tracking") {
+                AOMToggleRow("Record window titles", symbol: "macwindow", isOn: $titles)
                     .help("Lets projects match a document or web page title. Needs Accessibility.")
-                AOMSettingRow("Ignore idle time after") {
+                AOMSettingRow("Ignore idle time after", symbol: "moon.zzz") {
                     Stepper("\(Int(idleMinutes)) min", value: $idleMinutes, in: 1...30)
                 }
                 if !excluded.isEmpty {
                     let left = excluded.map { (id: $0, name: AOMAppDisplayName.name($0)) }
                         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-                    AOMSettingRow("Apps not tracked", detail: ListFormatter.localizedString(byJoining: left.map(\.name))) {
+                    AOMSettingRow("Apps not tracked", detail: ListFormatter.localizedString(byJoining: left.map(\.name)), symbol: "eye.slash") {
                         Menu("Track Again") {
                             ForEach(left, id: \.id) { app in Button(app.name) { tracker.setExcluded(app.id, false) } }
                         }

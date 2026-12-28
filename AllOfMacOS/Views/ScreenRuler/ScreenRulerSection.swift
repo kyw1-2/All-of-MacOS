@@ -37,13 +37,13 @@ struct ScreenRulerSection: View {
     private static let columnMinimum: CGFloat = AOMSize.editorMinimum + AOMSpace.x5
 
     private var rulerSection: some View {
-        AOMSection("Screen Ruler", help: Self.help,
+        AOMModuleSection("Screen Ruler", help: Self.help,
                    footer: "⇧ keeps a measurement, ⌘C copies it, Space switches pt and px, the arrow keys move one pixel, and Esc or a right-click ends.") {
             AOMSettingRow("Measure screen", detail: "Freeze every display and measure on it", symbol: "ruler") {
                 Button("Measure Now") { ScreenRulerModule.measure() }
                     .help(shortcut.map { "Measure the screen (\($0.displayString))" } ?? "Measure the screen")
             }
-            AOMSettingRow("Shortcut", detail: "Change it in Settings › Shortcuts") {
+            AOMSettingRow("Shortcut", detail: "Change it in Settings › Shortcuts", symbol: "command") {
                 HStack(spacing: AOMSpace.x2) {
                     if let shortcut {
                         AOMShortcutKeys(shortcut: shortcut)
@@ -55,16 +55,16 @@ struct ScreenRulerSection: View {
                         .accessibilityLabel("Change the Measure Screen shortcut")
                 }
             }
-            AOMSettingRow("Units", detail: "Space switches them while measuring") {
+            AOMSettingRow("Units", detail: "Space switches them while measuring", symbol: "ruler.fill") {
                 AOMSegmented("Units", selection: $unitRaw) {
                     ForEach(ScreenRulerUnit.allCases) { unit in
                         Text(unit.title).tag(unit.rawValue)
                     }
                 }
             }
-            AOMToggleRow("Show pixels with points", detail: "On Retina displays, as 120 pt · 240 px", isOn: $showsBothUnits)
+            AOMToggleRow("Show pixels with points", detail: "On Retina displays, as 120 pt · 240 px", symbol: "squareshape.split.3x3", isOn: $showsBothUnits)
             AOMSettingRow("Copy format", detail: copyFormat == .css ? "⌘C copies CSS sizes, in points"
-                                                                    : "⌘C copies \(copyFormat.example)") {
+                                                                    : "⌘C copies \(copyFormat.example)", symbol: "doc.on.doc") {
                 AOMPopUp("Copy format", selection: $copyFormatRaw) {
                     ForEach(ScreenRulerCopyFormat.allCases) { format in
                         Text(format.title).tag(format.rawValue)
@@ -75,20 +75,20 @@ struct ScreenRulerSection: View {
     }
 
     private var measuringSection: some View {
-        AOMSection("Measuring") {
-            AOMSettingRow("Edge tolerance", detail: "Color change that counts as an edge",
+        AOMModuleSection("Measuring") {
+            AOMSettingRow("Edge tolerance", detail: "Color change that counts as an edge", symbol: "slider.horizontal.3",
                           help: "The ruler compares each pixel with the one under the pointer. A higher tolerance looks past gradients, shadows and noise; a lower one finds faint borders.") {
                 AOMRowSlider("Edge tolerance", value: $tolerance, in: ScreenRulerSettings.toleranceRange, step: 0.01,
                              format: AOMRowSlider.percent)
             }
-            AOMToggleRow("Snap areas to content", detail: "A box shrinks to its content; hold ⌥ to keep it",
+            AOMToggleRow("Snap areas to content", detail: "A box shrinks to its content; hold ⌥ to keep it", symbol: "rectangle.dashed",
                          isOn: $snapsArea)
-            AOMSettingRow("Guide color", detail: "Lines and labels; the label text keeps its contrast") {
+            AOMSettingRow("Guide color", detail: "Lines and labels; the label text keeps its contrast", symbol: "paintpalette") {
                 AOMHexColorWell("Guide color", hex: $guideColorHex, fallback: ScreenRulerSettings.defaultGuideColor,
                                 supportsOpacity: false)
             }
-            AOMToggleRow("Show color under pointer", detail: "Its hex value, in sRGB", isOn: $showsColor)
-            AOMToggleRow("Hide cursor while measuring", detail: "Only the guides mark the pointer", isOn: $hidesCursor)
+            AOMToggleRow("Show color under pointer", detail: "Its hex value, in sRGB", symbol: "eyedropper", isOn: $showsColor)
+            AOMToggleRow("Hide cursor while measuring", detail: "Only the guides mark the pointer", symbol: "cursorarrow.slash", isOn: $hidesCursor)
         }
     }
 

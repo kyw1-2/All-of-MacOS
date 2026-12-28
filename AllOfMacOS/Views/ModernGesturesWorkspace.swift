@@ -648,7 +648,6 @@ struct ModernGesturesWorkspace: View {
             "inspectorBeside": stepInspectorShown && inspectedStepID != nil])
         return HStack(spacing: 0) {
             listPane(page)
-                .aomPaneCard(compact ? .all : [.leading, .vertical])
                 .frame(width: listShown)
                 .clipped()
                 .opacity(showsList ? 1 : 0)
@@ -657,7 +656,7 @@ struct ModernGesturesWorkspace: View {
             if !compact {
                 AOMResizeDivider(width: viewMode == .table ? $tableWidth : $listWidth, range: listRange, paneEdge: .leading,
                                  displayed: splitWidth,
-                                 maximum: totalWidth - reservedWidth(totalWidth, inspecting: inspectedStepID != nil), line: false)
+                                 maximum: totalWidth - reservedWidth(totalWidth, inspecting: inspectedStepID != nil))
             }
             let editorLayout = stepInspectorShown ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             editorLayout {

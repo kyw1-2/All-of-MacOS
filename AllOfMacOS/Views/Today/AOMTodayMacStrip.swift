@@ -3,7 +3,7 @@ import SwiftUI
 
 // Charts share the live readings and expand in place on demand.
 
-/// This Mac on one line: processor, memory, free storage, battery and network.
+/// This Mac on five panes: processor, memory, free storage, battery and network.
 /// Read only while the page is on screen. A press opens System Tools.
 struct AOMTodayMacStrip: View {
     /// All in one row, or three to a row.
@@ -25,19 +25,10 @@ struct AOMTodayMacStrip: View {
 
     var body: some View {
         let cells = AOMMacInstrument.all(monitor, care, network)
-        HStack(spacing: 0) {
-            if inOneRow {
-                HStack(spacing: 0) {
-                    ForEach(Array(cells.enumerated()), id: \.element.id) { index, cell in
-                        if index > 0 { AOMDivider(axis: .vertical).padding(.vertical, AOMSpace.x2) }
-                        button(cell)
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 3), spacing: 0) {
-                    ForEach(cells) { button($0) }
-                }
+        HStack(spacing: AOMSpace.x1) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2 + AOMSpace.x0_5), count: inOneRow ? cells.count : 3),
+                      spacing: AOMSpace.x2 + AOMSpace.x0_5) {
+                ForEach(cells) { button($0) }
             }
             AOMIconButton(expanded ? "chevron.up" : "chart.xyaxis.line", label: expanded ? "Hide System Charts" : "Show System Charts") {
                 expanded.toggle()
@@ -94,7 +85,7 @@ private struct AOMMacInstrumentButton: View, Equatable {
 
     var body: some View {
         Button(action: openPage) { AOMMacInstrumentView(cell: cell, expanded: expanded) }
-            .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.well, dips: true))
+            .buttonStyle(AOMCardButtonStyle())
             .help("\(cell.help). Open System Tools")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(cell.spoken)
@@ -138,6 +129,25 @@ extension AOMMacInstrument {
     }
 
     static let networkID = "network"
+
+    /// How full its ring is; nil for the network, which has no whole.
+    var share: Double? {
+        switch ticks {
+        case .share(let share, _): share
+        case .history(let values): values.last ?? 0
+        case .flow: nil
+        }
+    }
+
+    var symbol: String {
+        switch id {
+        case Self.networkID: figure == "Offline" ? "wifi.slash" : "arrow.up.arrow.down"
+        case "cpu": "cpu"
+        case "memory": "memorychip"
+        case "battery": "battery.75percent"
+        default: "internaldrive"
+        }
+    }
 
     /// What the Mac is connected by; nil when it is offline.
     @MainActor static func networkName(_ monitor: SystemStatusMonitor) -> String? {
@@ -232,13 +242,25 @@ private struct AOMMacInstrumentView: View {
         if expanded {
             chart(cell)
         } else {
-            HStack(spacing: AOMSpace.x2) {
-                Text(cell.title == "Storage" ? "Free" : cell.title).aomText(AOMFont.callout, AOMColor.textGuide)
-                Text(cell.figure).aomText(AOMFont.headline.monospacedDigit(), cell.isHigh ? AOMColor.warningText : AOMColor.text)
+            HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
+                ZStack {
+                    if let share = cell.share { AOMRing(fraction: share, tint: cell.isHigh ? .orange : .gray, lineWidth: 5) }
+                    else { Circle().fill(AOMColor.sunken) }
+                    Image(systemName: cell.symbol).aomText(AOMFont.callout, cell.isHigh ? AOMColor.warningText : AOMColor.textGuide)
+                }
+                .frame(width: AOMSize.moduleDisc, height: AOMSize.moduleDisc)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(cell.title).aomText(AOMFont.callout, AOMColor.textGuide)
+                    Text(cell.figure).aomText(AOMFont.section.monospacedDigit(), cell.isHigh ? AOMColor.warningText : AOMColor.text)
+                    Text(cell.note).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                }
+                Spacer(minLength: 0)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.85)
-            .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard)
+            .padding(.horizontal, AOMSpace.x3)
+            .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.module + AOMSpace.x3)
         }
     }
 

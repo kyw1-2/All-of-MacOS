@@ -218,8 +218,8 @@ struct AOMCardLink: View {
             .aomText(AOMFont.callout.weight(.medium), hovering ? AOMColor.text : AOMColor.textGuide)
             .padding(.horizontal, AOMSpace.x2)
             .frame(minHeight: AOMIcon.row + AOMSpace.x0_5)
-            .background(hovering ? AOMColor.track : .clear, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .background(hovering ? AOMColor.track : .clear, in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

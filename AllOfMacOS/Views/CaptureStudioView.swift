@@ -392,8 +392,8 @@ struct CaptureStudioView: View {
     private var inspectorPane: some View {
         captureInspector
             .frame(maxHeight: .infinity)
-            .aomPaneCard([.vertical, .trailing])
             .frame(width: AOMSize.inspectorIdeal)
+            .aomPaneLine()
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Inspector")
     }

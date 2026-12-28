@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// One of many choices in the system's own pop-up: grey, with its two arrows
-/// and the corner macOS gives it (9.0-o; N017, N023, P410). Options are `Text`
+/// One of many choices in the system's own pop-up: a grey capsule with its two
+/// arrows (9.10). Options are `Text`
 /// or `Label` with a `.tag`, as in a Picker. It is as wide as its longest
 /// choice and narrower where there is less room, or takes the width the caller
 /// gives (`fills`). In a row its label starts the line and the choice ends it;
@@ -30,7 +30,7 @@ struct AOMPopUp<Value: Hashable, Options: View>: View {
         }
     }
 
-    private var picker: some View { Picker(title, selection: $selection) { options }.pickerStyle(.menu).tint(nil).accentColor(nil) }
+    private var picker: some View { Picker(title, selection: $selection) { options }.pickerStyle(.menu).aomCapsuleControl() }
 }
 
 /// From macOS 26 on a pop-up in a wider frame stays as narrow as its choice and

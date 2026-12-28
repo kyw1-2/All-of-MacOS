@@ -180,7 +180,7 @@ final class AOM90ThemeTests: XCTestCase {
     }
 
     /// Shared workspace rhythm. Four corners, each concentric with
-    /// the next; the one filled button is a capsule and no other is (9.0-o).
+    /// the next; every button is a capsule (9.10).
     func testNineOhSpacingAndRadii() {
         XCTAssertEqual(AOMSpace.pageMargin, 24)
         XCTAssertEqual(AOMSpace.pageTop, 16)
@@ -190,8 +190,7 @@ final class AOM90ThemeTests: XCTestCase {
         XCTAssertEqual(AOMButtonMetrics.height(.small), 28)
         XCTAssertEqual(AOMRadius.steps, [8, 12, 18, 26])
         for size in [ControlSize.mini, .small, .regular, .large, .extraLarge] {
-            XCTAssertEqual(AOMButtonMetrics.radius(size, prominent: true), AOMButtonMetrics.height(size) / 2)
-            XCTAssertEqual(AOMButtonMetrics.radius(size, prominent: false), AOMRadius.control)
+            XCTAssertEqual(AOMButtonMetrics.radius(size), AOMButtonMetrics.height(size) / 2)
         }
         XCTAssertGreaterThanOrEqual(AOMSpace.rowInset, 16, "nothing in a row reaches into a card's round corner")
         // What sits inside a corner takes the next step down, never a fifth radius.

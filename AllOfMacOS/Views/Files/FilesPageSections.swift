@@ -189,7 +189,7 @@ struct FilesShelfSection: View {
     }
 
     private var settingsCard: some View {
-        AOMSection("How the Shelf Opens", detail: openingSummary) { openingRows }
+        AOMModuleSection("How the Shelf Opens", detail: openingSummary) { openingRows }
     }
 
     private var openingSummary: String {
@@ -212,12 +212,12 @@ struct FilesShelfSection: View {
     private var openingRows: some View {
         AOMToggleRow("Shake while dragging opens the shelf", detail: "Shake the pointer left and right during a file drag",
                      symbol: "hand.draw", isOn: $settings.shakeOpensShelf)
-        AOMSettingRow("Shake sensitivity", detail: sensitivityDetail, indent: true) {
+        AOMSettingRow("Shake sensitivity", detail: sensitivityDetail, symbol: "waveform.path", indent: true) {
             AOMSegmented("Shake sensitivity", selection: $settings.sensitivity, fills: true, FilesShakeSensitivity.allCases) { Text($0.title).tag($0) }
             .frame(width: 210)
         }
         .disabled(!settings.shakeOpensShelf)
-        AOMToggleRow("Shift while dragging opens it too", detail: "Press ⇧ during a file drag instead of shaking",
+        AOMToggleRow("Shift while dragging opens it too", detail: "Press ⇧ during a file drag instead of shaking", symbol: "shift",
                      indent: true, isOn: $settings.shiftOpensShelf)
         AOMToggleRow("Dragging to a screen edge opens it", detail: "Push a dragged file against the left or right edge of the screen",
                      symbol: "rectangle.righthalf.inset.filled.arrow.right", isOn: $settings.edgeOpensShelf)

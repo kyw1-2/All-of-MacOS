@@ -53,8 +53,8 @@ struct ClickHintsDetail: View {
                 ClickHintsPreviewStrip(alphabet: alphabet.wrappedValue, size: size.wrappedValue)
             }
 
-            AOMSection("Shortcut") {
-                AOMSettingRow(ClickHintsModule.title, detail: shortcutDetail) {
+            AOMModuleSection("Shortcut") {
+                AOMSettingRow(ClickHintsModule.title, detail: shortcutDetail, symbol: "command") {
                     HStack(spacing: AOMSpace.x2) {
                         if let shortcut = currentShortcut { AOMShortcutKeys(shortcut: shortcut) }
                         Button("Change…") { showShortcutSettings() }
@@ -75,17 +75,17 @@ struct ClickHintsDetail: View {
                 keyRow("Cancel", detail: "Clicking anywhere or switching apps also cancels", keys: ["esc"])
             }
 
-            AOMSection("Hints") {
-                AOMSettingRow("Label letters", detail: alphabet.wrappedValue.sample) {
+            AOMModuleSection("Hints") {
+                AOMSettingRow("Label letters", detail: alphabet.wrappedValue.sample, symbol: "character.cursor.ibeam") {
                     AOMPopUp("Label letters", selection: alphabet, ClickHintsAlphabet.allCases) { Text($0.title).tag($0) }
                     .help("Home Row keeps labels on the keys under your fingers")
                 }
-                AOMSettingRow("Hint size") {
+                AOMSettingRow("Hint size", symbol: "textformat.size") {
                     AOMPopUp("Hint size", selection: size, ClickHintsSize.allCases) { Text($0.title).tag($0) }
                 }
-                AOMToggleRow("Include the menu bar", detail: "The front app's menus get hints too", isOn: $includesMenuBar)
-                AOMToggleRow("Include the Dock", detail: "Dock items get hints too", isOn: $includesDock)
-                AOMToggleRow("Start in search", detail: "Type part of a name first; / switches to labels", isOn: $startsInSearch)
+                AOMToggleRow("Include the menu bar", detail: "The front app's menus get hints too", symbol: "menubar.rectangle", isOn: $includesMenuBar)
+                AOMToggleRow("Include the Dock", detail: "Dock items get hints too", symbol: "dock.rectangle", isOn: $includesDock)
+                AOMToggleRow("Start in search", detail: "Type part of a name first; / switches to labels", symbol: "magnifyingglass", isOn: $startsInSearch)
             }
 
             AOMSection("Enhanced Accessibility",

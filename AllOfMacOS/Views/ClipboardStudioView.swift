@@ -1038,7 +1038,7 @@ struct ClipboardStudioView: View {
         } detail: {
             clipboardListDetail(preview, several: several, clips)
         } inspector: {
-            if showsInspector && inspectorBeside { inspector(preview, clips).aomPaneCard([.vertical, .trailing]) }
+            if showsInspector && inspectorBeside { inspector(preview, clips) }
         }
         .aomListDetailSelection(selection.isPicking ? nil : selection.single)
     }
@@ -1053,7 +1053,6 @@ struct ClipboardStudioView: View {
                 AOMEmptyState(clips.map { "\(ClipWords.items($0.count)) selected" } ?? "Select items", systemImage: "checkmark.circle",
                               message: clips?.isSingle == false ? clips?.details.aomMetaLine() ?? "" : "Click items, or press Space on them. Esc ends it.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .aomPaneCard([.vertical, .trailing])
             } else {
                 Label("Select an item to preview it.", systemImage: "doc.on.clipboard")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
@@ -1368,8 +1367,6 @@ struct ClipboardStudioView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        // The divider alone parts it from the details, as from the list.
-        .aomPaneCard(beside ? .vertical : [.vertical, .trailing])
         .background {
             if wantsSummary {
                 Color.clear.aomVisibleTask(id: entry.contentVersion) {

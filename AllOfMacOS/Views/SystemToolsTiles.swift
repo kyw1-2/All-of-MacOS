@@ -1,36 +1,6 @@
 import AOMCore
 import SwiftUI
 
-// MARK: - Tile button style
-
-/// The press and hover fills of a button that is part of a card (HIG Buttons:
-/// custom buttons need a press state). At rest the card shows through, so the
-/// whole card has one shade and its line goes all the way round.
-struct SystemTileButtonStyle: ButtonStyle {
-    var radius: CGFloat = AOMRadius.well
-
-    func makeBody(configuration: Configuration) -> some View {
-        SystemTileButtonBody(configuration: configuration, radius: radius)
-    }
-}
-
-/// The hover state lives in a view, where `@State` works.
-private struct SystemTileButtonBody: View {
-    let configuration: ButtonStyle.Configuration
-    let radius: CGFloat
-    @State private var hovering = false
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        configuration.label
-            .background(configuration.isPressed ? AOMColor.groupPressed : hovering ? AOMColor.groupHover : .clear, in: shape)
-            .contentShape(shape)
-            .aomPressDip(configuration.isPressed)
-            .onHover { hovering = $0 }
-            .aomAnimation(.quick, value: hovering)
-    }
-}
-
 // MARK: - Tool tiles
 
 /// A pin has its own hit area. Clicking it must never invoke the tool, even
@@ -43,7 +13,7 @@ private struct SystemToolFavoriteButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: selected ? "star.fill" : "star")
-                .foregroundStyle(selected ? AOMColor.accent : AOMColor.textGuide)
+                .foregroundStyle(selected ? AOMColor.accent : AOMColor.textTertiary)
                 .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                 .contentShape(Rectangle())
         }
@@ -87,43 +57,24 @@ struct SystemToolTile: View {
         return nil
     }
 
+    /// 9.10: the whole module is the button; what a press does stands under the name.
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            HStack(spacing: AOMSpace.x3) {
-                AOMIconTile(info.symbol, tint: info.group.tint, size: AOMIcon.launcherTile)
-                Text(info.title)
-                    .aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                SystemToolFavoriteButton(title: info.title, selected: isFavorite, action: toggleFavorite)
+        Button(action: run) {
+            AOMModuleFace(title: info.title, detail: reading ?? actionTitle, symbol: info.symbol, tint: info.group.tint.bottomColor, isBusy: isRunning,
+                          detailInk: state?.tone == .success && !isRunning ? AOMColor.successText : AOMColor.textGuide) {
+                Color.clear.frame(width: AOMIcon.hitArea, height: 1)
             }
-            HStack(spacing: AOMSpace.x2) {
-                if let reading {
-                    Text(reading)
-                        .aomText(AOMFont.callout, state?.tone == .success && !isRunning ? AOMColor.successText : AOMColor.textGuide)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .help(reading)
-                }
-                Spacer(minLength: 0)
-                if isRunning {
-                    ProgressView().controlSize(.small).accessibilityLabel("Working on \(info.title)")
-                } else {
-                    Button(actionTitle, action: run)
-                        .fixedSize()
-                        .help(info.help)
-                        .accessibilityLabel("\(actionTitle) \(info.title)")
-                        .accessibilityHint(info.help)
-                }
-            }
-            .frame(minHeight: AOMSize.rowStandard, maxHeight: .infinity, alignment: .bottom)
         }
-        .padding(AOMSpace.x4)
-        // 9.5.8: as tall as the tallest in its row; a name on two lines made its tile stand out.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .aomObjectCard()
-        .aomDropTarget(dropTargeted, radius: AOMRadius.card)
+        .buttonStyle(AOMModuleButtonStyle())
+        .disabled(isRunning)
+        .help(reading.map { "\(info.help)\n\($0)" } ?? info.help)
+        .accessibilityLabel("\(actionTitle) \(info.title)")
+        .accessibilityValue(reading ?? "")
+        .accessibilityHint(info.help)
+        .overlay(alignment: .trailing) {
+            SystemToolFavoriteButton(title: info.title, selected: isFavorite, action: toggleFavorite).padding(.trailing, AOMSpace.x2)
+        }
+        .aomDropTarget(dropTargeted, radius: AOMSize.module / 2)
         .modifier(SystemToolDropModifier(dropApp: dropApp, targeted: $dropTargeted))
         .contextMenu {
             Button(actionTitle) { run() }.disabled(isRunning)
@@ -134,7 +85,7 @@ struct SystemToolTile: View {
     }
 }
 
-/// Items with a confirmed on/off state expose a native switch.
+/// A switch of the Mac's: what has a confirmed on or off state is announced as one.
 struct SystemToggleTile: View {
     let info: SystemToolInfo
     let state: SystemToolState?
@@ -164,36 +115,15 @@ struct SystemToggleTile: View {
         }
     }
 
+    /// 9.10: Control Center's module: pressed anywhere, lit while it is on.
     var body: some View {
-        HStack(spacing: 0) {
-            primaryAction
-            SystemToolFavoriteButton(title: info.title, selected: isFavorite, action: toggleFavorite)
-                .padding(.trailing, AOMSpace.x1)
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private var primaryAction: some View {
-        Group {
-            if Self.exposesToggle(info.id, state: state) {
-                Toggle(isOn: Binding(get: { isOn }, set: { if $0 != isOn { run() } })) {
-                    // The whole row is pressed, as the tile was.
-                    rowLabel.onTapGesture(perform: run)
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-            } else {
-                Button(action: run) {
-                    HStack {
-                        rowLabel
-                        Image(systemName: "chevron.right").foregroundStyle(AOMColor.textGuide)
-                    }
-                }
-                .buttonStyle(SystemTileButtonStyle())
+        let toggles = Self.exposesToggle(info.id, state: state), lit = toggles && isOn
+        Button(action: run) {
+            AOMModuleFace(title: info.title, detail: stateLine, symbol: info.symbol, lit: lit, isBusy: isRunning) {
+                Color.clear.frame(width: AOMIcon.hitArea, height: 1)
             }
         }
-        .padding(.horizontal, AOMSpace.x3)
-        .frame(minHeight: AOMSize.rowDetail)
+        .buttonStyle(AOMModuleButtonStyle(lit: lit))
         .disabled(isRunning)
         .help(info.help)
         .contextMenu {
@@ -203,26 +133,11 @@ struct SystemToggleTile: View {
         .accessibilityLabel(info.title)
         .accessibilityValue(stateLine)
         .accessibilityHint(info.help)
+        .accessibilityAddTraits(.aomIf(toggles, .isToggle))
         .accessibilityAction(named: isFavorite ? "Remove from Favorites" : "Add to Favorites", toggleFavorite)
-    }
-
-    /// What the switch beside it doesn't say: "Until 5:00 PM", not "On".
-    static func words(_ line: String, besideSwitch: Bool) -> String? {
-        besideSwitch && (line == "On" || line == "Off") ? nil : line
-    }
-
-    private var rowLabel: some View {
-        HStack(spacing: AOMSpace.x3) {
-            Image(systemName: info.symbol).frame(width: AOMIcon.tileBadge).accessibilityHidden(true)
-            Text(info.title).aomText(AOMFont.body, AOMColor.text)
-            Spacer(minLength: 0)
-            if isRunning {
-                ProgressView().controlSize(.small)
-            } else if let words = Self.words(stateLine, besideSwitch: Self.exposesToggle(info.id, state: state)) {
-                Text(words).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
-            }
+        .overlay(alignment: .trailing) {
+            SystemToolFavoriteButton(title: info.title, selected: isFavorite, action: toggleFavorite).padding(.trailing, AOMSpace.x2)
         }
-        .contentShape(Rectangle())
     }
 }
 

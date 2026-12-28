@@ -89,7 +89,7 @@ struct SystemToolsView: View {
     /// Read in actions, not observed: a page change never re-renders this view.
     @Environment(\.aomPageActivity) private var pageActivity
 
-    private static let tileMinimumWidth: CGFloat = 228
+    private static let moduleMinimum: CGFloat = 228
     /// 7.53.8 (A50): one normalized query decides searching, the cards and
     /// the category list — spaces or a line break alone are not a search.
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -396,8 +396,7 @@ struct SystemToolsView: View {
     /// 7.46: each tool is an object of its own (a tile with its live reading
     /// and one action), not a row inside one card.
     private func grid(_ tools: [SystemToolInfo]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileMinimumWidth), spacing: AOMSpace.x3, alignment: .top)],
-                  alignment: .leading, spacing: AOMSpace.x3) {
+        AOMModuleGrid(minimum: Self.moduleMinimum) {
             ForEach(tools) { info in
                 SystemToolTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
                                isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },
@@ -408,24 +407,23 @@ struct SystemToolsView: View {
     }
 
     private func toggleGrid(_ tools: [SystemToolInfo]) -> some View {
-        VStack(spacing: 0) {
-            ForEach(tools) { info in
-                if info.id != tools.first?.id { Divider().padding(.leading, AOMSpace.rowInset) }
-                SystemToggleTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
-                                 isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },
-                                 toggleFavorite: { model.toggleFavorite(info.id) })
-                if let reason = model.rowFailures[info.id] {
-                    HStack {
-                        Text(reason).aomText(AOMFont.callout, AOMColor.warningText)
-                        Spacer()
-                        Button("Read Again") { model.reread(info.id) }.controlSize(.small)
-                    }
-                    .padding(.horizontal, AOMSpace.x3)
-                    .padding(.bottom, AOMSpace.x2)
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            AOMModuleGrid(minimum: Self.moduleMinimum) {
+                ForEach(tools) { info in
+                    SystemToggleTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
+                                     isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },
+                                     toggleFavorite: { model.toggleFavorite(info.id) })
                 }
             }
+            ForEach(tools.filter { model.rowFailures[$0.id] != nil }) { info in
+                HStack {
+                    Text("\(info.title): \(model.rowFailures[info.id] ?? "")").aomText(AOMFont.callout, AOMColor.warningText)
+                    Spacer()
+                    Button("Read Again") { model.reread(info.id) }.controlSize(.small)
+                }
+                .padding(.horizontal, AOMSpace.x3)
+            }
         }
-        .aomCardBackground()
     }
 
     /// Tweaks read as Settings rows: a switch, and the value beside pickers.

@@ -473,11 +473,11 @@ struct ModernWindowSnappingView: View {
     }
 
     private var titleBarSection: some View {
-        AOMSection("Title-bar Snap", help: swipeHelp,
+        AOMModuleSection("Title-bar Snap", help: swipeHelp,
                    footer: trackpadSnapOn ? nil : "Turn on Swipe on title bars in Snap Controls.") {
             Group {
-                AOMToggleRow("Haptic feedback", indent: true, isOn: $trackpadSnapHaptic)
-                AOMSettingRow("Swipe sensitivity", indent: true, help: Self.sensitivityHelp) {
+                AOMToggleRow("Haptic feedback", symbol: "hand.tap", indent: true, isOn: $trackpadSnapHaptic)
+                AOMSettingRow("Swipe sensitivity", symbol: "slider.horizontal.3", indent: true, help: Self.sensitivityHelp) {
                     AOMPopUp("Swipe sensitivity", selection: sensitivitySelection) {
                         ForEach(Self.sensitivityPresets, id: \.value) { preset in
                             Text(preset.title).tag(preset.value)
@@ -491,7 +491,7 @@ struct ModernWindowSnappingView: View {
                     }
                 }
                 .help(Self.sensitivityHelp)
-                AOMSettingRow("Multi-motion pause", indent: true) {
+                AOMSettingRow("Multi-motion pause", symbol: "timer", indent: true) {
                     AOMPopUp("Multi-motion pause", selection: motionPauseSelection) {
                         ForEach(Self.motionPausePresets, id: \.value) { preset in
                             Text(preset.title).tag(preset.value)
@@ -504,7 +504,7 @@ struct ModernWindowSnappingView: View {
                     }
                 }
                 .help(Self.motionPauseHelp)
-                AOMSettingRow("Swipe down on a free window", indent: true, help: "A swipe down on a window that is not snapped, at any length. A snapped window keeps moving between cells, and a maximized or bottom-edge one goes back to its size from before the snap.") {
+                AOMSettingRow("Swipe down on a free window", symbol: "arrow.down.to.line", indent: true, help: "A swipe down on a window that is not snapped, at any length. A snapped window keeps moving between cells, and a maximized or bottom-edge one goes back to its size from before the snap.") {
                     AOMPopUp("Swipe down on a free window", selection: $trackpadSnapDownAction) {
                         Text("Minimize (Swish)").tag(SwishSnap.DownAction.minimize.rawValue)
                         Text("Center").tag(SwishSnap.DownAction.center.rawValue)
@@ -517,7 +517,7 @@ struct ModernWindowSnappingView: View {
             // title-bar snap, the top-bar Space swipe and every menu-bar and
             // Dock gesture, so it is not indented under Swipe on title bars and
             // stays available while that is off.
-            AOMSettingRow("Hold still to cancel", help: Self.holdCancelHelp) {
+            AOMSettingRow("Hold still to cancel", symbol: "xmark.circle", help: Self.holdCancelHelp) {
                 AOMPopUp("Hold still to cancel", selection: holdCancelSelection) {
                     ForEach(Self.holdCancelPresets, id: \.value) { preset in
                         Text(preset.title).tag(preset.value)
@@ -541,9 +541,9 @@ struct ModernWindowSnappingView: View {
 
     private var gesturesSection: some View {
         // Every row needs Swipe on title bars; Title-bar snap's footer says so.
-        AOMSection("Gestures", help: gesturesHelp) {
+        AOMModuleSection("Gestures", help: gesturesHelp) {
             Group {
-                AOMSettingRow("Double tap", help: "Double tap two fingers on a title bar: put a window AOM snapped back where it was, or center it. With ⌥ Option it hides the app, with ⇧ Shift every other app.") {
+                AOMSettingRow("Double tap", symbol: "hand.tap", help: "Double tap two fingers on a title bar: put a window AOM snapped back where it was, or center it. With ⌥ Option it hides the app, with ⇧ Shift every other app.") {
                     AOMPopUp("Double tap", selection: $trackpadSnapDoubleTap) {
                         Text("Unsnap or Center").tag(SwishSnap.DoubleTap.restoreOrCenter.rawValue)
                         Text("Center").tag(SwishSnap.DoubleTap.center.rawValue)
@@ -551,19 +551,13 @@ struct ModernWindowSnappingView: View {
                     }
                 }
                 .help("Choose what a two-finger double tap on a title bar does")
-                AOMSettingRow("Pinch gestures", help: "Pinch in on a title bar to close the window, twice to quit the app (it may ask to save). Pinch out to enter or leave full screen; with two displays, pinch out twice or hold ⌘ for full screen on the other display.") {
-                    Toggle("Pinch to close, quit or go full screen", isOn: $trackpadSnapPinch)
-                }
+                AOMToggleRow("Pinch gestures", symbol: "arrow.down.right.and.arrow.up.left", help: "Pinch in on a title bar to close the window, twice to quit the app (it may ask to save). Pinch out to enter or leave full screen; with two displays, pinch out twice or hold ⌘ for full screen on the other display.", isOn: $trackpadSnapPinch)
                 .help("Choose what pinching on a title bar does")
-                AOMSettingRow("Tap and hold gestures", help: "Rest two fingers on a title bar for half a second, then swipe: up for full screen, down to minimize (also in full screen), left or right to move the window to the next Space.") {
-                    Toggle("Tap and hold, then swipe", isOn: $trackpadSnapHold)
-                }
+                AOMToggleRow("Tap and hold gestures", symbol: "hand.point.up.left", help: "Rest two fingers on a title bar for half a second, then swipe: up for full screen, down to minimize (also in full screen), left or right to move the window to the next Space.", isOn: $trackpadSnapHold)
                 .help("Rest two fingers on a title bar, then swipe")
-                AOMToggleRow("Tab gestures", isOn: $trackpadSnapTabs)
+                AOMToggleRow("Tab gestures", symbol: "rectangle.on.rectangle", isOn: $trackpadSnapTabs)
                     .help(Self.tabsHelp)
-                AOMSettingRow("Modifier gestures", help: "⌥ Option: swipe sideways to move the window a Space, down to close it (rest first, or swipe down twice, to quit the app). ⌥ or ⇧ Shift double tap hides the app or the other apps. ⌘ Command: swipe to move the window to the display in that direction.") {
-                    Toggle("Modifier gestures", isOn: $trackpadSnapModifiers)
-                }
+                AOMToggleRow("Modifier gestures", symbol: "option", help: "⌥ Option: swipe sideways to move the window a Space, down to close it (rest first, or swipe down twice, to quit the app). ⌥ or ⇧ Shift double tap hides the app or the other apps. ⌘ Command: swipe to move the window to the display in that direction.", isOn: $trackpadSnapModifiers)
                 .help("What ⌥ Option and ⌘ Command change in title-bar gestures")
             }
             .dependentSetting(on: trackpadSnapOn)
@@ -581,9 +575,9 @@ struct ModernWindowSnappingView: View {
     private var gridSection: some View {
         // Only the rows dim while Swipe on title bars is off; the section title
         // stays readable and Title-bar snap's footer says why.
-        AOMSection("Grid & Layout", help: gridHelp) {
+        AOMModuleSection("Grid & Layout", help: gridHelp) {
             Group {
-                AOMSettingRow("Grid", help: "2 × 2: halves and quarters only, never a third. 3 × 2: a longer swipe or a swipe toward an edge reaches thirds and two thirds, and a third swiped down takes its lower half. 3 × 3: a third swiped down becomes its bottom ninth; swipe a ninth toward an edge it touches to grow it to two-ninths, then toward its other edge to four-ninths. A swipe up maximizes; left or right then up in one touch takes that top quarter.") {
+                AOMSettingRow("Grid", symbol: "squareshape.split.3x3", help: "2 × 2: halves and quarters only, never a third. 3 × 2: a longer swipe or a swipe toward an edge reaches thirds and two thirds, and a third swiped down takes its lower half. 3 × 3: a third swiped down becomes its bottom ninth; swipe a ninth toward an edge it touches to grow it to two-ninths, then toward its other edge to four-ninths. A swipe up maximizes; left or right then up in one touch takes that top quarter.") {
                     AOMPopUp("Grid", selection: trackpadSnapGrid) {
                         Text("2 × 2 · halves, quarters, no thirds").tag(SwishSnap.Grid.twoByTwo.rawValue)
                         Text("3 × 2 · thirds, sixths").tag(SwishSnap.Grid.threeByTwo.rawValue)
@@ -591,19 +585,17 @@ struct ModernWindowSnappingView: View {
                     }
                 }
                 .help("Choose the grid a swipe snaps windows to")
-                AOMSettingRow("Almost maximize") {
-                    Toggle("Almost maximize", isOn: $trackpadSnapAlmost)
-                }
+                AOMToggleRow("Almost maximize", symbol: "arrow.up.left.and.arrow.down.right", isOn: $trackpadSnapAlmost)
                 .help("Swipe up to fill the screen with a small gap; again to maximize")
             }
             .dependentSetting(on: trackpadSnapOn)
             // 9.4.1: shortcuts and commands keep it too, so it can be set without the swipes.
-            AOMSettingRow("Margin") {
+            AOMSettingRow("Margin", symbol: "square.dashed") {
                 pointSlider(value: $trackpadSnapMargin, range: TitleBarWindowSnap.marginRange, step: 1, label: "Margin")
             }
             .help("The gap kept around every window that a swipe, a shortcut or a command tiles, in points. A zone you drew stays as you drew it.")
             Group {
-                AOMSettingRow("Stage Manager offset") {
+                AOMSettingRow("Stage Manager offset", symbol: "squares.leading.rectangle") {
                     pointSlider(value: $stageManagerOffset, range: TitleBarWindowSnap.stageManagerOffsetRange, step: 10,
                                 label: "Stage Manager offset")
                 }
@@ -626,12 +618,12 @@ struct ModernWindowSnappingView: View {
     @ViewBuilder private var nativeTilingRows: some View {
         // The detail is kept only to say why the switch is disabled.
         AOMToggleRow("Native window tiling",
-                     detail: Self.nativeTilingAvailable ? nil : "Needs macOS 15 or later",
+                     detail: Self.nativeTilingAvailable ? nil : "Needs macOS 15 or later", symbol: "macwindow.on.rectangle",
                      isOn: $nativeTiling)
             .help(Self.nativeTilingHelp)
             .disabled(!Self.nativeTilingAvailable)
         if Self.nativeTilingAvailable, let options = systemTiling {
-            AOMSettingRow("macOS tiling", detail: "Set in System Settings › Desktop & Dock › Windows", indent: true) {
+            AOMSettingRow("macOS tiling", detail: "Set in System Settings › Desktop & Dock › Windows", symbol: "gearshape", indent: true) {
                 VStack(alignment: .trailing, spacing: AOMSpace.x0_5) {
                     Text("Drag to edges: \(NativeTiling.dragToEdgeLabel(options))")
                     Text("Margins: \(NativeTiling.marginsLabel(options))")
@@ -650,8 +642,8 @@ struct ModernWindowSnappingView: View {
         let hotkeysOn = trackpadSnapHotkeys != SwishSnap.HotkeyScheme.off.rawValue
         // Title-bar snap's footer covers Swipe on title bars being off.
         let footer = trackpadSnapOn && !hotkeysOn ? "Choose a key set to use the center key." : nil
-        return AOMSection("Keyboard", help: Self.hotkeysHelp, footer: footer) {
-            AOMSettingRow("Keyboard shortcuts") {
+        return AOMModuleSection("Keyboard", help: Self.hotkeysHelp, footer: footer) {
+            AOMSettingRow("Keyboard shortcuts", symbol: "keyboard") {
                 AOMPopUp("Keyboard shortcuts", selection: $trackpadSnapHotkeys) {
                     Text("Off").tag(SwishSnap.HotkeyScheme.off.rawValue)
                     Text("⌃⌥ Arrows").tag(SwishSnap.HotkeyScheme.arrows.rawValue)
@@ -663,7 +655,7 @@ struct ModernWindowSnappingView: View {
             }
             .help("⌃⌥ and a key swipes the front window that way")
             .dependentSetting(on: trackpadSnapOn)
-            AOMSettingRow("Center key", indent: true) {
+            AOMSettingRow("Center key", symbol: "dot.square", indent: true) {
                 AOMPopUp("Center key", selection: $hotkeyCenter) {
                     Text("⌃⌥ Esc").tag(SwishSnap.HotkeyCenterKey.escape.rawValue)
                     Text("⌃⌥ ⌫ Delete").tag(SwishSnap.HotkeyCenterKey.backspace.rawValue)
@@ -693,26 +685,18 @@ struct ModernWindowSnappingView: View {
     private var dockSection: some View {
         // Dock gestures and Menu-bar gestures keep their own ⓘ: each stands
         // for several gestures their names can't list.
-        AOMSection("Dock & Menu Bar", footer: dockFooter) {
-            AOMSettingRow("Top-bar Space swipe") {
-                Toggle("Top-bar Space swipe", isOn: $topBarSpaceSwipe)
-            }
+        AOMModuleSection("Dock & Menu Bar", footer: dockFooter) {
+            AOMToggleRow("Top-bar Space swipe", symbol: "arrow.left.and.right", isOn: $topBarSpaceSwipe)
             .help("Two fingers on the menu bar switch Spaces")
-            AOMSettingRow("Dock pinch to quit") {
-                Toggle("Dock pinch to quit", isOn: $dockPinchQuit)
-            }
+            AOMToggleRow("Dock pinch to quit", symbol: "dock.arrow.down.rectangle", isOn: $dockPinchQuit)
             .help("Pinch in on a Dock icon to quit that app")
-            AOMSettingRow("Dock gestures",
-                          help: "Two fingers on a Dock icon: tap and hold to activate the app, swipe sideways through its windows, down to minimize, up to unminimize (⇧ all), double tap to hide (⇧ the others), pinch out for ⌘N. With Tap to click on, a two-finger tap is also a right-click, so the Dock menu may open.") {
-                Toggle("Dock gestures", isOn: $dockGestures)
-            }
+            AOMToggleRow("Dock gestures", symbol: "dock.rectangle",
+                          help: "Two fingers on a Dock icon: tap and hold to activate the app, swipe sideways through its windows, down to minimize, up to unminimize (⇧ all), double tap to hide (⇧ the others), pinch out for ⌘N. With Tap to click on, a two-finger tap is also a right-click, so the Dock menu may open.", isOn: $dockGestures)
             .help("Control windows with two fingers on a Dock icon")
             // Dock pinch twice and the app's menu, under their switch.
             SwishDockMenuBarExtraRows.DockRows()
-            AOMSettingRow("Menu-bar gestures",
-                          help: "Two fingers on the menu bar: tap and hold, then swipe for the previous or next app, or lift for the window switcher; double tap to unsnap (⇧ every display); swipe down to minimize all, up to bring them back (twice or ⇧ every display); ⌘ swipe moves snapped windows to the next display.") {
-                Toggle("Menu-bar gestures", isOn: $menuBarGestures)
-            }
+            AOMToggleRow("Menu-bar gestures", symbol: "menubar.rectangle",
+                          help: "Two fingers on the menu bar: tap and hold, then swipe for the previous or next app, or lift for the window switcher; double tap to unsnap (⇧ every display); swipe down to minimize all, up to bring them back (twice or ⇧ every display); ⌘ swipe moves snapped windows to the next display.", isOn: $menuBarGestures)
             .help("Switch and arrange apps with two fingers on the menu bar")
             // Scroll to top and the tap-hold-scroll switcher under
             // their switch, then Mission Control gestures.
@@ -826,25 +810,25 @@ struct ModernWindowSnappingView: View {
     /// depend on Drag to Snap; title-bar gestures can be used independently.
     private var snapControls: some View {
         let on = appState.currentPreset.snappingEnabled
-        return AOMSection("Snap Controls",
+        return AOMModuleSection("Snap Controls",
                           help: "Drag a window to an edge, corner or zone. Hold Option if required. To snap using a trackpad instead, swipe two fingers on a title bar.") {
-            AOMToggleRow("Drag to Snap",
+            AOMToggleRow("Drag to Snap", symbol: "rectangle.lefthalf.filled",
                          isOn: Binding(get: { appState.currentPreset.snappingEnabled },
                                        set: { appState.setSnappingEnabled($0) }))
             // 7.68 (redesign P2): the drag options only while Drag to Snap is
             // on — the column holds what can be changed, not a disabled list.
             if on {
-                AOMToggleRow("Require ⌥ Option", indent: true, isOn: Binding(
+                AOMToggleRow("Require ⌥ Option", symbol: "option", indent: true, isOn: Binding(
                     get: { requiresOption },
                     set: { updateBehavior(requiresOption: $0, showsPreview: showsPreview) }
                 ))
                 .help("Hold ⌥ Option while dragging")
-                AOMToggleRow("Show snap preview", indent: true, isOn: Binding(
+                AOMToggleRow("Show snap preview", symbol: "rectangle.dashed", indent: true, isOn: Binding(
                     get: { showsPreview },
                     set: { updateBehavior(requiresOption: requiresOption, showsPreview: $0) }
                 ))
             }
-            AOMToggleRow("Swipe on title bars", help: swipeHelp,
+            AOMToggleRow("Swipe on title bars", symbol: "hand.draw", help: swipeHelp,
                          isOn: Binding(get: { trackpadSnapOn },
                                        set: { trackpadSnapOn = $0; TitleBarWindowSnap.shared.refreshEnabled() }))
                 .help("Swipe two fingers on a title bar or toolbar to snap the window")

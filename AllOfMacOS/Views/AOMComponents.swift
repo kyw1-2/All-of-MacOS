@@ -187,7 +187,6 @@ struct AOMPageHeader<Trailing: View>: View {
                 }
             }
             .frame(minHeight: AOMIcon.hitArea)
-            .padding(.horizontal, AOMSpace.x1)
             .accessibilityElement(children: .contain)
         } else {
             compact
@@ -280,14 +279,14 @@ struct AOMPageHeader<Trailing: View>: View {
 
 /// A section title in title case (7.46: semibold, a size up, in the label
 /// colour; the count stays secondary) with an optional count or detail in Caption and a
-/// trailing accessory such as `AOMCardLink("View All")`. It is inset by
-/// `AOMSpace.rowInset`, so the title starts on the rows' label line and the
-/// accessory ends on their control line. `help` becomes the title's tooltip.
+/// trailing accessory such as `AOMCardLink("View All")`, on the card's edge or the
+/// rows' (`aomTitleInset`). `help` becomes the title's tooltip.
 struct AOMSectionTitle<Accessory: View>: View {
     let title: String
     var detail: String?
     var help: String?
     @ViewBuilder var accessory: Accessory
+    @Environment(\.aomTitleInset) private var inset
 
     init(_ title: String, detail: String? = nil, help: String? = nil,
          @ViewBuilder accessory: () -> Accessory = { EmptyView() }) {
@@ -318,14 +317,14 @@ struct AOMSectionTitle<Accessory: View>: View {
                 accessory
             }
         }
-        .padding(.horizontal, AOMSpace.rowInset)
+        .padding(.horizontal, inset)
         .frame(minHeight: AOMSize.sectionTitleHeight)
     }
 
     /// A title wraps to a second line before it is cut.
     private var titleText: some View {
         Text(title)
-            .aomText(AOMFont.section, AOMColor.text)
+            .aomText(inset == 0 ? AOMFont.cardTitle : AOMFont.section, AOMColor.text)
             .lineLimit(AOMSectionTitleText.lines)
             .fixedSize(horizontal: false, vertical: true)
             .layoutPriority(1)
@@ -368,6 +367,7 @@ struct AOMSection<Content: View, Accessory: View>: View {
     @ViewBuilder var content: Content
     @Environment(\.aomInSectionCard) private var inCard
     @Environment(\.aomFoldedSections) private var folded
+    @Environment(\.aomTitleInset) private var inset
     @State private var isOpen = false
 
     init(_ title: String? = nil, detail: String? = nil, help: String? = nil, footer: String? = nil,
@@ -412,7 +412,7 @@ struct AOMSection<Content: View, Accessory: View>: View {
                     .aomText(AOMFont.caption, AOMColor.textGuide)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, AOMSpace.rowInset)
+                    .padding(.horizontal, inset)
             }
         }
         .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
@@ -422,6 +422,14 @@ struct AOMSection<Content: View, Accessory: View>: View {
         }
         .accessibilityElement(children: .contain)
     }
+}
+
+extension EnvironmentValues {
+    /// How far a section's title and footer stand in from its card. On a page of
+    /// the main window they start on the card's edge, where the header and every
+    /// other thing on the page starts (9.10); inside a card, in Settings and in a
+    /// tool's window they stand over the rows' words.
+    var aomTitleInset: CGFloat { aomPageTab != nil && !aomInSectionCard ? 0 : AOMSpace.rowInset }
 }
 
 private struct AOMFoldedSectionsKey: EnvironmentKey { static let defaultValue: [String: String] = [:] }
@@ -517,6 +525,7 @@ struct AOMSettingRow<Control: View>: View {
     var detailLines: Int?
     @ViewBuilder var control: Control
     @Environment(\.aomSettingWayBack) private var wayBack
+    @Environment(\.aomModules) private var modules
 
     init(_ title: String, detail: String? = nil, symbol: String? = nil, indent: Bool = false,
          help: String? = nil, showsDivider: Bool = true, onLabelTap: (() -> Void)? = nil,
@@ -538,6 +547,30 @@ struct AOMSettingRow<Control: View>: View {
     }
 
     var body: some View {
+        Group { if modules { module } else { row } }
+            .accessibilityElement(children: .contain)
+            .preference(key: AOMWayBackTaken.self, value: wayBack?.title == title)
+    }
+
+    /// 9.10: on a capsule of its own among the others of its section.
+    private var module: some View {
+        HStack(spacing: AOMSpace.x3) {
+            if let symbol { AOMModuleDisc(symbol: symbol) }
+            words.contentShape(Rectangle()).modifier(AOMLabelTap(action: onLabelTap))
+            Spacer(minLength: AOMSpace.x1)
+            control
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.regular)
+                .fixedSize()
+        }
+        .padding(.leading, symbol == nil ? AOMSpace.x5 : (AOMSize.module - AOMSize.moduleDisc) / 2)
+        .padding(.trailing, AOMSpace.x4)
+        .padding(.vertical, AOMSpace.x2)
+        .aomModuleGround()
+    }
+
+    private var row: some View {
         HStack(alignment: .center, spacing: AOMSpace.rowGap) {
             label.contentShape(Rectangle()).modifier(AOMLabelTap(action: onLabelTap))
             Spacer(minLength: AOMSpace.x2)
@@ -556,8 +589,6 @@ struct AOMSettingRow<Control: View>: View {
             if showsDivider { AOMRowDivider(inset: leadingInset) }
         }
         .contentShape(Rectangle())
-        .accessibilityElement(children: .contain)
-        .preference(key: AOMWayBackTaken.self, value: wayBack?.title == title)
     }
 
     private var label: some View {
@@ -566,10 +597,17 @@ struct AOMSettingRow<Control: View>: View {
                 // 5.0: a System Settings row icon in the page's hue.
                 AOMRowIcon(symbol: symbol)
             }
+            words
+        }
+        .layoutPriority(1)
+    }
+
+    private var words: some View {
+        Group {
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 HStack(alignment: .center, spacing: AOMSpace.x1) {
                     Text(guide: title)
-                        .aomText(AOMFont.body, AOMColor.text)
+                        .aomText(modules ? AOMFont.headline.weight(.semibold) : AOMFont.body, AOMColor.text)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     if let help { AOMInfoButton(help, topic: title) }
@@ -585,7 +623,7 @@ struct AOMSettingRow<Control: View>: View {
                     // 7.41 (contrast): a row's detail is its condition or how
                     // to use it ("Shake the pointer…"): 3.95:1 in light before.
                     Text(guide: detail)
-                        .aomText(AOMFont.caption, AOMColor.textGuide)
+                        .aomText(modules ? AOMFont.callout : AOMFont.caption, AOMColor.textGuide)
                         .lineLimit(detailLines)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
@@ -702,6 +740,7 @@ struct AOMToggleRow: View {
     var help: String?
     var indent = false
     @Binding var isOn: Bool
+    @Environment(\.aomModules) private var modules
 
     init(_ title: String, detail: String? = nil, symbol: String? = nil, help: String? = nil,
          indent: Bool = false, isOn: Binding<Bool>) {
@@ -714,8 +753,14 @@ struct AOMToggleRow: View {
     }
 
     var body: some View {
-        AOMSettingRow(title, detail: detail, symbol: symbol, indent: indent, help: help) {
-            Toggle(title, isOn: $isOn)
+        if modules {
+            AOMModuleToggle(title: title, detail: detail, symbol: symbol ?? "power", help: help, isOn: $isOn)
+        } else {
+            AOMSettingRow(title, detail: detail, symbol: symbol, indent: indent, help: help) {
+                Toggle(title, isOn: $isOn)
+            }
+            // Anywhere on the row, not on the switch alone (9.10).
+            .onTapGesture { isOn.toggle() }
         }
     }
 }

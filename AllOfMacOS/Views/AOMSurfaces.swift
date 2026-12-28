@@ -63,10 +63,7 @@ struct AOMCardSurface: ViewModifier {
             // spacing without a second fill, rim, clip or shadow.
             content.padding(padding ?? 0)
         } else {
-            // 9.0: a group is a white card on the grey page (a lighter one in
-            // Dark), with a short shadow and no outline; glass is chrome only,
-            // so cards are opaque. A line appears only with Increase Contrast
-            // or Show Borders.
+            // 9.10: a group is a see-through pane a step lighter than the page.
             content
                 .environment(\.aomInSectionCard, true)
                 .coordinateSpace(name: AOMSectionCardSpace.space)
@@ -92,16 +89,18 @@ struct AOMCardFill<S: InsettableShape>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.aomContrast) private var contrast
     @Environment(\.accessibilityShowBorders) private var showBorders
+    @Environment(\.aomReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        let color = fill ?? (hovering ? AOMColor.groupHover : AOMColor.group)
+        let solid = contrast == .increased || reduceTransparency
+        let color = fill ?? (solid ? (hovering ? AOMColor.groupHover : AOMColor.group) : AOMColor.pane(scheme, active: hovering))
         if contrast == .increased || showBorders {
             shape.fill(color)
                 .overlay { shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline, lineWidth: 1) }
         } else if scheme == .dark {
             shape.fill(color).overlay { shape.strokeBorder(.white.opacity(0.06), lineWidth: 0.5) }
         } else {
-            shape.fill(color).overlay { shape.strokeBorder(AOMColor.hairline.opacity(0.55), lineWidth: 0.5) }
+            shape.fill(color).overlay { shape.strokeBorder(AOMColor.hairline.opacity(0.55), lineWidth: 1) }
         }
     }
 }
@@ -234,8 +233,6 @@ struct AOMResizeDivider: View {
     var paneEdge: HorizontalEdge = .trailing
     var displayed: CGFloat? = nil
     var maximum: CGFloat? = nil
-    /// Beside a card the line is only a handle that shows under the pointer.
-    var line = true
     @State private var dragStart: Double?
     @State private var hovering = false
 
@@ -247,15 +244,7 @@ struct AOMResizeDivider: View {
     }
 
     var body: some View {
-        Group {
-            if line {
-                AOMDivider(axis: .vertical).padding(.horizontal, Self.horizontalPadding)
-            } else {
-                Capsule().fill(hovering ? AOMColor.textTertiary : .clear)
-                    .frame(width: AOMSpace.x1, height: AOMSpace.x10)
-                    .frame(maxHeight: .infinity)
-            }
-        }
+        AOMDivider(axis: .vertical).padding(.horizontal, Self.horizontalPadding)
             .frame(width: Self.layoutWidth(displayScale: scale))
             .contentShape(Rectangle())
             .onHover { inside in
