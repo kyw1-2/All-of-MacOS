@@ -49,8 +49,8 @@ struct ReceiptReviewView: View {
         .onDisappear { model.stop() }
         .onChange(of: focus) { _, now in if let now { chosen = now } }
         // The first one that needs a look, once all are read.
-        .onChange(of: model.reading) { _, now in if now == nil, chosen == nil { chosen = Self.nextDoubt(in: model.rows, after: nil) } }
-        .task { if isDone, chosen == nil { chosen = Self.nextDoubt(in: model.rows, after: nil) } }
+        .onChange(of: model.reading) { _, now in if now == nil, chosen == nil { begin() } }
+        .task { if isDone, chosen == nil { begin() } }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("receipt.rows", ["rows": model.rows.count, "ready": ready])
 #endif
@@ -75,6 +75,14 @@ struct ReceiptReviewView: View {
     nonisolated static func copyTitle(ready: Int, of included: Int) -> String {
         if ready == included { return ready == 1 ? "Copy Row" : ready == 0 ? "Copy Rows" : "Copy \(ready) Rows" }
         return "Copy \(ready) of \(included) Rows"
+    }
+
+    /// At the first value that needs a look. The window hands its first field
+    /// the keyboard as it opens, so this comes after that.
+    private func begin() {
+        guard let first = Self.nextDoubt(in: model.rows, after: nil) else { return }
+        chosen = first
+        DispatchQueue.main.async { focus = first }
     }
 
     /// Pure: the next field to look at, from the top again after the last.

@@ -76,8 +76,8 @@ enum FileReminders {
     static func pick(_ subject: ReminderTimeView.Subject) {
         // One window; another file asked for takes its place.
         AOMToolWindows.shared.close(ReminderTimeView.window)
-        AOMToolWindows.shared.show(ReminderTimeView.window, title: "Remind Me", size: NSSize(width: 340, height: 420),
-                                   minSize: NSSize(width: 340, height: 420), autosave: "AOMReminderTimeWindow") {
+        AOMToolWindows.shared.show(ReminderTimeView.window, title: "Remind Me", size: NSSize(width: 340, height: 320),
+                                   minSize: NSSize(width: 340, height: 320), autosave: "AOMReminderTimeWindow") {
             ReminderTimeView(subject: subject) { AOMToolWindows.shared.close(ReminderTimeView.window) }
         }
     }
@@ -135,7 +135,7 @@ struct ReminderTimeView: View {
             .controlSize(.large)
         }
         .padding(AOMSpace.x4)
-        .frame(minWidth: 340, minHeight: 420)
+        .frame(minWidth: 340, minHeight: 320)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("reminder.time", ["name": subject.name.count])
 #endif
