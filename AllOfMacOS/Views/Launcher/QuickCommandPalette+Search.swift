@@ -1363,7 +1363,7 @@ extension QuickCommandPalette {
             } else if slashedName != nil {
                 items = data.files.map { fileRow($0, group: nil) }
             } else {
-                let gated = AOMModuleSwitches.gated(allItems.map { ($0.id, $0) }, isSearching: isSearching,
+                let gated = AOMModuleSwitches.gatedCatalog(allItems, isSearching: isSearching,
                                                     mark: { $0.accessory = "Off" }, turnOnRow: moduleTurnOnRow)
                 var knowledge = PaletteKnowledgeStore.shared.knowledge
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -1373,12 +1373,19 @@ extension QuickCommandPalette {
                                                               knowledge: knowledge, switches: .shared)
                 // 9.0-f: a typed Quick Key puts every row that has it first.
                 let keyed = isSearching ? quickKeys.quickKeys.ids(matching: trimmed) : []
-                items = AOMQuickKeys.lift(ranked, from: gated.filter { !$0.isDimmed }, matching: keyed,
-                                          id: \.id, mark: { $0.quickKey = quickKeys.key(for: $0.id) })
+                items = Self.promotingKeys(keyed, ranked: ranked, pool: gated) { quickKeys.key(for: $0) }
             }
             screens.remember(items.map(\.id))
             return items
         }
+    }
+
+    /// No typed key means no need to copy the entire enabled catalog.
+    static func promotingKeys(_ ids: [String], ranked: [PaletteItem], pool: [PaletteItem],
+                              key: (String) -> String?) -> [PaletteItem] {
+        guard !ids.isEmpty else { return ranked }
+        return AOMQuickKeys.lift(ranked, from: pool.filter { !$0.isDimmed }, matching: ids,
+                                 id: \.id, mark: { $0.quickKey = key($0.id) })
     }
 
     /// The list, and the rows it keeps from letter to letter, made again.

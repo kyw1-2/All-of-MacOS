@@ -185,14 +185,34 @@ extension AOMModuleSwitches {
     @MainActor
     static func gated<Item>(_ items: [(id: String, item: Item)], isSearching: Bool, switches: AOMModuleSwitches = .shared,
                             mark: (inout Item) -> Void = { _ in }, turnOnRow: (AOMModuleSwitch) -> Item) -> [Item] {
-        // Opt-in modules start off, so a search can always offer to turn them on.
-        guard !switches.off.isEmpty || isSearching else { return items.map(\.item) }
+        gatedRows(items, isSearching: isSearching, switches: switches, id: { $0.id }, value: { $0.item },
+                  mark: mark, turnOnRow: turnOnRow)
+    }
+
+    /// Use the catalog in place. An empty launcher with no disabled
+    /// modules can share its array all the way to ranking.
+    static func gatedCatalog<Item: Identifiable>(_ items: [Item], isSearching: Bool, switches: AOMModuleSwitches = .shared,
+                                                 mark: (inout Item) -> Void,
+                                                 turnOnRow: (AOMModuleSwitch) -> Item) -> [Item] where Item.ID == String {
+        if !isSearching && switches.off.isEmpty { return items }
+        return gatedRows(items, isSearching: isSearching, switches: switches, id: { $0.id }, value: { $0 },
+                         mark: mark, turnOnRow: turnOnRow)
+    }
+
+    private static func gatedRows<Row, Item>(_ items: [Row], isSearching: Bool, switches: AOMModuleSwitches,
+                                             id: (Row) -> String, value: (Row) -> Item, mark: (inout Item) -> Void,
+                                             turnOnRow: (AOMModuleSwitch) -> Item) -> [Item] {
+        guard !switches.off.isEmpty || isSearching else { return items.map(value) }
         var out: [Item] = []
         out.reserveCapacity(items.count + switches.off.count)
         for entry in items {
-            guard let module = AOMModuleSwitch.owner(ofPaletteItem: entry.id), !switches.isOn(module) else { out.append(entry.item); continue }
-            if AOMModuleSwitch.isPage(entry.id) {
-                var item = entry.item
+            let key = id(entry)
+            guard let module = AOMModuleSwitch.owner(ofPaletteItem: key), !switches.isOn(module) else {
+                out.append(value(entry))
+                continue
+            }
+            if AOMModuleSwitch.isPage(key) {
+                var item = value(entry)
                 mark(&item)
                 out.append(item)
             }
