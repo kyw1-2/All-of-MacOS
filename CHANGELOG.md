@@ -1,3 +1,12 @@
+## [9.11.0] - 2026-12-29 — Five small helpers
+
+- **Text Actions → Calculate** also adds up a list. Select amounts in lines or cells and the bar shows their total, such as “Total 23,500원”; a press copies it. How many there are and their average are in its help. A selection with two currencies, or with a line it can't be sure of, gets no total instead of a guess.
+- **Copy as Steps**: several captures or pictures under each other in one picture, each with its number, ready to paste into a message or a document. Captures go oldest first, files by name. In the menus of Capture and of files, under Files → Tools and in the launcher (**Pictures as Steps**).
+- **Launcher → weekdays**: “10 weekdays from today”, “weekdays until 12/31”, “평일 10일 후” and “12/31까지 평일”. Weekends are skipped; holidays are not, and the answer says so.
+- **Clipboard → Paste As → Spreadsheet Cells**: a Markdown table pastes as cells into Numbers, Excel or Google Sheets.
+- **Make a Copy for Excel**: a CSV whose Korean is broken in Excel, as a copy beside it that opens correctly. The original is never written to. If its encoding can't be told, no copy is made. In a file's menu, under Files → Tools and in the launcher (**CSV for Excel**).
+- **Less work** for the launcher's list, clipboard search, large pinboards and the menu bar panel; the results are the same. The measured parts are in docs/design-9.11.0.md; they are parts, not the whole app.
+
 ## [9.10.0] - 2026-12-28 — Big, and see-through
 
 - **Capsules you press anywhere**: switches and tools in the main window are large modules as in Control Center, with a symbol, a name and how it stands now. What is on is lit. The small switches at the end of long lines are gone from the pages.

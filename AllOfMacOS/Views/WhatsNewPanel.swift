@@ -29,6 +29,19 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.11
+        Item(version: "9.11.0", symbol: "sum", title: "The Total of What You Selected",
+             detail: "Select a list of amounts and Text Actions shows what they come to. Press it to copy the total.",
+             note: "New"),
+        Item(version: "9.11.0", symbol: "list.number", title: "Pictures as Steps",
+             detail: "Select several captures or pictures and copy them as one, numbered and under each other, ready to paste.",
+             note: "New"),
+        Item(version: "9.11.0", symbol: "tablecells", title: "Tables That Arrive Whole",
+             detail: "A Markdown table pastes as cells, and a CSV whose Korean breaks in Excel gets a copy that opens correctly.",
+             note: "New"),
+        Item(version: "9.11.0", symbol: "calendar", title: "Count Weekdays",
+             detail: "Type “10 weekdays from today” or “평일 10일 후” in the launcher. Weekends are skipped, holidays are not.",
+             note: "New"),
         // 9.10
         Item(version: "9.10.0", symbol: "switch.2", title: "Press It Anywhere",
              detail: "Switches and tools are big capsules, as in Control Center: symbol, name and state in one, lit while on."),
