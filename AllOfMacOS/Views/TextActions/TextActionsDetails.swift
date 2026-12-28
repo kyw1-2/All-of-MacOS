@@ -327,7 +327,7 @@ struct TextActionDetail: View {
         case .newEmail: return "Appears when the selection is an email address."
         case .lookUp: return "Appears for a word or a short phrase."
         case .translate: return "Appears for text with letters."
-        case .calculate: return "Appears for a sum or a unit conversion, such as 12 × 7 or 10 km to mi."
+        case .calculate: return "Appears for a sum, a unit conversion or several amounts, which it adds up."
         case .askChatGPT: return "Appears when the ChatGPT app is installed."
         case .changeCase: return "Appears for text with upper- and lowercase letters."
         case .formatJSON: return "Appears when the selection is valid JSON."

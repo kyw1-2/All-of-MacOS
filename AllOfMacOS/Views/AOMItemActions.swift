@@ -14,8 +14,8 @@ import SwiftUI
 /// and the key it is copied with in the gallery.
 enum AOMVerb: String, CaseIterable {
     // With the thing itself. The bar shows the first of these.
-    case run, turnOn, turnOff, paste, pastePlain, pasteAs, open, copy, copyPlain, addToStack, edit, annotate, editRecording
-    case save, saveAs, pinToScreen, share, airDrop, makeZip, forWindows, asMarkdown, withoutLocation, searchable, convert, fitSize, compare, checkSubmission, remindMe
+    case run, turnOn, turnOff, paste, pastePlain, pasteAs, open, copy, copyAsSteps, copyPlain, addToStack, edit, annotate, editRecording
+    case save, saveAs, pinToScreen, share, airDrop, makeZip, forWindows, forExcel, asMarkdown, withoutLocation, searchable, convert, fitSize, compare, checkSubmission, remindMe
     // A look at it, and where it is.
     case quickLook, openInWindow, showIn, openWith, openLink, showInFinder
     // What AOM does with it.
@@ -50,6 +50,7 @@ enum AOMVerb: String, CaseIterable {
         case .pasteAs: ("Paste As", "wand.and.stars")
         case .open: ("Open", "arrow.up.forward.app")
         case .copy: ("Copy", "doc.on.doc")
+        case .copyAsSteps: ("Copy as Steps", "list.number")
         case .copyPlain: ("Copy as Plain Text", "textformat")
         case .addToStack: ("Add to Paste Stack", "square.stack")
         case .edit: ("Edit…", "square.and.pencil")
@@ -62,6 +63,7 @@ enum AOMVerb: String, CaseIterable {
         case .airDrop: ("AirDrop…", "dot.radiowaves.left.and.right")
         case .makeZip: ("Make ZIP", "doc.zipper")
         case .forWindows: ("For Windows", "pc")
+        case .forExcel: ("Make a Copy for Excel", "tablecells")
         case .asMarkdown: ("As Markdown", "doc.richtext")
         case .withoutLocation: ("Copy Without Location", "location.slash")
         case .searchable: ("Make Searchable", "text.magnifyingglass")

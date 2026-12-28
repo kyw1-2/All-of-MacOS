@@ -96,6 +96,12 @@ enum TextActionPerformer {
                 completion(outcome)
             }
         case .calculate:
+            // Never in place of the amounts it was made from.
+            if let total = context.total {
+                completion(TextActionPasteboard.copy(total.formattedTotal) ? .confirmed("Copied")
+                           : .failed(title: "Could Not Copy", detail: "The clipboard did not accept the total."))
+                return
+            }
             guard let result = TextActionApplicability.calculation(context.calculation, for: traits) else {
                 completion(.failed(title: "Nothing to Calculate", detail: "The selection is not a sum."))
                 return

@@ -16,6 +16,8 @@ struct TextActionContext: Equatable {
     var editability: TextEditability = .readOnly
     /// The calculator's answer for the text, when it has one.
     var calculation: AOMCalculator.Result?
+    /// 9.11: what several selected amounts come to ("커피 4,500원" on each line).
+    var total: SelectionTotal?
     var chatGPTInstalled = false
     /// The clipboard holds something Paste could put in.
     var clipboardHasContent = true
@@ -52,7 +54,7 @@ enum TextActionApplicability {
         case .translate:
             return traits.hasLetters && traits.link == nil && traits.email == nil && !traits.isJSON
         case .calculate:
-            return calculation(context.calculation, for: traits) != nil
+            return context.total != nil || calculation(context.calculation, for: traits) != nil
         case .speak:
             return !traits.text.isLonger(than: speakLimit) && (traits.hasLetters || traits.text.contains(where: \.isNumber))
         case .askChatGPT:

@@ -278,7 +278,7 @@ extension QuickCommandPalette {
     /// money ("100 usd in krw", "10만원"), pinned and copied like a sum.
     private func worldItems() -> [PaletteItem] {
         guard isSearching else { return [] }
-        var answer = AOMWorldClock.answer(trimmed) ?? AOMDateMath.answer(trimmed)
+        var answer = AOMWorldClock.answer(trimmed) ?? AOMWeekdayAnswer.answer(trimmed) ?? AOMDateMath.answer(trimmed)
         if answer == nil {
             let money = PaletteCurrencyRates.shared
             guard let request = AOMCurrency.parse(trimmed, known: money.known) else { return [] }
@@ -652,6 +652,10 @@ extension QuickCommandPalette {
                 keywords: "fit size limit shrink compress smaller reduce mb kb upload attachment mail pdf photo video 용량 줄이기 압축 첨부 제출 메일 제한 메가") { AOMFileToolsLauncher.fitToSize() }
         command("files.hangul", "HWP to Text", "Copies a Hangul document as Markdown, tables included · 한글 문서를 글자로", "doc.richtext",
                 keywords: "hwp hwpx hangul hancom markdown extract text 한글 문서 파일 한컴 아래아한글 텍스트 추출 변환 마크다운") { HangulText.pick() }
+        command("files.excelCSV", "CSV for Excel", "A copy whose Korean isn’t broken in Excel; the original stays · 한글 깨지는 CSV 고치기", "tablecells",
+                keywords: "csv excel korean encoding cp949 euc-kr utf-8 bom broken 엑셀 한글 깨짐 인코딩 변환 거래내역") { ExcelCSV.pick() }
+        command("capture.steps", "Pictures as Steps", "Numbers several pictures under each other, in one to paste · 여러 장을 순서대로 한 장으로", "list.number",
+                keywords: "steps guide how to tutorial numbered combine merge screenshots stitch 설명서 순서 번호 합치기 스크린샷 사용법") { PictureSteps.pick() }
         command("files.searchable", "Make a PDF Searchable", "Reads the words on a scan, on this Mac · 스캔한 PDF에서 글자 찾기", "text.magnifyingglass",
                 keywords: "pdf ocr scan searchable text layer recognize 스캔 글자 인식 검색 되는 문서") { SearchablePDF.pick() }
         command("files.withoutLocation", "Copy Photos Without Location", "Copies to paste into a message; the photos stay as they are · 사진 위치 지우기", "location.slash",

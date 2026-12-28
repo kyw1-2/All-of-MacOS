@@ -18,6 +18,8 @@ final class FileToolsModel: ObservableObject {
         case fitSize
         case convertImage, convertVideo, qrCode
         case hangulText
+        case excelCSV
+        case pictureSteps
         case batchRename, whatsUsing, fileHash
     }
 
@@ -172,6 +174,8 @@ final class FileToolsModel: ObservableObject {
         case .convertVideo: convertVideo()
         case .qrCode: makeQR()
         case .hangulText: HangulText.pick()
+        case .excelCSV: ExcelCSV.pick()
+        case .pictureSteps: PictureSteps.pick()
         case .batchRename: batchRename()
         case .whatsUsing: whatIsUsingFile()
         case .fileHash: hashFile()
@@ -625,8 +629,8 @@ struct FilesToolsMenu: View {
                  (.pdfProtect, "Add PDF Password…"), (.pdfUnlock, "Remove PDF Password…"), (.pdfPageNumbers, "Add Page Numbers…"),
                  (.pdfCompare, "Compare Two PDFs…")]),
         ("Archives & Folders", [(.zipExtract, "Extract from ZIP…"), (.archives, "Archives (7z, RAR, tar, Protected ZIP)…"), (.fileCompare, "Compare…"), (.dualPane, "Two-Pane Browser…"), (.remoteFiles, "Remote & Sync…")]),
-        ("Image & Video", [(.convertImage, "Convert Image…"), (.convertVideo, "Convert Video…"), (.convertMedia, "Convert Media (Formats & Presets)…"), (.fitSize, "Fit to a Size…"), (.qrCode, "QR Code…")]),
-        ("Documents", [(.hangulText, "HWP to Text…")]),
+        ("Image & Video", [(.convertImage, "Convert Image…"), (.convertVideo, "Convert Video…"), (.convertMedia, "Convert Media (Formats & Presets)…"), (.fitSize, "Fit to a Size…"), (.pictureSteps, "Pictures as Steps…"), (.qrCode, "QR Code…")]),
+        ("Documents", [(.hangulText, "HWP to Text…"), (.excelCSV, "CSV for Excel…")]),
         ("File Info", [(.batchRename, "Batch Rename…"), (.whatsUsing, "What's Using a File…"), (.fileHash, "File SHA-256…")])
     ]
 

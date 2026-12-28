@@ -45,6 +45,12 @@ enum TextActionBarItems {
         return actions.compactMap { id -> TextActionBarItem? in
             switch id {
             case .calculate:
+                if let total = context.total {
+                    let numbers = "\(total.count.formatted()) numbers"
+                    return TextActionBarItem(id: id, kind: .result, title: "Total " + total.formattedTotal, symbol: "sum",
+                                             help: "\(numbers), \(total.formattedAverage) on average. Click to copy the total",
+                                             accessibilityLabel: "Total of \(numbers): \(total.formattedTotal)")
+                }
                 guard let result = TextActionApplicability.calculation(context.calculation, for: traits) else { return nil }
                 return TextActionBarItem(id: id, kind: .result, title: "= " + result.display, symbol: id.symbol,
                                          help: replaces ? "Click to copy the result, ⌥-click to replace the selection with it"

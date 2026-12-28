@@ -49,6 +49,10 @@ struct CaptureActionList {
         switch verb {
         case .copy:
             return all(verb, isCopying ? "Copying…" : nil, isEnabled: !isCopying && !isMissing) { page.copy($0) }
+        case .copyAsSteps:
+            // 9.11: several pictures as one, numbered in the order they were taken.
+            guard single == nil, captures.recordings == 0 else { return nil }
+            return all(verb, help: "One picture with each step numbered, oldest first") { PictureSteps.copy(captures: $0) }
         case .annotate, .editRecording:
             guard single?.recording == (verb == .editRecording) else { return nil }
             return one(verb, isEnabled: !isMissing, help: single?.recording == true ? "Trim it and choose its size (Return)" : "Open it in the editor (Return)") { entry in

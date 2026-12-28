@@ -4,12 +4,14 @@ import Foundation
 /// to a clip's text on its way out — Paste As in the clipboard panel, Copy As
 /// in the Clipboard page. The saved item never changes; only what is written
 /// to the pasteboard for this one paste does. Pure Foundation, no regex the
-/// person types: the six recipes are fixed, so none can run away.
+/// person types: the recipes are fixed, so none can run away.
 public enum ClipboardRecipe: String, CaseIterable, Identifiable, Sendable, Codable {
     case cleanText
     case hiddenCharacters
     case cleanLink
     case markdownLink
+    /// 9.11: a Markdown table as cells for Numbers, Excel or Google Sheets.
+    case spreadsheetCells
     case sortedLines
     case prettyJSON
 
@@ -22,6 +24,7 @@ public enum ClipboardRecipe: String, CaseIterable, Identifiable, Sendable, Codab
         case .hiddenCharacters: return "Without Hidden Characters"
         case .cleanLink: return "Link Without Tracking"
         case .markdownLink: return "Markdown Link"
+        case .spreadsheetCells: return "Spreadsheet Cells"
         case .sortedLines: return "Sorted Lines Without Duplicates"
         case .prettyJSON: return "Formatted JSON"
         }
@@ -34,6 +37,7 @@ public enum ClipboardRecipe: String, CaseIterable, Identifiable, Sendable, Codab
         case .hiddenCharacters: return "Removes zero-width and text-direction characters"
         case .cleanLink: return "Removes utm_, fbclid and other tracking parameters"
         case .markdownLink: return "Writes the link as [site](link)"
+        case .spreadsheetCells: return "Splits a Markdown table into cells to paste in a sheet"
         case .sortedLines: return "Sorts the lines A to Z and keeps one of each"
         case .prettyJSON: return "Indents JSON and sorts its keys"
         }
@@ -45,6 +49,7 @@ public enum ClipboardRecipeError: Error, Equatable, LocalizedError {
     case notText
     case notALink
     case notJSON
+    case notATable
 
     public var errorDescription: String? {
         switch self {
@@ -52,6 +57,7 @@ public enum ClipboardRecipeError: Error, Equatable, LocalizedError {
         case .notText: return "only text can be rewritten"
         case .notALink: return "it isn't a web link"
         case .notJSON: return "it isn't JSON"
+        case .notATable: return "it has no Markdown table"
         }
     }
 }
@@ -77,6 +83,9 @@ public enum ClipboardRecipeEngine {
         case .markdownLink:
             guard let link = markdownLink(from: input) else { throw ClipboardRecipeError.notALink }
             return link
+        case .spreadsheetCells:
+            guard let table = try? MarkdownCellTable.parse(input) else { throw ClipboardRecipeError.notATable }
+            return table.tsv
         case .sortedLines:
             return sortedUniqueLines(input)
         case .prettyJSON:

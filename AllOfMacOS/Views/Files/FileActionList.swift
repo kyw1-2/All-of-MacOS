@@ -51,10 +51,13 @@ struct FileActionList {
         switch verb {
         case .open: return there(verb) { page.open($0) }
         case .copy: return there(verb, several("Copy")) { copy($0) }
+        case .copyAsSteps:
+            return urls.count > 1 && urls.allSatisfy(PictureSteps.isOne) ? there(verb) { PictureSteps.copy(files: $0) } : nil
         case .share: return there(verb) { page.share($0) }
         case .airDrop: return exist ? page.airDrop.map { run in all(verb) { _ in run() } } : nil
         case .makeZip: return exist ? page.makeZip.map { run in all(verb) { _ in run() } } : nil
         case .forWindows: return exist ? AOMBarAction(verb, choices: forWindows) : nil
+        case .forExcel: return exist && urls.allSatisfy(ExcelCSV.isOne) ? there(verb) { ExcelCSV.make($0) } : nil
         case .asMarkdown: return exist && urls.allSatisfy(HangulDocument.isOne) ? AOMBarAction(verb, choices: asMarkdown) : nil
         case .withoutLocation: return exist && urls.contains(where: PhotoLocation.isOne) ? there(verb) { PhotoLocation.copy($0) } : nil
         case .searchable: return exist && urls.allSatisfy(SearchablePDF.isOne) ? there(verb) { SearchablePDF.make($0) } : nil

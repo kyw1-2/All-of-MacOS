@@ -4,7 +4,7 @@ import SwiftUI
 /// Sample selections for the page's live preview: each one brings out the
 /// actions that only appear for that kind of text.
 enum TextActionsPreviewSample: String, CaseIterable, Identifiable {
-    case text, korean, link, email, sum, json
+    case text, korean, link, email, sum, amounts, json
 
     var title: String {
         switch self {
@@ -13,6 +13,7 @@ enum TextActionsPreviewSample: String, CaseIterable, Identifiable {
         case .link: return "Link"
         case .email: return "Email"
         case .sum: return "Sum"
+        case .amounts: return "Amounts"
         case .json: return "JSON"
         }
     }
@@ -24,6 +25,7 @@ enum TextActionsPreviewSample: String, CaseIterable, Identifiable {
         case .link: return "github.com/apple/swift"
         case .email: return "hello@example.com"
         case .sum: return "(1280 × 3) + 64"
+        case .amounts: return "커피 4,500원\n샌드위치 7,800원\n택시 11,200원"
         case .json: return #"{"city":"Seoul","time":9}"#
         }
     }
@@ -35,7 +37,7 @@ enum TextActionsPreviewSample: String, CaseIterable, Identifiable {
         case .korean: .translate
         case .link: .openLink
         case .email: .newEmail
-        case .sum: .calculate
+        case .sum, .amounts: .calculate
         case .json: .formatJSON
         }
     }
@@ -62,6 +64,7 @@ enum TextActionsStage {
         let context = TextActionContext(
             editability: readOnly ? .readOnly : .editable,
             calculation: settings.isOn(.calculate) && traits.isCalculatorCandidate ? AOMCalculator.evaluate(traits.text) : nil,
+            total: settings.isOn(.calculate) ? SelectionTotal.parse(traits.text) : nil,
             chatGPTInstalled: installed,
             clipboardHasContent: true)
         let actions = TextActionApplicability.actions(settings: settings, traits: traits, context: context)

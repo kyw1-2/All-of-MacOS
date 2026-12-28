@@ -255,7 +255,7 @@ struct TextActionsPage: View {
         case .cut, .paste: return "In text you can edit"
         case .openLink: return "For web addresses"
         case .newEmail: return "For email addresses"
-        case .calculate: return "For sums"
+        case .calculate: return "For sums and amounts"
         case .formatJSON: return "For JSON"
         case .askChatGPT: return "With the ChatGPT app"
         case .lookUp: return "For words"

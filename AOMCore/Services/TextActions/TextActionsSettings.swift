@@ -24,7 +24,7 @@ public enum TextActionID: String, CaseIterable, Identifiable, Codable {
         case .newEmail: return ("New Email", "envelope", "When the selection is an email address")
         case .lookUp: return ("Look Up", "character.book.closed", "Opens the word in Dictionary")
         case .translate: return ("Translate", "translate", "Opens the translator chosen below")
-        case .calculate: return ("Calculate", "equal.circle", "Shows the result of a sum or a unit conversion")
+        case .calculate: return ("Calculate", "equal.circle", "Shows the result of a sum, a conversion or the total of several amounts")
         case .count: return ("Count", "number", "Shows how many characters and words are selected")
         case .speak: return ("Speak", "speaker.wave.2", "Reads the selection aloud in its language")
         case .pinToClipboard: return ("Pin to Clipboard", "pin", "Keeps the selection on a pinboard in Clipboard")

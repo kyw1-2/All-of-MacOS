@@ -164,11 +164,12 @@ public struct PasteRecipe: Codable, Equatable, Identifiable, Sendable {
             .cleanText: "8A170000-0000-4000-8000-000000000001", .hiddenCharacters: "8A170000-0000-4000-8000-000000000002",
             .cleanLink: "8A170000-0000-4000-8000-000000000003", .markdownLink: "8A170000-0000-4000-8000-000000000004",
             .sortedLines: "8A170000-0000-4000-8000-000000000005", .prettyJSON: "8A170000-0000-4000-8000-000000000006",
+            .spreadsheetCells: "8A170000-0000-4000-8000-000000000007",
         ]
         return UUID(uuidString: ids[recipe]!)!
     }
 
-    /// The six 8.13 rewrites, each a recipe of one step.
+    /// The rewrites of 8.13 and 9.11, each a recipe of one step.
     public static let builtIns: [PasteRecipe] = ClipboardRecipe.allCases.map {
         PasteRecipe(id: builtInID($0), name: $0.title, note: $0.help,
                     steps: [PasteRecipeStep(id: builtInID($0), .builtIn, builtIn: $0)])

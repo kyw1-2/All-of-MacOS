@@ -237,12 +237,12 @@ final class AOM93ActionsTests: XCTestCase {
         let kept = try capture(), other = try capture(), movie = try capture(.videoRecording, file: try file("Clip.mp4"))
         kept.isPinned = true
         let unsaved = try list([kept, other])
-        XCTAssertEqual(unsaved.map(\.title), ["Copy", "Save 2", "Share…", "Keep in History", "Remove 2 from History…"])
+        XCTAssertEqual(unsaved.map(\.title), ["Copy", "Copy as Steps", "Save 2", "Share…", "Keep in History", "Remove 2 from History…"])
         XCTAssertEqual(unsaved.first { $0.verb == .keep }?.isOn, false, "only one of them is kept")
         let mixed = try list([kept, movie])
         XCTAssertEqual(mixed.map(\.title), ["Copy", "Save 1", "Share…", "Keep in History", "Remove 2 from History…"])
         let saved = try list([try capture(file: try file("A.png")), try capture(file: try file("B.png"))])
-        XCTAssertEqual(saved.compactMap(\.verb), [.copy, .share, .showInFinder, .keep, .copyFile, .copyPath, .removeFromHistory])
+        XCTAssertEqual(saved.compactMap(\.verb), [.copy, .copyAsSteps, .share, .showInFinder, .keep, .copyFile, .copyPath, .removeFromHistory])
         for actions in [unsaved, mixed, saved] { AOMActionChecks.follow(actions) }
         other.isPinned = true
         let all = try XCTUnwrap(try list([kept, other]).first { $0.verb == .keep })

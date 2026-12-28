@@ -377,6 +377,7 @@ final class TextActionsController {
         let context = TextActionContext(
             editability: selection.editability,
             calculation: settings.isOn(.calculate) && traits.isCalculatorCandidate ? AOMCalculator.evaluate(traits.text) : nil,
+            total: settings.isOn(.calculate) ? SelectionTotal.parse(traits.text) : nil,
             chatGPTInstalled: settings.isOn(.askChatGPT) && TextActionPerformer.chatGPTApplicationURL() != nil,
             clipboardHasContent: !settings.isOn(.paste) || NSPasteboard.general.types?.isEmpty == false)
         let actions = TextActionApplicability.actions(settings: settings, traits: traits, context: context)
