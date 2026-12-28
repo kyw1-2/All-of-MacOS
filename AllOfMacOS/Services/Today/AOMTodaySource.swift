@@ -221,11 +221,11 @@ extension AOMTodaySource {
 
 #if DEBUG || AOM_INTERNAL_PREVIEWS
 extension FileReturn {
-    /// UI preview only.
-    static var samples: [FileReturn] {
+    /// UI preview only. Made once: a row finds its file by its number.
+    static let samples: [FileReturn] = {
         let now = Date(), day = Calendar.current.startOfDay(for: now)
         return [FileReturn(name: "계약서_초안_검토용.pdf", due: now.addingTimeInterval(-20 * 60)),
                 FileReturn(name: "Portfolio.pdf", due: day.addingTimeInterval(33 * 3600))]
-    }
+    }()
 }
 #endif
