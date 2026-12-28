@@ -33,8 +33,28 @@ struct AOMBusyApp: Identifiable, Equatable, Sendable {
             let old = totals[part.group] ?? (0, 0)
             totals[part.group] = (old.cpu + part.cpu, old.bytes &+ part.bytes)
         }
-        let sorted = totals.map { (id: $0.key, cpu: $0.value.cpu / Double(max(1, cores)), bytes: $0.value.bytes) }
-            .sorted { ($0.cpu, $0.bytes, $1.id) > ($1.cpu, $1.bytes, $0.id) }
+        // The tile asks for four rows, even when ps reports hundreds.
+        // Keep only contenders and resolve display names after selection.
+        typealias Row = (id: String, cpu: Double, bytes: UInt64)
+        func earlier(_ a: Row, _ b: Row) -> Bool {
+            (a.cpu, a.bytes, b.id) > (b.cpu, b.bytes, a.id)
+        }
+        guard count > 0 else { return [] }
+        let divisor = Double(max(1, cores))
+        var sorted: [Row] = []
+        if count <= 16 {
+            for (id, value) in totals {
+                let row = (id, value.cpu / divisor, value.bytes)
+                if sorted.count == count {
+                    guard earlier(row, sorted[count - 1]) else { continue }
+                    sorted.removeLast()
+                }
+                let index = sorted.firstIndex { earlier(row, $0) } ?? sorted.count
+                sorted.insert(row, at: index)
+            }
+        } else {
+            sorted = totals.map { ($0.key, $0.value.cpu / divisor, $0.value.bytes) }.sorted(by: earlier)
+        }
         return sorted.prefix(count).enumerated().filter { $0.offset < least || $0.element.cpu >= 0.5 }
             .map { Self(id: $0.element.id, name: name($0.element.id), cpu: min(100, $0.element.cpu), bytes: $0.element.bytes) }
     }
