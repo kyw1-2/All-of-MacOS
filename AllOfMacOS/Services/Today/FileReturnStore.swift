@@ -294,7 +294,7 @@ struct FileReturnFiles: Sendable {
                                  relativeTo: nil, bookmarkDataIsStale: &stale),
               let identity = FileReturnFiles.identify(url) else { return nil }
         guard identity == record.identity else {
-            guard place(url) == record.path, let again = FileReturnFiles.bookmark(url) else { return nil }
+            guard FileReturnFiles.place(url) == record.path, let again = FileReturnFiles.bookmark(url) else { return nil }
             return Target(url: url, bookmark: again, isSavedAgain: true)
         }
         return Target(url: url, bookmark: stale ? (FileReturnFiles.bookmark(url) ?? data) : data)
