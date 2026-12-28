@@ -1,3 +1,14 @@
+## [9.9.0] - 2026-12-28 — It answers first
+
+- **Pages**: the sidebar and the title change with the press. A page that isn't open yet follows a frame later, and pages passed on the way with the arrow keys are no longer built.
+- **Less work on long lists**: Folder Rules, recent files, file search, picking clips to paste, Paste Once, file reminders and receipts find the same results with less work. The measured parts are in docs/design-9.9.0.md; they are parts, not the whole app.
+- **The island** keeps its title in place when there is nothing more to count. On a Mac without a notch it was off centre.
+- **The capture viewer** has its name and controls in the window's own bar; the empty strip over them is gone.
+- **Reviews** before a folder rule, a layout or a repeated step are as high as what they list, and their list no longer has a broken outline.
+- **Today, the panel and the weather** write their times the way the schedule does, such as 18:05.
+- **Clipboard rows** spend no line on an empty line, so more of the text shows.
+- **Edit Controls**: the resize badge no longer covers a small tile's words.
+
 ## [9.8.0] - 2026-12-28 — Back to it
 
 - **Drop Shelf → Remind Me**: come back to a file in 30 minutes, tomorrow at 9:00 or at a time you pick. macOS tells you without naming the file, as that can stand on a locked screen, and a press shows it in Finder. Today keeps it on its list until you press **Done**; **File Reminders** in the launcher has the later ones too. A file that is moved, renamed or saved again is still found. With notifications off for AOM, Today shows it.

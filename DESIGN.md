@@ -5,6 +5,15 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.9.0 — the press is answered first
+
+- **What was pressed changes at once**; what has to be built for it comes a frame later. Nothing is built for a page that was only passed on the way.
+- **A sheet is as high as what it lists**, up to its most, and scrolls from there. Its list is one sunken field, never a white card on a white sheet.
+- **One clock on one page.** Times beside a schedule are written as the schedule writes them (18:05), in Today, the panel and the weather.
+- **A window's name stands in its own bar.** No empty strip over it.
+- **An editing badge never lies on words**: they step aside while the badge is there.
+- **A part that can be empty keeps its place** (an `HStack`, not a `Group`), so what stands beside it doesn't move.
+
 ## 9.8.0 — only what is in doubt
 
 - **What is certain is done at once**; what isn't is asked in one small window, filled in as far as it is known.

@@ -29,6 +29,11 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.9
+        Item(version: "9.9.0", symbol: "hare", title: "It Answers First",
+             detail: "The sidebar changes with your press, and a page not opened before follows. Pages you pass on the way are no longer built."),
+        Item(version: "9.9.0", symbol: "folder.badge.gearshape", title: "Less Work Behind It",
+             detail: "Folder Rules, recent files, file search, Paste Once and receipts do the same with far less work on long lists."),
         // 9.8
         Item(version: "9.8.0", symbol: "bell", title: "Come Back to a File",
              detail: "Remind Me, in the Drop Shelf's menu, brings a file back in 30 minutes, tomorrow or when you say. Today keeps it until it's done.",
