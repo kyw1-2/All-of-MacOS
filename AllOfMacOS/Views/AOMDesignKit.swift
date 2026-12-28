@@ -133,15 +133,8 @@ extension View {
     /// later draw as glass. On a page it is an `AOMSegmented`.
     func aomToolbarSegments() -> some View { pickerStyle(.segmented).tint(nil).accentColor(nil) }
 
-    /// The one top-edge treatment for every page: the automatic scroll edge
-    /// effect under the toolbar (macOS 26+).
-    @ViewBuilder func aomScrollEdge() -> some View {
-        if #available(macOS 26.0, *) {
-            scrollEdgeEffectStyle(.automatic, for: .top)
-        } else {
-            self
-        }
-    }
+    /// The one top-edge treatment for every page, on its scroll view.
+    func aomScrollEdge() -> some View { modifier(AOMScrollEdge()) }
 
     /// A main-window page filling the detail column. `title` names the page
     /// it is; the shell shows it in the toolbar from the selected tab, since
@@ -417,5 +410,37 @@ struct AOMDelayedProgress<Content: View>: View {
                 try? await Task.sleep(for: delay)
                 if !Task.isCancelled { visible = true }
             }
+    }
+}
+
+/// What scrolls passes under a ground of the page's own colour, so the title
+/// and the controls over it stay readable; at rest there is none. The window's
+/// own was a white band over pages that start with a fixed bar, and it reached
+/// over the sidebar (9.10).
+private struct AOMScrollEdge: ViewModifier {
+    @State private var isScrolled = false
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content
+                .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y + $0.contentInsets.top > 1 }) { _, now in isScrolled = now }
+                .overlay(alignment: .top) {
+                    Color.clear.frame(height: 0)
+                        .background(AOMColor.canvas, ignoresSafeAreaEdges: .top)
+                        .opacity(isScrolled ? 1 : 0)
+                        .aomAnimation(.hover, value: isScrolled)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+        } else {
+            content
+        }
+    }
+}
+
+/// The window's bar without a ground of its own, where `AOMScrollEdge` has one.
+struct AOMBareToolbar: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) { content.toolbarBackground(.hidden, for: .windowToolbar) } else { content }
     }
 }

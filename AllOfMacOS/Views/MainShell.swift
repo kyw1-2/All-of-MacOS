@@ -247,14 +247,8 @@ private struct AOMShellTitle: ViewModifier {
         content
             .navigationTitle(navigation.selected.title)
             .navigationSubtitle(subtitles.values[navigation.selected] ?? "")
-            // Under what scrolls the bar takes the page's own ground, solid, so
-            // the title stays readable. A page that starts with a fixed bar
-            // needs none: it had a white band there (9.10).
-            .toolbarBackground(AOMColor.canvas, for: .windowToolbar)
-            .toolbarBackground(Self.startsFixed(navigation.selected) ? .hidden : .automatic, for: .windowToolbar)
+            .modifier(AOMBareToolbar())
     }
-
-    private static func startsFixed(_ page: AOMMainTab) -> Bool { [.gestures, .capture, .clipboard, .audio, .folderRules, .textActions].contains(page) }
 }
 
 /// Each page's context line, written by the page itself (5.1). It used to be

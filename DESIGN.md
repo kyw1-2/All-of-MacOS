@@ -12,7 +12,7 @@ Control Center is the model for the main window. Sources: `docs/AOM-9.10.0-UI-Re
 - **One thing is one capsule** (`AOMModuleToggle`, `AOMModuleFace`, `AOMModuleGrid`): its symbol on a 40 pt disc, its name, and how it stands under it, 64 pt high at least. **All of it is pressed**, never a small switch at the end of a line. On is a lit capsule with the disc in the accent; off is grey glass.
 - **A page's settings are an `AOMModuleSection`**: the same `AOMToggleRow` and `AOMSettingRow`, drawn as modules side by side. A list of things a click selects (automations, rules, text actions) stays a list with switches.
 - **A module's name keeps its room**: beside a wide pop-up or slider it takes two places. A notice or a list of apps takes a whole line (`aomRowInset()`). What can't be used is dimmed once.
-- **Under the toolbar** a page that scrolls has the canvas, solid (`AOMShellTitle`), so its title stays readable; a page that starts with a fixed bar has nothing there.
+- **Under the toolbar** there is nothing at rest. Once a page is scrolled its canvas stands there, solid (`aomScrollEdge()`), so the title stays readable.
 - **The page and its panes are see-through** (`AOMColor.pane`, `AOMColor.module`, `AOMTranslucency.Level.page`). Reduce Transparency and Increase Contrast make them solid. Plain fills, not one glass effect each.
 - **No lines between rows on a page**; space parts them. Settings and sheets, with lower rows, keep theirs. A row with a switch flips from anywhere on it.
 - **Every button, pop-up and segment is a capsule**, from `AOMControls` and `AOMDesignKit` only. Grey, with the accent on the main action and on the chosen segment.
