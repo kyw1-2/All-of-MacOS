@@ -1017,18 +1017,22 @@ final class AppAudioEngine {
         return true
     }
 
+    /// A successful system process list is the membership check. Probing a
+    /// departed object to decide how to remove its listener is itself a HAL
+    /// call on a stale ID. Forget its relay token, including queued callbacks.
+    static func retireMissing<L>(_ listeners: inout [AudioObjectID: L], live: Set<AudioObjectID>, forget: (L) -> Void) {
+        for id in Array(listeners.keys) where !live.contains(id) {
+            guard let listener = listeners.removeValue(forKey: id) else { continue }
+            forget(listener)
+        }
+    }
+
     private func updatePlaybackListeners(objects: [AudioObjectID]?) {
         // A failed read is not an empty process list: retain existing listeners.
         guard let objects else { return }
         let live = Set(objects)
-        var playingAddress = AudioOutputService.address(kAudioProcessPropertyIsRunningOutput)
-        // 7.12: a process object that left the list is usually gone already;
-        // removing its listener then only logged "no object with given ID"
-        // (11 times in 3 hours). Remove it only while the object still answers.
-        for id in Array(processListeners.keys) where !live.contains(id) {
-            guard let listener = processListeners.removeValue(forKey: id) else { continue }
-            if AudioObjectHasProperty(id, &playingAddress) { listener.remove() } else { listener.forget() }
-        }
+        let playingAddress = AudioOutputService.address(kAudioProcessPropertyIsRunningOutput)
+        Self.retireMissing(&processListeners, live: live) { $0.forget() }
         for id in live where processListeners[id] == nil {
             processListeners[id] = AOMPropertyListener(id, playingAddress) { [weak self] in self?.playbackChanged(id) }
         }
