@@ -15,7 +15,8 @@ public struct AudioGainRamp {
     @usableFromInline var value: Float
     @usableFromInline var target: Float
     @usableFromInline var remaining = 0
-    public var current: Float { value }
+    @inlinable public var current: Float { value }
+    @inlinable public var isSettled: Bool { remaining == 0 }
     public init(_ value: Float) { self.value = value; target = value }
     public mutating func setTarget(_ value: Float) {
         guard value != target else { return }

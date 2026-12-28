@@ -83,7 +83,7 @@ final class VolumeLimit: AOMExtraService {
                 guard let device = AudioOutputService.currentDevice(), expected == nil || expected == device, isMeant(),
                       UserDefaults.standard.bool(forKey: Self.everyOutputKey) || AOMOutputKind.isBuiltInSpeaker(device.id),
                       let now = Self.read(device), let percent = Self.lowered(now, before: before, limit: limit) else { return }
-                AudioOutputService.shared.setVolume(percent: percent, expected: device) { done in
+                AudioOutputService.shared.limitVolume(percent: percent, expected: device) { done in
                     guard done else { return }
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {

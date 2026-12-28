@@ -50,16 +50,26 @@ enum TriggerResolver {
         }
         // The first configured matching group with bindings wins. Disabled groups
         // and excluded apps never participate, even if they still own triggers.
-        let activeGroups = groups.filter { $0.matches(frontBundleID) }
-        for group in activeGroups {
-            let matched = candidates.filter { activationGroupIDOf($0) == group.id }
-            if !matched.isEmpty {
-                let exact = matched.filter { requiredModifiersOf($0) != nil }
-                return exact.isEmpty ? matched : exact
+        if !groups.isEmpty {
+            // Only groups with a candidate can win. Unbound groups can
+            // still suppress globals, but never another group's bindings.
+            // Avoid walking all candidates (and evaluating unrelated
+            // window/power conditions) once per configured group.
+            let bound = Set(candidates.compactMap(activationGroupIDOf))
+            var blocksGlobal = false
+            for group in groups {
+                let hasBindings = bound.contains(group.id)
+                guard hasBindings || (!blocksGlobal && group.disableGlobalTriggers),
+                      group.matches(frontBundleID) else { continue }
+                if hasBindings {
+                    let matched = candidates.filter { activationGroupIDOf($0) == group.id }
+                    let exact = matched.filter { requiredModifiersOf($0) != nil }
+                    return exact.isEmpty ? matched : exact
+                }
+                blocksGlobal = true
             }
+            if blocksGlobal { return [] }
         }
-        // A matching group's opt-out blocks *only global* bindings, not app overrides.
-        if activeGroups.contains(where: { $0.disableGlobalTriggers }) { return [] }
         let global = candidates.filter { appBundleIDOf($0) == nil && activationGroupIDOf($0) == nil }
         let exact = global.filter { requiredModifiersOf($0) != nil }
         return exact.isEmpty ? global : exact

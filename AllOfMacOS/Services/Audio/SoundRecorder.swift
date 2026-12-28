@@ -112,6 +112,47 @@ final class SoundRecorder: ObservableObject {
     }
 }
 
+enum SoundRecordingInput {
+    // One preallocated atomic word describes the current Float32 layout.
+    // No ASBD, object or pointer replacement on the recording thread.
+    static let mono: UInt64 = 1
+    static let stereo: UInt64 = 2
+    static let planar: UInt64 = 3
+
+    static func layout(_ format: AudioStreamBasicDescription) -> UInt64 {
+        if format.mChannelsPerFrame == 1 { return format.mBytesPerFrame == 4 ? mono : 0 }
+        guard format.mChannelsPerFrame == 2 else { return 0 }
+        if format.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0 {
+            return format.mBytesPerFrame == 4 ? planar : 0
+        }
+        return format.mBytesPerFrame == 8 ? stereo : 0
+    }
+
+    @inline(__always)
+    static func frames(_ input: UnsafePointer<AudioBufferList>, layout: UInt64) -> UInt32 {
+        let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+        guard buffers.count == (layout == planar ? 2 : 1) else { return 0 }
+        let first = buffers[0]
+        guard first.mData != nil, first.mNumberChannels == (layout == stereo ? 2 : 1) else { return 0 }
+        if layout == stereo { return first.mDataByteSize / 8 }
+        if layout == mono { return first.mDataByteSize / 4 }
+        guard layout == planar else { return 0 }
+        let second = buffers[1]
+        guard second.mData != nil, second.mNumberChannels == 1 else { return 0 }
+        return min(first.mDataByteSize, second.mDataByteSize) / 4
+    }
+
+    static func needsReformat(rate: UInt64, layout: UInt64, next: AudioStreamBasicDescription) -> Bool {
+        UInt64(next.mSampleRate) != rate || Self.layout(next) != layout
+    }
+
+    static func follow(_ now: [AudioObjectID], members: inout [AudioObjectID], write: ([AudioObjectID]) -> Bool) {
+        guard !now.isEmpty, now != members else { return }
+        // A refused rewrite must be eligible at the next process notice.
+        if write(now) { members = now }
+    }
+}
+
 enum SoundFileEnd: Equatable {
     case nothing, failed(String), silent(URL), made(URL)
     /// 9.6.2: a full disk, say: what came before it is in the file.
@@ -130,6 +171,7 @@ private final class SoundFile: @unchecked Sendable {
     /// Not 0 once a piece couldn’t be written.
     private let broken = AudioAtomicCounter()
     private let rate = AudioAtomicCounter()
+    private let layout = AudioAtomicCounter()
 
     private var members: [AudioObjectID] = []
     private var description: CATapDescription?
@@ -163,14 +205,21 @@ private final class SoundFile: @unchecked Sendable {
             case .app(let bundleID, _):
                 let now = owners.filter { NSRunningApplication(processIdentifier: $0.key)?.bundleIdentifier == bundleID }.flatMap(\.value).sorted()
                 // While a helper is replaced there may be none for a moment.
-                guard !now.isEmpty, now != members else { return }
-                members = now
                 if let description, tap != kAudioObjectUnknown {
-                    description.processes = now
-                    var value = Unmanaged.passUnretained(description).toOpaque()
-                    var address = AudioOutputService.address(kAudioTapPropertyDescription)
-                    AudioObjectSetPropertyData(tap, &address, 0, nil, UInt32(MemoryLayout.size(ofValue: value)), &value)
-                } else { begin(CATapDescription(stereoMixdownOfProcesses: now)) }
+                    let id = tap
+                    SoundRecordingInput.follow(now, members: &members) { proposed in
+                        let previous = description.processes
+                        description.processes = proposed
+                        var value = Unmanaged.passUnretained(description).toOpaque()
+                        var address = AudioOutputService.address(kAudioTapPropertyDescription)
+                        let result = AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout.size(ofValue: value)), &value)
+                        if result != noErr { description.processes = previous }
+                        return result == noErr
+                    }
+                } else if !now.isEmpty, now != members {
+                    members = now
+                    begin(CATapDescription(stereoMixdownOfProcesses: now))
+                }
             }
         }
     }
@@ -193,15 +242,15 @@ private final class SoundFile: @unchecked Sendable {
         ]
         guard AudioHardwareCreateAggregateDevice(parts as CFDictionary, &device) == noErr, device != kAudioObjectUnknown,
               var format = AppAudioEngine.property(tap, selector: kAudioTapPropertyFormat, as: AudioStreamBasicDescription.self),
-              AppAudioEngine.supports(format) else { return fail("The sound comes in a form that can’t be recorded.") }
+              AppAudioEngine.supports(format), SoundRecordingInput.layout(format) != 0 else { return fail("The sound comes in a form that can’t be recorded.") }
         guard let file = Self.create(url, for: &format) else { return fail("The file couldn’t be made in \(url.deletingLastPathComponent().lastPathComponent).") }
         self.file = file
         rate.store(UInt64(format.mSampleRate))
-        let (frames, loudest, broken, size) = (frames, loudest, broken, max(1, format.mBytesPerFrame))
+        layout.store(SoundRecordingInput.layout(format))
+        let (frames, loudest, broken, layout) = (frames, loudest, broken, layout)
         guard AudioDeviceCreateIOProcIDWithBlock(&proc, device, nil, { _, input, _, _, _ in
-            let first = input.pointee.mBuffers
-            let count = first.mDataByteSize / size
-            guard count > 0, first.mData != nil else { return }
+            let count = SoundRecordingInput.frames(input, layout: layout.load())
+            guard count > 0 else { return }
             // Made for this thread: it is written elsewhere.
             guard broken.load() == 0 else { return }
             guard ExtAudioFileWriteAsync(file, count, input) == noErr else { return broken.store(1) }
@@ -210,7 +259,7 @@ private final class SoundFile: @unchecked Sendable {
             // Each channel may have a buffer of its own.
             for buffer in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)) {
                 guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
-                for index in 0..<Int(buffer.mDataByteSize) / MemoryLayout<Float>.size where data[index] != 0 { loudest.store(1); return }
+                for index in 0..<(Int(count) * Int(buffer.mNumberChannels)) where data[index] != 0 { loudest.store(1); return }
             }
         }) == noErr, let proc, AudioDeviceStart(device, proc) == noErr else { return fail("The recording couldn’t start.") }
         formatWatch = AOMPropertyListener(tap, AOMCoreAudio.address(kAudioTapPropertyFormat, scope: kAudioObjectPropertyScopeGlobal), on: LocalAudioCapture.queue) { [weak self] in
@@ -221,10 +270,18 @@ private final class SoundFile: @unchecked Sendable {
     /// Another output may bring another rate: the file goes on in its own.
     private func reformat() {
         guard !isOver, let file, let proc, var format = AppAudioEngine.property(tap, selector: kAudioTapPropertyFormat, as: AudioStreamBasicDescription.self),
-              AppAudioEngine.supports(format), UInt64(format.mSampleRate) != rate.load() else { return }
-        AudioDeviceStop(device, proc)
-        frames.store(UInt64(seconds * format.mSampleRate))
-        rate.store(UInt64(format.mSampleRate))
+              AppAudioEngine.supports(format),
+              SoundRecordingInput.needsReformat(rate: rate.load(), layout: layout.load(), next: format) else { return }
+        let next = SoundRecordingInput.layout(format)
+        guard next != 0, AudioDeviceStop(device, proc) == noErr else {
+            return fail("The recording format changed.")
+        }
+        let newRate = UInt64(format.mSampleRate)
+        if newRate != rate.load() {
+            frames.store(UInt64(seconds * format.mSampleRate))
+            rate.store(newRate)
+        }
+        layout.store(next)
         guard ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat, UInt32(MemoryLayout.size(ofValue: format)), &format) == noErr,
               AudioDeviceStart(device, proc) == noErr else { return fail("The sound’s form changed, and the recording ended there.") }
     }

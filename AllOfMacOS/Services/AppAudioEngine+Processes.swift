@@ -178,20 +178,36 @@ extension AppAudioEngine {
 
     /// 9.2: the PID of a process object stays the same for as long as the
     /// object is in the list. Half of what an idle sweep read was this.
-    private static let processPIDs = OSAllocatedUnfairLock(initialState: [AudioObjectID: pid_t]())
+    private struct ProcessPIDs {
+        var entries: [AudioObjectID: pid_t] = [:]
+        var generation: UInt64 = 0
+    }
+    private static let processPIDs = OSAllocatedUnfairLock(initialState: ProcessPIDs())
 
     static func processIDs(of objects: [AudioObjectID],
                            read: (AudioObjectID) -> pid_t? = { property($0, selector: kAudioProcessPropertyPID, as: pid_t.self) }) -> [AudioObjectID: pid_t] {
-        let known = processPIDs.withLock { $0 }
+        // The engine, recorder and ducking can read concurrently. Do not
+        // hold this lock over HAL, or publish across a reset or newer list.
+        let (known, generation) = processPIDs.withLock { cache in
+            cache.generation &+= 1
+            return (cache.entries, cache.generation)
+        }
         var pids: [AudioObjectID: pid_t] = [:]
         for object in objects { pids[object] = known[object] ?? read(object) }
         let listed = pids
-        processPIDs.withLock { $0 = listed }
+        processPIDs.withLock { cache in
+            if cache.generation == generation { cache.entries = listed }
+        }
         return pids
     }
 
     /// 9.3.1: numbers given out afresh (Core Audio restarted) name other processes.
-    static func forgetProcessIDs() { processPIDs.withLock { $0.removeAll() } }
+    static func forgetProcessIDs() {
+        processPIDs.withLock { cache in
+            cache.generation &+= 1
+            cache.entries.removeAll()
+        }
+    }
 
     /// One pass over the process-object list with owner resolution memoised.
     /// Callers used to re-read the whole list, and re-scan every running app, once
@@ -334,17 +350,6 @@ extension AppAudioEngine {
     /// The running copies of an app in the last identity list.
     private func pids(of bundleID: String) -> [pid_t] {
         appIdentitySnapshot.compactMap { $0.bundleID == bundleID && $0.pid > 0 ? $0.pid : nil }
-    }
-
-    /// AOM's own volume for an output without one (9.2): the sessions that
-    /// play to it take the step at once, and the next sync, off the main
-    /// thread, adds an app that needs a session only now. Each step used to
-    /// read the whole process table on the main thread.
-    func setDeviceGain(_ gain: Float, uid: String) {
-        for session in sessions.values where session.outputUID == uid && !session.isAirPlay {
-            session.box.takeUnretainedValue().deviceGain = gain
-        }
-        scheduleSync()
     }
 
     func setMagicBoost(_ enabled: Bool, bundleID: String) {

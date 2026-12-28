@@ -82,14 +82,22 @@ public struct RemoteSyncLocalRoot: Sendable {
         }
         var spellings: [String: String] = [:]
         var collisions = Set<String>()
+        // Walk upward. An identical wire spelling has already contributed
+        // every ancestor. A canonical/case match is NOT an exact spelling:
+        // keep walking to catch an aliased parent as well as the leaf.
         for path in paths {
-            for prefix in prefixes(path) {
+            var prefix = path
+            while true {
                 let coordinate = key(prefix)
                 if let seen = spellings[coordinate] {
-                    if !seen.utf8.elementsEqual(prefix.utf8) { collisions.insert(coordinate) }
+                    if seen.utf8.elementsEqual(prefix.utf8) { break }
+                    collisions.insert(coordinate)
                 } else {
                     spellings[coordinate] = prefix
                 }
+                let bytes = prefix.utf8
+                guard let slash = bytes.lastIndex(of: 47) else { break }
+                prefix = String(decoding: bytes[..<slash], as: UTF8.self)
             }
         }
         guard !collisions.isEmpty else { return [] }

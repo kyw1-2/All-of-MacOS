@@ -22,6 +22,7 @@ final class MixerBox {
     private var desiredBoost: Bool
     private var desiredOverdrive: Float = 1
     private var desiredDeviceGain: Float = 1
+    private var resumingGain = false
     /// 7.28: the cycle's peak as an atomic word; no lock on either side.
     private let peakBits = AudioAtomicCounter()
     var peakLevel: Float { Float(bitPattern: UInt32(truncatingIfNeeded: peakBits.load())) }
@@ -99,6 +100,15 @@ final class MixerBox {
     var balance: Float {
         get { Float(bitPattern: UInt32(truncatingIfNeeded: balanceBits.load())) }
         set { balanceBits.store(UInt64(AudioBalance.clamp(newValue).bitPattern)) }
+    }
+
+    /// A resting stream has no output. On its first block, never fade down
+    /// from the previous device's louder level. Upward changes still ramp.
+    func prepareRestingGain(_ gain: Float) {
+        lock.lock()
+        desiredDeviceGain = Mixer.clamp(gain)
+        resumingGain = true
+        lock.unlock()
     }
 
     var deviceGain: Float {
@@ -237,8 +247,11 @@ final class MixerBox {
             renderApp = Unmanaged.passUnretained(appEQ); renderMaster = Unmanaged.passUnretained(masterEQ)
         }
         let target = renderMuted ? 0 : renderGain * renderDeviceGain
-        if !hasRendered { gainRamp = AudioGainRamp(target); hasRendered = true }
-        else { gainRamp.setTarget(target) }
+        if !hasRendered || (resumingGain && target < gainRamp.current) {
+            gainRamp = AudioGainRamp(target)
+            hasRendered = true
+        } else { gainRamp.setTarget(target) }
+        resumingGain = false
         lock.unlock()
     }
 

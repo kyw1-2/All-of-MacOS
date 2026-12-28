@@ -153,7 +153,9 @@ enum BackupPlanner {
 
     static func plan(source: [String: BackupEntry], destination: [String: BackupEntry], mode: BackupSet.Mode) -> BackupPlan {
         var plan = BackupPlan()
-        for (path, entry) in source.sorted(by: { $0.key < $1.key }) {
+        // Only the two path lists have an order. Classify before sorting so
+        // no sort has to move the metadata or compare across the lists.
+        for (path, entry) in source {
             if let existing = destination[path], existing.size == entry.size,
                abs(existing.modified.timeIntervalSince(entry.modified)) <= timeTolerance {
                 plan.unchanged.append(path)
@@ -162,6 +164,8 @@ enum BackupPlanner {
                 plan.bytesToCopy += entry.size
             }
         }
+        plan.copies.sort()
+        plan.unchanged.sort()
         if mode == .mirror {
             plan.deletions = destination.keys.filter { source[$0] == nil && !$0.hasPrefix(BackupEngine.safetyNetFolder) }.sorted()
         }
