@@ -89,7 +89,7 @@ public enum ReceiptFields {
     private static let currencies = Set(Locale.Currency.isoCurrencies.map(\.identifier))
 
     private static func matches(_ pattern: String, _ text: String) -> [[String]] {
-        guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
+        guard let expression = AOMRegexCache.regex(pattern) else { return [] }
         let source = text as NSString
         return expression.matches(in: text, range: NSRange(location: 0, length: source.length)).map { match in
             (0..<match.numberOfRanges).map { index in
@@ -100,7 +100,8 @@ public enum ReceiptFields {
     }
 
     private static func has(_ pattern: String, _ text: String) -> Bool {
-        text.range(of: pattern, options: .regularExpression) != nil
+        guard let regex = AOMRegexCache.regex(pattern) else { return false }
+        return regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
     private static func date(_ y: Int, _ m: Int, _ d: Int) -> String? {

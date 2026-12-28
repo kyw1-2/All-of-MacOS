@@ -1330,10 +1330,16 @@ final class ClipboardStore: ObservableObject {
     /// with the same payload, an original (`duplicatedFrom == nil`) wins over a
     /// user-made copy so the copy cannot absorb the original's timestamp and
     /// age it out of the history first.
-    private static func deduplicationIndex(in entries: [ClipboardEntry], digests: [UUID: String],
+    nonisolated static func deduplicationIndex(in entries: [ClipboardEntry], digests: [UUID: String],
                                            digest: String, excluding id: UUID) -> Int? {
-        let matches = entries.indices.filter { entries[$0].id != id && digests[entries[$0].id] == digest }
-        return matches.first(where: { entries[$0].duplicatedFrom == nil }) ?? matches.first
+        var firstCopy: Int?
+        for index in entries.indices {
+            let candidate = entries[index].id
+            guard candidate != id, digests[candidate] == digest else { continue }
+            if entries[index].duplicatedFrom == nil { return index }
+            if firstCopy == nil { firstCopy = index }
+        }
+        return firstCopy
     }
 
     func delete(entryIDs: [UUID]) { _ = deleteRecordingReceipt(entryIDs: entryIDs) }
@@ -1656,14 +1662,27 @@ final class ClipboardStore: ObservableObject {
     private func selectedEntries(_ entryIDs: [UUID]) throws -> [ClipboardEntry] {
         var seen = Set<UUID>()
         let ids = entryIDs.filter { seen.insert($0).inserted }
-        let selected: [ClipboardEntry]
-        if ids.count == 1 { selected = entries.first(where: { $0.id == ids[0] }).map { [$0] } ?? [] }
-        else {
-            let indexed = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            selected = ids.compactMap { indexed[$0] }
-        }
+        let selected = Self.selection(ids, in: entries)
         guard !selected.isEmpty, selected.count == ids.count else { throw StoreError.emptySelection }
         return selected
+    }
+
+    /// Keep the first live version in requested order. A small selection
+    /// should not allocate a second copy of the entire clipboard index.
+    nonisolated static func selection(_ ids: [UUID], in entries: [ClipboardEntry]) -> [ClipboardEntry] {
+        guard !ids.isEmpty else { return [] }
+        if ids.count == 1 { return entries.first(where: { $0.id == ids[0] }).map { [$0] } ?? [] }
+        var remaining = Set(ids)
+        var positions: [UUID: Int] = [:]
+        positions.reserveCapacity(min(remaining.count, entries.count))
+        for i in entries.indices {
+            let id = entries[i].id
+            if remaining.remove(id) != nil {
+                positions[id] = i
+                if remaining.isEmpty { break }
+            }
+        }
+        return ids.compactMap { id in positions[id].map { entries[$0] } }
     }
 
     private func commitWrite(_ payload: [[String: Data]], ids seen: Set<UUID>, playSound: Bool, expectedVersion: Int,
@@ -1714,12 +1733,26 @@ final class ClipboardStore: ObservableObject {
     nonisolated static let burnClipboardDelay: TimeInterval = 60
     @Published private(set) var lastBurnReceipt: DeletionReceipt?
 
+    /// Re-check the live flag after the existing delay. A bulk paste needs
+    /// one pass through history, even when some items have already gone.
+    nonisolated static func stillOnce(_ ids: [UUID], in entries: [ClipboardEntry]) -> [UUID] {
+        if ids.count < 4 {
+            return ids.filter { id in entries.contains { $0.id == id && $0.pastesOnce } }
+        }
+        var remaining = Set(ids)
+        for i in entries.indices where entries[i].pastesOnce {
+            remaining.remove(entries[i].id)
+            if remaining.isEmpty { return ids }
+        }
+        return ids.filter { !remaining.contains($0) }
+    }
+
     private func scheduleBurn(_ ids: [UUID], changeCount: Int) {
         burnedCopy = changeCount
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(Self.burnDelay))
             guard let self else { return }
-            let still = ids.filter { id in self.entries.contains { $0.id == id && $0.pastesOnce } }
+            let still = Self.stillOnce(ids, in: self.entries)
             if !still.isEmpty { self.lastBurnReceipt = self.deleteRecordingReceipt(entryIDs: still) }
             try? await Task.sleep(for: .seconds(Self.burnClipboardDelay - Self.burnDelay))
             if self.burnedCopy == changeCount { self.clearBurnedCopy() }
