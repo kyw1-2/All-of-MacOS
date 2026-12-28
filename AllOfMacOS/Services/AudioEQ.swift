@@ -124,6 +124,36 @@ struct AudioEQ: Equatable {
     /// This calculation runs on the control thread when the curve changes.
     static func headroomGain(app: AudioEQ, master: AudioEQ) -> Float {
         guard app.isEnabled || master.isEnabled else { return 1 }
+        return headroom.gain(app: app, master: master)
+    }
+
+    /// Apps on one output often share the entire EQ curve. Cache only the
+    /// scalar, never filter histories. Control queues only. The 525-point
+    /// calculation stays outside the lock, including on simultaneous misses.
+    private static let headroom = HeadroomCache()
+    final class HeadroomCache {
+        private struct Entry {
+            let app: AudioEQ
+            let master: AudioEQ
+            let gain: Float
+        }
+        private let entries = AOMLocked<[Entry]>([])
+
+        func gain(app: AudioEQ, master: AudioEQ) -> Float {
+            if let hit = entries.withValue({ table in
+                table.last(where: { $0.app == app && $0.master == master })?.gain
+            }) { return hit }
+            let value = AudioEQ.computeHeadroom(app: app, master: master)
+            entries.withValue { table in
+                if table.count == 8 { table.removeFirst() }
+                table.append(Entry(app: app, master: master, gain: value))
+            }
+            return value
+        }
+    }
+
+    static func computeHeadroom(app: AudioEQ, master: AudioEQ) -> Float {
+        guard app.isEnabled || master.isEnabled else { return 1 }
         let filters = [(app, app.sections), (master, master.sections)]
         let nyquist = min(app.sampleRate, master.sampleRate) / 2
         let low = min(10, nyquist / 100)

@@ -128,20 +128,30 @@ enum AOMMenuShelfPolicy {
     /// have a menu bar item go last, so a long list doesn't spend the
     /// deadline on them.
     static func orderedApps(_ running: [NSRunningApplication]) -> [AOMMenuShelfApp] {
-        running.filter { $0.processIdentifier > 0 }
-            .sorted { a, b in
-                func rank(_ app: NSRunningApplication) -> Int {
-                    let id = app.bundleIdentifier ?? ""
-                    // Gemini 7.9: macOS 27's MenuBarAgent hosts Battery, Sound, Control
-                    // Center and the clock; read it first, before any deadline.
-                    if id.hasPrefix("com.apple.MenuBarAgent") || id.hasPrefix("com.apple.controlcenter")
-                        || id.hasPrefix("com.apple.systemuiserver") { return 0 }
-                    return app.activationPolicy == .prohibited ? 2 : 1
-                }
-                return rank(a) != rank(b) ? rank(a) < rank(b) : (a.localizedName ?? "") < (b.localizedName ?? "")
-            }
-            .map { AOMMenuShelfApp(pid: $0.processIdentifier, bundleID: $0.bundleIdentifier ?? "pid:\($0.processIdentifier)",
-                                   name: $0.localizedName ?? $0.bundleIdentifier ?? "App") }
+        orderApps(running, pid: { $0.processIdentifier }, bundle: { $0.bundleIdentifier },
+                  name: { $0.localizedName }, prohibited: { $0.activationPolicy == .prohibited })
+    }
+
+    /// Snapshot each LaunchServices property once before comparing. A
+    /// missing localized name sorts as empty even if the label falls back
+    /// to a bundle identifier. Preserve input order for ties.
+    static func orderApps<App>(_ running: [App], pid: (App) -> pid_t, bundle: (App) -> String?,
+                               name: (App) -> String?, prohibited: (App) -> Bool) -> [AOMMenuShelfApp] {
+        var rows: [(rank: Int, sortName: String, app: AOMMenuShelfApp)] = []
+        rows.reserveCapacity(running.count)
+        for app in running {
+            let process = pid(app)
+            guard process > 0 else { continue }
+            let identifier = bundle(app), label = name(app)
+            let id = identifier ?? ""
+            let system = id.hasPrefix("com.apple.MenuBarAgent") || id.hasPrefix("com.apple.controlcenter")
+                || id.hasPrefix("com.apple.systemuiserver")
+            let rank = system ? 0 : (prohibited(app) ? 2 : 1)
+            let row = AOMMenuShelfApp(pid: process, bundleID: identifier ?? "pid:\(process)", name: label ?? identifier ?? "App")
+            rows.append((rank, label ?? "", row))
+        }
+        rows.sort { $0.rank == $1.rank ? $0.sortName < $1.sortName : $0.rank < $1.rank }
+        return rows.map { $0.app }
     }
 
     /// The center of the physical top edge: appropriate for a notched screen,
