@@ -42,6 +42,7 @@ final class AOM931Read28Tests: XCTestCase {
         var asked: [pid_t] = []
         var shown: [String] = []
         var level = FocusMemoryPressure.normal
+        var duringMeasurement: (() -> Void)?
         func runningApps() -> [FocusRunningApp] { apps }
         var frontmostBundleID: String?
         func hide(pid: pid_t) -> Bool { asked.append(pid); return hides }
@@ -53,6 +54,7 @@ final class AOM931Read28Tests: XCTestCase {
         func isRunning(pid: pid_t) -> Bool { apps.contains { $0.pid == pid } }
         func audioActivity() -> FocusAudioActivity? { FocusAudioActivity() }
         func appFootprints(for pids: [pid_t], completion: @escaping ([pid_t: UInt64]) -> Void) {
+            duringMeasurement?()
             completion(Dictionary(uniqueKeysWithValues: pids.map { ($0, 1_000) }))
         }
         func memoryPressure() -> FocusMemoryPressure { level }
@@ -163,6 +165,28 @@ final class AOM931Read28Tests: XCTestCase {
         XCTAssertEqual(bench.desk.asked, [7])
         idle.appTerminated(bundleID: "com.example.editor", pid: 7)
         XCTAssertEqual(bench.activity.items.first?.kind, .quitUnderPressure)
+    }
+
+    func testPressureSkipsAppUsedDuringMeasurementAndContinues() {
+        let bench = Bench("pressureReuse")
+        defer { bench.close() }
+        bench.settings.settings.idleAppsEnabled = true
+        bench.settings.settings.memoryPressureEnabled = true
+        bench.desk.level = .warning
+        bench.desk.apps.append(FocusRunningApp(pid: 8, bundleID: "com.example.mail", name: "Mail"))
+        bench.lists.addIdleRule(for: FocusAppRef(bundleID: "com.example.mail", name: "Mail"))
+        var now = t0
+        let idle = FocusIdleAppsController(system: bench.desk, settings: bench.settings, lists: bench.lists,
+                                           activity: bench.activity, clock: { now }, schedules: false)
+        idle.refresh()
+        now = t0.addingTimeInterval(301)
+        bench.desk.duringMeasurement = {
+            bench.desk.duringMeasurement = nil
+            idle.appActivated(bundleID: "com.example.editor", pid: 7)
+            idle.appActivated(bundleID: "com.example.browser", pid: 9)
+        }
+        idle.pressureChanged(.warning)
+        XCTAssertEqual(bench.desk.asked, [8], "only Mail has still been idle five minutes")
     }
 
     func testTheNextLookWhileMemoryIsLow() {
