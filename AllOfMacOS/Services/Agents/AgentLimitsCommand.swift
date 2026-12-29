@@ -27,7 +27,10 @@ enum AgentLimitsCommand {
     static func keep(_ limits: [AgentLimit], in file: URL, now: Date = Date()) {
         guard !limits.isEmpty else { return }
         if let old = stored(in: file), old.count == limits.count,
-           zip(old, limits).allSatisfy({ $0.used == $1.used && $0.resets == $1.resets && now.timeIntervalSince($0.seen) < 60 }) { return }
+           zip(old, limits).allSatisfy({ previous, next in
+               previous.id == next.id && previous.used == next.used && previous.resets == next.resets
+                   && (0..<60).contains(now.timeIntervalSince(previous.seen))
+           }) { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(limits).write(to: file, options: .atomic)
     }
