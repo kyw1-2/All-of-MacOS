@@ -17,11 +17,7 @@ final class FilesTwoPaneWorkflowTests: XCTestCase {
     }
 
     private func ready(_ models: FilesPaneModel...) async throws {
-        let timeout = ContinuousClock.now + .seconds(5)
-        while models.contains(where: { $0.loading }) {
-            if ContinuousClock.now >= timeout { throw POSIXError(.ETIMEDOUT) }
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await waitForPaneRead(models)
     }
 
     func testInspectChangesOnlyTheOppositePaneAndDoesNotRememberAPreview() async throws {

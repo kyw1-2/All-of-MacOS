@@ -38,8 +38,7 @@ final class FilesPaneInteractionTests: XCTestCase {
                                     isFolder: false, size: 0, modified: nil)
             })
         }
-        let deadline = Date().addingTimeInterval(5)
-        while model.loading && Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        await waitForPaneRead([model])
         let a = try XCTUnwrap(model.items.first)
         let b = try XCTUnwrap(model.items.last)
         XCTAssertNotEqual(a, b)
@@ -67,8 +66,7 @@ final class FilesPaneInteractionTests: XCTestCase {
                                     isFolder: name == "A", size: 0, modified: nil)
             })
         }
-        let deadline = Date().addingTimeInterval(5)
-        while model.loading && Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        await waitForPaneRead([model])
         guard model.items.count == 3 else { return XCTFail("Missing synthetic rows") }
         let a = model.items[0], b = model.items[1], c = model.items[2]
         XCTAssertEqual(model.dragURLs(for: [a.id]), [a.url])
