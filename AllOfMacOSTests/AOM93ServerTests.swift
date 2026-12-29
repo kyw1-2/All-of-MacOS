@@ -705,6 +705,22 @@ final class AOM93ServerTests: XCTestCase {
     // MARK: Over the wire
 
     /// macOS's own sftp and its server, without a network between them.
+    func testSFTPFolderCreationCannotReportARegularFileAsADirectory() async throws {
+        let program = "/usr/libexec/sftp-server"
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: program))
+        var client = SFTPClient(destination: "local", port: 0)
+        client.program = program
+        let root = try folder("Server")
+        let file = try papers(["report.txt"], in: root)[0]
+        let path = root.appendingPathComponent("자료 📁").path
+        try await client.makeFolder(path)
+        try await client.makeFolder(path)
+        do { try await client.makeFolder(file.path); XCTFail("Regular file accepted as a directory") }
+        catch { XCTAssertTrue(error is RemoteError) }
+        XCTAssertEqual(text(file), "report.txt")
+        XCTAssertEqual(try names(in: root), ["report.txt", "자료 📁"].sorted())
+    }
+
     func testSFTPNamesAFileWhenAllOfItIsThere() async throws {
         let program = "/usr/libexec/sftp-server"
         try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: program))

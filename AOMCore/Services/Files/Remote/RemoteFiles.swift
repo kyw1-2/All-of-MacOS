@@ -1293,7 +1293,10 @@ public struct SFTPClient: RemoteClient {
     static func isFull(_ reason: String) -> Bool { reason.hasSuffix("Failure") || reason.lowercased().hasSuffix("not empty") }
 
     public func makeFolder(_ path: String) async throws {
-        _ = try await run(["-mkdir " + (try Self.quoteAbsolutePath(path, allowsFolderSuffix: true))])
+        let folder = try Self.quoteAbsolutePath(path, allowsFolderSuffix: true)
+        // -mkdir also suppresses real failures. Keep existing directories
+        // idempotent, but require a usable directory before reporting success.
+        _ = try await run(["-mkdir " + folder, "cd " + folder])
     }
 }
 
