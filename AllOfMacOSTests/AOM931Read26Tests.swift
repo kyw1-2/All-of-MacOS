@@ -74,6 +74,19 @@ final class AOM931Read26Tests: XCTestCase {
         XCTAssertEqual(try names(in: drive), ["probe done.txt"])
     }
 
+    func testRenamedCopyDoesNotFeedItsOwnRule() throws {
+        let inbox = try folder("Inbox"), watched = FolderRuleFolder(path: inbox.path)
+        try file("probe.txt", in: inbox)
+        let rule = rule(watched, [.init(kind: .copy, folderPath: inbox.path),
+                                  .init(kind: .rename, pattern: "{name} done")])
+        let runner = FolderRulesRunner(environment: environment())
+        XCTAssertEqual(pass(runner, watched, [rule]).runs.map(\.outcome.failed), [false])
+        let made = try names(in: inbox)
+        XCTAssertEqual(made.count, 2)
+        XCTAssertTrue(pass(runner, watched, [rule]).runs.isEmpty)
+        XCTAssertEqual(try names(in: inbox), made)
+    }
+
     func testACopyIsMadeOnceAndAnEditedRuleBeginsAnew() throws {
         let inbox = try folder("Inbox"), copies = try folder("Copies"), watched = FolderRuleFolder(path: inbox.path)
         try file("probe.txt", in: inbox)
