@@ -144,8 +144,15 @@ jobs:
             ${{ runner.temp }}/coverage-changes.json
           retention-days: 14
       - name: Check isolated value tests under parallel execution
-        if: inputs.check_parallel && env.AOM_CI_COVERAGE != '1'
-        run: swift test --skip-build --parallel --num-workers 2 --filter 'AOM94TokenTests|AOMContrastTests'
+        if: inputs.check_parallel
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--skip-build --parallel --num-workers 2 --filter 'AOM94TokenTests|AOMContrastTests')
+          # The serial coverage report is already exported. Reuse the same
+          # instrumented binary rather than rebuilding a second test bundle.
+          if [ "$AOM_CI_COVERAGE" = 1 ]; then args+=(--scratch-path "$RUNNER_TEMP/coverage-spm"); fi
+          swift test "${args[@]}"
 
   # 9.2 (review of 9.1): the release configuration, compiled before a merge.
   # 9.0.0 passed the suite, which is a debug build, and then failed to compile

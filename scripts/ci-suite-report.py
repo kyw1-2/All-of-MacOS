@@ -17,6 +17,7 @@ class SuiteReport:
         }
         self.clock = clock
         self.current = None
+        self.first_test = None
         self.results = []
         self.lock = threading.Lock()
 
@@ -28,11 +29,20 @@ class SuiteReport:
         ident = cls + "/" + method
         with self.lock:
             if status == "started":
-                self.current = (ident, self.clock())
+                at = self.clock()
+                self.current = (ident, at)
+                if self.first_test is None:
+                    self.first_test = at
             else:
                 self.results.append((ident, status, float(seconds or "0")))
                 if self.current and self.current[0] == ident:
                     self.current = None
+
+    def coverage_budget(self, build_start):
+        # Instrumenting a cold package can take longer than a plain build. It
+        # does not grant XCTest more time: its own window still ends at 25 min.
+        with self.lock:
+            return build_start + 35 * 60 if self.first_test is None else self.first_test + 25 * 60
 
     def over_budget(self, seconds):
         with self.lock:

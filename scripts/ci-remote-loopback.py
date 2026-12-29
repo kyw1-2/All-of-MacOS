@@ -136,7 +136,8 @@ def main():
                               stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1) as run:
             reader = threading.Thread(target=report.read, args=(run.stdout,), daemon=True)
             reader.start()
-            end = time.monotonic() + 25 * 60
+            start = time.monotonic()
+            coverage = env.get("AOM_CI_COVERAGE") == "1"
             try:
                 while True:
                     try:
@@ -144,7 +145,8 @@ def main():
                         break
                     except subprocess.TimeoutExpired:
                         slow = report.over_budget(180)
-                        if slow or time.monotonic() >= end:
+                        deadline = report.coverage_budget(start) if coverage else start + 25 * 60
+                        if slow or time.monotonic() >= deadline:
                             raise SystemExit(f"Regression watchdog: {slow or 'whole-suite budget'}")
             finally:
                 if run.poll() is None:
