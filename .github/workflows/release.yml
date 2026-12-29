@@ -190,7 +190,8 @@ jobs:
         run: |
           set -euo pipefail
           # The app's files are compiled on this many cores.
-          ALLOFMACOS_BUILD_JOBS="$(sysctl -n hw.ncpu)" bash ./build-and-sign.sh
+          ALLOFMACOS_BUILD_JOBS="$(sysctl -n hw.ncpu)" bash ./build-and-sign.sh 2>&1 | tee "$RUNNER_TEMP/aom-signed-compile.log"
+          python3 -I -B scripts/ci_swift_warnings.py check "$RUNNER_TEMP/aom-signed-compile.log"
 
       - name: Verify app and XPC signatures
         shell: bash
@@ -203,6 +204,26 @@ jobs:
           codesign --verify --deep --strict "$app"
           codesign -dv --verbose=2 "$app" 2>&1 | grep -Fx 'Authority=AOM Dev'
           codesign -dv --verbose=2 "$helper" 2>&1 | grep -Fx 'Authority=AOM Dev'
+          python3 -I -B scripts/ci-signature-policy.py "$app" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the signed app's peer and recovery entry points
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="build/All of MacOS.app/Contents/MacOS/AllOfMacOS"
+          # No arbitrary input, shell permission grants or user state. The fixed
+          # ping is serviced by the actual, same-leaf-signed embedded XPC service.
+          status=0
+          "$bin" --aom-check-xpc "$RUNNER_TEMP/signed-xpc.json" --aom-xpc-ping-only || status=$?
+          cat "$RUNNER_TEMP/signed-xpc.json"
+          test "$status" = 0
+          status=0
+          "$bin" --aom-restore-app-rest '[]' || status=$?
+          test "$status" = 2
+
+      - name: Measure WebP compatibility on a disposable hardened copy
+        shell: bash
+        run: bash scripts/ci-probe-hardened-webp.sh
 
       - name: Package and verify DMG
         id: package

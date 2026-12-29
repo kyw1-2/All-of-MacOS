@@ -173,7 +173,9 @@ jobs:
           source scripts/aom-compile-mode.sh
           aom_select_release_mode
           SCRATCH=.build-release
-          aom_release_build -j "$JOBS"
+          set -o pipefail
+          aom_release_build -j "$JOBS" 2>&1 | tee "$RUNNER_TEMP/aom-release-compile.log"
+          python3 -I -B scripts/ci_swift_warnings.py check "$RUNNER_TEMP/aom-release-compile.log"
 
   # Ad-hoc packaging has its own scratch and no signing secrets. Overlap
   # compilation with the suite. The prerelease still requires the entire run.

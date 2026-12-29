@@ -65,7 +65,7 @@ public enum AOMLauncher {
         }
         if let i = args.firstIndex(of: "--aom-check-xpc"), args.indices.contains(i + 1) {
             _ = NSApplication.shared
-            let cases: [(String, String, Double, Int32, Bool)] = [
+            let allCases: [(String, String, Double, Int32, Bool)] = [
                 ("shell", "sleep 0.2; printf xpc-ok", 2, 0, false),
                 ("applescript", "return \"xpc-apple-ok\"", 2, 0, false),
                 ("shell", "exit 7", 2, 7, false),
@@ -73,6 +73,8 @@ public enum AOMLauncher {
                 ("shell", "sleep 30 & echo $!; wait", 0.2, 137, true),
                 ("shell", "kill -KILL $PPID", 2, -1, false),
                 ("shell", "printf recovered", 2, 0, false)]
+            // Signed CI only needs a successful round trip to this bundle's XPC service.
+            let cases = args.contains("--aom-xpc-ping-only") ? Array(allCases.prefix(1)) : allCases
             var reports: [[String: Any]] = []; var done = false; var ticks = 0
             let timer = Timer.scheduledTimer(withTimeInterval: 0.01, repeats: true) { _ in ticks += 1 }
             func step(_ index: Int) {
