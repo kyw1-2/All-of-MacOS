@@ -26,6 +26,6 @@ final class AOM93SaveTests: XCTestCase {
             }
         }
         // "Reset" there: a counter back to 1, and one app's volume and effects.
-        XCTAssertEqual(bare.filter { !["AnnotationEditor+Toolbar.swift: Button(\"Reset\")", "AudioWorkspaceView.swift: Button(\"Reset\")"].contains($0) }, [])
+        XCTAssertEqual(bare.filter { !["AnnotationEditor+Toolbar.swift: Button(\"Reset\")", "ApplicationAudioEffects.swift: Button(\"Reset\")"].contains($0) }, [])
     }
 }

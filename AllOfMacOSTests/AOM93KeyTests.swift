@@ -20,7 +20,7 @@ final class AOM93KeyTests: XCTestCase {
         keys.remove("⇧⌘C")
         XCTAssertGreaterThan(keys.count, 10)
         // What a release said; words the search takes; macOS's own keys.
-        let mayName = ["WhatsNewPanel.swift", "SettingsHub.swift"]
+        let mayName = ["WhatsNewPanel.swift", "SettingsCatalog.swift"]
         var written: [String] = []
         for file in files where file.pathExtension == "swift" && !mayName.contains(file.lastPathComponent) {
             for line in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n") {
