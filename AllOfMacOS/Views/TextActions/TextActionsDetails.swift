@@ -92,8 +92,9 @@ struct TextActionsBarDetail: View {
                     .frame(width: AOMSize.moduleHeader)
                     .help(settings.isOn ? "Stop showing the bar over selected text" : "Show the bar over selected text")
             }
-            presentationControls
+            // 9.12: what the bar looks like leads; what changes it follows.
             if let stage { stage }
+            presentationControls
             TextActionsStatusNotices(isOn: settings.isOn)
             // 7.67 (redesign P1): under the preview only what changes the bar
             // — its place, its names and, while it is on, when it shows; the

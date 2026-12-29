@@ -390,7 +390,7 @@ struct AOMToolsPage: View {
     @ObservedObject private var warmth = DisplayWarmthController.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+        VStack(alignment: .leading, spacing: AOMSpace.tileGap) {
             grid
             if editing { gallery }
             let quickActions = commands()
@@ -401,7 +401,11 @@ struct AOMToolsPage: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2, alignment: .top), count: quickColumns),
                           spacing: AOMSpace.x2) {
                     ForEach(more) { action in
-                        Button(action: action.onRun) { AOMPanelCommandKey(title: action.title, symbol: action.symbol) }
+                        // 9.12: on a tile like the controls above; bare, they looked left over.
+                        Button(action: action.onRun) {
+                            AOMPanelCommandKey(title: action.title, symbol: action.symbol)
+                                .frame(minHeight: AOMSize.tileRow).aomPanelTile()
+                        }
                             .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
                             .disabled(!action.isEnabled)
                             .help(action.fullTitle ?? action.title)

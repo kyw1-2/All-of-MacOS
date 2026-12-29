@@ -113,6 +113,7 @@ struct AOMPanelCommandKey: View {
     let title: String
     let symbol: String
     var selected = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: AOMSpace.x1) {
@@ -121,7 +122,7 @@ struct AOMPanelCommandKey: View {
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(selected ? Color.white : AOMColor.text)
                 .frame(width: AOMMenuBarPanelStyle.keyDisc, height: AOMMenuBarPanelStyle.keyDisc)
-                .background(selected ? AOMColor.accent : AOMMenuBarPanelStyle.groupFill, in: Circle())
+                .background(selected ? AOMColor.accent : AOMColor.controlFill(scheme), in: Circle())
                 .accessibilityHidden(true)
             // Two lines, so no name is cut ("Window Switcher"); a longer one
             // loses its middle and is whole in the tip.

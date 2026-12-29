@@ -381,7 +381,8 @@ struct FilesShelfSection: View {
 /// downloads start higher; it opens to a row of files' height while
 /// something is dragged over it, and closes again if the drag goes away.
 private struct FilesShelfDropZone: View {
-    static let emptyHeight: CGFloat = AOMSize.rowDetail + AOMSpace.x1
+    /// 9.12: the page's largest part: a place to drop on is met by hand.
+    static let emptyHeight: CGFloat = AOMSize.module * 2
     let targeted: Bool
     let hint: String
     let actionTitle: String
@@ -392,15 +393,13 @@ private struct FilesShelfDropZone: View {
         let shape = RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous)
         HStack(spacing: AOMSpace.x4) {
             Image(systemName: targeted ? "tray.and.arrow.down.fill" : "tray.and.arrow.down")
-                .font(AOMFont.section)
-                .foregroundStyle(targeted ? AOMColor.accent : AOMColor.textGuide)
+                .font(AOMFont.hero).imageScale(.small)
+                .foregroundStyle(targeted ? AOMColor.accent : AOMColor.text)
+                .frame(width: AOMSize.leadDisc, height: AOMSize.leadDisc)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                Text(targeted ? "Release to Add to Shelf" : "Drop Files Here")
-                    .font(AOMFont.headline)
-                if targeted {
-                    Text("Originals stay in place.").aomText(AOMFont.callout, AOMColor.textGuide)
-                }
+                Text(targeted ? "Release to Add to Shelf" : "Drop Files Here").aomText(AOMFont.cardTitle, AOMColor.text)
+                Text("Originals stay in place.").aomText(AOMFont.callout, AOMColor.textGuide)
             }
             .layoutPriority(1)
             Spacer(minLength: 0)
@@ -425,18 +424,14 @@ private struct FilesShelfDropZone: View {
                 .help("How the shelf opens")
             }
         }
-        .padding(.horizontal, AOMSpace.rowInset)
+        .padding(.horizontal, AOMSpace.x5)
         .padding(.vertical, AOMSpace.x2)
         .frame(maxWidth: .infinity, minHeight: Self.emptyHeight)
         .help("Drag between apps. Originals stay in place.")
         .aomAnimation(.quick, value: targeted)
         .background((targeted ? AOMColor.groupHover : AOMColor.group).clipShape(shape).padding(.vertical, targeted ? -AOMSpace.x1 : 0))
         .overlay {
-            if targeted {
-                shape.strokeBorder(AOMColor.strongLine, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-            } else {
-                shape.strokeBorder(AOMColor.hairline, lineWidth: 0.5)
-            }
+            shape.strokeBorder(targeted ? AOMColor.strongLine : AOMColor.hairline, style: StrokeStyle(lineWidth: 1, dash: [6, 5]))
         }
         .contentShape(shape)
         .help(hint)

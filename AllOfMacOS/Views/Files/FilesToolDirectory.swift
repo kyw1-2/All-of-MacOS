@@ -8,10 +8,10 @@ struct FilesToolDirectory: View {
 
     private typealias Entry = (tool: FileToolsModel.Tool, symbol: String, title: String, summary: String)
     private static let tools: [Entry] = [
-        (.fileCompare, "rectangle.split.2x1.fill", "Compare", "Two files, folders or PDFs side by side"),
-        (.archives, "archivebox.fill", "Archives", "7z, RAR, tar and protected ZIP"),
-        (.convertMedia, "photo.fill.on.rectangle.fill", "Convert Media", "Videos, sounds and images to other formats"),
-        (.remoteFiles, "network", "Remote and Sync", "Files on other machines, kept in step")
+        (.fileCompare, "rectangle.split.2x1.fill", "Compare", "Files, folders, PDFs"),
+        (.archives, "archivebox.fill", "Archives", "7z, RAR, tar and ZIP"),
+        (.convertMedia, "photo.fill.on.rectangle.fill", "Convert Media", "Video, sound, pictures"),
+        (.remoteFiles, "network", "Remote and Sync", "Files on other machines")
     ]
 
     var body: some View {
