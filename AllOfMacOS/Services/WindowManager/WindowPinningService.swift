@@ -384,6 +384,10 @@ final class WindowPinningService: NSObject, ObservableObject {
     }
 
     private func beat() {
+        // Opt-in Points of Interest show timer wakes separately from AX/window
+        // reads. Keep the pointer-exit latency until measurements justify a change.
+        let trace = AOMPerformance.begin("WindowPin.beat")
+        defer { AOMPerformance.end("WindowPin.beat", trace) }
         if let active = pins.first(where: { $0.id == activePinID }), active.news?.tellsOfMoves == true,
            active.frame.contains(NSEvent.mouseLocation),
            ProcessInfo.processInfo.systemUptime - lastLook < Self.pace(isWorkedIn: false, appsTell: true) { return }
@@ -460,6 +464,8 @@ final class WindowPinningService: NSObject, ObservableObject {
     }
 
     private func tick() {
+        let trace = AOMPerformance.begin("WindowPin.tick")
+        defer { AOMPerformance.end("WindowPin.tick", trace) }
         guard !pins.isEmpty else { return }
         guard !sleeping, ProcessInfo.processInfo.systemUptime >= spaceTransitionUntil else {
             snapshotPoller.invalidate()
@@ -473,7 +479,11 @@ final class WindowPinningService: NSObject, ObservableObject {
         let elements = Dictionary(pins.map { ($0.id, $0.target.window) }, uniquingKeysWith: { first, _ in first })
         // So is the window that has the keys, while a pin is worked in (9.2).
         let app = pins.first(where: { $0.id == activePinID })?.target.pid
-        let isAsked = snapshotPoller.request(read: { WindowPinSnapshot.read(ids, elements: elements, focusIn: app) }) { [weak self] snapshot in
+        let isAsked = snapshotPoller.request(read: {
+            let trace = AOMPerformance.begin("WindowPin.snapshot")
+            defer { AOMPerformance.end("WindowPin.snapshot", trace) }
+            return WindowPinSnapshot.read(ids, elements: elements, focusIn: app)
+        }) { [weak self] snapshot in
             guard let self, !self.pins.isEmpty, !self.sleeping, ProcessInfo.processInfo.systemUptime >= self.spaceTransitionUntil else { return }
             self.apply(snapshot)
         }
