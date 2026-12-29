@@ -251,7 +251,13 @@ public final class FilesShelfStore: ObservableObject {
     /// Puts removed items back where they were (Undo).
     public func restore(_ removed: [(index: Int, item: FilesShelfItem)], to shelfID: UUID? = nil) {
         guard let shelfIndex = index(of: shelfID) else { return }
-        for entry in removed.sorted(by: { $0.index < $1.index }) where !library.shelves[shelfIndex].items.contains(where: { $0.id == entry.item.id }) {
+        // A file added again while Undo was available has a new ID and may
+        // already have a new position or pin. Keep that row, as add does.
+        var paths = Set(library.shelves[shelfIndex].items.map(\.path))
+        var ids = Set(library.shelves[shelfIndex].items.map(\.id))
+        for entry in removed.sorted(by: { $0.index < $1.index }) {
+            guard !ids.contains(entry.item.id), paths.insert(entry.item.path).inserted else { continue }
+            ids.insert(entry.item.id)
             library.shelves[shelfIndex].items.insert(entry.item, at: min(entry.index, library.shelves[shelfIndex].items.count))
         }
         commit()
