@@ -37,6 +37,7 @@ enum TextRecognitionEngine {
 
     /// Full pipeline: passes, fusion, layout and post-processing.
     static func recognize(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
+        try Task.checkCancellation()
         let size = CGSize(width: image.width, height: image.height)
         guard image.width >= 2, image.height >= 2 else { return .empty(size) }
         let priority = options.languages.isEmpty
@@ -71,6 +72,7 @@ enum TextRecognitionEngine {
             await liveTextTranscript(working, locales: priority)
         } : nil
 
+        defer { liveTask?.cancel() }
         var inverted = false
         var extra: [(label: String, group: TextScriptGroup?, image: CGImage, languages: [String], auto: Bool)] = []
         if options.preprocesses, TextCaptureImageTools.meanLuminance(working) < 0.45,
@@ -92,7 +94,10 @@ enum TextRecognitionEngine {
             passes += try await runPasses(extra, options: options)
         }
 
-        let transcript = await liveTask?.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let transcript = await withTaskCancellationHandler {
+            await liveTask?.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+        } onCancel: { liveTask?.cancel() }
+        try Task.checkCancellation()
         let liveLines = (transcript ?? "").components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
 
@@ -384,38 +389,51 @@ enum TextRecognitionEngine {
                                       correction: Bool, customWords: [String],
                                       qos: DispatchQoS.QoSClass = .userInitiated) async throws
         -> [VNRecognizedTextObservation] {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: qos).async {
-                func makeRequest(_ langs: [String]) -> VNRecognizeTextRequest {
-                    let request = VNRecognizeTextRequest()
-                    request.recognitionLevel = .accurate
-                    request.revision = VNRecognizeTextRequest.currentRevision
-                    let supported = Set(TextCaptureLanguages.supported)
-                    let usable = langs.filter { supported.contains($0) }
-                    if !usable.isEmpty { request.recognitionLanguages = usable }
-                    request.automaticallyDetectsLanguage = autoDetect
-                    request.usesLanguageCorrection = correction
-                    if correction, !customWords.isEmpty { request.customWords = customWords }
-                    return request
-                }
-                do {
-                    let request = makeRequest(languages)
-                    do {
-                        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-                    } catch {
-                        // Some language combinations are rejected on older
-                        // revisions; retry with only the lead language.
-                        let fallback = makeRequest(Array(languages.prefix(1)))
-                        try VNImageRequestHandler(cgImage: image, options: [:]).perform([fallback])
-                        continuation.resume(returning: fallback.results ?? [])
-                        return
-                    }
-                    continuation.resume(returning: request.results ?? [])
-                } catch {
-                    continuation.resume(throwing: EngineError.requestFailed(error.localizedDescription))
-                }
+        func pass(_ langs: [String]) async throws -> [VNRecognizedTextObservation] {
+            try Task.checkCancellation()
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.revision = VNRecognizeTextRequest.currentRevision
+            let supported = Set(TextCaptureLanguages.supported)
+            let usable = langs.filter { supported.contains($0) }
+            if !usable.isEmpty { request.recognitionLanguages = usable }
+            request.automaticallyDetectsLanguage = autoDetect
+            request.usesLanguageCorrection = correction
+            if correction, !customWords.isEmpty { request.customWords = customWords }
+            return try await runVision(qos: qos, cancel: { request.cancel() }) {
+                try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+                return request.results ?? []
             }
         }
+        do { return try await pass(languages) }
+        catch is CancellationError { throw CancellationError() }
+        catch {
+            // Older revisions may reject a language combination.
+            return try await pass(Array(languages.prefix(1)))
+        }
+    }
+
+    /// A Dispatch queue does not inherit task cancellation. Skip queued work,
+    /// cancel an active Vision request and discard any result racing with Stop.
+    static func runVision<T>(qos: DispatchQoS.QoSClass, cancel: @escaping () -> Void,
+                             perform: @escaping () throws -> T) async throws -> T {
+        try Task.checkCancellation()
+        let stopped = AOMLocked(false)
+        let result: Result<T, Error> = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: qos).async {
+                    continuation.resume(returning: Result {
+                        if stopped.value { throw CancellationError() }
+                        return try perform()
+                    })
+                }
+            }
+        } onCancel: {
+            stopped.value = true
+            cancel()
+        }
+        try Task.checkCancellation()
+        return try result.mapError { EngineError.requestFailed($0.localizedDescription) }.get()
     }
 
     // MARK: VisionKit
@@ -438,23 +456,16 @@ enum TextRecognitionEngine {
 
     /// Every symbology Vision supports (QR, Aztec, PDF417, EAN, Code 128…).
     static func detectBarcodes(_ image: CGImage, symbologies: [VNBarcodeSymbology]? = nil) async throws -> [TextCaptureBarcode] {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let request = VNDetectBarcodesRequest()
-                request.revision = VNDetectBarcodesRequest.currentRevision
-                if let symbologies { request.symbologies = symbologies }
-                do {
-                    try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-                    var seen = Set<String>()
-                    let codes = (request.results ?? []).compactMap { observation -> TextCaptureBarcode? in
-                        guard let payload = observation.payloadStringValue, !payload.isEmpty,
-                              seen.insert(payload).inserted else { return nil }
-                        return TextCaptureBarcode(payload: payload, symbology: observation.symbology.rawValue)
-                    }
-                    continuation.resume(returning: codes)
-                } catch {
-                    continuation.resume(throwing: EngineError.requestFailed(error.localizedDescription))
-                }
+        let request = VNDetectBarcodesRequest()
+        request.revision = VNDetectBarcodesRequest.currentRevision
+        if let symbologies { request.symbologies = symbologies }
+        return try await runVision(qos: .userInitiated, cancel: { request.cancel() }) {
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+            var seen = Set<String>()
+            return (request.results ?? []).compactMap { observation -> TextCaptureBarcode? in
+                guard let payload = observation.payloadStringValue, !payload.isEmpty,
+                      seen.insert(payload).inserted else { return nil }
+                return TextCaptureBarcode(payload: payload, symbology: observation.symbology.rawValue)
             }
         }
     }

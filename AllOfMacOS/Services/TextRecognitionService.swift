@@ -66,7 +66,8 @@ enum TextRecognitionService {
     static func detectQRCodes(_ image: CGImage) async throws -> [String] {
         do {
             return try await TextRecognitionEngine.detectBarcodes(image, symbologies: [.qr]).map(\.payload)
-        } catch {
+        } catch is CancellationError { throw CancellationError() }
+        catch {
             throw OCRError.requestFailed(error.localizedDescription)
         }
     }
@@ -76,7 +77,8 @@ enum TextRecognitionService {
     static func detectBarcodes(_ image: CGImage) async throws -> [TextCaptureBarcode] {
         do {
             return try await TextRecognitionEngine.detectBarcodes(image)
-        } catch {
+        } catch is CancellationError { throw CancellationError() }
+        catch {
             throw OCRError.requestFailed(error.localizedDescription)
         }
     }
