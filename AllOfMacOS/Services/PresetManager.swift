@@ -295,7 +295,7 @@ class PresetManager {
             "AOMLidAwake.batteryFloor", "AOMLidAwake.minutes",
             "AOMDuckMusic.apps", "AOMDuckMusic.ignored", "AOMDuckMusic.level", "AOMDuckMusic.pauses",
             "AOMInUseAlerts.camera", "AOMInUseAlerts.microphone", "AOMInUseAlerts.quiet", "AOMDesktopNumber.instant",
-            "AOMAgentLimits.alerts", "AOMServerWatch.alerts",
+            "AOMAgentLimits.alerts",
             // 9.5
             Workspaces.keysKey, PresenterOverlay.keysTooKey, CopyRuleStore.defaultsKey, "AOMAppRest.apps", AppRest.wayKey, AppRest.delayKey
         ]
@@ -335,9 +335,8 @@ class PresetManager {
             AOMExtra.builtInDisplay.key: "turns a display off: only on purpose, never by a restore",
             "AOMBuiltInDisplay.disconnects": "turns a display off: only on purpose, never by a restore",
             "AOMBuiltInDisplay.owed": "runtime state", "AOMDuckMusic.owed": "runtime state", "AOMStashedWindows": "runtime state",
-            "AOMAgentLimits.told": "runtime state", "AOMServerWatch.told": "runtime state", "AOMQuickTimers": "runtime state", SystemTriggerMonitor.seenKey: "runtime state", "AOMWorkspaces.parked": "runtime state",
+            "AOMAgentLimits.told": "runtime state", "AOMQuickTimers": "runtime state", SystemTriggerMonitor.seenKey: "runtime state", "AOMWorkspaces.parked": "runtime state",
             "AOMMatchBrightness.curves": "this Mac's displays",
-            "AOMServerWatch.services": "goes with the servers in Files, which a backup doesn't hold",
             "AOMMCPEnabled": "AI tool access is granted on purpose, never by a restore",
             "AOMMCPTools": "AI tool access is granted on purpose, never by a restore",
             "AOMIntelligentClipboardEnabled": "reads clipboard content: turned on on purpose, never by a restore",

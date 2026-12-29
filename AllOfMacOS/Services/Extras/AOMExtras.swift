@@ -14,7 +14,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     // What needed some tuning
     case duckMusic, inUseAlerts, desktopNumber
     // Helpers from the new-feature spec
-    case agentLimits, hangulDocuments, serverWatch
+    case agentLimits, hangulDocuments
     // 9.5: windows and displays
     case windowReturn, workspaces
     // 9.5: files
@@ -52,7 +52,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     static let built: [AOMExtra] = [.windowGrab, .volumeLimit, .finderCut,
                                     .finderMenu, .cableReport, .archivePreview,
                                     .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber,
-                                    .agentLimits, .hangulDocuments, .serverWatch,
+                                    .agentLimits, .hangulDocuments,
                                     .windowReturn, .workspaces, .fileNames, .downloadNotice, .appRest]
 
     /// The names and words of the helpers at one place, for a search.
@@ -122,10 +122,6 @@ enum AOMExtra: String, CaseIterable, Identifiable {
             Words(title: "HWP to Text", detail: "Copies a Hangul document as Markdown, tables included",
                   symbol: "doc.richtext", place: .page(.files), path: "Files › Tools",
                   keywords: ["hwp", "hwpx", "hangul", "markdown", "한글 문서", "한글 파일", "아래아한글", "한컴", "텍스트 추출"])
-        case .serverWatch:
-            Words(title: "Server watch", detail: "Load, memory, disk and services of the servers in Files",
-                  symbol: "server.rack", place: .page(.files), path: "Files › Servers",
-                  keywords: ["ssh", "linux", "uptime", "disk full", "systemd", "서버", "상태", "부하", "디스크", "서비스"])
         case .windowReturn:
             Words(title: "Put windows back on a monitor", detail: "Plugged in again or after sleep, each window goes back to its place",
                   symbol: "macwindow.badge.plus", place: .settings(.windows), path: "Settings › Windows",
@@ -194,7 +190,6 @@ final class AOMExtras {
         case .inUseAlerts: InUseAlerts()
         case .desktopNumber: DesktopNumber.shared
         case .agentLimits: AgentLimitsMonitor.shared
-        case .serverWatch: ServerWatch.shared
         case .windowReturn: WindowReturn()
         case .workspaces: Workspaces.shared
         case .fileNames: FileNames.shared

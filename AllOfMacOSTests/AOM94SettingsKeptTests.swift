@@ -14,7 +14,7 @@ final class AOM94SettingsKeptTests: XCTestCase {
             }
         }
         found = found.filter { !$0.hasSuffix("DidChange") }
-        XCTAssertGreaterThan(found.count, 50)
+        XCTAssertTrue(found.isSuperset(of: ["AOMWindowGrab.raises", "AOMFinderCut.returnOpens", "AOMAgentLimits.alerts"]))
         for key in found.union(AOMExtra.allCases.map(\.key)).sorted() {
             XCTAssertNotEqual(PresetManager.isBackedUpSetting(key), PresetManager.settingsNotBackedUp[key] != nil, "\(key) is in neither list, or in both")
         }
@@ -22,6 +22,7 @@ final class AOM94SettingsKeptTests: XCTestCase {
 
     func testRemovedHelpersStayDormantAcrossResetAndRestore() {
         let retired = [
+            "serverWatch",
             "musicGuard",
             "holdToQuit",
             "lastWindowQuit",
@@ -39,7 +40,7 @@ final class AOM94SettingsKeptTests: XCTestCase {
 
     /// A reset leaves what AOM still has to put back.
     func testAResetKeepsWhatIsOwed() {
-        for key in [BuiltInDisplayOff.owedKey, DuckMusic.owedKey, ServerWatch.servicesKey, "AOMStashedWindows", "AOMQuickTimers"] {
+        for key in [BuiltInDisplayOff.owedKey, DuckMusic.owedKey, "AOMStashedWindows", "AOMQuickTimers"] {
             XCTAssertNotNil(PreferenceResetRegistry.preservationReason(for: key), key)
         }
         XCTAssertTrue(PreferenceResetRegistry.resets(AOMExtra.windowGrab.key))

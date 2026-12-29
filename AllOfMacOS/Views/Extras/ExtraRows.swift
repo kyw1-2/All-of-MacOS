@@ -145,7 +145,7 @@ extension AOMExtra {
 
     /// One switch isn't all of it: an app or a server is chosen first, or it is
     /// worth reading what it does before it does it.
-    var needsSetup: Bool { [.builtInDisplay, .lidAwake, .serverWatch, .finderMenu, .agentLimits].contains(self) }
+    var needsSetup: Bool { [.builtInDisplay, .lidAwake, .finderMenu, .agentLimits].contains(self) }
 
     /// For "Ready to Turn On".
     @MainActor static func dormant(in defaults: UserDefaults = .standard) -> [DormantFeature] {

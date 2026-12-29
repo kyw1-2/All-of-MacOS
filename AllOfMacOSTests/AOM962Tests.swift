@@ -297,10 +297,6 @@ final class AOM962Tests: XCTestCase {
         XCTAssertEqual(AgentLimit(agent: .codex, minutes: 90, used: 1, resets: nil, seen: Date()).short, "90m")
     }
 
-    func testHalfAnAnswerOfAServerIsNone() {
-        XCTAssertThrowsError(try ServerHealth.read("@system\nLinux\n@load\n0.1", services: [])) { XCTAssertEqual($0 as? ServerHealth.Failure, .cutShort) }
-    }
-
     // MARK: The second round
 
     func testANameIsFoundInItsFolderAmongManyElsewhere() throws {
