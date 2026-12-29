@@ -73,7 +73,7 @@ public struct FilesFileDragSource: NSViewRepresentable {
             onEnd?(!operation.isEmpty)
         }
 
-        deinit { FilesDragMonitor.shared.remove(self) }
+        deinit { FilesDragMonitor.pruneAfterRelease() }
     }
 
     public init(urls: @escaping () -> [URL], onStart: (() -> Void)? = nil, onEnd: ((Bool) -> Void)? = nil) {
@@ -98,7 +98,9 @@ public final class FilesDragMonitor {
         views[ObjectIdentifier(view)] = Weak(view: view)
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
-            MainActor.assumeIsolated { self?.handle(event) ?? event }
+            // Local monitors run synchronously on the main thread. Return the
+            // decision across the isolation boundary, not AppKit's event.
+            MainActor.assumeIsolated { self?.consumes(event) ?? false } ? nil : event
         }
     }
 
@@ -113,8 +115,18 @@ public final class FilesDragMonitor {
         }
     }
 
+    /// A deinit may run off the main thread. Neither the dying view nor its
+    /// address may escape: a new row can reuse that address before this runs.
+    fileprivate nonisolated static func pruneAfterRelease() {
+        DispatchQueue.main.async { shared.pruneDeadViews() }
+    }
+
     private func drop(_ id: ObjectIdentifier) {
         views[id] = nil
+        pruneDeadViews()
+    }
+
+    private func pruneDeadViews() {
         views = views.filter { $0.value.view != nil }
         if views.isEmpty, let monitor {
             NSEvent.removeMonitor(monitor)
@@ -122,7 +134,7 @@ public final class FilesDragMonitor {
         }
     }
 
-    private func handle(_ event: NSEvent) -> NSEvent? {
+    private func consumes(_ event: NSEvent) -> Bool {
         switch event.type {
         case .leftMouseDown:
             pressed = nil
@@ -137,18 +149,18 @@ public final class FilesDragMonitor {
                     break
                 }
             }
-            return event
+            return false
         case .leftMouseUp:
             pressed?.start = nil
             pressed = nil
-            return event
+            return false
         default:
-            guard let view = pressed, view.window === event.window, let start = view.start else { return event }
+            guard let view = pressed, view.window === event.window, let start = view.start else { return false }
             let point = view.convert(event.locationInWindow, from: nil)
-            guard hypot(point.x - start.x, point.y - start.y) > 4 else { return event }
+            guard hypot(point.x - start.x, point.y - start.y) > 4 else { return false }
             view.start = nil
             pressed = nil
-            return view.beginDrag(from: point, event: event) ? nil : event
+            return view.beginDrag(from: point, event: event)
         }
     }
 }

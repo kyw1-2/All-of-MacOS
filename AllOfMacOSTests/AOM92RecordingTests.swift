@@ -27,6 +27,22 @@ final class AOM92RecordingTests: XCTestCase {
         XCTAssertEqual(track.pointerInVideo, false)
     }
 
+    func testConcurrentJournalWritersKeepEveryCompleteLine() throws {
+        let movie = movie(), journal = AOMCursorJournal(movie: movie)
+        let errors = AOMLocked<[String]>([])
+        DispatchQueue.concurrentPerform(iterations: 32) { sample in
+            do {
+                try journal.add(AOMCursorTrack(points: [AOMCursorPoint(time: Double(sample), x: 0, y: 0)]))
+            } catch { errors.withValue { $0.append(error.localizedDescription) } }
+        }
+        XCTAssertEqual(errors.value, [])
+        // Concurrent callers need not acquire the handle in sample order.
+        let written = try Data(contentsOf: AOMCursorJournal.url(for: movie))
+        let tracks = try written.split(separator: UInt8(ascii: "\n")).map { try JSONDecoder().decode(AOMCursorTrack.self, from: $0) }
+        XCTAssertEqual(tracks.count, 32)
+        XCTAssertEqual(tracks.compactMap { $0.points.first?.time }.sorted(), (0..<32).map { Double($0) })
+    }
+
     func testALineCutShortIsLeftOut() throws {
         let movie = movie(), journal = AOMCursorJournal(movie: movie)
         try journal.add(AOMCursorTrack(points: [AOMCursorPoint(time: 1, x: 0, y: 0)]))

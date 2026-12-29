@@ -5,25 +5,28 @@ import Foundation
 ///
 /// 9.2: the whole track, up to 16 MB for a long recording, was encoded and
 /// written anew each time. The track itself is written once, at the end.
-public final class AOMCursorJournal: @unchecked Sendable {
+public final class AOMCursorJournal: Sendable {
     public static func url(for movie: URL) -> URL { movie.appendingPathExtension("aom-cursor.jsonl") }
 
     private let movie: URL
-    private var file: FileHandle?
+    private let file = AOMLocked<FileHandle?>(nil)
 
     public init(movie: URL) { self.movie = movie }
 
-    deinit { try? file?.close() }
+    deinit { file.withValue { try? $0?.close() } }
 
-    /// One serial queue at a time.
+    /// Claim the file and append one whole line under the same lock, including
+    /// on the first write. Encoding does not need the handle.
     public func add(_ news: AOMCursorTrack) throws {
         let line = try JSONEncoder().encode(news) + Data("\n".utf8)
-        if file == nil {
-            let url = Self.url(for: movie)
-            guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
-            file = try FileHandle(forWritingTo: url)
+        try file.withValue { handle in
+            if handle == nil {
+                let url = Self.url(for: movie)
+                guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+                handle = try FileHandle(forWritingTo: url)
+            }
+            try handle?.write(contentsOf: line)
         }
-        try file?.write(contentsOf: line)
     }
 
     /// The lines as one track; one that was being written when AOM ended is
