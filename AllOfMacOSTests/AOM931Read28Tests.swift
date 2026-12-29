@@ -65,6 +65,35 @@ final class AOM931Read28Tests: XCTestCase {
         var holdsReminders = false
     }
 
+    func testBreakRemindersWaitForBothScreenAndSessionAfterWake() {
+        let settings = FocusSettingsStore(defaults: TriggerSuppression.defaultsForCurrentProcess(tag: "BreakWake913"))
+        settings.settings = FocusSettings()
+        settings.settings.eyeBreaksEnabled = true
+        settings.settings.standBreaksEnabled = true
+        let desk = Desk()
+        var now = t0
+        let reminders = FocusReminderController(system: desk, settings: settings, clock: { now }, schedules: false)
+        reminders.refresh()
+        reminders.wentAway(.session)
+        reminders.wentAway(.screens)
+        reminders.wentAway(.system)
+        now = t0.addingTimeInterval(8 * 3600)
+        XCTAssertNil(reminders.check(.eyes), "a queued timer must not present a late HUD")
+        reminders.returned(.system)
+        reminders.refresh()
+        XCTAssertNil(reminders.nextDue(.stand))
+        reminders.returned(.screens)
+        now = now.addingTimeInterval(3600)
+        XCTAssertNil(reminders.check(.stand))
+        XCTAssertTrue(desk.shown.isEmpty)
+        reminders.returned(.session)
+        for kind in FocusReminderKind.allCases {
+            XCTAssertEqual(reminders.nextDue(kind), now.addingTimeInterval(reminders.interval(for: kind)))
+        }
+        now = now.addingTimeInterval(20 * 60)
+        XCTAssertEqual(reminders.check(.eyes), .remind)
+    }
+
     func testABreakTakenBeforeTheReminderCounts() throws {
         XCTAssertEqual(FocusReminderClock.nextLook(due: t0.addingTimeInterval(1_200), now: t0, secondsSinceInput: 0), t0.addingTimeInterval(300))
         XCTAssertEqual(FocusReminderClock.nextLook(due: t0.addingTimeInterval(1_200), now: t0, secondsSinceInput: 100), t0.addingTimeInterval(200),
