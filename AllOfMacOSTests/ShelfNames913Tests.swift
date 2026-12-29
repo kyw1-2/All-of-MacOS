@@ -13,6 +13,7 @@ final class ShelfNames913Tests: XCTestCase {
         let entry = try XCTUnwrap(store.deleteShelf(original.id))
         let new = store.createShelf(named: "자료📘".decomposedStringWithCanonicalMapping)
         store.restoreShelf(entry)
+        FilesAtomicWriter.flush()
         let reopened = FilesShelfStore(directory: folder)
         XCTAssertEqual(reopened.shelf(new.id)?.name, "자료📘")
         XCTAssertEqual(reopened.shelf(original.id)?.name, "자료📘 2")
