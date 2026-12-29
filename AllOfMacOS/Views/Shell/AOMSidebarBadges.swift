@@ -100,7 +100,7 @@ struct AOMSidebarSignal: Equatable {
     }
 }
 
-private enum AOMSidebarSource { case recording, clipboard, audio }
+enum AOMSidebarSource { case recording, clipboard, audio }
 
 /// A signal of the tool, or the value of its row while there is none.
 struct AOMLiveSidebarBadge<Value: View>: View {
