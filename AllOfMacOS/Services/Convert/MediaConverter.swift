@@ -1,3 +1,4 @@
+import AOMCore
 import AVFoundation
 import Darwin
 import Foundation
@@ -256,18 +257,20 @@ enum MediaConverter {
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         let times = gifTimes(duration: duration)
-        guard let destination = CGImageDestinationCreateWithURL(output as CFURL, UTType.gif.identifier as CFString, times.count, nil) else {
-            throw Failure.cannotEncode
-        }
-        CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
-        let frame = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 1 / gifFramesPerSecond]] as CFDictionary
+        // A multi-frame ImageIO destination can hold decoded pictures until
+        // finalization. Use the recording writer to finish one frame at a time.
+        let writer = try AOMGIFWriter(url: output, loops: true)
         for (index, seconds) in times.enumerated() {
             try Task.checkCancellation()
             let image = try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
-            CGImageDestinationAddImage(destination, image, frame)
+            try Task.checkCancellation()
+            try autoreleasepool {
+                try writer.add(image, hundredths: AOMGIFWriter.hundredths(of: index, fps: Int(gifFramesPerSecond)))
+            }
             progress(Double(index + 1) / Double(times.count))
         }
-        guard CGImageDestinationFinalize(destination) else { throw Failure.cannotEncode }
+        try Task.checkCancellation()
+        try writer.finish()
     }
 
     /// Pure: EXIF orientations 2…8 say the stored pixels are turned or

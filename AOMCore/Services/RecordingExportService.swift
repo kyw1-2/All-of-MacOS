@@ -418,12 +418,12 @@ public enum RecordingExportService {
 /// picture of one, unpacked, until the file is finished: a minute at ten a
 /// second is 600 of them, more than a gigabyte. Here ImageIO encodes one at a
 /// time, and its colours and pixels go into the file at once.
-final class AOMGIFWriter {
+package final class AOMGIFWriter {
     private var file: FileHandle?
     private let loops: Bool
     private var hasBegun = false
 
-    init(url: URL, loops: Bool) throws {
+    package init(url: URL, loops: Bool) throws {
         guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
         file = try FileHandle(forWritingTo: url)
         self.loops = loops
@@ -431,7 +431,7 @@ final class AOMGIFWriter {
 
     deinit { try? file?.close() }
 
-    func add(_ picture: CGImage, hundredths: Int) throws {
+    package func add(_ picture: CGImage, hundredths: Int) throws {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, 1, nil) else {
             throw RecordingExportService.ExportError.failed("Could not initialize the GIF encoder.")
@@ -447,7 +447,7 @@ final class AOMGIFWriter {
         try file?.write(contentsOf: frame.data)
     }
 
-    func finish() throws {
+    package func finish() throws {
         try file?.write(contentsOf: Data([0x3B]))
         try file?.close()
         file = nil
@@ -456,7 +456,7 @@ final class AOMGIFWriter {
     /// Pure: how long picture `index` stays, in the hundredths of a second a
     /// GIF counts in. Thirty a second are 3, 4 and 3 of them in turn: with 3
     /// for each, a GIF ran a tenth faster than its recording.
-    static func hundredths(of index: Int, fps: Int) -> Int {
+    package static func hundredths(of index: Int, fps: Int) -> Int {
         func end(_ count: Int) -> Int { Int((Double(count) * 100 / Double(max(1, fps))).rounded()) }
         return end(index + 1) - end(index)
     }

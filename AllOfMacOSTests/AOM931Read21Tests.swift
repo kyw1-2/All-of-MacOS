@@ -117,6 +117,30 @@ final class AOM931Read21Tests: XCTestCase {
         }
     }
 
+    func testConvertedGIFKeepsTimingAndStopsWithoutPublishing() async throws {
+        let directory = try folder()
+        let source = try await movie(in: directory)
+        let preset = try XCTUnwrap(MediaConverter.videoPresets.first { $0.id == "gif" })
+        let gif = try await MediaConverter.convert(source, preset: preset)
+        let frames = try XCTUnwrap(CGImageSourceCreateWithURL(gif as CFURL, nil))
+        XCTAssertEqual(CGImageSourceGetCount(frames), 10)
+        for i in 0..<10 { XCTAssertEqual(try delay(frames, i), 0.1, accuracy: 0.001) }
+        XCTAssertLessThan(try brightness(frames, 0), 0.15)
+        XCTAssertGreaterThan(try brightness(frames, 9), 0.7)
+        let properties = try XCTUnwrap(CGImageSourceCopyProperties(frames, nil) as? [CFString: Any])
+        let animation = try XCTUnwrap(properties[kCGImagePropertyGIFDictionary] as? [CFString: Any])
+        XCTAssertEqual(animation[kCGImagePropertyGIFLoopCount] as? Int, 0)
+        let task = Task {
+            try await MediaConverter.convert(source, preset: preset) { part in
+                if part >= 0.5 { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+        }
+        do { _ = try await task.value; XCTFail("Cancelled GIF was published") }
+        catch { XCTAssertEqual(error as? MediaConverter.Failure, .cancelled) }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted(),
+                       [source.lastPathComponent, gif.lastPathComponent].sorted())
+    }
+
     func testARecordingAsAGIF() async throws {
         let movie = try await movie(in: try folder())
         // The last part is in it twice, and the first comes after it.
