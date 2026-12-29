@@ -44,11 +44,6 @@ final class FolderRulesPageModel: ObservableObject {
         preview != nil && (previewConfig != config || FolderRulesPreviewFreshness.isStale(previewFor: previewRule, draft: draft))
     }
 
-    /// Items picked from the preview may run only while it is current and
-    /// not being replaced (a refresh can drop or change them).
-    var canRunPicked: Bool {
-        FolderRulesPreviewFreshness.canRun(picked: pickedItems.count, loading: previewLoading, stale: isPreviewStale)
-    }
     /// 7.2.2 (audit N03): preview items picked for Run Selected, by id.
     @Published var pickedPreviewItems: Set<String> = []
     /// The preview shown in place before a rule is turned on.

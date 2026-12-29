@@ -93,8 +93,8 @@ final class ShortcutOnboardingTests: XCTestCase {
             .accessibility: .granted, .screenRecording: .granted, .inputMonitoring: .denied,
             .microphone: .granted, .filesAndFolders: .manualReview
         ]
-        XCTAssertEqual(TutorialOverlayView.permissionSummary(required: core, statuses: values), "2 of 3 allowed")
-        XCTAssertEqual(TutorialOverlayView.permissionSummary(required: core + [.microphone], statuses: values), "3 of 4 allowed")
+        XCTAssertEqual(PermissionSetupProgress(required: core, statuses: values).summary, "2 of 3 allowed")
+        XCTAssertEqual(PermissionSetupProgress(required: core + [.microphone], statuses: values).summary, "3 of 4 allowed")
     }
 
     @MainActor

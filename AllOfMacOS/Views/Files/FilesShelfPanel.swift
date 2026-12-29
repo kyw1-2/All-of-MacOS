@@ -524,9 +524,6 @@ final class FilesShelfPanelController: NSObject {
 
     var targetURLs: [URL] { targetItems.map(\.url) }
 
-    /// The same as far as is known, for what only shows.
-    var knownTargets: [FilesShelfItem] { requestedItems.filter { model.facts[$0].exists } }
-
     func airDrop() {
         let urls = targetURLs
         guard !urls.isEmpty else { return }

@@ -86,26 +86,7 @@ struct CopyRulesSheet: View {
 
     private func section(_ rule: Binding<CopyRule>) -> some View {
         AOMSection(rule.wrappedValue.name.isEmpty ? "Rule" : rule.wrappedValue.name) {
-            HStack(spacing: AOMSpace.x2) {
-                TextField("Rule Name", text: rule.name)
-                    .textFieldStyle(.roundedBorder)
-                AOMPopUp("Match", selection: rule.matchAll) {
-                    Text("All Conditions").tag(true)
-                    Text("Any Condition").tag(false)
-                }
-                .fixedSize()
-                Toggle("On", isOn: rule.isEnabled)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .help(rule.wrappedValue.isEnabled ? "Turn this rule off" : "Turn this rule on")
-            }
-            .padding(.horizontal, AOMSpace.rowInset)
-            .padding(.vertical, AOMSpace.x1)
-            ForEach(rule.conditions) { $condition in
-                SmartConditionRow(condition: $condition) {
-                    rule.wrappedValue.conditions.removeAll { $0.id == condition.id }
-                }
-            }
+            SmartRuleFields(name: rule.name, matchAll: rule.matchAll, isEnabled: rule.isEnabled, conditions: rule.conditions)
             SmartConditionMenu { rule.wrappedValue.conditions.append($0) }
                 .padding(.horizontal, AOMSpace.rowInset)
                 .padding(.vertical, AOMSpace.x1)

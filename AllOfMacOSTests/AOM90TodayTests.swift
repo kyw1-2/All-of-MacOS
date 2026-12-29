@@ -234,14 +234,6 @@ final class AOM90TodayTests: XCTestCase {
         XCTAssertEqual(AOMSkyNow.degrees(21.6), "22°")
     }
 
-    func testGreetingUsesARealNameOnly() {
-        XCTAssertEqual(WorkspaceGreeting.name("Mina Park"), "Mina")
-        XCTAssertEqual(WorkspaceGreeting.name("민아"), "민아")
-        XCTAssertNil(WorkspaceGreeting.name("mina-park"))
-        XCTAssertNil(WorkspaceGreeting.name("user1"))
-        XCTAssertNil(WorkspaceGreeting.name(""))
-    }
-
     /// "in 5 min", "in 2 h 20 min"; nothing for a date, a running or a past row.
     func testCountdownWords() {
         var calendar = Calendar(identifier: .gregorian)
@@ -311,15 +303,6 @@ final class AOM90TodayTests: XCTestCase {
             XCTAssertNotNil(NSImage(systemSymbolName: link.symbol, accessibilityDescription: nil), link.title)
             XCTAssertFalse(link.detail.contains("·"))
         }
-    }
-
-    func testGreetingFollowsTheHour() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
-        let day = calendar.date(from: DateComponents(year: 2026, month: 12, day: 21))!
-        XCTAssertEqual(WorkspaceGreeting.greeting(at: day.addingTimeInterval(9 * 3600), calendar: calendar), "Good morning")
-        XCTAssertEqual(WorkspaceGreeting.greeting(at: day.addingTimeInterval(14 * 3600), calendar: calendar), "Good afternoon")
-        XCTAssertEqual(WorkspaceGreeting.greeting(at: day.addingTimeInterval(22 * 3600), calendar: calendar), "Good evening")
     }
 
     /// Previews show sample events, never the person's calendar.

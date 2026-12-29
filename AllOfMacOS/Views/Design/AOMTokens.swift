@@ -122,8 +122,6 @@ enum AOMSize {
     static let tileMax: CGFloat = 420
     /// Two cards beside the action rail at 980 pt, up to three on larger Macs.
     static let toolCardMin: CGFloat = 200
-    /// A text or link preview in the clipboard detail pane.
-    static let textPreviewMinHeight: CGFloat = 116
     /// The ⌘K palette.
     static let paletteWidth: CGFloat = 600
     /// Inline help popover width.
@@ -153,8 +151,6 @@ enum AOMSize {
     static let clipListRange: ClosedRange<Double> = 260...640
     static let clipListIdeal: Double = 440
     static let clipRowMin: CGFloat = 48
-    /// A way to capture in the page's bar.
-    static let captureTool: CGFloat = 40
     static let clipSwatch = CGSize(width: 96, height: 40)
     static let clipPicture = CGSize(width: 220, height: 92)
     static let detailMinimum: CGFloat = 420
@@ -249,7 +245,6 @@ enum AOMSize {
     static let menuRingIcon: CGFloat = 13
     static let menuRingGap: CGFloat = 4
     static let ringToday: CGFloat = 132
-    static let ringHealth: CGFloat = 124
     static let focusRing: CGFloat = 232
     /// The least width of its plan: a ruler over a sentence and Start (9.4).
     static let focusPlan: CGFloat = 480
@@ -674,8 +669,6 @@ enum AOMColor {
     static func selectionFill(active: Bool) -> Color {
         active ? selection : Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
     }
-    /// Text on a selected row: white on the accent, the label colour on grey.
-    static func selectionInk(active: Bool) -> Color { active ? .white : text }
     /// Row hover and press fills (the same values `AOMRowButtonStyle` draws).
     static let rowHover = Color(nsColor: .tertiarySystemFill).opacity(0.7)
     /// A drop target under a drag: an accent wash under an accent ring.
@@ -1089,7 +1082,6 @@ enum AOMIcon {
     static let sidebarTile: CGFloat = 22
     static let launcherTile: CGFloat = 28
     static let actionTile: CGFloat = 38
-    static let paneTile: CGFloat = 60
     /// 7.14: a Workspace module row's mark.
     static let tileMark: CGFloat = 24
 }

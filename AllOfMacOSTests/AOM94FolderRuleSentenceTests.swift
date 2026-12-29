@@ -54,7 +54,5 @@ final class AOM94FolderRuleSentenceTests: XCTestCase {
         XCTAssertNil(FolderRulesText.staying(preview(0)))
         XCTAssertEqual(FolderRulesText.staying(preview(1)), "1 other file stays")
         XCTAssertEqual(FolderRulesText.staying(preview(41)), "41 other files stay")
-        XCTAssertEqual(FolderRulesText.runTitle(1), "Do It for This One")
-        XCTAssertEqual(FolderRulesText.runTitle(6), "Do It for These 6")
     }
 }

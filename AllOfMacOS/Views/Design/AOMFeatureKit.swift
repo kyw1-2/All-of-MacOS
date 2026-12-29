@@ -44,10 +44,6 @@ enum AOMFeatureSize {
     /// One run and one step in an automation's history, and the steps' names.
     static let runCell: CGFloat = 18
     static let runNames: CGFloat = 130
-    /// A share of a server's processor, memory or disk, and the popover its
-    /// services are named in.
-    static let serverGauge: CGFloat = 92
-    static let serverServices: CGFloat = 320
     /// Pinboard and filter dots inside chips.
     static let chipDot: CGFloat = 8
     /// App icons inside chips.
@@ -66,10 +62,6 @@ enum AOMFeatureSize {
     /// Fixed-width sheets: a name and a colour; a short text or form.
     static let sheetCompact: CGFloat = 420
     static let sheetStandard: CGFloat = 500
-    /// Shortcut recorder buttons keep one width while their label changes.
-    static let recorderMinWidth: CGFloat = 150
-    /// A short multi-line field inside a card (a list of bundle IDs).
-    static let textEditorShort: CGFloat = 90
     /// A sheet that shows code or configuration (MCP connection snippets).
     static let sheetWide: CGFloat = 520
     /// Code snippets in a sheet: one command line, or a JSON block.
@@ -93,7 +85,6 @@ enum AOMFeatureSize {
     /// when a selection's name changes length.
     static let barPickerNarrow: CGFloat = 80
     static let barPicker: CGFloat = 110
-    static let barPickerWide: CGFloat = 140
     /// Sliders in the editor bars.
     static let sliderShort: CGFloat = 70
     static let sliderStandard: CGFloat = 90

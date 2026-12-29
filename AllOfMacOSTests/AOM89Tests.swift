@@ -91,20 +91,4 @@ final class AOM89MoreTests: XCTestCase {
         XCTAssertTrue(AppDelegate.statusClickWantsMenu(rightClick: false, modifiers: .option))
         XCTAssertFalse(AppDelegate.statusClickWantsMenu(rightClick: false, modifiers: []))
     }
-
-    // MARK: R-240
-
-    func testShowInHistoryClearsFiltersAndSelectsTheItem() {
-        let state = ClipboardPanelState()
-        let id = UUID()
-        state.query = "invoice"
-        state.kind = .text
-        state.recentDays = 7
-        XCTAssertTrue(state.isFiltering)
-        state.showInHistory(id)
-        XCTAssertFalse(state.isFiltering)
-        XCTAssertEqual(state.selected, [id])
-        XCTAssertEqual(state.focusedID, id)
-        XCTAssertEqual(state.keyboardScrollTarget, id)
-    }
 }

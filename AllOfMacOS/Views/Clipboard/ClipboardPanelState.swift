@@ -499,18 +499,6 @@ final class ClipboardPanelState: ObservableObject {
         !query.isEmpty || kind != nil || source != nil || board != nil || recentDays != 0
     }
 
-    /// 8.9 (R-240): from a filtered result, show the item in the whole
-    /// history, among what was copied before and after it.
-    func showInHistory(_ id: UUID) {
-        query = ""; kind = nil; source = nil; recentDays = 0
-        board = nil
-        clearSelection()
-        selected = [id]
-        selectionAnchor = id
-        focusedID = id
-        keyboardScrollTarget = id
-    }
-
     func clearSelection() {
         selectionAfterSearch = nil
         if preview != nil { preview = nil }

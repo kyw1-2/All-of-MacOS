@@ -88,49 +88,6 @@ struct AOMTodayFocusCard: View {
     }
 }
 
-/// Processor, memory, disk and battery as four small rings in a row with their
-/// figures under them: System Tools' health card.
-struct AOMMeterRings: View {
-    let meters: [AOMPanelStatus.Meter]
-
-    var body: some View {
-        HStack(alignment: .top, spacing: AOMSpace.x2) {
-            ForEach(meters) { meter in
-                VStack(spacing: AOMSpace.x0_5) {
-                    ring(meter).padding(.bottom, AOMSpace.x0_5)
-                    figures(meter)
-                }
-                .frame(maxWidth: .infinity)
-                .modifier(Spoken(meter: meter))
-            }
-        }
-    }
-
-    private func ring(_ meter: AOMPanelStatus.Meter) -> some View {
-        ZStack {
-            AOMRing(fraction: meter.fraction ?? 0, tint: AOMPanelMeterCell.tint(meter), lineWidth: 6)
-            Image(systemName: meter.level == .normal ? meter.symbol : "exclamationmark.triangle.fill")
-                .foregroundStyle(meter.level == .normal ? AOMColor.textGuide : AOMColor.warningText)
-                .imageScale(.medium)
-        }
-        .frame(width: AOMSize.ringSmall, height: AOMSize.ringSmall)
-    }
-
-    @ViewBuilder private func figures(_ meter: AOMPanelStatus.Meter) -> some View {
-        Text(meter.value).aomText(AOMFont.metric, AOMColor.text).lineLimit(1).minimumScaleFactor(0.7)
-        Text(meter.title).aomText(AOMFont.caption, AOMColor.textGuide).lineLimit(1).minimumScaleFactor(0.85)
-    }
-
-    private struct Spoken: ViewModifier {
-        let meter: AOMPanelStatus.Meter
-        func body(content: Content) -> some View {
-            content.accessibilityElement(children: .ignore)
-                .accessibilityLabel(meter.spoken)
-                .help(meter.title + ": " + meter.value + ", " + meter.note.lowercased())
-        }
-    }
-}
-
 /// The last captures as pictures and the last copies as lines: click one to
 /// open the capture or copy the text again. It reads the two stores itself, so
 /// a page without this card doesn't listen to them.

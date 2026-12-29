@@ -198,23 +198,4 @@ final class AOM818Tests: XCTestCase {
         let decoded = data.flatMap { try? JSONDecoder().decode(TriggerAction.self, from: $0) }
         XCTAssertEqual(decoded?.parameters.keychainItem, "Login", "the name survives a save")
     }
-
-    // MARK: Weekly recap (UI 8)
-
-    func testTheRecapCountsRunsAndAutomationsThatDidNotRun() {
-        let a = UUID(), b = UUID(), c = UUID()
-        let runs = [
-            GestureEvent(gesture: "⌃fn←", timestamp: t0, fired: true, triggerID: a, triggerName: "Back"),
-            GestureEvent(gesture: "⌃fn←", timestamp: t0, fired: true, triggerID: a, triggerName: "Back"),
-            GestureEvent(gesture: "⌃⌥P", timestamp: t0, fired: true, triggerID: b, triggerName: "Password"),
-        ]
-        let recap = WeeklyRecap.summarize(runs: runs, enabled: [a, b, c], names: [a: "Mouse Back", b: "Password", c: "Unused"],
-                                          focus: FocusWeek(sessions: 3, minutes: 200, notes: []),
-                                          start: t0.addingTimeInterval(-7 * 86_400), now: t0)
-        XCTAssertEqual(recap.top.map(\.name), ["Mouse Back", "Password"])
-        XCTAssertEqual(recap.top.first?.count, 2)
-        XCTAssertEqual(recap.idleTriggers, 1)
-        XCTAssertEqual(recap.enabledTriggers, 3)
-        XCTAssertEqual(recap.focusRounds, 3)
-    }
 }

@@ -2,29 +2,8 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-// Pieces of the home page that others share or tests cover: the greeting, what
-// a pin or a quick action does, and what is said when the clipboard history
-// can't be saved.
-
-// MARK: - Greeting
-
-enum WorkspaceGreeting {
-    /// The first name of an account's full name; nil when it is an account's
-    /// short name instead ("kim-yong", "user1") or too long for a heading.
-    static func name(_ full: String) -> String? {
-        guard let first = full.split(separator: " ").first.map(String.init), first.count <= 12,
-              first.allSatisfy(\.isLetter), first.first.map({ $0.isUppercase || !$0.isASCII }) == true else { return nil }
-        return first
-    }
-
-    static func greeting(at date: Date, calendar: Calendar = .current) -> String {
-        switch calendar.component(.hour, from: date) {
-        case 5..<12: return "Good morning"
-        case 12..<18: return "Good afternoon"
-        default: return "Good evening"
-        }
-    }
-}
+// Pieces of the home page that others share or tests cover: what a pin or a
+// quick action does, and what is said when the clipboard history can't be saved.
 
 // MARK: - Commands
 
@@ -57,13 +36,6 @@ struct WorkspaceCommand {
         case .recordScreen: engaged = recording
         case .muteMicrophone: engaged = muted
         default: engaged = false
-        }
-    }
-
-    var opensPanel: Bool {
-        switch kind {
-        case .clipboardHistory, .dropShelf, .windowSwitcher: return true
-        default: return false
         }
     }
 

@@ -83,3 +83,35 @@ struct SmartConditionMenu: View {
         .fixedSize()
     }
 }
+
+/// The fields a Copy Rule and a pinboard's Smart Rule share: its name, all or
+/// any, on or off, and its conditions.
+struct SmartRuleFields: View {
+    @Binding var name: String
+    @Binding var matchAll: Bool
+    @Binding var isEnabled: Bool
+    @Binding var conditions: [SmartPinboardCondition]
+
+    @ViewBuilder var body: some View {
+        HStack(spacing: AOMSpace.x2) {
+            TextField("Rule Name", text: $name)
+                .textFieldStyle(.roundedBorder)
+            AOMPopUp("Match", selection: $matchAll) {
+                Text("All Conditions").tag(true)
+                Text("Any Condition").tag(false)
+            }
+            .fixedSize()
+            Toggle("On", isOn: $isEnabled)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .help(isEnabled ? "Turn this rule off" : "Turn this rule on")
+        }
+        .padding(.horizontal, AOMSpace.rowInset)
+        .padding(.vertical, AOMSpace.x1)
+        ForEach($conditions) { $condition in
+            SmartConditionRow(condition: $condition) {
+                conditions.removeAll { $0.id == condition.id }
+            }
+        }
+    }
+}

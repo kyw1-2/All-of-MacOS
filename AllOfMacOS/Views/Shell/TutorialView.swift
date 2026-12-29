@@ -230,10 +230,6 @@ struct TutorialOverlayView: View {
         }
     }
 
-    static func permissionSummary(required: [AOMPermission], statuses: [AOMPermission: AOMPermissionStatus]) -> String {
-        PermissionSetupProgress(required: required, statuses: statuses).summary
-    }
-
     private func permissionRow(_ permission: AOMPermission, first: Bool) -> some View {
         AOMPermissionRow(permission: permission, status: statuses[permission] ?? .manualReview, showsDivider: !first) { couldNotOpen = $0 }
     }
