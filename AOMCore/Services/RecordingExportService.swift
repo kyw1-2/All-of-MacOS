@@ -84,6 +84,7 @@ public enum RecordingExportService {
                        studio: AOMStudioSettings = AOMStudioSettings(),
                        outputSuffix: String = "Edited",
                        clips: [AOMStudioClip]? = nil) async throws -> URL {
+        try Task.checkCancellation()
         let total = try await duration(for: source)
         let selected = clips ?? [AOMStudioClip(start: start, end: end)]
         guard !selected.isEmpty, selected.count <= 1000 else { throw ExportError.invalidRange }
@@ -176,22 +177,11 @@ public enum RecordingExportService {
             exporter.videoComposition = filters
         }
         do {
-            try await withCheckedThrowingContinuation {
-                (continuation: CheckedContinuation<Void, Error>) in
-                exporter.exportAsynchronously {
-                    switch exporter.status {
-                    case .completed: continuation.resume()
-                    case .failed, .cancelled:
-                        continuation.resume(throwing: exporter.error ??
-                            ExportError.failed("Encoding was cancelled or failed."))
-                    default: continuation.resume(throwing:
-                        ExportError.failed("Unexpected encoding state."))
-                    }
-                }
-            }
+            try await complete(exporter)
             guard (try? staged.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) ?? 0 > 0 else {
                 throw ExportError.failed("The rendered MP4 was empty.")
             }
+            try Task.checkCancellation()
             let url = try publish(staged, for: source, suffix: outputSuffix)
             // Without it the movie opens by itself instead of with its source.
             try? AOMStudioSourceLink.write(presentation: url, source: source)
@@ -209,6 +199,7 @@ public enum RecordingExportService {
     /// the whole video a second time, which took as long as an export and cost
     /// a generation of quality.
     public static func mixRecordedAudio(in source: URL) async throws {
+        try Task.checkCancellation()
         let asset = AVURLAsset(url: source)
         let tracks = try await asset.loadTracks(withMediaType: .audio)
         guard tracks.count > 1 else { return }
@@ -269,6 +260,7 @@ public enum RecordingExportService {
     /// Fragmented MP4 files keep completed fragments usable after a stream or
     /// process interruption. Export a new movie; retain the original fragments.
     public static func recoverInterrupted(source: URL) async throws -> URL {
+        try Task.checkCancellation()
         let asset = AVURLAsset(url: source)
         let length = try await asset.load(.duration)
         guard CMTimeGetSeconds(length).isFinite, length > .zero,
@@ -301,11 +293,19 @@ public enum RecordingExportService {
     }
 
     private static func complete(_ exporter: AVAssetExportSession) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            exporter.exportAsynchronously {
-                if exporter.status == .completed { continuation.resume() }
-                else { continuation.resume(throwing: exporter.error ?? ExportError.failed("The export did not complete.")) }
+        try Task.checkCancellation()
+        // Wait for AVFoundation to release its output before the caller's
+        // cleanup runs. Cancellation alone does not end an ongoing export.
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                exporter.exportAsynchronously { continuation.resume() }
+                // Cancellation may have arrived just before registration.
+                if Task.isCancelled { exporter.cancelExport() }
             }
+        } onCancel: { exporter.cancelExport() }
+        try Task.checkCancellation()
+        guard exporter.status == .completed else {
+            throw exporter.error ?? ExportError.failed("The export did not complete.")
         }
     }
 

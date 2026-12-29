@@ -99,6 +99,24 @@ final class AOM931Read21Tests: XCTestCase {
         return url
     }
 
+    func testCancelledRenderAndRecoveryLeaveOnlyTheSource() async throws {
+        let directory = try folder()
+        let source = try await movie(in: directory)
+        let before = try Data(contentsOf: source)
+        for recovery in [false, true] {
+            let task = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                if recovery { return try await RecordingExportService.recoverInterrupted(source: source) }
+                return try await RecordingExportService.render(source: source, start: 0, end: 1,
+                                                               muteAudio: true, quality: .compact)
+            }
+            do { _ = try await task.value; XCTFail("A cancelled export finished") }
+            catch { XCTAssertTrue(error is CancellationError) }
+            XCTAssertEqual(try Data(contentsOf: source), before)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [source.lastPathComponent])
+        }
+    }
+
     func testARecordingAsAGIF() async throws {
         let movie = try await movie(in: try folder())
         // The last part is in it twice, and the first comes after it.
