@@ -89,7 +89,8 @@ struct SystemToolsView: View {
     /// Read in actions, not observed: a page change never re-renders this view.
     @Environment(\.aomPageActivity) private var pageActivity
 
-    private static let moduleMinimum: CGFloat = 228
+    /// Four side by side in the usual window.
+    private static let moduleMinimum: CGFloat = 222
     /// 7.53.8 (A50): one normalized query decides searching, the cards and
     /// the category list — spaces or a line break alone are not a search.
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -133,13 +134,11 @@ struct SystemToolsView: View {
                                  choose: { part = part == $0 ? nil : $0 }, resolve: resolveHealth)
                 if showsChart { chart }
             }
-            // 7.68 (redesign P2): the categories are a short list beside the
-            // tools, and the tools start with the quick toggles.
-            HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
-                categoryList(projection.categories)
-                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) { tools(projection) }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            // 9.12: the categories are filters over the tools. As a list beside
+            // them they were a second sidebar, and took a fifth of the width.
+            categoryBar(projection.categories)
+            VStack(alignment: .leading, spacing: AOMSpace.sectionGap) { tools(projection) }
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .id(setupVisit)
         .aomPage("System Tools")
@@ -325,38 +324,17 @@ struct SystemToolsView: View {
         .transition(.opacity)
     }
 
-    /// 7.68 (redesign P2): the categories as a short list (6.1's tab row
-    /// wrapped and pushed the toggles down). A search looks through all of
-    /// them and none is marked while it does.
-    private func categoryList(_ categories: [SystemToolGroup]) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-            categoryRow(nil, title: "All", symbol: "square.grid.2x2")
-            ForEach(categories, id: \.self) { group in
-                categoryRow(group, title: group.name, symbol: group.symbol)
-            }
-        }
-        .frame(width: 168, alignment: .leading)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Category")
-    }
-
-    private func categoryRow(_ group: SystemToolGroup?, title: String, symbol: String) -> some View {
-        let selected = !searching && selectedGroup == group && (part == nil || group != nil)
-        return Button { selectedGroup = group; part = nil; query = "" } label: {
-            HStack(spacing: AOMSpace.x2) {
-                AOMToolGlyph(symbol, size: AOMIcon.identityRow)
-                Text(title)
-                    .font(AOMFont.body.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(AOMColor.text)
-                    .lineLimit(1)
-            }
-                .padding(.horizontal, AOMSpace.x2)
-                .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
-                .background { AOMRowPlate(selected: selected) }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(AOMRowButtonStyle())
-        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
+    /// The categories by name, on one line in the usual window. A search looks
+    /// through all of them and none is marked while it does.
+    private func categoryBar(_ categories: [SystemToolGroup]) -> some View {
+        let items = [AOMScopeItem(id: "all", title: "All")] + categories.map { AOMScopeItem(id: $0.rawValue, title: $0.name) }
+        // Nothing is marked while a search or a part of the Mac has its place.
+        let chosen = searching || (part != nil && selectedGroup == nil) ? "" : selectedGroup?.rawValue ?? "all"
+        return AOMScopeBar(items: items, selection: Binding(get: { chosen }, set: {
+            selectedGroup = SystemToolGroup(rawValue: $0)
+            part = nil
+            query = ""
+        }), accessibilityLabel: "Category", wrapsLabels: true)
     }
 
     private func lastResultStrip(_ result: SystemToolsModel.ToolResult) -> some View {

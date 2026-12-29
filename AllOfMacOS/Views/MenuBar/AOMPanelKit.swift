@@ -102,7 +102,6 @@ enum AOMMenuBarPanelStyle {
     static let panelDelay: TimeInterval = 0.08
     static let captureDelay: TimeInterval = 0.15
     /// A round key, a tile's smaller one, and the least height of a key with its name.
-    static let keyDisc: CGFloat = 46
     static let tileDisc: CGFloat = 36
     static let commandHeight: CGFloat = 72
 }
@@ -121,7 +120,7 @@ struct AOMPanelCommandKey: View {
                 .font(AOMFont.section)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(selected ? Color.white : AOMColor.text)
-                .frame(width: AOMMenuBarPanelStyle.keyDisc, height: AOMMenuBarPanelStyle.keyDisc)
+                .frame(width: AOMMenuBarPanelStyle.tileDisc, height: AOMMenuBarPanelStyle.tileDisc)
                 .background(selected ? AOMColor.accent : AOMColor.controlFill(scheme), in: Circle())
                 .accessibilityHidden(true)
             // Two lines, so no name is cut ("Window Switcher"); a longer one
@@ -134,7 +133,7 @@ struct AOMPanelCommandKey: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, AOMSpace.x1)
-        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.commandHeight, alignment: .top)
+        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.commandHeight)
         .contentShape(Rectangle())
     }
 }

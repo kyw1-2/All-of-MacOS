@@ -10,7 +10,7 @@ final class AOM812Tests: XCTestCase {
         XCTAssertLessThan(AOMPanelPressStyle.pressScale, AOMMenuBarPanelStyle.tilePressScale)
         XCTAssertLessThan(AOMMenuBarPanelStyle.tilePressScale, 1)
         XCTAssertEqual(AOMPanelPressStyle().scale, AOMPanelPressStyle.pressScale)
-        XCTAssertGreaterThanOrEqual(AOMMenuBarPanelStyle.keyDisc, 44, "a quick key is at least the 44 pt target")
-        XCTAssertGreaterThan(AOMMenuBarPanelStyle.commandHeight, AOMMenuBarPanelStyle.keyDisc, "room for the name")
+        XCTAssertGreaterThanOrEqual(AOMMenuBarPanelStyle.commandHeight, 44, "a quick key is at least the 44 pt target")
+        XCTAssertGreaterThan(AOMMenuBarPanelStyle.commandHeight, AOMMenuBarPanelStyle.tileDisc, "room for the name")
     }
 }

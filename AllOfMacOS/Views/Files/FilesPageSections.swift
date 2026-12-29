@@ -382,7 +382,7 @@ struct FilesShelfSection: View {
 /// something is dragged over it, and closes again if the drag goes away.
 private struct FilesShelfDropZone: View {
     /// 9.12: the page's largest part: a place to drop on is met by hand.
-    static let emptyHeight: CGFloat = AOMSize.module * 2
+    static let emptyHeight: CGFloat = AOMSize.module * 1.5
     let targeted: Bool
     let hint: String
     let actionTitle: String

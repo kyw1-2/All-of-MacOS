@@ -34,6 +34,8 @@ final class TextCaptureController {
         // Only a complete printed value counts as the same payload.
         var seen = Set(trimmed.split(whereSeparator: \.isWhitespace).map(String.init))
         seen.formUnion(trimmed.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) })
+        // An address printed at the end of a sentence or in brackets is the same one.
+        seen.formUnion(trimmed.split(whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: .punctuationCharacters) })
         seen.insert(trimmed)
         let extra = barcodes.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && seen.insert($0).inserted }
         if trimmed.isEmpty { return extra.joined(separator: "\n") }

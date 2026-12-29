@@ -150,6 +150,7 @@ private struct AOMMadeTile<Face: View>: View {
     let help: String
     let action: () -> Void
     @ViewBuilder let face: Face
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Button(action: action) {
@@ -157,7 +158,7 @@ private struct AOMMadeTile<Face: View>: View {
                 Color.clear
                     .frame(height: AOMSize.madeTile.height)
                     .overlay { face }
-                    .background(AOMColor.sunken)
+                    .background(AOMColor.pane(scheme, active: false))
                     .clipShape(RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5) }
                 HStack(spacing: AOMSpace.x1) {

@@ -397,7 +397,7 @@ struct AOMToolsPage: View {
             let quickColumns = AOMPanelCommands.columns(menuStore.layout.effectivePanelColumns)
             let shown = Set(AOMPanelCommands.shown(quickActions.map(\.id), tiles: layout, sessionIDs: sessionIDs))
             let more = quickActions.filter { shown.contains($0.id) }
-            if !more.isEmpty, !editing {
+            if !editing {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2, alignment: .top), count: quickColumns),
                           spacing: AOMSpace.x2) {
                     ForEach(more) { action in
@@ -410,12 +410,17 @@ struct AOMToolsPage: View {
                             .disabled(!action.isEnabled)
                             .help(action.fullTitle ?? action.title)
                     }
+                    // 9.12: the last of the keys, not a button left alone under them.
+                    Button { withAnimation(AOMMotion.quickCurve) { editing = true } } label: {
+                        AOMPanelCommandKey(title: "Edit", symbol: "slider.horizontal.3")
+                            .frame(minHeight: AOMSize.tileRow).aomPanelTile()
+                    }
+                    .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
+                    .help("Edit Controls")
+                    .accessibilityLabel("Edit Controls")
                 }
             }
-            if editing { editBar } else {
-                Button("Edit Controls") { withAnimation(AOMMotion.quickCurve) { editing = true } }
-                    .frame(maxWidth: .infinity)
-            }
+            if editing { editBar }
         }
         .onAppear { if startsEditing { editing = true } }
         .onChange(of: layout) { _, value in

@@ -51,8 +51,9 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
             if !notes.isEmpty && !fit.inlineRequest(count: notes.count) { waitingRows(notes) }
             // 9.10: each thing on a pane of its own, as in the menu bar panel.
             if shows(.quickActions) { actions }
-            if shows(.thisMac) { AOMTodayMacStrip(inOneRow: fit.cardsSideBySide) { openPage(.tools) } }
+            // 9.12: what is next comes before how the Mac is.
             lists(rows)
+            if shows(.thisMac) { AOMTodayMacStrip(inOneRow: fit.cardsSideBySide) { openPage(.tools) } }
             if shows(.day) { day }
             if shows(.weather) { AOMTodayWeatherCard(now: clock) }
             folded
@@ -156,14 +157,17 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             if !agendaLeads { AOMTodayAgentLine(now: clock, standsAlone: false) }
             if !shown.isEmpty || hasLive {
-                HStack {
-                    Text("Up Next").aomText(AOMFont.cardTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    if short.more > 0 {
-                        Button(showsWholeDay ? "Show Less" : "Show All (\(short.rows.count + short.more))") {
-                            withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { showsWholeDay.toggle() }
-                        }
-                        .controlSize(.small)
+                // 9.12: what can be started stands by the title; at the foot it was
+                // the last thing seen, and cut off in a low window.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AOMSpace.x2) {
+                        nextTitle(short)
+                        Spacer(minLength: 0)
+                        HStack(spacing: AOMSpace.x2) { starters }.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                        nextTitle(short)
+                        AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) { starters }
                     }
                 }
                 VStack(spacing: 0) {
@@ -172,9 +176,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 }
                 .padding(.horizontal, -AOMSpace.x2)
             }
-            // At the foot of the column, level with the end of the other one.
-            if agendaLeads { Spacer(minLength: 0) }
-            offers
+            if shown.isEmpty && !hasLive { AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) { starters } }
         }
         .padding(AOMSpace.x4)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -184,10 +186,23 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
 #endif
     }
 
+    private func nextTitle(_ short: (rows: [AOMBoardItem], more: Int)) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            Text("Up Next").aomText(AOMFont.cardTitle, AOMColor.text).fixedSize().accessibilityAddTraits(.isHeader)
+            if short.more > 0 {
+                Button(showsWholeDay ? "Show Less" : "Show All (\(short.rows.count + short.more))") {
+                    withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { showsWholeDay.toggle() }
+                }
+                .controlSize(.small)
+                .fixedSize()
+            }
+        }
+    }
+
     /// What can be started from here, only while it isn't on already.
-    private var offers: some View {
+    private var starters: some View {
         let access = PaletteSchedule.shared.access
-        return AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
+        return Group {
             if FocusSession.shared.run == nil {
                 Button { FocusSession.shared.startPlan() } label: { Label("Focus \(FocusSession.plan.focusMinutes) min", systemImage: "timer") }
                     .help("Starts a Focus round of \(FocusSession.plan.focusMinutes) minutes")

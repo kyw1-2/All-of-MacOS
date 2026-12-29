@@ -31,6 +31,8 @@ struct AOMIdentity: Equatable {
     /// Tile Window Left Half, Right Half and Dim Behind Front Window blank.
     static func outline(_ symbol: String) -> String {
         let outline = symbol.split(separator: ".").filter { $0 != "fill" }.joined(separator: ".")
+        // Without its fill the clipboard behind the page is still filled.
+        if outline == "doc.on.clipboard" { return "clipboard" }
         guard outline != symbol, NSImage(systemSymbolName: outline, accessibilityDescription: nil) != nil else { return symbol }
         return outline
     }
