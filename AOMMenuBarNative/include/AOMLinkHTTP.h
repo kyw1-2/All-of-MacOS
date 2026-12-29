@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// A single direct HTTP hop. No proxy, redirect, cookies, netrc or stored
+/// A single direct HTTPS hop. No proxy, redirect, cookies, netrc or stored
 /// credentials. The URL's hostname remains the Host header and TLS identity.
 @interface AOMLinkHTTPReply : NSObject
 @property(nonatomic, readonly, strong) NSData *body;

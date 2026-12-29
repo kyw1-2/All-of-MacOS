@@ -52,7 +52,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AllOfMacOSTests",
-            dependencies: ["AllOfMacOS", "AOMCore"],
+            dependencies: ["AllOfMacOS", "AOMCore", "AOMMenuBarNative"],
             path: "AllOfMacOSTests"
         ),
     ]

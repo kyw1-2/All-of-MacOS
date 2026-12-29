@@ -61,7 +61,9 @@ static int progress(void *context, curl_off_t total, curl_off_t received, curl_o
                     addresses:(NSArray<NSString *> *)addresses accept:(NSString *)accept
                         limit:(uint32_t)limit timeoutMS:(NSInteger)timeoutMS
                       permits:(BOOL (^)(NSString *, NSInteger))permits cancelled:(BOOL (^)(void))cancelled {
-    if (!addresses.count || !host.length || limit == 0 || limit > (2U << 20) ||
+    if (![url.scheme.lowercaseString isEqualToString:@"https"] || url.user || url.password ||
+        ![url.host.lowercaseString isEqualToString:host] || port != (url.port ? url.port.integerValue : 443) ||
+        !addresses.count || addresses.count > 32 || !host.length || limit == 0 || limit > (2U << 20) ||
         port < 1 || port > 65535 || timeoutMS < 1 || timeoutMS > 15000 || cancelled()) return nil;
     static dispatch_once_t once;
     static CURLcode global;
@@ -87,10 +89,15 @@ static int progress(void *context, curl_off_t total, curl_off_t received, curl_o
         // call perform. No redirect or proxy may make its own DNS decision.
 #define SET(option, value) (curl_easy_setopt(handle, (option), (value)) == CURLE_OK)
         if (SET(CURLOPT_URL, url.absoluteString.UTF8String) && SET(CURLOPT_RESOLVE, pins)
-            && SET(CURLOPT_PROTOCOLS_STR, "http,https") && SET(CURLOPT_PROXY, "")
+            && SET(CURLOPT_PROTOCOLS_STR, "https") && SET(CURLOPT_PROXY, "")
             && SET(CURLOPT_DISALLOW_USERNAME_IN_URL, 1L) && SET(CURLOPT_FOLLOWLOCATION, 0L)
             && SET(CURLOPT_OPENSOCKETFUNCTION, openApproved) && SET(CURLOPT_OPENSOCKETDATA, context)
             && SET(CURLOPT_SSL_VERIFYHOST, 2L) && SET(CURLOPT_SSL_VERIFYPEER, 1L)
+            && SET(CURLOPT_SSLVERSION, (long)CURL_SSLVERSION_TLSv1_2)
+            // Original ATS transport required forward secrecy. Use common
+            // macOS backend aliases for TLS 1.2; TLS 1.3 uses its own suites.
+            && SET(CURLOPT_SSL_CIPHER_LIST, "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:"
+                                           "ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384")
             && SET(CURLOPT_HTTPHEADER, headers) && SET(CURLOPT_ACCEPT_ENCODING, "")
             && SET(CURLOPT_TIMEOUT_MS, (long)timeoutMS) && SET(CURLOPT_CONNECTTIMEOUT_MS, MIN((long)timeoutMS, 8000L))
             && SET(CURLOPT_NOSIGNAL, 1L) && SET(CURLOPT_NOPROGRESS, 0L)

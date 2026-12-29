@@ -59,10 +59,16 @@ final class TrustBoundaries913Tests: XCTestCase {
     func testLinkTransportPinsOneAddressSetAndThePortForEachHop() throws {
         var lookups = 0
         let host = URL(string: "https://cards.example/page")!
-        let hop = try XCTUnwrap(ClipboardLinkTransport.Hop(url: host) { _ in
+        let cleartext = URL(string: "http://cards.example/page")!
+        XCTAssertNil(ClipboardLinkTransport.Hop(url: cleartext, direct: { _ in
+            XCTFail("No PAC lookup for an ineligible URL"); return true
+        }, resolve: { _ in XCTFail("No DNS for an ineligible URL"); return nil }))
+        XCTAssertNil(ClipboardLinkTransport.Hop(url: host, direct: { _ in false },
+                                               resolve: { _ in XCTFail("Do not bypass a proxy"); return nil }))
+        let hop = try XCTUnwrap(ClipboardLinkTransport.Hop(url: host, resolve: { _ in
             lookups += 1
             return ["203.0.113.8", "2001:db8::1"]
-        })
+        }))
         XCTAssertTrue(hop.permits("203.0.113.8", port: 443))
         XCTAssertTrue(hop.permits("2001:db8::1", port: 443))
         XCTAssertFalse(hop.permits("127.0.0.1", port: 443))

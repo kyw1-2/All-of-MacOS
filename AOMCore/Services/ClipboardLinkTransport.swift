@@ -12,13 +12,17 @@ enum ClipboardLinkTransport {
         let port: Int
         let addresses: [String]
 
-        init?(url: URL, resolve: (String) -> [String]? = ClipboardLinkPolicy.publicAddresses) {
-            guard ClipboardLinkPolicy.fetchableURL(url.absoluteString) != nil,
+        init?(url: URL, direct: (URL) -> Bool = { _ in true },
+              resolve: (String) -> [String]? = ClipboardLinkPolicy.publicAddresses) {
+            // The package's ATS policy has no cleartext exception for public
+            // origins. The native transport must enforce this explicitly.
+            guard url.scheme?.lowercased() == "https",
+                  ClipboardLinkPolicy.fetchableURL(url.absoluteString) != nil,
                   let host = url.host?.lowercased(), !host.isEmpty,
-                  host.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 46 }),
+                  host.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 46 }) else { return nil }
+            let port = url.port ?? 443
+            guard (1...65_535).contains(port), direct(url),
                   let addresses = resolve(host), !addresses.isEmpty else { return nil }
-            let port = url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80)
-            guard (1...65_535).contains(port) else { return nil }
             self.url = url
             self.host = host
             self.port = port
@@ -65,7 +69,7 @@ enum ClipboardLinkTransport {
                         var url = start
                         for count in 0...4 {
                             guard !flag.value else { throw CancellationError() }
-                            guard isDirectRoute(to: url), let hop = Hop(url: url) else { throw URLError(.cannotConnectToHost) }
+                            guard let hop = Hop(url: url, direct: isDirectRoute(to:)) else { throw URLError(.cannotConnectToHost) }
                             let ms = min(15_000, Int((deadline - ProcessInfo.processInfo.systemUptime) * 1000))
                             guard ms > 0 else { throw URLError(.timedOut) }
                             guard let result = AOMLinkHTTP.read(url, host: hop.host, port: hop.port, addresses: hop.addresses,
@@ -75,7 +79,7 @@ enum ClipboardLinkTransport {
                             if [301, 302, 303, 307, 308].contains(result.status), let location = result.location {
                                 guard count < 4, let next = URL(string: location, relativeTo: url)?.absoluteURL,
                                       ClipboardLinkPolicy.fetchableURL(next.absoluteString) != nil,
-                                      url.scheme?.lowercased() != "https" || next.scheme?.lowercased() == "https"
+                                      next.scheme?.lowercased() == "https"
                                 else { throw URLError(.redirectToNonExistentLocation) }
                                 url = next
                                 continue

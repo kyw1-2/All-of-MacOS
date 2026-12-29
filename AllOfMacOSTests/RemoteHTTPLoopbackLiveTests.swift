@@ -1,3 +1,4 @@
+import AOMMenuBarNative
 import Foundation
 import XCTest
 @testable import AOMCore
@@ -16,6 +17,23 @@ final class RemoteHTTPLoopbackLiveTests: XCTestCase {
         for (host, variable) in [("127.0.0.1", "AOM_TEST_REMOTE_LOOPBACK_V4"), ("[::1]", "AOM_TEST_REMOTE_LOOPBACK_V6")] {
             let port = try XCTUnwrap(env[variable].flatMap { UInt16($0) }.flatMap { $0 > 0 ? $0 : nil })
             let endpoint = try RemoteHTTPPolicy.endpoint("http://\(host):\(port)")
+            // Exercise the native preview transfer's pre-connect peer check on
+            // the existing inert fixture. This listener only speaks HTTP: TLS
+            // must fail closed, never retry with a cleartext request.
+            let literal = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+            let expectedPort = Int(port)
+            let fixture = URL(string: "https://aom-fixture.invalid:\(port)/")!
+            let sawPin = AOMLocked(false)
+            let rejected = AOMLinkHTTP.read(fixture, host: "aom-fixture.invalid", port: expectedPort,
+                                            addresses: [literal], accept: "text/html", limit: 512, timeoutMS: 1_500,
+                                            permits: { peer, connectedPort in
+                                                let exact = peer == literal && connectedPort == expectedPort
+                                                if exact { sawPin.value = true }
+                                                return exact
+                                            }, cancelled: { false })
+            XCTAssertTrue(sawPin.value, "The native client must try the approved address and port")
+            XCTAssertNil(rejected, "A cleartext-only fixture must not serve an HTTPS preview")
+
             let dav = WebDAVClient(base: endpoint.appendingPathComponent("dav").appendingPathComponent(nonce, isDirectory: true),
                                   user: "ci-fixture", password: "ci-fixture-value")
             let webdav = try await dav.listDirectory("/")
