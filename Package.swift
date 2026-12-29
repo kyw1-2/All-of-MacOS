@@ -4,7 +4,9 @@ import PackageDescription
 // 9.5.2: as one whole, the app's 816 files are optimised by one compiler on one of the runner's three cores,
 // 21 to 32 minutes of a release. File by file they are spread over all of them (docs/design-9.5.2-build.md).
 // Only build-and-sign.sh asks for it: Swift Build, the default engine, can't build a package that way.
-let compiledByFile = Context.environment["AOM_COMPILE_BY_FILE"] == "1"
+// 9.13.1: AOMCore also passes the paired cold-build and runtime gates (docs/bench-9.13-aomcore.md).
+let releaseFileCompilation: [SwiftSetting] = Context.environment["AOM_COMPILE_BY_FILE"] == "1"
+    ? [.unsafeFlags(["-no-whole-module-optimization", "-enable-batch-mode"], .when(configuration: .release))] : []
 
 let package = Package(
     name: "AllOfMacOS",
@@ -32,7 +34,7 @@ let package = Package(
             path: "AOMCore",
             // 7.29: HardwareController / SMCWriteSession belong to the helper;
             // debug builds keep them for AllOfMacOSTests.
-            swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug))]
+            swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug))] + releaseFileCompilation
         ),
         // 7.57: the app is a library and the executable one call into it. As an executable target the tests'
         // build compiled the whole app twice, the executable and a testable copy of it (578 + 578 objects in
@@ -42,8 +44,7 @@ let package = Package(
             dependencies: ["AOMCore", "AOMMenuBarNative"],
             path: "AllOfMacOS",
             exclude: ["App/Info.plist", "App/AllOfMacOS.sdef", "AllOfMacOS.entitlements", "Assets.xcassets"],
-            swiftSettings: compiledByFile
-                ? [.unsafeFlags(["-no-whole-module-optimization", "-enable-batch-mode"], .when(configuration: .release))] : []
+            swiftSettings: releaseFileCompilation
         ),
         .executableTarget(
             name: "AOMMain",
