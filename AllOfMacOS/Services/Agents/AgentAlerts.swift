@@ -25,6 +25,7 @@ final class AgentAlerts: ObservableObject {
 
     @Published private(set) var board = AgentBoard()
     private var pruneTimer: Timer?
+    private var wakeObserver: NSObjectProtocol?
 
     /// The hook lines for Settings, with Copy buttons. `$PPID` is the agent:
     /// the hook's shell is its child. 9.3.1: only its question for a permission
@@ -61,7 +62,6 @@ final class AgentAlerts: ObservableObject {
                                  userInfo: [.announcement: "\(signal.agentName) is waiting for approval\(line.map { ", \($0.place)" } ?? "")",
                                             .priority: NSAccessibilityPriorityLevel.high.rawValue])
         }
-        schedulePrune()
         changed()
     }
 
@@ -81,17 +81,38 @@ final class AgentAlerts: ObservableObject {
     func clearAll() {
         guard !board.lines.isEmpty else { return }
         board = AgentBoard()
-        pruneTimer?.invalidate()
-        pruneTimer = nil
         changed()
     }
 
-    /// Checks every 10 s, only while there are lines, for agents that ended
-    /// (their window closed) and finished lines past their time.
+    /// PID-less hooks can only expire. Keep the existing liveness cadence
+    /// for processes and never postpone a check when another hook arrives.
+    nonisolated static func nextCheck(_ board: AgentBoard, now: Date) -> Date? {
+        board.lines.map { line in
+            let lifetime = line.signal.state == .done ? AgentBoard.doneLifetime : AgentBoard.staleLifetime
+            let expiry = line.updated.addingTimeInterval(lifetime + 1)
+            return line.signal.pid == nil ? expiry : min(expiry, now.addingTimeInterval(10))
+        }.min()
+    }
+
     private func schedulePrune() {
-        guard pruneTimer == nil, !board.lines.isEmpty else { return }
-        let timer = Timer(timeInterval: 10, repeats: true) { _ in
-            MainActor.assumeIsolated { AgentAlerts.shared.prune() }
+        let center = NSWorkspace.shared.notificationCenter
+        guard let next = Self.nextCheck(board, now: Date()) else {
+            pruneTimer?.invalidate()
+            pruneTimer = nil
+            if let wakeObserver { center.removeObserver(wakeObserver) }
+            wakeObserver = nil
+            return
+        }
+        if wakeObserver == nil {
+            wakeObserver = center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.prune() }
+            }
+        }
+        if let timer = pruneTimer, timer.isValid, timer.fireDate <= next,
+           board.lines.contains(where: { $0.signal.pid != nil }) || timer.fireDate == next { return }
+        pruneTimer?.invalidate()
+        let timer = Timer(fire: next, interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.prune() }
         }
         timer.tolerance = 3
         RunLoop.main.add(timer, forMode: .common)
@@ -99,14 +120,19 @@ final class AgentAlerts: ObservableObject {
     }
 
     private func prune() {
-        if board.prune(now: Date(), isAlive: { kill($0, 0) == 0 || errno == EPERM }) { changed() }
-        if board.lines.isEmpty {
-            pruneTimer?.invalidate()
-            pruneTimer = nil
+        pruneTimer?.invalidate()
+        pruneTimer = nil
+        var next = board
+        if next.prune(now: Date(), isAlive: { kill($0, 0) == 0 || errno == EPERM }) {
+            board = next
+            changed()
+        } else {
+            schedulePrune()
         }
     }
 
     private func changed() {
+        schedulePrune()
         NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
 }
