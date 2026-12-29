@@ -353,7 +353,7 @@ struct StatisticsView: View {
             } label: {
                 Text("More Numbers")
             }
-            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Run chart, totals and most-used inputs", symbol: "chart.bar.xaxis"))
+            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Run chart, totals and most-used inputs"))
             .id(Anchor.numbers)
             // 8.18 (§5): what AOM has that is still off. The 8.18 week card
             // is the poster now.

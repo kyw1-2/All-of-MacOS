@@ -398,7 +398,7 @@ struct AOMHomeView: View {
     private func pinTile(_ trigger: Trigger) -> some View {
         let command = WorkspacePinnedCommand(trigger)
         return AOMTodayActionTile(title: trigger.displayName, symbol: trigger.actions.first?.actionType.iconName ?? "bolt.fill",
-                                  tint: AOMModule.automation.hue, active: command.canRun,
+                                  tint: AOMColor.text, active: command.canRun,
                                   note: command.shortcut ?? (command.canRun ? "Run" : "Open to edit"),
                                   state: runStates[trigger.id] ?? .idle,
                                   // A long name takes the line the keys stand on: they are here as well.

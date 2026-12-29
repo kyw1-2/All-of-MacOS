@@ -632,7 +632,7 @@ struct AOMSidebar: View, Equatable {
                 statusBadge(for: tab)
             }
         } icon: {
-            // The tool's icon tile, as System Settings lists its panes; macOS
+            // The tool's symbol in its own ink, as Finder lists places; macOS
             // 27 brought colour back to sidebar icons (N015, N019).
             // The smallest window has room for all thirteen pages only with
             // macOS's small icon: a row is its icon and the list's margins.
@@ -649,7 +649,7 @@ struct AOMSidebar: View, Equatable {
         }
 #endif
         .tag(tab)
-        .aomRowPlate(selected == tab, tint: tab.identity.tint)
+        .aomRowPlate(selected == tab)
         .help("\(tab.title) · \(hint)")
         .accessibilityHint(Text(hint))
         .contextMenu { rowMenu(tab, pinned: pinned) }

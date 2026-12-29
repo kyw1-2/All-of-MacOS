@@ -6,8 +6,8 @@ import SwiftUI
 // it is pressed, never a small switch at the end of a long line, and what is on
 // is lit. Rows with a line between each made a page look ruled.
 
-/// What a module is drawn on: see-through like the panes of Control Center,
-/// brighter while it is on. Solid with Reduce Transparency and Increase Contrast.
+/// What a module is drawn on: the panes' own see-through white, brighter while
+/// it is on. Solid with Reduce Transparency and Increase Contrast.
 struct AOMModuleFill: View {
     var lit = false
     var active = false
@@ -23,9 +23,6 @@ struct AOMModuleFill: View {
             .overlay {
                 if contrast == .increased {
                     Self.shape.strokeBorder(AOMColor.strongLine, lineWidth: 1)
-                } else if lit, scheme == .light {
-                    Self.shape.strokeBorder(AOMColor.hairline.opacity(0.55), lineWidth: 1)
-                }
             }
     }
 }
@@ -95,6 +92,41 @@ extension AOMModuleFace where End == EmptyView {
     init(title: String, detail: String? = nil, symbol: String, lit: Bool = false, tint: Color? = nil, isBusy: Bool = false,
          detailInk: Color? = nil) {
         self.init(title: title, detail: detail, symbol: symbol, lit: lit, tint: tint, isBusy: isBusy, detailInk: detailInk) { EmptyView() }
+    }
+}
+
+/// 9.12: what a page is opened for, as large as two lines of the modules that
+/// stand beside it, its symbol on the page's one disc in the accent. Eight
+/// capsules of one size said that all eight matter as much.
+struct AOMLeadModule<Accessory: View>: View {
+    let title: String
+    let detail: String
+    let symbol: String
+    let action: () -> Void
+    /// Beside the button, in its upper corner: a press on it is its own.
+    @ViewBuilder var accessory: Accessory
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                Image(systemName: symbol)
+                    .font(AOMFont.hero.weight(.medium)).imageScale(.small)
+                    .foregroundStyle(AOMColor.onAccent(AOMColor.accent))
+                    .frame(width: AOMSize.leadDisc, height: AOMSize.leadDisc)
+                    .background(AOMColor.accent, in: Circle())
+                    .accessibilityHidden(true)
+                Spacer(minLength: AOMSpace.x2)
+                Text(title).aomText(AOMFont.cardTitle, AOMColor.text)
+                Text(detail).aomText(AOMFont.callout, AOMColor.textGuide)
+            }
+            .lineLimit(1)
+            .padding(AOMSpace.x3)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.module * 2, maxHeight: .infinity, alignment: .leading)
+        }
+        .buttonStyle(AOMModuleButtonStyle(lit: true))
+        .accessibilityLabel(title)
+        .accessibilityValue(detail)
+        .overlay(alignment: .topTrailing) { accessory.padding(AOMSpace.x3) }
     }
 }
 

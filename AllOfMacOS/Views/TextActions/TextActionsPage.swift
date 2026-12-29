@@ -114,7 +114,7 @@ struct TextActionsPage: View {
             Section("Actions") {
                 ForEach(settings.actions) { action in
                     AOMListRow(action.id.title, dimmed: !action.isOn) {
-                        AOMIconTile(action.id.symbol, tint: action.id.tint, active: action.isOn)
+                        AOMToolGlyph(action.id.symbol, active: action.isOn)
                     } trailing: {
                         // 9.5.2: also while the bar is off; the choice is kept for it.
                         Toggle(action.id.title, isOn: switchBinding(action.id))
@@ -190,14 +190,14 @@ struct TextActionsPage: View {
             List(selection: listSelection(actions: false)) {
                 Section("Bar and Apps") {
                     AOMListRow("Selection Bar", detail: settings.isOn ? "On" : "Off") {
-                        AOMIconTile("character.cursor.ibeam", tint: .teal, active: settings.isOn)
+                        AOMToolGlyph("character.cursor.ibeam", active: settings.isOn)
                     }
                     .tag(TextActionsPageItem.bar)
                     .listRowSeparator(.hidden)
                     .aomRowPlate(selection == .bar)
                     AOMListRow("Excluded Apps", detail: settings.excludedApps.isEmpty ? "None"
                                                          : TextActionsExcludedAppsDetail.count(settings.excludedApps.count)) {
-                        AOMIconTile("hand.raised.fill", tint: .red)
+                        AOMToolGlyph("hand.raised")
                     }
                     .tag(TextActionsPageItem.excludedApps)
                     .listRowSeparator(.hidden)

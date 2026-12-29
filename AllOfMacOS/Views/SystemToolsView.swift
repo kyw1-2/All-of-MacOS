@@ -344,7 +344,7 @@ struct SystemToolsView: View {
         let selected = !searching && selectedGroup == group && (part == nil || group != nil)
         return Button { selectedGroup = group; part = nil; query = "" } label: {
             HStack(spacing: AOMSpace.x2) {
-                AOMIconTile(symbol, tint: group?.tint ?? .graphite, size: AOMIcon.identityRow)
+                AOMToolGlyph(symbol, size: AOMIcon.identityRow)
                 Text(title)
                     .font(AOMFont.body.weight(selected ? .semibold : .regular))
                     .foregroundStyle(AOMColor.text)
@@ -352,7 +352,7 @@ struct SystemToolsView: View {
             }
                 .padding(.horizontal, AOMSpace.x2)
                 .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
-                .background { AOMRowPlate(selected: selected, tint: group?.tint) }
+                .background { AOMRowPlate(selected: selected) }
                 .contentShape(Rectangle())
         }
         .buttonStyle(AOMRowButtonStyle())

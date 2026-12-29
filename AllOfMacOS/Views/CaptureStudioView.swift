@@ -700,15 +700,21 @@ struct CaptureStudioView: View {
     /// The modes with a tile of their own, in order; the rest are under More.
     static let tileIDs = ["area", "window", "fullScreen", "scrolling", "text", "record"]
 
-    /// Every way to capture as a capsule of its own, pressed anywhere, with its
-    /// keys under its name (9.10; one flat bar before): the timer and the
-    /// rarer tools are two more, so every line is full.
+    /// 9.12: an area is what most captures are, so it is the large one, with
+    /// its timer; the other ways stand beside it, three and three. They were
+    /// eight capsules of one size.
     private var captureTiles: some View {
         let shown = Self.tileIDs.compactMap { id in tools.first { $0.id == id } }
-        return AOMModuleGrid(minimum: AOMSize.captureTile, gap: AOMSpace.x2, even: true) {
-            ForEach(shown) { tile($0) }
-            selfTimerMenu
-            moreMenu
+        return HStack(spacing: AOMSpace.x2) {
+            if let area = shown.first {
+                AOMLeadModule(title: area.title, detail: area.shortcut ?? area.about, symbol: area.symbol, action: area.action) { selfTimerMenu }
+                    .help(area.shortcut.map { "\(area.title) (\($0))" } ?? area.title)
+                    .frame(width: AOMSize.leadWidth)
+            }
+            AOMModuleGrid(minimum: AOMSize.captureTile, gap: AOMSpace.x2, even: true) {
+                ForEach(shown.dropFirst()) { tile($0) }
+                moreMenu
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -735,12 +741,18 @@ struct CaptureStudioView: View {
     /// interval). 9.0: one menu; a click used to start it and only a long
     /// press showed the lengths.
     private var selfTimerMenu: some View {
-        AOMModuleMenu(title: "Self-Timer", value: "\(selfTimerInterval) seconds", symbol: "timer") {
+        Menu {
             Button("Capture an Area in \(selfTimerInterval) Seconds") { CaptureCoordinator.shared.captureWithSelfTimer() }
             Divider()
             AOMPicker("Count Down", selection: $selfTimerInterval, SelfTimerInterval.choices, id: \.self) { Text("\($0) Seconds").tag($0) }
             .pickerStyle(.inline)
+        } label: {
+            Label("\(selfTimerInterval) s", systemImage: "timer")
         }
+        .menuStyle(.aomSoft)
+        .fixedSize()
+        .accessibilityLabel("Self-Timer")
+        .accessibilityValue("\(selfTimerInterval) seconds")
         .help("Self-Timer: capture an area after \(selfTimerInterval) seconds")
     }
 

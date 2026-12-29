@@ -32,15 +32,23 @@ struct AOMSidebarTile: View {
             case .home: AOMSidebarDayTile(size: size)
             case .clipboard: AOMSidebarClipTile(size: size)
             case .focus: AOMSidebarFocusTile(size: size)
-            default: AOMIconTile(identity: tab.identity, size: size)
+            default: AOMSidebarGlyph(tab: tab, size: size)
             }
         } else {
-            AOMIconTile(identity: tab.identity, size: size)
+            AOMSidebarGlyph(tab: tab, size: size)
         }
     }
 }
 
-/// The square of `AOMIconTile` with something other than a symbol in it.
+/// The tool's symbol in its own ink.
+private struct AOMSidebarGlyph: View {
+    let tab: AOMMainTab
+    let size: CGFloat
+
+    var body: some View { AOMToolGlyph(AOMSidebarRoutes.symbol(for: tab), ink: tab.identity.color, size: size) }
+}
+
+/// A small square holding what was copied: a colour, a picture.
 private struct AOMSidebarFace<Face: View>: View {
     let size: CGFloat
     let fill: Color
@@ -61,22 +69,16 @@ private struct AOMSidebarFace<Face: View>: View {
     }
 }
 
-/// Today: the day of the month on the tool's own colour.
+/// Today: the day of the month in the square of a calendar's page.
 private struct AOMSidebarDayTile: View {
     let size: CGFloat
     @State private var day = Calendar.current.component(.day, from: Date())
 
     var body: some View {
-        AOMSidebarFace(size: size, fill: AOMMainTab.home.identity.fill) {
-            Text("\(day)")
-                .font(.system(size: (size * 0.56).rounded(), weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .fixedSize()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
-            day = Calendar.current.component(.day, from: Date())
-        }
+        AOMToolGlyph("\(day).square", ink: AOMBrand.sunrise, size: size)
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+                day = Calendar.current.component(.day, from: Date())
+            }
     }
 }
 
@@ -151,7 +153,7 @@ private struct AOMSidebarClipTile: View {
         } else { icon }
     }
 
-    private var icon: some View { AOMIconTile(identity: AOMMainTab.clipboard.identity, size: size) }
+    private var icon: some View { AOMSidebarGlyph(tab: .clipboard, size: size) }
 
     private var shown: ClipboardEntry? {
         guard let id = clip.value.last,
@@ -203,7 +205,7 @@ private struct AOMSidebarFocusTile: View {
             }
             .frame(width: size, height: size)
         } else {
-            AOMIconTile(identity: AOMMainTab.focus.identity, size: size)
+            AOMSidebarGlyph(tab: .focus, size: size)
         }
     }
 }

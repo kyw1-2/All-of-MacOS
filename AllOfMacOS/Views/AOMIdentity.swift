@@ -51,6 +51,8 @@ enum AOMBrand {
     static let graphite = Color.aomInk(0x7E828C, 0xA6A9B1, 0x646870, 0xC1C4CA)
     /// Recap: rose, clear of the danger red (9.0; Focus wore it before).
     static let rose = Color.aomInk(0xE04C78, 0xFD83A1, 0xB9355F, 0xFEAEBE)
+    /// Today: the day ahead, 3:1 as a bare symbol on the sidebar.
+    static let sunrise = Color.aomInk(0xB8650A, 0xF2A541, 0x8F4E05, 0xF8C681)
     /// Menu Bar: a muted lavender, system chrome rather than a tool's colour.
     static let lavender = Color.aomInk(0x8E79AF, 0xB3A2CF, 0x725F8F, 0xCBBEE1)
 }
@@ -194,6 +196,33 @@ struct AOMIconTile: View {
                 shape.strokeBorder(contrast == .increased ? AOMColor.strongLine : Color.black.opacity(0.12),
                                    lineWidth: contrast == .increased ? 1 : 0.5)
             }
+            .accessibilityHidden(true)
+    }
+}
+
+/// 9.12: a tool's or a category's symbol with nothing round it, in the frame a
+/// tile would take, so names stay in line. The sidebar draws it in the tool's
+/// ink, as Finder does; a list inside a page in the words' ink. White symbols on
+/// coloured squares stood in the sidebar and again in the list beside it.
+struct AOMToolGlyph: View {
+    let symbol: String
+    var ink: Color = AOMColor.text
+    var size: CGFloat = AOMIcon.sidebarTile
+    var active = true
+
+    init(_ symbol: String, ink: Color = AOMColor.text, size: CGFloat = AOMIcon.sidebarTile, active: Bool = true) {
+        self.symbol = AOMIdentity.outline(symbol)
+        self.ink = ink
+        self.size = size
+        self.active = active
+    }
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: (size * 0.68).rounded(), weight: .medium))
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(active ? ink : AOMColor.textSecondary)
+            .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
 }

@@ -206,7 +206,9 @@ enum AOMSize {
     /// What a page works on, and a folded part's line: a step under a module.
     static let workTab = CGSize(width: 112, height: 44)
     static let foldRow: CGFloat = 48
-    static let foldDisc: CGFloat = 32
+    /// 9.12: what a page is opened for, over two lines of modules beside it.
+    static let leadWidth: CGFloat = 232
+    static let leadDisc: CGFloat = 52
     /// A way to capture, and a place to put a window.
     static let captureTile: CGFloat = 156
     static let placeButton = CGSize(width: 64, height: 48)
@@ -620,11 +622,13 @@ enum AOMColor {
     static func pane(_ scheme: ColorScheme, active: Bool) -> Color {
         Color.white.opacity(scheme == .dark ? (active ? 0.11 : 0.07) : (active ? 0.82 : 0.58))
     }
-    /// 9.10: a module: grey glass at rest, lit while it is on.
+    /// 9.12: a module is of the same white glass as the panes beside it, and
+    /// brighter while it is on; its disc says that it is. Grey slabs darker
+    /// than the page stood beside white cards, and the page looked dirty.
     static func module(_ scheme: ColorScheme, lit: Bool, active: Bool, solid: Bool) -> Color {
-        if solid { return lit ? (active ? groupHover : group) : (active ? groupPressed : groupHover) }
-        if scheme == .dark { return Color.white.opacity(lit ? (active ? 0.24 : 0.20) : (active ? 0.12 : 0.08)) }
-        return lit ? Color.white.opacity(active ? 1 : 0.92) : Color.black.opacity(active ? 0.09 : 0.055)
+        if solid { return active ? groupHover : group }
+        if scheme == .dark { return Color.white.opacity(lit ? (active ? 0.20 : 0.16) : (active ? 0.12 : 0.07)) }
+        return Color.white.opacity(lit ? (active ? 0.99 : 0.94) : (active ? 0.86 : 0.62))
     }
     /// 0.5 pt edges; 1 pt with Increase Contrast or Show Borders.
     static let hairline = Color(nsColor: .separatorColor)
