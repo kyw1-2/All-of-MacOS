@@ -222,6 +222,7 @@ public struct FileNameChanges: Sendable {
     private var replaced = IndexSet()
     private var base: FileNameIndex?
     public var count: Int { folders.count }
+    public private(set) var revision: UInt64 = 0
 
     public init() {}
 
@@ -238,10 +239,14 @@ public struct FileNameChanges: Sendable {
             if let index { for path in folders.keys { rememberSpan(path, in: index) } }
         }
         var waiting = Array(Set(paths)), known: Set<String> = []
-        defer { join() }
+        var touched = false
+        defer {
+            if touched { join(); revision &+= 1 }
+        }
         while let path = waiting.popLast() {
             guard known.count <= limit, folders.count <= limit else { return false }
             guard known.insert(path).inserted, !Self.isSpared(path, spared) else { continue }
+            touched = true
             let before = folders[path]
             let span = before == nil ? index.flatMap { rememberSpan(path, in: $0) } : nil
             guard let now = FileNameIndex.names(in: path.isEmpty ? "/" : path) else { folders[path] = []; continue }

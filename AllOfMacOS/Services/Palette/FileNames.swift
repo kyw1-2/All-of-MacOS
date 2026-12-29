@@ -49,8 +49,8 @@ final class FileNames: ObservableObject, AOMExtraService {
         isOn = false
         making?.cancel()
         making = nil
-        shelf.close()
-        (opening, state, closed) = (nil, .off, 0)
+        close()
+        (state, closed) = (.off, 0)
         try? FileManager.default.removeItem(at: Self.file.deletingLastPathComponent())
     }
 
@@ -103,7 +103,7 @@ final class FileNames: ObservableObject, AOMExtraService {
         guard isOn, opening == nil else { return }
         opening = Task { [weak self] in
             let index = await Task.detached(priority: .userInitiated) { FileNameIndex(contentsOf: Self.file) }.value
-            guard let self, self.isOn, self.opening != nil else { return }
+            guard let self, self.isOn, !Task.isCancelled, self.opening != nil else { return }
             guard let index else { self.make(); return }
             self.put(index)
             if Date().timeIntervalSince(index.made) > Self.freshFor { self.make() }
@@ -112,7 +112,7 @@ final class FileNames: ObservableObject, AOMExtraService {
 
     /// The launcher is gone.
     func close() {
-        guard opening != nil else { return }
+        opening?.cancel()
         opening = nil
         changed = nil
         shelf.close()
@@ -158,22 +158,25 @@ final class FileNames: ObservableObject, AOMExtraService {
     /// The list and what has changed since, for whoever looks something up.
     private final class Shelf: @unchecked Sendable {
         private let queue = DispatchQueue(label: "com.kyw.allofmacos.file-names", qos: .userInitiated)
-        private let kept = AOMLocked<(index: FileNameIndex, changes: FileNameChanges)?>(nil)
+        private let current = AOMLocked<Observation?>(nil)
         private var stream: FSEventStreamRef?
-        /// Both on `queue`.
-        private var told: (@MainActor () -> Void)?
-        private var overflow: (@MainActor () -> Void)?
 
         func open(_ index: FileNameIndex, changed: @escaping @MainActor () -> Void, overflow: @escaping @MainActor () -> Void) {
             close()
-            kept.withValue { $0 = (index, FileNameChanges()) }
-            queue.sync { (told, self.overflow) = (changed, overflow) }
-            var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
+            let session = Observation(index, changed: changed, overflow: overflow)
+            current.value = session
+            var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(session).toOpaque(),
+                retain: { raw in
+                    if let raw { _ = Unmanaged<Observation>.fromOpaque(raw).retain() }
+                    return raw
+                }, release: { raw in
+                    if let raw { Unmanaged<Observation>.fromOpaque(raw).release() }
+                }, copyDescription: nil)
             let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
                 guard let info else { return }
                 let list = (Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as NSArray) as? [String] ?? []
                 let lost = (0..<count).contains { flags[$0] & FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs) != 0 }
-                Unmanaged<Shelf>.fromOpaque(info).takeUnretainedValue().changed(list, lost: lost)
+                Unmanaged<Observation>.fromOpaque(info).takeUnretainedValue().changed(list, lost: lost)
             }
             guard let made = FSEventStreamCreate(kCFAllocatorDefault, callback, &context, ["/"] as CFArray, index.event, 0.3,
                                                  FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes)) else { return }
@@ -187,37 +190,61 @@ final class FileNames: ObservableObject, AOMExtraService {
         }
 
         func close() {
+            current.value?.close()
+            current.value = nil
             if let stream {
                 FSEventStreamStop(stream)
                 FSEventStreamInvalidate(stream)
                 FSEventStreamRelease(stream)
             }
             stream = nil
-            // Nobody is told once this returns.
-            queue.sync { (told, overflow) = (nil, nil) }
-            kept.withValue { $0 = nil }
         }
 
-        /// On `queue`.
-        private func changed(_ paths: [String], lost: Bool) {
-            guard let overflow, let told, var (index, changes) = kept.value else { return }
+        func find(_ term: FileNameTerm) -> (hits: [FileNameHit], total: Int)? {
+            current.value?.find(term)
+        }
+    }
+
+    /// Each stream has its own state. Closing invalidates queued deliveries
+    /// without waiting for the file event queue to finish directory I/O.
+    final class Observation: @unchecked Sendable {
+        private let index: FileNameIndex
+        private let changes = AOMLocked<FileNameChanges?>(FileNameChanges())
+        private let told: @MainActor () -> Void
+        private let overflow: @MainActor () -> Void
+        private var reportedLoss = false // serial event queue only
+
+        init(_ index: FileNameIndex, changed: @escaping @MainActor () -> Void, overflow: @escaping @MainActor () -> Void) {
+            self.index = index
+            self.told = changed
+            self.overflow = overflow
+        }
+
+        func close() { changes.value = nil }
+
+        func changed(_ paths: [String], lost: Bool, sparing spared: Set<String> = FileNameIndex.spared) {
+            guard var next = changes.value else { return }
+            let before = next.revision
             let data = "/System/Volumes/Data"
             let folders = paths.map { path -> String in
                 let path = path.hasPrefix(data) ? String(path.dropFirst(data.count)) : path
                 return path.hasSuffix("/") ? String(path.dropLast()) : path
             }
-            let isWhole = changes.read(folders, in: index)
-            kept.withValue { if $0?.index === index { $0?.changes = changes } }
-            DispatchQueue.main.async { told() }
-            if !isWhole || lost {
-                self.overflow = nil
-                DispatchQueue.main.async { overflow() }
+            let isWhole = next.read(folders, in: index, sparing: spared)
+            let didRead = before != next.revision
+            let needsRebuild = !reportedLoss && (!isWhole || lost)
+            guard didRead || needsRebuild else { return }
+            if didRead { changes.withValue { if $0 != nil { $0 = next } } }
+            if needsRebuild { reportedLoss = true }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.changes.value != nil else { return }
+                if didRead { self.told() }
+                if needsRebuild, self.changes.value != nil { self.overflow() }
             }
         }
 
         func find(_ term: FileNameTerm) -> (hits: [FileNameHit], total: Int)? {
-            guard let (index, changes) = kept.value else { return nil }
-            return changes.search(term, in: index)
+            changes.value?.search(term, in: index)
         }
     }
 }
