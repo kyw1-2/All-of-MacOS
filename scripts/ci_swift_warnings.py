@@ -10,25 +10,38 @@ import argparse
 import collections
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 DEFAULT_BASELINE = Path(__file__).resolve().parent / "baselines/swift-release-warnings.json"
-# Parse compiler diagnostics, not grep'd source lines or quoted build commands.
-# Handle both raw swift output and timestamps/job names from gh run view --log.
-ROOTS = r"AOMCore|AllOfMacOS|AOMMenuBarNative|AOMMain|Extensions|HardwareHelper|XPC"
-LOCATION = re.compile(r"(?:^|[/\s])(?P<file>(?:" + ROOTS + r")/[^:\n]+?\.swift):"
-                      r"(?P<line>[0-9]+):(?P<col>[0-9]+): warning: (?P<message>.+)")
 ESCAPE = re.compile(r"\x1b\][^\x1b\x07]*(?:\x1b\\|\x07)|\x1b\[[0-?]*[ -/]*[@-~]")
 TAG = re.compile(r"\s+\[#[^]]+\]$")
 TIMING = re.compile(r"\btook [0-9]+(?:\.[0-9]+)?ms to type-check\b")
 
 
-def warnings(lines):
+def tracked_sources(checkout):
+    # Source roots can change when a target is split out. Collect files from
+    # the *scanned checkout*, not the parser's directory or an old module list.
+    output = subprocess.check_output(["git", "-C", checkout, "ls-files", "-z", "--", "*.swift"])
+    paths = (entry for entry in output.decode("utf-8", errors="surrogateescape").split("\0") if entry)
+    return {path for path in paths if "/" in path and path.split("/")[0] not in
+            {"scripts", "docs", "Tests"} and not path.split("/")[0].endswith("Tests")}
+
+
+def warnings(lines, sources):
+    if not sources:
+        raise ValueError("no tracked production Swift files in the checkout")
+    roots = "|".join(sorted({re.escape(path.split("/", 1)[0]) for path in sources}))
+    # Accept raw compiler output and gh run view --log timestamps/job names.
+    # Then require a real tracked source: emitted diagnostics for dependency
+    # checkouts, tests, generated build products and tools are out of scope.
+    location = re.compile(r"(?:^|[/\s])(?P<file>(?:" + roots + r")/[^:\n]+?\.swift):"
+                          r"(?P<line>[0-9]+):(?P<col>[0-9]+): warning: (?P<message>.+)")
     locations = set()
     for raw in lines:
-        match = LOCATION.search(ESCAPE.sub("", raw.rstrip()))
-        if match:
+        match = location.search(ESCAPE.sub("", raw.rstrip()))
+        if match and match["file"] in sources:
             message = TAG.sub("", match["message"])
             if not TIMING.search(message):
                 locations.add((match["file"], message, int(match["line"]), int(match["col"])))
@@ -47,11 +60,12 @@ def main():
     parser.add_argument("--commit", default="", help="Full SHA of a reviewed clean release, for record")
     parser.add_argument("--run", default="", help="CI run URL for record")
     args = parser.parse_args()
+    sources = tracked_sources(Path.cwd())
     if args.log == "-":
-        current = warnings(sys.stdin)
+        current = warnings(sys.stdin, sources)
     else:
         with open(args.log, encoding="utf-8", errors="replace") as source:
-            current = warnings(source)
+            current = warnings(source, sources)
     if args.mode == "record":
         if not re.fullmatch(r"[0-9a-f]{40}", args.commit) or not args.run.startswith(
             "https://github.com/kyw1-2/All-of-MacOS/actions/runs/"

@@ -6,7 +6,12 @@ from pathlib import Path
 spec = importlib.util.spec_from_file_location("ci_swift_warnings", Path(__file__).with_name("ci_swift_warnings.py"))
 warnings_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(warnings_module)
-warnings = warnings_module.warnings
+FIXTURES = {"AOMCore/Models/Thing.swift", "AOMCore/Views/Thing.swift", "AOMCore/Views/Another.swift",
+            "AOMCore/Thing.swift", "AOMCore/T.swift", "AOMMain/main.swift", "NewUI/Views/Fresh.swift"}
+
+
+def warnings(lines):
+    return warnings_module.warnings(lines, FIXTURES)
 
 
 class SwiftWarningInventory(unittest.TestCase):
@@ -23,6 +28,11 @@ class SwiftWarningInventory(unittest.TestCase):
         extra = warnings([old, duplicate, other]) - warnings([old])
         self.assertEqual(sum(extra.values()), 2)
         self.assertEqual({file for file, _ in extra}, {"AOMCore/Views/Thing.swift", "AOMCore/Views/Another.swift"})
+
+    def test_new_target_scanned_without_extending_a_hardcoded_module_list(self):
+        lines = ["/runner/work/a/NewUI/Views/Fresh.swift:5:9: warning: new UI issue",
+                 "/runner/work/a/.build/checkouts/third-party/NewUI/Other.swift:5:9: warning: vendor"]
+        self.assertEqual(warnings(lines), {("NewUI/Views/Fresh.swift", "new UI issue"): 1})
 
     def test_compiler_notes_timing_and_tests_are_not_release_warnings(self):
         lines = ["AOMCore/Thing.swift:1:9: note: this is a note",

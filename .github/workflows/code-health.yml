@@ -14,7 +14,7 @@ on:
         description: 'Tag, branch or commit to scan (empty: the branch run from)'
         default: ''
       with_tests:
-        description: 'Count code reached only by tests as used'
+        description: 'Compare Periphery with and without test-only usage on the same index'
         type: boolean
         default: false
 
@@ -30,23 +30,29 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.ref || github.sha }}
+          # When scanning another tag, the reporter comes from this workflow's
+          # revision, not the possibly older analysis target.
+          fetch-depth: ${{ inputs.ref && '0' || '1' }}
           persist-credentials: false
       - name: Scan identity
         env:
           WITH_TESTS: ${{ inputs.with_tests && 'yes' || 'no' }}
         run: |
           set -euo pipefail
+          git show "$GITHUB_SHA:scripts/ci_swift_warnings.py" > "$RUNNER_TEMP/report-swift-warnings.py"
+          # The first weekly run each UTC month compares both scopes. Manual
+          # dispatch can request the same pair. Compile once, then reuse it.
+          if [[ "$GITHUB_EVENT_NAME" == schedule && $(date -u +%e) -le 7 ]]; then WITH_TESTS=yes; fi
+          echo "WITH_TESTS=$WITH_TESTS" >> "$GITHUB_ENV"
           {
             echo "commit: $(git rev-parse HEAD)"
             echo "run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            echo "tests counted as users: $WITH_TESTS"
+            echo "always exclude tests in primary scan; also compare test-only usage: $WITH_TESTS"
             swift --version
           } > scan-identity.txt
           printf 'analysis: incomplete\n' > periphery-status.txt
       - name: Clean build with a shared index and type-check timing
         shell: bash
-        env:
-          WITH_TESTS: ${{ inputs.with_tests && 'yes' || 'no' }}
         run: |
           set -euo pipefail
           opts=()
@@ -65,7 +71,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -I -B scripts/ci_swift_warnings.py report "$RUNNER_TEMP/build.log" > compiler-warnings.json
+          python3 -I -B "$RUNNER_TEMP/report-swift-warnings.py" report "$RUNNER_TEMP/build.log" > compiler-warnings.json
           python3 -I - "$RUNNER_TEMP/build.log" <<'PY'
           import pathlib, re, sys
           diagnostics = set()
@@ -81,24 +87,43 @@ jobs:
         run: brew install peripheryapp/periphery/periphery || brew install periphery
       - name: Analyze the index from this checkout
         shell: bash
-        env:
-          WITH_TESTS: ${{ inputs.with_tests && 'yes' || 'no' }}
         run: |
           set -euo pipefail
           store="$(find "$RUNNER_TEMP/aom-health" -type d -path '*/index/store' -print -quit)"
           test -n "$store" || { echo 'analysis: failed (no index)' > periphery-status.txt; exit 1; }
-          scope=(--exclude-tests)
-          if [ "$WITH_TESTS" = yes ]; then scope=(); fi
           version="$(periphery version)"
-          if ! periphery scan --skip-build --index-store-path "$store" ${scope[@]+"${scope[@]}"} \
-               --retain-objc-accessible --retain-codable-properties \
-               --format csv --relative-results > periphery.csv 2> periphery.err; then
-            printf 'analysis: failed (scan)\ntool: %s\n' "$version" > periphery-status.txt
-            tail -30 periphery.err
-            exit 1
+          scan() {
+            local output="$1"; shift
+            if ! periphery scan --skip-build --index-store-path "$store" "$@" \
+                 --retain-objc-accessible --retain-codable-properties \
+                 --format csv --relative-results > "$output.csv" 2> "$output.err"; then
+              printf 'analysis: failed (%s)\ntool: %s\n' "$output" "$version" > periphery-status.txt
+              tail -30 "$output.err"; return 1
+            fi
+          }
+          rows() {
+            python3 -I - "$1.csv" <<'PY'
+          import collections, csv, sys
+          with open(sys.argv[1], newline="", encoding="utf-8") as source:
+              reader = csv.DictReader(source, strict=True)
+              if not {"Kind", "Location", "Hints"}.issubset(reader.fieldnames or []):
+                  sys.exit("Periphery CSV header missing or changed; do not report zero findings")
+              by_hint = collections.Counter(row["Hints"] for row in reader)
+              print(f"{sum(by_hint.values())} ({', '.join(f'{k}: {v}' for k, v in sorted(by_hint.items()))})")
+          PY
+          }
+          scan periphery --exclude-tests
+          excluded="$(rows periphery)"
+          if [ "$WITH_TESTS" = yes ]; then
+            scan periphery-with-tests
+            included="$(rows periphery-with-tests)"
           fi
-          findings="$(python3 -I -c 'import csv; print(sum(1 for _ in csv.DictReader(open("periphery.csv", newline=""))))')"
-          printf 'analysis: complete\nfindings: %s\ntool: %s\n' "$findings" "$version" > periphery-status.txt
+          {
+            echo "analysis: complete"
+            echo "findings (exclude tests): $excluded"
+            if [ "$WITH_TESTS" = yes ]; then echo "findings (include tests): $included"; fi
+            echo "tool: $version"
+          } > periphery-status.txt
       - name: Summary (including incomplete scans)
         if: always()
         shell: bash
@@ -131,6 +156,8 @@ jobs:
             periphery-status.txt
             periphery.csv
             periphery.err
+            periphery-with-tests.csv
+            periphery-with-tests.err
           retention-days: 30
 
   strict-core:
@@ -141,11 +168,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.ref || github.sha }}
+          # When scanning another tag, the reporter comes from this workflow's
+          # revision, not the possibly older analysis target.
+          fetch-depth: ${{ inputs.ref && '0' || '1' }}
           persist-credentials: false
       - name: AOMCore strict-concurrency inventory (not a release build)
         shell: bash
         run: |
           set -euo pipefail
+          git show "$GITHUB_SHA:scripts/ci_swift_warnings.py" > "$RUNNER_TEMP/report-swift-warnings.py"
           status=0
           swift build --target AOMCore -j "$(sysctl -n hw.ncpu)" --scratch-path "$RUNNER_TEMP/aom-strict" \
               -Xswiftc -strict-concurrency=complete > "$RUNNER_TEMP/strict.log" 2>&1 || status=$?
@@ -154,7 +185,7 @@ jobs:
             echo "strict AOMCore build exit: $status"
             swift --version
           } > strict-identity.txt
-          python3 -I -B scripts/ci_swift_warnings.py report "$RUNNER_TEMP/strict.log" > strict-core-warnings.json
+          python3 -I -B "$RUNNER_TEMP/report-swift-warnings.py" report "$RUNNER_TEMP/strict.log" > strict-core-warnings.json
           { echo '### Strict concurrency (Swift 5 mode, Core only)'; cat strict-identity.txt; } >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" != 0 ]; then tail -80 "$RUNNER_TEMP/strict.log"; fi
           exit "$status"
