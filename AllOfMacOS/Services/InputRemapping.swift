@@ -100,7 +100,9 @@ enum HIDKeyMapping {
         // key again since — then that newer pair is what AOM replaces now).
         var stillDisplaced: [UInt64: HIDMappingPair] = [:]
         for pair in displaced where sources.contains(pair.src) { stillDisplaced[pair.src] = pair }
-        for pair in current where !owned.contains(pair) && sources.contains(pair.src) && !desired.contains(pair) {
+        // A matching pair that predates AOM must also survive giving the
+        // key back. Only a pair we already owned is ours to forget.
+        for pair in current where !owned.contains(pair) && sources.contains(pair.src) {
             stillDisplaced[pair.src] = pair
         }
         let ownedSources = Set(current.filter { owned.contains($0) }.map(\.src))
