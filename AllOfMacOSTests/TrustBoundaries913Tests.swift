@@ -32,6 +32,33 @@ final class TrustBoundaries913Tests: XCTestCase {
         XCTAssertNil(AOMLocalProxy.scriptSnapshot(folder: directory), "Never approve a truncated prefix")
     }
 
+    func testApprovedProxyEntryKeepsItsFilenameArgumentsAndSiblingImports() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                               attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let entry = directory.appendingPathComponent(AOMLocalProxy.script)
+        try Data("marker = 'original'".utf8).write(to: directory.appendingPathComponent("aom_fixture.py"))
+        let fixture = """
+        import os, sys
+        from aom_fixture import marker
+        print(marker, os.path.basename(__file__), sys.argv[0] == __file__)
+        """
+        try Data(fixture.utf8).write(to: entry)
+        let snapshot = try XCTUnwrap(AOMLocalProxy.scriptSnapshot(folder: directory))
+        try Data("print('different entry')".utf8).write(to: entry, options: .atomic)
+        let input = try snapshot.standardInput()
+        defer { try? input.close() }
+        let launch = AOMLocalProxy.launch(folder: directory, isExecutable: { _ in false })
+        // No router, sockets, inherited environment, user modules or user files.
+        let result = AOMProcessRunner.run(launch.executable.path, launch.arguments, timeout: 6,
+                                          environment: ["PATH": "/usr/bin:/bin", "HOME": directory.path,
+                                                        "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1"],
+                                          currentDirectory: directory, input: try input.readToEnd(), outputLimit: 2048)
+        XCTAssertEqual(result.status, 0)
+        XCTAssertEqual(String(data: result.stdout, encoding: .utf8), "original \(AOMLocalProxy.script) True\n")
+    }
+
     func testCredentialRoundTripMatchesOriginNotPathOrEditableAddress() throws {
         let record = try XCTUnwrap(AOMAICredential(key: "fixture", base: "https://models.example:443/v1"))
         let data = try record.stored()
