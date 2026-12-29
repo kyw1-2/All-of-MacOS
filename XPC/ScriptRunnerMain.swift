@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import CryptoKit
 import Darwin
 
 final class Runner: NSObject, ScriptRunnerProtocol {
@@ -112,23 +113,26 @@ final class Runner: NSObject, ScriptRunnerProtocol {
 }
 
 final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
-    private func certificate(_ code: SecCode) -> Data? {
-        var info: CFDictionary?; var staticCode: SecStaticCode?
-        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
-              SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let certs = (info as? [String: Any])?[kSecCodeInfoCertificates as String] as? [SecCertificate], let first = certs.first else { return nil }
-        return SecCertificateCopyData(first) as Data
-    }
+    // XPC applies this requirement to the peer of the actual connection,
+    // including subsequent messages. Never identify a caller by looking up
+    // its numerical PID. Like the hardware helper, bind the identifier to our
+    // own signing certificate (AOM Dev or Developer ID); ad-hoc fails closed.
+    private let callerRequirement: String? = {
+        var own: SecCode?, code: SecStaticCode?, raw: CFDictionary?
+        guard SecCodeCopySelf([], &own) == errSecSuccess, let own,
+              SecCodeCopyStaticCode(own, [], &code) == errSecSuccess, let code,
+              SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &raw) == errSecSuccess,
+              let certs = (raw as? [String: Any])?[kSecCodeInfoCertificates as String] as? [SecCertificate],
+              let leaf = certs.first else { return nil }
+        // H"…" in the platform's requirement language takes the SHA-1 certificate fingerprint.
+        let fingerprint = Insecure.SHA1.hash(data: SecCertificateCopyData(leaf) as Data)
+            .map { String(format: "%02x", $0) }.joined()
+        return #"identifier "com.kyw.allofmacos" and certificate leaf = H"\#(fingerprint)""#
+    }()
+
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        guard connection.effectiveUserIdentifier == getuid() else { return false }
-        var guest: SecCode?; var own: SecCode?; var requirement: SecRequirement?
-        let attrs = [kSecGuestAttributePid as String: connection.processIdentifier] as CFDictionary
-        guard SecCodeCopyGuestWithAttributes(nil, attrs, [], &guest) == errSecSuccess,
-              SecCodeCopySelf([], &own) == errSecSuccess,
-              SecRequirementCreateWithString("identifier \"com.kyw.allofmacos\"" as CFString, [], &requirement) == errSecSuccess,
-              let guest, let own, let requirement,
-              SecCodeCheckValidity(guest, [], requirement) == errSecSuccess,
-              let ownCert = certificate(own), certificate(guest) == ownCert else { return false }
+        guard connection.effectiveUserIdentifier == getuid(), let callerRequirement else { return false }
+        connection.setCodeSigningRequirement(callerRequirement)
         let runner = Runner()
         connection.exportedInterface = NSXPCInterface(with: ScriptRunnerProtocol.self)
         connection.exportedObject = runner
