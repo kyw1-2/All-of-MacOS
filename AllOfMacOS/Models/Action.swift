@@ -336,7 +336,6 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
     case sendMIDI = "Send MIDI Message"
     case pickScreenColor = "Pick Color from Screen"
     case hapticFeedback = "Haptic Feedback"
-    case postDistributedNotification = "Post Distributed Notification"
     // Screen capture
     case restartRecording = "Restart Screen Recording"
     // 7.22 (DeepSeek 7.21 report)
@@ -439,6 +438,7 @@ struct TriggerAction: Identifiable, Codable, Hashable {
     private enum CodingKeys: String, CodingKey { case id, actionType, isEnabled, parameters }
     private static let retiredNames: Set<String> = [
         "Launchpad",
+        "Post Distributed Notification",
         "Send OSC Message",
     ]
     fileprivate var retiredFields: [String: SavedTriggerBinding.JSON]?
@@ -688,7 +688,6 @@ struct ActionParameters: Codable, Hashable {
     var midiChannel: Int?   // 1…16
     var midiNumber: Int?    // note, controller or program, 0…127
     var midiValue: Int?     // velocity or controller value, 0…127
-    var notificationName: String?
     /// Haptic Feedback: generic, alignment or levelChange.
     var hapticPattern: String?
 

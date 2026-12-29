@@ -109,10 +109,6 @@ struct ParityActionForm: View {
                 Text("Generic").tag("generic"); Text("Alignment").tag("alignment"); Text("Level Change").tag("levelChange")
             }
             note("Felt only on a Force Touch trackpad while a finger rests on it.")
-        case .postDistributedNotification:
-            TextField("Notification name", text: string(\.notificationName, default: "")).textFieldStyle(.roundedBorder)
-            AOMValueField("Object text (optional)", text: string(\.text, default: ""))
-            note("Other apps observe it with DistributedNotificationCenter; nothing else is sent.")
         case .restartRecording:
             note("Discards the take and records the same area with the same options. The recording bar has the same button.")
         // 7.22

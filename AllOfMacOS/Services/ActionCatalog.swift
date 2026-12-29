@@ -57,7 +57,6 @@ extension ActionType {
         case .recognizeScreenText: return "Text to find, variable, click"
         case .sendMIDI: return "Message, channel, number, value"
         case .hapticFeedback: return "Pattern"
-        case .postDistributedNotification: return "Name, object"
         case .toggleDoNotDisturb: return "Shortcut name (optional)"
         case .runScene: return "Scene"
         default: return ""
@@ -146,7 +145,6 @@ extension ActionType {
         case .toggleDockAutoHide, .setWiFiPower, .bluetoothDevice, .setBluetoothPower, .setAirplaneMode: p.switchMode = "toggle"
         case .sendMIDI: p.midiMessage = "noteOn"; p.midiChannel = 1; p.midiNumber = 60; p.midiValue = 100
         case .hapticFeedback: p.hapticPattern = "generic"
-        case .postDistributedNotification: p.notificationName = "com.kyw.allofmacos.event"
         default: break
         }
         return p
@@ -268,8 +266,6 @@ enum ActionParameterValidation {
             if let value = p.midiValue, !(0...127).contains(value) { return "MIDI value must be 0–127." }
         case .hapticFeedback:
             if let pattern = p.hapticPattern, !["generic", "alignment", "levelChange"].contains(pattern) { return "Unknown haptic pattern." }
-        case .postDistributedNotification:
-            if let name = p.notificationName, name.count > 200 { return "Notification name can be at most 200 characters." }
         default: break
         }
         return nil

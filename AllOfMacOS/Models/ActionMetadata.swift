@@ -518,8 +518,6 @@ extension ActionType {
                                      description: "Shows the system color sampler and copies the chosen color as hex.")
         case .hapticFeedback: return ActionMetadata(category: .utilityActions, symbol: "hand.tap",
                                      description: "Plays a Force Touch trackpad haptic while a finger rests on the trackpad.")
-        case .postDistributedNotification: return ActionMetadata(category: .utilityActions, symbol: "dot.radiowaves.left.and.right",
-                                     description: "Posts a distributed notification that other apps and scripts can observe.")
         case .restartRecording: return ActionMetadata(category: .screenCapture, symbol: "arrow.counterclockwise.circle",
                                      description: "Discards the current screen recording and starts again on the same area.")
         case .runScene: return ActionMetadata(category: .workflow, symbol: "theatermasks",

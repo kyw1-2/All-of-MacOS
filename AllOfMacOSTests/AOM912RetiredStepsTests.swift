@@ -10,6 +10,7 @@ final class AOM912RetiredStepsTests: XCTestCase {
         [
             ("Launchpad", ["label": "Old name"]),
             ("Send OSC Message", ["oscHost": "localhost", "oscPort": 8000, "oscAddress": "/test", "text": "1 2"]),
+            ("Post Distributed Notification", ["notificationName": "test.fixture", "text": "object"]),
         ]
     }
 

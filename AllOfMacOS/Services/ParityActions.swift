@@ -683,7 +683,7 @@ enum ParityActions {
         .switchInputSource, .setSoundInput, .toggleDisplayMirroring, .setDisplayInputSource, .toggleXDRBrightness, .ejectAllDisks, .toggleDockAutoHide,
         .bluetoothDevice, .setWiFiPower, .setBluetoothPower, .setAirplaneMode, .dismissNotifications, .showEmojiPicker,
         .showMenuBarStrip,
-        .recognizeScreenText, .sendMIDI, .pickScreenColor, .hapticFeedback, .postDistributedNotification,
+        .recognizeScreenText, .sendMIDI, .pickScreenColor, .hapticFeedback,
         .restartRecording, .runScene, .convertKeyboardLayout]
 
     static func handles(_ type: ActionType) -> Bool { handled.contains(type) }
@@ -976,11 +976,6 @@ enum ParityActions {
             default: pattern = .generic
             }
             NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
-            completion(true)
-        case .postDistributedNotification:
-            guard let name = nonEmpty(p.notificationName) else { log("Enter a notification name"); completion(false); return }
-            DistributedNotificationCenter.default().postNotificationName(NSNotification.Name(name), object: nonEmpty(p.text),
-                                                                          userInfo: nil, deliverImmediately: true)
             completion(true)
         case .restartRecording:
             guard ScreenRecordingService.shared.isRecording else { log("No screen recording in progress"); completion(false); return }
