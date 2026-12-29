@@ -975,15 +975,16 @@ enum ParityActions {
         case .pickScreenColor:
             let picker = NSColorSampler()
             sampler = picker
-            picker.show { color in
+            picker.show { [weak picker] color in
                 AOMMain.async {
+                    guard let picker, sampler === picker else { completion(false); return }
                     sampler = nil
                     guard let color else { completion(false); return }
                     let hex = ColorHex.string(color)
-                    AOMPlainText.write(hex)
-                    if let name = nonEmpty(p.variableName) { WorkflowVariables.set(name, value: hex) }
-                    GestureHUD.shared.show(title: "Color Copied", detail: hex, icon: "eyedropper")
-                    completion(true)
+                    completion(finishColor(hex, variable: nonEmpty(p.variableName), active: !isCancelled(),
+                        copy: { AOMPlainText.write($0) },
+                        store: { WorkflowVariables.set($0, value: $1) },
+                        didCopy: { GestureHUD.shared.show(title: "Color Copied", detail: hex, icon: "eyedropper") }))
                 }
             }
         case .hapticFeedback:
@@ -1018,6 +1019,14 @@ enum ParityActions {
         default:
             completion(false)
         }
+    }
+
+    static func finishColor(_ hex: String, variable: String?, active: Bool,
+                            copy: (String) -> Bool, store: (String, String) -> Bool, didCopy: () -> Void) -> Bool {
+        guard active, copy(hex) else { return false }
+        let stored = variable.map { store($0, hex) } ?? true
+        didCopy()
+        return stored
     }
 
     private static func nonEmpty(_ value: String?) -> String? {
