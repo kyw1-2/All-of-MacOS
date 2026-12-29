@@ -44,14 +44,6 @@ enum SettingKeys {
         "windowGrabRaises": [.flag(WindowGrab.raisesKey, true)],
         "windowGrabSpared": [.any(WindowGrab.spared.key)],
         "workspaceKeys": [.text(Workspaces.keysKey, Workspaces.Keys.controlOption.rawValue, Workspaces.Keys.allCases.map { ($0.title, $0.rawValue) })],
-        "dockHideWay": [.text(DockHide.wayKey, DockHide.Way.hide.rawValue)],
-        "dockHideSpared": [.any(DockHide.spared.key)],
-        "dockPreviewsDelay": [.number(DockPreviews.delayKey, DockPreviews.usualDelay, decimals: 1)],
-        "dockPreviewsSize": [.text(DockPreviews.sizeKey, DockPreviews.Size.medium.rawValue)],
-        "dockPreviewsSkipsOne": [.flag(DockPreviews.skipsOneKey)],
-        "dockPreviewsSpared": [.any(DockPreviews.spared.key)],
-        "lastWindowApps": [.any(LastWindowQuit.everyKey), .any(LastWindowQuit.apps.key), .any(LastWindowQuit.spared.key)],
-        "lastWindowMenuBar": [.flag(LastWindowQuit.menuBarKey, true)],
         // Typing & Input
         "dictation": [.flag(DictationSettings.cleanupKey), .flag(DictationSettings.historyKey), .text(DictationSettings.languageKey, "auto"),
                       .any(DictationSettings.shortcutKey), .any(DictationSettings.vocabularyKey), .any(DictationSettings.appStylesKey)],
@@ -82,10 +74,6 @@ enum SettingKeys {
         "buttonDrag": ButtonDrag.buttons.map { .number($0.key, 0) } + [.any(ButtonDrag.exceptionsKey)],
         "pointerEngine": [.flag("AOMLinearMouse"), .any(InputRemapSettings.pointerSpeedsKey), .flag("AOMSmoothMouseWheel"), .any("AOMSmoothScrollExceptions")],
         "mouseNavigationAssist": [.flag(MouseNavigationAssist.enabledKey, true)],
-        "holdToQuitApps": [.any(HoldToQuit.apps.key)],
-        "holdToQuitWay": [.text(HoldToQuit.wayKey, HoldToQuit.Way.hold.rawValue)],
-        "holdToQuitSeconds": [.number(HoldToQuit.secondsKey, HoldToQuit.usualSeconds, decimals: 1)],
-        "holdToQuitCloses": [.flag(HoldToQuit.closesKey)],
         // AI
         "agentLimitsAlerts": [.flag(AgentLimitsMonitor.alertsKey, true)],
     ]

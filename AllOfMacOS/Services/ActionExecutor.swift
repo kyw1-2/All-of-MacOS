@@ -458,6 +458,7 @@ class ActionExecutor {
                                       underPointer: Bool = false,
                                       isCancelled: @escaping () -> Bool = { false }, completion: @escaping (Bool) -> Void) {
         guard !isCancelled() else { completion(false); return }
+        guard !action.isRetired else { completion(true); return }
         let action = WorkflowVariables.interpolated(action)
         ActionExecutor.log.debug("Executing \(action.actionType.rawValue, privacy: .public)")
         GestureLog.shared.logFromAnyThread("Executing: \(action.actionType.rawValue)\(actionDetail(action))", level: .action)

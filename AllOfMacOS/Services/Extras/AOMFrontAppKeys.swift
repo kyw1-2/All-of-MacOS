@@ -10,14 +10,14 @@ enum AOMLetterKeys {
         return (0..<UInt16(50)).first { ShortcutMenuPress.character(for: $0)?.lowercased() == wanted }
     }
 
-    static let ansi: [Character: UInt16] = ["q": 12, "w": 13, "x": 7, "c": 8, "v": 9, "o": 31]
+    static let ansi: [Character: UInt16] = ["x": 7, "c": 8, "v": 9, "o": 31]
 
     /// The letter's key, or where it is on a US keyboard.
     static func codeOrUsual(_ letter: Character) -> UInt16 { code(letter) ?? ansi[letter] ?? 0 }
 }
 
-/// Keys that belong to a helper only while one of its apps is in front: ⌘Q in
-/// the apps that are guarded, ⌘X and ⌘V in Finder. One tap for all of them, on
+/// Keys that belong to a helper only while one of its apps is in front,
+/// like ⌘X and ⌘V in Finder. One tap for all of them, on
 /// AOM's input thread, and none at all while no such app is in front.
 @MainActor
 final class AOMFrontAppKeys {
@@ -75,7 +75,7 @@ final class AOMFrontAppKeys {
     private func follow(_ app: NSRunningApplication?, force: Bool) {
         later?.cancel()
         later = nil
-        // The app went while its ⌘Q is still held down. Without this tap the
+        // The app went while a key is still held down. Without this tap the
         // repeats of that press would reach the app behind it.
         held = held.filter { CGEventSource.keyState(.hidSystemState, key: $0) }
         if tap != nil, !held.isEmpty {

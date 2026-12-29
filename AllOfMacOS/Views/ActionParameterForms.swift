@@ -57,7 +57,7 @@ struct ActionParameterForm: View {
         case .waitFor: return .waitFor
         case .disableTriggersForSeconds: return .pause
         case .snapWindowTopHalf, .snapWindowBottomHalf, .breakLoop, .stopAllSequences, .resumeTriggers,
-             .missionControl, .launchpad, .hideOtherApps, .stopMovingWindow, .stopResizingWindow,
+             .missionControl, .hideOtherApps, .stopMovingWindow, .stopResizingWindow,
              .allModifiersUp, .toggleCapsLock, .pressPageUp, .pressPageDown, .pressHome, .pressEnd,
              .pressContextMenuKey, .ctrlLeftClick, .optionLeftClick, .shiftLeftClick, .cmdDoubleClick,
              .startScreenSaver, .sleepDisplay, .toggleHiddenFiles, .openNotificationCenter, .openControlCenter,
@@ -520,7 +520,7 @@ struct ActionParameterForm: View {
         case .breakLoop: return "Leaves the nearest Repeat N Times loop; steps after it in that pass are skipped."
         case .stopAllSequences: return "Cancels every running sequence, including the one that contains this step."
         case .resumeTriggers: return "Ends a pause started by Disable Triggers For X Seconds."
-        case .missionControl, .launchpad: return "Opens the system app. Nothing to configure."
+        case .missionControl: return "Opens the system app. Nothing to configure."
         case .toggleCapsLock, .toggleMuteMicrophone: return "Flips the current state. Nothing to configure."
         case .allModifiersUp: return "Releases every modifier key AOM is holding down. Use it as a safety net after Hold Modifier Key Down."
         case .startDictation: return "Presses Edit › Start Dictation in the frontmost app, or fn fn when it has no such item."

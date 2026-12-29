@@ -40,7 +40,7 @@ enum GestureHUDSignal {
         switch type {
         case .switchSpaceLeft, .switchSpaceRight, .switchToDesktop,
              .moveWindowToPreviousSpace, .moveWindowToNextSpace, .moveWindowToDesktop,
-             .missionControl, .appExpose, .showDesktop, .launchpad,
+             .missionControl, .appExpose, .showDesktop,
              .activateApplication, .launchApplication, .hideApplication, .hideOtherApps, .toggleApplication,
              .showWindowSwitcher, .showCheatSheet, .showAudioMixer, .showClipboardHistory, .showPasteStack,
              .volumeUp, .volumeDown, .muteVolume, .brightnessUp, .brightnessDown, .toggleDarkMode,

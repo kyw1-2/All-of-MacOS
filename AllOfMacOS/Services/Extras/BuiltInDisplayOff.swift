@@ -323,3 +323,10 @@ final class BuiltInDisplayOff: AOMExtraService, ObservableObject {
         return DisplayControlService.configureDisplays(.forAppOnly) { enable($0, id, connected) == 0 }
     }
 }
+
+private enum AOMSpaces {
+    static func function<T>(_ name: String, as type: T.Type) -> T? {
+        // RTLD_DEFAULT
+        dlsym(UnsafeMutableRawPointer(bitPattern: -2), name).map { unsafeBitCast($0, to: type) }
+    }
+}

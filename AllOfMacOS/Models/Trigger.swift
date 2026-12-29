@@ -473,7 +473,7 @@ struct Trigger: Identifiable, Codable, Hashable {
 
 /// Preserve unsupported JSON under the original key through both the preset
 /// and the trackpad store. Regular bindings retain their existing wire format.
-private enum SavedTriggerBinding: Hashable, Encodable {
+enum SavedTriggerBinding: Hashable, Encodable {
     case mapped(ContinuousValueBinding)
     case preserved(JSON)
 
@@ -484,7 +484,7 @@ private enum SavedTriggerBinding: Hashable, Encodable {
         }
     }
 
-    /// For unrecognized or invalid bindings only; never interpreted as actions.
+    /// Opaque JSON for unsupported bindings and retired steps. Never executed.
     enum JSON: Hashable, Codable {
         case object([String: JSON]), array([JSON]), text(String), boolean(Bool), number(Decimal), real(Double), null
 

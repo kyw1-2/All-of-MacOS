@@ -140,45 +140,6 @@ final class AOM94ExtrasTests: XCTestCase {
         XCTAssertFalse(WindowGrab.Keys.controlCommand.held([.command]))
     }
 
-    // MARK: Hold ⌘Q to quit
-
-    func testAShortPressExplainsAndALongOneQuits() {
-        var machine = HoldToQuit.Machine(options: .init(way: .hold, seconds: 0.6))
-        XCTAssertEqual(machine.pressed(12, pid: 7, at: 10), .wait(until: 10.6))
-        XCTAssertEqual(machine.looked(at: 10.3), .nothing)
-        XCTAssertEqual(machine.released(12, at: 10.4), .explain)
-        XCTAssertEqual(machine.looked(at: 10.6), .nothing, "Let go: the timer that was set quits nothing")
-        _ = machine.pressed(12, pid: 7, at: 20)
-        XCTAssertEqual(machine.looked(at: 20.6), .send)
-        XCTAssertEqual(machine.released(12, at: 20.7), .nothing)
-    }
-
-    func testTwoPressesQuitOnlyInTimeAndInOneApp() {
-        var machine = HoldToQuit.Machine(options: .init(way: .twice, seconds: 1))
-        XCTAssertEqual(machine.pressed(12, pid: 7, at: 0), .explain)
-        XCTAssertEqual(machine.pressed(12, pid: 7, at: 0.9), .send)
-        XCTAssertEqual(machine.pressed(12, pid: 7, at: 2), .explain, "After quitting it starts over")
-        XCTAssertEqual(machine.pressed(12, pid: 8, at: 2.2), .explain, "Another app")
-        XCTAssertEqual(machine.pressed(13, pid: 8, at: 2.4), .explain, "Another key")
-        XCTAssertEqual(machine.pressed(13, pid: 8, at: 3.5), .explain, "Too late")
-        machine.letGo()
-        XCTAssertEqual(machine.pressed(13, pid: 8, at: 3.6), .explain)
-    }
-
-    func testTheAppSwitcherKeepsItsQ() {
-        XCTAssertFalse(HoldToQuit.switcherIsUp(since: nil, now: 5) { 100 })
-        XCTAssertTrue(HoldToQuit.switcherIsUp(since: 4, now: 5) { 3 }, "⌘ has been down since before ⇥")
-        XCTAssertFalse(HoldToQuit.switcherIsUp(since: 4, now: 5) { 0.2 }, "⌘ was let go and pressed again")
-    }
-
-    func testTheTimeStaysInItsRange() {
-        let defaults = freshDefaults()
-        XCTAssertEqual(HoldToQuit.Options.read(defaults), .init(way: .hold, seconds: 0.6))
-        defaults.set(9.0, forKey: HoldToQuit.secondsKey)
-        defaults.set("twice", forKey: HoldToQuit.wayKey)
-        XCTAssertEqual(HoldToQuit.Options.read(defaults), .init(way: .twice, seconds: 1.5))
-    }
-
     // MARK: Volume limit
 
     func testTheLimitOnlyLowers() {
@@ -193,26 +154,6 @@ final class AOM94ExtrasTests: XCTestCase {
         XCTAssertEqual(VolumeLimit.lowered(R(level: 0.8), before: R(level: 0.8), limit: 40), 40)
         XCTAssertEqual(AOMVolumeCapRow.choices(with: 45), [10, 20, 30, 40, 45, 50, 60, 70])
         XCTAssertEqual(AOMVolumeCapRow.choices(with: 40), [10, 20, 30, 40, 50, 60, 70])
-    }
-
-    // MARK: Music
-
-    func testMusicIsEndedOnlyWhenNobodyOpenedIt() {
-        var signs = MusicGuard.Signs()
-        XCTAssertFalse(MusicGuard.ends(always: false, shift: false, signs: signs, at: 100), "Opened by hand")
-        signs.playKey = 98
-        XCTAssertTrue(MusicGuard.ends(always: false, shift: false, signs: signs, at: 100))
-        XCTAssertFalse(MusicGuard.ends(always: false, shift: false, signs: signs, at: 104))
-        signs = .init(playKey: nil, headphones: 96)
-        XCTAssertTrue(MusicGuard.ends(always: false, shift: false, signs: signs, at: 100))
-        XCTAssertTrue(MusicGuard.ends(always: true, shift: false, signs: .init(), at: 100))
-        XCTAssertFalse(MusicGuard.ends(always: true, shift: true, signs: .init(), at: 100), "⇧ lets it open")
-    }
-
-    func testThePlayKeyIsToldFromTheVolumeKeys() {
-        XCTAssertTrue(MusicGuard.isPlayKey(16 << 16 | 0x0a << 8))
-        XCTAssertFalse(MusicGuard.isPlayKey(16 << 16 | 0x0b << 8), "Its release")
-        XCTAssertFalse(MusicGuard.isPlayKey(0 << 16 | 0x0a << 8), "Volume up")
     }
 
     // MARK: Cut and paste in Finder
@@ -235,93 +176,12 @@ final class AOM94ExtrasTests: XCTestCase {
 
     // MARK: The Dock
 
-    func testOnlyAQuickClickOnTheFrontAppPutsItAway() {
-        let press = DockHide.Press(pid: 5, at: CGPoint(x: 100, y: 20), time: 10)
-        let near = CGPoint(x: 102, y: 21)
-        XCTAssertTrue(DockHide.isClick(press, releasedAt: near, time: 10.2, front: 5))
-        XCTAssertFalse(DockHide.isClick(press, releasedAt: near, time: 10.5, front: 5), "The Dock's menu")
-        XCTAssertFalse(DockHide.isClick(press, releasedAt: CGPoint(x: 130, y: 20), time: 10.2, front: 5), "A drag")
-        XCTAssertFalse(DockHide.isClick(press, releasedAt: near, time: 10.2, front: 6))
-        XCTAssertFalse(DockHide.isClick(nil, releasedAt: near, time: 10.2, front: nil), "Nothing was pressed and nothing is in front")
-    }
-
     func testClicksAwayFromTheEdgesAskNothing() {
         let screens = [CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: 1440, y: -100, width: 1920, height: 1080)]
         XCTAssertTrue(AOMDockPlace.isNearEdge(CGPoint(x: 700, y: 30), screens: screens))
         XCTAssertTrue(AOMDockPlace.isNearEdge(CGPoint(x: 3340, y: 500), screens: screens))
         XCTAssertFalse(AOMDockPlace.isNearEdge(CGPoint(x: 700, y: 500), screens: screens))
         XCTAssertFalse(AOMDockPlace.isNearEdge(CGPoint(x: 700, y: 895), screens: screens), "The menu bar")
-    }
-
-    func testAPreviewStandsBesideItsIconAndInsideTheScreen() {
-        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900), size = CGSize(width: 400, height: 200)
-        let icon = CGRect(x: 700, y: 5, width: 60, height: 60)
-        XCTAssertEqual(AOMDockPlace.frame(of: size, beside: icon, side: .bottom, in: screen), CGRect(x: 530, y: 75, width: 400, height: 200))
-        let first = AOMDockPlace.frame(of: size, beside: CGRect(x: 10, y: 5, width: 60, height: 60), side: .bottom, in: screen)
-        XCTAssertEqual(first.minX, 8)
-        let left = AOMDockPlace.frame(of: size, beside: CGRect(x: 5, y: 860, width: 60, height: 40), side: .left, in: screen)
-        XCTAssertEqual(left.minX, 75)
-        XCTAssertEqual(left.maxY, 892)
-        let right = AOMDockPlace.frame(of: size, beside: CGRect(x: 1375, y: 400, width: 60, height: 60), side: .right, in: screen)
-        XCTAssertEqual(right.maxX, 1365)
-        XCTAssertEqual(AOMDockPlace.side(nil), .bottom)
-        XCTAssertEqual(AOMDockPlace.side("left"), .left)
-    }
-
-    func testThePointerMayCrossFromTheIconToThePreview() {
-        let icon = CGRect(x: 700, y: 5, width: 60, height: 60), panel = CGRect(x: 530, y: 75, width: 400, height: 200)
-        XCTAssertTrue(AOMDockPlace.keeps(CGPoint(x: 730, y: 30), item: icon, panel: panel, side: .bottom))
-        XCTAssertTrue(AOMDockPlace.keeps(CGPoint(x: 740, y: 70), item: icon, panel: panel, side: .bottom))
-        XCTAssertTrue(AOMDockPlace.keeps(CGPoint(x: 540, y: 250), item: icon, panel: panel, side: .bottom))
-        XCTAssertFalse(AOMDockPlace.keeps(CGPoint(x: 540, y: 40), item: icon, panel: panel, side: .bottom))
-        XCTAssertFalse(AOMDockPlace.keeps(CGPoint(x: 730, y: 500), item: icon, panel: panel, side: .bottom))
-    }
-
-    func testThePreviewsFitTheScreen() {
-        let card = CGSize(width: 192, height: 144), screen = CGSize(width: 1440, height: 900)
-        XCTAssertEqual(DockPreviewModel.columns(1, side: .bottom, card: card, in: screen), 1)
-        XCTAssertEqual(DockPreviewModel.columns(8, side: .bottom, card: card, in: screen), 6)
-        XCTAssertEqual(DockPreviewModel.columns(4, side: .left, card: card, in: screen), 1)
-        XCTAssertEqual(DockPreviewModel.columns(8, side: .left, card: card, in: screen), 2)
-        XCTAssertTrue(DockPreviews.shows(1, skipsOne: false))
-        XCTAssertFalse(DockPreviews.shows(1, skipsOne: true))
-        XCTAssertFalse(DockPreviews.shows(0, skipsOne: false))
-        XCTAssertTrue(DockPreviews.shows(2, skipsOne: true))
-    }
-
-    // MARK: Quit with the last window
-
-    func testAnAppWithAWindowAnywhereStays() {
-        func window(_ id: CGWindowID, onScreen: Bool = true, layer: Int = 0, title: String = "", size: CGFloat = 400) -> SwitcherServerWindow {
-            SwitcherServerWindow(windowID: id, pid: 9, title: title, frame: CGRect(x: 0, y: 0, width: size, height: size), layer: layer, isOnScreen: onScreen, alpha: 1)
-        }
-        typealias W = AOMAppWindows
-        XCTAssertFalse(W.hasWindow(server: [], told: .count(0)) { _ in 0 })
-        XCTAssertTrue(W.hasWindow(server: [], told: .count(1)) { _ in 0 }, "Minimized, or a question about saving")
-        XCTAssertTrue(W.hasWindow(server: [], told: .noAnswer) { _ in 0 }, "Only a clear no quits an app")
-        XCTAssertTrue(W.hasWindow(server: [window(1)], told: .count(0)) { _ in 0 })
-        XCTAssertTrue(W.hasWindow(server: [window(1, onScreen: false)], told: .count(0)) { _ in 1 }, "On another desktop")
-        XCTAssertFalse(W.hasWindow(server: [window(1, onScreen: false, title: "Old")], told: .count(0)) { _ in 0 }, "Closed, and kept by its app")
-        XCTAssertTrue(W.hasWindow(server: [window(1, onScreen: false, title: "Old")], told: .count(0)) { _ in nil })
-        XCTAssertFalse(W.hasWindow(server: [window(1, layer: 25), window(2, size: 20)], told: .count(0)) { _ in 1 }, "Its menu bar icon")
-    }
-
-    func testOnlyTheChosenAppsQuitAndFinderNever() {
-        func applies(_ id: String?, regular: Bool = true, every: Bool = false, menuBar: Bool = true) -> Bool {
-            LastWindowQuit.applies(id, isRegular: regular, every: every, sparesMenuBarApps: menuBar, chosen: { $0 == "a" }, spared: { $0 == "b" })
-        }
-        XCTAssertTrue(applies("a"))
-        XCTAssertFalse(applies("c"))
-        XCTAssertFalse(applies(nil))
-        XCTAssertTrue(applies("c", every: true))
-        XCTAssertFalse(applies("b", every: true))
-        XCTAssertFalse(applies("com.apple.finder", every: true))
-        XCTAssertFalse(applies("a", regular: false))
-        XCTAssertTrue(applies("a", regular: false, menuBar: false))
-        let window = CGRect(x: 100, y: 50, width: 800, height: 600)
-        XCTAssertTrue(LastWindowQuit.isAtCloseButton(CGPoint(x: 116, y: 68), of: window))
-        XCTAssertFalse(LastWindowQuit.isAtCloseButton(CGPoint(x: 500, y: 68), of: window))
-        XCTAssertFalse(LastWindowQuit.isAtCloseButton(CGPoint(x: 116, y: 400), of: window))
     }
 
     // MARK: The Finder menu

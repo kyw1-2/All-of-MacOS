@@ -34,6 +34,12 @@ enum PreferenceResetRegistry {
         let once = "shown or run once"
         let backupStore = "the backup store's own option"
         let pairs: [(String, String)] = [
+            ("AOMExtra.dockPreviews", "retired switch, kept for rollback"),
+            ("AOMExtra.dockHide", "retired switch, kept for rollback"),
+            ("AOMExtra.lastWindowQuit", "retired switch, kept for rollback"),
+            ("AOMExtra.holdToQuit", "retired switch, kept for rollback"),
+            ("AOMExtra.musicGuard", "retired switch, kept for rollback"),
+            ("AOMExtra.serverWatch", "retired switch, kept for rollback"),
             (AutomationGate.masterSwitchKey, "whether AOM is paused: a reset never pauses or resumes AOM"),
             ("AOMMCPEnabled", "\(consent) (AI tool access)"),
             ("AOMMCPTools", "\(consent) (AI tool access)"),
@@ -95,7 +101,6 @@ enum PreferenceResetRegistry {
             (AOMAIRecordsMode.key, "\(consent) (what a question may read of this Mac)"),
             ("AOMQuickTimers", "timers that still have to ring"),
             (SystemTriggerMonitor.seenKey, "when a daily or weekly automation last ran"),
-            (ServerWatch.servicesKey, "\(made) (which services to look at on the servers in Files)"),
             ("AOMMatchBrightness.curves", "\(made) (how the displays' brightness was matched)"),
             ("AOMBuiltInDisplay.owed", "whether the built-in display has to be turned on again"),
             ("AOMDuckMusic.owed", "the volume to give back to the music"),
@@ -140,6 +145,12 @@ enum PreferenceResetRegistry {
 
     /// Families of AOM keys (one per app, device or hint) a reset keeps, and why.
     static let preservedPrefixes: [String: String] = [
+        "AOMServerWatch.": "retired settings, kept for rollback",
+        "AOMMusicGuard.": "retired settings, kept for rollback",
+        "AOMHoldToQuit.": "retired settings, kept for rollback",
+        "AOMLastWindowQuit.": "retired settings, kept for rollback",
+        "AOMDockHide.": "retired settings, kept for rollback",
+        "AOMDockPreviews.": "retired settings, kept for rollback",
         "AOMShortcutConflictDismissed_": "dismissed hints",
         "AOMAudioOutputUnmute_": "the volume AOM brings back when it unmutes an output without a mute switch",
         "AOMAudioInputUnmute_": "the volume AOM brings back when it unmutes a microphone without a mute switch"

@@ -42,7 +42,7 @@ enum ActionConfirmation {
 enum ExtendedActions {
     static let handled: Set<ActionType> = [
         .switchSpaceLeft, .switchSpaceRight, .switchToDesktop, .moveWindowToPreviousSpace, .moveWindowToNextSpace, .moveWindowToDesktop,
-        .missionControl, .appExpose, .launchpad, .showDesktop, .hideOtherApps,
+        .missionControl, .appExpose, .showDesktop, .hideOtherApps,
         .ctrlLeftClick, .optionLeftClick, .shiftLeftClick, .cmdDoubleClick, .customClick, .scrollCustom, .moveMouseRelative,
         .pasteString, .pressFunctionKey, .modifierKeyDown, .modifierKeyUp, .allModifiersUp, .toggleCapsLock,
         .pressPageUp, .pressPageDown, .pressHome, .pressEnd, .pressArrowKey, .pressContextMenuKey,
@@ -110,7 +110,6 @@ enum ExtendedActions {
             moveWindowToSpace(hotKey: SymbolicHotKeys.desktop(number), target: nil, grab: nil, completion)
         case .missionControl: openSystemApp(["/System/Applications/Mission Control.app"], completion)
         case .appExpose: postHotKey(SymbolicHotKeys.appWindows, completion)
-        case .launchpad: openSystemApp(["/System/Applications/Launchpad.app", "/System/Applications/Apps.app"], completion)
         case .showDesktop: postHotKey(SymbolicHotKeys.showDesktop, completion)
         case .hideOtherApps:
             let front = NSWorkspace.shared.frontmostApplication?.processIdentifier

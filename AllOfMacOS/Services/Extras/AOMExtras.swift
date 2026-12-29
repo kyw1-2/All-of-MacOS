@@ -1,22 +1,20 @@
 import AOMCore
 import AppKit
 
-/// 9.4 (the utility and new-feature specs of December 24): twenty everyday
+/// 9.4 (the utility and new-feature specs of December 24): everyday
 /// helpers. Each has a switch of its own, starts off, and runs nothing while it
 /// is off: no tap, no observer, no timer.
 enum AOMExtra: String, CaseIterable, Identifiable {
     // Windows, keys and sound
-    case windowGrab, holdToQuit, volumeLimit, musicGuard, finderCut
-    // The Dock
-    case dockHide, lastWindowQuit, dockPreviews
+    case windowGrab, volumeLimit, finderCut
     // Finder and the ports
     case finderMenu, cableReport, archivePreview
     // Displays and sleep
     case matchBrightness, builtInDisplay, lidAwake
     // What needed some tuning
     case duckMusic, inUseAlerts, desktopNumber
-    // The three from the new-feature spec
-    case agentLimits, hangulDocuments, serverWatch
+    // Helpers from the new-feature spec
+    case agentLimits, hangulDocuments
     // 9.5: windows and displays
     case windowReturn, workspaces
     // 9.5: files
@@ -51,10 +49,10 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     var keywords: [String] { words.keywords }
 
     /// Those that are finished, for the lists that show them all.
-    static let built: [AOMExtra] = [.windowGrab, .holdToQuit, .volumeLimit, .musicGuard, .finderCut,
-                                    .dockHide, .lastWindowQuit, .dockPreviews, .finderMenu, .cableReport, .archivePreview,
+    static let built: [AOMExtra] = [.windowGrab, .volumeLimit, .finderCut,
+                                    .finderMenu, .cableReport, .archivePreview,
                                     .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber,
-                                    .agentLimits, .hangulDocuments, .serverWatch,
+                                    .agentLimits, .hangulDocuments,
                                     .windowReturn, .workspaces, .fileNames, .downloadNotice, .appRest]
 
     /// The names and words of the helpers at one place, for a search.
@@ -72,34 +70,14 @@ enum AOMExtra: String, CaseIterable, Identifiable {
             Words(title: "Drag windows from anywhere", detail: "Hold ⌃⌘ and drag any part of a window; the right button resizes it",
                   symbol: "arrow.up.and.down.and.arrow.left.and.right", place: .settings(.windows), path: "Settings › Windows",
                   keywords: ["move", "resize", "easy move", "alt drag", "창 옮기기", "창 이동", "아무 데나", "크기 조절", "드래그"])
-        case .holdToQuit:
-            Words(title: "Hold ⌘Q to quit", detail: "In the apps you choose, a quick ⌘Q does nothing",
-                  symbol: "q.square", place: .settings(.automation), path: "Settings › Automation",
-                  keywords: ["quit", "command q", "accident", "종료", "실수", "길게 누르기", "앱 끄기", "커맨드 큐"])
         case .volumeLimit:
             Words(title: "Volume limit", detail: "Lowers a loud speaker after waking or when headphones go away",
                   symbol: "speaker.badge.exclamationmark", place: .page(.audio), path: "Audio › Devices & Effects",
                   keywords: ["loud", "wake", "headphones", "unplug", "큰 소리", "음량 제한", "이어폰", "깨어날 때"])
-        case .musicGuard:
-            Words(title: "Stop Music from opening by itself", detail: "The Play key and earphones no longer open it",
-                  symbol: "music.note", place: .page(.audio), path: "Audio › Devices & Effects",
-                  keywords: ["notunes", "itunes", "play key", "apple music", "뮤직", "애플 뮤직", "재생 키", "저절로"])
         case .finderCut:
             Words(title: "Cut and paste files in Finder", detail: "⌘X, then ⌘V moves them",
                   symbol: "scissors", place: .page(.files), path: "Files › In Finder",
                   keywords: ["cut", "move", "command x", "잘라내기", "파일 옮기기", "이동", "커맨드 엑스"])
-        case .dockHide:
-            Words(title: "Click the Dock icon again to hide", detail: "Hides the app in front, or minimizes or cycles its windows",
-                  symbol: "dock.arrow.down.rectangle", place: .settings(.windows), path: "Settings › Windows",
-                  keywords: ["dock", "minimize", "hide", "독", "숨기기", "최소화", "아이콘"])
-        case .lastWindowQuit:
-            Words(title: "Quit apps when their last window closes", detail: "In the apps you choose",
-                  symbol: "rectangle.badge.xmark", place: .settings(.windows), path: "Settings › Windows",
-                  keywords: ["swift quit", "close", "red button", "마지막 창", "앱 종료", "닫으면", "빨간 단추"])
-        case .dockPreviews:
-            Words(title: "Window previews in the Dock", detail: "Rest on a Dock icon to see its windows",
-                  symbol: "dock.rectangle", place: .settings(.windows), path: "Settings › Windows",
-                  keywords: ["dockdoor", "hover", "thumbnail", "독", "미리보기", "창 목록", "썸네일"])
         case .finderMenu:
             Words(title: "Finder menu", detail: "New File, Copy Path, Open in Terminal and your folders on a right-click",
                   symbol: "contextualmenu.and.cursorarrow", place: .page(.files), path: "Files › In Finder",
@@ -144,10 +122,6 @@ enum AOMExtra: String, CaseIterable, Identifiable {
             Words(title: "HWP to Text", detail: "Copies a Hangul document as Markdown, tables included",
                   symbol: "doc.richtext", place: .page(.files), path: "Files › Tools",
                   keywords: ["hwp", "hwpx", "hangul", "markdown", "한글 문서", "한글 파일", "아래아한글", "한컴", "텍스트 추출"])
-        case .serverWatch:
-            Words(title: "Server watch", detail: "Load, memory, disk and services of the servers in Files",
-                  symbol: "server.rack", place: .page(.files), path: "Files › Servers",
-                  keywords: ["ssh", "linux", "uptime", "disk full", "systemd", "서버", "상태", "부하", "디스크", "서비스"])
         case .windowReturn:
             Words(title: "Put windows back on a monitor", detail: "Plugged in again or after sleep, each window goes back to its place",
                   symbol: "macwindow.badge.plus", place: .settings(.windows), path: "Settings › Windows",
@@ -206,13 +180,8 @@ final class AOMExtras {
     static func service(_ extra: AOMExtra) -> AOMExtraService? {
         switch extra {
         case .windowGrab: WindowGrab()
-        case .holdToQuit: HoldToQuit()
         case .volumeLimit: VolumeLimit()
-        case .musicGuard: MusicGuard()
         case .finderCut: FinderCut()
-        case .dockHide: DockHide()
-        case .lastWindowQuit: LastWindowQuit()
-        case .dockPreviews: DockPreviews()
         case .finderMenu: FinderMenuHost()
         case .matchBrightness: MatchBrightness()
         case .builtInDisplay: BuiltInDisplayOff.shared
@@ -221,7 +190,6 @@ final class AOMExtras {
         case .inUseAlerts: InUseAlerts()
         case .desktopNumber: DesktopNumber.shared
         case .agentLimits: AgentLimitsMonitor.shared
-        case .serverWatch: ServerWatch.shared
         case .windowReturn: WindowReturn()
         case .workspaces: Workspaces.shared
         case .fileNames: FileNames.shared

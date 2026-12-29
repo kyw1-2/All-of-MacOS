@@ -324,8 +324,6 @@ extension ActionType {
                                      description: "Opens Mission Control.")
         case .appExpose: return ActionMetadata(category: .spacesMissionControl, symbol: "square.grid.3x3",
                                      description: "Shows all windows of the frontmost app (needs the ⌃↓ system shortcut enabled).")
-        case .launchpad: return ActionMetadata(category: .spacesMissionControl, symbol: "square.grid.2x2",
-                                     description: "Opens Launchpad (Apps on recent macOS).")
         case .showDesktop: return ActionMetadata(category: .spacesMissionControl, symbol: "menubar.dock.rectangle",
                                      description: "Slides windows aside to reveal the desktop (uses the system Show Desktop key).")
         case .hideOtherApps: return ActionMetadata(category: .applicationControl, symbol: "eye.slash.circle",
@@ -516,14 +514,10 @@ extension ActionType {
                                      description: "Reads text on the pointer's display and clicks a phrase or stores all of it.")
         case .sendMIDI: return ActionMetadata(category: .utilityActions, symbol: "pianokeys",
                                      description: "Sends a note, controller or program change from AOM's virtual MIDI source.")
-        case .sendOSC: return ActionMetadata(category: .utilityActions, symbol: "network",
-                                     description: "Sends an Open Sound Control message over UDP.")
         case .pickScreenColor: return ActionMetadata(category: .utilityActions, symbol: "eyedropper",
                                      description: "Shows the system color sampler and copies the chosen color as hex.")
         case .hapticFeedback: return ActionMetadata(category: .utilityActions, symbol: "hand.tap",
                                      description: "Plays a Force Touch trackpad haptic while a finger rests on the trackpad.")
-        case .postDistributedNotification: return ActionMetadata(category: .utilityActions, symbol: "dot.radiowaves.left.and.right",
-                                     description: "Posts a distributed notification that other apps and scripts can observe.")
         case .restartRecording: return ActionMetadata(category: .screenCapture, symbol: "arrow.counterclockwise.circle",
                                      description: "Discards the current screen recording and starts again on the same area.")
         case .runScene: return ActionMetadata(category: .workflow, symbol: "theatermasks",

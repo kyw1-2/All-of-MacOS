@@ -6,7 +6,6 @@ import Carbon
 import CoreMIDI
 import CoreWLAN
 import IOBluetooth
-import Network
 
 // 3.1.0 parity actions: the remaining BetterTouchTool, Paste and CleanShot X
 // features that run locally (no cloud, Magic Mouse or Stream Deck). Pure logic
@@ -565,7 +564,7 @@ enum ScreenTextSearch {
     }
 }
 
-// MARK: - MIDI and OSC
+// MARK: - MIDI
 
 enum MIDIMessage {
     enum Kind: String, CaseIterable, Identifiable {
@@ -621,114 +620,6 @@ final class MIDIOutput {
         // One word always fits an empty list, so the returned packet is not needed.
         _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, 1, &word)
         return MIDIReceivedEventList(source, &list) == noErr
-    }
-}
-
-enum OSCMessage {
-    enum Argument: Equatable {
-        case int(Int32), float(Float), string(String), bool(Bool)
-        var tag: Character {
-            switch self {
-            case .int: return "i"
-            case .float: return "f"
-            case .string: return "s"
-            case .bool(let value): return value ? "T" : "F"
-            }
-        }
-    }
-
-    static func isValidAddress(_ address: String) -> Bool {
-        address.hasPrefix("/") && address.utf8.count <= 512
-            && address.allSatisfy { $0.isASCII && !$0.isWhitespace && $0 != "#" && $0 != "," }
-    }
-
-    /// Whitespace-separated arguments. "Quoted text" is always a string;
-    /// true/false become T/F; integers and decimals become i and f.
-    static func arguments(from text: String) -> [Argument] {
-        tokens(text).map { token, quoted in
-            if quoted { return .string(token) }
-            switch token.lowercased() {
-            case "true": return .bool(true)
-            case "false": return .bool(false)
-            default: break
-            }
-            if let integer = Int32(token) { return .int(integer) }
-            if token.contains(where: { ".eE".contains($0) }), let number = Float(token), number.isFinite { return .float(number) }
-            return .string(token)
-        }
-    }
-
-    static func tokens(_ text: String) -> [(String, Bool)] {
-        var result: [(String, Bool)] = []
-        var current = ""
-        var quoted = false
-        var wasQuoted = false
-        var escaping = false
-        for character in text {
-            if escaping { current.append(character); escaping = false; continue }
-            if quoted {
-                if character == "\\" { escaping = true }
-                else if character == "\"" { quoted = false }
-                else { current.append(character) }
-                continue
-            }
-            if character == "\"" { quoted = true; wasQuoted = true; continue }
-            if character.isWhitespace {
-                if !current.isEmpty || wasQuoted { result.append((current, wasQuoted)) }
-                current = ""; wasQuoted = false
-                continue
-            }
-            current.append(character)
-        }
-        if !current.isEmpty || wasQuoted { result.append((current, wasQuoted)) }
-        return result
-    }
-
-    /// OSC 1.0 packet: padded address, type tags, then big-endian arguments.
-    static func encode(address: String, arguments: [Argument]) -> Data? {
-        guard isValidAddress(address) else { return nil }
-        var data = Data()
-        func append(_ string: String) {
-            var bytes = Array(string.utf8.filter { $0 != 0 })
-            bytes.append(0)
-            while bytes.count % 4 != 0 { bytes.append(0) }
-            data.append(contentsOf: bytes)
-        }
-        append(address)
-        append("," + String(arguments.map(\.tag)))
-        for argument in arguments {
-            switch argument {
-            case .int(let value): withUnsafeBytes(of: value.bigEndian) { data.append(contentsOf: $0) }
-            case .float(let value): withUnsafeBytes(of: value.bitPattern.bigEndian) { data.append(contentsOf: $0) }
-            case .string(let value): append(value)
-            case .bool: break
-            }
-        }
-        return data
-    }
-
-    static func send(_ data: Data, host: String, port: Int, completion: @escaping (Bool) -> Void) {
-        guard let endpointPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)), port > 0, !host.isEmpty else {
-            completion(false); return
-        }
-        let connection = NWConnection(host: NWEndpoint.Host(host), port: endpointPort, using: .udp)
-        let queue = DispatchQueue(label: "com.kyw.allofmacos.osc")
-        var finished = false
-        func finish(_ ok: Bool) {
-            guard !finished else { return }
-            finished = true
-            connection.cancel()
-            DispatchQueue.main.async { completion(ok) }
-        }
-        connection.stateUpdateHandler = { state in
-            switch state {
-            case .ready: connection.send(content: data, completion: .contentProcessed { error in finish(error == nil) })
-            case .failed, .waiting: finish(false)
-            default: break
-            }
-        }
-        connection.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + 3) { finish(false) }
     }
 }
 
@@ -792,7 +683,7 @@ enum ParityActions {
         .switchInputSource, .setSoundInput, .toggleDisplayMirroring, .setDisplayInputSource, .toggleXDRBrightness, .ejectAllDisks, .toggleDockAutoHide,
         .bluetoothDevice, .setWiFiPower, .setBluetoothPower, .setAirplaneMode, .dismissNotifications, .showEmojiPicker,
         .showMenuBarStrip,
-        .recognizeScreenText, .sendMIDI, .sendOSC, .pickScreenColor, .hapticFeedback, .postDistributedNotification,
+        .recognizeScreenText, .sendMIDI, .pickScreenColor, .hapticFeedback,
         .restartRecording, .runScene, .convertKeyboardLayout]
 
     static func handles(_ type: ActionType) -> Bool { handled.contains(type) }
@@ -1063,14 +954,6 @@ enum ParityActions {
                     completion(ok)
                 }
             }
-        case .sendOSC:
-            guard let data = OSCMessage.encode(address: nonEmpty(p.oscAddress) ?? "/aom", arguments: OSCMessage.arguments(from: p.text ?? "")) else {
-                log("OSC address must start with /"); completion(false); return
-            }
-            OSCMessage.send(data, host: nonEmpty(p.oscHost) ?? "127.0.0.1", port: p.oscPort ?? 8000) { ok in
-                if !ok { log("OSC message could not be sent") }
-                completion(ok)
-            }
         case .pickScreenColor:
             let picker = NSColorSampler()
             sampler = picker
@@ -1093,11 +976,6 @@ enum ParityActions {
             default: pattern = .generic
             }
             NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
-            completion(true)
-        case .postDistributedNotification:
-            guard let name = nonEmpty(p.notificationName) else { log("Enter a notification name"); completion(false); return }
-            DistributedNotificationCenter.default().postNotificationName(NSNotification.Name(name), object: nonEmpty(p.text),
-                                                                          userInfo: nil, deliverImmediately: true)
             completion(true)
         case .restartRecording:
             guard ScreenRecordingService.shared.isRecording else { log("No screen recording in progress"); completion(false); return }

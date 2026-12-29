@@ -56,9 +56,7 @@ extension ActionType {
         case .setWiFiPower, .toggleDockAutoHide: return "On, off or toggle"
         case .recognizeScreenText: return "Text to find, variable, click"
         case .sendMIDI: return "Message, channel, number, value"
-        case .sendOSC: return "Host, port, address, arguments"
         case .hapticFeedback: return "Pattern"
-        case .postDistributedNotification: return "Name, object"
         case .toggleDoNotDisturb: return "Shortcut name (optional)"
         case .runScene: return "Scene"
         default: return ""
@@ -146,9 +144,7 @@ extension ActionType {
         case .pickScreenColor: p.variableName = "color"
         case .toggleDockAutoHide, .setWiFiPower, .bluetoothDevice, .setBluetoothPower, .setAirplaneMode: p.switchMode = "toggle"
         case .sendMIDI: p.midiMessage = "noteOn"; p.midiChannel = 1; p.midiNumber = 60; p.midiValue = 100
-        case .sendOSC: p.oscHost = "127.0.0.1"; p.oscPort = 8000; p.oscAddress = "/aom"
         case .hapticFeedback: p.hapticPattern = "generic"
-        case .postDistributedNotification: p.notificationName = "com.kyw.allofmacos.event"
         default: break
         }
         return p
@@ -268,14 +264,8 @@ enum ActionParameterValidation {
             if let channel = p.midiChannel, !(1...16).contains(channel) { return "MIDI channel must be 1–16." }
             if let number = p.midiNumber, !(0...127).contains(number) { return "MIDI note, controller or program must be 0–127." }
             if let value = p.midiValue, !(0...127).contains(value) { return "MIDI value must be 0–127." }
-        case .sendOSC:
-            if let port = p.oscPort, !(1...65_535).contains(port) { return "OSC port must be 1–65535." }
-            if let address = p.oscAddress, !address.isEmpty, !OSCMessage.isValidAddress(address) { return "OSC addresses start with / and contain no spaces." }
-            if let host = p.oscHost, host.count > 253 || host.contains(where: \.isWhitespace) { return "Enter a host name or IP address." }
         case .hapticFeedback:
             if let pattern = p.hapticPattern, !["generic", "alignment", "levelChange"].contains(pattern) { return "Unknown haptic pattern." }
-        case .postDistributedNotification:
-            if let name = p.notificationName, name.count > 200 { return "Notification name can be at most 200 characters." }
         default: break
         }
         return nil

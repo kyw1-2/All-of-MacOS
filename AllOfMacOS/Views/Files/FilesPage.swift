@@ -137,7 +137,6 @@ struct FilesPage: View {
                 favoritesSection
             }
             FilesToolDirectory(model: tools)
-            FilesServersSection()
             InFinderSection()
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {

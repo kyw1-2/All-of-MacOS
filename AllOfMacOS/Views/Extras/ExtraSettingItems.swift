@@ -4,7 +4,7 @@ import SwiftUI
 // 9.4: the rows of the helpers that live in Settings.
 
 extension SettingsCatalog {
-    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + fileItems() + appRestItems() + dockItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
+    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + fileItems() + appRestItems() + agentLimitItems() + terminalItems() }
 
     /// The helpers' rows of a pane that is a page of its own.
     static func helperItems(on category: SettingsCategory) -> [SettingItem] { extraItems().filter { $0.category == category } }
@@ -104,56 +104,6 @@ extension SettingsCatalog {
         ]
     }
 
-    private static func dockItems() -> [SettingItem] {
-        let group = "Dock Icons", hide = AOMExtra.dockHide.keywords, previews = AOMExtra.dockPreviews.keywords
-        return [
-            switchRow(.dockHide, group: group, help: "Only the icon of the app in front does this. Clicking another app brings it forward as always, and an app without a window opens one."),
-            row("dockHideWay", .windows, group, "What the click does", "Hide the app, minimize its windows, or go to the next one", hide) {
-                AOMExtraOptions(.dockHide) {
-                    AOMSettingRow("What the click does", indent: true) {
-                        HubChoicePicker(title: "What the click does", selection: aomSettingString(DockHide.wayKey, DockHide.Way.hide.rawValue),
-                                        options: DockHide.Way.allCases.map { ($0.title, $0.rawValue) })
-                    }
-                }
-            },
-            row("dockHideSpared", .windows, group, "Not for these apps", "Their icon does what the Dock does", hide) {
-                AOMExtraOptions(.dockHide) { AOMExtraAppsRow("Not for these apps", empty: "For every app", list: DockHide.spared) }
-            },
-            switchRow(.dockPreviews, group: group, help: "A click on a window goes to it. The buttons on it minimize or close it. The pictures need Screen Recording; without it there are names and icons."),
-            row("dockPreviewsDelay", .windows, group, "Appears after", "How long the pointer rests on the icon, in seconds", previews) {
-                AOMExtraOptions(.dockPreviews) {
-                    HubSliderRow(icon: "timer", tint: .teal, title: "Appears after", subtitle: "How long the pointer rests on the icon, in seconds",
-                                 key: DockPreviews.delayKey, fallback: DockPreviews.usualDelay, range: DockPreviews.delays, step: 0.1, percent: false)
-                }
-            },
-            row("dockPreviewsSize", .windows, group, "Size of the previews", "Small, medium or large", previews) {
-                AOMExtraOptions(.dockPreviews) {
-                    AOMSettingRow("Size of the previews", indent: true) {
-                        HubChoicePicker(title: "Size of the previews", selection: aomSettingString(DockPreviews.sizeKey, DockPreviews.Size.medium.rawValue),
-                                        options: DockPreviews.Size.allCases.map { ($0.title, $0.rawValue) })
-                    }
-                }
-            },
-            row("dockPreviewsSkipsOne", .windows, group, "Only with two windows or more", "One window needs no choosing", previews) {
-                toggle(.dockPreviews, "Only with two windows or more", "One window needs no choosing", key: DockPreviews.skipsOneKey, usual: false)
-            },
-            row("dockPreviewsSpared", .windows, group, "No previews for", "Apps without a preview", previews) {
-                AOMExtraOptions(.dockPreviews) { AOMExtraAppsRow("No previews for", empty: "Previews for every app", list: DockPreviews.spared) }
-            },
-        ]
-    }
-
-    private static func lastWindowItems() -> [SettingItem] {
-        let group = "Last Window", words = AOMExtra.lastWindowQuit.keywords
-        return [
-            switchRow(.lastWindowQuit, group: group, help: "After the red button or ⌘W. An app that plays, records, or has a window in the Dock or on another desktop stays, and so do all while a camera is on. Unsaved work is asked about as always."),
-            row("lastWindowApps", .windows, group, "Apps", "Which apps quit with their last window", words) { AOMLastWindowAppsRows() },
-            row("lastWindowMenuBar", .windows, group, "Leave menu bar apps running", "Apps without a Dock icon", words) {
-                toggle(.lastWindowQuit, "Leave menu bar apps running", "Apps without a Dock icon", key: LastWindowQuit.menuBarKey, usual: true)
-            },
-        ]
-    }
-
     private static func agentLimitItems() -> [SettingItem] {
         let group = "Agent Limits", words = AOMExtra.agentLimits.keywords
         return [
@@ -179,34 +129,6 @@ extension SettingsCatalog {
         }]
     }
 
-    private static func holdToQuitItems() -> [SettingItem] {
-        let group = "Quitting Apps", words = AOMExtra.holdToQuit.keywords
-        return [
-            switchRow(.holdToQuit, group: group, help: "Only in the apps chosen here. Quitting from the app’s menu always works. Chrome has a warning of its own (Warn Before Quitting in its menu): use one of the two."),
-            row("holdToQuitApps", .automation, group, "Apps", "Where ⌘Q is held back", words) {
-                AOMExtraOptions(.holdToQuit) {
-                    AOMExtraAppsRow("Apps", empty: "Choose an app to begin", list: HoldToQuit.apps)
-                }
-            },
-            row("holdToQuitWay", .automation, group, "To quit", "Hold the keys, or press them twice", words) {
-                AOMExtraOptions(.holdToQuit) {
-                    AOMSettingRow("To quit", indent: true) {
-                        HubChoicePicker(title: "To quit", selection: aomSettingString(HoldToQuit.wayKey, HoldToQuit.Way.hold.rawValue),
-                                        options: HoldToQuit.Way.allCases.map { ($0.title, $0.rawValue) })
-                    }
-                }
-            },
-            row("holdToQuitSeconds", .automation, group, "Time", "How long to hold, or between the two presses", words) {
-                AOMExtraOptions(.holdToQuit) {
-                    HubSliderRow(icon: "timer", tint: .teal, title: "Time", subtitle: "How long to hold, or between the two presses",
-                                 key: HoldToQuit.secondsKey, fallback: HoldToQuit.usualSeconds, range: HoldToQuit.seconds, step: 0.1, percent: false)
-                }
-            },
-            row("holdToQuitCloses", .automation, group, "The same for ⌘W", "A window or tab closes only when it is meant", words) {
-                toggle(.holdToQuit, "The same for ⌘W", "A window or tab closes only when it is meant", key: HoldToQuit.closesKey, usual: false)
-            },
-        ]
-    }
 }
 
 /// A switch for one stored setting, drawn again when it changes anywhere.
@@ -249,31 +171,5 @@ struct AOMStoredToggleRow: View {
             isOn = $0
             NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
         }))
-    }
-}
-
-/// The apps chosen, or every app but those left alone.
-private struct AOMLastWindowAppsRows: View {
-    @AppStorage(LastWindowQuit.everyKey) private var every = false
-
-    var body: some View {
-        AOMExtraOptions(.lastWindowQuit) {
-            AOMSettingRow("Apps", indent: true) {
-                AOMSegmented("Apps", selection: Binding(get: { every }, set: {
-                    every = $0
-                    NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
-                })) {
-                    Text("Chosen").tag(false)
-                    Text("All but…").tag(true)
-                }
-                .labelsHidden()
-                .fixedSize()
-            }
-            if every {
-                AOMExtraAppsRow("Left alone", empty: "Every app with a Dock icon, but not Finder", list: LastWindowQuit.spared)
-            } else {
-                AOMExtraAppsRow("Chosen apps", empty: "Choose an app to begin", list: LastWindowQuit.apps)
-            }
-        }
     }
 }

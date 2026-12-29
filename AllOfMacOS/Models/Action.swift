@@ -215,7 +215,6 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
     case moveWindowToDesktop = "Move Window to Desktop"
     case missionControl = "Mission Control"
     case appExpose = "Application Exposé"
-    case launchpad = "Launchpad"
     case showDesktop = "Show Desktop"
 
     // Application Control
@@ -335,10 +334,8 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
     // Utility
     case recognizeScreenText = "Find Text on Screen (OCR)"
     case sendMIDI = "Send MIDI Message"
-    case sendOSC = "Send OSC Message"
     case pickScreenColor = "Pick Color from Screen"
     case hapticFeedback = "Haptic Feedback"
-    case postDistributedNotification = "Post Distributed Notification"
     // Screen capture
     case restartRecording = "Restart Screen Recording"
     // 7.22 (DeepSeek 7.21 report)
@@ -429,13 +426,53 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
 struct TriggerAction: Identifiable, Codable, Hashable {
     let id: UUID
     var actionType: ActionType
-    var isEnabled: Bool
     var parameters: ActionParameters
+    private var enabled: Bool
+    var isEnabled: Bool {
+        get { !isRetired && enabled }
+        set { if !isRetired { enabled = newValue } }
+    }
+
+    // Keep the entire original object separate from executable parameters.
+    // In particular an old label, delay or script must never become active.
+    private enum CodingKeys: String, CodingKey { case id, actionType, isEnabled, parameters }
+    private static let retiredNames: Set<String> = [
+        "Launchpad",
+        "Post Distributed Notification",
+        "Send OSC Message",
+    ]
+    fileprivate var retiredFields: [String: SavedTriggerBinding.JSON]?
+    var isRetired: Bool { retiredFields != nil }
+    var storedName: String {
+        if case .text(let name)? = retiredFields?["actionType"] { return name }
+        return actionType.rawValue
+    }
+    var storedEnabled: Bool { enabled }
+    var retiredParameters: SavedTriggerBinding.JSON? { retiredFields?["parameters"] }
+
+    // A normalized database row has only four fields and a canonical UUID.
+    // Preserve an exceptional original in the gesture template for recovery.
+    var needsOriginalRow: Bool {
+        guard let fields = retiredFields else { return false }
+        return fields.count != 4 || fields["id"] != .text(id.uuidString)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        if let retiredFields {
+            try retiredFields.encode(to: encoder)
+            return
+        }
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(actionType, forKey: .actionType)
+        try container.encode(enabled, forKey: .isEnabled)
+        try container.encode(parameters, forKey: .parameters)
+    }
 
     init(actionType: ActionType, parameters: ActionParameters = ActionParameters()) {
         self.id = UUID()
         self.actionType = actionType
-        self.isEnabled = true
+        self.enabled = true
         self.parameters = parameters
     }
 
@@ -444,9 +481,17 @@ struct TriggerAction: Identifiable, Codable, Hashable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
-        isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
-        parameters = try container.decode(ActionParameters.self, forKey: .parameters)
+        enabled = try container.decode(Bool.self, forKey: .isEnabled)
         let raw = try container.decode(String.self, forKey: .actionType)
+        if Self.retiredNames.contains(raw) {
+            // The legacy fallback type is only a placeholder. Unlike earlier
+            // removals, these steps cannot run or be converted to HUD messages.
+            actionType = .showHUD
+            parameters = ActionParameters()
+            retiredFields = try [String: SavedTriggerBinding.JSON](from: decoder)
+            return
+        }
+        parameters = try container.decode(ActionParameters.self, forKey: .parameters)
         if let type = ActionType(rawValue: raw) {
             actionType = type
         } else {
@@ -643,10 +688,6 @@ struct ActionParameters: Codable, Hashable {
     var midiChannel: Int?   // 1…16
     var midiNumber: Int?    // note, controller or program, 0…127
     var midiValue: Int?     // velocity or controller value, 0…127
-    var oscHost: String?
-    var oscPort: Int?
-    var oscAddress: String?
-    var notificationName: String?
     /// Haptic Feedback: generic, alignment or levelChange.
     var hapticPattern: String?
 
@@ -752,7 +793,11 @@ enum ActionTree {
     }
     static func duplicate(_ action: TriggerAction) -> TriggerAction {
         var copy = TriggerAction(actionType: action.actionType, parameters: action.parameters)
-        copy.isEnabled = action.isEnabled
+        copy.isEnabled = action.storedEnabled
+        if var fields = action.retiredFields {
+            fields["id"] = .text(copy.id.uuidString)
+            copy.retiredFields = fields
+        }
         copy.parameters.children = action.parameters.children.map { $0.map(duplicate) }
         copy.parameters.elseChildren = action.parameters.elseChildren.map { $0.map(duplicate) }
         return copy
@@ -834,6 +879,7 @@ enum ActionTree {
 
 extension TriggerAction {
     var displayName: String {
+        if isRetired { return "No longer in AOM" }
         let name = parameters.label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return name.isEmpty ? actionType.rawValue : name
     }
@@ -843,6 +889,7 @@ extension TriggerAction {
     /// made into Repeat N Times lost them all.
     func changed(to type: ActionType) -> TriggerAction {
         var step = self
+        step.retiredFields = nil
         step.actionType = type
         step.parameters = type.defaultParameters
         if type.canContainChildren { step.parameters.children = parameters.children }
