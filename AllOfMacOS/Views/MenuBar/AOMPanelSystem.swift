@@ -24,6 +24,32 @@ struct AOMBusyApp: Identifiable, Equatable, Sendable {
         let bytes: UInt64
     }
 
+    /// CPU orders the groups before footprint does. Read each process's path to
+    /// group it, but only ask the kernel for its footprint if that group can
+    /// appear. All groups tied at the cutoff must be probed: RSS cannot decide
+    /// a physical-footprint tie. Idle systems can therefore still need all PIDs.
+    static func sampled(_ samples: [ProcessTools.Sample], cores: Int, count: Int, least: Int = 3,
+                        group: (ProcessTools.Sample) -> String, footprint: (pid_t) -> UInt64?,
+                        name: (String) -> String) -> [Self] {
+        guard count > 0 else { return [] }
+        let divisor = Double(max(1, cores))
+        var cpus: [String: Double] = [:]
+        let groups = samples.map { sample in
+            let id = group(sample)
+            cpus[id, default: 0] += sample.cpu
+            return id
+        }
+        let highest = cpus.values.map { $0 / divisor }.sorted(by: >).prefix(count)
+        guard let cutoff = highest.enumerated().last(where: { $0.offset < least || $0.element >= 0.5 })?.element
+        else { return [] }
+        let candidates = Set(cpus.compactMap { id, cpu in cpu / divisor >= cutoff ? id : nil })
+        let parts = zip(samples, groups).compactMap { sample, id -> Part? in
+            guard candidates.contains(id) else { return nil }
+            return Part(group: id, cpu: sample.cpu, bytes: footprint(sample.pid) ?? UInt64(max(0, sample.memory)))
+        }
+        return busiest(parts, cores: cores, count: count, least: least, name: name)
+    }
+
     /// The ones that take most, the processor first. `ps` counts one core as
     /// 100 %. A helper's share goes to the app it is in. Nobody under half a
     /// percent is called busy, unless there would be fewer than `least`.
@@ -142,12 +168,10 @@ final class AOMPanelSystemReader: ObservableObject {
     nonisolated private static func read() -> [AOMBusyApp]? {
         guard let samples = try? ProcessTools.samples() else { return nil }
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        let parts = samples.map { sample -> AOMBusyApp.Part in
+        return AOMBusyApp.sampled(samples, cores: ProcessInfo.processInfo.activeProcessorCount, count: count, group: { sample in
             let path = proc_pidpath(sample.pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : ""
-            return AOMBusyApp.Part(group: path.isEmpty ? sample.name : MemoryWatch.group(of: path), cpu: sample.cpu,
-                                   bytes: FocusSystemProbes.footprint(of: sample.pid) ?? UInt64(max(0, sample.memory)))
-        }
-        return AOMBusyApp.busiest(parts, cores: ProcessInfo.processInfo.activeProcessorCount, count: count) { id in
+            return path.isEmpty ? sample.name : MemoryWatch.group(of: path)
+        }, footprint: { FocusSystemProbes.footprint(of: $0) }) { id in
             guard id.hasSuffix(".app") else { return id }
             return (FileManager.default.displayName(atPath: id) as NSString).deletingPathExtension
         }
