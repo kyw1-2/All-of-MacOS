@@ -163,20 +163,63 @@ public enum ClipboardArchiveEncryption {
         return Data(bytes.prefix(count))
     }
 
-    /// Only a complete, synced 32-byte file becomes the key. The existing
-    /// winner is always validated (including when another creator wins).
-    static func createKeyFile(at url: URL, data: Data) throws -> Data {
+    /// Each operation returns zero or its errno. Some network home volumes
+    /// provide neither Darwin's exclusive rename nor POSIX hard links.
+    struct ExclusiveNames {
+        var move: (Int32, String, String) -> Int32 = { dir, stage, leaf in
+            renameatx_np(dir, stage, dir, leaf, UInt32(RENAME_EXCL)) == 0 ? 0 : errno
+        }
+        var link: (Int32, String, String) -> Int32 = { dir, stage, leaf in
+            linkat(dir, stage, dir, leaf, 0) == 0 ? 0 : errno
+        }
+    }
+
+    /// Prefer publishing the complete synced staging inode. Where neither
+    /// primitive exists, reserve the new name with O_EXCL and populate only
+    /// that descriptor. A concurrent reader never accepts a short key.
+    static func createKeyFile(at url: URL, data: Data, names: ExclusiveNames = .init()) throws -> Data {
         guard data.count == 32,
               let folder = try openKeyDirectory(url.deletingLastPathComponent(), create: true) else { throw Failure.invalidKey }
         defer { close(folder) }
         let leaf = url.lastPathComponent
         if let existing = try readKey(in: folder, leaf: leaf) { return existing }
+
+        let flags = O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC
         let stage = ".new-" + UUID().uuidString
-        let fd = openat(folder, stage, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+        let fd = openat(folder, stage, flags, mode_t(0o600))
         guard fd >= 0 else { throw Failure.invalidKey }
         defer { close(fd) }
-        var published = false
-        defer { if !published { _ = unlinkat(folder, stage, 0) } }
+        var stageExists = true
+        defer { if stageExists { _ = unlinkat(folder, stage, 0) } }
+        try writeKeyBytes(data, to: fd)
+        switch names.move(folder, stage, leaf) {
+        case 0: stageExists = false
+        case EEXIST: break
+        case ENOTSUP, EINVAL, ENOSYS:
+            switch names.link(folder, stage, leaf) {
+            case 0:
+                // Before accepting the key, drop its staging link. Readers
+                // (including this one) require the final inode's nlink == 1.
+                guard unlinkat(folder, stage, 0) == 0 else { throw Failure.invalidKey }
+                stageExists = false
+            case EEXIST: break
+            case ENOTSUP, EINVAL, ENOSYS, EPERM, EMLINK:
+                let dest = openat(folder, leaf, flags, mode_t(0o600))
+                if dest >= 0 {
+                    defer { close(dest) }
+                    // Never unlink the destination by name, even after a
+                    // failed write: it might by then belong to someone else.
+                    try writeKeyBytes(data, to: dest)
+                } else if errno != EEXIST { throw Failure.invalidKey }
+            default: throw Failure.invalidKey
+            }
+        default: throw Failure.invalidKey
+        }
+        guard let kept = try readKey(in: folder, leaf: leaf) else { throw Failure.invalidKey }
+        return kept
+    }
+
+    private static func writeKeyBytes(_ data: Data, to fd: Int32) throws {
         let wrote = data.withUnsafeBytes { buffer -> Bool in
             var total = 0
             while total < buffer.count {
@@ -188,9 +231,5 @@ public enum ClipboardArchiveEncryption {
             return true
         }
         guard wrote, fsync(fd) == 0 else { throw Failure.invalidKey }
-        if renameatx_np(folder, stage, folder, leaf, UInt32(RENAME_EXCL)) == 0 { published = true }
-        else if errno != EEXIST { throw Failure.invalidKey }
-        guard let kept = try readKey(in: folder, leaf: leaf) else { throw Failure.invalidKey }
-        return kept
     }
 }

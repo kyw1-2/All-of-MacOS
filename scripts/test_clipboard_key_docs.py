@@ -17,7 +17,7 @@ class ClipboardKeyDocumentation(unittest.TestCase):
         self.assertIn("0600", review)
         self.assertIn("0700", review)
         self.assertIn("Keychain item can be migrated", review)
-        self.assertNotIn("AES-GCM with a keychain key", review.lower().replace("aes-gcm", "AES-GCM"))
+        self.assertNotIn("aes-gcm with a keychain key", review.lower())
 
 
 if __name__ == "__main__":

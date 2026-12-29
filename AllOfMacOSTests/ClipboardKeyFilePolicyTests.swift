@@ -48,6 +48,29 @@ final class ClipboardKeyFilePolicyTests: XCTestCase {
         }
     }
 
+    func testPortableExclusivePublicationKeepsAnExistingWinner() throws {
+        try withFixture { root in
+            let unsupported = ClipboardArchiveEncryption.ExclusiveNames(
+                move: { _, _, _ in ENOTSUP }, link: { _, _, _ in ENOTSUP })
+            let key = root.appendingPathComponent("key")
+            XCTAssertEqual(try ClipboardArchiveEncryption.createKeyFile(at: key, data: data, names: unsupported), data)
+
+            let linked = root.appendingPathComponent("linked")
+            XCTAssertEqual(try ClipboardArchiveEncryption.createKeyFile(at: linked, data: data, names: .init(move: { _, _, _ in ENOTSUP })), data)
+            XCTAssertEqual(try ClipboardArchiveEncryption.readKeyFile(at: linked), data)
+
+            let winner = Data(repeating: 0x55, count: 32)
+            let race = root.appendingPathComponent("race")
+            let duringPublish = ClipboardArchiveEncryption.ExclusiveNames(move: { _, _, _ in
+                XCTAssertTrue(FileManager.default.createFile(atPath: race.path, contents: winner, attributes: [.posixPermissions: 0o600]))
+                return EINVAL
+            }, link: { _, _, _ in ENOTSUP })
+            XCTAssertEqual(try ClipboardArchiveEncryption.createKeyFile(at: race, data: data, names: duringPublish), winner)
+            XCTAssertEqual(try ClipboardArchiveEncryption.readKeyFile(at: race), winner)
+            XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: root.path)), ["key", "linked", "race"])
+        }
+    }
+
     func testSpecialFilesAndUnexpectedLengthsAreRefused() throws {
         try withFixture { root in
             let fifo = root.appendingPathComponent("not-a-key")
