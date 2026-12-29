@@ -13,8 +13,13 @@
 - **Microphone**: Push to Talk mutes again when the Mac sleeps, the account is switched or AOM quits while the key is held.
 - **Input**: keys typed while the input source was changing no longer land in the app you went to next. A key mapping you had before AOM is still there after AOM gives the keys back, also when it quits in the middle of a change.
 - **App volumes**: after a failed start they are tried again when you choose another output, without unplugging anything.
+- **Launcher → file names**: the number of files found is right after files were moved or renamed, and an older answer no longer replaces a newer one.
+- **Repositories** you left out don't come back when a reading that was under way ends.
+- **Uninstall suggestions** and the hotspot saver stop at once when you switch them off.
+- **Agent usage, less work**: files are read twice instead of five times at the start, and a finished agent is looked at once instead of every ten seconds. Figures in a file that was replaced or began in the middle of a line are read right.
 - **Breaks and idle apps**: break reminders rest while the screen is locked or asleep. An app you came back to isn’t quit for low memory.
 - **Windows**: a window of the same name on another Space is found in the switcher. A window's old place isn't given to another app's window. **Focus**: the week counts right where a day starts at 01:00. **Drop Shelf**: a shelf brought back by Undo gets a free name.
+- **Inside**: 307 loose source files are in folders by what they do, and the largest are split. Nothing you see or use changes by that.
 
 ## [9.12.0] - 2026-12-29 — Calmer, and ten features fewer
 
