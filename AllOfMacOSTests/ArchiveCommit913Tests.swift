@@ -32,6 +32,20 @@ final class ArchiveCommit913Tests: XCTestCase {
         try checkOriginal(pair.output)
     }
 
+    func testAFileOnlyTouchedDuringPackingDoesNotFailTheArchive() throws {
+        let pair = try files(bytes: 1_048_576)
+        var reports = 0
+        _ = try AOMArchive.create([pair.source], format: .zip, to: pair.output, report: { progress in
+            guard progress.verb == "Packing" else { return }
+            reports += 1
+            if reports == 2 {
+                try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: pair.source.path)
+            }
+        })
+        XCTAssertGreaterThan(reports, 1)
+        XCTAssertNotEqual(try Data(contentsOf: pair.output), Data("old".utf8))
+    }
+
     func testSourceTruncatedDuringPackingCannotPublishAPaddedArchive() throws {
         let pair = try files(bytes: 1_048_576)
         let writer = try FileHandle(forWritingTo: pair.source)

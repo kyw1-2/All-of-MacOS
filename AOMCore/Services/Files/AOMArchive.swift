@@ -546,12 +546,9 @@ public enum AOMArchive {
                 return true
             }) {}
             // A short input can be silently zero-padded to the declared size
-            // when libarchive closes an entry. Refuse that archive instead.
-            var end = stat()
-            guard supplied == status.st_size, fstat(handle.fileDescriptor, &end) == 0,
-                  end.st_dev == status.st_dev, end.st_ino == status.st_ino, end.st_size == status.st_size,
-                  end.st_mtimespec.tv_sec == status.st_mtimespec.tv_sec,
-                  end.st_mtimespec.tv_nsec == status.st_mtimespec.tv_nsec else {
+            // when libarchive closes an entry. Refuse that archive instead; a
+            // file only written to meanwhile (a database, a log) stops nothing.
+            guard supplied == Int64(status.st_size) else {
                 throw Failure.write("\(relative) changed while it was being packed.")
             }
         }

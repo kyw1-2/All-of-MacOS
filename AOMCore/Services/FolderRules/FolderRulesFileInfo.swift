@@ -298,6 +298,7 @@ public enum FolderRuleFileReader {
     }
 
     enum FillState { case quiet, writing, downloading }
+    static let pausedDownload: TimeInterval = 86_400
 
     static func isFilling(_ folder: URL, now: Date) -> Bool {
         fillState(folder, now: now) != .quiet
@@ -313,11 +314,13 @@ public enum FolderRuleFileReader {
         for case let item as URL in items {
             count += 1
             if count > 5_000 { break }
-            // Even a paused download can resume at this path.
-            if isInProgressName(item.lastPathComponent) { return .downloading }
             // A date ahead of the clock (a server's, a camera's) says nothing.
-            if let written = (try? item.resourceValues(forKeys: Set(keys)))?.contentModificationDate,
-               abs(now.timeIntervalSince(written)) < FolderRuleStability.quietPeriod { return .writing }
+            guard let written = (try? item.resourceValues(forKeys: Set(keys)))?.contentModificationDate else { continue }
+            let age = abs(now.timeIntervalSince(written))
+            // Even a paused download can resume at this path. One left for a
+            // day, or an old .tmp, doesn't hold its folder for good.
+            if age < pausedDownload, isInProgressName(item.lastPathComponent) { return .downloading }
+            if age < FolderRuleStability.quietPeriod { return .writing }
         }
         return .quiet
     }

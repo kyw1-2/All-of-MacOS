@@ -28,8 +28,19 @@ final class UploadNames913Tests: XCTestCase {
             """
             return S3ListParser.listing(Data(raw.utf8)).listing.checked(in: "/")
         }
-        XCTAssertThrowsError(try RemoteTransfer.uploadListing(page(true)))
-        XCTAssertEqual(try RemoteTransfer.uploadListing(page(false)).map(\.name), ["first.txt"])
-        XCTAssertThrowsError(try RemoteTransfer.uploadListing(RemoteDirectoryListing(skippedUnsafeCount: 2)))
+        XCTAssertNil(RemoteTransfer.uploadListing(page(true)), "the upload asks first")
+        XCTAssertEqual(RemoteTransfer.uploadListing(page(false))?.map(\.name), ["first.txt"])
+    }
+
+    func testAKeyWithAnOddNameDoesNotStopUploads() {
+        let raw = """
+        <ListBucketResult><IsTruncated>false</IsTruncated>
+        <Contents><Key>first.txt</Key><Size>3</Size></Contents>
+        <Contents><Key>a//b.txt</Key><Size>3</Size></Contents></ListBucketResult>
+        """
+        let listing = S3ListParser.listing(Data(raw.utf8)).listing.checked(in: "/")
+        XCTAssertGreaterThan(listing.skippedUnsafeCount, 0)
+        XCTAssertFalse(listing.complete, "a sync still stops for it")
+        XCTAssertEqual(RemoteTransfer.uploadListing(listing)?.map(\.name), ["first.txt"])
     }
 }

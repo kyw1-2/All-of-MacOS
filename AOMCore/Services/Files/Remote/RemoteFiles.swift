@@ -140,8 +140,12 @@ public struct RemoteDirectoryListing: Sendable {
     public var items: [RemoteItem]
     public var skippedUnsafeCount: Int
     public var complete: Bool
+    /// The server had more than it gave. `complete` is false for a name that
+    /// was left out too, and that name can't be one a file here would take.
+    public let isCut: Bool
 
     public init(items: [RemoteItem] = [], skippedUnsafeCount: Int = 0, complete: Bool = true) {
+        isCut = !complete
         self.items = items
         self.skippedUnsafeCount = skippedUnsafeCount
         self.complete = complete && skippedUnsafeCount == 0
@@ -176,7 +180,7 @@ public struct RemoteDirectoryListing: Sendable {
             accepted[checked.path] = checked
         }
         return Self(items: accepted.values.sorted { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) },
-                    skippedUnsafeCount: skipped, complete: complete)
+                    skippedUnsafeCount: skipped, complete: complete || (!isCut && skippedUnsafeCount > 0))
     }
 }
 
@@ -831,7 +835,7 @@ public struct S3Client: RemoteClient {
             let page = S3ListParser.listing(data)
             items += page.listing.items
             skipped += page.listing.skippedUnsafeCount
-            complete = complete && page.listing.complete
+            complete = complete && !page.listing.isCut
             token = page.next
             if let token, !seen.insert(token).inserted || seen.count >= 100 || items.count >= 20_000 {
                 complete = false

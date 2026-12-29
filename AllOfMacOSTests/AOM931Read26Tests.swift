@@ -201,6 +201,17 @@ final class AOM931Read26Tests: XCTestCase {
         XCTAssertEqual(try names(in: away), ["probe"])
     }
 
+    func testAnOldLeftoverDoesNotHoldItsFolderForGood() throws {
+        let inbox = try folder("Inbox"), project = try folder("Inbox/project"), away = try folder("Away")
+        let leftover = try file("cache.tmp", in: project)
+        let old = Date().addingTimeInterval(-3 * 86_400)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: leftover.path)
+        let watched = FolderRuleFolder(path: inbox.path)
+        let runner = FolderRulesRunner(environment: environment())
+        XCTAssertEqual(pass(runner, watched, [rule(watched, [.move(to: away.path)])]).runs.count, 1)
+        XCTAssertEqual(try names(in: away), ["project"])
+    }
+
     func testRecursiveRuleCannotTakeContentsOfAnUnfinishedDownload() throws {
         let inbox = try folder("Inbox"), partial = try folder("Inbox/transfer.part"), away = try folder("Away")
         try file("probe.txt", in: partial)

@@ -172,19 +172,16 @@ enum RemoteTransfer {
             if case RemoteError.notFound = error { return [] }
             return nil
         }
-        if let listing { return try uploadListing(listing) }
+        if let listing { return uploadListing(listing) }
         return items
     }
 
-    private struct IncompleteListing: LocalizedError {
-        var errorDescription: String? { "The folder listing is incomplete. No files were uploaded." }
-    }
-
     /// S3 can return a truncated page without a continuation token. A missing
-    /// key in that page is not permission to replace it without asking.
-    static func uploadListing(_ listing: RemoteDirectoryListing) throws -> [RemoteItem] {
-        guard listing.complete, listing.skippedUnsafeCount == 0 else { throw IncompleteListing() }
-        return listing.items
+    /// key in that page is not permission to replace it without asking, so the
+    /// upload asks as it does where a server shows nothing. A key with a name
+    /// no file here can have stops nothing.
+    static func uploadListing(_ listing: RemoteDirectoryListing) -> [RemoteItem]? {
+        listing.isCut ? nil : listing.items
     }
 
     /// Pure: a server may take "Report.pdf" and "report.pdf" for one file, and
