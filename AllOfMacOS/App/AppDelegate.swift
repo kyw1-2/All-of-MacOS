@@ -828,6 +828,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             // macOS 27's menu bar restriction is AOM's to give back: no icon
             // stays hidden after AOM quits.
             MenuBarNativeHiding.shared.release()
+            PaletteKnowledgeStore.flushForQuit()
             GestureStatistics.shared.flushPendingWrites()
             AutomationRuns.shared.flush(waits: true)
             appState?.flushPendingWrites()

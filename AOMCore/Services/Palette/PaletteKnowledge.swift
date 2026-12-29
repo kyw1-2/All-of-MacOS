@@ -4,8 +4,8 @@ import Foundation
 /// query comes first the next time that query is typed) and Raycast's root
 /// search (items used often and lately rank higher, and lead an empty
 /// palette as Suggestions). Item IDs and short queries only, on this Mac.
-public struct PaletteKnowledge: Codable, Equatable {
-    public struct Use: Codable, Equatable {
+public struct PaletteKnowledge: Codable, Equatable, Sendable {
+    public struct Use: Codable, Equatable, Sendable {
         /// Uses, decayed with a one-week half-life: the ranking weight.
         public var score: Double
         public var last: Date
@@ -109,32 +109,79 @@ public struct PaletteKnowledge: Codable, Equatable {
     public init() {}
 }
 
-/// The stored knowledge, read once and saved after each pick.
+/// In-memory ranking updates at the press. The live store coalesces picks,
+/// encodes a value snapshot off-main, and commits it only if still current.
 @MainActor
 public final class PaletteKnowledgeStore {
-    public static let shared = PaletteKnowledgeStore()
+    private static weak var live: PaletteKnowledgeStore?
+    public static let shared: PaletteKnowledgeStore = {
+        let store = PaletteKnowledgeStore(defaults: .standard, settle: .milliseconds(350))
+        live = store
+        return store
+    }()
     public static let defaultsKey = "AOMPaletteKnowledge.v1"
     public private(set) var knowledge: PaletteKnowledge
-    /// Reads, saves and resets all go to the one store it was made with (Codex D03).
     private let defaults: UserDefaults
+    private let settle: Duration?
+    private var revision: UInt64 = 0
+    private var dirty = false
+    private(set) var saving: Task<Void, Never>?
 
-    public init(defaults: UserDefaults = .standard) {
+    /// Standalone stores retain write-through semantics: they need not be
+    /// kept alive by their caller or receive a quit notification.
+    public convenience init(defaults: UserDefaults = .standard) {
+        self.init(defaults: defaults, settle: nil)
+    }
+
+    init(defaults: UserDefaults, settle: Duration?) {
         self.defaults = defaults
+        self.settle = settle
         knowledge = defaults.data(forKey: Self.defaultsKey)
             .flatMap { try? JSONDecoder().decode(PaletteKnowledge.self, from: $0) } ?? PaletteKnowledge()
     }
 
     public func record(itemID: String, query: String) {
+        guard PaletteKnowledge.isLearnable(itemID) else { return }
         knowledge.record(itemID: itemID, query: query)
-        save()
+        revision &+= 1
+        dirty = true
+        if let settle { schedule(after: settle) } else { flush() }
     }
 
     public func forget(_ id: String) {
         knowledge.forget(id)
-        save()
+        revision &+= 1
+        dirty = true
+        // An explicit Forget is durable now; an older encode cannot restore it.
+        flush()
     }
 
-    private func save() {
-        if let data = try? JSONEncoder().encode(knowledge) { defaults.set(data, forKey: Self.defaultsKey) }
+    private func schedule(after delay: Duration) {
+        guard saving == nil else { return }
+        saving = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            let version = revision, value = knowledge
+            let data = await Task.detached(priority: .utility) { try? JSONEncoder().encode(value) }.value
+            guard !Task.isCancelled else { return }
+            saving = nil
+            guard revision == version else { schedule(after: delay); return }
+            if let data {
+                dirty = false
+                // Defaults observers may expect the main thread.
+                defaults.set(data, forKey: Self.defaultsKey)
+            }
+        }
     }
+
+    func flush() {
+        saving?.cancel()
+        saving = nil
+        guard dirty, let data = try? JSONEncoder().encode(knowledge) else { return }
+        dirty = false
+        defaults.set(data, forKey: Self.defaultsKey)
+    }
+
+    /// Does not create the launcher store merely because AOM is quitting.
+    public static func flushForQuit() { live?.flush() }
 }
