@@ -185,8 +185,22 @@ enum TextActionSupport {
 enum SelectedTextReader {
     /// Accessibility first, which has no clipboard side effects; ⌘C otherwise.
     static func read(_ completion: @escaping (String?) -> Void) {
-        if let text = accessibilitySelection(), !text.isEmpty { completion(text); return }
-        copySelection(completion)
+        read(isCancelled: { false }, completion)
+    }
+
+    static func read(isCancelled: @escaping () -> Bool, _ completion: @escaping (String?) -> Void) {
+        guard !isCancelled() else { completion(nil); return }
+        resolve(accessibilitySelection(), isCancelled: isCancelled,
+                copy: { copySelection(isCancelled: isCancelled, $0) }, completion)
+    }
+
+    static func resolve(_ selection: String?, isCancelled: @escaping () -> Bool,
+                        copy: (@escaping (String?) -> Void) -> Void, _ completion: @escaping (String?) -> Void) {
+        guard !isCancelled() else { completion(nil); return }
+        if let selection, !selection.isEmpty { completion(selection); return }
+        // A copy already sent must still restore the snapshot and release
+        // suppression, but its answer no longer belongs to a live action.
+        copy { text in completion(isCancelled() ? nil : text) }
     }
 
     static func accessibilitySelection() -> String? {
@@ -206,6 +220,10 @@ enum SelectedTextReader {
     /// views): press ⌘C, read the string, then put the user's clipboard back.
     /// AOM's own history is paused around the probe so neither write is kept.
     static func copySelection(_ completion: @escaping (String?) -> Void) {
+        copySelection(isCancelled: { false }, completion)
+    }
+
+    private static func copySelection(isCancelled: @escaping () -> Bool, _ completion: @escaping (String?) -> Void) {
         let pasteboard = NSPasteboard.general
         // One at a time: a second one would take the first one's copy for the
         // user's clipboard.
@@ -213,7 +231,7 @@ enum SelectedTextReader {
         isCopying = true
         let asked = NSWorkspace.shared.frontmostApplication?.processIdentifier
         PasteboardSnapshot.capture(pasteboard) { snapshot in
-            guard let snapshot, NSWorkspace.shared.frontmostApplication?.processIdentifier == asked else {
+            guard let snapshot, !isCancelled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == asked else {
                 isCopying = false
                 completion(nil); return
             }
@@ -721,14 +739,14 @@ enum ParityActions {
         // Selected text
         case .saveSelectedText:
             let name = nonEmpty(p.variableName) ?? "selection"
-            SelectedTextReader.read { text in
+            SelectedTextReader.read(isCancelled: isCancelled) { text in
                 guard let text, !text.isEmpty else { log("No selected text"); completion(false); return }
                 if text.count > 512 { log("Selected text was shortened to 512 characters for the variable", error: false) }
                 completion(WorkflowVariables.set(name, value: TextActionSupport.variableValue(text)))
             }
         case .transformSelectedText:
             guard let transform = TextTransform(rawValue: p.textTransform ?? "") else { log("Choose a text transform"); completion(false); return }
-            SelectedTextReader.read { text in
+            SelectedTextReader.read(isCancelled: isCancelled) { text in
                 guard let text, !text.isEmpty, !isCancelled() else { log("No selected text"); completion(false); return }
                 let result = transform.apply(text)
                 guard result != text else { completion(true); return }
@@ -736,7 +754,7 @@ enum ParityActions {
             }
         case .searchSelectedText:
             let template = nonEmpty(p.url) ?? TextActionSupport.defaultSearchURL
-            SelectedTextReader.read { text in
+            SelectedTextReader.read(isCancelled: isCancelled) { text in
                 guard let text, let url = TextActionSupport.searchURL(template: template, query: text) else {
                     log("No selected text to search for"); completion(false); return
                 }
@@ -744,7 +762,7 @@ enum ParityActions {
             }
         case .speakSelectedText:
             if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate); completion(true); return }
-            SelectedTextReader.read { text in
+            SelectedTextReader.read(isCancelled: isCancelled) { text in
                 guard let text, !text.isEmpty else { log("No selected text to speak"); completion(false); return }
                 synthesizer.speak(AVSpeechUtterance(string: String(text.prefix(20_000))))
                 completion(true)
