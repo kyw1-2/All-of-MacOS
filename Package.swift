@@ -20,7 +20,7 @@ let package = Package(
             exclude: ["LICENSE-HiddenBar.txt"],
             cSettings: [.unsafeFlags(["-fobjc-arc"])],
             // 7.29 (DeepSeek R4): the system libarchive (AOMArchive.h).
-            linkerSettings: [.linkedLibrary("archive")]
+            linkerSettings: [.linkedLibrary("archive"), .linkedLibrary("curl")]
         ),
         // 7.38: the layer that names no window, panel, view model or app
         // delegate — models, stores, parsers, audio and hardware policy. The

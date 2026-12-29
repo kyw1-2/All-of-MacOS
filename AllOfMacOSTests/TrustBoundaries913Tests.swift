@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+@testable import AOMCore
 @testable import AllOfMacOS
 
 final class TrustBoundaries913Tests: XCTestCase {
@@ -53,5 +54,21 @@ final class TrustBoundaries913Tests: XCTestCase {
         XCTAssertThrowsError(try legacy.value(for: custom))
         XCTAssertFalse(AOMAIRedirectGuard.permits(from: official, to: custom))
         XCTAssertTrue(AOMAIRedirectGuard.permits(from: official, to: official.appendingPathComponent("models")))
+    }
+
+    func testLinkTransportPinsOneAddressSetAndThePortForEachHop() throws {
+        var lookups = 0
+        let host = URL(string: "https://cards.example/page")!
+        let hop = try XCTUnwrap(ClipboardLinkTransport.Hop(url: host) { _ in
+            lookups += 1
+            return ["203.0.113.8", "2001:db8::1"]
+        })
+        XCTAssertTrue(hop.permits("203.0.113.8", port: 443))
+        XCTAssertTrue(hop.permits("2001:db8::1", port: 443))
+        XCTAssertFalse(hop.permits("127.0.0.1", port: 443))
+        XCTAssertFalse(hop.permits("203.0.113.9", port: 443))
+        XCTAssertFalse(hop.permits("203.0.113.8", port: 80))
+        XCTAssertEqual(lookups, 1)
+        XCTAssertNil(ClipboardLinkTransport.Hop(url: host, resolve: { _ in nil }))
     }
 }

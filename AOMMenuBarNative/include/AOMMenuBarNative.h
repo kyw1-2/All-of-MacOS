@@ -11,6 +11,7 @@
 #import <Foundation/Foundation.h>
 #include "AOMAudioAtomic.h"
 #include "AOMArchive.h"
+#import "AOMLinkHTTP.h"
 
 NS_ASSUME_NONNULL_BEGIN
 

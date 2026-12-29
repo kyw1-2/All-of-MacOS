@@ -36,20 +36,29 @@ public enum ClipboardLinkPolicy {
     /// or a LAN address (DNS rebinding); the name test alone let those through.
     /// Blocking: call off the main thread.
     public static func resolvesToPublicAddresses(_ host: String) -> Bool {
+        publicAddresses(host) != nil
+    }
+
+    /// One lookup per hop. Only these exact numeric addresses can be passed
+    /// to connect(2); fail the whole answer when any alternative is local.
+    static func publicAddresses(_ host: String) -> [String]? {
         var hints = addrinfo(ai_flags: 0, ai_family: AF_UNSPEC, ai_socktype: SOCK_STREAM, ai_protocol: 0,
                              ai_addrlen: 0, ai_canonname: nil, ai_addr: nil, ai_next: nil)
         var result: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(host, nil, &hints, &result) == 0, let first = result else { return false }
+        guard getaddrinfo(host, nil, &hints, &result) == 0, let first = result else { return nil }
         defer { freeaddrinfo(result) }
-        var found = false
+        var addresses: [String] = []
         var pointer: UnsafeMutablePointer<addrinfo>? = first
         while let info = pointer {
             defer { pointer = info.pointee.ai_next }
-            guard let address = info.pointee.ai_addr else { continue }
-            found = true
-            if isLocal(address: address) { return false }
+            guard let address = info.pointee.ai_addr, !isLocal(address: address) else { return nil }
+            var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(address, info.pointee.ai_addrlen, &buffer, socklen_t(buffer.count), nil, 0,
+                              NI_NUMERICHOST) == 0 else { return nil }
+            let ip = String(cString: buffer)
+            if addresses.count < 32, !addresses.contains(ip) { addresses.append(ip) }
         }
-        return found
+        return addresses.isEmpty ? nil : addresses
     }
 
     /// Pure: a resolved address in a loopback, private, link-local, shared,
@@ -345,136 +354,9 @@ public final class ClipboardLinkMetadataStore {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// An ephemeral session: no cookies, cache or stored credentials, short
-    /// timeouts, and redirects only to links the policy accepts.
-    public nonisolated static let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpCookieAcceptPolicy = .never
-        configuration.httpShouldSetCookies = false
-        configuration.httpCookieStorage = nil
-        configuration.urlCache = nil
-        configuration.urlCredentialStorage = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.timeoutIntervalForRequest = 8
-        configuration.timeoutIntervalForResource = 15
-        configuration.httpMaximumConnectionsPerHost = 2
-        configuration.waitsForConnectivity = false
-        return URLSession(configuration: configuration, delegate: redirectGuard, delegateQueue: nil)
-    }()
-    private nonisolated static let redirectGuard = RedirectGuard()
-
+    /// Bounded, direct, unauthenticated GET. Each hop is pinned to a single
+    /// validated DNS answer set; no second resolution can redirect the socket.
     public nonisolated static func fetch(_ request: URLRequest, limit: Int) async throws -> (Data, URLResponse) {
-        guard let host = request.url?.host else { throw URLError(.cannotConnectToHost) }
-        // 7.27.1: getaddrinfo blocks; off the cooperative pool it was run on.
-        let isPublic = await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                continuation.resume(returning: ClipboardLinkPolicy.resolvesToPublicAddresses(host))
-            }
-        }
-        guard isPublic else { throw URLError(.cannotConnectToHost) }
-        // 7.27: chunks as they arrive (a delegate), not one await per byte —
-        // two million suspensions for a 2 MB image.
-        return try await BoundedFetch(limit: limit).run(request, on: session)
-    }
-
-    /// Collects a response body up to `limit` bytes and then stops the transfer.
-    private final class BoundedFetch: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-        private let limit: Int
-        private let lock = NSLock()
-        private var data = Data()
-        private var response: URLResponse?
-        private var continuation: CheckedContinuation<(Data, URLResponse), Error>?
-        private var task: URLSessionDataTask?
-
-        init(limit: Int) { self.limit = max(1, limit) }
-
-        func run(_ request: URLRequest, on session: URLSession) async throws -> (Data, URLResponse) {
-            try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, URLResponse), Error>) in
-                    let task = session.dataTask(with: request)
-                    task.delegate = self
-                    lock.lock(); self.continuation = continuation; self.task = task; lock.unlock()
-                    task.resume()
-                }
-            } onCancel: {
-                lock.lock(); let task = self.task; lock.unlock()
-                task?.cancel()
-            }
-        }
-
-        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-            lock.lock(); self.response = response; lock.unlock()
-            completionHandler(.allow)
-        }
-
-        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
-            lock.lock()
-            let room = limit - data.count
-            if room > 0 { data.append(chunk.prefix(room)) }
-            let full = data.count >= limit
-            let continuation = full ? self.continuation : nil
-            if full { self.continuation = nil }
-            let result = (data, response)
-            lock.unlock()
-            guard full else { return }
-            // At the limit: answer with what arrived and stop the transfer.
-            dataTask.cancel()
-            if let continuation, let response = result.1 { continuation.resume(returning: (result.0, response)) }
-            else { continuation?.resume(throwing: URLError(.badServerResponse)) }
-        }
-
-        // 7.27.1: answered here as well, so the redirect and login checks do
-        // not depend on URLSession falling back from the task's delegate to
-        // the session's (it does on macOS 27, checked with a 302 to loopback,
-        // but this task delegate would otherwise be one method away from
-        // silently replacing them).
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            ClipboardLinkMetadataStore.redirectGuard.urlSession(session, task: task, willPerformHTTPRedirection: response,
-                                                                newRequest: request, completionHandler: completionHandler)
-        }
-
-        func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
-                        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-            ClipboardLinkMetadataStore.redirectGuard.urlSession(session, task: task, didReceive: challenge,
-                                                                completionHandler: completionHandler)
-        }
-
-        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-            lock.lock()
-            let continuation = self.continuation
-            self.continuation = nil
-            let result = (data, response)
-            lock.unlock()
-            guard let continuation else { return }
-            if let error { continuation.resume(throwing: error) }
-            else if let response = result.1 { continuation.resume(returning: (result.0, response)) }
-            else { continuation.resume(throwing: URLError(.badServerResponse)) }
-        }
-    }
-
-    private final class RedirectGuard: NSObject, URLSessionTaskDelegate {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            guard let url = request.url, ClipboardLinkPolicy.fetchableURL(url.absoluteString) != nil,
-                  let host = url.host, ClipboardLinkPolicy.resolvesToPublicAddresses(host) else { // 7.27: redirects too
-                completionHandler(nil)
-                return
-            }
-            var next = request
-            next.httpShouldHandleCookies = false
-            completionHandler(next)
-        }
-
-        func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
-                        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-            // Server trust is checked as usual; nothing ever answers a login prompt.
-            if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
-                completionHandler(.performDefaultHandling, nil)
-            } else {
-                completionHandler(.cancelAuthenticationChallenge, nil)
-            }
-        }
+        try await ClipboardLinkTransport.fetch(request, limit: limit)
     }
 }
