@@ -243,41 +243,6 @@ final class AOM94ExtrasTests: XCTestCase {
         XCTAssertFalse(AOMDockPlace.isNearEdge(CGPoint(x: 700, y: 895), screens: screens), "The menu bar")
     }
 
-    // MARK: Quit with the last window
-
-    func testAnAppWithAWindowAnywhereStays() {
-        func window(_ id: CGWindowID, onScreen: Bool = true, layer: Int = 0, title: String = "", size: CGFloat = 400) -> SwitcherServerWindow {
-            SwitcherServerWindow(windowID: id, pid: 9, title: title, frame: CGRect(x: 0, y: 0, width: size, height: size), layer: layer, isOnScreen: onScreen, alpha: 1)
-        }
-        typealias W = AOMAppWindows
-        XCTAssertFalse(W.hasWindow(server: [], told: .count(0)) { _ in 0 })
-        XCTAssertTrue(W.hasWindow(server: [], told: .count(1)) { _ in 0 }, "Minimized, or a question about saving")
-        XCTAssertTrue(W.hasWindow(server: [], told: .noAnswer) { _ in 0 }, "Only a clear no quits an app")
-        XCTAssertTrue(W.hasWindow(server: [window(1)], told: .count(0)) { _ in 0 })
-        XCTAssertTrue(W.hasWindow(server: [window(1, onScreen: false)], told: .count(0)) { _ in 1 }, "On another desktop")
-        XCTAssertFalse(W.hasWindow(server: [window(1, onScreen: false, title: "Old")], told: .count(0)) { _ in 0 }, "Closed, and kept by its app")
-        XCTAssertTrue(W.hasWindow(server: [window(1, onScreen: false, title: "Old")], told: .count(0)) { _ in nil })
-        XCTAssertFalse(W.hasWindow(server: [window(1, layer: 25), window(2, size: 20)], told: .count(0)) { _ in 1 }, "Its menu bar icon")
-    }
-
-    func testOnlyTheChosenAppsQuitAndFinderNever() {
-        func applies(_ id: String?, regular: Bool = true, every: Bool = false, menuBar: Bool = true) -> Bool {
-            LastWindowQuit.applies(id, isRegular: regular, every: every, sparesMenuBarApps: menuBar, chosen: { $0 == "a" }, spared: { $0 == "b" })
-        }
-        XCTAssertTrue(applies("a"))
-        XCTAssertFalse(applies("c"))
-        XCTAssertFalse(applies(nil))
-        XCTAssertTrue(applies("c", every: true))
-        XCTAssertFalse(applies("b", every: true))
-        XCTAssertFalse(applies("com.apple.finder", every: true))
-        XCTAssertFalse(applies("a", regular: false))
-        XCTAssertTrue(applies("a", regular: false, menuBar: false))
-        let window = CGRect(x: 100, y: 50, width: 800, height: 600)
-        XCTAssertTrue(LastWindowQuit.isAtCloseButton(CGPoint(x: 116, y: 68), of: window))
-        XCTAssertFalse(LastWindowQuit.isAtCloseButton(CGPoint(x: 500, y: 68), of: window))
-        XCTAssertFalse(LastWindowQuit.isAtCloseButton(CGPoint(x: 116, y: 400), of: window))
-    }
-
     // MARK: The Finder menu
 
     func testTheMenuShowsWhatFitsTheClick() {

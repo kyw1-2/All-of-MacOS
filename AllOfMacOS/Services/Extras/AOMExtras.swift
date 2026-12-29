@@ -7,7 +7,6 @@ import AppKit
 enum AOMExtra: String, CaseIterable, Identifiable {
     // Windows, keys and sound
     case windowGrab, holdToQuit, volumeLimit, musicGuard, finderCut
-    case lastWindowQuit
     // Finder and the ports
     case finderMenu, cableReport, archivePreview
     // Displays and sleep
@@ -51,7 +50,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
 
     /// Those that are finished, for the lists that show them all.
     static let built: [AOMExtra] = [.windowGrab, .holdToQuit, .volumeLimit, .musicGuard, .finderCut,
-                                    .lastWindowQuit, .finderMenu, .cableReport, .archivePreview,
+                                    .finderMenu, .cableReport, .archivePreview,
                                     .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber,
                                     .agentLimits, .hangulDocuments, .serverWatch,
                                     .windowReturn, .workspaces, .fileNames, .downloadNotice, .appRest]
@@ -87,10 +86,6 @@ enum AOMExtra: String, CaseIterable, Identifiable {
             Words(title: "Cut and paste files in Finder", detail: "⌘X, then ⌘V moves them",
                   symbol: "scissors", place: .page(.files), path: "Files › In Finder",
                   keywords: ["cut", "move", "command x", "잘라내기", "파일 옮기기", "이동", "커맨드 엑스"])
-        case .lastWindowQuit:
-            Words(title: "Quit apps when their last window closes", detail: "In the apps you choose",
-                  symbol: "rectangle.badge.xmark", place: .settings(.windows), path: "Settings › Windows",
-                  keywords: ["swift quit", "close", "red button", "마지막 창", "앱 종료", "닫으면", "빨간 단추"])
         case .finderMenu:
             Words(title: "Finder menu", detail: "New File, Copy Path, Open in Terminal and your folders on a right-click",
                   symbol: "contextualmenu.and.cursorarrow", place: .page(.files), path: "Files › In Finder",
@@ -201,7 +196,6 @@ final class AOMExtras {
         case .volumeLimit: VolumeLimit()
         case .musicGuard: MusicGuard()
         case .finderCut: FinderCut()
-        case .lastWindowQuit: LastWindowQuit()
         case .finderMenu: FinderMenuHost()
         case .matchBrightness: MatchBrightness()
         case .builtInDisplay: BuiltInDisplayOff.shared

@@ -44,8 +44,6 @@ enum SettingKeys {
         "windowGrabRaises": [.flag(WindowGrab.raisesKey, true)],
         "windowGrabSpared": [.any(WindowGrab.spared.key)],
         "workspaceKeys": [.text(Workspaces.keysKey, Workspaces.Keys.controlOption.rawValue, Workspaces.Keys.allCases.map { ($0.title, $0.rawValue) })],
-        "lastWindowApps": [.any(LastWindowQuit.everyKey), .any(LastWindowQuit.apps.key), .any(LastWindowQuit.spared.key)],
-        "lastWindowMenuBar": [.flag(LastWindowQuit.menuBarKey, true)],
         // Typing & Input
         "dictation": [.flag(DictationSettings.cleanupKey), .flag(DictationSettings.historyKey), .text(DictationSettings.languageKey, "auto"),
                       .any(DictationSettings.shortcutKey), .any(DictationSettings.vocabularyKey), .any(DictationSettings.appStylesKey)],

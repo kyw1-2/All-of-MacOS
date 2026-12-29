@@ -4,7 +4,7 @@ import SwiftUI
 // 9.4: the rows of the helpers that live in Settings.
 
 extension SettingsCatalog {
-    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + fileItems() + appRestItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
+    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + fileItems() + appRestItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
 
     /// The helpers' rows of a pane that is a page of its own.
     static func helperItems(on category: SettingsCategory) -> [SettingItem] { extraItems().filter { $0.category == category } }
@@ -104,17 +104,6 @@ extension SettingsCatalog {
         ]
     }
 
-    private static func lastWindowItems() -> [SettingItem] {
-        let group = "Last Window", words = AOMExtra.lastWindowQuit.keywords
-        return [
-            switchRow(.lastWindowQuit, group: group, help: "After the red button or ⌘W. An app that plays, records, or has a window in the Dock or on another desktop stays, and so do all while a camera is on. Unsaved work is asked about as always."),
-            row("lastWindowApps", .windows, group, "Apps", "Which apps quit with their last window", words) { AOMLastWindowAppsRows() },
-            row("lastWindowMenuBar", .windows, group, "Leave menu bar apps running", "Apps without a Dock icon", words) {
-                toggle(.lastWindowQuit, "Leave menu bar apps running", "Apps without a Dock icon", key: LastWindowQuit.menuBarKey, usual: true)
-            },
-        ]
-    }
-
     private static func agentLimitItems() -> [SettingItem] {
         let group = "Agent Limits", words = AOMExtra.agentLimits.keywords
         return [
@@ -210,31 +199,5 @@ struct AOMStoredToggleRow: View {
             isOn = $0
             NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
         }))
-    }
-}
-
-/// The apps chosen, or every app but those left alone.
-private struct AOMLastWindowAppsRows: View {
-    @AppStorage(LastWindowQuit.everyKey) private var every = false
-
-    var body: some View {
-        AOMExtraOptions(.lastWindowQuit) {
-            AOMSettingRow("Apps", indent: true) {
-                AOMSegmented("Apps", selection: Binding(get: { every }, set: {
-                    every = $0
-                    NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
-                })) {
-                    Text("Chosen").tag(false)
-                    Text("All but…").tag(true)
-                }
-                .labelsHidden()
-                .fixedSize()
-            }
-            if every {
-                AOMExtraAppsRow("Left alone", empty: "Every app with a Dock icon, but not Finder", list: LastWindowQuit.spared)
-            } else {
-                AOMExtraAppsRow("Chosen apps", empty: "Choose an app to begin", list: LastWindowQuit.apps)
-            }
-        }
     }
 }

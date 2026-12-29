@@ -166,8 +166,6 @@ final class HoldToQuit: AOMExtraService {
             guard let target, NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid else { return }
             AOMExtraNotice.takeBack()
             AOMFrontAppKeys.send(target.key, .maskCommand, to: target.pid)
-            // The key went past the tap that would have told of it.
-            if target.key != AOMLetterKeys.codeOrUsual("q") { LastWindowQuit.closed(target.pid) }
         case .explain:
             guard let target else { return }
             let letter = target.key == AOMLetterKeys.codeOrUsual("w") ? "⌘W" : "⌘Q"
