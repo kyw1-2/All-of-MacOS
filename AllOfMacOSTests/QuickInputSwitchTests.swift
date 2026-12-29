@@ -201,6 +201,36 @@ final class QuickInputSwitchTests: XCTestCase {
         }
     }
 
+    func testBarrierDoesNotSendOldLettersOrStartAnotherSwitchInANewPlace() {
+        for now in [QuickInputSwitchTap.Place(pid: 2), .init(pid: 1, isSecure: true), .init(pid: 1, isLocked: true)] {
+            let desk = Desk()
+            desk.key(kVK_F19)
+            desk.key(kVK_ANSI_D)
+            desk.key(kVK_ANSI_D, down: false)
+            desk.key(kVK_ANSI_A, down: false)
+            desk.key(kVK_F19, down: false)
+            desk.key(kVK_F19)
+            desk.key(kVK_ANSI_K)
+            desk.tap.settle(1)
+            desk.place = now
+            desk.barrier()
+            XCTAssertEqual(desk.sent.map(\.code), [Int64(kVK_ANSI_A)])
+            XCTAssertEqual(desk.started, [1])
+            XCTAssertTrue(desk.key(kVK_ANSI_S))
+        }
+    }
+
+    func testNewAppsFirstLetterDoesNotWaitBehindOldAppsSwitch() {
+        let desk = Desk()
+        desk.key(kVK_F19)
+        desk.key(kVK_ANSI_D)
+        desk.place = .init(pid: 2)
+        XCTAssertTrue(desk.key(kVK_ANSI_K))
+        desk.tap.settle(1)
+        desk.barrier()
+        XCTAssertTrue(desk.sent.isEmpty)
+    }
+
     func testHoldingTurnsCapitalsOnAndTheNextPressTurnsThemOff() {
         let desk = Desk()
         desk.key(kVK_F19)
