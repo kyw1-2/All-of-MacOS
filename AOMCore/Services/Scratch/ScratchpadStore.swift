@@ -26,7 +26,15 @@ public final class ScratchpadStore: ObservableObject {
     public static let colors = ["yellow", "blue", "green", "pink", "gray"]
 
     @Published public private(set) var notes: [Note] = []
-    @Published public var selection: UUID?
+    @Published public var selection: UUID? {
+        didSet { if selection != oldValue { sums = .init() } }
+    }
+
+    // Keep the *storage* order (including ties) intact. Only this view of
+    // the array is sorted. Typing usually changes the already-newest note.
+    private var displayOrder: [Int]?
+    private var displayNotes: [Note]?
+    private var sums = ScratchpadMath.AnswerCache()
 
     private let writer: AOMLatestWriter
     /// Told on the main thread when the notes couldn't be written.
@@ -56,12 +64,41 @@ public final class ScratchpadStore: ObservableObject {
         }
     }
 
-    public var ordered: [Note] { Self.ordered(notes) }
+    public var ordered: [Note] {
+        if let displayNotes { return displayNotes }
+        let indices = notes.indices.sorted { comesBefore($0, $1) }
+        let result = indices.map { notes[$0] }
+        displayOrder = indices
+        displayNotes = result
+        return result
+    }
+
+    private func comesBefore(_ a: Int, _ b: Int) -> Bool {
+        if notes[a].pinned != notes[b].pinned { return notes[a].pinned }
+        if notes[a].modified != notes[b].modified { return notes[a].modified > notes[b].modified }
+        return a < b
+    }
+
+    private func invalidateOrder() { displayOrder = nil; displayNotes = nil }
+
+    private func noteChanged(at index: Int) {
+        guard let order = displayOrder, let row = order.firstIndex(of: index) else { return }
+        if row > 0 && comesBefore(index, order[row - 1]) ||
+            row + 1 < order.count && comesBefore(order[row + 1], index) {
+            invalidateOrder()
+        } else {
+            displayNotes?[row] = notes[index]
+        }
+    }
+
+    /// Only the visible note's answers live here; changing notes drops them.
+    public func answers(for note: Note) -> [ScratchpadMath.Answer] { sums.answers(in: note.text) }
 
     @discardableResult
     public func add(_ text: String = "") -> Note {
         let note = Note(id: UUID(), text: text, color: Self.colors[0], pinned: false, modified: Date())
         notes.append(note)
+        invalidateOrder()
         selection = note.id
         scheduleSave()
         return note
@@ -81,23 +118,27 @@ public final class ScratchpadStore: ObservableObject {
         note.text = text
         note.modified = Date()
         notes[index] = note
+        noteChanged(at: index)
         scheduleSave()
     }
 
     public func setColor(_ id: UUID, _ color: String) {
         guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
         notes[index].color = color
+        noteChanged(at: index)
         scheduleSave()
     }
 
     public func togglePin(_ id: UUID) {
         guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
         notes[index].pinned.toggle()
+        noteChanged(at: index)
         scheduleSave()
     }
 
     public func remove(_ id: UUID) {
         notes.removeAll { $0.id == id }
+        invalidateOrder()
         if selection == id { selection = ordered.first?.id }
         scheduleSave()
     }
@@ -192,15 +233,48 @@ public enum ScratchpadMath {
         public let answer: String
     }
 
+    /// Keep both valid and invalid expressions, but only those still in the
+    /// current text. Line numbers are reconstructed on edits. Changing the
+    /// decimal convention invalidates the values, just as retyping would.
+    struct AnswerCache {
+        private struct Value { let display: String? }
+        private var previous: String?
+        private var decimal: String?
+        private var values: [String: Value] = [:]
+        private var latest: [Answer] = []
+
+        mutating func answers(in text: String, locale: Locale = .current,
+                              evaluate: (String, Locale) -> String? = { AOMCalculator.evaluate($0, locale: $1)?.display }) -> [Answer] {
+            let separator = locale.decimalSeparator
+            if decimal == separator, previous == text { return latest }
+            let old = decimal == separator ? values : [:]
+            var next: [String: Value] = [:]
+            let result = ScratchpadMath.answers(in: text) { expression in
+                let entry = next[expression] ?? old[expression] ?? Value(display: evaluate(expression, locale))
+                next[expression] = entry
+                return entry.display
+            }
+            previous = text
+            decimal = separator
+            values = next
+            latest = result
+            return result
+        }
+    }
+
     public static func answers(in text: String) -> [Answer] {
+        answers(in: text) { AOMCalculator.evaluate($0)?.display }
+    }
+
+    private static func answers(in text: String, evaluate: (String) -> String?) -> [Answer] {
         guard text.utf8.contains(UInt8(ascii: "=")) else { return [] }
         var result: [Answer] = []
         for (index, raw) in text.components(separatedBy: .newlines).enumerated() {
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard line.hasSuffix("="), line.count > 1 else { continue }
             let expression = String(line.dropLast()).trimmingCharacters(in: .whitespaces)
-            guard let value = AOMCalculator.evaluate(expression) else { continue }
-            result.append(Answer(line: index, expression: expression, answer: value.display))
+            guard let display = evaluate(expression) else { continue }
+            result.append(Answer(line: index, expression: expression, answer: display))
         }
         return result
     }

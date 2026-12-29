@@ -246,7 +246,7 @@ struct ScratchpadView: View {
     }
 
     private func editor(_ note: ScratchpadStore.Note) -> some View {
-        let answers = ScratchpadMath.answers(in: note.text)
+        let answers = store.answers(for: note)
         return VStack(spacing: 0) {
             TextEditor(text: Binding(get: { store.notes.first { $0.id == note.id }?.text ?? "" }, set: { store.update(note.id, text: $0) }))
                 .font(.system(.body, design: .default))
