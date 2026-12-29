@@ -19,4 +19,17 @@ final class UploadNames913Tests: XCTestCase {
         guard case .impossible = unresolved[0] else { return XCTFail("Ambiguous replacement chose a file") }
         XCTAssertEqual(RemoteTransfer.targets([third], in: "/", among: remote, choice: .skip), [.skipped])
     }
+
+    func testTruncatedS3PageCannotAuthorizeAnUnseenOverwrite() throws {
+        func page(_ truncated: Bool) -> RemoteDirectoryListing {
+            let raw = """
+            <ListBucketResult><IsTruncated>\(truncated)</IsTruncated>
+            <Contents><Key>first.txt</Key><Size>3</Size></Contents></ListBucketResult>
+            """
+            return S3ListParser.listing(Data(raw.utf8)).listing.checked(in: "/")
+        }
+        XCTAssertThrowsError(try RemoteTransfer.uploadListing(page(true)))
+        XCTAssertEqual(try RemoteTransfer.uploadListing(page(false)).map(\.name), ["first.txt"])
+        XCTAssertThrowsError(try RemoteTransfer.uploadListing(RemoteDirectoryListing(skippedUnsafeCount: 2)))
+    }
 }

@@ -157,13 +157,34 @@ enum RemoteTransfer {
     /// none. 9.6.2: that passed for an empty folder.
     static func items(in folder: String, client: any RemoteClient) async throws -> [RemoteItem]? {
         var items: [RemoteItem] = []
-        do { try await retrying { items = try await client.list(folder) } } catch {
+        var listing: RemoteDirectoryListing?
+        do {
+            try await retrying {
+                if let s3 = client as? S3Client {
+                    listing = try await s3.listDirectory(folder)
+                } else {
+                    items = try await client.list(folder)
+                }
+            }
+        } catch {
             guard !(error is CancellationError), !RemoteError.isOutOfReach(error), !RemoteError.mayPass(error) else { throw error }
             // A folder that isn't there yet holds nothing.
             if case RemoteError.notFound = error { return [] }
             return nil
         }
+        if let listing { return try uploadListing(listing) }
         return items
+    }
+
+    private struct IncompleteListing: LocalizedError {
+        var errorDescription: String? { "The folder listing is incomplete. No files were uploaded." }
+    }
+
+    /// S3 can return a truncated page without a continuation token. A missing
+    /// key in that page is not permission to replace it without asking.
+    static func uploadListing(_ listing: RemoteDirectoryListing) throws -> [RemoteItem] {
+        guard listing.complete, listing.skippedUnsafeCount == 0 else { throw IncompleteListing() }
+        return listing.items
     }
 
     /// Pure: a server may take "Report.pdf" and "report.pdf" for one file, and
