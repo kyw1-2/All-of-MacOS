@@ -54,6 +54,53 @@ final class CaptureIdentitySafetyTests: XCTestCase {
         func hash(into hasher: inout Hasher) { hasher.combine(name); noticed() }
     }
 
+    func testLastReaderCancelsTheRecognitionAndAFreshRequestCanStart() async throws {
+        let gate = CoalescingRequests<String, Int>(maximumInFlight: 12)
+        let (starts, started) = AsyncStream.makeStream(of: Void.self)
+        let stopped = expectation(description: "The cancelled capture releases its worker")
+        let first = Task {
+            try await gate.value(for: "same crop") {
+                started.yield()
+                do { try await Task.sleep(for: .seconds(3)) }
+                catch { stopped.fulfill(); throw error }
+                return 1
+            }
+        }
+        for await _ in starts { break }
+        first.cancel()
+        do { _ = try await first.value; XCTFail("A cancelled reader got a result") }
+        catch is CancellationError {}
+        let fresh = try await gate.value(for: "same crop") { 2 }
+        XCTAssertEqual(fresh, 2)
+        await fulfillment(of: [stopped], timeout: 2)
+    }
+
+    func testCancellingOneReaderKeepsTheOtherReadersWorkAlive() async throws {
+        let gate = CoalescingRequests<NoticedKey, Int>(maximumInFlight: 12)
+        let (starts, started) = AsyncStream.makeStream(of: Void.self)
+        let (joins, joined) = AsyncStream.makeStream(of: Void.self)
+        let (finishes, finish) = AsyncStream.makeStream(of: Void.self)
+        let first = Task {
+            try await gate.value(for: NoticedKey()) {
+                started.yield()
+                for await _ in finishes { break }
+                try Task.checkCancellation()
+                return 7
+            }
+        }
+        for await _ in starts { break }
+        let second = Task {
+            try await gate.value(for: NoticedKey(noticed: { joined.yield() })) { 8 }
+        }
+        for await _ in joins { break }
+        first.cancel()
+        finish.yield()
+        let kept = try await second.value
+        XCTAssertEqual(kept, 7)
+        do { _ = try await first.value; XCTFail("A cancelled reader got the shared result") }
+        catch is CancellationError {}
+    }
+
     /// The first request runs until the second has asked. Both slept 50 ms, and
     /// a machine that took longer to start the second one ran them one by one.
     func testConcurrentRequestsShareOneInFlightResult() async throws {
