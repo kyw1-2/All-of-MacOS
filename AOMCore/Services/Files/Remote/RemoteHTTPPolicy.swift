@@ -95,13 +95,43 @@ enum RemoteHTTPPolicy {
     /// A finished download where it goes, with the server's date for it. 9.2: it
     /// had the time it was downloaded, so the next sync took it for a change.
     static func place(_ temporary: URL, at local: URL, from response: URLResponse) throws {
+        // Both clients request a whole object, never a byte range. In particular
+        // a 206 is successful HTTP, but must not replace a complete local file.
+        guard temporary.standardizedFileURL != local.standardizedFileURL else { throw RemoteError.invalidPath }
+        var consumed = false
+        defer { if !consumed { _ = unlink(temporary.path) } }
+        try Task.checkCancellation()
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              http.value(forHTTPHeaderField: "Content-Range") == nil else { throw IncompleteDownload() }
+        if let length = http.value(forHTTPHeaderField: "Content-Length"),
+           (http.value(forHTTPHeaderField: "Content-Encoding") ?? "identity").lowercased() == "identity" {
+            // URLSession may decompress encoded content before it reaches us.
+            guard let expected = Int64(length), let actual = FileTools.fingerprint(temporary),
+                  expected == actual.size else { throw IncompleteDownload() }
+        }
         let files = FileManager.default
-        if let text = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Last-Modified"), let date = WebDAVParser.httpDate(text) {
+        if let text = http.value(forHTTPHeaderField: "Last-Modified"), let date = WebDAVParser.httpDate(text) {
             try? files.setAttributes([.modificationDate: date], ofItemAtPath: temporary.path)
         }
-        try? files.removeItem(at: local)
-        try files.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try files.moveItem(at: temporary, to: local)
+        let parent = local.deletingLastPathComponent()
+        try files.createDirectory(at: parent, withIntermediateDirectories: true)
+        // Never unlink the old file first. rename also refuses a directory.
+        if Darwin.rename(temporary.path, local.path) == 0 { consumed = true; return }
+        let code = errno
+        guard code == EXDEV else { throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO) }
+        let stage = parent.appendingPathComponent(".aom-download-\(UUID().uuidString)", isDirectory: true)
+        try files.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? files.removeItem(at: stage) }
+        let copy = stage.appendingPathComponent("payload")
+        try files.copyItem(at: temporary, to: copy)
+        try Task.checkCancellation()
+        guard Darwin.rename(copy.path, local.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    private struct IncompleteDownload: LocalizedError {
+        var errorDescription: String? { "The server did not send the complete file." }
     }
 
     static func configuration(literalLoopback: Bool) -> URLSessionConfiguration {

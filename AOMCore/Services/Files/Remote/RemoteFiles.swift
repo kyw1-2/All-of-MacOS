@@ -843,7 +843,10 @@ public struct S3Client: RemoteClient {
 
     public func download(_ path: String, to local: URL, moved: @escaping @Sendable (Int64) -> Void) async throws {
         let (temporary, response) = try await session.download(for: signed("GET", key: Self.key(path)), delegate: RemoteHTTPMeter(received: moved))
-        try check(response)
+        do { try check(response) } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
         try RemoteHTTPPolicy.place(temporary, at: local, from: response)
     }
 
