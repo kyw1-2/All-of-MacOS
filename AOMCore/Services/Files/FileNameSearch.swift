@@ -78,6 +78,10 @@ extension FileNameIndex {
 
     /// The best `limit`, and how many there are.
     public func search(_ term: FileNameTerm, limit: Int = 200, readers: Int = 4) -> (hits: [FileNameHit], total: Int) {
+        search(term, limit: limit, readers: readers, excluding: [])
+    }
+
+    fileprivate func search(_ term: FileNameTerm, limit: Int, readers: Int, excluding replaced: IndexSet) -> (hits: [FileNameHit], total: Int) {
         guard let long = term.words.first else { return ([], 0) }
         let found = AOMLocked([[Found]](repeating: [], count: Self.ranks)), total = AOMLocked(0)
         let most = term.path == nil ? 400 : 5000
@@ -113,6 +117,7 @@ extension FileNameIndex {
                                 while start > from, bytes[start - 1] != 0, bytes[start - 1] != Self.slash { start -= 1 }
                                 while end < to, bytes[end] != 0, bytes[end] != Self.slash { end += 1 }
                                 place = end + 1
+                                if !replaced.isEmpty, replaced.contains(start) { continue }
                                 // Found by the other spelling already.
                                 if index > 0, long.spellings[0].withUnsafeBufferPointer({ Self.find($0, in: bytes, from: start, to: end, lower) }) != nil { continue }
                                 guard term.words.dropFirst().allSatisfy({ word in
@@ -213,6 +218,9 @@ public struct FileNameChanges: Sendable {
     private(set) var folders: [String: [UInt8]] = [:]
     /// All of them, to be looked through at once.
     private var index: FileNameIndex?
+    // Byte spans of original directories superseded by this event stream.
+    private var replaced = IndexSet()
+    private var base: FileNameIndex?
     public var count: Int { folders.count }
 
     public init() {}
@@ -224,19 +232,47 @@ public struct FileNameChanges: Sendable {
     /// False when there are more than `limit`: then a new index is quicker.
     public mutating func read(_ paths: some Sequence<String>, in index: FileNameIndex?, limit: Int = 4000,
                               sparing spared: Set<String> = FileNameIndex.spared) -> Bool {
+        if base !== index {
+            base = index
+            replaced = []
+            if let index { for path in folders.keys { rememberSpan(path, in: index) } }
+        }
         var waiting = Array(Set(paths)), known: Set<String> = []
         defer { join() }
         while let path = waiting.popLast() {
             guard known.count <= limit, folders.count <= limit else { return false }
             guard known.insert(path).inserted, !Self.isSpared(path, spared) else { continue }
-            guard let now = FileNameIndex.names(in: path.isEmpty ? "/" : path) else { folders[path] = []; continue }
             let before = folders[path]
+            let span = before == nil ? index.flatMap { rememberSpan(path, in: $0) } : nil
+            guard let now = FileNameIndex.names(in: path.isEmpty ? "/" : path) else { folders[path] = []; continue }
             folders[path] = now.names
             // A folder moved here brings what is in it, and tells of itself alone.
-            let old = before.map(Self.folderNames) ?? index?.folderNames(in: path) ?? []
+            let old: Set<String>
+            if let before { old = Self.folderNames(before) }
+            else if let span, let index { old = index.names.withUnsafeBytes { Self.folderNames(Array($0[span])) } }
+            else { old = [] }
             waiting += now.folders.lazy.filter { !old.contains($0) }.map { path + "/" + $0 }
         }
         return true
+    }
+
+    @discardableResult private mutating func rememberSpan(_ path: String, in base: FileNameIndex) -> Range<Int>? {
+        guard let folder = base.number(of: path), base.folders.indices.contains(folder) else { return nil }
+        let start = Int(base.folders[folder].start)
+        let end = folder + 1 < base.folders.count ? Int(base.folders[folder + 1].start) : base.names.count
+        guard start < end else { return nil }
+        replaced.insert(integersIn: start..<end)
+        return start..<end
+    }
+
+    /// Filter superseded entries before counting and ranking. Removing
+    /// them after taking the first page leaves holes and inflates totals.
+    public func search(_ term: FileNameTerm, in original: FileNameIndex, limit: Int = 200) -> (hits: [FileNameHit], total: Int) {
+        guard base === original else { return merged(into: original.search(term, limit: limit), for: term, limit: limit) }
+        let kept = original.search(term, limit: limit, readers: 4, excluding: replaced)
+        guard let index else { return kept }
+        let own = index.search(term, limit: limit, readers: 1)
+        return (FileNameIndex.best(kept.hits + own.hits, limit), kept.total + own.total)
     }
 
     private mutating func join() {
@@ -273,23 +309,19 @@ public struct FileNameChanges: Sendable {
 }
 
 extension FileNameIndex {
-    /// The folders in one, by name; nil for one it doesn't know.
-    func folderNames(in path: String) -> Set<String>? {
-        guard let folder = number(of: path) else { return nil }
-        let start = Int(folders[folder].start), end = folder + 1 < folders.count ? Int(folders[folder + 1].start) : names.count
-        return names.withUnsafeBytes { FileNameChanges.folderNames(Array($0[start..<end])) }
-    }
-
     func number(of path: String) -> Int? {
-        guard path.hasPrefix(root) else { return nil }
+        guard !folders.isEmpty, path == root || path.hasPrefix(root + "/") else { return nil }
         var folder = 0
         for part in path.dropFirst(root.count).split(separator: "/") {
             let start = Int(folders[folder].start), end = folder + 1 < folders.count ? Int(folders[folder + 1].start) : names.count
             let wanted = Array(part.utf8) + [Self.slash]
+            let nonASCII = wanted.contains { $0 >= 128 }
             let place: Int? = names.withUnsafeBytes { bytes in
                 var from = start
                 for index in start..<end where bytes[index] == 0 || bytes[index] == Self.slash {
                     if index + 1 - from == wanted.count, bytes[from...index].elementsEqual(wanted) { return from }
+                    if bytes[index] == Self.slash, nonASCII,
+                       String(decoding: bytes[from..<index], as: UTF8.self) == part { return from }
                     from = index + 1
                 }
                 return nil

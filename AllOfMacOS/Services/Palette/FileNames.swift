@@ -217,7 +217,7 @@ final class FileNames: ObservableObject, AOMExtraService {
 
         func find(_ term: FileNameTerm) -> (hits: [FileNameHit], total: Int)? {
             guard let (index, changes) = kept.value else { return nil }
-            return changes.merged(into: index.search(term), for: term)
+            return changes.search(term, in: index)
         }
     }
 }
