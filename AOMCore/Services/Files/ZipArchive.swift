@@ -302,6 +302,8 @@ public enum ZipArchive {
         var crc: uLong = 0
         var produced: Int64 = 0
         func sink(_ bytes: UnsafeRawBufferPointer) throws {
+            // A single deflated input block can expand into many output blocks.
+            if isCancelled() { throw CancellationError() }
             produced += Int64(bytes.count)
             guard produced <= entry.size else { throw Failure.damaged("\(entry.name) holds more than its listed size") }
             crc = crc32(crc, bytes.bindMemory(to: Bytef.self).baseAddress, uInt(bytes.count))
@@ -393,6 +395,8 @@ public enum ZipArchive {
         // 7.6 (Codex Z03): the folder is still the one made or checked before writing (not swapped for a link).
         let identity = AOMFileIdentity.any(folder).map { $0.split(separator: ":").prefix(3).joined(separator: ":") }
         guard resolvesInside(folder, root), let identity, let parentIdentity, identity == parentIdentity else { throw Failure.outside(name) }
+        // Progress for the last block can itself trigger Stop.
+        if isCancelled() { throw CancellationError() }
         let final = try commitExclusive(temporary, in: folder, name: name)
         committed = true
         return final

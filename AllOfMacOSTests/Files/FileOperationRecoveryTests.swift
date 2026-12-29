@@ -393,6 +393,25 @@ final class AOM75Tests: XCTestCase {
         try archive.write(to: url)
     }
 
+    func testStopOnFinalZipBlockKeepsEarlierFilesAndNoPartialOutput() throws {
+        let zip = scratch.appendingPathComponent("fixture.zip")
+        let folder = scratch.appendingPathComponent("extract", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try storedZip([("first.txt", Data("first".utf8), 0), ("last.txt", Data("last".utf8), 0)], at: zip)
+        var reports = 0
+        let result = ZipArchive.extract(try ZipArchive.entries(of: zip), from: zip, into: folder,
+                                        isCancelled: { reports == 2 }, report: { update in
+            // Once at file start and once after its only block has reached the temporary file.
+            if update.detail == "last.txt" { reports += 1 }
+        })
+        XCTAssertEqual(reports, 2)
+        XCTAssertTrue(result.cancelled)
+        XCTAssertTrue(result.failures.isEmpty)
+        XCTAssertEqual(result.written.map(\.lastPathComponent), ["first.txt"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["first.txt"])
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("first.txt")), Data("first".utf8))
+    }
+
     func testF03PickTwoOfAHundredWithSameNamesAndKorean() throws {
         let source = scratch.appendingPathComponent("src/Bundle", isDirectory: true)
         for folder in ["계약/2026", "Archive/Old", "misc"] {
