@@ -96,12 +96,31 @@ enum AOMCaptureDeepLink: Equatable {
 }
 
 
+/// Only external capture *starts* share a budget. Never delay an immediate
+/// stop/pause (or unrelated navigation), and don't show a pre-capture HUD in
+/// the screenshot. Native hotkeys and menu actions do not pass through here.
+struct AOMCaptureLinkGate {
+    private var lastStart: TimeInterval?
+
+    mutating func admits(_ command: AOMCaptureDeepLink, now: TimeInterval) -> Bool {
+        switch command {
+        case .allInOne, .captureArea, .captureFullscreen, .captureWindow, .previousArea,
+             .scrollingCapture, .selfTimer, .recordScreen, .captureText, .resumeRecording:
+            if let lastStart, now - lastStart < 1 { return false }
+            lastStart = now
+            return true
+        default: return true
+        }
+    }
+}
+
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     /// The running delegate. Use this, never a cast of `NSApp.delegate`:
     /// under `@NSApplicationDelegateAdaptor` NSApp's delegate is SwiftUI's own
     /// object, so such a cast is nil (Codex audit F05: MCP saves, Focus and
     /// microphone page links, the clipboard stack's library button).
     @MainActor static weak var current: AppDelegate?
+    private var captureLinkGate = AOMCaptureLinkGate()
     var statusItem: NSStatusItem?
     /// 9.0-c: the System and Tools pages' own icons, and the page the panel shows.
     private var pageItems: [AOMPanelPage: NSStatusItem] = [:]
@@ -672,6 +691,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
 
     @MainActor
     private func handleCaptureDeepLink(_ command: AOMCaptureDeepLink) {
+        guard captureLinkGate.admits(command, now: ProcessInfo.processInfo.systemUptime) else { return }
         switch command {
         case .allInOne: CaptureCoordinator.shared.captureAllInOne()
         case .captureArea: CaptureCoordinator.shared.captureArea()
