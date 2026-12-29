@@ -190,18 +190,25 @@ enum RemoteTransfer {
     /// 9.3: where each file goes. An upload replaced whatever had its name, and
     /// said nothing.
     static func targets(_ files: [URL], in folder: String, among items: [RemoteItem], choice: FilesConflictChoice?) -> [Target] {
-        let there = Dictionary(items.map { (key($0.name), $0) }, uniquingKeysWith: { first, _ in first })
+        let there = Dictionary(grouping: items) { key($0.name) }
         var names = Set(there.keys), replaced = Set<String>()
         return files.map { file in
             let name = file.lastPathComponent
-            // Two files of one name in this upload are both kept.
-            if let old = there[key(name)], !replaced.contains(key(name)), choice == .replace {
-                guard !old.isFolder else { return .impossible("A folder on the server has this name.") }
-                replaced.insert(key(name))
-                // By the name it has there, or there would be two.
-                return .path(old.path)
+            if let matches = there[key(name)] {
+                if choice == .skip { return .skipped }
+                if choice == .replace {
+                    // On a case-sensitive server Report and report may both
+                    // exist. Prefer the requested case, retaining the server's
+                    // original Unicode spelling. Never choose by listing order.
+                    let candidates = matches.count == 1 ? matches : matches.filter { $0.name == name }
+                    guard candidates.count == 1, let old = candidates.first else {
+                        return .impossible("Several names on the server match this file.")
+                    }
+                    guard !old.isFolder else { return .impossible("A folder on the server has this name.") }
+                    if replaced.insert(old.path).inserted { return .path(old.path) }
+                }
             }
-            if there[key(name)] != nil, choice == .skip { return .skipped }
+            // Two files of one name in this upload are both kept.
             let free = AOMPathPolicy.uniqueURL(URL(fileURLWithPath: "/" + name, isDirectory: false)) { names.contains(key($0.lastPathComponent)) }
             names.insert(key(free.lastPathComponent))
             return .path(RemotePath.join(folder, free.lastPathComponent))
