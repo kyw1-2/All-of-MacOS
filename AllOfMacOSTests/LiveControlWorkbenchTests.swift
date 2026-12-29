@@ -58,6 +58,11 @@ final class LiveControlWorkbenchTests: XCTestCase {
         XCTAssertEqual(AudioDeviceGroup.matching("EQ"), [.output, .headphones])
         XCTAssertEqual(AudioDeviceGroup.matching("audio unit"), [.effects])
         XCTAssertTrue(AudioDeviceGroup.matching("airplay microphone").isEmpty)
+        XCTAssertTrue(AudioDeviceGroup.matching("play key").isEmpty)
+        XCTAssertTrue(AudioDeviceGroup.matching("재생 키").isEmpty)
+        XCTAssertTrue(AudioDeviceGroup.matching("itunes").isEmpty)
+        XCTAssertEqual(AudioDeviceGroup.matching("volume limit"), [.quiet])
+        XCTAssertEqual(AudioDeviceGroup.matching("음악 줄이기"), [.quiet])
     }
 
     func testOutputLabelsKeepUIDOrderWithoutRenamingDisconnectedDevices() {
