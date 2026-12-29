@@ -7,8 +7,14 @@ import Foundation
 /// their own copy of "copy attribute, check CFGetTypeID, force-cast".
 public enum AOMAX {
     /// 9.5: called before an app is asked anything. One that rests
-    /// (`AppRest`) has to be up to answer. Set once, at launch.
-    nonisolated(unsafe) public static var willAsk: @Sendable (pid_t) -> Void = { _ in }
+    /// (`AppRest`) has to be up to answer. AppRest installs and removes
+    /// its hook on the main actor; AX workers take a snapshot under the
+    /// lock, then run it without the lock so the hook may call back into AOM.
+    private static let hook = AOMLocked<@Sendable (pid_t) -> Void>({ _ in })
+    public static var willAsk: @Sendable (pid_t) -> Void {
+        get { hook.value }
+        set { hook.value = newValue }
+    }
 
     /// The app as Accessibility knows it: the only place it is made.
     public static func app(_ pid: pid_t) -> AXUIElement {
