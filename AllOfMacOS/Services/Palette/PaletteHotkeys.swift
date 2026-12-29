@@ -310,11 +310,8 @@ final class PaletteHotkeyStore: ObservableObject {
         let context = Unmanaged.passUnretained(self).toOpaque()
         let result = InstallEventHandler(GetApplicationEventTarget(), { _, event, context -> OSStatus in
             guard let event, let context else { return OSStatus(eventNotHandledErr) }
-            var id = EventHotKeyID()
-            let read = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
-                                         nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
             // The launcher's own key ('AOML') is GlobalHotKeyManager's.
-            guard read == noErr, id.signature == 0x414F_4D48 else { return OSStatus(eventNotHandledErr) }
+            guard let id = EventHotKeyID.read(from: event), id.signature == 0x414F_4D48 else { return OSStatus(eventNotHandledErr) }
             let store = Unmanaged<PaletteHotkeyStore>.fromOpaque(context).takeUnretainedValue()
             let number = id.id
             DispatchQueue.main.async { MainActor.assumeIsolated { store.fire(number: number) } }

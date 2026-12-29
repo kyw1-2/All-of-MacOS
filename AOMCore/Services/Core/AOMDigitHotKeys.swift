@@ -54,9 +54,7 @@ public final class AOMDigitHotKeys {
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
             guard let event, let context else { return OSStatus(eventNotHandledErr) }
-            var hotKey = EventHotKeyID()
-            guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
-                                    nil, MemoryLayout<EventHotKeyID>.size, nil, &hotKey) == noErr else { return OSStatus(eventNotHandledErr) }
+            guard let hotKey = EventHotKeyID.read(from: event) else { return OSStatus(eventNotHandledErr) }
             // Both live as long as AOM does.
             let keys = Unmanaged<AOMDigitHotKeys>.fromOpaque(context).takeUnretainedValue()
             guard hotKey.signature == keys.signature else { return OSStatus(eventNotHandledErr) }

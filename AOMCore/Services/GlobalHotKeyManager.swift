@@ -227,10 +227,7 @@ public final class GlobalHotKeyManager: ObservableObject {
         let context = Unmanaged.passUnretained(self).toOpaque()
         let result = InstallEventHandler(GetApplicationEventTarget(), { _, event, context -> OSStatus in
             guard let event, let context else { return OSStatus(eventNotHandledErr) }
-            var id = EventHotKeyID()
-            let read = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
-                                         nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
-            guard read == noErr, id.signature == 0x414F_4D4C, id.id == 1 || id.id == 2 else { return OSStatus(eventNotHandledErr) }
+            guard let id = EventHotKeyID.read(from: event), id.signature == 0x414F_4D4C, id.id == 1 || id.id == 2 else { return OSStatus(eventNotHandledErr) }
             let manager = Unmanaged<GlobalHotKeyManager>.fromOpaque(context).takeUnretainedValue()
             let number = id.id
             DispatchQueue.main.async {
@@ -345,5 +342,14 @@ public struct ShortcutClashMessage: Equatable {
             why = "macOS refused it (error \(code))."
         }
         return ShortcutClashMessage(title: "\(shortcut) can't be used", why: why, fix: "Pick another shortcut, or change it in the other app")
+    }
+}
+
+extension EventHotKeyID {
+    public static func read(from event: EventRef) -> EventHotKeyID? {
+        var id = EventHotKeyID()
+        let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                       nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
+        return status == noErr ? id : nil
     }
 }
