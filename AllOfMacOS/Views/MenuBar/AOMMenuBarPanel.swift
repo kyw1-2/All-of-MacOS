@@ -50,6 +50,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
     @Published var clipboardExpiring = 0
     @Published var clipboardIsEmpty = false
     private var updates = Set<AnyCancellable>()
+    private var lastFullRead: TimeInterval = -.infinity
     @Published var accessibilityTrusted = true
     /// Asked once for each opening of the panel (9.4: Area and Record say why
     /// they would only ask for access).
@@ -81,6 +82,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
 
     /// Only changed values are published; the clock runs during a session.
     func refresh() {
+        lastFullRead = ProcessInfo.processInfo.systemUptime
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         if Self.livePreview {
             set(\.recording, true)
@@ -110,6 +112,24 @@ final class AOMMenuBarPanelModel: ObservableObject {
         set(\.recordingPaused, ScreenRecordingService.shared.isPaused)
         set(\.triggersPaused, TriggerSuppression.shared.isPaused)
         set(\.shelfCount, FilesShelfStore.shared.items.count)
+    }
+
+    /// One visible clock. Recording time changes every second, but expiry,
+    /// shelf, AX and audio status use the five-second backstop. A genuine
+    /// state change still triggers an immediate full read via the publishers.
+    nonisolated static func needsFullRead(recording: Bool, last: TimeInterval, now: TimeInterval) -> Bool {
+        !recording || now - last >= 5 || now < last
+    }
+
+    func tick() {
+        if Self.needsFullRead(recording: recording, last: lastFullRead, now: ProcessInfo.processInfo.systemUptime) {
+            refresh()
+            return
+        }
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
+        if Self.livePreview { return }
+        #endif
+        set(\.recordingElapsed, ScreenRecordingService.shared.elapsedSeconds)
     }
 
     #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -196,7 +216,7 @@ struct AOMMenuBarPanel: View {
         // 7.30: only while something counts down or records (the timer used
         // to wake every 5 s with the panel open, and was rebuilt per redraw).
         // 7.42.2: each second while recording, so the clock under Stop and Save reads true.
-        .aomEvery(model.recording ? 1 : 5, while: model.hasActiveSessions) { model.refresh() }
+        .aomEvery(model.recording ? 1 : 5, while: model.hasActiveSessions) { model.tick() }
     }
 
     /// 7.8 (ME-02): the person's own quick commands.

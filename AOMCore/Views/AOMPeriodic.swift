@@ -36,7 +36,8 @@ private struct AOMEvery: ViewModifier {
                 if !seen { wasHidden = true }
                 isSeen = seen
             }
-            .task(id: active && isSeen) {
+            // A visible session can switch cadence without becoming inactive.
+            .task(id: active && isSeen ? seconds : nil) {
                 guard active, isSeen else { return }
                 if wasHidden { wasHidden = false; action() }
                 while !Task.isCancelled {
