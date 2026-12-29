@@ -4,6 +4,38 @@ import AppKit
 /// Prepare data before touching the pasteboard; rich-text composition may take
 /// time, but the UI and the previous clipboard remain available throughout.
 enum ClipboardWritePayload {
+    /// Use the same input for Paste As, its keyboard menu and Copy As preview.
+    /// A table parser reads only the first table in a document; separate clips
+    /// are separate documents. Line operations instead need the entire selection.
+    struct Selection {
+        private let texts: [String]
+        private let separator: String
+        let original: String
+
+        init(_ texts: [String], separator: String) throws {
+            guard !texts.isEmpty else { throw ClipboardStore.StoreError.emptySelection }
+            let limit = ClipboardRecipeEngine.maxInputBytes
+            guard texts.reduce(0, { $0 + $1.utf8.count }) + (texts.count - 1) * separator.utf8.count <= limit else {
+                throw ClipboardRecipeError.tooLarge(limit: limit)
+            }
+            self.texts = texts
+            self.separator = separator
+            original = texts.joined(separator: separator)
+        }
+
+        func applying(_ recipe: ClipboardRewrite) throws -> String {
+            let output: String
+            switch recipe {
+            case .builtIn(.spreadsheetCells), .builtIn(.markdownLink), .builtIn(.prettyJSON):
+                output = try texts.map { try recipe.apply(to: $0) }.joined(separator: separator)
+            default:
+                output = try recipe.apply(to: original)
+            }
+            guard output.utf8.count <= ClipboardStore.maximumEntryBytes else { throw ClipboardStore.StoreError.tooLarge }
+            return output
+        }
+    }
+
     /// 8.13 (Paste As): the selected text through one recipe, as plain text.
     /// Images and files have no text to rewrite, so they refuse the recipe.
     static func make(_ selected: [ClipboardEntry], recipe: ClipboardRewrite, separator: String) throws -> [[String: Data]] {
@@ -14,8 +46,7 @@ enum ClipboardWritePayload {
             }
             return text
         }
-        let output = try recipe.apply(to: texts.joined(separator: separator))
-        guard output.utf8.count <= ClipboardStore.maximumEntryBytes else { throw ClipboardStore.StoreError.tooLarge }
+        let output = try Selection(texts, separator: separator).applying(recipe)
         return [[NSPasteboard.PasteboardType.string.rawValue: Data(output.utf8)]]
     }
 
