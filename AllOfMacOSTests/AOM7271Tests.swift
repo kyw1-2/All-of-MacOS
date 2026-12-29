@@ -22,15 +22,15 @@ final class AOM7271Tests: XCTestCase {
         let hex = String(repeating: "ab", count: 32)
         let samples = ["AOMBLOB1:test", "AOMBLOB1:" + hex, "AOMRAW1:x", "AOMBLOB1:", "plain"].map { Data($0.utf8) }
         for data in samples {
-            let stored = ClipboardStore.indexValue(for: data, blobName: nil)
-            XCTAssertEqual(ClipboardStore.parseIndexValue(stored, format: ClipboardStore.blobFormat), .inline(data),
+            let stored = ClipboardHistoryArchive.indexValue(for: data, blobName: nil)
+            XCTAssertEqual(ClipboardHistoryArchive.parseIndexValue(stored, format: ClipboardHistoryArchive.blobFormat), .inline(data),
                            String(decoding: data, as: UTF8.self))
         }
-        let reference = ClipboardStore.indexValue(for: Data(), blobName: hex)
-        XCTAssertEqual(ClipboardStore.parseIndexValue(reference, format: ClipboardStore.blobFormat), .blob(hex))
+        let reference = ClipboardHistoryArchive.indexValue(for: Data(), blobName: hex)
+        XCTAssertEqual(ClipboardHistoryArchive.parseIndexValue(reference, format: ClipboardHistoryArchive.blobFormat), .blob(hex))
         // A 7.27.0 index (no format): copied text that is not a reference stays text.
-        XCTAssertEqual(ClipboardStore.parseIndexValue(Data("AOMBLOB1:test".utf8), format: nil), .inline(Data("AOMBLOB1:test".utf8)))
-        XCTAssertEqual(ClipboardStore.parseIndexValue(Data("AOMRAW1:x".utf8), format: nil), .inline(Data("AOMRAW1:x".utf8)))
+        XCTAssertEqual(ClipboardHistoryArchive.parseIndexValue(Data("AOMBLOB1:test".utf8), format: nil), .inline(Data("AOMBLOB1:test".utf8)))
+        XCTAssertEqual(ClipboardHistoryArchive.parseIndexValue(Data("AOMRAW1:x".utf8), format: nil), .inline(Data("AOMRAW1:x".utf8)))
     }
 
     @MainActor

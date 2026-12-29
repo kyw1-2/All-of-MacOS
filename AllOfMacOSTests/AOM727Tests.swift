@@ -319,7 +319,7 @@ final class AOM727Tests: XCTestCase {
         let made = await store.createImageItem(image)
         let entry = try XCTUnwrap(made)
         let big = try XCTUnwrap(entry.items.first?["public.png"])
-        XCTAssertGreaterThan(big.count, ClipboardStore.blobThreshold)
+        XCTAssertGreaterThan(big.count, ClipboardHistoryArchive.blobThreshold)
         await store.flush()
         let blobs = directory.appendingPathComponent("blobs")
         let names = try FileManager.default.contentsOfDirectory(atPath: blobs.path)

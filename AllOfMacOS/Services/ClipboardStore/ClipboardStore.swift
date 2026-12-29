@@ -271,16 +271,6 @@ final class ClipboardStore: ObservableObject {
     private var pendingSave = false
     private var lastTrimDate: Date = .distantPast
 
-    private struct Document: Codable {
-        var version = 1
-        var entries: [ClipboardEntry]
-        var boards: [ClipboardPinboard]
-        /// 7.27.1: 2 = inline payloads that start with a marker are escaped
-        /// with `rawEscapeMarker`. nil = a 7.27.0 index, which wrote copied
-        /// text such as "AOMBLOB1:…" unescaped.
-        var blobFormat: Int?
-    }
-
     init(directory: URL? = nil, pasteboard: NSPasteboard? = nil, defaults: UserDefaults? = nil,
          now: @escaping () -> Date = Date.init) {
         let isolated = PresetManager.isRunningTests || PresetManager.isUIPreview ||
@@ -1710,22 +1700,19 @@ final class ClipboardStore: ObservableObject {
             return
         }
         pendingSave = false
-        let document = Document(entries: entries, boards: boards)
+        let document = ClipboardHistoryArchive.Document(entries: entries, boards: boards)
         let directory = directory
         let encrypt = !isolated
-        let written = QuitWrite()
+        let written = AOMLocked<[ClipboardHistoryArchive.PayloadPlace: String]?>(nil)
         let finished = Self.run(on: queue, waitingAtMost: Self.quitWait) {
-            written.payloads = Self.writeIndex(document, directory: directory, encrypt: encrypt)
+            written.value = ClipboardHistoryArchive.writeIndex(document, directory: directory, encrypt: encrypt)
         }
-        guard finished, let payloads = written.payloads else { pendingSave = true; return }
+        guard finished, let payloads = written.value else { pendingSave = true; return }
         releaseWrittenPayloads(payloads)
     }
 
     /// How long quitting waits for the storage queue.
     nonisolated static let quitWait: TimeInterval = 3
-
-    /// The quit write's result, set on the storage queue.
-    private final class QuitWrite: @unchecked Sendable { var payloads: [PayloadPlace: String]? }
 
     /// Runs `work` on `queue` and waits for it at most `seconds`: true when
     /// it finished in time. Work still queued runs if the process lives on.
@@ -2010,117 +1997,6 @@ final class ClipboardStore: ObservableObject {
         min(600, 30 * pow(2, Double(max(0, min(failures, 10) - 1))))
     }
 
-    /// 7.27 (history-v3): payloads over `blobThreshold` live in their own
-    /// content-addressed files (`blobs/<sha256>`, encrypted like the index)
-    /// and the index refers to them. A save used to JSON-encode every image as
-    /// base64 and encrypt the whole history again (about three times the
-    /// history's size in memory at once, every 0.8 s after a change); now it
-    /// writes the small index and only the payloads that are new.
-    nonisolated static let blobThreshold = 16 * 1_024
-    nonisolated static let blobMarker = Data("AOMBLOB1:".utf8)
-    /// 7.27.1: an inline payload that itself starts with `blobMarker` (or with
-    /// this escape) is stored with this prefix, so copying the text
-    /// "AOMBLOB1:…" can no longer be read back as a blob reference.
-    nonisolated static let rawEscapeMarker = Data("AOMRAW1:".utf8)
-    nonisolated static let blobFormat = 2
-
-    /// The value the index stores for one payload: a blob reference, an
-    /// escaped inline payload, or the payload itself.
-    nonisolated static func indexValue(for data: Data, blobName: String?) -> Data {
-        if let blobName { return blobMarker + Data(blobName.utf8) }
-        if data.starts(with: blobMarker) || data.starts(with: rawEscapeMarker) { return rawEscapeMarker + data }
-        return data
-    }
-
-    enum IndexValue: Equatable { case inline(Data), blob(String) }
-
-    /// Reads one index value back. `format` is the index's `blobFormat`.
-    nonisolated static func parseIndexValue(_ data: Data, format: Int?) -> IndexValue {
-        if format == blobFormat, data.starts(with: rawEscapeMarker) {
-            return .inline(Data(data.dropFirst(rawEscapeMarker.count)))
-        }
-        guard data.count == blobMarker.count + 64, data.starts(with: blobMarker) else { return .inline(data) }
-        let name = String(decoding: data.dropFirst(blobMarker.count), as: UTF8.self)
-        guard name.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return .inline(data) }
-        return .blob(name)
-    }
-
-    /// Writes the index and its payload blobs. Pure file work, so the debounced save runs it on
-    /// `queue` and the quit path runs it at once (see `flushForQuit`).
-    /// `retained`: blobs an Undo Delete can still bring back (7.59, line
-    /// audit W04). Deleted items keep only a reference to their payload, so
-    /// sweeping those blobs made Undo restore an empty marker.
-    /// `sweeps`: whether blobs nothing refers to are looked for and removed.
-    /// Nil when it couldn't be written; else the blobs of the payloads that
-    /// were in memory (9.2: they were hashed again on the main thread).
-    nonisolated private static func writeIndex(_ document: Document, directory: URL, encrypt: Bool,
-                                               retaining retained: Set<String> = [], sweeps: Bool = true) -> [PayloadPlace: String]? {
-        var written: [PayloadPlace: String] = [:]
-        do {
-            try Self.prepare(directory: directory)
-            let blobs = directory.appendingPathComponent("blobs", isDirectory: true)
-            try Self.prepare(directory: blobs)
-            var referenced = Set<String>()
-            var index = document
-            index.blobFormat = Self.blobFormat
-            for entryIndex in index.entries.indices {
-                for itemIndex in index.entries[entryIndex].items.indices {
-                    for (type, data) in index.entries[entryIndex].items[itemIndex] {
-                        // 7.29: a payload still in its blob is written as its reference.
-                        // 9.2: one the vault knows is there; the disk was asked
-                        // for each of them with every save.
-                        if let lazy = ClipboardBlobVault.parse(data),
-                           ClipboardBlobVault.shared.isRegistered(lazy.name)
-                            || FileManager.default.fileExists(atPath: blobs.appendingPathComponent(lazy.name).path) {
-                            referenced.insert(lazy.name)
-                            index.entries[entryIndex].items[itemIndex][type] = Self.indexValue(for: data, blobName: lazy.name)
-                            continue
-                        }
-                        guard data.count > Self.blobThreshold else {
-                            let value = Self.indexValue(for: data, blobName: nil)
-                            if value.count != data.count { index.entries[entryIndex].items[itemIndex][type] = value }
-                            continue
-                        }
-                        let name = data.sha256Hex
-                        referenced.insert(name)
-                        let file = blobs.appendingPathComponent(name)
-                        if !FileManager.default.fileExists(atPath: file.path) {
-                            try autoreleasepool {
-                                let stored = try encrypt ? ClipboardArchiveEncryption.encrypt(data) : data
-                                try stored.write(to: file, options: .atomic)
-                                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-                            }
-                        }
-                        ClipboardBlobVault.shared.register(name: name, file: file, encrypted: encrypt)
-                        written[PayloadPlace(version: index.entries[entryIndex].contentVersion, item: itemIndex, type: type, size: data.count)] = name
-                        index.entries[entryIndex].items[itemIndex][type] = Self.indexValue(for: data, blobName: name)
-                    }
-                }
-            }
-            let file = directory.appendingPathComponent(encrypt ? "history-v3.encrypted" : "history-v3.json")
-            if try Self.isSymlink(file) { throw StoreError.storageUnavailable }
-            let plain = try JSONEncoder().encode(index)
-            let data = try encrypt ? ClipboardArchiveEncryption.encrypt(plain) : plain
-            try data.write(to: file, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-            // Payloads no entry, and no undoable deletion, refers to any more.
-            if sweeps {
-                referenced.formUnion(retained)
-                for name in (try? FileManager.default.contentsOfDirectory(atPath: blobs.path)) ?? [] where !referenced.contains(name) {
-                    try? FileManager.default.removeItem(at: blobs.appendingPathComponent(name))
-                }
-            }
-            return written
-        } catch { return nil }
-    }
-
-    /// One payload of one state of an item.
-    private struct PayloadPlace: Hashable {
-        let version: UUID
-        let item: Int
-        let type: String
-        let size: Int
-    }
     /// Something left the history or changed since blobs were last swept, or
     /// it is ten minutes ago.
     private var sweepDue = true
@@ -2134,14 +2010,14 @@ final class ClipboardStore: ObservableObject {
         guard storageWritable, !isLoading, pendingSave else { return false }
         pendingSave = false
         unsavedSince = nil
-        let document = Document(entries: entries, boards: boards)
+        let document = ClipboardHistoryArchive.Document(entries: entries, boards: boards)
         let directory = directory
         let encrypt = !isolated
         let retained = Set(deletionHistory.lazy.flatMap(\.entries).flatMap(\.items).flatMap(\.values)
             .compactMap { ClipboardBlobVault.parse($0)?.name })
         let sweeps = sweepDue || Date().timeIntervalSince(sweptAt) > 600
         if sweeps { sweepDue = false; sweptAt = Date() }
-        let written = await onQueue { Self.writeIndex(document, directory: directory, encrypt: encrypt, retaining: retained, sweeps: sweeps) }
+        let written = await onQueue { ClipboardHistoryArchive.writeIndex(document, directory: directory, encrypt: encrypt, retaining: retained, sweeps: sweeps) }
         let problem = StoreError.storageUnavailable.localizedDescription
         guard let written else {
             sweepDue = true
@@ -2166,15 +2042,15 @@ final class ClipboardStore: ObservableObject {
     /// 7.29 (audit §2.1): payloads now safe in their blobs leave memory; the
     /// entries keep lazy references (`ClipboardBlobVault`). Entries edited
     /// meanwhile are left for the next save.
-    private func releaseWrittenPayloads(_ written: [PayloadPlace: String]) {
+    private func releaseWrittenPayloads(_ written: [ClipboardHistoryArchive.PayloadPlace: String]) {
         guard !written.isEmpty else { return }
         var changed = entries
         var any = false
-        for entryIndex in changed.indices where changed[entryIndex].hasResidentPayload(over: Self.blobThreshold) {
+        for entryIndex in changed.indices where changed[entryIndex].hasResidentPayload(over: ClipboardHistoryArchive.blobThreshold) {
             let version = changed[entryIndex].contentVersion
             for itemIndex in changed[entryIndex].items.indices {
-                for (type, data) in changed[entryIndex].items[itemIndex] where data.count > Self.blobThreshold && ClipboardBlobVault.parse(data) == nil {
-                    guard let name = written[PayloadPlace(version: version, item: itemIndex, type: type, size: data.count)],
+                for (type, data) in changed[entryIndex].items[itemIndex] where data.count > ClipboardHistoryArchive.blobThreshold && ClipboardBlobVault.parse(data) == nil {
+                    guard let name = written[ClipboardHistoryArchive.PayloadPlace(version: version, item: itemIndex, type: type, size: data.count)],
                           ClipboardBlobVault.shared.isRegistered(name) else { continue }
                     changed[entryIndex].items[itemIndex][type] = ClipboardBlobVault.reference(name: name, size: data.count)
                     any = true
@@ -2182,38 +2058,6 @@ final class ClipboardStore: ObservableObject {
             }
         }
         if any { entries = changed }
-    }
-
-    /// Puts the payloads an index refers to back into its entries.
-    nonisolated private static func restoreBlobs(_ document: inout Document, from directory: URL, encrypted: Bool) throws {
-        let blobs = directory.appendingPathComponent("blobs", isDirectory: true)
-        let format = document.blobFormat
-        for entryIndex in document.entries.indices {
-            for itemIndex in document.entries[entryIndex].items.indices {
-                for (type, data) in document.entries[entryIndex].items[itemIndex] {
-                    switch parseIndexValue(data, format: format) {
-                    case .inline(let payload):
-                        if payload.count != data.count { document.entries[entryIndex].items[itemIndex][type] = payload }
-                    case .blob(let name):
-                        let file = blobs.appendingPathComponent(name)
-                        // 7.27.1: a 7.27.0 index may hold copied text that only
-                        // looks like a reference; without its blob it stays text.
-                        if !FileManager.default.fileExists(atPath: file.path) {
-                            // A lost blob costs that one payload, not the history.
-                            if format == blobFormat { document.entries[entryIndex].items[itemIndex][type] = nil }
-                            continue
-                        }
-                        guard !(try isSymlink(file)) else { throw StoreError.invalidArchive }
-                        // 7.29 (audit §2.1): left in its blob; read, decrypted
-                        // and checked against its hash when it is needed.
-                        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
-                        ClipboardBlobVault.shared.register(name: name, file: file, encrypted: encrypted)
-                        let plainSize = encrypted ? max(0, size - ClipboardArchiveEncryption.overhead) : size
-                        document.entries[entryIndex].items[itemIndex][type] = ClipboardBlobVault.reference(name: name, size: plainSize)
-                    }
-                }
-            }
-        }
     }
 
     private func loadFromDisk() async {
@@ -2227,14 +2071,14 @@ final class ClipboardStore: ObservableObject {
         // 7.27: history-v3, an index and its blobs (7.58: the v2/v1 single files are no longer read).
         let file = directory.appendingPathComponent(isolated ? "history-v3.json" : "history-v3.encrypted")
         let encrypted = !isolated
-        let loaded: Result<(Document, [UUID: String]), Error> = await onQueue {
+        let loaded: Result<(ClipboardHistoryArchive.Document, [UUID: String]), Error> = await onQueue {
             do {
-                guard FileManager.default.fileExists(atPath: file.path) else { return .success((Document(entries: [], boards: []), [:])) }
-                guard !(try Self.isSymlink(directory)), !(try Self.isSymlink(file)) else { throw StoreError.invalidArchive }
+                guard FileManager.default.fileExists(atPath: file.path) else { return .success((ClipboardHistoryArchive.Document(entries: [], boards: []), [:])) }
+                guard !(try ClipboardHistoryArchive.isSymlink(directory)), !(try ClipboardHistoryArchive.isSymlink(file)) else { throw StoreError.invalidArchive }
                 let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
                 let plain = try encrypted ? ClipboardArchiveEncryption.decrypt(bytes) : bytes
-                var document = try JSONDecoder().decode(Document.self, from: plain)
-                try Self.restoreBlobs(&document, from: directory, encrypted: encrypted)
+                var document = try JSONDecoder().decode(ClipboardHistoryArchive.Document.self, from: plain)
+                try ClipboardHistoryArchive.restoreBlobs(&document, from: directory, encrypted: encrypted)
                 guard document.version == 1, document.boards.count <= Self.boardLimit,
                       Set(document.entries.map(\.id)).count == document.entries.count,
                       Set(document.boards.map(\.id)).count == document.boards.count,
@@ -2364,13 +2208,13 @@ final class ClipboardStore: ObservableObject {
         let directory = directory
         let quarantined = await onQueue { () -> Bool in
             do {
-                try Self.prepare(directory: directory)
+                try ClipboardHistoryArchive.prepare(directory: directory)
                 let stamp = String(Int(Date().timeIntervalSince1970))
                 var movedAny = false
                 for name in ["history-v3.encrypted", "history-v3.json"] {
                     let file = directory.appendingPathComponent(name)
                     guard FileManager.default.fileExists(atPath: file.path),
-                          !(try Self.isSymlink(file)) else { continue }
+                          !(try ClipboardHistoryArchive.isSymlink(file)) else { continue }
                     let backup = file.appendingPathExtension("unreadable-\(stamp)")
                     try FileManager.default.moveItem(at: file, to: backup)
                     movedAny = true
@@ -2378,7 +2222,7 @@ final class ClipboardStore: ObservableObject {
                 // 7.27.1: the blobs go with the index they belong to; left in
                 // place, the next save deleted them as unreferenced.
                 let blobs = directory.appendingPathComponent("blobs", isDirectory: true)
-                if movedAny, FileManager.default.fileExists(atPath: blobs.path), !(try Self.isSymlink(blobs)) {
+                if movedAny, FileManager.default.fileExists(atPath: blobs.path), !(try ClipboardHistoryArchive.isSymlink(blobs)) {
                     try FileManager.default.moveItem(at: blobs, to: directory.appendingPathComponent("blobs.unreadable-\(stamp)", isDirectory: true))
                 }
                 return movedAny
@@ -2495,17 +2339,7 @@ final class ClipboardStore: ObservableObject {
         }
     }
 
-    nonisolated private static func isSymlink(_ url: URL) throws -> Bool {
-        // 7.27: lstat, so a dangling link counts (fileExists follows it and
-        // said false, which let it through).
-        AOMPathPolicy.isSymlink(url)
-    }
 
-    nonisolated private static func prepare(directory: URL) throws {
-        guard !(try isSymlink(directory)) else { throw StoreError.storageUnavailable }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-    }
 }
 
 extension ClipboardEraseCopy {

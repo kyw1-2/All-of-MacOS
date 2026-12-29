@@ -43,7 +43,7 @@ final class ClipboardImageIdentityTests: XCTestCase {
             }
             let made = await store.createImageItem(image)
             let entry = try XCTUnwrap(made)
-            XCTAssertGreaterThan(entry.byteCount, ClipboardStore.blobThreshold)
+            XCTAssertGreaterThan(entry.byteCount, ClipboardHistoryArchive.blobThreshold)
             await store.finishImageIndexing()
             let indexed = try XCTUnwrap(store.entries.first)
             XCTAssertNotNil(ClipboardBlobVault.parse(try XCTUnwrap(indexed.items.first?["public.png"])))

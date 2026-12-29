@@ -122,7 +122,7 @@ final class AOM729Tests: XCTestCase {
         let text = String(repeating: "log line\n", count: 4_000)
         _ = store.createTextItem(text)
         let entry = try XCTUnwrap(store.entries.first)
-        XCTAssertGreaterThan(entry.byteCount, ClipboardStore.blobThreshold)
+        XCTAssertGreaterThan(entry.byteCount, ClipboardHistoryArchive.blobThreshold)
         let digest = entry.payloadDigest
         await store.flush()
         let kept = try XCTUnwrap(store.entries.first { $0.id == entry.id })
