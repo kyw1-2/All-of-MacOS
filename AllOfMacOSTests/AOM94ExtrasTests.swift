@@ -140,45 +140,6 @@ final class AOM94ExtrasTests: XCTestCase {
         XCTAssertFalse(WindowGrab.Keys.controlCommand.held([.command]))
     }
 
-    // MARK: Hold ⌘Q to quit
-
-    func testAShortPressExplainsAndALongOneQuits() {
-        var machine = HoldToQuit.Machine(options: .init(way: .hold, seconds: 0.6))
-        XCTAssertEqual(machine.pressed(12, pid: 7, at: 10), .wait(until: 10.6))
-        XCTAssertEqual(machine.looked(at: 10.3), .nothing)
-        XCTAssertEqual(machine.released(12, at: 10.4), .explain)
-        XCTAssertEqual(machine.looked(at: 10.6), .nothing, "Let go: the timer that was set quits nothing")
-        _ = machine.pressed(12, pid: 7, at: 20)
-        XCTAssertEqual(machine.looked(at: 20.6), .send)
-        XCTAssertEqual(machine.released(12, at: 20.7), .nothing)
-    }
-
-    func testTwoPressesQuitOnlyInTimeAndInOneApp() {
-        var machine = HoldToQuit.Machine(options: .init(way: .twice, seconds: 1))
-        XCTAssertEqual(machine.pressed(12, pid: 7, at: 0), .explain)
-        XCTAssertEqual(machine.pressed(12, pid: 7, at: 0.9), .send)
-        XCTAssertEqual(machine.pressed(12, pid: 7, at: 2), .explain, "After quitting it starts over")
-        XCTAssertEqual(machine.pressed(12, pid: 8, at: 2.2), .explain, "Another app")
-        XCTAssertEqual(machine.pressed(13, pid: 8, at: 2.4), .explain, "Another key")
-        XCTAssertEqual(machine.pressed(13, pid: 8, at: 3.5), .explain, "Too late")
-        machine.letGo()
-        XCTAssertEqual(machine.pressed(13, pid: 8, at: 3.6), .explain)
-    }
-
-    func testTheAppSwitcherKeepsItsQ() {
-        XCTAssertFalse(HoldToQuit.switcherIsUp(since: nil, now: 5) { 100 })
-        XCTAssertTrue(HoldToQuit.switcherIsUp(since: 4, now: 5) { 3 }, "⌘ has been down since before ⇥")
-        XCTAssertFalse(HoldToQuit.switcherIsUp(since: 4, now: 5) { 0.2 }, "⌘ was let go and pressed again")
-    }
-
-    func testTheTimeStaysInItsRange() {
-        let defaults = freshDefaults()
-        XCTAssertEqual(HoldToQuit.Options.read(defaults), .init(way: .hold, seconds: 0.6))
-        defaults.set(9.0, forKey: HoldToQuit.secondsKey)
-        defaults.set("twice", forKey: HoldToQuit.wayKey)
-        XCTAssertEqual(HoldToQuit.Options.read(defaults), .init(way: .twice, seconds: 1.5))
-    }
-
     // MARK: Volume limit
 
     func testTheLimitOnlyLowers() {

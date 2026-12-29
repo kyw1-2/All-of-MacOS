@@ -4,7 +4,7 @@ import SwiftUI
 // 9.4: the rows of the helpers that live in Settings.
 
 extension SettingsCatalog {
-    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + fileItems() + appRestItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
+    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + fileItems() + appRestItems() + agentLimitItems() + terminalItems() }
 
     /// The helpers' rows of a pane that is a page of its own.
     static func helperItems(on category: SettingsCategory) -> [SettingItem] { extraItems().filter { $0.category == category } }
@@ -129,34 +129,6 @@ extension SettingsCatalog {
         }]
     }
 
-    private static func holdToQuitItems() -> [SettingItem] {
-        let group = "Quitting Apps", words = AOMExtra.holdToQuit.keywords
-        return [
-            switchRow(.holdToQuit, group: group, help: "Only in the apps chosen here. Quitting from the app’s menu always works. Chrome has a warning of its own (Warn Before Quitting in its menu): use one of the two."),
-            row("holdToQuitApps", .automation, group, "Apps", "Where ⌘Q is held back", words) {
-                AOMExtraOptions(.holdToQuit) {
-                    AOMExtraAppsRow("Apps", empty: "Choose an app to begin", list: HoldToQuit.apps)
-                }
-            },
-            row("holdToQuitWay", .automation, group, "To quit", "Hold the keys, or press them twice", words) {
-                AOMExtraOptions(.holdToQuit) {
-                    AOMSettingRow("To quit", indent: true) {
-                        HubChoicePicker(title: "To quit", selection: aomSettingString(HoldToQuit.wayKey, HoldToQuit.Way.hold.rawValue),
-                                        options: HoldToQuit.Way.allCases.map { ($0.title, $0.rawValue) })
-                    }
-                }
-            },
-            row("holdToQuitSeconds", .automation, group, "Time", "How long to hold, or between the two presses", words) {
-                AOMExtraOptions(.holdToQuit) {
-                    HubSliderRow(icon: "timer", tint: .teal, title: "Time", subtitle: "How long to hold, or between the two presses",
-                                 key: HoldToQuit.secondsKey, fallback: HoldToQuit.usualSeconds, range: HoldToQuit.seconds, step: 0.1, percent: false)
-                }
-            },
-            row("holdToQuitCloses", .automation, group, "The same for ⌘W", "A window or tab closes only when it is meant", words) {
-                toggle(.holdToQuit, "The same for ⌘W", "A window or tab closes only when it is meant", key: HoldToQuit.closesKey, usual: false)
-            },
-        ]
-    }
 }
 
 /// A switch for one stored setting, drawn again when it changes anywhere.

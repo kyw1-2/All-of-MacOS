@@ -289,7 +289,6 @@ class PresetManager {
             "AOMSnapAssist", "AOMSoundOutputOrder", "AOMSoundOutputOrderList", "AOMWholeFileNames", "AOMReopenClosed", "AOMStashWindows",
             "AOMFinderPastesPictures", "AOMAppKeys", "AOMAppKeysByName", "AOMAppKeysFixed", "AOMAppKeysModifier",
             "AOMWindowGrab.modifiers", "AOMWindowGrab.raises", "AOMWindowGrab.resizes", "AOMWindowGrab.spared",
-            "AOMHoldToQuit.apps", "AOMHoldToQuit.closesToo", "AOMHoldToQuit.seconds", "AOMHoldToQuit.way",
             "AOMVolumeLimit.everyOutput", "AOMVolumeLimit.unplugPercent", "AOMVolumeLimit.unplugs", "AOMVolumeLimit.wakePercent", "AOMVolumeLimit.wakes",
             "AOMMusicGuard.always", "AOMMusicGuard.instead", "AOMFinderCut.returnOpens",
             "AOMFinderMenu.folders", "AOMFinderMenu.items", "AOMFinderMenu.terminal", "AOMFinderMenu.types",

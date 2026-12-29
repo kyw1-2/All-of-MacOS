@@ -37,6 +37,7 @@ enum PreferenceResetRegistry {
             ("AOMExtra.dockPreviews", "retired switch, kept for rollback"),
             ("AOMExtra.dockHide", "retired switch, kept for rollback"),
             ("AOMExtra.lastWindowQuit", "retired switch, kept for rollback"),
+            ("AOMExtra.holdToQuit", "retired switch, kept for rollback"),
             (AutomationGate.masterSwitchKey, "whether AOM is paused: a reset never pauses or resumes AOM"),
             ("AOMMCPEnabled", "\(consent) (AI tool access)"),
             ("AOMMCPTools", "\(consent) (AI tool access)"),
@@ -143,6 +144,7 @@ enum PreferenceResetRegistry {
 
     /// Families of AOM keys (one per app, device or hint) a reset keeps, and why.
     static let preservedPrefixes: [String: String] = [
+        "AOMHoldToQuit.": "retired settings, kept for rollback",
         "AOMLastWindowQuit.": "retired settings, kept for rollback",
         "AOMDockHide.": "retired settings, kept for rollback",
         "AOMDockPreviews.": "retired settings, kept for rollback",

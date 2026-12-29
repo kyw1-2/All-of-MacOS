@@ -6,7 +6,7 @@ import AppKit
 /// is off: no tap, no observer, no timer.
 enum AOMExtra: String, CaseIterable, Identifiable {
     // Windows, keys and sound
-    case windowGrab, holdToQuit, volumeLimit, musicGuard, finderCut
+    case windowGrab, volumeLimit, musicGuard, finderCut
     // Finder and the ports
     case finderMenu, cableReport, archivePreview
     // Displays and sleep
@@ -49,7 +49,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     var keywords: [String] { words.keywords }
 
     /// Those that are finished, for the lists that show them all.
-    static let built: [AOMExtra] = [.windowGrab, .holdToQuit, .volumeLimit, .musicGuard, .finderCut,
+    static let built: [AOMExtra] = [.windowGrab, .volumeLimit, .musicGuard, .finderCut,
                                     .finderMenu, .cableReport, .archivePreview,
                                     .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber,
                                     .agentLimits, .hangulDocuments, .serverWatch,
@@ -70,10 +70,6 @@ enum AOMExtra: String, CaseIterable, Identifiable {
             Words(title: "Drag windows from anywhere", detail: "Hold ⌃⌘ and drag any part of a window; the right button resizes it",
                   symbol: "arrow.up.and.down.and.arrow.left.and.right", place: .settings(.windows), path: "Settings › Windows",
                   keywords: ["move", "resize", "easy move", "alt drag", "창 옮기기", "창 이동", "아무 데나", "크기 조절", "드래그"])
-        case .holdToQuit:
-            Words(title: "Hold ⌘Q to quit", detail: "In the apps you choose, a quick ⌘Q does nothing",
-                  symbol: "q.square", place: .settings(.automation), path: "Settings › Automation",
-                  keywords: ["quit", "command q", "accident", "종료", "실수", "길게 누르기", "앱 끄기", "커맨드 큐"])
         case .volumeLimit:
             Words(title: "Volume limit", detail: "Lowers a loud speaker after waking or when headphones go away",
                   symbol: "speaker.badge.exclamationmark", place: .page(.audio), path: "Audio › Devices & Effects",
@@ -192,7 +188,6 @@ final class AOMExtras {
     static func service(_ extra: AOMExtra) -> AOMExtraService? {
         switch extra {
         case .windowGrab: WindowGrab()
-        case .holdToQuit: HoldToQuit()
         case .volumeLimit: VolumeLimit()
         case .musicGuard: MusicGuard()
         case .finderCut: FinderCut()

@@ -15,10 +15,6 @@ enum AOMExtraNotice {
         }
     }
 
-    static func takeBack() {
-        AOMIslandController.shared.dismissTransient()
-    }
-
     /// Something went wrong, or needs the person: a window, never the island.
     static func warn(_ title: String, _ detail: String, key: String) {
         guard !PresetManager.isRunningTests else { return }
