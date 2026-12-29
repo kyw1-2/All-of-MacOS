@@ -46,10 +46,6 @@ enum SettingKeys {
         "workspaceKeys": [.text(Workspaces.keysKey, Workspaces.Keys.controlOption.rawValue, Workspaces.Keys.allCases.map { ($0.title, $0.rawValue) })],
         "dockHideWay": [.text(DockHide.wayKey, DockHide.Way.hide.rawValue)],
         "dockHideSpared": [.any(DockHide.spared.key)],
-        "dockPreviewsDelay": [.number(DockPreviews.delayKey, DockPreviews.usualDelay, decimals: 1)],
-        "dockPreviewsSize": [.text(DockPreviews.sizeKey, DockPreviews.Size.medium.rawValue)],
-        "dockPreviewsSkipsOne": [.flag(DockPreviews.skipsOneKey)],
-        "dockPreviewsSpared": [.any(DockPreviews.spared.key)],
         "lastWindowApps": [.any(LastWindowQuit.everyKey), .any(LastWindowQuit.apps.key), .any(LastWindowQuit.spared.key)],
         "lastWindowMenuBar": [.flag(LastWindowQuit.menuBarKey, true)],
         // Typing & Input

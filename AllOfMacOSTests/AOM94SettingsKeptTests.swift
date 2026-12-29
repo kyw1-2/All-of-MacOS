@@ -20,6 +20,19 @@ final class AOM94SettingsKeptTests: XCTestCase {
         }
     }
 
+    func testRemovedHelpersStayDormantAcrossResetAndRestore() {
+        let retired = [
+            "dockPreviews",
+        ]
+        for name in retired {
+            XCTAssertNil(AOMExtra(rawValue: name))
+            for key in ["AOMExtra." + name, "AOM" + name.prefix(1).uppercased() + name.dropFirst() + ".option"] {
+                XCTAssertFalse(PreferenceResetRegistry.resets(key), key)
+                XCTAssertFalse(PresetManager.isBackedUpSetting(key), key)
+            }
+        }
+    }
+
     /// A reset leaves what AOM still has to put back.
     func testAResetKeepsWhatIsOwed() {
         for key in [BuiltInDisplayOff.owedKey, DuckMusic.owedKey, ServerWatch.servicesKey, "AOMStashedWindows", "AOMQuickTimers"] {

@@ -108,8 +108,6 @@ final class DockHide: AOMExtraService {
 
 /// Where the Dock is, and what belongs beside one of its icons. Pure.
 enum AOMDockPlace {
-    enum Side: Equatable { case bottom, left, right }
-
     /// As deep as the largest Dock with its magnification.
     static let deepest: CGFloat = 180
 
@@ -119,45 +117,6 @@ enum AOMDockPlace {
         screens.contains { screen in
             screen.insetBy(dx: -1, dy: -1).contains(point)
                 && (point.y - screen.minY <= deepest || point.x - screen.minX <= deepest || screen.maxX - point.x <= deepest)
-        }
-    }
-
-    static func side(_ stored: String?) -> Side {
-        switch stored {
-        case "left": .left
-        case "right": .right
-        default: .bottom
-        }
-    }
-
-    static var side: Side { side(UserDefaults(suiteName: "com.apple.dock")?.string(forKey: "orientation")) }
-
-    static let gap: CGFloat = 10
-
-    /// A panel beside its icon, inside the screen. AppKit coordinates.
-    static func frame(of size: CGSize, beside item: CGRect, side: Side, in screen: CGRect) -> CGRect {
-        var origin: CGPoint
-        switch side {
-        case .bottom: origin = CGPoint(x: item.midX - size.width / 2, y: item.maxY + gap)
-        case .left: origin = CGPoint(x: item.maxX + gap, y: item.midY - size.height / 2)
-        case .right: origin = CGPoint(x: item.minX - gap - size.width, y: item.midY - size.height / 2)
-        }
-        let room = screen.insetBy(dx: 8, dy: 8)
-        origin.x = min(max(origin.x, room.minX), max(room.minX, room.maxX - size.width))
-        origin.y = min(max(origin.y, room.minY), max(room.minY, room.maxY - size.height))
-        return CGRect(origin: origin, size: size)
-    }
-
-    /// The pointer is on the panel, on the icon, or on its way between them.
-    static func keeps(_ point: CGPoint, item: CGRect, panel: CGRect, side: Side) -> Bool {
-        if panel.insetBy(dx: -10, dy: -10).contains(point) || item.insetBy(dx: -4, dy: -4).contains(point) { return true }
-        switch side {
-        case .bottom:
-            return point.y >= item.minY && point.y <= panel.minY && abs(point.x - item.midX) <= item.width / 2 + 40
-        case .left:
-            return point.x >= item.minX && point.x <= panel.minX && abs(point.y - item.midY) <= item.height / 2 + 40
-        case .right:
-            return point.x <= item.maxX && point.x >= panel.maxX && abs(point.y - item.midY) <= item.height / 2 + 40
         }
     }
 }

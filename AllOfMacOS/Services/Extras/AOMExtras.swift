@@ -1,21 +1,21 @@
 import AOMCore
 import AppKit
 
-/// 9.4 (the utility and new-feature specs of December 24): twenty everyday
+/// 9.4 (the utility and new-feature specs of December 24): everyday
 /// helpers. Each has a switch of its own, starts off, and runs nothing while it
 /// is off: no tap, no observer, no timer.
 enum AOMExtra: String, CaseIterable, Identifiable {
     // Windows, keys and sound
     case windowGrab, holdToQuit, volumeLimit, musicGuard, finderCut
     // The Dock
-    case dockHide, lastWindowQuit, dockPreviews
+    case dockHide, lastWindowQuit
     // Finder and the ports
     case finderMenu, cableReport, archivePreview
     // Displays and sleep
     case matchBrightness, builtInDisplay, lidAwake
     // What needed some tuning
     case duckMusic, inUseAlerts, desktopNumber
-    // The three from the new-feature spec
+    // Helpers from the new-feature spec
     case agentLimits, hangulDocuments, serverWatch
     // 9.5: windows and displays
     case windowReturn, workspaces
@@ -52,7 +52,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
 
     /// Those that are finished, for the lists that show them all.
     static let built: [AOMExtra] = [.windowGrab, .holdToQuit, .volumeLimit, .musicGuard, .finderCut,
-                                    .dockHide, .lastWindowQuit, .dockPreviews, .finderMenu, .cableReport, .archivePreview,
+                                    .dockHide, .lastWindowQuit, .finderMenu, .cableReport, .archivePreview,
                                     .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber,
                                     .agentLimits, .hangulDocuments, .serverWatch,
                                     .windowReturn, .workspaces, .fileNames, .downloadNotice, .appRest]
@@ -96,10 +96,6 @@ enum AOMExtra: String, CaseIterable, Identifiable {
             Words(title: "Quit apps when their last window closes", detail: "In the apps you choose",
                   symbol: "rectangle.badge.xmark", place: .settings(.windows), path: "Settings › Windows",
                   keywords: ["swift quit", "close", "red button", "마지막 창", "앱 종료", "닫으면", "빨간 단추"])
-        case .dockPreviews:
-            Words(title: "Window previews in the Dock", detail: "Rest on a Dock icon to see its windows",
-                  symbol: "dock.rectangle", place: .settings(.windows), path: "Settings › Windows",
-                  keywords: ["dockdoor", "hover", "thumbnail", "독", "미리보기", "창 목록", "썸네일"])
         case .finderMenu:
             Words(title: "Finder menu", detail: "New File, Copy Path, Open in Terminal and your folders on a right-click",
                   symbol: "contextualmenu.and.cursorarrow", place: .page(.files), path: "Files › In Finder",
@@ -212,7 +208,6 @@ final class AOMExtras {
         case .finderCut: FinderCut()
         case .dockHide: DockHide()
         case .lastWindowQuit: LastWindowQuit()
-        case .dockPreviews: DockPreviews()
         case .finderMenu: FinderMenuHost()
         case .matchBrightness: MatchBrightness()
         case .builtInDisplay: BuiltInDisplayOff.shared

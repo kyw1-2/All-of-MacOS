@@ -5,15 +5,6 @@ import ApplicationServices
 /// 9.4: the windows of one app, wherever they are: here, in the Dock, on another
 /// desktop. The list is the window switcher's own.
 enum AOMAppWindows {
-    /// Best first. Asks the app, for at most `budget` seconds: off the main thread.
-    static func entries(pid: pid_t, name: String, bundleID: String?, isHidden: Bool, budget: TimeInterval = 0.6) -> [SwitcherEntry] {
-        let server = SwitcherWindowReader.serverWindows().filter { $0.pid == pid }
-        let app = SwitcherWindowReader.app(pid: pid, name: name, bundleID: bundleID, isHidden: isHidden,
-                                           readWindowMenu: server.contains { !$0.isOnScreen && !$0.title.isEmpty },
-                                           limit: AXDeadline(perRequest: 0.25, budget: budget))
-        return SwitcherWindowList.build(server: server, apps: [pid: app], recentApps: [pid])
-    }
-
     /// What the app says of its windows.
     enum Told: Equatable { case count(Int), noAnswer }
 

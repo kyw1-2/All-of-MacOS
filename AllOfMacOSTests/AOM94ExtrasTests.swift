@@ -253,42 +253,6 @@ final class AOM94ExtrasTests: XCTestCase {
         XCTAssertFalse(AOMDockPlace.isNearEdge(CGPoint(x: 700, y: 895), screens: screens), "The menu bar")
     }
 
-    func testAPreviewStandsBesideItsIconAndInsideTheScreen() {
-        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900), size = CGSize(width: 400, height: 200)
-        let icon = CGRect(x: 700, y: 5, width: 60, height: 60)
-        XCTAssertEqual(AOMDockPlace.frame(of: size, beside: icon, side: .bottom, in: screen), CGRect(x: 530, y: 75, width: 400, height: 200))
-        let first = AOMDockPlace.frame(of: size, beside: CGRect(x: 10, y: 5, width: 60, height: 60), side: .bottom, in: screen)
-        XCTAssertEqual(first.minX, 8)
-        let left = AOMDockPlace.frame(of: size, beside: CGRect(x: 5, y: 860, width: 60, height: 40), side: .left, in: screen)
-        XCTAssertEqual(left.minX, 75)
-        XCTAssertEqual(left.maxY, 892)
-        let right = AOMDockPlace.frame(of: size, beside: CGRect(x: 1375, y: 400, width: 60, height: 60), side: .right, in: screen)
-        XCTAssertEqual(right.maxX, 1365)
-        XCTAssertEqual(AOMDockPlace.side(nil), .bottom)
-        XCTAssertEqual(AOMDockPlace.side("left"), .left)
-    }
-
-    func testThePointerMayCrossFromTheIconToThePreview() {
-        let icon = CGRect(x: 700, y: 5, width: 60, height: 60), panel = CGRect(x: 530, y: 75, width: 400, height: 200)
-        XCTAssertTrue(AOMDockPlace.keeps(CGPoint(x: 730, y: 30), item: icon, panel: panel, side: .bottom))
-        XCTAssertTrue(AOMDockPlace.keeps(CGPoint(x: 740, y: 70), item: icon, panel: panel, side: .bottom))
-        XCTAssertTrue(AOMDockPlace.keeps(CGPoint(x: 540, y: 250), item: icon, panel: panel, side: .bottom))
-        XCTAssertFalse(AOMDockPlace.keeps(CGPoint(x: 540, y: 40), item: icon, panel: panel, side: .bottom))
-        XCTAssertFalse(AOMDockPlace.keeps(CGPoint(x: 730, y: 500), item: icon, panel: panel, side: .bottom))
-    }
-
-    func testThePreviewsFitTheScreen() {
-        let card = CGSize(width: 192, height: 144), screen = CGSize(width: 1440, height: 900)
-        XCTAssertEqual(DockPreviewModel.columns(1, side: .bottom, card: card, in: screen), 1)
-        XCTAssertEqual(DockPreviewModel.columns(8, side: .bottom, card: card, in: screen), 6)
-        XCTAssertEqual(DockPreviewModel.columns(4, side: .left, card: card, in: screen), 1)
-        XCTAssertEqual(DockPreviewModel.columns(8, side: .left, card: card, in: screen), 2)
-        XCTAssertTrue(DockPreviews.shows(1, skipsOne: false))
-        XCTAssertFalse(DockPreviews.shows(1, skipsOne: true))
-        XCTAssertFalse(DockPreviews.shows(0, skipsOne: false))
-        XCTAssertTrue(DockPreviews.shows(2, skipsOne: true))
-    }
-
     // MARK: Quit with the last window
 
     func testAnAppWithAWindowAnywhereStays() {

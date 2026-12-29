@@ -105,7 +105,7 @@ extension SettingsCatalog {
     }
 
     private static func dockItems() -> [SettingItem] {
-        let group = "Dock Icons", hide = AOMExtra.dockHide.keywords, previews = AOMExtra.dockPreviews.keywords
+        let group = "Dock Icons", hide = AOMExtra.dockHide.keywords
         return [
             switchRow(.dockHide, group: group, help: "Only the icon of the app in front does this. Clicking another app brings it forward as always, and an app without a window opens one."),
             row("dockHideWay", .windows, group, "What the click does", "Hide the app, minimize its windows, or go to the next one", hide) {
@@ -118,27 +118,6 @@ extension SettingsCatalog {
             },
             row("dockHideSpared", .windows, group, "Not for these apps", "Their icon does what the Dock does", hide) {
                 AOMExtraOptions(.dockHide) { AOMExtraAppsRow("Not for these apps", empty: "For every app", list: DockHide.spared) }
-            },
-            switchRow(.dockPreviews, group: group, help: "A click on a window goes to it. The buttons on it minimize or close it. The pictures need Screen Recording; without it there are names and icons."),
-            row("dockPreviewsDelay", .windows, group, "Appears after", "How long the pointer rests on the icon, in seconds", previews) {
-                AOMExtraOptions(.dockPreviews) {
-                    HubSliderRow(icon: "timer", tint: .teal, title: "Appears after", subtitle: "How long the pointer rests on the icon, in seconds",
-                                 key: DockPreviews.delayKey, fallback: DockPreviews.usualDelay, range: DockPreviews.delays, step: 0.1, percent: false)
-                }
-            },
-            row("dockPreviewsSize", .windows, group, "Size of the previews", "Small, medium or large", previews) {
-                AOMExtraOptions(.dockPreviews) {
-                    AOMSettingRow("Size of the previews", indent: true) {
-                        HubChoicePicker(title: "Size of the previews", selection: aomSettingString(DockPreviews.sizeKey, DockPreviews.Size.medium.rawValue),
-                                        options: DockPreviews.Size.allCases.map { ($0.title, $0.rawValue) })
-                    }
-                }
-            },
-            row("dockPreviewsSkipsOne", .windows, group, "Only with two windows or more", "One window needs no choosing", previews) {
-                toggle(.dockPreviews, "Only with two windows or more", "One window needs no choosing", key: DockPreviews.skipsOneKey, usual: false)
-            },
-            row("dockPreviewsSpared", .windows, group, "No previews for", "Apps without a preview", previews) {
-                AOMExtraOptions(.dockPreviews) { AOMExtraAppsRow("No previews for", empty: "Previews for every app", list: DockPreviews.spared) }
             },
         ]
     }
