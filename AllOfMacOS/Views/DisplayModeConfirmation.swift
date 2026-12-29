@@ -33,7 +33,8 @@ final class DisplayModeConfirmation {
     func apply(_ id: CGDirectDisplayID, pointWidth: Int, pointHeight: Int, refreshRate: Double?, hiDPI: Bool?) -> Bool {
         // A second change before the answer still returns to the first mode.
         let earlier = pending.first { $0.id == id }
-        let previous = earlier?.previous ?? DisplayControlService.currentMode(id)
+        let previous = DisplayControlService.revertMode(monitor: DisplayControlService.displayUUID(id), pendingMonitor: earlier?.uuid,
+                                                        original: earlier?.previous, current: DisplayControlService.currentMode(id))
         guard DisplayControlService.setMode(id, pointWidth: pointWidth, pointHeight: pointHeight,
                                             refreshRate: refreshRate, hiDPI: hiDPI) else { return false }
         pending.removeAll { $0.id == id }

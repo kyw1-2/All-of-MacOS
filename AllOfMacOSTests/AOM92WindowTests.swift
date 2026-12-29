@@ -33,6 +33,18 @@ final class AOM92WindowTests: XCTestCase {
         XCTAssertFalse(DisplayMediaKeys.same(two, [monitor(1, "A"), monitor(2, "C")]))
     }
 
+    func testReusedDisplayNumberDoesNotInheritPendingRevert() {
+        let first = DisplayModeOption(pointWidth: 1920, pointHeight: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 60)
+        let current = DisplayModeOption(pointWidth: 1280, pointHeight: 720, pixelWidth: 1280, pixelHeight: 720, refreshRate: 60)
+        func revert(_ monitor: String?, pending: String?) -> DisplayModeOption? {
+            DisplayControlService.revertMode(monitor: monitor, pendingMonitor: pending, original: first, current: current)
+        }
+        XCTAssertEqual(revert("A", pending: "A"), first, "several changes on A still go back to the first setting")
+        XCTAssertEqual(revert("B", pending: "A"), current)
+        XCTAssertEqual(revert(nil, pending: nil), current)
+        XCTAssertNil(DisplayControlService.revertMode(monitor: "B", pendingMonitor: "A", original: first, current: nil))
+    }
+
     func testASceneOpensItsAppsTogether() {
         var scene = SceneProfile(name: "Work")
         scene.launchApps = ["a", "b", "c"].map { SceneApp(bundleID: $0, name: $0) }
