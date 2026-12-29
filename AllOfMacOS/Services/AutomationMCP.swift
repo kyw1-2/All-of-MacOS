@@ -48,6 +48,17 @@ enum AutomationMCP {
         return existing ?? false
     }
 
+    /// Use the executor's spelling rules, across the whole saved preset.
+    /// Disabled and app-specific entries also need to keep their identity.
+    static func savedTrigger(named name: String, in triggers: [Trigger]) throws -> Trigger? {
+        let matches = triggers.filter { trigger in
+            guard case .namedTrigger(let existing) = trigger.input else { return false }
+            return existing.trimmingCharacters(in: .whitespacesAndNewlines) == name
+        }
+        guard matches.count <= 1 else { throw ClipboardMCPHandler.ToolError("This name is ambiguous. Edit the app-specific triggers in the main window.") }
+        return matches.first
+    }
+
     static func call(_ name: String, _ args: [String: Any]) throws -> [String: Any] {
         func requiredName() throws -> String {
             guard let raw = args["name"] as? String else { throw ClipboardMCPHandler.ToolError("name is required.") }
@@ -88,12 +99,11 @@ enum AutomationMCP {
                 if let problem = ActionParameterValidation.problem(for: row.action) { throw ClipboardMCPHandler.ToolError(problem) }
             }
             let app = try state()
-            let matches = app.currentPreset.triggers.filter { if case .namedTrigger(let existing) = $0.input { return existing == name }; return false }
-            guard matches.count <= 1 else { throw ClipboardMCPHandler.ToolError("This name is ambiguous. Edit the app-specific triggers in the main window.") }
-            var trigger = matches.first ?? Trigger(name: name, input: .namedTrigger(name))
+            let existing = try savedTrigger(named: name, in: app.currentPreset.triggers)
+            var trigger = existing ?? Trigger(name: name, input: .namedTrigger(name))
             trigger.actions = actions
-            trigger.isEnabled = Self.namedTriggerEnabled(argument: args["enabled"], existing: matches.first?.isEnabled)
-            if matches.isEmpty { app.addTrigger(trigger) } else { app.updateTrigger(trigger) }
+            trigger.isEnabled = Self.namedTriggerEnabled(argument: args["enabled"], existing: existing?.isEnabled)
+            if existing == nil { app.addTrigger(trigger) } else { app.updateTrigger(trigger) }
             // "saved" means on disk: the debounced save is flushed and its
             // result checked, instead of reporting a write that failed.
             app.flushPendingWrites()
