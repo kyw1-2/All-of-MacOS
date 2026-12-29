@@ -27,10 +27,11 @@ enum AOMPasteboardPrivacy {
 @MainActor
 final class ClipboardStore: ObservableObject {
     static let shared = ClipboardStore()
-    static let maximumEntryBytes = 20 * 1_024 * 1_024
+    // Read by the background snapshot/recipe paths: these values hold no store state.
+    nonisolated static let maximumEntryBytes = 20 * 1_024 * 1_024
     private static let settingsKey = "AOMClipboardSettings.v1"
-    private static let excludedTypes: Set<String> = AOMPasteboardPrivacy.markerTypes
-    private static let supportedTypes: Set<String> = [
+    nonisolated private static let excludedTypes: Set<String> = AOMPasteboardPrivacy.markerTypes
+    nonisolated private static let supportedTypes: Set<String> = [
         NSPasteboard.PasteboardType.string.rawValue, NSPasteboard.PasteboardType.rtf.rawValue,
         NSPasteboard.PasteboardType.rtfd.rawValue, NSPasteboard.PasteboardType.html.rawValue,
         NSPasteboard.PasteboardType.URL.rawValue, NSPasteboard.PasteboardType.fileURL.rawValue,
@@ -2241,7 +2242,7 @@ final class ClipboardStore: ObservableObject {
 
     private static let storageRetryLimit = 12
     private static let storageRetryDelay: UInt64 = 5_000_000_000
-    private static let presenceRetryInterval: TimeInterval = 15
+    nonisolated private static let presenceRetryInterval: TimeInterval = 15
 
     /// 7.34 (incident 2026-12-01): a new build must be allowed to use the
     /// history's Keychain key again, and macOS only asks while someone is at
