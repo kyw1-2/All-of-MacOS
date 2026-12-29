@@ -53,13 +53,15 @@ enum WorkflowVariables {
     static func interpolate(_ text: String, lookup: (String) -> String? = { value($0) }) -> String {
         guard text.contains("{{var:"), let expression = interpolationExpression else { return text }
         let range = NSRange(text.startIndex..., in: text)
-        var result = text
+        // A replacement can start with a combining mark and join the
+        // previous closing brace. Keep the original UTF-16 match offsets.
+        let result = NSMutableString(string: text)
         for match in expression.matches(in: text, range: range).reversed() {
-            guard let whole = Range(match.range, in: result), let nameRange = Range(match.range(at: 1), in: text),
+            guard let nameRange = Range(match.range(at: 1), in: text),
                   let replacement = lookup(String(text[nameRange])) else { continue }
-            result.replaceSubrange(whole, with: replacement)
+            result.replaceCharacters(in: match.range, with: replacement)
         }
-        return result
+        return result as String
     }
     private static let interpolationExpression = try? NSRegularExpression(pattern: #"\{\{var:([A-Za-z0-9_]{1,64})\}\}"#)
 
