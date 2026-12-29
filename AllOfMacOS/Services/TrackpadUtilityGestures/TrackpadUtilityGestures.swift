@@ -2,8 +2,6 @@ import AOMCore
 import AppKit
 import ApplicationServices
 
-extension NSRunningApplication: PoliteQuitTarget {}
-
 /// Swish's two-finger utility gestures:
 ///
 /// - **Space switching**: with two fingers on the trackpad and the pointer in
@@ -33,62 +31,6 @@ extension NSRunningApplication: PoliteQuitTarget {}
 @MainActor
 final class TrackpadUtilityGestures: ObservableObject {
     static let shared = TrackpadUtilityGestures()
-
-    nonisolated static let spacesEnabledKey = "AOMTopBarSpaceSwipe"
-    nonisolated static let dockQuitEnabledKey = "AOMDockPinchQuit"
-    /// Swish's Dock gestures (tap and hold, swipes, double tap, pinch out). Default on.
-    nonisolated static let dockGesturesKey = "AOMDockGestures"
-    /// Swish's menu-bar gestures (tap and hold, double tap, swipes up and down, ⌘ swipes). Default on.
-    nonisolated static let menuBarGesturesKey = "AOMMenuBarGestures"
-    /// 3.3.3: Swish's "pinch in twice to minimize all windows" and "pinch out
-    /// twice to unminimize all windows" on a Dock icon. Default on; a single
-    /// pinch then waits `pinchRepeatWindow` before it quits or opens a window.
-    nonisolated static let dockDoublePinchKey = "AOMDockDoublePinch"
-    /// 3.3.3: the Dock gestures also work on the frontmost app's own menu (its
-    /// name, next to the Apple menu), Swish's Application Menu option. Default off.
-    nonisolated static let appMenuGesturesKey = "AOMAppMenuGestures"
-    /// 3.3.3: Swish's menubarScrollToTop (an identifier Swish 1.13 never shows
-    /// in its settings): a two-finger tap on the empty menu bar scrolls the
-    /// front window to the top. Default off.
-    nonisolated static let menuBarScrollToTopKey = "AOMMenuBarScrollToTop"
-    /// 3.3.3: what tap, hold and scroll on the menu bar opens: "windows" (AOM's
-    /// window switcher, as in 3.3.2; the default) or "apps" (the macOS ⌘-Tab
-    /// app switcher, as in Swish).
-    nonisolated static let menuBarSwitcherKey = "AOMMenuBarSwitcher"
-    /// 3.3.3: gestures on a window's thumbnail in Mission Control and App
-    /// Exposé (pinch in: close it, twice: quit its app; swipe down: minimize
-    /// it). Default off.
-    nonisolated static let missionControlGesturesKey = "AOMMissionControlGestures"
-    /// The settings 3.3.3 adds here, for the backup list and the settings
-    /// areas (`PresetManager`, which this stream does not edit).
-    nonisolated static let settingsKeys333 = [dockDoublePinchKey, appMenuGesturesKey, menuBarScrollToTopKey,
-                                              menuBarSwitcherKey, missionControlGesturesKey]
-    /// Frames from one device arrive at 60 Hz or more while fingers rest on
-    /// it; a longer silence means the gesture's device was lifted, slept or
-    /// disconnected without a final empty frame.
-    nonisolated static let deviceSilence: Double = 0.25
-    /// How soon a second menu-bar swipe down (or up) counts as "twice".
-    nonisolated static let repeatWindow: Double = 1.0
-    /// How far (points) the pointer may move between the taps of a double tap.
-    nonisolated static let doubleTapDistance: CGFloat = 8
-    /// 3.3.3: how long a Dock pinch (or a Mission Control pinch in) waits for a
-    /// second one: the title-bar snap's "twice" window.
-    nonisolated static let pinchRepeatWindow: Double = 0.35
-    /// The extra wait, once, when the next touch lands during it, so that
-    /// touch has time to show whether it is the second pinch.
-    nonisolated static let pinchRepeatExtension: Double = 0.15
-    /// A waiting pinch runs when its fingers lift; lifting later than this
-    /// after the pinch (frame time) takes it back instead.
-    nonisolated static let pinchLiftLimit: Double = 2.0
-    /// ⌘N goes out this long after the activation, so the new window opens in front.
-    nonisolated static let newWindowDelay: Double = 0.15
-    /// With nothing heard from the trackpad for this long, the app switcher
-    /// AOM holds open is let go without switching (the touch was lost).
-    nonisolated static let appSwitcherWatchdog: Double = 0.6
-
-    enum SwitcherMode: String {
-        case windows, apps
-    }
 
     /// Test seams.
     var switchSpace: (Bool) -> Void = { toLeft in
@@ -153,18 +95,6 @@ final class TrackpadUtilityGestures: ObservableObject {
     var missionControlWindow: (CGPoint) -> GestureWindow? = { TrackpadUtilityGestures.liveMissionControlWindow(at: $0) }
     /// 3.3.3: the clock of the app switcher's watchdog.
     var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
-
-    /// The presenter applies the same preferences to utility gestures as
-    /// to every other trigger, and moves delivery to main if necessary.
-    nonisolated static func showHUD(_ title: String, _ detail: String?, kind: HUDFeedbackKind) {
-        GestureHUD.shared.show(title: title, detail: detail, kind: kind)
-    }
-
-    /// The default `haptic`: the title-bar snap's haptic setting applies.
-    static func tapHaptic() {
-        let on = UserDefaults.standard.object(forKey: TitleBarWindowSnap.hapticKey) as? Bool ?? true
-        _ = GestureHaptics.shared.feedback(enabled: on)
-    }
 
     private var twoFingerStart: CGPoint?
     private var lastFireAt: TimeInterval = 0
@@ -396,10 +326,6 @@ final class TrackpadUtilityGestures: ObservableObject {
     /// Whether an ordinary window lies under the band at the pointer, asked
     /// of the window server once per touch (nil: not asked yet).
     private var topBandOverWindow: Bool?
-    /// How far (pad units) the fingers travel sideways to arm the Space swipe.
-    nonisolated static let spaceSwipeDistance: CGFloat = 0.14
-    /// Two Space switches from separate touches at least this far apart.
-    nonisolated static let spaceRefireInterval: Double = 0.2
 
     /// The top-band Space swipe: about 14 % of the pad sideways and mostly
     /// flat arms it, the direction follows the fingers, and back near where
@@ -531,10 +457,6 @@ final class TrackpadUtilityGestures: ObservableObject {
     private var claimTopBand: Bool?
     /// When its fingers lifted (`now()`); nil while they are down.
     private var claimLiftedAt: TimeInterval?
-    /// How long a lifted touch's claim still answers: the trigger engine runs
-    /// a lifted touch's tap on its next turn, or 0.4 s later when a double
-    /// tap is also bound.
-    nonisolated static let claimLiftGrace: Double = 1.0
 
     /// The families a claim depends on, as the settings stand.
     var claimFamilies: UtilityTouchClaim.Families {
@@ -1388,19 +1310,6 @@ final class TrackpadUtilityGestures: ObservableObject {
         }
     }
 
-    /// The default `missionControlWindow`: the thumbnail under the pointer
-    /// (bounded hit-test on the process that draws Mission Control) and the
-    /// one real window it stands for. Over an ordinary app window (layer 0
-    /// of an app that does not draw Mission Control) no Accessibility request
-    /// is made at all, so two-finger scrolling costs a window-server check.
-    static func liveMissionControlWindow(at point: CGPoint) -> GestureWindow? {
-        if let under = DockLookup.windowUnder(point), under.layer == 0,
-           !MissionControlWindows.ownerPIDs().contains(under.pid) { return nil }
-        guard let thumbnail = MissionControlWindows.thumbnail(at: point),
-              let found = MissionControlWindows.window(for: thumbnail) else { return nil }
-        return GestureWindow(element: found.element, pid: found.pid)
-    }
-
     // MARK: Window moves
 
     private struct WindowMove {
@@ -1436,66 +1345,6 @@ final class TrackpadUtilityGestures: ObservableObject {
 
     private static func count(_ number: Int, _ noun: String) -> String {
         "\(number) \(noun)\(number == 1 ? "" : "s")"
-    }
-
-    // MARK: Quit
-
-    /// Asks `app` to quit and never escalates.
-    ///
-    /// `terminate()` is the same request as Quit in the app's own menu: the
-    /// app may ask to save, show a sheet or decline, and that answer belongs
-    /// to the user. Until 3.3.0 a 1.5 s timer then called `forceTerminate()`,
-    /// which killed apps that were only waiting on a "Save changes?" sheet and
-    /// lost the unsaved work (Apple: force termination does not give the app a
-    /// chance to save). Now, if the app is still running after `gracePeriod`,
-    /// the HUD says so and points at Force Quit, which stays a separate,
-    /// confirmed action. 3.3.3 (S01): this common path itself refuses AOM and
-    /// an app AOM is paused for, whoever asks.
-    static func politeQuit(_ app: PoliteQuitTarget,
-                           gracePeriod: TimeInterval = 3,
-                           report: @escaping (_ title: String, _ detail: String) -> Void = { title, detail in
-                               TrackpadUtilityGestures.showHUD(title, detail, kind: .failure)
-                           },
-                           after: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
-                               DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-                           }) {
-        let name = app.localizedName ?? "The app"
-        guard !app.isTerminated else { return }
-        if let running = app as? NSRunningApplication {
-            guard running.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-                  !TriggerSuppression.shared.isPaused(forApp: running.bundleIdentifier) else {
-                GestureLog.shared.logFromAnyThread("Quit not requested: \(name) is AOM itself or paused", level: .error)
-                return
-            }
-            AppRest.release(running.processIdentifier)
-        }
-        guard app.terminate() else {
-            report("Could Not Ask \(name) to Quit", "macOS did not deliver the quit request. Nothing was closed.")
-            return
-        }
-        after(gracePeriod) { [weak app] in
-            guard let app, !app.isTerminated else { return }
-            report("\(name) Is Still Open",
-                   "It may be asking to save changes. AOM never forces an app to quit; use Force Quit (⌥⌘⎋) if it is not responding.")
-        }
-    }
-
-    /// The menu-bar band: the top 12 pt of any screen's frame (the menu bar
-    /// itself is 24-37 pt; Swish uses the very top so ordinary scrolling near
-    /// the top of a window never trips it).
-    static func cursorInTopBand(_ point: CGPoint, screens: [NSRect] = AOMScreenCoords.screenFrames) -> Bool {
-        screens.contains { screen in
-            guard screen.contains(point) else { return false }
-            let top = screen.maxY
-            return point.y > top - 12
-        }
-    }
-
-    /// The Dock icon under the cursor, resolved through the Dock's AX tree and
-    /// matched by bundle URL, bundle identifier, then name
-    /// (`DockItemMatcher`), returning the running application it represents.
-    func dockAppUnderCursor() -> NSRunningApplication? {
-        DockLookup.app(at: cursorLocation())
     }
 
     private static func centroid(_ points: [TouchPoint]) -> CGPoint {

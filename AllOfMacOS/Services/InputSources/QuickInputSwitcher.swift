@@ -250,9 +250,7 @@ final class QuickInputSwitcher: ObservableObject {
         if hotKeyHandler == nil {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
             InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
-                var id = EventHotKeyID()
-                guard let event, GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
-                                                   nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr,
+                guard let event, let id = EventHotKeyID.read(from: event),
                       id.signature == QuickInputSwitcher.hotKeySignature else { return OSStatus(eventNotHandledErr) }
                 MainActor.assumeIsolated { QuickInputSwitcher.shared.switchNow() }
                 return noErr

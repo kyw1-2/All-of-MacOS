@@ -458,17 +458,14 @@ final class HyperTap {
     /// False when macOS refuses the tap.
     func open() -> Bool {
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue) | CGEventMask(1 << CGEventType.keyUp.rawValue)
-        guard let port = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                           eventsOfInterest: mask, callback: { _, type, event, context in
+        guard let (port, source) = AOMInputThread.makeTap(at: .cghidEventTap, mask: mask, callback: { _, type, event, context in
             guard let context else { return .passUnretained(event) }
             // The thread never ends, so neither would its own pool.
             return autoreleasepool { Unmanaged<HyperTap>.fromOpaque(context).takeUnretainedValue().receive(type, event) }
         }, userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return false }
-        guard let source = CFMachPortCreateRunLoopSource(nil, port, 0) else { CFMachPortInvalidate(port); return false }
         self.port = port
         self.source = source
-        AOMInputThread.shared.add(source)
-        CGEvent.tapEnable(tap: port, enable: true)
+        AOMInputThread.shared.startTap(port, source: source)
         return true
     }
 
@@ -501,7 +498,7 @@ final class HyperTap {
     // MARK: On the input thread
 
     func receive(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        if type.disablesEventTap {
             state = Self.resynchronized(hyperKeyDown: CGEventSource.keyState(.hidSystemState, key: CGKeyCode(kVK_F18)))
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return .passUnretained(event)

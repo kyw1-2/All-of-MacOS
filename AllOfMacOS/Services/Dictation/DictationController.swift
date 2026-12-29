@@ -114,9 +114,7 @@ final class DictationController: ObservableObject {
                          EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))]
             let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
                 guard let event, let context else { return OSStatus(eventNotHandledErr) }
-                var key = EventHotKeyID()
-                guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
-                                        nil, MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr,
+                guard let key = EventHotKeyID.read(from: event),
                       key.signature == 0x414F4D44 else { return OSStatus(eventNotHandledErr) }
                 let controller = Unmanaged<DictationController>.fromOpaque(context).takeUnretainedValue()
                 let pressed = GetEventKind(event) == kEventHotKeyPressed

@@ -61,19 +61,16 @@ final class QuickInputSwitchTap {
     /// False when macOS refuses the tap.
     func open() -> Bool {
         let mask = [CGEventType.keyDown, .keyUp, .flagsChanged].reduce(CGEventMask(0)) { $0 | CGEventMask(1 << $1.rawValue) }
-        guard let port = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                           eventsOfInterest: mask, callback: { proxy, type, event, context in
+        guard let (port, source) = AOMInputThread.makeTap(at: .cghidEventTap, mask: mask, callback: { proxy, type, event, context in
             guard let context else { return .passUnretained(event) }
             // The thread never ends, so neither would its own pool.
             return autoreleasepool {
                 Unmanaged<QuickInputSwitchTap>.fromOpaque(context).takeUnretainedValue().receive(type, event, proxy)
             }
         }, userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return false }
-        guard let source = CFMachPortCreateRunLoopSource(nil, port, 0) else { CFMachPortInvalidate(port); return false }
         self.port = port
         self.source = source
-        AOMInputThread.shared.add(source)
-        CGEvent.tapEnable(tap: port, enable: true)
+        AOMInputThread.shared.startTap(port, source: source)
         return true
     }
 
@@ -138,7 +135,7 @@ final class QuickInputSwitchTap {
     }
 
     func receive(_ type: CGEventType, _ event: CGEvent, _ proxy: CGEventTapProxy?) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        if type.disablesEventTap {
             release()
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return .passUnretained(event)

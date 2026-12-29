@@ -435,11 +435,19 @@ final class TitleBarSnapRecognizer {
             restartPauseClock(cx, cy, spread, at: timestamp)
             restartTurn(cx, cy)
             onBegin?(stroke)
-        case .engaged:
+        case .engaged, .pinching:
+            // Activity callbacks can change phase; finish this frame on its original path.
+            let pinching = phase == .pinching
             if count <= 1 {
-                let tap = isTap(at: timestamp)
-                endTouch()
-                if tap { onCancel?(); onTap?(timestamp) } else { onCommit?() }
+                if pinching {
+                    let kind = pinch
+                    endTouch()
+                    if let kind { onPinch?(kind) } else { onCancel?() }
+                } else {
+                    let tap = isTap(at: timestamp)
+                    endTouch()
+                    if tap { onCancel?(); onTap?(timestamp) } else { onCommit?() }
+                }
                 touchEnded()
                 return
             }
@@ -459,8 +467,22 @@ final class TitleBarSnapRecognizer {
                 return
             }
             if locked { continueMotion(cx, cy, spread, at: timestamp); return }
-            if motionPause > 0, last != nil, pauseTime(cx, cy, spread, at: timestamp) >= motionPause {
+            if motionPause > 0, (pinching ? pinch != nil : last != nil),
+               pauseTime(cx, cy, spread, at: timestamp) >= motionPause {
                 lock(cx, cy, spread); return
+            }
+            if pinching {
+                // Hysteresis: a pinch holds until the fingers return near their starting spread.
+                let ratio = spread / startSpread
+                var next = pinch
+                if ratio <= pinchInRatio { next = .in }
+                else if ratio >= pinchOutRatio { next = .out }
+                else if pinchRelease.contains(ratio) { next = nil }
+                if next != pinch {
+                    pinch = next
+                    onPinchChange?(next)
+                }
+                return
             }
             let dx = cx - startX, dy = cy - startY
             let distance = (dx * dx + dy * dy).squareRoot()
@@ -494,41 +516,6 @@ final class TitleBarSnapRecognizer {
             if stroke != last {
                 last = stroke
                 onUpdate?(stroke)
-            }
-        case .pinching:
-            if count <= 1 {
-                let kind = pinch
-                endTouch()
-                if let kind { onPinch?(kind) } else { onCancel?() }
-                touchEnded()
-                return
-            }
-            if count >= 3 { phase = .spent; locked = false; onCancel?(); return }
-            reportActivity(at: timestamp)
-            guard !isLifting(contacts) else { return }
-            let (cx, cy) = Self.centroid(contacts)
-            let spread = Self.spread(contacts)
-            let still = stillTime(cx, cy, spread, at: timestamp)
-            if holdCancelTime > 0, still >= holdCancelTime {
-                phase = .spent
-                locked = false
-                holdCancelled()
-                return
-            }
-            if locked { continueMotion(cx, cy, spread, at: timestamp); return }
-            if motionPause > 0, pinch != nil, pauseTime(cx, cy, spread, at: timestamp) >= motionPause {
-                lock(cx, cy, spread); return
-            }
-            // Hysteresis: a pinch in holds until the fingers are back near
-            // where they landed, and the same for a pinch out.
-            let ratio = spread / startSpread
-            var next = pinch
-            if ratio <= pinchInRatio { next = .in }
-            else if ratio >= pinchOutRatio { next = .out }
-            else if pinchRelease.contains(ratio) { next = nil }
-            if next != pinch {
-                pinch = next
-                onPinchChange?(next)
             }
         case .spent:
             if count <= 1 { endTouch(); touchEnded() }

@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import Carbon
 import Combine
@@ -164,9 +165,7 @@ final class SecureInputHotKeys {
         let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
             guard let event, let context else { return OSStatus(eventNotHandledErr) }
             let owner = Unmanaged<SecureInputHotKeys>.fromOpaque(context).takeUnretainedValue()
-            var hotKey = EventHotKeyID()
-            guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
-                                    nil, MemoryLayout<EventHotKeyID>.size, nil, &hotKey) == noErr,
+            guard let hotKey = EventHotKeyID.read(from: event),
                   hotKey.signature == SecureInputHotKeys.signature else { return OSStatus(eventNotHandledErr) }
             return owner.receive(hotKey.id, isDown: GetEventKind(event) == UInt32(kEventHotKeyPressed))
         }, types.count, &types, Unmanaged.passUnretained(self).toOpaque(), &handler)

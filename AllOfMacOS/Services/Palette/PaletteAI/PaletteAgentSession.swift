@@ -70,11 +70,7 @@ final class PaletteAgentSession {
         process.standardInput = stdin
         let reader = AgentPipeReader()
         let launch = launches
-        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            // 7.27: at end of file the handler is removed; it was called again
-            // and again with empty data (a busy loop) until the process exited.
-            let chunk = handle.availableData
-            if chunk.isEmpty { handle.readabilityHandler = nil; return }
+        output.onAgentData { [weak self] chunk in
             let events = reader.appendOutput(chunk).flatMap { PaletteAIEvent.parse($0, provider: .claude) }
             guard !events.isEmpty else { return }
             DispatchQueue.main.async {
@@ -84,13 +80,9 @@ final class PaletteAgentSession {
                 }
             }
         }
-        errors.fileHandleForReading.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            if chunk.isEmpty { handle.readabilityHandler = nil } else { reader.appendError(chunk) }
-        }
+        errors.onAgentData { reader.appendError($0) }
         process.terminationHandler = { [weak self] finished in
-            output.fileHandleForReading.readabilityHandler = nil
-            errors.fileHandleForReading.readabilityHandler = nil
+            AgentPipeReader.stopReading(output: output, errors: errors)
             let status = finished.terminationStatus
             let tail = reader.finishOutput(output.fileHandleForReading.drainWithoutWaiting())
                 .flatMap { PaletteAIEvent.parse($0, provider: .claude) }
@@ -112,8 +104,7 @@ final class PaletteAgentSession {
             self.key = key
             armIdleTimer()
         } catch {
-            output.fileHandleForReading.readabilityHandler = nil
-            errors.fileHandleForReading.readabilityHandler = nil
+            AgentPipeReader.stopReading(output: output, errors: errors)
             onExit?(-1, error.localizedDescription)
         }
     }
@@ -208,5 +199,22 @@ final class PaletteAgentSession {
         unusedLooks = isInUse() ? 0 : unusedLooks + 1
         let idle = ProcessInfo.processInfo.systemUptime - idleSince
         if unusedLooks >= 2 || idle >= PaletteAIChat.idleReset { stop() }
+    }
+}
+
+extension Pipe {
+    func onAgentData(_ receive: @escaping @Sendable (Data) -> Void) {
+        fileHandleForReading.readabilityHandler = { handle in
+            // Leaving the handler installed at EOF spins until the process exits.
+            let chunk = handle.availableData
+            if chunk.isEmpty { handle.readabilityHandler = nil } else { receive(chunk) }
+        }
+    }
+}
+
+extension AgentPipeReader {
+    static func stopReading(output: Pipe, errors: Pipe) {
+        output.fileHandleForReading.readabilityHandler = nil
+        errors.fileHandleForReading.readabilityHandler = nil
     }
 }

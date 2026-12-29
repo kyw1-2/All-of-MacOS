@@ -26,107 +26,6 @@ enum AOMPasteboardPrivacy {
 
 @MainActor
 final class ClipboardStore: ObservableObject {
-    struct Settings: Codable, Equatable {
-        var enabled = true
-        var pasteDirectly = true
-        var plainText = false
-        var retentionDays = 30
-        var ignoredApps: [String] = AOMPrivacyDefaults.passwordManagerBundleIDs
-        var maxEntries = 1_000
-        var maxBytes = 200 * 1_024 * 1_024
-        /// 3.3.3 options. Optional, so settings saved by older versions still
-        /// decode (a missing key must never reset the whole struct).
-        var searchAllLists: Bool?
-        var singlePinboard: Bool?
-        /// 8.0.2 (Ghidra, Pure Paste 0002300 row 86 checks the frontmost
-        /// bundle ID against a list before converting): apps that always get
-        /// plain text. Optional so older settings decode.
-        var plainTextApps: [String]?
-        var plainTextAppList: [String] {
-            get { plainTextApps ?? [] }
-            set { plainTextApps = newValue.isEmpty ? nil : newValue }
-        }
-
-        /// Per-app rules apply only to actual direct delivery, not to the
-        /// native clipboard a copy-only action leaves for an unknown app.
-        func pastesPlainText(into bundleID: String?, forDirectPaste: Bool = true, explicitPlainText: Bool? = nil) -> Bool {
-            // An archived automation's explicit false still overrides the
-            // global default, but not the user's named "always plain" rule.
-            if forDirectPaste,
-               let id = bundleID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !id.isEmpty,
-               plainTextAppList.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == id }) {
-                return true
-            }
-            return explicitPlainText ?? plainText
-        }
-
-        /// Paste: a search from a pinboard looks through every list, not only
-        /// the pinboard on screen. Typed `board:` filters still narrow it.
-        var searchesAllLists: Bool {
-            get { searchAllLists ?? true }
-            set { searchAllLists = newValue }
-        }
-        /// Paste: an item belongs to one pinboard; pinning it elsewhere moves
-        /// it. Off keeps AOM's behaviour, where an item can sit on several.
-        var onePinboardPerItem: Bool {
-            get { singlePinboard ?? false }
-            set { singlePinboard = newValue }
-        }
-
-        /// The excluded-app list as the privacy gate compares it: trimmed and
-        /// case-insensitive (audit PA-01).
-        var excludedBundleIDs: Set<String> {
-            Set(ignoredApps.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
-        }
-
-        /// One test for capture, suggestions, the paste log and MCP.
-        func excludes(_ bundleID: String?) -> Bool {
-            guard let id = bundleID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !id.isEmpty else { return false }
-            // 7.3.2 (agy NEW-02): compared in place; the filter loop called this per
-            // entry and built the whole Set each time.
-            return ignoredApps.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == id }
-        }
-
-        var bounded: Settings {
-            var result = self
-            // Zero means "Indefinitely" in the settings picker.
-            result.retentionDays = min(365, max(0, retentionDays))
-            result.maxEntries = min(10_000, max(1, maxEntries))
-            result.maxBytes = min(1_024 * 1_024 * 1_024, max(1_024, maxBytes))
-            result.ignoredApps = Array(Set(ignoredApps.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty })).sorted()
-            return result
-        }
-    }
-
-    enum StoreError: LocalizedError {
-        case emptySelection, cannotWrite, newerCopy, tooLarge, storageUnavailable, invalidArchive
-        var errorDescription: String? {
-            switch self {
-            case .emptySelection: return "The selected clipboard items are no longer available."
-            case .cannotWrite: return "The clipboard could not be updated. Try again."
-            case .newerCopy: return "Not copied: something newer is on the clipboard."
-            case .tooLarge: return "This clipboard item exceeds the 20 MB limit."
-            case .storageUnavailable: return "Clipboard history could not be saved. Check its storage folder."
-            case .invalidArchive: return "Clipboard history could not be read. The original file was preserved."
-            }
-        }
-    }
-
-    /// Why persistence is (or is not) currently available.
-    enum StorageStatus: Equatable {
-        case ok
-        /// The archive could not be read for a reason that may clear by itself,
-        /// such as a locked login Keychain. Reading is retried automatically;
-        /// nothing is written until a read succeeds, so the existing archive is
-        /// never overwritten while it is merely unreachable.
-        case transientFailure
-        /// The archive exists but cannot be decoded. Writing stays blocked so
-        /// the unreadable bytes are preserved until the user explicitly
-        /// recovers, which archives them under a new name first.
-        case unreadableArchive
-    }
-
     static let shared = ClipboardStore()
     static let maximumEntryBytes = 20 * 1_024 * 1_024
     private static let settingsKey = "AOMClipboardSettings.v1"
@@ -138,43 +37,6 @@ final class ClipboardStore: ObservableObject {
         NSPasteboard.PasteboardType.png.rawValue, NSPasteboard.PasteboardType.tiff.rawValue,
         "public.jpeg", "public.heic", "org.webmproject.webp", "com.compuserve.gif", "public.utf16-external-plain-text", "com.apple.cocoa.pasteboard.color"
     ]
-
-    /// App choices are inferred from recorded clipboard provenance; they are
-    /// never a catalog of installed or hardcoded applications.
-    struct AppSource: Identifiable, Equatable {
-        let id: String
-        let filterValue: String
-        let name: String
-        let bundleID: String?
-        let count: Int
-        let lastUsed: Date
-
-        static func collect(from entries: [ClipboardEntry]) -> [AppSource] {
-            var indexed: [String: AppSource] = [:]
-            for entry in entries {
-                let bundleID = entry.sourceBundleID?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let bundle = bundleID?.isEmpty == false ? bundleID : nil
-                let rawName = entry.sourceName?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let name = rawName?.isEmpty == false ? rawName : nil
-                guard let source = bundle ?? name else { continue }
-                let key = bundle.map { "bundle:" + $0 } ?? ("name:" + source)
-                if let old = indexed[key] {
-                    indexed[key] = AppSource(id: key, filterValue: source,
-                        name: name ?? old.name, bundleID: bundle,
-                        count: old.count + 1,
-                        lastUsed: max(old.lastUsed, entry.lastCopiedAt))
-                } else {
-                    indexed[key] = AppSource(id: key, filterValue: source,
-                        name: name ?? bundle ?? source, bundleID: bundle,
-                        count: 1, lastUsed: entry.lastCopiedAt)
-                }
-            }
-            return indexed.values.sorted {
-                if $0.lastUsed != $1.lastUsed { return $0.lastUsed > $1.lastUsed }
-                return $0.name.localizedStandardCompare($1.name) == .orderedAscending
-            }
-        }
-    }
 
     private var appSourceCache: (revision: Int, options: [AppSource])?
     var availableAppSources: [AppSource] {
@@ -1555,28 +1417,6 @@ final class ClipboardStore: ObservableObject {
         return ids.isEmpty ? [] : entries.filter { ids.contains($0.id) }
     }
 
-    /// The unpinned items that `limits` removes, oldest-copied last: first
-    /// everything past the age limit, then the oldest of the rest until both
-    /// the item and storage limits hold. Pinned items are never included.
-    nonisolated static func removalPlan(_ entries: [ClipboardEntry], limits: Settings, now: Date) -> [UUID] {
-        var removed: [UUID] = []
-        var kept: [ClipboardEntry] = []
-        let cutoff = limits.retentionDays > 0 ? now.addingTimeInterval(-Double(limits.retentionDays) * 86_400) : nil
-        // 7.22: an item's own expiry applies even on a pinboard — the user set it.
-        for entry in entries where !entry.pinboardIDs.isEmpty && entry.hasExpired(at: now) { removed.append(entry.id) }
-        for entry in entries where entry.pinboardIDs.isEmpty {
-            if entry.hasExpired(at: now) { removed.append(entry.id); continue }
-            if let cutoff, entry.lastCopiedAt < cutoff { removed.append(entry.id); continue }
-            kept.append(entry)
-        }
-        var bytes = kept.reduce(0) { $0 + $1.byteCount }
-        while kept.count > limits.maxEntries || bytes > limits.maxBytes, let oldest = kept.popLast() {
-            bytes -= oldest.byteCount
-            removed.append(oldest.id)
-        }
-        return removed
-    }
-
     struct HistoryEraseReview: Equatable {
         fileprivate let unpinned: Set<DeletionTarget>
         var count: Int { unpinned.count }
@@ -1771,26 +1611,7 @@ final class ClipboardStore: ObservableObject {
 
     // MARK: 7.22 item lifetimes
 
-    /// How long a pasted "Paste Once" item stays before it is deleted, so the
-    /// paste keystroke that follows a write still finds it.
-    nonisolated static let burnDelay: TimeInterval = 1
-    /// How long the system clipboard keeps a "Paste Once" copy.
-    nonisolated static let burnClipboardDelay: TimeInterval = 60
     @Published private(set) var lastBurnReceipt: DeletionReceipt?
-
-    /// Re-check the live flag after the existing delay. A bulk paste needs
-    /// one pass through history, even when some items have already gone.
-    nonisolated static func stillOnce(_ ids: [UUID], in entries: [ClipboardEntry]) -> [UUID] {
-        if ids.count < 4 {
-            return ids.filter { id in entries.contains { $0.id == id && $0.pastesOnce } }
-        }
-        var remaining = Set(ids)
-        for i in entries.indices where entries[i].pastesOnce {
-            remaining.remove(entries[i].id)
-            if remaining.isEmpty { return ids }
-        }
-        return ids.filter { !remaining.contains($0) }
-    }
 
     private func scheduleBurn(_ ids: [UUID], changeCount: Int) {
         burnedCopy = changeCount
@@ -1833,29 +1654,6 @@ final class ClipboardStore: ObservableObject {
         onClipboard = nil
     }
 
-    enum Lifetime: String, CaseIterable, Identifiable {
-        case hour, tomorrow, week, pasteOnce, never
-        var title: String {
-            switch self {
-            case .hour: return "In 1 Hour"
-            case .tomorrow: return "Tomorrow"
-            case .week: return "In a Week"
-            case .pasteOnce: return "After Pasting Once"
-            case .never: return "Never"
-            }
-        }
-        func expiry(from now: Date, calendar: Calendar = .current) -> Date? {
-            switch self {
-            case .hour: return now.addingTimeInterval(3_600)
-            case .tomorrow:
-                let start = calendar.startOfDay(for: now)
-                return calendar.date(byAdding: .day, value: 1, to: start).flatMap { calendar.date(byAdding: .hour, value: 9, to: $0) }
-            case .week: return now.addingTimeInterval(7 * 86_400)
-            case .pasteOnce, .never: return nil
-            }
-        }
-    }
-
     /// Sets when items leave: a time, after one paste, or never (the
     /// history limits only). Expiry runs with the minute trim.
     func setLifetime(_ lifetime: Lifetime, entryIDs: [UUID]) {
@@ -1869,40 +1667,6 @@ final class ClipboardStore: ObservableObject {
         }
         entries = updated
         scheduleSave()
-    }
-
-    // The menu refreshes for events unrelated to copies. Store no rows,
-    // only dates and a count. Re-evaluate time even when the revision is
-    // unchanged (including a clock change or a different lookahead).
-    struct ExpiryCounts {
-        private var revision: Int?
-        private var dates: [Date] = []
-        private var once = 0
-
-        mutating func count(_ entries: [ClipboardEntry], revision: Int, at date: Date, within interval: TimeInterval) -> Int {
-            if entries.count > 10_000 {
-                return entries.reduce(0) { count, entry in
-                    guard let expiry = entry.expiresAt else { return count + (entry.pastesOnce ? 1 : 0) }
-                    return count + (expiry.timeIntervalSince(date) <= interval ? 1 : 0)
-                }
-            }
-            if self.revision != revision {
-                dates.removeAll(keepingCapacity: true)
-                once = 0
-                // Borrow the contiguous rows just for this scan. Copying the
-                // whole entry per field also retains every payload and tag.
-                entries.withUnsafeBufferPointer { rows in
-                    for i in rows.indices {
-                        if let expiry = rows[i].expiresAt { dates.append(expiry) }
-                        else if rows[i].burnAfterPaste == true { once += 1 }
-                    }
-                }
-                self.revision = revision
-            }
-            var total = once
-            for expiry in dates where expiry.timeIntervalSince(date) <= interval { total += 1 }
-            return total
-        }
     }
 
     private var expiryCounts = ExpiryCounts()

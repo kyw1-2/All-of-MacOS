@@ -24,6 +24,28 @@ final class AudioLookaheadLimiter {
         let release = seconds.isFinite ? min(2, max(0.005, seconds)) : 0.025
         return Float(1 - pow(0.1, 1 / (rate * release)))
     }
+
+    @inlinable @inline(__always)
+    static func boundedSample(_ sample: Float) -> Float {
+        sample.isFinite ? max(-1e6, min(1e6, sample)) : 0
+    }
+
+    @inlinable @inline(__always)
+    static func average(_ value: Float, buffer: UnsafeMutablePointer<Float>, width: Int,
+                        index: inout Int, sum: inout Double) -> Float {
+        sum += Double(value - buffer[index])
+        buffer[index] = value
+        index += 1
+        if index == width {
+            index = 0
+            // Rebuild running sums periodically: long sessions cannot drift.
+            var rebuilt = 0.0
+            for i in 0..<width { rebuilt += Double(buffer[i]) }
+            sum = rebuilt
+        }
+        return Float(sum / Double(width))
+    }
+
     /// Changes the release without touching the delay line or the envelope
     /// (3.3.2 review: Volume Overdrive used to switch to a second limiter
     /// when an app moved to or from AirPlay, with whatever that one's delay
@@ -106,10 +128,7 @@ final class AudioLookaheadLimiter {
         firstWidth = frames / 2 + 1
         secondWidth = frames / 2 + 1
         settledAfter = frames + 1 + firstWidth + secondWidth
-        // 1 - 10^(log10(0.1) / (rate * release)): reaches -20 dB of the
-        // remaining distance after `releaseSeconds`.
-        let release = releaseSeconds.isFinite ? min(2, max(0.005, releaseSeconds)) : 0.025
-        releaseCoefficient = Float(1 - pow(0.1, 1 / (rate * release)))
+        releaseCoefficient = Self.releaseCoefficient(sampleRate: rate, seconds: releaseSeconds)
         delay = .allocate(capacity: delayLength * 2)
         delay.initialize(repeating: 0, count: delayLength * 2)
         dequeCapacity = frames + 2
@@ -167,8 +186,8 @@ final class AudioLookaheadLimiter {
     func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
         let window = lookahead + 1
         for index in 0..<frames {
-            let inputLeft = left[index].isFinite ? max(-1e6, min(1e6, left[index])) : 0
-            let inputRight = right[index].isFinite ? max(-1e6, min(1e6, right[index])) : 0
+            let inputLeft = AudioLookaheadLimiter.boundedSample(left[index])
+            let inputRight = AudioLookaheadLimiter.boundedSample(right[index])
             // True-peak mode: the estimate is for the frame `delay` frames
             // back, which the longer delay line accounts for.
             let peak = detector?.peak(inputLeft, inputRight, threshold: detectionCeiling)
@@ -213,27 +232,10 @@ final class AudioLookaheadLimiter {
                 dequeCount -= 1
             }
             let minimum = dequeValues[dequeHead]
-            firstSum += Double(minimum - first[firstIndex])
-            first[firstIndex] = minimum
-            firstIndex += 1
-            if firstIndex == firstWidth {
-                firstIndex = 0
-                // Rebuild running sums periodically: long sessions cannot drift.
-                var sum = 0.0
-                for i in 0..<firstWidth { sum += Double(first[i]) }
-                firstSum = sum
-            }
-            let firstAverage = Float(firstSum / Double(firstWidth))
-            secondSum += Double(firstAverage - second[secondIndex])
-            second[secondIndex] = firstAverage
-            secondIndex += 1
-            if secondIndex == secondWidth {
-                secondIndex = 0
-                var sum = 0.0
-                for i in 0..<secondWidth { sum += Double(second[i]) }
-                secondSum = sum
-            }
-            let smoothed = min(1, Float(secondSum / Double(secondWidth)))
+            let firstAverage = AudioLookaheadLimiter.average(minimum, buffer: first, width: firstWidth,
+                                                            index: &firstIndex, sum: &firstSum)
+            let smoothed = min(1, AudioLookaheadLimiter.average(firstAverage, buffer: second, width: secondWidth,
+                                                               index: &secondIndex, sum: &secondSum))
             // Attack follows the smoothed curve exactly; release rises
             // exponentially and never exceeds it.
             if smoothed < envelope { envelope = smoothed }

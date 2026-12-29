@@ -253,20 +253,14 @@ public final class KeyTap: @unchecked Sendable {
         self.answer = answer
         self.lost = lost
         let mask = [CGEventType.keyDown, .keyUp, .flagsChanged].reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
-        guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                           eventsOfInterest: mask, callback: { _, type, event, context in
+        guard let (port, source) = AOMInputThread.makeTap(at: .cgSessionEventTap, mask: mask, callback: { _, type, event, context in
             guard let context else { return .passUnretained(event) }
             // The thread never ends, so neither would its own pool.
             return autoreleasepool { Unmanaged<KeyTap>.fromOpaque(context).takeUnretainedValue().receive(type, event) }
         }, userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return nil }
-        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else {
-            CFMachPortInvalidate(port)
-            return nil
-        }
         self.port = port
         self.source = source
-        AOMInputThread.shared.add(source)
-        CGEvent.tapEnable(tap: port, enable: true)
+        AOMInputThread.shared.startTap(port, source: source)
     }
 
     /// Ends the tap; its owner calls it before letting go. A key may be on its
@@ -284,7 +278,7 @@ public final class KeyTap: @unchecked Sendable {
     }
 
     private func receive(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        if type.disablesEventTap {
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             onMain(lost)
             return .passUnretained(event)
@@ -357,6 +351,10 @@ public final class KeyTap: @unchecked Sendable {
     }
 }
 
+extension CGEventType {
+    public var disablesEventTap: Bool { self == .tapDisabledByTimeout || self == .tapDisabledByUserInput }
+}
+
 /// The thread and run loop of the taps every app's input goes through, running
 /// from the first of them on: a busy main thread doesn't hold them up. What
 /// runs here runs between two keys, so it is short and reads what is its own
@@ -364,6 +362,25 @@ public final class KeyTap: @unchecked Sendable {
 public final class AOMInputThread {
     public static let shared = AOMInputThread()
     public let runLoop: CFRunLoop
+
+    // Don't start the thread if creation fails, or publish the source before
+    // its owner has stored both handles for callbacks.
+    public static func makeTap(at location: CGEventTapLocation, mask: CGEventMask,
+                               callback: @escaping CGEventTapCallBack, userInfo: UnsafeMutableRawPointer)
+        -> (CFMachPort, CFRunLoopSource)? {
+        guard let port = CGEvent.tapCreate(tap: location, place: .headInsertEventTap, options: .defaultTap,
+                                           eventsOfInterest: mask, callback: callback, userInfo: userInfo) else { return nil }
+        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else {
+            CFMachPortInvalidate(port)
+            return nil
+        }
+        return (port, source)
+    }
+
+    public func startTap(_ port: CFMachPort, source: CFRunLoopSource) {
+        add(source)
+        CGEvent.tapEnable(tap: port, enable: true)
+    }
 
     public func add(_ source: CFRunLoopSource) {
         CFRunLoopAddSource(runLoop, source, .commonModes)

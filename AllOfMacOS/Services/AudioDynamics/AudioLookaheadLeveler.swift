@@ -111,8 +111,8 @@ final class AudioLookaheadLeveler {
     func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
         let window = lookahead + 1
         for index in 0..<frames {
-            let inputLeft = left[index].isFinite ? max(-1e6, min(1e6, left[index])) : 0
-            let inputRight = right[index].isFinite ? max(-1e6, min(1e6, right[index])) : 0
+            let inputLeft = AudioLookaheadLimiter.boundedSample(left[index])
+            let inputRight = AudioLookaheadLimiter.boundedSample(right[index])
             // The estimate is for the frame `AudioTruePeakDetector.delay`
             // frames back, which the longer delay line accounts for.
             let peak = detector.peak(inputLeft, inputRight, threshold: target)
@@ -129,26 +129,10 @@ final class AudioLookaheadLeveler {
                 dequeHead = (dequeHead + 1) % dequeCapacity; dequeCount -= 1
             }
             let minimum = dequeValues[dequeHead]
-            firstSum += Double(minimum - first[firstIndex])
-            first[firstIndex] = minimum
-            firstIndex += 1
-            if firstIndex == firstWidth {
-                firstIndex = 0
-                var sum = 0.0
-                for i in 0..<firstWidth { sum += Double(first[i]) }
-                firstSum = sum
-            }
-            let firstAverage = Float(firstSum / Double(firstWidth))
-            secondSum += Double(firstAverage - second[secondIndex])
-            second[secondIndex] = firstAverage
-            secondIndex += 1
-            if secondIndex == secondWidth {
-                secondIndex = 0
-                var sum = 0.0
-                for i in 0..<secondWidth { sum += Double(second[i]) }
-                secondSum = sum
-            }
-            let smoothed = min(1, Float(secondSum / Double(secondWidth)))
+            let firstAverage = AudioLookaheadLimiter.average(minimum, buffer: first, width: firstWidth,
+                                                            index: &firstIndex, sum: &firstSum)
+            let smoothed = min(1, AudioLookaheadLimiter.average(firstAverage, buffer: second, width: secondWidth,
+                                                               index: &secondIndex, sum: &secondSum))
             // Attack follows the smoothed curve exactly; each envelope
             // releases on its own time, and the slow one only follows the
             // fast one down slowly, so a lone peak hardly moves it.

@@ -218,19 +218,13 @@ final class WindowGrabTap: @unchecked Sendable {
         self.told = told
         let types: [CGEventType] = [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown, .rightMouseDragged, .rightMouseUp]
         let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
-        guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                           eventsOfInterest: mask, callback: { _, type, event, context in
+        guard let (port, source) = AOMInputThread.makeTap(at: .cgSessionEventTap, mask: mask, callback: { _, type, event, context in
             guard let context else { return .passUnretained(event) }
             return autoreleasepool { Unmanaged<WindowGrabTap>.fromOpaque(context).takeUnretainedValue().receive(type, event) }
         }, userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return nil }
-        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else {
-            CFMachPortInvalidate(port)
-            return nil
-        }
         self.port = port
         self.source = source
-        AOMInputThread.shared.add(source)
-        CGEvent.tapEnable(tap: port, enable: true)
+        AOMInputThread.shared.startTap(port, source: source)
     }
 
     /// Ends it once its thread is past any event under way.
@@ -263,7 +257,7 @@ final class WindowGrabTap: @unchecked Sendable {
     }
 
     private func receive(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        if type.disablesEventTap {
             machine.lost()
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return .passUnretained(event)
