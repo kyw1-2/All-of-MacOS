@@ -1,0 +1,37 @@
+name: Paired AOMCore release compilation experiment
+on:
+  push:
+    branches: ['dot/9.13-core-build']
+permissions:
+  contents: read
+jobs:
+  pair:
+    runs-on: xcode-27
+    timeout-minutes: 115
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Two cold uninstrumented SwiftPM builds on this host
+        env:
+          PAIR: ${{ matrix.pair }}
+        run: python3 -I scripts/experiments/core913/run.py build
+      - name: Prepare isolated runtime probes against the same two cores
+        env:
+          PAIR: ${{ matrix.pair }}
+        run: python3 -I scripts/experiments/core913/run.py instrument
+      - name: Interleaved startup, actual Files and Audio pages, and audio DSP
+        env:
+          PAIR: ${{ matrix.pair }}
+        run: python3 -I scripts/experiments/core913/run.py measure
+      - name: Save evidence even when a guard rejected the candidate
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-913-pair-${{ matrix.pair }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/core913-results
+          retention-days: 7
