@@ -120,6 +120,14 @@ private final class ImageMatchCancellation {
 }
 
 enum ImageTemplateAutomation {
+    // Posting can report a denied event even if macOS received the press.
+    // Always release, then propagate both results like the OCR click.
+    static func click(press: () -> Bool, release: () -> Bool) -> Bool {
+        let pressed = press()
+        let released = release()
+        return pressed && released
+    }
+
     static func perform(_ action: TriggerAction, isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
         Task { @MainActor in
             let p = action.parameters
@@ -169,7 +177,8 @@ enum ImageTemplateAutomation {
                     guard !isCancelled(), AXIsProcessTrusted(), ScreenCaptureService.hasPermission,
                           let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: result.1, mouseButton: .left),
                           let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: result.1, mouseButton: .left) else { completion(false); return }
-                    SyntheticInput.post(down); SyntheticInput.post(up)
+                    completion(click(press: { SyntheticInput.post(down) }, release: { SyntheticInput.post(up) }))
+                    return
                 }
                 completion(true)
             } catch {
