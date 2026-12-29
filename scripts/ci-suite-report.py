@@ -48,21 +48,26 @@ class SuiteReport:
         with self.lock:
             return self.current[0] if self.current and self.clock() - self.current[1] > seconds else None
 
-    def summary(self):
+    def summary(self, *, strict=True):
         with self.lock:
             results = list(self.results)
         skipped = {i for i, state, _ in results if state == "skipped"}
         unexpected = sorted(skipped - self.allowed)
+        failed = sorted({i for i, state, _ in results if state == "failed"})
         slow = sorted(results, key=lambda r: r[2], reverse=True)[:6]
         rows = ["### Regression suite", f"- Observed {len(results)} XCTest completions; {len(skipped)} skipped.",
                 "- Slowest: " + ", ".join(f"{i}: {s:.3f} s" for i, _, s in slow),
                 "- Skipped: " + (", ".join(sorted(skipped)) or "none")]
+        if failed:
+            rows.append("- Failed: " + ", ".join(failed))
         if unexpected:
             rows.append("- Unexpected skips: " + ", ".join(unexpected))
         print("\n".join(rows))
         if path := os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(path, "a") as out:
                 print("\n".join(rows), file=out)
+        if not strict:
+            return
         if not results:
             raise SystemExit("No XCTest result records; cannot verify suite skips.")
         if unexpected:

@@ -137,6 +137,7 @@ def main():
             reader = threading.Thread(target=report.read, args=(run.stdout,), daemon=True)
             reader.start()
             start = time.monotonic()
+            budget_failure = None
             coverage = env.get("AOM_CI_COVERAGE") == "1"
             try:
                 while True:
@@ -147,17 +148,20 @@ def main():
                         slow = report.over_budget(180)
                         deadline = report.coverage_budget(start) if coverage else start + 25 * 60
                         if slow or time.monotonic() >= deadline:
-                            raise SystemExit(f"Regression watchdog: {slow or 'whole-suite budget'}")
+                            budget_failure = slow or "whole-suite budget"
+                            break
             finally:
                 if run.poll() is None:
                     with contextlib.suppress(ProcessLookupError):
                         os.killpg(run.pid, signal.SIGKILL)
                     run.wait(timeout=5)
                 reader.join(timeout=10)
-        if reader.is_alive():
-            raise SystemExit("Regression log did not close")
-        if status == 0:
-            report.summary()
+        if reader.is_alive() or budget_failure:
+            report.summary(strict=False)
+            raise SystemExit(f"Regression watchdog: {budget_failure}" if budget_failure else "Regression log did not close")
+        # Preserve the original compiler/XCTest failure while still reporting
+        # any parseable failing, slow and skipped cases already observed.
+        report.summary(strict=(status == 0))
         if status != 0:
             raise SystemExit(status)
         if any(set(server.checked) != {"S3", "WebDAV"} for server in (ipv4, ipv6)):
