@@ -61,6 +61,8 @@ final class FocusReminderController {
     private(set) var clocks: [FocusReminderKind: FocusReminderClock] = [:]
     private var timers: [FocusReminderKind: Timer] = [:]
     private var observers: [NSObjectProtocol] = []
+    enum Absence: Hashable { case system, screens, session }
+    private var away: Set<Absence> = []
 
     init(system: FocusSystem, settings: FocusSettingsStore, clock: @escaping () -> Date = Date.init, schedules: Bool = true) {
         self.system = system
@@ -83,7 +85,7 @@ final class FocusReminderController {
     /// 7.68 (redesign P2): when a reminder that is on is next due, for the
     /// Focus page, which reads it once a minute — no timer of its own.
     func nextDue(_ kind: FocusReminderKind) -> Date? {
-        guard isEnabled(kind), let reminderClock = clocks[kind] else { return nil }
+        guard away.isEmpty, isEnabled(kind), let reminderClock = clocks[kind] else { return nil }
         return reminderClock.lastRestAt.addingTimeInterval(interval(for: kind))
     }
 
@@ -95,18 +97,28 @@ final class FocusReminderController {
         for kind in FocusReminderKind.allCases {
             if isEnabled(kind) {
                 if clocks[kind] == nil { clocks[kind] = FocusReminderClock(lastRestAt: now) }
-                look(at: kind, due: clocks[kind]!.lastRestAt.addingTimeInterval(interval(for: kind)))
+                if let due = nextDue(kind) { look(at: kind, due: due) }
             } else {
                 clocks[kind] = nil
                 timers[kind]?.invalidate()
                 timers[kind] = nil
             }
         }
+        if clocks.isEmpty { away.removeAll() }
         updateObservers()
     }
 
-    /// Sleep, screen sleep and a locked or switched-away session count as rest.
-    func rested() {
+    // A screen can stay asleep through a system wake, and a switched-away
+    // session can stay inactive through both. Only the last return starts work.
+    func wentAway(_ reason: Absence) {
+        away.insert(reason)
+        for timer in timers.values { timer.invalidate() }
+        timers.removeAll()
+    }
+
+    func returned(_ reason: Absence) {
+        away.remove(reason)
+        guard away.isEmpty else { return }
         let now = clock()
         for kind in clocks.keys { clocks[kind]?.lastRestAt = now }
         refresh()
@@ -115,7 +127,7 @@ final class FocusReminderController {
     /// Checks one reminder (its timer fired). Public for tests.
     @discardableResult
     func check(_ kind: FocusReminderKind) -> FocusReminderDecision? {
-        guard isEnabled(kind), var reminderClock = clocks[kind] else { return nil }
+        guard away.isEmpty, isEnabled(kind), var reminderClock = clocks[kind] else { return nil }
         let now = clock()
         let due = reminderClock.lastRestAt.addingTimeInterval(interval(for: kind))
         // Until it is due only a break matters (9.3.1), and no input in a talk
@@ -179,10 +191,17 @@ final class FocusReminderController {
         let wanted = schedules && !clocks.isEmpty
         if wanted, observers.isEmpty {
             let center = NSWorkspace.shared.notificationCenter
-            for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
-                         NSWorkspace.sessionDidBecomeActiveNotification] {
-                observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.rested() }
+            let events: [(Absence, Notification.Name, Notification.Name)] = [
+                (.system, NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification),
+                (.screens, NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification),
+                (.session, NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification)
+            ]
+            for (reason, leave, resume) in events {
+                observers.append(center.addObserver(forName: leave, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.wentAway(reason) }
+                })
+                observers.append(center.addObserver(forName: resume, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.returned(reason) }
                 })
             }
         } else if !wanted, !observers.isEmpty {

@@ -244,6 +244,21 @@ final class AOM95FilesTests: XCTestCase {
 
     // MARK: Downloads
 
+    @MainActor
+    func testOldIslandTransferCannotShelveANewerFile() throws {
+        let notice = DownloadNotice.shared
+        defer { notice.dismiss() }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        notice.tell([folder.appendingPathComponent("a.zip")], "Downloaded")
+        let previous = try XCTUnwrap(notice.activity)
+        notice.tell([folder.appendingPathComponent("b.m4a")], "Recorded")
+        let current = try XCTUnwrap(notice.activity)
+        AOMIslandController.shared.activate(previous, action: "shelf")
+        XCTAssertEqual(notice.activity, current)
+        AOMIslandController.shared.activate(current, action: "shelf")
+        XCTAssertNil(notice.activity, "the current row can still be handled even when the file has gone")
+    }
+
     func testWhatCountsAsADownload() {
         let now = Date(), folder = "/Users/me/Downloads"
         func isOne(_ name: String, from: Bool = true, age: TimeInterval = 2) -> Bool {

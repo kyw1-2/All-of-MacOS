@@ -22,6 +22,24 @@ final class AOM92WindowTests: XCTestCase {
         XCTAssertTrue(WindowManager.byApp([]).isEmpty)
     }
 
+    func testPinLookupKeepsTheWindowWalkOffMain() async {
+        let probe: @Sendable (AXDeadline) -> [Int] = { limit in
+            var onMain = 0
+            let frame = CGRect(x: 12, y: 25, width: 800, height: 640)
+            let found = WindowPinningService.matchForPin(Array(0..<20), frame: frame, title: "Doc", limit: limit) { index in
+                if Thread.isMainThread { onMain += 1 }
+                var facts = AOMAX.WindowFacts()
+                facts.frame = frame
+                facts.isMinimized = index != 12
+                return facts
+            }
+            return [found ?? -1, onMain]
+        }
+        XCTAssertEqual(probe(AXDeadline(budget: 1)), [12, 20])
+        let result = await WindowPinningService.readForPin(probe)
+        XCTAssertEqual(result, [12, 0])
+    }
+
     func testOnlyOtherMonitorsAreAskedAgain() {
         func monitor(_ id: CGDirectDisplayID, _ uuid: String) -> DisplayTarget {
             DisplayTarget(id: uuid, displayID: id, name: "Studio", isBuiltIn: false)
@@ -31,6 +49,18 @@ final class AOM92WindowTests: XCTestCase {
         XCTAssertFalse(DisplayMediaKeys.same(two, [two[0]]))
         XCTAssertFalse(DisplayMediaKeys.same(two, [monitor(1, "A"), monitor(3, "B")]), "a new number is a new port")
         XCTAssertFalse(DisplayMediaKeys.same(two, [monitor(1, "A"), monitor(2, "C")]))
+    }
+
+    func testReusedDisplayNumberDoesNotInheritPendingRevert() {
+        let first = DisplayModeOption(pointWidth: 1920, pointHeight: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 60)
+        let current = DisplayModeOption(pointWidth: 1280, pointHeight: 720, pixelWidth: 1280, pixelHeight: 720, refreshRate: 60)
+        func revert(_ monitor: String?, pending: String?) -> DisplayModeOption? {
+            DisplayControlService.revertMode(monitor: monitor, pendingMonitor: pending, original: first, current: current)
+        }
+        XCTAssertEqual(revert("A", pending: "A"), first, "several changes on A still go back to the first setting")
+        XCTAssertEqual(revert("B", pending: "A"), current)
+        XCTAssertEqual(revert(nil, pending: nil), current)
+        XCTAssertNil(DisplayControlService.revertMode(monitor: "B", pendingMonitor: "A", original: first, current: nil))
     }
 
     func testASceneOpensItsAppsTogether() {

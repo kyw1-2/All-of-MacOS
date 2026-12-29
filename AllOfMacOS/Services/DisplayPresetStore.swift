@@ -101,11 +101,10 @@ final class DisplayPresetStore: ObservableObject {
         var brightnessFailed: [String] = []
         for update in plan.updates {
             guard let display = displays.first(where: { $0.id == update.uuid }) else { continue }
-            let current = DisplayControlService.currentMode(display.displayID).map(Self.fingerprint)
-            if current?.matches(update.mode) != true {
-                let ok = DisplayModeConfirmation.shared.apply(display.displayID, pointWidth: update.mode.pointWidth,
-                                                              pointHeight: update.mode.pointHeight,
-                                                              refreshRate: update.mode.refreshRate, hiDPI: update.mode.isHiDPI)
+            if let mode = update.mode, DisplayControlService.currentMode(display.displayID).map(Self.fingerprint)?.matches(mode) != true {
+                let ok = DisplayModeConfirmation.shared.apply(display.displayID, pointWidth: mode.pointWidth,
+                                                              pointHeight: mode.pointHeight,
+                                                              refreshRate: mode.refreshRate, hiDPI: mode.isHiDPI)
                 if !ok { failed.append(display.name) }
             }
             if let level = update.brightness,

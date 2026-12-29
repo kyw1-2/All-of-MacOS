@@ -152,6 +152,23 @@ final class AOM811Tests: XCTestCase {
         XCTAssertEqual(none.updates.count, 1, "unread modes are trusted")
     }
 
+    func testUnavailablePresetModeStillRestoresThatMonitorsBrightness() {
+        let preset = DisplayPreset(name: "Desk", displays: [
+            "A": .init(name: "Main", mode: retina, brightness: 0.4),
+            "B": .init(name: "Side", mode: retina),
+            "C": .init(name: "Away", mode: retina, brightness: 0.7)
+        ])
+        let smaller = DisplayModeFingerprint(pointWidth: 1280, pointHeight: 800, pixelWidth: 2560, pixelHeight: 1600, refreshRate: 60)
+        let plan = DisplayPresetPlanner.plan(preset, connected: ["B", "A"], available: ["A": [smaller], "B": [retina]])
+        XCTAssertEqual(plan.updates.map(\.uuid), ["A", "B"])
+        XCTAssertEqual(plan.updates.map(\.mode), [nil, retina])
+        XCTAssertEqual(plan.updates.map(\.brightness), [0.4, nil])
+        XCTAssertEqual(plan.issues, [.modeUnavailable(name: "Main"), .disconnected(name: "Away")])
+        let only = DisplayPresetPlanner.plan(preset, connected: ["A"], available: ["A": [smaller]])
+        XCTAssertTrue(only.canApply)
+        XCTAssertFalse(DisplayPresetPlanner.plan(preset, connected: ["B"], available: ["B": [smaller]]).canApply)
+    }
+
     func testPresetGalleryReplacesByNameAndRoundTrips() throws {
         var gallery = DisplayPresetGallery()
         // Whole seconds: the file keeps ISO 8601 dates.

@@ -76,7 +76,9 @@ final class WindowPinningService: NSObject, ObservableObject {
             do {
                 let windows = try await availableWindows()
                 guard epoch == requestEpoch, !isCancelled() else { completion(false); return }
-                guard let window = matchingWindow(for: captured, in: windows) else {
+                let matched = await Self.readForPin { Self.matchingWindow(for: captured, in: windows, limit: $0) }
+                guard epoch == requestEpoch, !isCancelled() else { completion(false); return }
+                guard let window = matched else {
                     throw PinError.message("The window is unavailable or excluded. Try Choose Window instead.")
                 }
                 let result = try await pin(window, target: captured, isCancelled: isCancelled)
@@ -162,12 +164,13 @@ final class WindowPinningService: NSObject, ObservableObject {
               pendingIDs.insert(window.windowID).inserted else { return false }
         defer { pendingIDs.remove(window.windowID) }
         let requestEpoch = epoch
-        var resolvedTarget = target ?? accessibilityTarget(for: window)
+        var resolvedTarget = target
         // AX can lag ScreenCaptureKit when an app has just opened a window.
-        for _ in 0..<3 where resolvedTarget == nil {
-            try await Task.sleep(for: .milliseconds(80))
+        for attempt in 0...3 where resolvedTarget == nil {
+            if attempt > 0 { try await Task.sleep(for: .milliseconds(80)) }
             guard epoch == requestEpoch, !isCancelled() else { return false }
-            resolvedTarget = accessibilityTarget(for: window)
+            resolvedTarget = await Self.readForPin { Self.accessibilityTarget(for: window, limit: $0) }
+            guard epoch == requestEpoch, !isCancelled(), !ScreenLock.isLocked else { return false }
         }
         guard let target = resolvedTarget,
               target.pid != ProcessInfo.processInfo.processIdentifier else {
@@ -312,41 +315,54 @@ final class WindowPinningService: NSObject, ObservableObject {
         }
     }
 
+    /// The app can stall after listing its windows. Bound the whole walk,
+    /// not just each reply, and never block the main thread waiting for it.
+    static func readForPin<T>(_ read: @escaping @Sendable (AXDeadline) -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: read(AXDeadline(budget: 0.75)))
+            }
+        }
+    }
+
     /// Public AX has no universal window-ID attribute. Require a unique frame /
     /// title match; identical overlapping windows are rejected rather than guessed.
-    func accessibilityTarget(for window: SCWindow) -> WindowManager.Target? {
+    private nonisolated static func accessibilityTarget(for window: SCWindow, limit: AXDeadline) -> WindowManager.Target? {
         guard let pid = window.owningApplication?.processID else { return nil }
         let app = AOMAX.app(pid)
-        AXUIElementSetMessagingTimeout(app, 0.25)
-        guard let windows = AOMAX.attribute(app, kAXWindowsAttribute) as? [AXUIElement] else { return nil }
-        let targets = windows.map { WindowManager.Target(window: $0, pid: pid) }
-        let matches = targets.filter {
-            AXUIElementSetMessagingTimeout($0.window, 0.25)
-            guard let frame = WindowManager.shared.frame(of: $0) else { return false }
-            return WindowGeometry.close(frame, window.frame)
+        guard limit.allow(app), let windows = AOMAX.attribute(app, kAXWindowsAttribute) as? [AXUIElement] else { return nil }
+        let found = matchForPin(windows, frame: window.frame, title: window.title, limit: limit) { element in
+            guard limit.allow(element) else { return nil }
+            return AOMAX.windowFacts(element)
         }
-        if matches.count == 1 { return matches[0] }
+        return found.map { WindowManager.Target(window: $0, pid: pid) }
+    }
+
+    nonisolated static func matchForPin<T>(_ windows: [T], frame: CGRect, title: String?, limit: AXDeadline,
+                                           read: (T) -> AOMAX.WindowFacts?) -> T? {
+        var matches: [T] = [], titled: [T] = []
+        for element in windows {
+            guard !limit.isSpent else { return nil } // a partial list cannot prove uniqueness
+            guard let facts = read(element), !facts.isMinimized else { continue }
+            if let actual = facts.frame, WindowGeometry.close(actual, frame) { matches.append(element) }
+            if !facts.title.isEmpty, facts.title == title { titled.append(element) }
+        }
         // A freshly shown or moved window may have changed frame since the SC
         // snapshot. A unique nonempty title in the same PID is also a valid match.
-        guard let name = window.title, !name.isEmpty else { return nil }
-        let titled = targets.filter { title(of: $0) == name }
-        return titled.count == 1 ? titled[0] : nil
+        let candidates = matches.count == 1 ? matches : titled
+        guard candidates.count == 1, !limit.isSpent else { return nil }
+        return candidates[0]
     }
 
-    func matchingWindow(for target: WindowManager.Target, in windows: [SCWindow]) -> SCWindow? {
-        guard let frame = WindowManager.shared.frame(of: target, within: WindowManager.patience) else { return nil }
+    private nonisolated static func matchingWindow(for target: WindowManager.Target, in windows: [SCWindow], limit: AXDeadline) -> SCWindow? {
+        guard limit.allow(target.window) else { return nil }
+        defer { AXUIElementSetMessagingTimeout(target.window, 0) }
+        guard let facts = AOMAX.windowFacts(target.window), !facts.isMinimized, let frame = facts.frame else { return nil }
         let matches = windows.filter { $0.owningApplication?.processID == target.pid && WindowGeometry.close($0.frame, frame) }
         if matches.count == 1 { return matches[0] }
-        guard !matches.isEmpty else { return nil }
-        let targetTitle = title(of: target)
-        let titled = matches.filter { $0.title == targetTitle }
+        guard !facts.title.isEmpty else { return nil }
+        let titled = matches.filter { $0.title == facts.title }
         return titled.count == 1 ? titled[0] : nil
-    }
-
-    private func title(of target: WindowManager.Target) -> String? {
-        var value: CFTypeRef?
-        _ = AXUIElementCopyAttributeValue(target.window, kAXTitleAttribute as CFString, &value)
-        return value as? String
     }
 
     /// How often the pinned windows are looked at without anything having been

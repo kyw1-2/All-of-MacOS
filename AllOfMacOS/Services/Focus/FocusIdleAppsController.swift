@@ -376,7 +376,10 @@ final class FocusIdleAppsController: ObservableObject {
     private func stillDue(_ decision: FocusIdleDecision, underPressure: Bool, now: Date) -> Bool {
         guard isActive, !away, now >= actionsAllowedAfter, pendingQuits[decision.app.pid] != nil,
               rules.contains(decision.rule) else { return false }
-        if underPressure { return pressure.isHigh && settings.settings.memoryPressureEnabled }
+        if underPressure {
+            return pressure.isHigh && settings.settings.memoryPressureEnabled
+                && idleSeconds(for: decision.app, now: now) >= minimumIdle
+        }
         guard let minutes = decision.rule.quitAfterMinutes else { return false }
         return idleSeconds(for: decision.app, now: now) >= TimeInterval(minutes * 60)
     }

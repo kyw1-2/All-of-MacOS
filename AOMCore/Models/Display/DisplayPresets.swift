@@ -155,7 +155,8 @@ public struct DisplayPresetPlan: Equatable, Sendable {
     public struct Update: Equatable, Sendable {
         public var uuid: String
         public var name: String
-        public var mode: DisplayModeFingerprint
+        /// A missing resolution doesn't prevent a brightness-only restore.
+        public var mode: DisplayModeFingerprint?
         public var brightness: Double?
     }
 
@@ -195,13 +196,12 @@ public enum DisplayPresetPlanner {
         for uuid in preset.displays.keys.sorted() {
             guard let entry = preset.displays[uuid] else { continue }
             guard live.contains(uuid) else { issues.append(.disconnected(name: entry.name)); continue }
-            var mode = entry.mode
+            var mode: DisplayModeFingerprint? = entry.mode
             if let modes = available[uuid], !modes.isEmpty {
-                guard let match = DisplayModeFingerprint.bestMatch(for: entry.mode, in: modes) else {
-                    issues.append(.modeUnavailable(name: entry.name)); continue
-                }
-                mode = match
+                mode = DisplayModeFingerprint.bestMatch(for: entry.mode, in: modes)
+                if mode == nil { issues.append(.modeUnavailable(name: entry.name)) }
             }
+            guard mode != nil || entry.brightness != nil else { continue }
             updates.append(.init(uuid: uuid, name: entry.name, mode: mode, brightness: entry.brightness))
         }
         let untouched = connected.filter { preset.displays[$0] == nil }.sorted()

@@ -427,6 +427,13 @@ public enum DisplayControlService {
         return modeOption(mode)
     }
 
+    /// Only consecutive changes on the same monitor share a rollback point.
+    public static func revertMode(monitor: String?, pendingMonitor: String?, original: DisplayModeOption?,
+                                  current: @autoclosure () -> DisplayModeOption?) -> DisplayModeOption? {
+        if let monitor, monitor == pendingMonitor, let original { return original }
+        return current()
+    }
+
     /// Modes that share one point size, so a resolution entry can offer its
     /// available refresh rates without duplicating the resolution.
     public static func refreshRates(_ id: CGDirectDisplayID, pointWidth: Int, pointHeight: Int, hiDPI: Bool) -> [Double] {
