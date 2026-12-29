@@ -75,6 +75,50 @@ final class AppRestReceiptTests: XCTestCase {
         }
     }
 
+    func testPipeEOFCanPrecedeObservableOwnerDeathButNeverAuthorizesALiveOwner() throws {
+        try fixture { store, dir in
+            let receipt = try store.arm(try XCTUnwrap(AppRestRecovery.encode([entry])), owner: owner)
+            var time = 100.0, waits = [TimeInterval](), restored = [AppRestRecovery.Entry]()
+            let pause: (TimeInterval) -> Void = { waits.append($0); time += $0 }
+
+            let timedOut = store.consume(receipt.id, ownerGone: { parent in
+                AppRestReceiptStore.waitForOwnerExit(parent, gone: { _ in false }, now: { time }, pause: pause)
+            }, restore: { _ in XCTFail("a live or unreadable parent isn't death") })
+            XCTAssertFalse(timedOut)
+            XCTAssertEqual(time, 102.0, accuracy: 0.00001)
+            XCTAssertTrue(receipt.isPresent)
+
+            waits.removeAll()
+            let recovered = store.consume(receipt.id, ownerGone: { parent in
+                AppRestReceiptStore.waitForOwnerExit(parent, gone: { $0 == owner && time >= 102.05 },
+                                                     now: { time }, pause: pause)
+            }, restore: { restored = $0 })
+            XCTAssertTrue(recovered)
+            XCTAssertEqual(waits, [0.01, 0.02, 0.04])
+            XCTAssertEqual(restored, [entry])
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [])
+        }
+    }
+
+    func testRecordedOwnerMustActuallyExitBeforeRecovery() throws {
+        try fixture { store, _ in
+            let child = Process()
+            child.executableURL = URL(fileURLWithPath: "/bin/sleep")
+            child.arguments = ["30"]
+            try child.run()
+            defer { if child.isRunning { child.terminate(); child.waitUntilExit() } }
+            let recorded = try XCTUnwrap(AppRestProcess.current(child.processIdentifier))
+            let receipt = try store.arm(try XCTUnwrap(AppRestRecovery.encode([entry])), owner: recorded)
+            XCTAssertFalse(store.consume(receipt.id, restore: { _ in XCTFail() }))
+            child.terminate()
+            child.waitUntilExit()
+            var restored = [AppRestRecovery.Entry]()
+            XCTAssertTrue(store.consume(receipt.id, ownerGone: { AppRestReceiptStore.waitForOwnerExit($0) },
+                                        restore: { restored = $0 }))
+            XCTAssertEqual(restored, [entry])
+        }
+    }
+
     func testConcurrentHelpersCanOnlyClaimTheReceiptOnce() throws {
         try fixture { store, dir in
             let plan = try XCTUnwrap(AppRestRecovery.encode([entry]))

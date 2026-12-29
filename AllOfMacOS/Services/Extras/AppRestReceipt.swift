@@ -74,6 +74,25 @@ struct AppRestReceiptStore {
         return kill(owner.pid, 0) < 0 && errno == ESRCH
     }
 
+    /// Only the detached helper calls this. Closing the parent's pipe during
+    /// exit can precede its observable zombie/dead state. Never take a timeout
+    /// (or an unreadable live BSD record) as permission to restore a process.
+    static func waitForOwnerExit(_ owner: AppRestProcess,
+                                 gone: (AppRestProcess) -> Bool = AppRestReceiptStore.ownerGone,
+                                 now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+                                 pause: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }) -> Bool {
+        let deadline = now() + 2
+        var delay = 0.01
+        for _ in 0..<24 {
+            if gone(owner) { return true }
+            let remaining = deadline - now()
+            guard remaining > 0 else { return false }
+            pause(min(delay, remaining))
+            delay = min(0.2, delay * 2)
+        }
+        return gone(owner)
+    }
+
     func arm(_ plan: String, owner: AppRestProcess) throws -> Armed {
         guard owner.pid > 1, owner.started > 0, let entries = AppRestRecovery.entries(in: plan),
               let folder = directory(create: true) else { throw Failure.unavailable }

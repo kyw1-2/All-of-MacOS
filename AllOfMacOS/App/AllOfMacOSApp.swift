@@ -9,7 +9,10 @@ public enum AOMLauncher {
     public static func main() {
         if CommandLine.arguments.dropFirst().first == AppRestRecovery.flag {
             guard CommandLine.arguments.count == 3 else { exit(2) }
-            exit(AppRestReceiptStore.system?.consume(CommandLine.arguments[2]) == true ? 0 : 2)
+            let recovered = AppRestReceiptStore.system?.consume(CommandLine.arguments[2], ownerGone: {
+                AppRestReceiptStore.waitForOwnerExit($0)
+            })
+            exit(recovered == true ? 0 : 2)
         }
         // 9.4: a status line of Claude Code, asked for several times a second: nothing else is begun.
         if CommandLine.arguments.count > 1, CommandLine.arguments[1] == AgentLimitsCommand.word { AgentLimitsCommand.run(CommandLine.arguments) }
