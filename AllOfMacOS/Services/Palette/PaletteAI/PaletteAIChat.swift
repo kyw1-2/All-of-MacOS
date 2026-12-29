@@ -620,11 +620,7 @@ final class PaletteAIChat: ObservableObject {
         // 7.21: one locked reader (stderr was a raced `Data`; the last
         // stdout line was dropped when the process exited first).
         let reader = AgentPipeReader()
-        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            // 7.27: at end of file the handler is removed; it was called again
-            // and again with empty data (a busy loop) until the process exited.
-            let chunk = handle.availableData
-            if chunk.isEmpty { handle.readabilityHandler = nil; return }
+        output.onAgentData { [weak self] chunk in
             let events = reader.appendOutput(chunk).flatMap { PaletteAIEvent.parse($0, provider: provider) }
             guard !events.isEmpty else { return }
             DispatchQueue.main.async {
@@ -634,13 +630,9 @@ final class PaletteAIChat: ObservableObject {
                 }
             }
         }
-        errors.fileHandleForReading.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            if chunk.isEmpty { handle.readabilityHandler = nil } else { reader.appendError(chunk) }
-        }
+        errors.onAgentData { reader.appendError($0) }
         process.terminationHandler = { [weak self] finished in
-            output.fileHandleForReading.readabilityHandler = nil
-            errors.fileHandleForReading.readabilityHandler = nil
+            AgentPipeReader.stopReading(output: output, errors: errors)
             let status = finished.terminationStatus
             let tail = reader.finishOutput(output.fileHandleForReading.drainWithoutWaiting())
                 .flatMap { PaletteAIEvent.parse($0, provider: provider) }
@@ -658,8 +650,7 @@ final class PaletteAIChat: ObservableObject {
                 if let process, process.isRunning { process.terminate() }
             }
         } catch {
-            output.fileHandleForReading.readabilityHandler = nil
-            errors.fileHandleForReading.readabilityHandler = nil
+            AgentPipeReader.stopReading(output: output, errors: errors)
             replaceLast(with: Message(role: .error, text: "Couldn't start \(provider.title): \(error.localizedDescription)"))
             isRunning = false
         }
