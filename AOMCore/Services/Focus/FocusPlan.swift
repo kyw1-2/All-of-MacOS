@@ -208,7 +208,7 @@ public struct FocusWeek: Equatable {
     /// had an eighth day's evening in them.
     public static func summary(_ rounds: [FocusNote], now: Date, calendar: Calendar = .current) -> FocusWeek {
         let today = calendar.startOfDay(for: now)
-        let start = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+        let start = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -6, to: today) ?? today)
         let week = rounds.filter { $0.ended >= start && $0.ended <= now }
         return FocusWeek(sessions: week.count, minutes: week.reduce(0) { $0 + $1.minutes },
                          notes: week.filter { !$0.text.isEmpty }.sorted { $0.ended > $1.ended })
@@ -227,8 +227,11 @@ public struct FocusWeek: Equatable {
     public static func days(_ rounds: [FocusNote], now: Date, calendar: Calendar = .current) -> [Day] {
         let today = calendar.startOfDay(for: now)
         return (0..<7).reversed().compactMap { back in
-            guard let start = calendar.date(byAdding: .day, value: -back, to: today),
-                  let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
+            // Some days begin at 01:00. Adding a day to that instant
+            // would count the next day's first hour in both bars.
+            guard let date = calendar.date(byAdding: .day, value: -back, to: today),
+                  let day = calendar.dateInterval(of: .day, for: date) else { return nil }
+            let start = day.start, end = day.end
             let ended = rounds.filter { $0.ended >= start && $0.ended < end && $0.ended <= now }
             return Day(start: start, rounds: ended.count, minutes: ended.reduce(0) { $0 + $1.minutes })
         }
