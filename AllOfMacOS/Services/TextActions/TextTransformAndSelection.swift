@@ -207,10 +207,6 @@ enum SelectedTextReader {
     /// For apps that do not expose AXSelectedText (many Electron apps and web
     /// views): press ⌘C, read the string, then put the user's clipboard back.
     /// AOM's own history is paused around the probe so neither write is kept.
-    static func copySelection(_ completion: @escaping (String?) -> Void) {
-        copySelection(isCancelled: { false }, completion)
-    }
-
     private static func copySelection(isCancelled: @escaping () -> Bool, _ completion: @escaping (String?) -> Void) {
         let pasteboard = NSPasteboard.general
         // One at a time: a second one would take the first one's copy for the

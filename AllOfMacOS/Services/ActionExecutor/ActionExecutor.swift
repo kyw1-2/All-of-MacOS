@@ -193,16 +193,6 @@ class ActionExecutor {
         context.kept = kept
         execute(actions, fromTrackpad: fromTrackpad, triggerID: id, context: context, path: [id], completion: completion)
     }
-    static func executeNamedTrigger(_ name: String, completion: ((Bool) -> Void)? = nil) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { completion?(false); return }
-        let candidates = namedTriggerCandidates(trimmed)
-        guard candidates.count == 1, let named = candidates.first else {
-            GestureLog.shared.logFromAnyThread("Named Trigger '\(trimmed)' missing or ambiguous", level: .error)
-            completion?(false); return
-        }
-        executeActions(named.actions, triggerID: named.id, completion: completion)
-    }
 
     /// The Named Triggers called `name` that apply in the frontmost app now;
     /// one of them runs only when there is exactly one.
