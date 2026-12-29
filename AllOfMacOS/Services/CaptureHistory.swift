@@ -884,15 +884,6 @@ final class CaptureHistory: ObservableObject {
         return true
     }
 
-    /// An export of old pixels must not become the file of a newer edit.
-    @discardableResult
-    func attachFile(_ url: URL, to entry: CaptureHistoryEntry, ifRevision revision: Int) -> Bool {
-        guard entry.imageRevision == revision else { return false }
-        entry.fileURL = url
-        attachFile(url, to: entry.id)
-        return true
-    }
-
     /// A preview can outlive the history row. An asynchronous export belongs
     /// to the precise pixels and file association shown when it started.
     struct ExportTarget {

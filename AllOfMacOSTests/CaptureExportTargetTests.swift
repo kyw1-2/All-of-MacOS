@@ -32,6 +32,30 @@ final class CaptureExportTargetTests: XCTestCase {
         try check(history, entry, temp)
     }
 
+    func testSaveLastCaptureKeepsNewerSaveAs() async throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let capture = CaptureResult(image: try XCTUnwrap(context.makeImage()), globalRect: .zero, scale: 1, kind: .area)
+        let history = CaptureHistory.shared
+        let entry = history.add(capture, url: nil)
+        let previous = CaptureActions.output
+        defer { CaptureActions.output = previous; history.remove(entry) }
+        XCTAssertTrue(history.mostRecent === entry)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let chosen = folder.appendingPathComponent("chosen.png")
+        CaptureActions.output.notify = { _, _ in }
+        CaptureActions.output.writeImage = { _ in
+            await MainActor.run { history.attachFile(chosen, to: entry.id) }
+            return folder.appendingPathComponent("earlier.png")
+        }
+        let success: Bool = await withCheckedContinuation { continuation in
+            CaptureActions.saveLastCapture { continuation.resume(returning: $0) }
+        }
+        XCTAssertFalse(success)
+        XCTAssertEqual(entry.fileURL, chosen)
+    }
+
     func testSuccessfulAttachPublishesImmediatelyAndPersistsOnlyTheAssociation() throws {
         try fixture { history, entry, temp in
             let target = history.exportTarget(for: entry)
