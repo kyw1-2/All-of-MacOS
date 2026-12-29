@@ -69,6 +69,10 @@ enum AOMLinkConsent {
             asking = true
             let answer = ask(trigger)
             asking = false
+            // The modal loop can process a preset switch, edit or pause.
+            // Neither the old steps nor a permanent grant should survive it.
+            guard AutomationGate.isOn, !TriggerSuppression.shared.isPaused,
+                  ActionExecutor.triggersByID[trigger.id] == trigger else { return }
             switch answer {
             case .no: return
             case .always: allowed.insert(trigger.id.uuidString)
