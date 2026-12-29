@@ -6,6 +6,9 @@ import PackageDescription
 // Only build-and-sign.sh asks for it: Swift Build, the default engine, can't build a package that way.
 let compiledByFile = Context.environment["AOM_COMPILE_BY_FILE"] == "1"
 
+// Experiment only: the production default remains WMO until the paired CI gate passes.
+let coreByFile = compiledByFile && Context.environment["AOM_EXPERIMENT_CORE_FILES"] == "1"
+
 let package = Package(
     name: "AllOfMacOS",
     platforms: [.macOS(.v14)],
@@ -32,7 +35,8 @@ let package = Package(
             path: "AOMCore",
             // 7.29: HardwareController / SMCWriteSession belong to the helper;
             // debug builds keep them for AllOfMacOSTests.
-            swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug))]
+            swiftSettings: [.define("AOM_HELPER_TESTS", .when(configuration: .debug))] + (coreByFile
+                ? [.unsafeFlags(["-no-whole-module-optimization", "-enable-batch-mode"], .when(configuration: .release))] : [])
         ),
         // 7.57: the app is a library and the executable one call into it. As an executable target the tests'
         // build compiled the whole app twice, the executable and a testable copy of it (578 + 578 objects in
