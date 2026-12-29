@@ -31,6 +31,27 @@ final class WindowSnapUndoTests: XCTestCase {
         XCTAssertTrue(closed.needsReview)
     }
 
+    func testSurvivingWindowKeepsItsOwnPlacementWithSharedIdentifier() {
+        let left = SavedWindowPlacement(bundleID: "com.apple.finder", title: "Documents", identifier: "FinderWindow",
+                                         displayID: "desk", normalizedFrame: CGRect(x: 0, y: 0, width: 0.5, height: 1))
+        var right = left
+        right.title = "Downloads"
+        right.normalizedFrame.origin.x = 0.5
+        func restore(_ saved: [SavedWindowPlacement], _ open: SavedWindowPlacement) -> SavedWindowRestorePlan {
+            SavedWindowRestorePlan.make(saved, candidates: [open], displayIDs: ["desk"], visibleFrames: [screen])
+        }
+        for saved in [[left, right], [right, left]] {
+            let plan = restore(saved, right)
+            XCTAssertEqual(plan.moves.map(\.frame), [landed.offsetBy(dx: landed.width, dy: 0)])
+            XCTAssertEqual(plan.skipped.map { saved[$0.placement].title }, ["Documents"])
+            XCTAssertFalse(plan.needsReview)
+        }
+        var renamed = right
+        renamed.title = "Pictures"
+        XCTAssertTrue(restore([left, right], renamed).moves.isEmpty)
+        XCTAssertEqual(restore([left], renamed).moves.map(\.frame), [landed], "one saved window may change its title")
+    }
+
     func testAnUndoOfferBelongsOnlyToItsPlacement() throws {
         var history = WindowManager.PlacementHistory<String>()
         history.append(["First frame"])

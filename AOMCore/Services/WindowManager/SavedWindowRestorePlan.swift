@@ -53,7 +53,12 @@ public struct SavedWindowRestorePlan: Equatable {
         var plan = SavedWindowRestorePlan()
         var matched = Set<Int>()
         for (index, placement) in windows.enumerated() {
-            guard let match = SavedWindowPlacement.uniqueMatch(placement, in: candidates) else {
+            // A lone survivor can have an identifier shared by several saved
+            // windows. Don't let a closed sibling claim it as a renamed window.
+            guard let match = SavedWindowPlacement.uniqueMatch(placement, in: candidates),
+                  candidates[match].title == placement.title || !windows.indices.contains(where: {
+                      $0 != index && windows[$0].bundleID == placement.bundleID && windows[$0].identifier == placement.identifier
+                  }) else {
                 plan.skipped.append(Skip(placement: index, reason: .windowNotFound)); continue
             }
             guard !matched.contains(match) else {
