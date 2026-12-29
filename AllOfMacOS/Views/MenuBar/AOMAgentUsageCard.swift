@@ -275,6 +275,11 @@ enum AOMAgentUsage {
         /// The one the ring shows.
         let isLead: Bool
         var isTight: Bool { (percent ?? 0) >= 90 }
+        /// 9.13: "100%" beside a full ring was read as all of it left.
+        var figure: String {
+            guard let percent else { return "—" }
+            return percent >= 100 ? "Used up" : "\(percent)%"
+        }
     }
 
     struct Cell: Identifiable, Equatable {
@@ -438,8 +443,7 @@ struct AOMAgentRingCell: View {
                         // it gets. A width in points cut "100%" to "10…".
                         ZStack(alignment: .trailing) {
                             Text("100%").font(AOMFont.caption.weight(.semibold).monospacedDigit()).hidden()
-                            // 9.13: "100%" beside a full ring was read as all of it left.
-                            Text(line.percent.map { $0 >= 100 ? "Used up" : "\($0)%" } ?? "—")
+                            Text(line.figure)
                                 .aomText(AOMFont.caption.weight(line.isLead ? .semibold : .regular).monospacedDigit(), line.isTight ? AOMColor.warningText : AOMColor.text)
                         }
                     }

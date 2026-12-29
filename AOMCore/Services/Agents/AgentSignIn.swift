@@ -11,7 +11,7 @@ public enum AgentSignIn {
     /// The page, as the command prints it for a browser that didn't open: only
     /// one of its maker's.
     public static func page(in text: String, of agent: CodingAgent) -> URL? {
-        let hosts = switch agent {
+        let hosts: [String] = switch agent {
         case .claude: ["claude.ai", "claude.com", "platform.claude.com", "console.anthropic.com"]
         case .codex: ["auth.openai.com"]
         case .antigravity: ["accounts.google.com"]

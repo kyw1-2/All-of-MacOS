@@ -13,7 +13,7 @@ struct AgentLimitsRows: View {
     var body: some View {
         TimelineView(.everyMinute) { time in
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(CodingAgent.allCases.filter { agent in agent != .harness || monitor.limits.contains { $0.agent == agent } }, id: \.self) { agent in
+                ForEach(agents, id: \.self) { agent in
                     let limits = monitor.limits.filter { $0.agent == agent }
                     AOMSettingRow(agent.name, detail: detail(agent, limits, now: time.date), indent: true) {
                         VStack(alignment: .trailing, spacing: AOMSpace.x2) {
@@ -34,6 +34,12 @@ struct AgentLimitsRows: View {
             }
         }
         .onAppear { monitor.ask() }
+    }
+
+    /// DeepSeek Harness only once its add-on told something: there is nothing to set up.
+    private var agents: [CodingAgent] {
+        let told = Set(monitor.limits.map(\.agent))
+        return CodingAgent.allCases.filter { $0 != .harness || told.contains($0) }
     }
 
     private func hasReading(_ limits: [AgentLimit], now: Date) -> Bool { AgentLimits.tightest(limits.filter { !$0.isStale(at: now) }, at: now) != nil }
