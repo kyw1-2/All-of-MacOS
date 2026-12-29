@@ -178,15 +178,15 @@ struct AOMAIModelRef: Hashable, Codable {
 
 enum AOMAIKeychain {
     static let service = "com.kyw.allofmacos.ai"
-    @MainActor private static var cache: [AOMAIProvider: String] = [:]
+    @MainActor private static var cache: [AOMAIProvider: AOMAICredential] = [:]
     @MainActor private static var missing: Set<AOMAIProvider> = []
 
     @MainActor
-    static func key(for provider: AOMAIProvider) -> String? {
+    private static func credential(for provider: AOMAIProvider) -> AOMAICredential? {
         if let cached = cache[provider] { return cached }
         if missing.contains(provider) || PresetManager.isRunningTests { return nil }
         let (status, data) = AOMKeychain(service: service).read(provider.rawValue)
-        guard status == errSecSuccess, let data, let value = String(data: data, encoding: .utf8), !value.isEmpty else {
+        guard status == errSecSuccess, let data, let value = AOMAICredential.read(data, provider: provider) else {
             // 9.3.1: a keychain that is still locked, as at login, says nothing
             // of the key; AOM took it for missing until it was started again.
             if status != errSecInteractionNotAllowed, status != errSecNotAvailable { missing.insert(provider) }
@@ -197,16 +197,40 @@ enum AOMAIKeychain {
     }
 
     @MainActor
+    static func hasStoredKey(for provider: AOMAIProvider) -> Bool { credential(for: provider) != nil }
+
+    @MainActor
+    static func requestKey(for provider: AOMAIProvider, url: URL) throws -> String? {
+        try credential(for: provider)?.value(for: url)
+    }
+
+    @MainActor
+    static func key(for provider: AOMAIProvider) -> String? {
+        guard let url = URL(string: AOMAIConfig.baseURL(for: provider)) else { return nil }
+        return try? requestKey(for: provider, url: url)
+    }
+
+    @MainActor
     static func hasKey(for provider: AOMAIProvider) -> Bool { key(for: provider) != nil }
 
     /// Saves (or with nil/empty, removes) the key. Returns false on a Keychain error.
     @MainActor @discardableResult
-    static func setKey(_ value: String?, for provider: AOMAIProvider) -> Bool {
+    static func setKey(_ value: String?, for provider: AOMAIProvider, approvedBase: String? = nil) -> Bool {
         let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let data = trimmed.isEmpty ? nil : Data(trimmed.utf8)
+        let record: AOMAICredential?
+        let data: Data?
+        if trimmed.isEmpty {
+            record = nil
+            data = nil
+        } else {
+            guard let approvedBase, let bound = AOMAICredential(key: trimmed, base: approvedBase),
+                  let encoded = try? bound.stored() else { return false }
+            record = bound
+            data = encoded
+        }
         let status = AOMKeychain(service: service).set(data, account: provider.rawValue, label: "All of MacOS — \(provider.title) API key")
         if status == errSecSuccess {
-            cache[provider] = trimmed.isEmpty ? nil : trimmed
+            cache[provider] = record
             if trimmed.isEmpty { missing.insert(provider) } else { missing.remove(provider) }
         }
         NotificationCenter.default.post(name: AOMAIConfig.didChange, object: nil)
@@ -398,7 +422,12 @@ enum AOMAIConfig {
         let values = await Task.detached(priority: .userInitiated) { shellEnvironment(names) }.value
         var imported: [String] = []
         for provider in AOMAIProvider.allCases {
-            if let name = provider.environmentKey, let key = values[name], !key.isEmpty, AOMAIKeychain.setKey(key, for: provider) {
+            // Import binds the key to the address imported *with* it (or the
+            // provider default), not to a separate mutable defaults value.
+            let approvedBase = provider.environmentBaseURL.flatMap { values[$0] }.flatMap { $0.isEmpty ? nil : $0 }
+                ?? provider.defaultBaseURL
+            if let name = provider.environmentKey, let key = values[name], !key.isEmpty,
+               AOMAIKeychain.setKey(key, for: provider, approvedBase: approvedBase) {
                 imported.append("\(provider.title) key")
             }
             if let name = provider.environmentBaseURL, let url = values[name], url.hasPrefix("http") {
@@ -568,9 +597,11 @@ enum AOMAIClient {
         case .anthropic, .localProxy:
             let provider = ref.provider
             let base = AOMAIConfig.baseURL(for: provider)
-            let key = AOMAIKeychain.key(for: provider)
-            if provider == .anthropic, key == nil { return failing("Add your Anthropic API key in Settings › AI.") }
             guard let url = endpoint(base, "/v1/messages") else { return failing("The \(provider.title) address isn't a URL.") }
+            let key: String?
+            do { key = try AOMAIKeychain.requestKey(for: provider, url: url) }
+            catch { return failing(error.localizedDescription) }
+            if provider == .anthropic, key == nil { return failing("Add your Anthropic API key in Settings › AI.") }
             let firstParty = URL(string: base)?.host == "api.anthropic.com"
             let (body, betas) = anthropicBody(model: ref.model, system: system, turns: turns, effort: AOMAIConfig.effort,
                                               firstParty: firstParty)
@@ -588,11 +619,13 @@ enum AOMAIClient {
             return anthropicToolStream(request, body: toolBody, ensureProxy: provider == .localProxy ? base : nil, scope: scope)
         case .openAI, .deepSeek, .ollama:
             let provider = ref.provider
-            let key = AOMAIKeychain.key(for: provider)
-            if provider.needsKey, key == nil { return failing("Add your \(provider.title) API key in Settings › AI.") }
             guard let url = endpoint(AOMAIConfig.baseURL(for: provider), "/chat/completions") else {
                 return failing("The \(provider.title) address isn't a URL.")
             }
+            let key: String?
+            do { key = try AOMAIKeychain.requestKey(for: provider, url: url) }
+            catch { return failing(error.localizedDescription) }
+            if provider.needsKey, key == nil { return failing("Add your \(provider.title) API key in Settings › AI.") }
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
             if let key { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
@@ -608,13 +641,23 @@ enum AOMAIClient {
         AsyncThrowingStream { $0.finish(throwing: AOMAIError(message: message)) }
     }
 
-    private static let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
+    private static let ordinarySession = makeSession(literalLoopback: false)
+    private static let loopbackSession = makeSession(literalLoopback: true)
+
+    private static func session(for request: URLRequest) -> URLSession {
+        if let url = request.url, url.scheme?.lowercased() == "http", AOMCredentialHTTP.origin(url) != nil {
+            return loopbackSession
+        }
+        return ordinarySession
+    }
+
+    private static func makeSession(literalLoopback: Bool) -> URLSession {
+        let configuration = AOMCredentialHTTP.configuration(literalLoopback: literalLoopback)
         configuration.timeoutIntervalForRequest = 90
         configuration.timeoutIntervalForResource = 600
         configuration.waitsForConnectivity = false
-        return URLSession(configuration: configuration)
-    }()
+        return URLSession(configuration: configuration, delegate: AOMAIRedirectGuard(), delegateQueue: nil)
+    }
 
     /// Lists a provider's models (Anthropic, OpenAI-compatible `/models`).
     @MainActor
@@ -624,18 +667,19 @@ enum AOMAIClient {
         guard let url = endpoint(base, path) else { throw AOMAIError(message: "The address isn't a URL.") }
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
+        let boundKey = try AOMAIKeychain.requestKey(for: provider, url: url)
         if provider.isAnthropicCompatible {
-            guard let key = AOMAIKeychain.key(for: provider) ?? (provider == .localProxy ? "local" : nil) else {
+            guard let key = boundKey ?? (provider == .localProxy ? "local" : nil) else {
                 throw AOMAIError(message: "Add the API key first.")
             }
             request.setValue(key, forHTTPHeaderField: "x-api-key")
             request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-        } else if let key = AOMAIKeychain.key(for: provider) {
+        } else if let key = boundKey {
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         } else if provider.needsKey {
             throw AOMAIError(message: "Add the API key first.")
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session(for: request).data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             throw AOMAIError(message: AOMAISSE.errorMessage(String(decoding: data, as: UTF8.self), status: status))
@@ -785,7 +829,7 @@ extension AOMAIClient {
 
     /// The response bytes of a 2xx answer; otherwise the error the body names.
     private static func openStream(_ request: URLRequest) async throws -> URLSession.AsyncBytes {
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await session(for: request).bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             var body = ""

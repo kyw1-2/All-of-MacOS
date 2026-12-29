@@ -30,4 +30,28 @@ final class TrustBoundaries913Tests: XCTestCase {
         try Data(repeating: 65, count: (4 << 20) + 1).write(to: entry)
         XCTAssertNil(AOMLocalProxy.scriptSnapshot(folder: directory), "Never approve a truncated prefix")
     }
+
+    func testCredentialRoundTripMatchesOriginNotPathOrEditableAddress() throws {
+        let record = try XCTUnwrap(AOMAICredential(key: "fixture", base: "https://models.example:443/v1"))
+        let data = try record.stored()
+        XCTAssertNil(String(data: data, encoding: .utf8), "Older builds must not send the encoded record as a key")
+        let saved = try XCTUnwrap(AOMAICredential.read(data, provider: .openAI))
+        XCTAssertEqual(try saved.value(for: URL(string: "https://models.example/models")!), "fixture")
+        XCTAssertThrowsError(try saved.value(for: URL(string: "https://other.example/models")!))
+        XCTAssertThrowsError(try saved.value(for: URL(string: "https://models.example:8443/v1")!))
+        XCTAssertThrowsError(try saved.value(for: URL(string: "http://models.example/v1")!))
+        XCTAssertNotNil(AOMAICredential(key: "fixture", base: "http://127.0.0.1:8082"))
+        XCTAssertNil(AOMAICredential(key: "fixture", base: "http://models.example:8082"))
+        XCTAssertNil(AOMAICredential(key: "fixture", base: "https://person@models.example"))
+    }
+
+    func testLegacyCredentialIsLimitedToProviderDefaultAndRedirectsStayOnOrigin() throws {
+        let legacy = try XCTUnwrap(AOMAICredential.read(Data("fixture".utf8), provider: .openAI))
+        let official = URL(string: AOMAIProvider.openAI.defaultBaseURL)!
+        let custom = URL(string: "https://custom.example")!
+        XCTAssertEqual(try legacy.value(for: official), "fixture")
+        XCTAssertThrowsError(try legacy.value(for: custom))
+        XCTAssertFalse(AOMAIRedirectGuard.permits(from: official, to: custom))
+        XCTAssertTrue(AOMAIRedirectGuard.permits(from: official, to: official.appendingPathComponent("models")))
+    }
 }

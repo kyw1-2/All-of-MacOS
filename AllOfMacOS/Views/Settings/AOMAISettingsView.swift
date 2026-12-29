@@ -243,13 +243,14 @@ private struct AOMAIProviderSettingsRow: View {
         savedURL = url
         models = AOMAIConfig.models(for: provider)
         ready = AOMAIConfig.isReady(provider)
-        hasKey = hasDetails && AOMAIKeychain.hasKey(for: provider)
+        hasKey = hasDetails && AOMAIKeychain.hasStoredKey(for: provider)
         status = words(ready: ready)
     }
 
     private var hasDetails: Bool { !provider.isAgent && provider != .apple }
 
     private func words(ready: Bool) -> String {
+        if hasKey, !AOMAIKeychain.hasKey(for: provider) { return "Address changed · save the key again to use it here" }
         switch provider {
         case .apple: return AOMAppleIntelligence.status
         case .anthropic, .openAI, .deepSeek:
@@ -300,10 +301,16 @@ private struct AOMAIProviderSettingsRow: View {
     }
 
     private func saveKey() {
-        let saved = AOMAIKeychain.setKey(key, for: provider)
+        let typed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let address = typed.isEmpty ? provider.defaultBaseURL : typed
+        guard AOMAICredential(key: key, base: address) != nil else {
+            message = AOMAICredential.addressProblem
+            return
+        }
+        let saved = AOMAIKeychain.setKey(key, for: provider, approvedBase: address)
         message = saved ? "Saved to the Keychain" : "The Keychain refused the key. Try again."
         // 9.3.1: one that wasn't saved is still there to try again.
-        if saved { key = "" }
+        if saved { AOMAIConfig.setBaseURL(address, for: provider); key = "" }
     }
 
     private func saveAddress() {
