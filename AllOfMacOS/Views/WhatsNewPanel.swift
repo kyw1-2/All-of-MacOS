@@ -29,7 +29,17 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
-        // 9.11
+        // 9.13
+        Item(version: "9.13.0", symbol: "stop.circle", title: "Stop Means Stop",
+             detail: "Exports, scroll captures, archives and transfers end at once when you stop them, and leave no half files.",
+             note: "Fixed"),
+        Item(version: "9.13.0", symbol: "arrow.down.doc", title: "Only Whole Files",
+             detail: "A download that breaks off never replaces your file, and an archive never holds a cut one.",
+             note: "Fixed"),
+        Item(version: "9.13.0", symbol: "bolt", title: "Automations Say What Happened",
+             detail: "A late answer no longer changes a stopped run, and a click or copy that failed is reported as failed.",
+             note: "Fixed"),
+        // 9.12
         Item(version: "9.12.0", symbol: "square.on.circle", title: "Calmer Pages",
              detail: "White glass instead of grey slabs, one large main tool on a page, and color only where it says something.",
              note: "Changed"),

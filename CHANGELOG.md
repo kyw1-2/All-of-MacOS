@@ -1,3 +1,14 @@
+## [9.13.0] - 2026-12-29 — Stop means stop
+
+- **Stop** ends a recording's export, a scroll capture, text recognition, making or opening an archive and fitting a picture or PDF to a size, and leaves no half file. A transfer that was stopped doesn't start again by itself.
+- **Movie to GIF** keeps one picture in memory at a time instead of all of them.
+- **Servers**: a download that came in part is not taken for the file, and the file it would replace stays until the new one is whole. An upload replaces the file with exactly its name when the server has several that differ in case, and asks first when an S3 folder's list came cut short. A folder that couldn't be made over SFTP is no longer reported as made.
+- **Archives and PDFs**: a file that got shorter while it was packed fails the archive instead of being filled up with zeros. A smaller PDF is only offered with all its pages.
+- **Automation**: an answer or a selection that arrives after a run was stopped is dropped. A press replaced by a newer one ends even inside a loop with Continue on Failure. A click on a found picture, a picked color and a full list of variables report a failure as one. Numbers with a line break or a decimal comma are read as numbers.
+- **Folder Rules** leave a folder alone while something in it is still being downloaded, and a new name no longer lands on another link to the same file.
+- **Named triggers over MCP** answer whether the run was really taken on. A link's trigger that was edited or switched off while AOM asked about it doesn't run.
+- **Windows**: a window of the same name on another Space is found in the switcher. A window's old place isn't given to another app's window. **Focus**: the week counts right where a day starts at 01:00. **Drop Shelf**: a shelf brought back by Undo gets a free name.
+
 ## [9.12.0] - 2026-12-29 — Calmer, and ten features fewer
 
 - **One material**: tools and switches in the main window are white glass like the panes beside them, not grey slabs on them. What is on is brighter, with its disc in the accent color.
