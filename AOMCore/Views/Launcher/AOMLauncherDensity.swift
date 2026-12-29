@@ -1,5 +1,4 @@
-import AppKit
-import SwiftUI
+import Foundation
 
 /// 7.2: row density (report 05 §4) — ⌘- and ⌘= in the launcher, Settings › Shortcuts.
 public enum AOMLauncherDensity: String, CaseIterable, Identifiable {

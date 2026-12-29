@@ -1,5 +1,5 @@
 import CoreWLAN
-import SwiftUI
+import Foundation
 
 /// The System Tools page's sections, in page order.
 public enum SystemToolGroup: String, CaseIterable, Identifiable {

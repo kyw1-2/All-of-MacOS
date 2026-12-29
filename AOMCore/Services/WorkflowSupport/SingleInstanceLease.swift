@@ -1,6 +1,4 @@
-import AppKit
-import SwiftUI
-import IOKit.ps
+import Darwin
 
 /// A process-lifetime lease prevents installed and development copies from
 /// both observing hardware. Kernel cleanup also releases it after a crash.

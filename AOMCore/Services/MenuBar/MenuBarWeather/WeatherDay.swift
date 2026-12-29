@@ -1,5 +1,4 @@
-import AppKit
-import SwiftUI
+import Foundation
 
 /// One day of the forecast (7.9).
 public struct WeatherDay: Codable, Equatable {
