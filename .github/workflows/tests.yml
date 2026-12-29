@@ -143,6 +143,15 @@ jobs:
             ${{ runner.temp }}/coverage.json
             ${{ runner.temp }}/coverage-changes.json
           retention-days: 14
+      - name: Replay release-risk fixtures from the already-built test host
+        if: inputs.check_parallel
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--skip-build --filter 'TrustBoundaries913Tests|ClipboardKeyFilePolicyTests|AXWakeHookTests|AudioAlertVolumeTests|BusyPanel913ProbeTests|ScrollDiscovery913Tests|PaletteKnowledge913Tests|RepositoryBatch913Tests|SystemDemand913Tests|Scratchpad913PerformanceTests')
+          if [ "$AOM_CI_COVERAGE" = 1 ]; then args+=(--scratch-path "$RUNNER_TEMP/coverage-spm"); fi
+          swift test "${args[@]}"
+
       - name: Check isolated value tests under parallel execution
         if: inputs.check_parallel
         shell: bash
