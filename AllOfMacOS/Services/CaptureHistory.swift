@@ -171,11 +171,8 @@ final class CaptureHistoryEntry: Identifiable {
     /// still be deleted from `deinit` even if the write that would have set
     /// `cacheURL` never completed (for example the entry was removed mid-write).
     private var managedCacheURL: URL?
-    /// True only once the history has removed the entry. The managed PNG is
-    /// deleted when the last strong reference to the entry goes away, not at
-    /// removal time, so a Quick Access card, the annotate editor or the preview
-    /// that still holds a detached entry keeps full-fidelity pixels.
-    private var cacheIsRetired = false
+    /// Set only for removed entries. The gate owns paths, never pixel buffers.
+    private var retirement: CaptureCacheRetirements?
     /// Called after a lazy rehydration so the owning history can re-apply its
     /// byte budget. Set by `CaptureHistory`; nil for detached entries.
     var onResidencyChange: (() -> Void)?
@@ -338,22 +335,13 @@ final class CaptureHistoryEntry: Identifiable {
         managedCacheURL = url
     }
 
-    /// Marks the entry as removed from the history.
-    ///
-    /// This deliberately does *not* delete the managed PNG. A controller can
-    /// still hold the entry (a Quick Access card, an open annotate window, the
-    /// expanded preview), and deleting now would make its lazily rehydrated
-    /// `image` silently fall back to the 1x1 placeholder — exactly the copy/save
-    /// a 1x1 screenshot bug this type is meant to prevent. `deinit` schedules
-    /// the delete once the last owner lets go, on the same serial queue as the
-    /// cache writes so a write still in flight always lands before the delete.
-    func retireManagedCache() {
-        cacheIsRetired = true
+    /// An overlay may still need the full image after removal from the list.
+    fileprivate func retireManagedCache(using gate: CaptureCacheRetirements) {
+        retirement = gate
     }
 
     deinit {
-        guard cacheIsRetired, let managedCacheURL else { return }
-        scheduleCaptureHistoryCacheDeletion(at: managedCacheURL)
+        if let retirement, let managedCacheURL { retirement.released(id, at: managedCacheURL) }
     }
 
     /// Swaps in edited pixels. The on-screen point size follows the new pixel
@@ -439,9 +427,32 @@ final class CaptureHistoryEntry: Identifiable {
 private let captureHistoryIOQueue = DispatchQueue(
     label: "com.kyw.allofmacos.capture-history-io", qos: .utility)
 
-/// Schedules deletion of one managed cache PNG behind any queued write for it.
-private func scheduleCaptureHistoryCacheDeletion(at url: URL) {
-    captureHistoryIOQueue.async { try? FileManager.default.removeItem(at: url) }
+/// Both the last reader and the on-disk index must release an image. A failed
+/// index write leaves the old PNG usable on reopen. A successful retry can
+/// finish the removal even when the entry itself has long since gone.
+/// One gate per history, with all state confined to captureHistoryIOQueue.
+fileprivate final class CaptureCacheRetirements: @unchecked Sendable {
+    private var committed: Set<UUID>?
+    private var waiting: [UUID: URL] = [:]
+
+    func released(_ id: UUID, at url: URL) {
+        captureHistoryIOQueue.async { [self] in
+            if let committed, !committed.contains(id) {
+                _ = unlink(url.path)
+            } else {
+                waiting[id] = url
+            }
+        }
+    }
+
+    func didCommit(_ ids: Set<UUID>) {
+        dispatchPrecondition(condition: .onQueue(captureHistoryIOQueue))
+        committed = ids
+        for (id, url) in waiting where !ids.contains(id) {
+            _ = unlink(url.path)
+            waiting[id] = nil
+        }
+    }
 }
 
 /// Recent captures are retained across app restarts under Application Support.
@@ -460,6 +471,7 @@ final class CaptureHistory: ObservableObject {
 
     @Published private(set) var entries: [CaptureHistoryEntry] = []
     private let directory: URL
+    private let retirements = CaptureCacheRetirements()
     private var manifestURL: URL { directory.appendingPathComponent("history-v1.json") }
     /// Upper bound on decoded bitmap bytes kept resident across all entries.
     ///
@@ -761,7 +773,7 @@ final class CaptureHistory: ObservableObject {
                                 isPinned: entry.isPinned)
             return (record: record, committed: entry.hasCommittedCache)
         }
-        let directory = directory, manifestURL = manifestURL, partial = partialIndex
+        let directory = directory, manifestURL = manifestURL, partial = partialIndex, retirements = retirements
         captureHistoryIOQueue.async { [weak self] in
             let kept: [Record] = records.compactMap { snapshot in
                 if snapshot.committed { return snapshot.record }
@@ -777,7 +789,9 @@ final class CaptureHistory: ObservableObject {
                 } else {
                     try data.write(to: manifestURL, options: .atomic)
                 }
-                Self.listed.value = Set(kept.map(\.id))
+                let published = Set(kept.map(\.id))
+                Self.listed.value = published
+                retirements.didCommit(published)
             } catch {
                 failure = error.localizedDescription
                 GestureLog.shared.logFromAnyThread("Capture history: the index couldn't be saved (\(error.localizedDescription)).", level: .error)
@@ -939,7 +953,7 @@ final class CaptureHistory: ObservableObject {
         guard !ids.isEmpty else { return }
         let removed = entries.filter { ids.contains($0.id) }
         guard !removed.isEmpty else { return }
-        removed.forEach { $0.retireManagedCache() }
+        removed.forEach { $0.retireManagedCache(using: retirements) }
         entries.removeAll { ids.contains($0.id) }
         CaptureDragFiles.shared.purge(Set(removed.map(\.id)))
         persistIndex()
@@ -957,7 +971,7 @@ final class CaptureHistory: ObservableObject {
 
     func removeAll() {
         let removed = entries
-        removed.forEach { $0.retireManagedCache() }
+        removed.forEach { $0.retireManagedCache(using: retirements) }
         entries.removeAll()
         CaptureDragFiles.shared.purge(Set(removed.map(\.id)))
         persistIndex()
@@ -1000,7 +1014,7 @@ final class CaptureHistory: ObservableObject {
         // Tombstone first: the file is deleted only when the last controller
         // still holding a discarded entry lets go, never while it is readable.
         if !removedIDs.isEmpty {
-            discarded.forEach { $0.retireManagedCache() }
+            discarded.forEach { $0.retireManagedCache(using: retirements) }
             entries.removeAll { removedIDs.contains($0.id) }
             CaptureDragFiles.shared.purge(removedIDs)
         }

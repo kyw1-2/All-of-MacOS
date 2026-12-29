@@ -9,6 +9,8 @@
 - **Files**: undoing a move of a folder and of something in it brings both back. Undo in the Drop Shelf no longer adds a file twice.
 - **Capture**: a slow save no longer takes the place of a newer Save As. Scroll capture finds the right step in lists whose rows look alike. A code inside a longer number is kept beside the text.
 - **Clipboard**: a recipe that returns nothing leaves the clipboard alone. Paste As works on several links, JSON texts and tables at once, in order. Undo for pinboards leaves later changes alone.
+- **Capture history**: a picture's file is deleted only after the list without it is saved. If that save failed, the list came back at the next start without its pictures.
+- **Pinboards**: one made while AOM was still loading 100 saved ones can no longer keep the clipboard history from being read.
 - **Window switcher**: a minimized window with the same frame as an open one is told apart from it.
 - **Text Actions**: Markdown links keep brackets in names and addresses. **Launcher**: “1시간 반” is 90 minutes.
 - **Removed**: Touch Bar controls; previews in the Dock; hiding, minimizing or cycling with a click in the Dock; quitting with the last window; holding or doubling ⌘Q; stopping Music from opening by itself; server watch; and the automation steps Launchpad, Send OSC Message and Post Distributed Notification. A saved automation keeps such a step as “No longer in AOM”, skips it and runs the rest. Why each one: docs/removed-9.12.0.md.

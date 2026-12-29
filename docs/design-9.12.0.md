@@ -26,6 +26,14 @@ The B and C screens weren't written: Astra's usage had run out.
 
 Each was shown first by a failing test (CI 52414890397) and then fixed (CI 52416533655, 72 tests). The list is in the changelog. In review, one rule was widened: a printed address in brackets or at the end of a sentence counts as the code's own, so it isn't added twice.
 
+## Kept data (Codex, unfinished)
+
+Codex's usage ran out in the middle of its next task. It had shown four ways to lose data with failing tests (CI 52418239509).
+
+- Capture pictures are deleted only once the index without them is on disk: taken as written.
+- The 101st pinboard: mended where the loaded archive is merged. Codex's version refused every new pinboard while storage was loading or locked.
+- A backup of a preset that couldn't be restored: left out. Refusing the copy also refused the restore, which is the way out of a broken preset.
+
 ## Automations with a removed step
 
 The step's original JSON stays on disk with its place, switch and parameters. AOM shows “No longer in AOM”, skips it and runs the rest. An older version of AOM reads it as before.

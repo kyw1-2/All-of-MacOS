@@ -805,10 +805,12 @@ final class ClipboardStore: ObservableObject {
         return entries.first { $0.id == entry.id }
     }
 
+    private nonisolated static let boardLimit = 100
+
     @discardableResult
     func createBoard(name: String, color: String = "blue") -> ClipboardPinboard {
         let board = ClipboardPinboard(name: String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(100)), color: color)
-        guard !board.name.isEmpty, boards.count < 100 else { return board }
+        guard !board.name.isEmpty, boards.count < Self.boardLimit else { return board }
         boards.append(board)
         scheduleSave()
         return board
@@ -1472,7 +1474,7 @@ final class ClipboardStore: ObservableObject {
         }
         var restoredBoards = 0
         for item in batch.boards.sorted(by: { $0.index < $1.index })
-        where !boards.contains(where: { $0.id == item.board.id }) && boards.count < 100 {
+        where !boards.contains(where: { $0.id == item.board.id }) && boards.count < Self.boardLimit {
             boards.insert(item.board, at: min(max(0, item.index), boards.count))
             restoredBoards += 1
         }
@@ -2469,7 +2471,7 @@ final class ClipboardStore: ObservableObject {
                 let plain = try encrypted ? ClipboardArchiveEncryption.decrypt(bytes) : bytes
                 var document = try JSONDecoder().decode(Document.self, from: plain)
                 try Self.restoreBlobs(&document, from: directory, encrypted: encrypted)
-                guard document.version == 1, document.boards.count <= 100,
+                guard document.version == 1, document.boards.count <= Self.boardLimit,
                       Set(document.entries.map(\.id)).count == document.entries.count,
                       Set(document.boards.map(\.id)).count == document.boards.count,
                       document.entries.allSatisfy({ $0.byteCount <= Self.maximumEntryBytes && $0.items.count <= 32 && $0.items.allSatisfy { $0.count <= 64 } }) else { throw StoreError.invalidArchive }
@@ -2487,7 +2489,12 @@ final class ClipboardStore: ObservableObject {
             // Local snippets can be created while the encrypted archive loads.
             let local = entries
             let localIDs = Set(local.map(\.id))
-            boards = document.boards + boards.filter { current in !document.boards.contains { $0.id == current.id } }
+            // 9.12: never more than the archive may hold. With 100 saved boards
+            // one made meanwhile was written as the 101st, and the next start
+            // could not read the whole history.
+            let all = document.boards + boards.filter { current in !document.boards.contains { $0.id == current.id } }
+            boards = Array(all.prefix(Self.boardLimit))
+            if boards.count < all.count { lastError = "Pinboard limit reached; the newest pinboard wasn't kept." }
             self.digests.merge(digests) { current, _ in current }
             let boardIDs = Set(boards.map(\.id))
             // Built locally and published once: assigning element by element

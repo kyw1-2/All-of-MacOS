@@ -131,4 +131,60 @@ final class CapturePartialIndexTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: f.manifest), newer)
         }
     }
+
+    func testARejectedManifestRemovalKeepsTheReferencedPicture() throws {
+        try withFixture { f in
+            let visible = UUID(), pending = UUID()
+            try f.seed([visible, pending])
+            try f.png.write(to: f.image(visible))
+            let stale = CaptureHistory(directory: f.folder)
+            try f.seed([visible, pending, UUID()])
+            let committed = try Data(contentsOf: f.manifest)
+            stale.removeFromHistory([visible])
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertEqual(try Data(contentsOf: f.manifest), committed)
+            XCTAssertEqual(try Data(contentsOf: f.image(visible)), f.png)
+            XCTAssertEqual(CaptureHistory(directory: f.folder).entries.map(\.id), [visible])
+        }
+    }
+
+    func testFailedClearKeepsPixelsUntilAnIndexRetryCommits() throws {
+        try withFixture { f in
+            let id = UUID()
+            try f.seed([id])
+            try f.png.write(to: f.image(id))
+            let history = CaptureHistory(directory: f.folder)
+            CaptureHistory.drainPendingWritesForQuit()
+            let saved = f.folder.appendingPathComponent("saved-index")
+            try FileManager.default.moveItem(at: f.manifest, to: saved)
+            try FileManager.default.createDirectory(at: f.manifest, withIntermediateDirectories: false)
+            history.removeAll()
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertEqual(try Data(contentsOf: f.image(id)), f.png)
+            try FileManager.default.removeItem(at: f.manifest)
+            try FileManager.default.moveItem(at: saved, to: f.manifest)
+            history.writeAgain()
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertTrue(try f.rows().isEmpty)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: f.image(id).path))
+        }
+    }
+
+    func testCommittedClearWaitsForTheLastPreview() throws {
+        try withFixture { f in
+            let id = UUID()
+            try f.seed([id])
+            try f.png.write(to: f.image(id))
+            let history = CaptureHistory(directory: f.folder)
+            var reader = history.entries.first
+            history.removeAll()
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertTrue(try f.rows().isEmpty)
+            XCTAssertEqual(reader?.id, id)
+            XCTAssertEqual(try Data(contentsOf: f.image(id)), f.png)
+            reader = nil
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertFalse(FileManager.default.fileExists(atPath: f.image(id).path))
+        }
+    }
 }
