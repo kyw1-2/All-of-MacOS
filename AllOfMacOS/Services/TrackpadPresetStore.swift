@@ -167,11 +167,15 @@ final class TrackpadPresetStore {
             for (position, trigger) in preset.triggers.enumerated() {
                 guard case .trackpadGesture(let kind) = trigger.input else { continue }
                 let record = insert("GestureBinding"); record.setValue(trigger.id, forKey: "id"); record.setValue(kind.rawValue, forKey: "kind"); record.setValue(position, forKey: "position")
-                var template = trigger; template.actions = []
+                var template = trigger; template.actions = trigger.actions.filter(\.needsOriginalRow)
                 record.setValue(try encoder.encode(template), forKey: "template"); record.setValue(root, forKey: "preset")
                 record.setValue(scopes[trigger.appBundleID ?? ""], forKey: "application")
                 for (order, value) in trigger.actions.enumerated() {
-                    let action = insert("OrderedAction"); action.setValue(value.id, forKey: "id"); action.setValue(value.actionType.rawValue, forKey: "kind"); action.setValue(order, forKey: "position"); action.setValue(value.isEnabled, forKey: "enabled"); action.setValue(record, forKey: "gesture")
+                    let action = insert("OrderedAction"); action.setValue(value.id, forKey: "id"); action.setValue(value.storedName, forKey: "kind"); action.setValue(order, forKey: "position"); action.setValue(value.storedEnabled, forKey: "enabled"); action.setValue(record, forKey: "gesture")
+                    if let raw = value.retiredParameters {
+                        action.setValue(try encoder.encode(raw), forKey: "parameters")
+                        continue
+                    }
                     var params = value.parameters
                     if let code = params.shortcutKeyCode {
                         let key = insert("ActionShortcut"); key.setValue(Int(code), forKey: "keyCode"); key.setValue(params.shortcutModifiers.map(String.init) ?? "", forKey: "modifiers"); key.setValue(action, forKey: "action")
@@ -210,27 +214,32 @@ final class TrackpadPresetStore {
                 guard let template = record.value(forKey: "template") as? Data else { throw PresetCodec.Failure.incompleteDecode }
                 var trigger = try decoder.decode(Trigger.self, from: template)
                 let actions = try ordered(record.value(forKey: "actions") as? Set<NSManagedObject> ?? [])
+                let originals = Dictionary(trigger.actions.filter(\.needsOriginalRow).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 trigger.actions = try actions.map { _, row in
-                    // 7.65.1 (7.65 review): the kind stays a string here, so an
-                    // action whose feature was removed reaches TriggerAction's
-                    // decoder, which keeps it as a HUD naming it, instead of
-                    // failing the whole committed preset.
+                    // The kind stays a string until TriggerAction can recognize retired steps.
                     guard let kind = row.value(forKey: "kind") as? String,
                           let parameters = row.value(forKey: "parameters") as? Data,
                           let id = row.value(forKey: "id") as? UUID,
                           let enabled = row.value(forKey: "enabled") as? Bool else { throw PresetCodec.Failure.incompleteDecode }
-                    var params = try decoder.decode(ActionParameters.self, from: parameters)
+                    // Reassemble before decoding. Otherwise ActionParameters drops
+                    // the fields of retired steps before TriggerAction can save them.
+                    guard var fields = try JSONSerialization.jsonObject(with: parameters) as? [String: Any] else {
+                        throw PresetCodec.Failure.incompleteDecode
+                    }
                     if let key = row.value(forKey: "shortcut") as? NSManagedObject {
                         guard let rawCode = key.value(forKey: "keyCode") as? Int, let code = UInt16(exactly: rawCode),
                               let rawModifiers = key.value(forKey: "modifiers") as? String,
                               rawModifiers.isEmpty || UInt(rawModifiers) != nil else { throw PresetCodec.Failure.incompleteDecode }
-                        params.shortcutKeyCode = code
-                        params.shortcutModifiers = rawModifiers.isEmpty ? nil : UInt(rawModifiers)
+                        fields["shortcutKeyCode"] = code
+                        fields["shortcutModifiers"] = rawModifiers.isEmpty ? nil : UInt(rawModifiers)
                     }
                     // Decode through the public Codable representation to preserve immutable IDs.
                     let payload: [String: Any] = ["id": id.uuidString, "actionType": kind,
-                        "isEnabled": enabled, "parameters": try JSONSerialization.jsonObject(with: JSONEncoder().encode(params))]
-                    return try decoder.decode(TriggerAction.self, from: JSONSerialization.data(withJSONObject: payload))
+                        "isEnabled": enabled, "parameters": fields]
+                    let step = try decoder.decode(TriggerAction.self, from: JSONSerialization.data(withJSONObject: payload))
+                    if step.isRetired, let original = originals[id], original.storedName == kind,
+                       original.storedEnabled == enabled, original.retiredParameters == step.retiredParameters { return original }
+                    return step
                 }
                 preset.triggers.insert(trigger, at: min(position, preset.triggers.count))
             }

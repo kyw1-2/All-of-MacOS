@@ -121,7 +121,7 @@ struct ModernGesturesWorkspace: View {
                       trigger.requiredModifiers == nil ? "" : trigger.modifierLabel]
         func contains(_ actions: [TriggerAction], word: String) -> Bool {
             for action in actions {
-                if action.displayName.localizedStandardContains(word) || action.actionType.rawValue.localizedStandardContains(word) { return true }
+                if action.displayName.localizedStandardContains(word) || (!action.isRetired && action.actionType.rawValue.localizedStandardContains(word)) { return true }
                 if let children = action.parameters.children, contains(children, word: word) { return true }
                 if let children = action.parameters.elseChildren, contains(children, word: word) { return true }
             }
@@ -723,13 +723,13 @@ struct ModernGesturesWorkspace: View {
                 let action = rows[position].action
                 AOMInspectorSection("Step \(position + 1) of \(rows.count)", showsDivider: false) {
                     HStack(spacing: AOMSpace.x2) {
-                        Label(action.displayName, systemImage: action.actionType.iconName)
+                        Label(action.displayName, systemImage: action.isRetired ? "minus.circle" : action.actionType.iconName)
                             .font(AOMFont.section)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         AOMIconButton("xmark", label: "Close Step Inspector") { draft(trigger).inspectedStep.wrappedValue = nil }
                     }
-                    if !action.isEnabled {
+                    if !action.isRetired && !action.isEnabled {
                         Label("Off, skipped when the automation runs", systemImage: "pause.circle")
                             .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     }
@@ -742,12 +742,14 @@ struct ModernGesturesWorkspace: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                AOMInspectorSection("Options") {
-                    ActionConfigView(keyboardMonitor: appState.keyboardMonitor, trigger: trigger, action: action,
-                                     runStep: stepCommand(trigger, action))
-                        // Its fields are seeded from the step: a new step, new state.
-                        .id(action.id)
-                        .padding(.horizontal, -AOMSpace.x3)
+                if !action.isRetired {
+                    AOMInspectorSection("Options") {
+                        ActionConfigView(keyboardMonitor: appState.keyboardMonitor, trigger: trigger, action: action,
+                                         runStep: stepCommand(trigger, action))
+                            // Its fields are seeded from the step: a new step, new state.
+                            .id(action.id)
+                            .padding(.horizontal, -AOMSpace.x3)
+                    }
                 }
             } else {
                 AOMInspectorSection("Step", showsDivider: false) {
@@ -1725,8 +1727,8 @@ struct ModernGesturesWorkspace: View {
                 let lists = recipeListTitles(action)
                 return AOMRecipeStepViewModel(
                     id: action.id, index: index, title: action.displayName,
-                    subtitle: (summary?.isEmpty == false ? summary : nil) ?? (action.isEnabled ? nil : "Off"),
-                    symbol: type.iconName, isEnabled: action.isEnabled, runStatus: .idle,
+                    subtitle: (summary?.isEmpty == false ? summary : nil) ?? (action.isEnabled || action.isRetired ? nil : "Off"),
+                    symbol: action.isRetired ? "minus.circle" : type.iconName, isEnabled: action.isEnabled, runStatus: .idle,
                     isBranchContainer: type.canContainChildren,
                     thenChildren: build(action.parameters.children ?? []),
                     elseChildren: build(action.parameters.elseChildren ?? []),

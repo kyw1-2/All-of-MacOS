@@ -44,7 +44,7 @@ struct ActionCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            if isExpanded {
+            if isExpanded && !action.isRetired {
                 ActionConfigView(keyboardMonitor: keyboardMonitor, trigger: trigger, action: action, runStep: onRunStep)
             }
         }
@@ -69,55 +69,63 @@ struct ActionCardView: View {
 
     private var header: some View {
         HStack(spacing: AOMSpace.x2) {
-            Button(action: onToggleExpand) {
-                HStack(spacing: AOMSpace.x2) {
-                    Text(index.formatted())
-                        .aomText(AOMFont.metric, AOMColor.textGuide)
-                        .frame(minWidth: AOMIcon.row)
-                    AOMIconTile(action.actionType.iconName, tint: action.actionType.category.tint,
-                                size: AOMIcon.launcherTile, active: action.isEnabled)
-                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                        if let branch {
-                            Label(branch == .then ? lists.then : lists.otherwise,
-                                  systemImage: branch == .then ? "arrow.turn.down.right" : "arrow.triangle.branch")
-                                .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
-                        } else if isElse {
-                            Text("Else").font(AOMFont.callout.weight(.semibold))
-                        }
-                        Text(action.displayName)
-                            .font(AOMFont.headline)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let detail = actionDetail, !detail.isEmpty {
-                            Text(detail).font(AOMFont.callout)
-                                .foregroundStyle(AOMColor.textGuide)
+            if action.isRetired {
+                Text(index.formatted()).aomText(AOMFont.metric, AOMColor.textGuide)
+                    .frame(minWidth: AOMIcon.row)
+                Text(action.displayName).aomText(AOMFont.headline, AOMColor.textGuide)
+                    .frame(minHeight: AOMSize.rowDetail)
+                Spacer(minLength: 0)
+            } else {
+                Button(action: onToggleExpand) {
+                    HStack(spacing: AOMSpace.x2) {
+                        Text(index.formatted())
+                            .aomText(AOMFont.metric, AOMColor.textGuide)
+                            .frame(minWidth: AOMIcon.row)
+                        AOMIconTile(action.actionType.iconName, tint: action.actionType.category.tint,
+                                    size: AOMIcon.launcherTile, active: action.isEnabled)
+                        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                            if let branch {
+                                Label(branch == .then ? lists.then : lists.otherwise,
+                                      systemImage: branch == .then ? "arrow.turn.down.right" : "arrow.triangle.branch")
+                                    .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
+                            } else if isElse {
+                                Text("Else").font(AOMFont.callout.weight(.semibold))
+                            }
+                            Text(action.displayName)
+                                .font(AOMFont.headline)
                                 .lineLimit(2)
-                                .truncationMode(.middle)
-                                .help(detail)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let detail = actionDetail, !detail.isEmpty {
+                                Text(detail).font(AOMFont.callout)
+                                    .foregroundStyle(AOMColor.textGuide)
+                                    .lineLimit(2)
+                                    .truncationMode(.middle)
+                                    .help(detail)
+                            }
                         }
+                        Spacer(minLength: 0)
+                        Image(systemName: optionsVisible ? "chevron.down" : "chevron.right")
+                            .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
                     }
-                    Spacer(minLength: 0)
-                    Image(systemName: optionsVisible ? "chevron.down" : "chevron.right")
-                        .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
+                    .foregroundStyle(action.isEnabled ? AOMColor.text : AOMColor.textGuide)
+                    .multilineTextAlignment(.leading)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, AOMSpace.x2)
+                    .frame(minHeight: AOMSize.rowDetail)
                 }
-                .foregroundStyle(action.isEnabled ? AOMColor.text : AOMColor.textGuide)
-                .multilineTextAlignment(.leading)
-                .contentShape(Rectangle())
-                .padding(.vertical, AOMSpace.x2)
-                .frame(minHeight: AOMSize.rowDetail)
+                .buttonStyle(AOMRowButtonStyle())
+                .help(optionsVisible ? "Close step options" : "Edit this step")
+                .accessibilityLabel("Step \(index) of \(total), \(spokenName)")
+                .accessibilityValue(optionsVisible ? "Expanded" : "Collapsed")
+                .accessibilityAction(named: action.isEnabled ? "Turn This Step Off" : "Turn This Step On", onToggleEnable)
+                Toggle("Enabled", isOn: Binding(get: { action.isEnabled }, set: { _ in onToggleEnable() }))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .labelsHidden()
+                    .help(action.isEnabled ? "Turn this step off" : "Turn this step on")
+                    .accessibilityLabel("Step \(index) enabled")
+                    .opacity(showsSwitch ? 1 : 0)
             }
-            .buttonStyle(AOMRowButtonStyle())
-            .help(optionsVisible ? "Close step options" : "Edit this step")
-            .accessibilityLabel("Step \(index) of \(total), \(spokenName)")
-            .accessibilityValue(optionsVisible ? "Expanded" : "Collapsed")
-            .accessibilityAction(named: action.isEnabled ? "Turn This Step Off" : "Turn This Step On", onToggleEnable)
-            Toggle("Enabled", isOn: Binding(get: { action.isEnabled }, set: { _ in onToggleEnable() }))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .labelsHidden()
-                .help(action.isEnabled ? "Turn this step off" : "Turn this step on")
-                .accessibilityLabel("Step \(index) enabled")
-                .opacity(showsSwitch ? 1 : 0)
             AOMIconMenu(label: "Options for \(action.displayName)", help: "Step options") { stepMenuItems }
         }
         .padding(.horizontal, AOMSpace.x2)
@@ -133,7 +141,7 @@ struct ActionCardView: View {
     /// The step's commands: the options button and the card's right-click menu.
     @ViewBuilder private var stepMenuItems: some View {
         Button("Change Action…", action: onChangeAction)
-        if let onRunToHere {
+        if !action.isRetired, let onRunToHere {
             Button("Run to Here", action: onRunToHere).disabled(!action.isEnabled)
                 .help("Runs this step, and those before it that didn't run well the last time")
         }
@@ -155,7 +163,7 @@ struct ActionCardView: View {
         }
         Button("Copy", action: onCopy)
         Button("Duplicate", action: onDuplicate)
-        Button(action.isEnabled ? "Disable" : "Enable", action: onToggleEnable)
+        if !action.isRetired { Button(action.isEnabled ? "Disable" : "Enable", action: onToggleEnable) }
         Divider()
         Button("Delete", role: .destructive, action: onDelete)
     }

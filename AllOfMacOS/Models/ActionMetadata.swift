@@ -324,8 +324,6 @@ extension ActionType {
                                      description: "Opens Mission Control.")
         case .appExpose: return ActionMetadata(category: .spacesMissionControl, symbol: "square.grid.3x3",
                                      description: "Shows all windows of the frontmost app (needs the ⌃↓ system shortcut enabled).")
-        case .launchpad: return ActionMetadata(category: .spacesMissionControl, symbol: "square.grid.2x2",
-                                     description: "Opens Launchpad (Apps on recent macOS).")
         case .showDesktop: return ActionMetadata(category: .spacesMissionControl, symbol: "menubar.dock.rectangle",
                                      description: "Slides windows aside to reveal the desktop (uses the system Show Desktop key).")
         case .hideOtherApps: return ActionMetadata(category: .applicationControl, symbol: "eye.slash.circle",

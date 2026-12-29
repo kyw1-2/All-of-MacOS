@@ -40,14 +40,16 @@ struct FloatingMenuView: View {
                         .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
                         .padding(AOMSpace.x2)
                     case "slider": FloatingValueSlider(item: item)
-                    default: Button { run(item) } label: {
-                        Label(item.title, systemImage: item.symbol)
-                            .font(AOMFont.body)
-                            .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail - AOMSpace.x1)
-                    }
-                    .buttonStyle(AOMSoftButtonStyle())
-                    .disabled(item.actions.isEmpty)
-                    .help(item.actions.isEmpty ? "\(item.title) has no actions yet" : item.title)
+                    default:
+                        let retired = !item.actions.isEmpty && item.actions.allSatisfy(\.isRetired)
+                        Button { run(item) } label: {
+                            Label(retired ? "No longer in AOM" : item.title, systemImage: item.symbol)
+                                .font(AOMFont.body)
+                                .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail - AOMSpace.x1)
+                        }
+                        .buttonStyle(AOMSoftButtonStyle())
+                        .disabled(retired || item.actions.isEmpty)
+                        .help(retired ? "No longer in AOM" : item.actions.isEmpty ? "\(item.title) has no actions yet" : item.title)
                     }
                 }
             }
@@ -312,14 +314,16 @@ struct FloatingMenuEditor: View {
                         item.wrappedValue.actions.removeAll { $0.id == action.id }
                     }
                 }
-                ActionParameterForm(action: action, triggers: ActionExecutor.registeredTriggers) { mutate in
-                    if let i = item.wrappedValue.actions.firstIndex(where: { $0.id == action.id }) { mutate(&item.wrappedValue.actions[i]) }
-                }
-                .padding(.horizontal, AOMSpace.rowInset)
-                if !ActionParameterForm.handles(action.actionType) {
-                    Text("This action's other settings are edited in the menu's JSON below.")
-                        .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                        .padding(.horizontal, AOMSpace.rowInset).padding(.bottom, AOMSpace.x2)
+                if !action.isRetired {
+                    ActionParameterForm(action: action, triggers: ActionExecutor.registeredTriggers) { mutate in
+                        if let i = item.wrappedValue.actions.firstIndex(where: { $0.id == action.id }) { mutate(&item.wrappedValue.actions[i]) }
+                    }
+                    .padding(.horizontal, AOMSpace.rowInset)
+                    if !ActionParameterForm.handles(action.actionType) {
+                        Text("This action's other settings are edited in the menu's JSON below.")
+                            .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                            .padding(.horizontal, AOMSpace.rowInset).padding(.bottom, AOMSpace.x2)
+                    }
                 }
             }
             AOMSettingRow(value.actions.isEmpty ? "No actions yet" : "Then", indent: true) {
