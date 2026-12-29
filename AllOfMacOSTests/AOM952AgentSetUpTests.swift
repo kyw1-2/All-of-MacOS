@@ -35,7 +35,7 @@ final class AOM952AgentSetUpTests: XCTestCase {
         XCTAssertEqual(own["CLAUDE_CONFIG_DIR"], folder.path)
         XCTAssertEqual(AgentSignIn.environment(all, for: .claude), all, "asked as in Terminal")
         XCTAssertNil(AgentSignIn.environment(all, for: .antigravity)["AGY_ADC_AUTH"], "with it Google tells no limits")
-        XCTAssertEqual(CodingAgent.allCases.map { AgentSignIn.arguments($0).last }, ["--claudeai", "login", "login"])
+        XCTAssertEqual(CodingAgent.allCases.map { AgentSignIn.arguments($0).last }, ["--claudeai", "login", "login", "login"])
     }
 
     private func signIn(_ script: String, timeout: TimeInterval = 20, then: ((AgentSignInRun, URL) -> Void)? = nil) -> (end: AgentSignInRun.End?, page: URL?) {
@@ -133,7 +133,7 @@ final class AOM952AgentSetUpTests: XCTestCase {
         XCTAssertEqual([.missing, .old, .signedOut, AgentTrouble.none, .silent].map { AgentSetUp.title($0, of: .antigravity) }, ["Set Up", "Update", "Sign In", nil, nil])
         XCTAssertEqual(AgentSetUp.title(.missing, of: .claude), "How to Get It")
         XCTAssertNil(AgentSetUp.title(nil, of: .codex))
-        let cells = AOMAgentUsage.cells([], troubles: [.claude: .signedOut, .codex: .silent, .antigravity: .missing], present: Set(CodingAgent.allCases),
+        let cells = AOMAgentUsage.cells([], troubles: [.claude: .signedOut, .codex: .silent, .antigravity: .missing], present: [.claude, .codex, .antigravity],
                                         steps: [.claude: .browser(nil), .antigravity: .getting(0.456)], now: now)
         XCTAssertEqual(cells.map(\.word), ["Browser…", "No answer", "Get 45%"])
         XCTAssertEqual(cells.map(\.canSetUp), [false, false, false])

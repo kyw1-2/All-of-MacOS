@@ -7,12 +7,16 @@ import Foundation
 /// (`AgentAsk`), and Antigravity with them. No token and no cookie is read.
 public enum CodingAgent: String, Codable, CaseIterable, Sendable {
     case claude, codex, antigravity
+    /// 9.13: the Codex account DeepSeek Harness is signed in to, apart from
+    /// Codex's own sign-in.
+    case harness
 
     public var name: String {
         switch self {
         case .claude: "Claude Code"
         case .codex: "Codex"
         case .antigravity: "Antigravity"
+        case .harness: "Codex in DSH"
         }
     }
 }
@@ -181,6 +185,18 @@ public enum AgentLimits {
                   let minutes = minutes(limit["window_minutes"]) else { return nil }
             let resets = date(limit["resets_at"]) ?? number(limit["resets_in_seconds"]).map { seen.addingTimeInterval($0) }
             return AgentLimit(agent: .codex, minutes: minutes, used: used, resets: resets, seen: seen)
+        }
+    }
+
+    /// What the usage add-on in DeepSeek Harness wrote down: the percentages and
+    /// their times. A week on, nobody uses it any more.
+    public static func harness(_ data: Data, now: Date) -> [AgentLimit] {
+        guard let all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let seen = (all["seen"] as? String).flatMap(time), seen <= now.addingTimeInterval(60), now.timeIntervalSince(seen) < 7 * 86_400,
+              let limits = all["limits"] as? [[String: Any]] else { return [] }
+        return limits.compactMap { limit in
+            guard let used = number(limit["used"]), let minutes = minutes(limit["minutes"]) else { return nil }
+            return AgentLimit(agent: .harness, minutes: minutes, used: used, resets: (limit["resets"] as? String).flatMap(time), seen: seen)
         }
     }
 

@@ -13,7 +13,7 @@ struct AgentLimitsRows: View {
     var body: some View {
         TimelineView(.everyMinute) { time in
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(CodingAgent.allCases, id: \.self) { agent in
+                ForEach(CodingAgent.allCases.filter { agent in agent != .harness || monitor.limits.contains { $0.agent == agent } }, id: \.self) { agent in
                     let limits = monitor.limits.filter { $0.agent == agent }
                     AOMSettingRow(agent.name, detail: detail(agent, limits, now: time.date), indent: true) {
                         VStack(alignment: .trailing, spacing: AOMSpace.x2) {
@@ -108,6 +108,7 @@ struct AgentSetUpButtons: View {
         case .claude: "Opens Claude’s sign-in in your browser. Claude Code keeps it in your keychain, apart from the one in Terminal, and AOM asks it for your limits. AOM sees no password and no token."
         case .codex: "Opens ChatGPT’s sign-in in your browser. Codex keeps it, and AOM asks Codex for your limits. AOM sees no password and no token."
         case .antigravity: "Opens Google’s sign-in in your browser. Google Cloud isn’t needed. AOM sees no password and no token."
+        case .harness: ""
         }
     }
 }

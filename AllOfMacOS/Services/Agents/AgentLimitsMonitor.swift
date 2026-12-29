@@ -62,6 +62,9 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         /// The app's own conversations. Only that they change is looked at.
         static let antigravity = "/.gemini/antigravity/conversations"
 
+        /// The add-on in DeepSeek Harness writes it, once a minute at most.
+        static var harness: URL { AOMSupportDirectory.file("Agents/dsh-codex.json") }
+
         private var historyDate: Date?
 
         /// On `queue`: what Claude's app wrote down itself, when that is new.
@@ -79,6 +82,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                 return (try? Data(contentsOf: ClaudeAppLink.file)).map { AgentLimits.claudeExtension($0, now: Date()) } ?? []
             }
             if path.hasSuffix("/" + AgentLimitsCommand.file.lastPathComponent) { return AgentLimitsCommand.stored(in: AgentLimitsCommand.file) ?? [] }
+            if path.hasSuffix("/" + Self.harness.lastPathComponent) { return (try? Data(contentsOf: Self.harness)).map { AgentLimits.harness($0, now: Date()) } ?? [] }
             guard path.hasSuffix(".jsonl") else { return [] }
             if path.contains("/.codex/sessions/") {
                 return AgentLimits.latestCodex(tail.lines(of: path, with: "\"rate_limits\""))
@@ -104,6 +108,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                     if !limits.isEmpty { break }
                 }
             }
+            if agents.contains(.harness) { found += read(Self.harness.path) }
             guard agents.contains(.claude) else { return found }
             found += read(ClaudeAppLink.file.path)
             for file in AOMAILocalTools.files(of: .claude_sessions, home: home).prefix(12) {
@@ -285,7 +290,8 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             pathsAsked[agent] = commands
             guard !commands.isEmpty else {
                 if Self.isHere(agent) { present.insert(agent) } else { present.remove(agent) }
-                troubles[agent] = present.contains(agent) ? .missing : nil
+                // DeepSeek Harness has no command to ask: its add-on tells by itself.
+                troubles[agent] = present.contains(agent) && agent != .harness ? .missing : nil
                 asked[agent] = nil
                 continue
             }
@@ -350,17 +356,20 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         case .claude: PaletteAIProvider.claude.candidates + [ClaudeAppLink.command()].compactMap { $0 }
         case .codex: PaletteAIProvider.codex.candidates
         case .antigravity: ["\(home)/.local/bin/agy", "/opt/homebrew/bin/agy", "/usr/local/bin/agy", "\(home)/.gemini/bin/agy"]
+        case .harness: []
         }
     }
 
     /// Without its command an agent may still be here, as an app.
     private static func isHere(_ agent: CodingAgent) -> Bool {
+        // Without the add-on there is nothing to say or to set up.
+        if agent == .harness { return (try? Data(contentsOf: Reader.harness)).map { !AgentLimits.harness($0, now: Date()).isEmpty } ?? false }
         if NSWorkspace.shared.urlForApplication(withBundleIdentifier: agent.appID) != nil { return true }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         switch agent {
         case .claude: return FileManager.default.fileExists(atPath: home + "/.claude/projects")
         case .codex: return FileManager.default.fileExists(atPath: home + "/.codex/sessions")
-        case .antigravity: return false
+        case .antigravity, .harness: return false
         }
     }
 
@@ -374,6 +383,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             case .claude: answer = claude(command, environment: environment, folder: folder)
             case .codex: answer = AgentAsk.hold(CodexTalk(), with: command, CodexTalk.arguments, environment: environment, folder: folder)
             case .antigravity: answer = antigravity(command, environment: AgentSignIn.environment(environment, for: agent), folder: folder)
+            case .harness: break
             }
             if case .limits = answer { break }
         }

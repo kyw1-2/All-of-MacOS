@@ -64,7 +64,7 @@ struct AOMAgentUsageLine: View {
                                         open: open, disclose: {
                         if expanded == cell.agent { dismiss() } else { expanded = cell.agent }
                     }) {
-                        AOMAgentRingCell(cell: cell)
+                        AOMAgentRingCell(cell: cell, isNarrow: cells.count > 3)
                             .frame(maxWidth: .infinity, minHeight: AOMSize.actionRow)
                             .background(expanded == cell.agent ? AOMColor.chromeSelection : Color.clear,
                                         in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
@@ -365,6 +365,7 @@ enum AOMAgentUsage {
 
     static func reason(_ own: [AgentLimit], now: Date) -> String {
         guard !own.isEmpty else { return "Not read yet" }
+        if own[0].agent == .harness { return "Open DeepSeek Harness to update these figures." }
         return own.allSatisfy { $0.isOver(at: now) } ? "A new period began. Its use hasn’t been read yet." : "These figures are old. Refresh to update them."
     }
 
@@ -403,17 +404,21 @@ enum AOMAgentUsage {
         }
         return [limit(.claude, 300, 15, 100), limit(.claude, 10_080, 29, 6_600), limit(.codex, 300, 0, 300), limit(.codex, 10_080, 100, 4_400),
                 limit(.antigravity, 300, 92, 45, "Gemini"), limit(.antigravity, 10_080, 41, 7_300, "Gemini"),
-                limit(.antigravity, 300, 0, 300, "Claude and GPT"), limit(.antigravity, 10_080, 7, 7_300, "Claude and GPT")]
+                limit(.antigravity, 300, 0, 300, "Claude and GPT"), limit(.antigravity, 10_080, 7, 7_300, "Claude and GPT"),
+                limit(.harness, 300, 42, 200), limit(.harness, 10_080, 18, 8_100)]
     }
 }
 
-/// The panel's: a ring and small figures beside it.
+/// The panel's: a ring and small figures beside it, or under it where a fourth
+/// agent leaves no room for them there.
 struct AOMAgentRingCell: View {
     let cell: AOMAgentUsage.Cell
+    var isNarrow = false
 
     var body: some View {
         // Nearer to its own ring than to the next one.
-        HStack(spacing: AOMSpace.x1) {
+        let layout = isNarrow ? AnyLayout(VStackLayout(spacing: AOMSpace.x1)) : AnyLayout(HStackLayout(spacing: AOMSpace.x1))
+        layout {
             ZStack {
                 if let percent = cell.percent {
                     AOMRing(fraction: Double(percent) / 100, tint: cell.agent.tint, lineWidth: 4)
@@ -424,7 +429,7 @@ struct AOMAgentRingCell: View {
                 AOMAgentMark(agent: cell.agent).frame(width: AOMSize.usageAppIcon, height: AOMSize.usageAppIcon)
             }
             .frame(width: AOMSize.usageRing, height: AOMSize.usageRing)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: isNarrow ? .center : .leading, spacing: 1) {
                 if let word = cell.word { Text(word == "Set Up" ? "Details…" : word).aomText(AOMFont.caption.weight(cell.canSetUp ? .semibold : .regular), cell.canSetUp ? AOMColor.accent : AOMColor.textGuide) }
                 ForEach(cell.fixedLines) { line in
                     HStack(spacing: AOMSpace.x1) {
@@ -433,7 +438,8 @@ struct AOMAgentRingCell: View {
                         // it gets. A width in points cut "100%" to "10…".
                         ZStack(alignment: .trailing) {
                             Text("100%").font(AOMFont.caption.weight(.semibold).monospacedDigit()).hidden()
-                            Text(line.percent.map { "\($0)%" } ?? "—")
+                            // 9.13: "100%" beside a full ring was read as all of it left.
+                            Text(line.percent.map { $0 >= 100 ? "Used up" : "\($0)%" } ?? "—")
                                 .aomText(AOMFont.caption.weight(line.isLead ? .semibold : .regular).monospacedDigit(), line.isTight ? AOMColor.warningText : AOMColor.text)
                         }
                     }
@@ -509,6 +515,7 @@ extension CodingAgent {
         case .claude: "com.anthropic.claudefordesktop"
         case .codex: "com.openai.codex"
         case .antigravity: "com.google.antigravity"
+        case .harness: "com.deepseek.dsh"
         }
     }
 
@@ -517,6 +524,7 @@ extension CodingAgent {
         case .claude: "asterisk"
         case .codex: "chevron.left.forwardslash.chevron.right"
         case .antigravity: "triangle"
+        case .harness: "terminal"
         }
     }
 }

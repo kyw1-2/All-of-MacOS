@@ -51,8 +51,8 @@ enum UIPreviewSamples {
         }
         // 9.5.1
         if arguments.contains("--aom-preview-agent-rings") {
-            // A Mac that builds AOM has none of the three apps: others stand in.
-            for (agent, app) in zip(CodingAgent.allCases, ["Calendar", "Notes", "Music"]) where AOMAgentMark.icon(agent) == nil {
+            // A Mac that builds AOM has none of the four apps: others stand in.
+            for (agent, app) in zip(CodingAgent.allCases, ["Calendar", "Notes", "Music", "Chess"]) where AOMAgentMark.icon(agent) == nil {
                 AOMAgentMark.icons[agent] = NSWorkspace.shared.icon(forFile: "/System/Applications/\(app).app")
             }
             AOMToolWindows.shared.show("agentRings", title: "Agent Limits", size: NSSize(width: 720, height: 980),

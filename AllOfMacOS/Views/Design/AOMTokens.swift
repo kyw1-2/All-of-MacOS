@@ -835,6 +835,7 @@ struct AOMTint: Equatable, Hashable {
     static let claude = AOMTint(0xE89A7E, 0xCD6C4D)
     static let codex = AOMTint(0x4CC3A5, 0x0F9876)
     static let antigravity = AOMTint(0x7FB0FF, 0x4285F4)
+    static let harness = AOMTint(0x8C9DFF, 0x4D6BFE)
 }
 
 /// The tools and productivity modules. Their hues key charts and progress

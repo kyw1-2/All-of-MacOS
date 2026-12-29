@@ -124,6 +124,7 @@ extension CodingAgent {
         case .claude: .claude
         case .codex: .codex
         case .antigravity: .antigravity
+        case .harness: .harness
         }
     }
 }
