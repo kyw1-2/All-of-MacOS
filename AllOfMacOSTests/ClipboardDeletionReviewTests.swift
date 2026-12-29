@@ -4,6 +4,35 @@ import XCTest
 
 @MainActor
 final class ClipboardDeletionReviewTests: XCTestCase {
+    func testPinUndoDoesNotMoveALaterSelectionBack() async throws {
+        let store = ClipboardStore()
+        await store.ready()
+        store.settings.onePinboardPerItem = true
+        let a = store.createBoard(name: "A"), b = store.createBoard(name: "B"), c = store.createBoard(name: "C")
+        let items = try ["one", "two"].map { try XCTUnwrap(store.createTextItem($0)) }
+        store.pin(entryIDs: Set(items.map(\.id)), boardID: a.id)
+        var undo: ClipActionList.Undo?
+        ClipActionList.setPinned(true, store.entries, on: b, in: store) { _, _, action in undo = action }
+        store.pin(entryID: items[0].id, boardID: c.id)
+        try XCTUnwrap(undo).run()
+        XCTAssertEqual(store.entries.first { $0.id == items[0].id }?.pinboardIDs, [c.id])
+        XCTAssertEqual(store.entries.first { $0.id == items[1].id }?.pinboardIDs, [a.id])
+    }
+
+    func testBoardUndoRespectsALaterExclusivePin() async throws {
+        let store = ClipboardStore()
+        await store.ready()
+        store.settings.onePinboardPerItem = true
+        let a = store.createBoard(name: "A"), b = store.createBoard(name: "B")
+        let entry = try XCTUnwrap(store.createTextItem("draft"))
+        store.pin(entryID: entry.id, boardID: a.id)
+        let review = try XCTUnwrap(store.reviewBoardDeletion(id: a.id))
+        let deleted = try XCTUnwrap(store.deleteBoard(review: review, deletingItems: false))
+        store.pin(entryID: entry.id, boardID: b.id)
+        XCTAssertEqual(store.undoDeletion(deleted.receipt).boardCount, 1)
+        XCTAssertEqual(store.entries.first?.pinboardIDs, [b.id])
+    }
+
     func testPinboardReviewRejectsSameCountReplacementAndEdits() async throws {
         let store = ClipboardStore()
         await store.ready()

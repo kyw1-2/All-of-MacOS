@@ -251,7 +251,13 @@ public final class FilesShelfStore: ObservableObject {
     /// Puts removed items back where they were (Undo).
     public func restore(_ removed: [(index: Int, item: FilesShelfItem)], to shelfID: UUID? = nil) {
         guard let shelfIndex = index(of: shelfID) else { return }
-        for entry in removed.sorted(by: { $0.index < $1.index }) where !library.shelves[shelfIndex].items.contains(where: { $0.id == entry.item.id }) {
+        // A file added again while Undo was available has a new ID and may
+        // already have a new position or pin. Keep that row, as add does.
+        var paths = Set(library.shelves[shelfIndex].items.map(\.path))
+        var ids = Set(library.shelves[shelfIndex].items.map(\.id))
+        for entry in removed.sorted(by: { $0.index < $1.index }) {
+            guard !ids.contains(entry.item.id), paths.insert(entry.item.path).inserted else { continue }
+            ids.insert(entry.item.id)
             library.shelves[shelfIndex].items.insert(entry.item, at: min(entry.index, library.shelves[shelfIndex].items.count))
         }
         commit()
@@ -422,7 +428,23 @@ public enum FilesFileActions {
     public static func moveBack(_ moves: [FilesTransfer.Move]) async -> FilesTransfer {
         await Task.detached(priority: .userInitiated) {
             var result = FilesTransfer()
-            for move in moves where move.from != move.to {
+            // A child moved out before its parent must go back after it.
+            // If the parent couldn't return, never put the child into a
+            // replacement directory that happens to have the old name.
+            var blocked = Set<String>()
+            for move in moves.reversed() where move.from != move.to {
+                let original = move.from.standardizedFileURL.path
+                if !blocked.isEmpty {
+                    var parent = (original as NSString).deletingLastPathComponent
+                    while parent.count > 1 && !blocked.contains(parent) {
+                        parent = (parent as NSString).deletingLastPathComponent
+                    }
+                    if blocked.contains(parent) {
+                        result.failures.append(.init(url: move.to, reason: "its original folder couldn't be restored"))
+                        continue
+                    }
+                }
+                blocked.insert(original)
                 let folder = FileManager.default.displayName(atPath: move.to.deletingLastPathComponent().path)
                 guard FolderRulesSafety.exists(move.to.path) else {
                     result.failures.append(.init(url: move.to, reason: "it's no longer in \(folder)"))
@@ -438,11 +460,14 @@ public enum FilesFileActions {
                 }
                 do {
                     try FileManager.default.moveItem(at: move.to, to: move.from)
+                    blocked.remove(original)
                     result.done.append(.init(from: move.to, to: move.from, identity: FolderRulesSafety.identity(move.from)))
                 } catch {
                     result.failures.append(.init(url: move.to, reason: reason(error)))
                 }
             }
+            result.done.reverse()
+            result.failures.reverse()
             return result
         }.value
     }

@@ -28,6 +28,15 @@ final class AOM90UtilitiesTests: XCTestCase {
         check("timer 10 room 204", 600, "room 204")
     }
 
+    func testKoreanHalfUnitCanBeSpaced() {
+        let expected = AOMTimerQuery.Request(seconds: 5400, label: "빨래")
+        for text in ["타이머 1시간 반 빨래", "타이머 1 시간 반 빨래", "타이머 1 시간반 빨래"] {
+            XCTAssertEqual(AOMTimerQuery.parse(text), expected, text)
+        }
+        XCTAssertEqual(AOMTimerQuery.parse("타이머 2분 반 반죽"), .init(seconds: 150, label: "반죽"))
+        XCTAssertEqual(AOMTimerQuery.parse("타이머 2분 반죽"), .init(seconds: 120, label: "반죽"))
+    }
+
     func testOtherLinesStaySearches() {
         for text in ["timer", "tea 10", "timer tea", "timer 0", "timer 25h", "timers settings", "", "menubar timer app"] {
             XCTAssertNil(AOMTimerQuery.parse(text), text)

@@ -853,11 +853,11 @@ final class QuickAccessOverlayController {
             return nil
         }
         do {
+            let target = CaptureHistory.shared.exportTarget(for: entry)
             let capture = try await CapturePreviewActions.result(entry)
-            let revision = entry.imageRevision
             let url = try await ScreenCaptureService.shared.writeToDiskAsync(capture)
-            guard CaptureHistory.shared.attachFile(url, to: entry, ifRevision: revision) else {
-                GestureHUD.shared.show(title: "Capture Changed", detail: "The previous version was saved. Save the current edit again.")
+            guard CaptureHistory.shared.attachFile(url, ifCurrent: target) else {
+                GestureHUD.shared.show(title: "Capture Changed", detail: "A copy was saved, but the capture changed; check it in Capture.")
                 return nil
             }
             return url

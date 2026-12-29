@@ -229,10 +229,10 @@ final class ScrollingCaptureService {
         let maximum = height - margin - probeHeight - 1
         guard maximum >= 2 else { return nil }
         let sideMargin = max(1, width / 12)
-        func score(_ shift: Int) -> Double {
+        func score(_ shift: Int, rows: Range<Int>) -> Double {
             var total = 0
             var count = 0
-            for row in margin..<(margin + probeHeight) {
+            for row in rows {
                 for column in stride(from: sideMargin, to: width - sideMargin, by: 2) {
                     total += abs(Int(next[row][column]) - Int(previous[row + shift][column]))
                     count += 1
@@ -240,16 +240,29 @@ final class ScrollingCaptureService {
             }
             return Double(total) / Double(max(1, count))
         }
-        let unmoved = score(0)
+        let probe = margin..<(margin + probeHeight)
+        let unmoved = score(0, rows: probe)
         guard unmoved > 1.25 else { return nil }
         // 9.3.1: every shift. Only the odd ones were tried, then two on each
         // side of the best of them: an even one was found only when the rows
         // beside it looked alike too, and small text and lists don't.
-        let scores = [unmoved] + (1...maximum).map(score)
+        let scores = [unmoved] + (1...maximum).map { score($0, rows: probe) }
         let dips = (1...maximum).filter { shift in
             (shift == 1 || scores[shift] <= scores[shift - 1]) && (shift == maximum || scores[shift] <= scores[shift + 1])
         }
-        let fits = dips.sorted { (scores[$0], $0) < (scores[$1], $1) }.prefix(20)
+        var fits = Array(dips.sorted { (scores[$0], $0) < (scores[$1], $1) }.prefix(20))
+        // Repeated rows can match the interior strip exactly at several offsets.
+        // Break ties using the rest of the overlap before cropping a band. Keep
+        // the smaller shift if there is no further evidence either way.
+        if let first = fits.first {
+            let ties = fits.prefix { scores[$0] == scores[first] }
+            if ties.count > 1 {
+                let ranked = ties.map { shift in
+                    (score(shift, rows: probe.upperBound..<(height - shift)), shift)
+                }.sorted { $0 < $1 }
+                fits.replaceSubrange(ties.indices, with: ranked.map { $0.1 })
+            }
+        }
         return SmallMatch(unmoved: unmoved, fits: fits.map { (shift: $0, score: scores[$0]) })
     }
 

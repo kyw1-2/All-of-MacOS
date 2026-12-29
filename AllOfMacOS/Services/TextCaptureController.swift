@@ -29,7 +29,13 @@ final class TextCaptureController {
     /// of it (a QR code next to its own printed URL is not duplicated).
     nonisolated static func composeOutput(text: String, barcodes: [String]) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let extra = barcodes.filter { !$0.isEmpty && !trimmed.contains($0) }
+        guard !barcodes.isEmpty else { return trimmed }
+        // A short code can be a substring of an unrelated order number or URL.
+        // Only a complete printed value counts as the same payload.
+        var seen = Set(trimmed.split(whereSeparator: \.isWhitespace).map(String.init))
+        seen.formUnion(trimmed.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) })
+        seen.insert(trimmed)
+        let extra = barcodes.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && seen.insert($0).inserted }
         if trimmed.isEmpty { return extra.joined(separator: "\n") }
         return extra.isEmpty ? trimmed : trimmed + "\n" + extra.joined(separator: "\n")
     }

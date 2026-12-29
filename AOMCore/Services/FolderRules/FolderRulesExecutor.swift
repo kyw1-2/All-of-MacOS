@@ -223,6 +223,12 @@ public struct FolderRuleExecutor {
                 if let note = step.notification { outcome.notifications.append(note) }
                 guard let next = step.next else { outcome.finalURL = nil; break }
                 if next != current {
+                    // The runner records the identity at the end of the pass. Follow
+                    // a generated file, but keep both outputs of successive copies.
+                    if action.kind == .move || action.kind == .rename,
+                       let index = outcome.produced.lastIndex(of: current) {
+                        outcome.produced[index] = next
+                    }
                     current = next
                     currentInfo = Self.read(next, after: currentInfo)
                 }

@@ -249,6 +249,7 @@ public struct PasteRecipeLibrary: Codable, Equatable, Sendable {
 public enum PasteRecipeError: Error, Equatable, LocalizedError {
     case tooManySteps(limit: Int)
     case noSteps
+    case emptyOutput
     case emptyFind
     case patternTooLong(limit: Int)
     case unsafePattern
@@ -261,6 +262,7 @@ public enum PasteRecipeError: Error, Equatable, LocalizedError {
         switch self {
         case .tooManySteps(let limit): return "a recipe can have \(limit) steps at most"
         case .noSteps: return "it has no steps turned on"
+        case .emptyOutput: return "the recipe returned no text; choose another recipe"
         case .emptyFind: return "Find and Replace has nothing to find"
         case .patternTooLong(let limit): return "the pattern is longer than \(limit) characters"
         case .unsafePattern: return "the pattern repeats a repeated group or refers back, which can run without end"
@@ -462,9 +464,14 @@ public enum ClipboardRewrite: Equatable, Sendable {
     }
 
     public func apply(to text: String) throws -> String {
+        let output: String
         switch self {
-        case .builtIn(let recipe): return try ClipboardRecipeEngine.apply(recipe, to: text)
-        case .recipe(let recipe): return try PasteRecipeEngine.apply(recipe, to: text)
+        case .builtIn(let recipe): output = try ClipboardRecipeEngine.apply(recipe, to: text)
+        case .recipe(let recipe): output = try PasteRecipeEngine.apply(recipe, to: text)
         }
+        // Only a final rewrite goes to the clipboard. An intermediate step can
+        // still yield an empty string for the next step in the editor.
+        guard !output.isEmpty else { throw PasteRecipeError.emptyOutput }
+        return output
     }
 }

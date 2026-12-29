@@ -246,6 +246,15 @@ final class AOM817Tests: XCTestCase {
         XCTAssertNil(store.autoRewrite(for: "com.example.editor", entries: [image]))
     }
 
+    func testEmptyRewriteNeverProducesAPastePayload() throws {
+        let entry = ClipboardEntry(title: "A", text: "A", items: [])
+        let erase = PasteRecipe(name: "Remove A", steps: [.init(.findReplace, find: "A", replace: "")])
+        XCTAssertThrowsError(try ClipboardWritePayload.make([entry], recipe: .recipe(erase), separator: "\n"))
+        let tag = ClipboardEntry(title: "Tag", text: "<br>", items: [])
+        XCTAssertThrowsError(try ClipboardRewrite.builtIn(.cleanText).apply(to: "<br>"))
+        XCTAssertThrowsError(try ClipboardWritePayload.make([tag], recipe: .builtIn(.cleanText), separator: "\n"))
+    }
+
     func testPasteAsWritesTheRecipeAndLeavesTheItemAlone() throws {
         let entry = ClipboardEntry(title: "t", text: "“quoted”", kind: .text, items: [["public.utf8-plain-text": Data("“quoted”".utf8)]])
         let recipe = PasteRecipe(name: "Quotes", steps: [PasteRecipeStep(.normalizeQuotes)])

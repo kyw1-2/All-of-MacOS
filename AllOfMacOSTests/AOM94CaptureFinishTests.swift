@@ -57,13 +57,43 @@ final class AOM94CaptureFinishTests: XCTestCase {
         XCTAssertFalse(shown.items.contains { $0.title == "Copy" })
     }
 
+    func testPasteMenuChecksTheJoinedSelection() throws {
+        let links = ["https://a.example.org", "https://b.example.org"]
+        XCTAssertTrue(ClipboardConvertMenu.fitting(links, own: []).contains(.builtIn(.markdownLink)))
+        let entries = links.map { ClipboardEntry(title: $0, text: $0, items: []) }
+        let payload = try ClipboardWritePayload.make(entries, recipe: .builtIn(.markdownLink), separator: "\n")
+        let expected = "[a.example.org](https://a.example.org)\n[b.example.org](https://b.example.org)"
+        XCTAssertEqual(payload.first?[NSPasteboard.PasteboardType.string.rawValue], Data(expected.utf8))
+        XCTAssertTrue(ClipboardConvertMenu.fitting(["b", "a"], own: []).contains(.builtIn(.sortedLines)))
+        XCTAssertFalse(ClipboardConvertMenu.fitting(["a", "b"], own: []).contains(.builtIn(.sortedLines)))
+    }
+
+    func testSeparateTableClipsKeepBothTablesInOrder() throws {
+        let tables = ["A|B\n---|---\n1|2", "이름|값\n---|---\n라면|3"]
+        let entries = tables.map { ClipboardEntry(title: "table", text: $0, items: []) }
+        let payload = try ClipboardWritePayload.make(entries, recipe: .builtIn(.spreadsheetCells), separator: "\n")
+        XCTAssertEqual(payload.first?[NSPasteboard.PasteboardType.string.rawValue], Data("A\tB\n1\t2\n이름\t값\n라면\t3".utf8))
+        XCTAssertFalse(ClipboardConvertMenu.fitting(tables + ["not a table"], own: []).contains(.builtIn(.spreadsheetCells)))
+    }
+
+    func testJSONClipsUseTheSameSelectionForPreviewAndPaste() throws {
+        let texts = ["[1]", "[2]"]
+        let selection = try ClipboardWritePayload.Selection(texts, separator: "\n")
+        XCTAssertEqual(try selection.applying(.builtIn(.prettyJSON)), try texts.map {
+            try ClipboardRecipeEngine.apply(.prettyJSON, to: $0)
+        }.joined(separator: "\n"))
+        let large = String(repeating: "x", count: ClipboardRecipeEngine.maxInputBytes / 2)
+        XCTAssertThrowsError(try ClipboardWritePayload.Selection([large, large], separator: "\n"))
+    }
+
     func testOnlyRecipesThatChangeTheClipAreOffered() {
         func titles(_ texts: String...) -> [String] { ClipboardConvertMenu.fitting(texts, own: []).map(\.title) }
         XCTAssertEqual(titles("hello"), [])
         XCTAssertEqual(titles(#"{"b":1,"a":2}"#), ["Formatted JSON"])
         XCTAssertEqual(titles("https://example.com/a?utm_source=x"), ["Link Without Tracking", "Markdown Link"])
         XCTAssertEqual(titles("b\na"), ["Sorted Lines Without Duplicates"])
-        XCTAssertEqual(titles("https://example.com/a?utm_source=x", "hello"), ["Link Without Tracking"], "what can't read one of them isn't offered")
+        XCTAssertEqual(titles("https://example.com/a?utm_source=x", "hello"), ["Link Without Tracking", "Sorted Lines Without Duplicates"])
+        XCTAssertEqual(titles("hello", "https://example.com/a?utm_source=x"), ["Link Without Tracking"])
         XCTAssertEqual(titles(), [])
     }
 

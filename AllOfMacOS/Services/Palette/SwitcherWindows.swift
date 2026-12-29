@@ -90,9 +90,10 @@ enum SwitcherWindowList {
         var usedAX: [pid_t: Set<Int>] = [:]
         var usedMenu: [pid_t: Set<Int>] = [:]
 
-        func axMatch(_ window: SwitcherServerWindow, in app: SwitcherApp, minimizedOnly: Bool) -> Int? {
+        func axMatch(_ window: SwitcherServerWindow, in app: SwitcherApp, minimized: Bool) -> Int? {
             let taken = usedAX[app.pid] ?? []
-            let candidates = app.axWindows.indices.filter { !taken.contains($0) && (!minimizedOnly || app.axWindows[$0].isMinimized) }
+            // A minimized window can retain exactly the frame of a visible one.
+            let candidates = app.axWindows.indices.filter { !taken.contains($0) && app.axWindows[$0].isMinimized == minimized }
             if let byFrame = candidates.first(where: { index in
                 guard let frame = app.axWindows[index].frame else { return false }
                 return close(frame, window.frame) && (window.title.isEmpty || app.axWindows[index].title == window.title)
@@ -108,7 +109,7 @@ enum SwitcherWindowList {
             var entry = SwitcherEntry(windowID: window.windowID, pid: window.pid, appName: app.name, bundleID: app.bundleID,
                                       title: window.title, state: .normal, axWindow: nil, windowMenuItem: nil, frame: window.frame)
             if window.isOnScreen {
-                if let index = axMatch(window, in: app, minimizedOnly: false) {
+                if let index = axMatch(window, in: app, minimized: false) {
                     usedAX[app.pid, default: []].insert(index)
                     entry.axWindow = app.axWindows[index].element
                     if entry.title.isEmpty { entry.title = app.axWindows[index].title }
@@ -116,7 +117,7 @@ enum SwitcherWindowList {
                 onScreen.append(entry)
                 continue
             }
-            if let index = axMatch(window, in: app, minimizedOnly: true) {
+            if let index = axMatch(window, in: app, minimized: true) {
                 usedAX[app.pid, default: []].insert(index)
                 entry.axWindow = app.axWindows[index].element
                 if entry.title.isEmpty { entry.title = app.axWindows[index].title }
@@ -125,7 +126,7 @@ enum SwitcherWindowList {
                 continue
             }
             if app.isHidden {
-                if let index = axMatch(window, in: app, minimizedOnly: false) {
+                if let index = axMatch(window, in: app, minimized: false) {
                     usedAX[app.pid, default: []].insert(index)
                     entry.axWindow = app.axWindows[index].element
                     if entry.title.isEmpty { entry.title = app.axWindows[index].title }

@@ -200,6 +200,13 @@ final class AOM931Read13Tests: XCTestCase {
         XCTAssertFalse(titles("com.example.other").contains { $0.hasPrefix("Only in the group") })
     }
 
+    func testMarkdownLinkKeepsLiteralLabelAndDestination() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.org/a)b"))
+        let text = #" 자료 [한글] \끝 "#
+        XCTAssertEqual(TextActionTransforms.apply(.markdown(.link), to: text, clipboardURL: url),
+                       #" [자료 \[한글\] \\끝](<https://example.org/a)b>) "#)
+    }
+
     func testACodeFenceIsLongerThanWhatItHolds() {
         func code(_ text: String) -> String { TextActionTransforms.markdown(.code, text, clipboardURL: nil) }
         XCTAssertEqual(code("ab"), "`ab`")
