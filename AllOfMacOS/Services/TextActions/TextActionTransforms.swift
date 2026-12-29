@@ -116,7 +116,9 @@ enum TextActionTransforms {
     static func prettyJSON(_ text: String, indent: String = "  ") -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard TextSelectionClassifier.isJSON(trimmed) else { return nil }
-        let characters = Array(trimmed)
+        // JSON delimiters are individual scalars. A combining mark at the
+        // start of a value can join its opening quote into one Character.
+        let characters = Array(trimmed.unicodeScalars)
         var output = ""
         output.reserveCapacity(trimmed.utf8.count + trimmed.utf8.count / 2)
         var level = 0
@@ -130,7 +132,7 @@ enum TextActionTransforms {
         while index < characters.count {
             let character = characters[index]
             if inString {
-                output.append(character)
+                output.unicodeScalars.append(character)
                 if escaped { escaped = false } else if character == "\\" { escaped = true } else if character == "\"" { inString = false }
                 index += 1
                 continue
@@ -138,31 +140,31 @@ enum TextActionTransforms {
             switch character {
             case "\"":
                 inString = true
-                output.append(character)
+                output.unicodeScalars.append(character)
             case "{", "[":
                 // An empty object or array stays "{}" / "[]".
                 var next = index + 1
-                while next < characters.count, characters[next].isWhitespace { next += 1 }
+                while next < characters.count, characters[next].properties.isWhitespace { next += 1 }
                 if next < characters.count, (character == "{" && characters[next] == "}") || (character == "[" && characters[next] == "]") {
-                    output.append(character)
-                    output.append(characters[next])
+                    output.unicodeScalars.append(character)
+                    output.unicodeScalars.append(characters[next])
                     index = next + 1
                     continue
                 }
-                output.append(character)
+                output.unicodeScalars.append(character)
                 level += 1
                 breakLine()
             case "}", "]":
                 level -= 1
                 breakLine()
-                output.append(character)
+                output.unicodeScalars.append(character)
             case ",":
-                output.append(character)
+                output.unicodeScalars.append(character)
                 breakLine()
             case ":":
                 output.append(": ")
             default:
-                if !character.isWhitespace { output.append(character) }
+                if !character.properties.isWhitespace { output.unicodeScalars.append(character) }
             }
             index += 1
         }
