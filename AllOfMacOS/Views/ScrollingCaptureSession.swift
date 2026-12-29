@@ -116,9 +116,10 @@ final class ScrollingCaptureSession: ObservableObject {
         }
         if cancelled { throw CaptureError.cancelled }
         let whole = stitcher
-        guard let accumulated = await Task.detached(priority: .userInitiated, operation: { whole.compose() }).value else {
+        guard let accumulated = try await whole.composedForExport() else {
             throw CaptureError.captureFailed("There was not enough memory to put the pictures together.")
         }
+        if cancelled { throw CaptureError.cancelled }
         return CaptureResult(image: accumulated, globalRect: area, scale: first.scale, kind: .scrolling)
     }
 

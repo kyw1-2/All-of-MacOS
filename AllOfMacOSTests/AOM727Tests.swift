@@ -208,6 +208,19 @@ final class AOM727Tests: XCTestCase {
 
     /// 9.3.1: the shift has to be found. It was looked at only `if let`, and
     /// none was: 30 is even, and only odd shifts were tried.
+    func testStoppedScrollCannotReturnACompletedImage() async throws {
+        let pieces = ScrollingCaptureService.BandStitcher(first: stripes(height: 200, offset: 0), direction: .vertical)
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            XCTAssertNil(pieces.compose())
+            return try await pieces.composedForExport()
+        }
+        do { _ = try await task.value; XCTFail("Stopped capture returned a picture") }
+        catch is CancellationError {}
+        let picture = try await pieces.composedForExport()
+        XCTAssertEqual(picture?.height, 200)
+    }
+
     func testBandStitcherGrowsByTheShift() throws {
         let first = stripes(height: 200, offset: 0)
         var stitcher = ScrollingCaptureService.BandStitcher(first: first, direction: .vertical)

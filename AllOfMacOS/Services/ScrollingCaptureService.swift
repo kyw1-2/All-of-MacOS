@@ -323,6 +323,18 @@ final class ScrollingCaptureService {
         /// Draws every band once into an image of the final size.
         func compose() -> CGImage? { drawn([first] + bands, scale: 1) }
 
+        /// The session used a detached draw which kept running and returned
+        /// a picture even when its parent was stopped during composition.
+        func composedForExport() async throws -> CGImage? {
+            try Task.checkCancellation()
+            let worker = Task.detached(priority: .userInitiated) { self.compose() }
+            let image = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: { worker.cancel() }
+            try Task.checkCancellation()
+            return image
+        }
+
         /// The same no larger than `limit` pixels, from small copies: 300
         /// frames of a Retina window were drawn whole for each new one.
         func preview(limit: CGFloat = 1_000) -> CGImage? {
@@ -330,6 +342,7 @@ final class ScrollingCaptureService {
         }
 
         private func drawn(_ pictures: [CGImage], scale: CGFloat) -> CGImage? {
+            guard !Task.isCancelled else { return nil }
             let size = pixelSize
             let width = max(1, Int((size.width * scale).rounded())), height = max(1, Int((size.height * scale).rounded()))
             guard let context = AOMBitmap.context(width: width, height: height, alpha: .premultipliedFirst) else { return nil }
@@ -337,6 +350,7 @@ final class ScrollingCaptureService {
             context.scaleBy(x: scale, y: scale)
             var start: CGFloat = 0
             for (picture, part) in zip(pictures, [length(of: first)] + bands.map(length)) {
+                guard !Task.isCancelled else { return nil }
                 let extent = CGFloat(part)
                 // CoreGraphics is bottom-up: the first frame sits at the top.
                 context.draw(picture, in: direction == .vertical ? CGRect(x: 0, y: size.height - start - extent, width: size.width, height: extent)
