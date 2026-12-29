@@ -297,21 +297,29 @@ public enum FolderRuleFileReader {
         return info
     }
 
+    enum FillState { case quiet, writing, downloading }
+
+    static func isFilling(_ folder: URL, now: Date) -> Bool {
+        fillState(folder, now: now) != .quiet
+    }
+
     /// Whether a file in a folder was written just now, so that something is
     /// still being copied or unpacked into it. Looks at 5,000 items at most.
-    static func isFilling(_ folder: URL, now: Date) -> Bool {
+    static func fillState(_ folder: URL, now: Date) -> FillState {
         let keys: [URLResourceKey] = [.contentModificationDateKey]
         guard let items = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys, options: [],
-                                                         errorHandler: { _, _ in true }) else { return false }
+                                                         errorHandler: { _, _ in true }) else { return .quiet }
         var count = 0
         for case let item as URL in items {
             count += 1
             if count > 5_000 { break }
+            // Even a paused download can resume at this path.
+            if isInProgressName(item.lastPathComponent) { return .downloading }
             // A date ahead of the clock (a server's, a camera's) says nothing.
             if let written = (try? item.resourceValues(forKeys: Set(keys)))?.contentModificationDate,
-               abs(now.timeIntervalSince(written)) < FolderRuleStability.quietPeriod { return true }
+               abs(now.timeIntervalSince(written)) < FolderRuleStability.quietPeriod { return .writing }
         }
-        return false
+        return .quiet
     }
 
     public struct FolderSize: Equatable, Sendable {
@@ -385,7 +393,9 @@ public enum FolderRuleFileReader {
             for entry in entries {
                 found.append((entry.url, depth))
                 if found.count >= maxItems { break }
-                if includeSubfolders, depth + 1 <= maxDepth, entry.opens { queue.append((entry.url, depth + 1)) }
+                if includeSubfolders, depth + 1 <= maxDepth, entry.opens, !isInProgressName(entry.url.lastPathComponent) {
+                    queue.append((entry.url, depth + 1))
+                }
             }
         }
         return .success(found)

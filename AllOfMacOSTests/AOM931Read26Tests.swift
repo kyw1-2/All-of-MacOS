@@ -166,6 +166,38 @@ final class AOM931Read26Tests: XCTestCase {
         XCTAssertEqual(try names(in: away), ["probe"])
     }
 
+    func testPausedDownloadBlocksParentUntilItFinishesWithoutPolling() throws {
+        let inbox = try folder("Inbox"), bundle = try folder("Inbox/probe"), away = try folder("Away")
+        let partial = try file("자료📘.CRDOWNLOAD", in: bundle)
+        let watched = FolderRuleFolder(path: inbox.path)
+        let move = rule(watched, [.move(to: away.path)])
+        let runner = FolderRulesRunner(environment: environment())
+        let config = FolderRulesConfig(isEnabled: true, folders: [watched], rules: [move])
+        let preview = runner.preview(move, config: config)
+        XCTAssertTrue(preview.items.isEmpty)
+        XCTAssertEqual(preview.inProgress, 1)
+        let paused = pass(runner, watched, [move])
+        XCTAssertTrue(paused.runs.isEmpty)
+        XCTAssertNil(paused.rechecks[watched.id])
+        try FileManager.default.moveItem(at: partial, to: bundle.appendingPathComponent("자료📘.pdf"))
+        XCTAssertEqual(pass(runner, watched, [move]).runs.count, 1)
+        XCTAssertEqual(try names(in: away), ["probe"])
+    }
+
+    func testRecursiveRuleCannotTakeContentsOfAnUnfinishedDownload() throws {
+        let inbox = try folder("Inbox"), partial = try folder("Inbox/transfer.part"), away = try folder("Away")
+        try file("probe.txt", in: partial)
+        let watched = FolderRuleFolder(path: inbox.path)
+        var move = rule(watched, [.move(to: away.path)])
+        move.includeSubfolders = true
+        let runner = FolderRulesRunner(environment: environment())
+        XCTAssertTrue(pass(runner, watched, [move]).runs.isEmpty)
+        XCTAssertEqual(try names(in: partial), ["probe.txt"])
+        try FileManager.default.moveItem(at: partial, to: inbox.appendingPathComponent("complete"))
+        XCTAssertEqual(pass(runner, watched, [move]).runs.count, 1)
+        XCTAssertEqual(try names(in: away), ["probe.txt"])
+    }
+
     // MARK: The list of handled files
 
     func testADamagedListIsKeptOnceAndNotWrittenOver() throws {

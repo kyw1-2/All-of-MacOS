@@ -757,9 +757,12 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     if pending.contains(key) { break }
                     // 9.3.1: a folder that is copied or unpacked here changes
                     // inside, not itself, once its first items are there.
-                    if info.isDirectory, FolderRuleFileReader.isFilling(info.url, now: now) {
-                        output.recheck(folder.id, after: Self.fillingDelay)
-                        break
+                    if info.isDirectory {
+                        let state = FolderRuleFileReader.fillState(info.url, now: now)
+                        // A download can stay paused indefinitely. Its rename
+                        // or removal will notify the existing folder watcher.
+                        if state == .writing { output.recheck(folder.id, after: Self.fillingDelay) }
+                        if state != .quiet { break }
                     }
                     if rule.needsApproval, !input.granted.contains(key) {
                         output.approvals.append(FolderRuleApprovalRequest(key: key, ruleID: rule.id, folderID: folder.id, info: info, rule: rule))
@@ -1039,6 +1042,10 @@ public final class FolderRulesRunner: @unchecked Sendable {
             Self.attachPDF(&info, rules: Self.pdfReaders(ordered, of: info, now: now))
             let review = Self.reviewReason(rule, info, now: now)
             guard review != nil || FolderRuleMatcher.matches(rule, info, now: now) else { continue }
+            if info.isDirectory, FolderRuleFileReader.fillState(info.url, now: now) == .downloading {
+                inProgress += 1
+                continue
+            }
             let key = FolderRuleMemory.key(rule: rule.id, info)
             var state = review.map { FolderRulePreviewItem.State.needsReview($0) } ?? .willRun
             for (index, earlier) in preceding.enumerated() where earlier.problems.isEmpty {
