@@ -146,6 +146,23 @@ final class AOM931Read26Tests: XCTestCase {
         XCTAssertEqual(pass(runner, watched, [rule]).runs.map(\.fileName), ["probe done.txt"])
     }
 
+    func testRenameAndUndoAvoidOccupiedHardLinkNames() throws {
+        let inbox = try folder("Inbox"), watched = FolderRuleFolder(path: inbox.path)
+        let original = try file("probe.txt", in: inbox, "mine")
+        let occupied = inbox.appendingPathComponent("done.txt")
+        try FileManager.default.linkItem(at: original, to: occupied)
+        let rename = rule(watched, [.init(kind: .rename, pattern: "done")])
+        let runner = FolderRulesRunner(environment: environment())
+        let steps = try XCTUnwrap(pass(runner, watched, [rename]).runs.first).outcome.steps
+        XCTAssertEqual(try names(in: inbox), ["done 2.txt", "done.txt"])
+        try FileManager.default.linkItem(at: occupied, to: original)
+        let result = runner.undo(steps)
+        XCTAssertNil(result.failure)
+        XCTAssertTrue(result.steps.allSatisfy(\.undone))
+        XCTAssertEqual(try names(in: inbox), ["done.txt", "probe 2.txt", "probe.txt"])
+        XCTAssertEqual(try String(contentsOf: occupied, encoding: .utf8), "mine")
+    }
+
     // MARK: What is still being written
 
     func testAFolderSomethingIsCopiedIntoWaits() throws {

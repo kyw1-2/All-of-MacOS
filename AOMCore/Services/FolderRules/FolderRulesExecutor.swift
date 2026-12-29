@@ -600,7 +600,17 @@ public enum FolderRulesSafety {
     static func sameItem(_ a: URL, _ b: URL) -> Bool {
         var first = stat(), second = stat()
         guard lstat(a.path, &first) == 0, lstat(b.path, &second) == 0 else { return false }
-        return first.st_dev == second.st_dev && first.st_ino == second.st_ino
+        guard first.st_dev == second.st_dev, first.st_ino == second.st_ino else { return false }
+        // rename(2) succeeds without moving anything between two links to
+        // one inode. Only aliases of a single directory entry are safe here.
+        guard first.st_nlink > 1, (first.st_mode & S_IFMT) != S_IFDIR else { return true }
+        let parent = a.deletingLastPathComponent()
+        guard parent.standardizedFileURL.path == b.deletingLastPathComponent().standardizedFileURL.path,
+              a.lastPathComponent.caseInsensitiveCompare(b.lastPathComponent) == .orderedSame else { return false }
+        if a.lastPathComponent.utf8.elementsEqual(b.lastPathComponent.utf8) { return true }
+        // A case-sensitive volume can contain both variants as distinct links.
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: parent.path) else { return false }
+        return names.lazy.filter { $0.caseInsensitiveCompare(a.lastPathComponent) == .orderedSame }.prefix(2).count == 1
     }
 
     /// `item` lies inside `folder` (symbolic links in the folder's path resolved).
