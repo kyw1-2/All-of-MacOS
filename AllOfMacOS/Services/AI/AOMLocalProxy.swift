@@ -34,21 +34,48 @@ enum AOMLocalProxy {
 
     static let trustedHashKey = "AOMLocalProxyTrustedSHA256"
 
-    /// The script's SHA-256, read through a descriptor that refuses a link.
-    static func scriptHash(folder: URL) -> String? {
-        let fd = open(folder.appendingPathComponent(script).path, O_RDONLY | O_NOFOLLOW)
+    /// The exact bytes the user authorizes, not a pathname to reopen in Python.
+    /// The enclosing folder, owner, type, and bounded length are checked on the
+    /// descriptors actually opened. Never hash a prefix of a larger script.
+    struct ScriptSnapshot {
+        let data: Data
+        var hash: String { data.sha256Hex }
+
+        func standardInput() throws -> FileHandle {
+            let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let fd = open(temporary.path, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            guard unlink(temporary.path) == 0 else { try? handle.close(); throw CocoaError(.fileWriteUnknown) }
+            try handle.write(contentsOf: data)
+            try handle.seek(toOffset: 0)
+            return handle
+        }
+    }
+
+    static func scriptSnapshot(folder: URL) -> ScriptSnapshot? {
+        let directory = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard directory >= 0 else { return nil }
+        defer { close(directory) }
+        var parent = stat(), info = stat()
+        guard fstat(directory, &parent) == 0, parent.st_uid == getuid(),
+              parent.st_mode & (S_IWGRP | S_IWOTH) == 0 else { return nil }
+        let fd = openat(directory, script, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { return nil }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        guard let data = try? handle.read(upToCount: 4 << 20), !data.isEmpty else { return nil }
-        return data.sha256Hex
+        let limit = 4 << 20
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_uid == getuid(), info.st_mode & (S_IWGRP | S_IWOTH) == 0,
+              info.st_size > 0, info.st_size <= limit,
+              let data = try? handle.read(upToCount: limit + 1), data.count == info.st_size else { return nil }
+        return ScriptSnapshot(data: data)
     }
 
     @MainActor private static var isAsking = false
 
     /// Asks once per version of the script (main thread).
     @MainActor
-    static func userTrustsScript(folder: URL) -> Bool {
-        guard let hash = scriptHash(folder: folder) else { return false }
+    static func userTrustsScript(folder: URL, hash: String) -> Bool {
         if UserDefaults.standard.string(forKey: trustedHashKey) == hash { return true }
         // Tests run a router script they wrote themselves in a temporary folder.
         if PresetManager.isRunningTests { return true }
@@ -72,7 +99,18 @@ enum AOMLocalProxy {
                        isTrusted: (String, URL) -> Bool = isTrustedInterpreter) -> (executable: URL, arguments: [String]) {
         let venv = folder.appendingPathComponent(".venv/bin/python")
         let usesVenv = isExecutable(venv.path) && isTrusted(venv.path, folder)
-        return (usesVenv ? venv : URL(fileURLWithPath: "/usr/bin/python3"), [script])
+        // Python must not reopen start_proxy.py after its bytes were approved.
+        // Preserve __file__, sys.argv and sibling imports as for the original
+        // entry point; the selected Python environment remains trusted software.
+        let bootstrap = """
+        import os, sys
+        __file__ = sys.argv.pop(1)
+        sys.argv[0] = __file__
+        sys.path[0] = os.path.dirname(__file__)
+        exec(compile(sys.stdin.buffer.read(), __file__, "exec", dont_inherit=True), globals())
+        """
+        return (usesVenv ? venv : URL(fileURLWithPath: "/usr/bin/python3"),
+                ["-c", bootstrap, folder.appendingPathComponent(script).path])
     }
 
     /// 7.27.1: the virtual environment's interpreter runs with AOM's
@@ -84,8 +122,11 @@ enum AOMLocalProxy {
         let venv = folder.appendingPathComponent(".venv").path
         guard isPrivate(venv), isPrivate(venv + "/bin") else { return false }
         let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        let fd = open(resolved, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
         var info = stat()
-        guard stat(resolved, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return false }
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return false }
         return (info.st_uid == getuid() || info.st_uid == 0) && info.st_mode & (S_IWGRP | S_IWOTH) == 0
     }
 
@@ -154,11 +195,12 @@ enum AOMLocalProxy {
             AOMAIConfig.setLocalProxyReachable(true)
             return true
         }
-        guard isLocal(base), canStart(folder: folder), !PresetManager.isUIPreview,
-              userTrustsScript(folder: folder) else { return false }
+        guard isLocal(base), !PresetManager.isUIPreview else { return false }
         if let starting { return await starting.value }
+        guard let snapshot = scriptSnapshot(folder: folder),
+              userTrustsScript(folder: folder, hash: snapshot.hash) else { return false }
         let task = Task { @MainActor () -> Bool in
-            guard start(folder: folder) else { return false }
+            guard start(folder: folder, snapshot: snapshot) else { return false }
             let deadline = Date().addingTimeInterval(wait)
             while Date() < deadline {
                 try? await Task.sleep(for: .milliseconds(250))
@@ -177,7 +219,7 @@ enum AOMLocalProxy {
     }
 
     @MainActor
-    private static func start(folder: URL) -> Bool {
+    private static func start(folder: URL, snapshot: ScriptSnapshot) -> Bool {
         // 7.27.1: one AOM started before that stopped answering is stopped,
         // not orphaned when `started` is replaced.
         if let previous = started, previous.isRunning { AOMProcessRunner.stop(previous) }
@@ -188,7 +230,9 @@ enum AOMLocalProxy {
         process.arguments = arguments
         process.currentDirectoryURL = folder
         process.environment = environment(ProcessInfo.processInfo.environment)
-        process.standardInput = FileHandle.nullDevice
+        guard let input = try? snapshot.standardInput() else { return false }
+        defer { try? input.close() }
+        process.standardInput = input
         let log = folder.appendingPathComponent("proxy.log")
         // 7.27: kept under 5 MB (the previous log moves to proxy.log.1).
         if let size = try? FileManager.default.attributesOfItem(atPath: log.path)[.size] as? Int, size > 5_000_000 {
