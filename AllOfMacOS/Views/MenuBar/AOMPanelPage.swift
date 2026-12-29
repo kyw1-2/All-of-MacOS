@@ -740,7 +740,7 @@ private struct AOMMemoryTileHost: View {
     var body: some View {
         AOMTileView(spec: spec, state: Self.state(PresetManager.isUIPreview ? Self.sample : monitor.memory, open: open), editing: editing,
                     resize: resize, remove: remove, actions: actions)
-            .aomTileReads("Memory tile") { if !PresetManager.isUIPreview { monitor.follow($0, true) } } end: { monitor.follow($0, false) }
+            .aomTileReads("Memory tile") { if !PresetManager.isUIPreview { monitor.follow($0, true, metrics: .memory) } } end: { monitor.follow($0, false) }
     }
 
     /// The same figures as the System page's in a picture.

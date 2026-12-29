@@ -194,7 +194,7 @@ struct StartupDiskSheet: View {
         .padding(AOMSpace.x4)
         .frame(width: 460)
         .background(AOMColor.canvas)
-        .onAppear { monitor.follow("Free Up Space", true) }
+        .onAppear { monitor.follow("Free Up Space", true, metrics: .disk) }
         .onDisappear { monitor.follow("Free Up Space", false) }
         .onExitCommand { dismiss() }
     }

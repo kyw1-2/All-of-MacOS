@@ -362,10 +362,23 @@ final class SystemStatusMonitor: ObservableObject {
     private var timer: Timer?
     private var generation: UInt64 = 0
     private var samplingTask: Task<Void, Never>?
-    private let read: @Sendable (Snapshot, Bool) -> Reading
+    struct Metrics: OptionSet, Sendable {
+        let rawValue: UInt8
+        static let cpu = Metrics(rawValue: 1)
+        static let memory = Metrics(rawValue: 2)
+        static let disk = Metrics(rawValue: 4)
+        static let other = Metrics(rawValue: 8)
+        static let all: Metrics = [.cpu, .memory, .disk, .other]
+    }
+
+    private let read: @Sendable (Snapshot, Bool, Metrics) -> Reading
     /// Whether the processor's line is on show; each reading is news to it.
     var showsChart: Bool
-    private var viewers: Set<String> = []
+    private var viewers: [String: Metrics] = [:]
+    private var requested: Metrics {
+        // The standalone System Tools monitor is started directly.
+        viewers.isEmpty ? .all : viewers.values.reduce(into: Metrics()) { $0.formUnion($1) }
+    }
 
     struct Reading: Sendable {
         var snapshot: Snapshot
@@ -374,18 +387,33 @@ final class SystemStatusMonitor: ObservableObject {
         var readAt = Date()
     }
 
-    init(showsChart: Bool = false, read: @escaping @Sendable (Snapshot, Bool) -> Reading = { previous, slow in
-        SystemStatusMonitor.readSystem(previous, slow)
+    init(showsChart: Bool = false, scopedRead: @escaping @Sendable (Snapshot, Bool, Metrics) -> Reading = { previous, slow, metrics in
+        SystemStatusMonitor.readSystem(previous, slow, metrics: metrics)
     }) {
         self.showsChart = showsChart
-        self.read = read
+        self.read = scopedRead
+    }
+
+    convenience init(showsChart: Bool = false, read: @escaping @Sendable (Snapshot, Bool) -> Reading) {
+        self.init(showsChart: showsChart, scopedRead: { previous, slow, _ in read(previous, slow) })
     }
 
     /// One more view shows the figures, or one less; the last to go ends the
     /// readings.
-    func follow(_ viewer: String, _ follows: Bool) {
-        if follows { viewers.insert(viewer) } else { viewers.remove(viewer) }
-        if viewers.isEmpty { stop() } else { start() }
+    func follow(_ viewer: String, _ follows: Bool, metrics: Metrics = .all) {
+        let before = requested
+        if follows { viewers[viewer] = metrics } else { viewers.removeValue(forKey: viewer) }
+        guard !viewers.isEmpty else { stop(); return }
+        guard timer != nil else { start(); return }
+        let after = requested
+        guard before != after else { return }
+        // A narrow read already in flight cannot satisfy a newly visible
+        // chart (or replace the newer reading after the chart was closed).
+        generation &+= 1
+        sampleCount = 0
+        if before.contains(.cpu) != after.contains(.cpu) { resetCPU() }
+        setTimer()
+        sample()
     }
 
     /// Whether the readings repeat.
@@ -394,7 +422,15 @@ final class SystemStatusMonitor: ObservableObject {
     func start() {
         guard timer == nil else { return }
         sample()
-        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+        setTimer()
+    }
+
+    private func setTimer() {
+        // Disk space used to be refreshed only on every fifth two-second read.
+        let interval: TimeInterval = requested == .disk ? 10 : 2
+        guard timer?.timeInterval != interval else { return }
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.timer != nil else { return }
                 self.sample()
@@ -409,9 +445,13 @@ final class SystemStatusMonitor: ObservableObject {
         timer?.invalidate()
         timer = nil
         generation &+= 1
+        sampleCount = 0
+        resetCPU()
+    }
+
+    private func resetCPU() {
         lastTicks = nil
         lastTicksAt = nil
-        sampleCount = 0
         // 7.37 (D2): no figure outlives its measuring; the readings stay
         // with their times, and the next ones start a new run of the line.
         if snapshot.cpuPercent != nil {
@@ -434,11 +474,12 @@ final class SystemStatusMonitor: ObservableObject {
         if let samplingTask { return samplingTask }
         let requestedGeneration = generation
         let previous = snapshot
-        let includeSlow = sampleCount == 0
+        let metrics = requested
+        let includeSlow = sampleCount == 0 || metrics == .disk
         let read = self.read
         let task = Task { [weak self] in
             let reading = await Task.detached(priority: .utility) {
-                read(previous, includeSlow)
+                read(previous, includeSlow, metrics)
             }.value
             guard let self else { return }
             self.samplingTask = nil
@@ -466,17 +507,19 @@ final class SystemStatusMonitor: ObservableObject {
         return task
     }
 
-    nonisolated static func readSystem(_ previous: Snapshot, _ includeSlow: Bool) -> Reading {
+    nonisolated static func readSystem(_ previous: Snapshot, _ includeSlow: Bool, metrics: Metrics = .all) -> Reading {
         let interval = AOMPerformance.begin("SystemStatus.sample")
         defer { AOMPerformance.end("SystemStatus.sample", interval) }
         var next = previous
-        let ticks = SystemStatus.cpuTicks()
+        let ticks = metrics.contains(.cpu) ? SystemStatus.cpuTicks() : nil
         let readAt = Date()
-        next.memory = SystemStatus.memory()
-        next.uptime = SystemStatus.secondsSinceBoot() ?? ProcessInfo.processInfo.systemUptime
-        next.thermal = ProcessInfo.processInfo.thermalState
-        if includeSlow {
-            next.disk = SystemStatus.startupDisk()
+        if metrics.contains(.memory) { next.memory = SystemStatus.memory() }
+        if metrics.contains(.other) {
+            next.uptime = SystemStatus.secondsSinceBoot() ?? ProcessInfo.processInfo.systemUptime
+            next.thermal = ProcessInfo.processInfo.thermalState
+        }
+        if includeSlow, metrics.contains(.disk) { next.disk = SystemStatus.startupDisk() }
+        if includeSlow, metrics.contains(.other) {
             next.battery = SystemStatus.battery()
             next.hasBattery = next.battery != nil
             next.address = SystemStatus.reachedAddress()

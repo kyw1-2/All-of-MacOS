@@ -67,7 +67,9 @@ final class NetworkThroughput: ObservableObject {
         var updated = samples
         updated.append(sample)
         if updated.count > Self.window { updated.removeFirst(updated.count - Self.window) }
-        samples = updated
+        // Keep the one-second counter and full 60-second history, but a
+        // flat, full window (e.g. offline) has nothing new to publish.
+        if updated != samples { samples = updated }
     }
 
     /// Pure: bytes per second between two counter readings. A counter that
