@@ -1314,8 +1314,8 @@ enum ParityActions {
                 let result = try await TextRecognitionService.recognize(capture.image, options: TextRecognitionOptions.fromSettings())
                 guard !isCancelled() else { completion(false); return }
                 guard let query else {
-                    WorkflowVariables.set(name, value: TextActionSupport.variableValue(result.text))
-                    completion(!result.text.isEmpty)
+                    let stored = WorkflowVariables.set(name, value: TextActionSupport.variableValue(result.text))
+                    completion(stored && !result.text.isEmpty)
                     return
                 }
                 guard let box = ScreenTextSearch.locate(query, in: result.lines) else {
@@ -1327,8 +1327,7 @@ enum ParityActions {
                 let target = ScreenTextSearch.globalPoint(CGPoint(x: box.midX, y: box.midY),
                                                           imageSize: CGSize(width: capture.image.width, height: capture.image.height),
                                                           globalRect: capture.globalRect)
-                WorkflowVariables.set([(name, "true"), (name + "_x", String(format: "%.1f", target.x)),
-                                       (name + "_y", String(format: "%.1f", target.y))])
+                guard WorkflowVariables.setMatch(name, point: target) else { completion(false); return }
                 if click {
                     guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: target, mouseButton: .left),
                           let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: target, mouseButton: .left) else {

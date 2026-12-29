@@ -161,10 +161,9 @@ enum ImageTemplateAutomation {
                     return (match, ImageTemplateMatcher.center(match, template: template, screen: screen, bounds: capture.globalRect))
                 }.value
                 guard !isCancelled() else { throw ImageTemplateError.cancelled }
-                if let name = p.imageMatchVariable, !name.isEmpty {
-                    WorkflowVariables.set([(name, "true"), (name + "_x", String(format: "%.2f", result.1.x)),
-                                           (name + "_y", String(format: "%.2f", result.1.y)),
-                                           (name + "_score", String(format: "%.6f", result.0.score))])
+                if let name = p.imageMatchVariable, !name.isEmpty,
+                   !WorkflowVariables.setMatch(name, point: result.1, score: result.0.score) {
+                    completion(false); return
                 }
                 if shouldClick {
                     guard !isCancelled(), AXIsProcessTrusted(), ScreenCaptureService.hasPermission,

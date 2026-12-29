@@ -100,6 +100,20 @@ enum WorkflowVariables {
     /// new (9.2). False when one was refused; the others are kept.
     @discardableResult
     static func set(_ variables: [(name: String, value: String)]) -> Bool {
+        store(variables, requireAll: false)
+    }
+
+    /// A match is one result. Never publish true alongside missing or
+    /// previous coordinates when the variable limit interrupts a write.
+    static func setMatch(_ name: String, point: CGPoint, score: Double? = nil) -> Bool {
+        let format = score == nil ? "%.1f" : "%.2f"
+        var entries = [(name, "true"), (name + "_x", String(format: format, point.x)),
+                       (name + "_y", String(format: format, point.y))]
+        if let score { entries.append((name + "_score", String(format: "%.6f", score))) }
+        return store(entries, requireAll: true)
+    }
+
+    private static func store(_ variables: [(name: String, value: String)], requireAll: Bool) -> Bool {
         lock.lock()
         let before = values
         var stored = before
@@ -108,7 +122,7 @@ enum WorkflowVariables {
             if isValid(name: name, value: value), stored[name] != nil || stored.count < 128 { stored[name] = value }
             else { tookAll = false }
         }
-        let isNew = stored != before
+        let isNew = (tookAll || !requireAll) && stored != before
         if isNew { values = stored }
         lock.unlock()
         if isNew { notify() }
