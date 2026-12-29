@@ -38,11 +38,11 @@ enum CaptureActions {
     }
 
     private static func saveResult(for entry: CaptureHistoryEntry) async throws -> URL {
+        let target = CaptureHistory.shared.exportTarget(for: entry)
         let capture = try await result(for: entry)
-        let revision = entry.imageRevision
         let url = try await output.writeImage(capture)
-        guard CaptureHistory.shared.attachFile(url, to: entry, ifRevision: revision) else {
-            throw CaptureError.captureFailed("The previous version was saved, but the capture changed. Save the current edit again.")
+        guard CaptureHistory.shared.attachFile(url, ifCurrent: target) else {
+            throw CaptureError.captureFailed("A copy was saved, but the capture changed; check it in Capture.")
         }
         return url
     }

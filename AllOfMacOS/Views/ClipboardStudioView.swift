@@ -1952,10 +1952,8 @@ struct ClipboardStudioView: View {
                 Task {
                     do {
                         let result = try await Task.detached(priority: .userInitiated) {
-                            let original = texts.joined(separator: "\n")
-                            let output = try rewrite.apply(to: original)
-                            guard output.utf8.count <= ClipboardStore.maximumEntryBytes else { throw ClipboardStore.StoreError.tooLarge }
-                            return (original, output)
+                            let selection = try ClipboardWritePayload.Selection(texts, separator: "\n")
+                            return (selection.original, try selection.applying(rewrite))
                         }.value
                         guard pageGeneration == pageActivity.generation, pageActivity.isActive,
                               clips.allSatisfy({ $0.resolve(liveEntry($0.id)) != nil }) else { return }

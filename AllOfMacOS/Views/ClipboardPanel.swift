@@ -676,6 +676,11 @@ final class ClipboardPanelController {
                 return
             }
             catch let error as PasteRecipeError {
+                if error == .emptyOutput, autoApplied != nil {
+                    let message = "The recipe returned no text; use Paste As › Original."
+                    conclude(message, "Not Pasted", message)
+                    return
+                }
                 let reason = "because \(error.localizedDescription)" + (autoApplied.map { " (recipe “\($0)”). Paste As › Original skips it." } ?? ".")
                 conclude("Not pasted " + reason, "Not Pasted", "B" + reason.dropFirst())
                 return

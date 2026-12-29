@@ -65,6 +65,19 @@ final class ShelfAndRuleReviewTests: XCTestCase {
         XCTAssertFalse(try JSONDecoder().decode(FilesShelfItem.self, from: JSONEncoder().encode(items[0])).isPinned)
     }
 
+    func testShelfUndoKeepsTheReaddedRowOnce() throws {
+        let dir = try scratch(), url = dir.appendingPathComponent("계획.txt")
+        let store = FilesShelfStore(directory: dir), page = AOMToastModel()
+        let controller = FilesShelfPanelController(store: store)
+        let old = store.add([url, dir.appendingPathComponent("other")])
+        controller.remove(Set(old.map(\.id)), page: page)
+        let current = try XCTUnwrap(store.add([url]).first)
+        store.toggleItemPin(current.id)
+        page.performAction()
+        XCTAssertEqual(store.items.map(\.id), [current.id, old[1].id])
+        XCTAssertTrue(store.items.first?.isPinned == true)
+    }
+
     func testPageUndoDoesNotInvokeALaterPanelAction() throws {
         let dir = try scratch()
         let store = FilesShelfStore(directory: dir)

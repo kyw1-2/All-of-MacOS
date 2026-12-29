@@ -70,6 +70,28 @@ final class AOM723Tests: XCTestCase {
         XCTAssertFalse(exists(a), "nothing took A's old place")
     }
 
+    func testShelfUndoRestoresParentBeforeChild() async throws {
+        let parent = try subfolder("Parent"), destination = try subfolder("Destination")
+        let child = try touch("메모.txt", in: parent, "original")
+        let moved = await FilesFileActions.transfer([child, parent], to: destination, move: true)
+        XCTAssertEqual(moved.done.count, 2)
+        let back = await FilesFileActions.moveBack(moved.done)
+        XCTAssertTrue(back.failures.isEmpty, "\(back.failures)")
+        XCTAssertEqual(text(child), "original")
+    }
+
+    func testShelfUndoSkipsChildWhenParentWasReplaced() async throws {
+        let parent = try subfolder("Parent"), destination = try subfolder("Destination")
+        let child = try touch("child.txt", in: parent)
+        let moved = await FilesFileActions.transfer([child, parent], to: destination, move: true)
+        XCTAssertEqual(moved.done.count, 2)
+        _ = try subfolder("Parent")
+        let back = await FilesFileActions.moveBack(moved.done)
+        XCTAssertEqual(back.failures.count, 2)
+        XCTAssertFalse(exists(child))
+        XCTAssertTrue(exists(destination.appendingPathComponent("child.txt")))
+    }
+
     func testShelfUndoStillMovesTheSameFileBack() async throws {
         let source = try subfolder("Source"), destination = try subfolder("Destination")
         let a = try touch("A.txt", in: source, "original")

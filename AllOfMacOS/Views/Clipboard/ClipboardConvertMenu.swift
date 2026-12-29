@@ -14,16 +14,12 @@ enum ClipboardConvertMenu {
         [36, 76].contains(event.keyCode) && event.modifierFlags.intersection([.command, .option, .control, .shift]) == modifier.flags
     }
 
-    /// Those that work on every text and change at least one.
+    /// Offer exactly the rewrites that change the shelf's outgoing payload.
     nonisolated static func fitting(_ texts: [String], own: [PasteRecipe]) -> [ClipboardRewrite] {
-        guard !texts.isEmpty else { return [] }
+        guard let selection = try? ClipboardWritePayload.Selection(texts, separator: "\n") else { return [] }
         return (ClipboardRecipe.allCases.map(ClipboardRewrite.builtIn) + own.map(ClipboardRewrite.recipe)).filter { rewrite in
-            var changes = false
-            for text in texts {
-                guard let new = try? rewrite.apply(to: text), !new.isEmpty else { return false }
-                if new != text { changes = true }
-            }
-            return changes
+            guard let output = try? selection.applying(rewrite) else { return false }
+            return !output.isEmpty && output != selection.original
         }
     }
 

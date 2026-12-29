@@ -202,8 +202,7 @@ enum TextActionTransforms {
             } else {
                 address = clipboardURL?.absoluteString ?? ""
             }
-            let label = core.replacingOccurrences(of: "]", with: "\\]")
-            return leading + "[" + label + "](" + address + ")" + trailing
+            return leading + ClipboardRecipeEngine.markdownLink(label: core, destination: address) + trailing
         }
     }
 }

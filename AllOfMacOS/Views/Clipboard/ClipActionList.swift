@@ -281,15 +281,22 @@ struct ClipActionList {
     static func setPinned(_ isOn: Bool, _ entries: [ClipboardEntry], on board: ClipboardPinboard, in store: ClipboardStore,
                           say: @MainActor (String, AOMTone, Undo?) -> Void) {
         let ids = Set(entries.map(\.id)), before = Dictionary(entries.map { ($0.id, $0.pinboardIDs) }) { first, _ in first }
-        let back = Undo { store.restorePinboards(before) }
+        func back() -> Undo {
+            let applied = Dictionary(store.entries.compactMap { entry -> (UUID, Set<UUID>)? in
+                guard let old = before[entry.id], old != entry.pinboardIDs else { return nil }
+                return (entry.id, entry.pinboardIDs)
+            }, uniquingKeysWith: { first, _ in first })
+            return Undo { store.restorePinboards(before, ifUnchanged: applied) }
+        }
         guard isOn else {
             let (deleted, receipt) = store.unpin(entryIDs: ids, boardID: board.id)
             let undo = receipt.map { receipt in Undo(isDeletion: true) { _ = store.undoDeletion(receipt) } }
-            return say(ClipWords.unpinned(ids.count, from: board.name, deleted: deleted), .success, undo ?? back)
+            return say(ClipWords.unpinned(ids.count, from: board.name, deleted: deleted), .success, undo ?? back())
         }
-        let moved = store.settings.onePinboardPerItem && entries.contains { !$0.pinboardIDs.isEmpty }
-        guard store.pin(entryIDs: ids, boardID: board.id) > 0 else { return }
-        say(ClipWords.pinned(ids.count, to: board.name, moved: moved), .success, back)
+        let moved = store.settings.onePinboardPerItem && entries.contains { !$0.pinboardIDs.subtracting([board.id]).isEmpty }
+        let changed = store.pin(entryIDs: ids, boardID: board.id)
+        guard changed > 0 else { return }
+        say(ClipWords.pinned(changed, to: board.name, moved: moved), .success, back())
     }
 
     private var tags: [AOMBarAction] {

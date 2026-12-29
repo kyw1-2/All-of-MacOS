@@ -37,6 +37,14 @@ final class CaptureHUDPrivacyTests: XCTestCase {
         XCTAssertEqual(model.previewText, payload)
     }
 
+    func testBarcodeIsNotLostInsideALongerNumber() {
+        let text = "주문 912345\nSee https://example.org/a"
+        let output = TextCaptureController.composeOutput(text: text, barcodes: ["1234", "https://example.org/a", "1234"])
+        XCTAssertEqual(output, text + "\n1234")
+        XCTAssertEqual(TextCaptureController.composeOutput(text: "", barcodes: ["  ", "\n"]), "")
+        XCTAssertEqual(TextCaptureController.composeOutput(text: "매장\nA B", barcodes: ["A B"]), "매장\nA B")
+    }
+
     func testTextCaptureWithCodeHidesOnlyThePayload() throws {
         let payload = "https://example.invalid/share?token=fixture"
         let ocr = "Meeting notes\nSee docs.example.com/agenda"
