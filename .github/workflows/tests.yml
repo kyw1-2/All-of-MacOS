@@ -148,7 +148,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          args=(--skip-build --filter 'TrustBoundaries913Tests|ClipboardKeyFilePolicyTests|AXWakeHookTests|AudioAlertVolumeTests|BusyPanel913ProbeTests|ScrollDiscovery913Tests|PaletteKnowledge913Tests|RepositoryBatch913Tests|SystemDemand913Tests|Scratchpad913PerformanceTests')
+          args=(--skip-build --filter 'AppRestReceiptTests|TrustBoundaries913Tests|ClipboardKeyFilePolicyTests|AXWakeHookTests|AudioAlertVolumeTests|BusyPanel913ProbeTests|ScrollDiscovery913Tests|PaletteKnowledge913Tests|RepositoryBatch913Tests|SystemDemand913Tests|Scratchpad913PerformanceTests')
           if [ "$AOM_CI_COVERAGE" = 1 ]; then args+=(--scratch-path "$RUNNER_TEMP/coverage-spm"); fi
           swift test "${args[@]}"
 
