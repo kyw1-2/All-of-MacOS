@@ -341,8 +341,7 @@ extension AppAudioEngine {
         UserDefaults.standard.set(uid, forKey: AOMDefaultsKey.audioRoute(bundleID))
         for pid in pids(of: bundleID) {
             airPlayRecovery.cancel(pid: pid)
-            retryAfter.removeValue(forKey: pid)
-            failedProcessIDs.removeValue(forKey: pid)
+            attachFailures.removeValue(forKey: pid)
         }
         scheduleSync()
     }

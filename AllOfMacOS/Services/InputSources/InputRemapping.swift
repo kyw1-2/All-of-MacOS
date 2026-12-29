@@ -100,7 +100,9 @@ enum HIDKeyMapping {
         // key again since — then that newer pair is what AOM replaces now).
         var stillDisplaced: [UInt64: HIDMappingPair] = [:]
         for pair in displaced where sources.contains(pair.src) { stillDisplaced[pair.src] = pair }
-        for pair in current where !owned.contains(pair) && sources.contains(pair.src) && !desired.contains(pair) {
+        // A matching pair that predates AOM must also survive giving the
+        // key back. Only a pair we already owned is ours to forget.
+        for pair in current where !owned.contains(pair) && sources.contains(pair.src) {
             stillDisplaced[pair.src] = pair
         }
         let ownedSources = Set(current.filter { owned.contains($0) }.map(\.src))
@@ -317,22 +319,24 @@ final class InputRemapService {
     /// the caller stores the result, and the wait is bounded.
     @discardableResult
     func giveBackOwnedMappings(timeout: TimeInterval = 3) -> Bool {
-        let owned = loadOwned()
-        guard !owned.isEmpty else { return true }
-        let displaced = loadDisplaced()
         let finished = DispatchSemaphore(value: 0)
-        let succeeded = RemapFlag()
+        let result = AOMLocked<Bool?>(nil)
         queue.async {
+            defer { finished.signal() }
+            // A hand already on the queue may still be replacing a key.
+            // Read both halves of its receipt only after that write finishes.
             self.applied = nil
-            succeeded.value = self.write(desired: [], owned: owned, displaced: displaced) != nil
-            finished.signal()
+            let owned = self.loadOwned()
+            guard !owned.isEmpty else { return }
+            result.value = self.write(desired: [], owned: owned, displaced: self.loadDisplaced()) != nil
         }
         guard finished.wait(timeout: .now() + timeout) == .success else {
             remapLog.error("Key remap give-back did not finish within \(timeout, format: .fixed(precision: 1)) s")
             return false
         }
-        if succeeded.value { saveOwned([]); saveDisplaced([]); KeyMappingGuard.shared.protect(nil) }
-        return succeeded.value
+        guard let succeeded = result.value else { return true }
+        if succeeded { saveOwned([]); saveDisplaced([]); KeyMappingGuard.shared.protect(nil) }
+        return succeeded
     }
 
     /// Runs hidutil only; storing the owned pairs is the caller's job.
@@ -355,15 +359,6 @@ final class InputRemapService {
     static func hidutil(_ arguments: [String]) -> String? {
         let result = AOMProcessRunner.run("/usr/bin/hidutil", arguments, timeout: 10)
         return result.succeeded ? result.stdoutText : nil
-    }
-}
-
-private final class RemapFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored = false
-    var value: Bool {
-        get { lock.lock(); defer { lock.unlock() }; return stored }
-        set { lock.lock(); stored = newValue; lock.unlock() }
     }
 }
 

@@ -148,7 +148,7 @@ final class AppAudioEngine {
     }
 
     private func clearFailures() {
-        errors.removeAll(); retryAfter.removeAll(); failedProcessIDs.removeAll()
+        errors.removeAll(); attachFailures.removeAll()
         airPlayCaptureFailures.removeAll()
     }
 
@@ -231,11 +231,10 @@ final class AppAudioEngine {
     /// The next look at a receiver that wasn't ready, and how many there were.
     private var receiverCheck: DispatchWorkItem?
     private var receiverChecks = 0
-    var failedProcessIDs: [pid_t: [AudioObjectID]] = [:]
+    var attachFailures: [pid_t: AudioAttachFailure] = [:]
     private var outputTopology: [String: AudioDeviceID] = [:]
     private var processListeners: [AudioObjectID: AOMPropertyListener] = [:]
     var errors: [pid_t: String] = [:]
-    var retryAfter: [pid_t: TimeInterval] = [:]
     private var listeners: [(address: AudioObjectPropertyAddress, told: () -> Void)] = []
     private var systemListeners: [AOMPropertyListener] = []
     /// A muted process tap must never survive across system sleep with its
@@ -715,8 +714,7 @@ final class AppAudioEngine {
         let topology = Dictionary(devices.map { ($0.uid, $0.id) }, uniquingKeysWith: { first, _ in first })
         if topology != outputTopology {
             outputTopology = topology
-            retryAfter.removeAll()
-            failedProcessIDs.removeAll()
+            attachFailures.removeAll()
             airPlayCaptureFailures.removeAll()
         }
         MainActor.assumeIsolated {
@@ -757,7 +755,7 @@ final class AppAudioEngine {
                         ? "Audio capture stopped receiving app audio. Native playback restored; use Reconnect to retry."
                         : "Audio output stopped consuming app audio. Native playback restored; use Reconnect to retry."
                     // 7.3.1 (audit AUD-01): a Direct AirPlay session went to
-                    // fail(), whose retryAfter = .infinity kept the app off
+                    // fail(), whose retry suppression kept the app off
                     // the HomePod until a manual Reconnect. Every AirPlay
                     // session now takes failAirPlay's bounded recovery
                     // (three tries, 0.75/3/10 s, counter reset after 5 min),
@@ -774,8 +772,7 @@ final class AppAudioEngine {
         for pid in Array(sessions.keys) where snapshot.terminatedPIDs.contains(pid) { stop(pid: pid) }
         let livePIDs = Set(apps.map(\.pid)).union(sessions.keys)
         errors = errors.filter { livePIDs.contains($0.key) }
-        retryAfter = retryAfter.filter { livePIDs.contains($0.key) }
-        failedProcessIDs = failedProcessIDs.filter { livePIDs.contains($0.key) }
+        attachFailures = attachFailures.filter { livePIDs.contains($0.key) }
         idleReleasedPIDs.formIntersection(livePIDs)
         var deviceGains: [String: Float] = [:]
         var waitsForReceiver = false
@@ -784,11 +781,10 @@ final class AppAudioEngine {
         for app in apps where app.pid > 0 && app.pid != ProcessInfo.processInfo.processIdentifier && attaching[app.pid] == nil {
             if let session = sessions[app.pid], session.bundleID != app.bundleID { stop(pid: app.pid) }
             let ids = objectsByOwner[app.pid] ?? []
-            if let failed = failedProcessIDs[app.pid], failed != ids {
-                retryAfter.removeValue(forKey: app.pid)
-                failedProcessIDs.removeValue(forKey: app.pid)
-            }
             let route = snapshot.targetOutputUID(for: app.bundleID).flatMap { uid in snapshot.device(uid: uid) }
+            if let failure = attachFailures[app.pid], !failure.blocks(ids: ids, outputUID: route?.uid) {
+                attachFailures.removeValue(forKey: app.pid)
+            }
             let muted = UserDefaults.standard.bool(forKey: AOMDefaultsKey.audioMute(app.bundleID))
             let appPlaying = snapshot.playingOwners.contains(app.pid)
             if let session = sessions[app.pid], appPlaying { session.lastPlayingAt = snapshot.takenAt }
@@ -862,7 +858,7 @@ final class AppAudioEngine {
                 continue
             }
             if decision == .attachMuteOnly {
-                guard isEnabled, ProcessInfo.processInfo.systemUptime >= (retryAfter[app.pid] ?? 0) else { continue }
+                guard isEnabled, attachFailures[app.pid] == nil else { continue }
                 if let session = createMuteOnlySession(pid: app.pid, bundleID: app.bundleID, ids: ids, snapshot: snapshot,
                                                        gain: Self.storedGain(bundleID: app.bundleID)) {
                     sessions[app.pid] = session
@@ -870,8 +866,7 @@ final class AppAudioEngine {
                     errors.removeValue(forKey: app.pid)
                     GestureLog.shared.logFromAnyThread("Audio session muted (tap only): pid \(app.pid) (\(app.bundleID))", level: .noMatch)
                 } else {
-                    retryAfter[app.pid] = .infinity
-                    failedProcessIDs[app.pid] = ids.sorted()
+                    attachFailures[app.pid] = AudioAttachFailure(ids: ids, outputUID: route?.uid)
                 }
                 continue
             }
@@ -997,11 +992,10 @@ final class AppAudioEngine {
             }
             guard needsProcessing(app.bundleID, in: snapshot) else {
                 errors.removeValue(forKey: app.pid)
-                retryAfter.removeValue(forKey: app.pid)
-                failedProcessIDs.removeValue(forKey: app.pid)
+                attachFailures.removeValue(forKey: app.pid)
                 continue
             }
-            guard ProcessInfo.processInfo.systemUptime >= (retryAfter[app.pid] ?? 0) else { continue }
+            guard attachFailures[app.pid] == nil else { continue }
             // Master effects must not instantiate an aggregate for every
             // non-audio app. Process-list notifications attach new producers.
             // No default output during handover is not a capture failure.
@@ -1221,8 +1215,7 @@ final class AppAudioEngine {
         }
         stop(pid: pid)
         errors.removeValue(forKey: pid)
-        retryAfter.removeValue(forKey: pid)
-        failedProcessIDs.removeValue(forKey: pid)
+        attachFailures.removeValue(forKey: pid)
         syncActiveProcesses()
     }
 
@@ -1238,8 +1231,7 @@ final class AppAudioEngine {
         for pid in affected {
             stop(pid: pid)
             errors.removeValue(forKey: pid)
-            retryAfter.removeValue(forKey: pid)
-            failedProcessIDs.removeValue(forKey: pid)
+            attachFailures.removeValue(forKey: pid)
         }
         airPlayCaptureFailures = airPlayCaptureFailures.filter { !$0.key.hasPrefix(uid + "|") }
         MainActor.assumeIsolated {
@@ -1333,9 +1325,9 @@ final class AppAudioEngine {
             // A permission/format/start failure must not repeatedly create and
             // destroy devices underneath a video player. Retry on explicit
             // request or an actual process/output topology change.
-            retryAfter[pid] = .infinity
-            failedProcessIDs[pid] = ids.sorted()
-            if Self.airPlayProcessingEnabled, let uid = snapshot.targetOutputUID(for: bundleID),
+            let destination = snapshot.targetOutputUID(for: bundleID)
+            attachFailures[pid] = AudioAttachFailure(ids: ids, outputUID: destination)
+            if Self.airPlayProcessingEnabled, let uid = destination,
                let device = snapshot.device(uid: uid), snapshot.isAirPlay(device) {
                 let message = (errors[pid] ?? "AirPlay capture failed.") + " Native playback restored; use Reconnect to retry."
                 // The bridge keys failures to its shared sender; the direct
@@ -1347,8 +1339,7 @@ final class AppAudioEngine {
         }
         sessions[pid] = session
         airPlayRecovery.cancel(pid: pid)
-        failedProcessIDs.removeValue(forKey: pid)
-        retryAfter.removeValue(forKey: pid)
+        attachFailures.removeValue(forKey: pid)
         GestureLog.shared.logFromAnyThread("Audio session attached: pid \(pid) (\(bundleID))", level: .noMatch)
     }
 
@@ -1667,8 +1658,7 @@ final class AppAudioEngine {
         }
         // The person asked to hear the app: its muting tap goes, too.
         stop(pid: pid)
-        retryAfter[pid] = .infinity
-        failedProcessIDs[pid] = ids.sorted()
+        attachFailures[pid] = AudioAttachFailure(ids: ids, outputUID: snapshot.targetOutputUID(for: bundleID))
         if errors[pid] == nil { errors[pid] = "Audio processing could not start. Native playback restored; use Reconnect to retry." }
     }
 
@@ -1962,8 +1952,7 @@ final class AppAudioEngine {
         stop(pid: session.pid)
         errors[session.pid] = message
         airPlayCaptureFailures[key] = message
-        retryAfter[session.pid] = .infinity
-        failedProcessIDs[session.pid] = session.processIDs
+        attachFailures[session.pid] = AudioAttachFailure(ids: session.processIDs, outputUID: session.outputUID)
         GestureLog.shared.logFromAnyThread(message, level: .error)
         if recover { scheduleAirPlayRecovery(uid: session.outputUID, pid: session.pid, bundleID: session.bundleID) }
     }
@@ -1991,8 +1980,7 @@ final class AppAudioEngine {
             for (pid, bundleID) in targets where self.sessions[pid] == nil &&
                 self.bundleIDsByPID[pid] == bundleID && self.controlSnapshot.targetOutputUID(for: bundleID) == uid {
                 self.errors[pid] = nil
-                self.retryAfter[pid] = nil
-                self.failedProcessIDs[pid] = nil
+                self.attachFailures[pid] = nil
                 self.airPlayCaptureFailures["\(uid)|\(bundleID)"] = nil
             }
             MainActor.assumeIsolated { SharedOutputRenderer.shared.resetAirPlayFailures(uid: uid) }
@@ -2005,8 +1993,8 @@ final class AppAudioEngine {
         // tap creation until explicit recovery or a genuine topology change.
         stop(pid: session.pid)
         errors[session.pid] = message
-        retryAfter[session.pid] = .infinity
-        failedProcessIDs[session.pid] = controlSnapshot.objectsByOwner[session.pid] ?? []
+        attachFailures[session.pid] = AudioAttachFailure(ids: controlSnapshot.objectsByOwner[session.pid] ?? [],
+                                                         outputUID: session.outputUID)
         GestureLog.shared.logFromAnyThread(message, level: .error)
     }
 
