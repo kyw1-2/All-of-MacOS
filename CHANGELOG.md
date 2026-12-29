@@ -10,6 +10,9 @@
 - **Agent usage**: the Codex account in DeepSeek Harness has its own ring, once its usage add-on writes the figures for AOM. AOM reads the percentages and reset times, and no token. A spent limit says “Used up” in the panel, where “100%” was read as all of it left.
 - **Displays**: a preset still sets the brightness when its resolution isn’t there any more, and going back to the earlier resolution never uses another monitor’s. Warmth and menu bar scenes follow a clock that jumps, as with a change of time zone.
 - **Pinned windows**: an app that doesn’t answer no longer holds AOM up while a window is pinned, and a minimized window isn’t taken for the open one.
+- **Microphone**: Push to Talk mutes again when the Mac sleeps, the account is switched or AOM quits while the key is held.
+- **Input**: keys typed while the input source was changing no longer land in the app you went to next. A key mapping you had before AOM is still there after AOM gives the keys back, also when it quits in the middle of a change.
+- **App volumes**: after a failed start they are tried again when you choose another output, without unplugging anything.
 - **Breaks and idle apps**: break reminders rest while the screen is locked or asleep. An app you came back to isn’t quit for low memory.
 - **Windows**: a window of the same name on another Space is found in the switcher. A window's old place isn't given to another app's window. **Focus**: the week counts right where a day starts at 01:00. **Drop Shelf**: a shelf brought back by Undo gets a free name.
 

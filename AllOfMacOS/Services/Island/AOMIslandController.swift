@@ -468,8 +468,6 @@ final class AOMIslandPanel: NSPanel {
                    backing: .buffered, defer: true)
         AOMHUDWindow.configure(self)
         identifier = Self.identifier
-        // Preserve the original order of panel setters on both sides of identifier.
-        AOMHUDWindow.configure(self)
         isFloatingPanel = true
         level = .statusBar
         hidesOnDeactivate = false
