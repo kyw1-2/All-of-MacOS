@@ -249,6 +249,11 @@ public enum ClipboardRecipeEngine {
         } else {
             label = link.replacingOccurrences(of: "mailto:", with: "")
         }
+        return markdownLink(label: label, destination: link)
+    }
+
+    /// Paste As and Text Actions must quote literal labels and URL delimiters alike.
+    public static func markdownLink(label: String, destination link: String) -> String {
         let escaped = label.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
         let destination = link.contains("(") || link.contains(")") ? "<\(link)>" : link
