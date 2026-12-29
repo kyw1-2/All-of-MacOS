@@ -34,7 +34,7 @@ public enum WindowReturnPlan {
             guard displays.contains(place.display), let here = now[place.window], here.pid == place.pid, !here.isNear(place) else { return false }
             guard let pushed else { return here.display != place.display }
             // Opened since, or on another Space then: nothing says it was pushed.
-            guard let then = pushed[place.window], then.display != place.display else { return false }
+            guard let then = pushed[place.window], then.pid == place.pid, then.display != place.display else { return false }
             // Back on its monitor, but smaller than it was, or where it was pushed to.
             return here.display == place.display || here.isNear(then)
         }
