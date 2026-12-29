@@ -1,6 +1,4 @@
-import AppKit
-import SwiftUI
-import IOKit.ps
+import Foundation
 
 /// Monotonic deadlines, no catch-up bursts, and at most one action in flight.
 /// Tests inject a clock and drive tick(), without relying on wall-clock scheduling.

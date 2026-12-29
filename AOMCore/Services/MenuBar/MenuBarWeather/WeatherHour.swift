@@ -1,5 +1,4 @@
-import AppKit
-import SwiftUI
+import Foundation
 
 /// One hour of the forecast (7.9).
 public struct WeatherHour: Codable, Equatable {

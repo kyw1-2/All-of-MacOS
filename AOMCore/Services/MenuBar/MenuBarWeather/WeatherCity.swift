@@ -1,5 +1,4 @@
-import AppKit
-import SwiftUI
+import Foundation
 
 /// 7.6 (Codex W01; Raycast Weather, Menubar Weather): the weather of one
 /// city you choose, in a menu bar item of its own ("☁ 6°"), with the

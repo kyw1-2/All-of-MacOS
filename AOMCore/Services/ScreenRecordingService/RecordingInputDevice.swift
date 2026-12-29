@@ -1,12 +1,5 @@
-import AppKit
 import AVFoundation
-import CoreMedia
-import CoreGraphics
-import CoreImage
-import Carbon
 import Foundation
-import ScreenCaptureKit
-import SwiftUI
 
 /// Cameras and microphones a recording can use (3.3.3, CS-33/35 device
 /// choice). Listing devices records nothing and needs no permission.

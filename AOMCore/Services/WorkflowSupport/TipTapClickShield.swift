@@ -1,6 +1,4 @@
-import AppKit
-import SwiftUI
-import IOKit.ps
+import Foundation
 
 /// Suppress at most one residual native click immediately following a TipTap.
 /// The old two-second window also swallowed unrelated intentional mouse clicks
