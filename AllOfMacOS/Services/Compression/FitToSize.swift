@@ -43,6 +43,7 @@ enum FitToSize {
 
     /// The copy; the file itself when it is small enough already.
     static func copy(of source: URL, under target: Int, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
+        try Task.checkCancellation()
         guard let kind = kind(of: source), let size = bytes(source) else { throw Failure.unsupported }
         if size <= target { return source }
         let near = source.deletingLastPathComponent()
@@ -53,15 +54,16 @@ enum FitToSize {
         defer { try? FileManager.default.removeItem(at: staging) }
         let staged = staging.appendingPathComponent("copy"), isPictured: Bool, ending: String
         switch kind {
-        case .picture: (ending, isPictured) = (try await background { try picture(source, to: staged, under: target) }, false)
-        case .pdf: (ending, isPictured) = ("pdf", try await background { try pdf(source, to: staged, under: target, progress: progress) })
+        case .picture: (ending, isPictured) = (try await background { try picture(source, to: staged, under: target, check: $0) }, false)
+        case .pdf: (ending, isPictured) = ("pdf", try await background { try pdf(source, to: staged, under: target, check: $0, progress: progress) })
         case .film, .sound: (ending, isPictured) = (try await film(source, to: staged, under: target, progress: progress), false)
         }
         try Task.checkCancellation()
         // Two at a time never take one name.
-        return try await background {
+        return try await background { check in
             let free = MacMagicSystemToolService.freeName(nextTo: place.appendingPathComponent(source.lastPathComponent),
                                                           suffix: "under \(FitSizePlan.name(target))", ext: ending)
+            try check()
             guard renamex_np(staged.path, free.path, UInt32(RENAME_EXCL)) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
             if isPictured { pictured.withValue { _ = $0.insert(free) } }
             return free
@@ -74,13 +76,26 @@ enum FitToSize {
 
     private static let worker = DispatchQueue(label: "com.kyw.allofmacos.fit-size", qos: .userInitiated)
 
-    private static func background<T>(_ work: @escaping () throws -> T) async throws -> T {
-        try await withCheckedThrowingContinuation { continuation in worker.async { continuation.resume(with: Result(catching: work)) } }
+    // The serial worker is outside the Swift task. Let it see Stop between
+    // encoding attempts, and wait for it to finish before removing staging.
+    private static func background<T>(_ work: @escaping (() throws -> Void) throws -> T) async throws -> T {
+        let stopped = AOMLocked(false)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                worker.async {
+                    func check() throws { if stopped.value { throw CancellationError() } }
+                    continuation.resume(with: Result {
+                        try check()
+                        return try work(check)
+                    })
+                }
+            }
+        } onCancel: { stopped.value = true }
     }
 
     // MARK: Pictures
 
-    private static func picture(_ source: URL, to output: URL, under target: Int) throws -> String {
+    private static func picture(_ source: URL, to output: URL, under target: Int, check: () throws -> Void) throws -> String {
         guard let input = CGImageSourceCreateWithURL(source as CFURL, nil), CGImageSourceGetCount(input) > 0 else { throw Failure.unsupported }
         // A HEIC holds more than its picture; a GIF or a TIFF with several is them.
         let type = CGImageSourceGetType(input) as String? ?? ""
@@ -100,7 +115,8 @@ enum FitToSize {
         }
         let isClear = CompressionEngine.hasTransparency(try image(min(longest, 1024)))
         let made = try FitSizePlan.picture(under: target, longSide: longest, isLossless: isClear) { side, quality in
-            try autoreleasepool {
+            try check()
+            return try autoreleasepool {
                 let data = NSMutableData()
                 guard let destination = CGImageDestinationCreateWithData(data, (isClear ? UTType.png : .jpeg).identifier as CFString, 1, nil) else { throw Failure.cannotEncode }
                 CGImageDestinationAddImage(destination, try image(side), [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
@@ -108,6 +124,7 @@ enum FitToSize {
                 return (data as Data, data.length)
             }
         }
+        try check()
         switch made {
         case .made(let data): try data.write(to: output, options: .withoutOverwriting)
         case .least(let bytes): throw Failure.least(bytes, "this picture")
@@ -119,7 +136,7 @@ enum FitToSize {
 
     /// Whether its pages became pictures. Text and lines stay what they are
     /// for as long as smaller pictures in it are enough.
-    private static func pdf(_ source: URL, to output: URL, under target: Int, progress: (Double) -> Void) throws -> Bool {
+    private static func pdf(_ source: URL, to output: URL, under target: Int, check: () throws -> Void, progress: (Double) -> Void) throws -> Bool {
         guard let document = PDFDocument(url: source) else { throw Failure.unsupported }
         guard !document.isLocked else { throw Failure.isLocked }
         var least = Int.max
@@ -132,18 +149,24 @@ enum FitToSize {
         }
         let tries = Double(1 + 2 * FitSizePlan.pages.count)
         let first: Void? = try? MacMagicSystemToolService.shared.compressPDF(url: source, to: output)
+        try check()
         if fits(first != nil) { return false }
         for (step, page) in FitSizePlan.pages.enumerated() {
+            try check()
             progress(Double(step + 1) / tries)
+            try check()
             guard let filter = QuartzFilter(properties: filterProperties(dpi: page.dpi, quality: page.quality)) else { break }
             let written = autoreleasepool { document.write(to: output, withOptions: [PDFDocumentWriteOption(rawValue: "QuartzFilter"): filter]) }
             if fits(written) { return false }
         }
         for (step, page) in FitSizePlan.pages.enumerated() {
+            try check()
             progress(Double(1 + FitSizePlan.pages.count + step) / tries)
+            try check()
             try MacMagicSystemToolService.shared.compressPDF(url: source, to: output, mode: .pagesAsImages, quality: page.quality, dpi: Double(page.dpi))
             if fits(true) { return true }
         }
+        try check()
         throw least == .max ? Failure.cannotEncode : Failure.least(least, "this PDF")
     }
 

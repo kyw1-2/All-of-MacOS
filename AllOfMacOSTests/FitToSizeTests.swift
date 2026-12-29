@@ -124,6 +124,36 @@ final class FitToSizeTests: XCTestCase {
         XCTAssertTrue(CompressionEngine.hasTransparency(picture))
     }
 
+    func testStopDuringPDFFittingSkipsTheRemainingPassesAndRemovesStaging() async throws {
+        let url = folder.appendingPathComponent("fixture.pdf")
+        var page = CGRect(x: 0, y: 0, width: 90, height: 80)
+        let context = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &page, nil))
+        context.beginPDFPage(nil)
+        context.fill(page)
+        context.endPDFPage()
+        context.closePDF()
+        let original = try Data(contentsOf: url)
+        let calls = AOMLocked(0)
+        let ready = DispatchSemaphore(value: 0)
+        let pending = AOMLocked<Task<URL, Error>?>(nil)
+        let task = Task {
+            try await FitToSize.copy(of: url, under: 1) { _ in
+                let number = calls.withValue { count in count += 1; return count }
+                if number == 1 {
+                    XCTAssertEqual(ready.wait(timeout: .now() + 3), .success)
+                    pending.value?.cancel()
+                }
+            }
+        }
+        pending.value = task
+        ready.signal()
+        do { _ = try await task.value; XCTFail("A stopped copy finished") }
+        catch is CancellationError {}
+        XCTAssertEqual(calls.value, 1)
+        XCTAssertEqual(try Data(contentsOf: url), original)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["fixture.pdf"])
+    }
+
     func testFailedOrShortPDFIsNeverACompressionCandidate() throws {
         let staged = folder.appendingPathComponent("copy")
         let pdf = PDFDocument()
