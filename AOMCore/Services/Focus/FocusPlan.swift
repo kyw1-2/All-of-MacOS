@@ -16,8 +16,8 @@ public struct FocusSessionPlan: Codable, Equatable {
         public var id: String { rawValue }
         public var title: String { self == .snoozable ? "Can pause" : "Until it ends" }
         public var detail: String {
-            self == .snoozable ? "Pause 5 Minutes and End stay in the launcher"
-                : "Ends at its time; quitting AOM or turning Focus off still ends it"
+            self == .snoozable ? "Pause or end it from the launcher"
+                : "Quitting AOM or turning Focus off still ends it"
         }
     }
 
