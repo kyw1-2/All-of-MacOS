@@ -1,29 +1,20 @@
 name: AOM code health
 
-# 7.32: what makes builds slow and what code nobody calls, measured on CI
-# (never on the MacBook). Runs on a push to a feat/** branch whose head commit
-# message contains [health]. Two jobs in parallel, each uploads a report:
-# - compile-timing: a clean debug build that warns for every function body or
-#   expression taking 150 ms or more to type-check (release builds use
-#   whole-module optimization, which type-checks the module in one process, so
-#   these add up linearly there);
-# - dead-code: Periphery's scan of declarations no code reaches.
-#
-# 7.37: also run by hand on any tag, branch or commit (read-only: contents
-# read, no credentials kept), so a release's own SHA can be scanned. Each
-# report goes up even when its job fails — the status file (with the commit
-# scanned) and stderr included — and a failed or stale scan is never
-# evidence that code is unused.
+# One clean, indexed debug build supplies the compiler timings, warnings and
+# Periphery scan. A separate, smaller report probes complete concurrency in
+# AOMCore only; it does not change the shipping language or diagnostics mode.
 on:
   push:
     branches: ['feat/**']
+  schedule:
+    - cron: '27 19 * * 0'
   workflow_dispatch:
     inputs:
       ref:
         description: 'Tag, branch or commit to scan (empty: the branch run from)'
         default: ''
       with_tests:
-        description: 'Count what the tests use as used (dead code is then what neither the app nor the tests reach)'
+        description: 'Count code reached only by tests as used'
         type: boolean
         default: false
 
@@ -31,129 +22,147 @@ permissions:
   contents: read
 
 jobs:
-  compile-timing:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[health]')
+  health:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[health]')
     runs-on: xcode-27
-    timeout-minutes: 50
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
-      - name: Clean debug build with type-check timing
+      - name: Scan identity
+        env:
+          WITH_TESTS: ${{ inputs.with_tests && 'yes' || 'no' }}
         run: |
-          sysctl -n hw.ncpu
-          swift build -j "$(sysctl -n hw.ncpu)" --scratch-path "$RUNNER_TEMP/timing" \
-            -Xswiftc -Xfrontend -Xswiftc -warn-long-function-bodies=150 \
-            -Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=150 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -5
-          # 7.37: the pipe ends in tail, so the build's own status decides —
-          # a build that failed has no timings for the files it never reached
-          # (7.37's first run passed on a build that had failed).
-          build=${PIPESTATUS[0]}
-          if [ "$build" -ne 0 ]; then
-            grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -20
-            echo "The build failed (exit $build): no timings."; exit 1
-          fi
-      - name: Slowest functions and expressions
-        run: |
-          grep -E "warning: (instance method|global function|getter|initializer|static method|closure|expression|setter|.*) took [0-9]+ms to type-check" "$RUNNER_TEMP/build.log" \
-            | sed -E 's#^.*/All-of-MacOS/##' | sort -u \
-            | awk '{ match($0, /took [0-9]+ms/); ms = substr($0, RSTART + 5, RLENGTH - 7); print ms "\t" $0 }' \
-            | sort -rn > compile-timing.txt || true
-          wc -l compile-timing.txt
-          head -80 compile-timing.txt
-      # 7.38 (review): the compiler's other warnings, counted on this clean
-      # build (an incremental build only repeats the files it compiled again,
-      # so a test run's log under-counts them).
-      - name: Compiler warnings
-        run: |
-          perl -pe 's/\e\[[0-9;]*m//g; s/\e\]8;;[^\e]*\e\\//g' "$RUNNER_TEMP/build.log" \
-            | grep -E '\.swift:[0-9]+:[0-9]+: warning: ' | grep -vE 'took [0-9]+ms to type-check' \
-            | sed -E 's#^.*/All-of-MacOS/##' | sort -u > compiler-warnings.txt || true
+          set -euo pipefail
           {
-            echo "## Compiler warnings: $(wc -l < compiler-warnings.txt | tr -d ' ') (clean debug build, type-check timing excluded)"
-            echo ""
-            sed -E 's/^[^ ]+ warning: //; s/ \[#.*$//' compiler-warnings.txt \
-              | sed -E "s/'[^']*'/'…'/g" | sort | uniq -c | sort -rn | head -15 | sed 's/^/    /'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+            echo "commit: $(git rev-parse HEAD)"
+            echo "run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "tests counted as users: $WITH_TESTS"
+            swift --version
+          } > scan-identity.txt
+          printf 'analysis: incomplete\n' > periphery-status.txt
+      - name: Clean build with a shared index and type-check timing
+        shell: bash
+        env:
+          WITH_TESTS: ${{ inputs.with_tests && 'yes' || 'no' }}
+        run: |
+          set -euo pipefail
+          opts=()
+          if [ "$WITH_TESTS" = yes ]; then opts=(--build-tests); fi
+          if ! swift build -j "$(sysctl -n hw.ncpu)" --scratch-path "$RUNNER_TEMP/aom-health" \
+              --enable-index-store ${opts[@]+"${opts[@]}"} \
+              -Xswiftc -Xfrontend -Xswiftc -warn-long-function-bodies=150 \
+              -Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=150 \
+              > "$RUNNER_TEMP/build.log" 2>&1; then
+            tail -100 "$RUNNER_TEMP/build.log"
+            echo "analysis: failed (clean build did not finish)" > periphery-status.txt
+            exit 1
+          fi
+          tail -5 "$RUNNER_TEMP/build.log"
+      - name: Compiler report
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I -B scripts/ci_swift_warnings.py report "$RUNNER_TEMP/build.log" > compiler-warnings.json
+          python3 -I - "$RUNNER_TEMP/build.log" <<'PY'
+          import pathlib, re, sys
+          diagnostics = set()
+          for line in pathlib.Path(sys.argv[1]).open(encoding="utf-8", errors="replace"):
+              timing = re.search(r"\.swift:\d+:\d+: warning: .*?\btook (\d+(?:\.\d+)?)ms to type-check", line)
+              if timing: diagnostics.add((float(timing[1]), line.strip().removeprefix(str(pathlib.Path.cwd()) + "/")))
+          with open("compile-timing.txt", "w") as out:
+              for ms, line in sorted(diagnostics, reverse=True): print(f"{ms:g}\t{line}", file=out)
+          print(f"{len(diagnostics)} distinct slow type checks")
+          PY
+          head -25 compile-timing.txt
+      - name: Install Periphery
+        run: brew install peripheryapp/periphery/periphery || brew install periphery
+      - name: Analyze the index from this checkout
+        shell: bash
+        env:
+          WITH_TESTS: ${{ inputs.with_tests && 'yes' || 'no' }}
+        run: |
+          set -euo pipefail
+          store="$(find "$RUNNER_TEMP/aom-health" -type d -path '*/index/store' -print -quit)"
+          test -n "$store" || { echo 'analysis: failed (no index)' > periphery-status.txt; exit 1; }
+          scope=(--exclude-tests)
+          if [ "$WITH_TESTS" = yes ]; then scope=(); fi
+          version="$(periphery version)"
+          if ! periphery scan --skip-build --index-store-path "$store" ${scope[@]+"${scope[@]}"} \
+               --retain-objc-accessible --retain-codable-properties \
+               --format csv --relative-results > periphery.csv 2> periphery.err; then
+            printf 'analysis: failed (scan)\ntool: %s\n' "$version" > periphery-status.txt
+            tail -30 periphery.err
+            exit 1
+          fi
+          findings="$(python3 -I -c 'import csv; print(sum(1 for _ in csv.DictReader(open("periphery.csv", newline=""))))')"
+          printf 'analysis: complete\nfindings: %s\ntool: %s\n' "$findings" "$version" > periphery-status.txt
+      - name: Summary (including incomplete scans)
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '### Code health'
+            echo '~~~'
+            cat scan-identity.txt periphery-status.txt
+            if [ -f compiler-warnings.json ]; then
+              python3 -I -c 'import json; print("compiler warning sites (clean debug):", json.load(open("compiler-warnings.json"))["observed_sites"])'
+            fi
+            echo '~~~'
+            echo 'Periphery candidates need a dynamic-use review; counts from different tool versions or test scopes are not directly comparable.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: aom-compile-timing
           path: |
+            scan-identity.txt
             compile-timing.txt
-            compiler-warnings.txt
-          retention-days: 14
-          if-no-files-found: warn
-
-  dead-code:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[health]')
-    runs-on: xcode-27
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-          persist-credentials: false
-      - name: Install Periphery
-        run: brew install peripheryapp/periphery/periphery || brew install periphery
-      - name: Scan
-        env:
-          WITH_TESTS: ${{ inputs.with_tests && 'yes' || 'no' }}
-        run: |
-          periphery version || true
-          version="$(periphery version 2>/dev/null || echo unknown)"
-          # 7.37: the commit the findings belong to; a report of another
-          # commit is not evidence for this one.
-          commit="$(git rev-parse HEAD)"
-          # Periphery's own build ran past 50 min (7.32); index our parallel
-          # debug build instead and scan that store.
-          # 7.38: with_tests builds and scans the tests too, so an API only the
-          # tests call is not reported (the default scan counts it as unused).
-          TESTS=(); SCOPE=(--exclude-tests)
-          if [ "$WITH_TESTS" = yes ]; then TESTS=(--build-tests); SCOPE=(); fi
-          swift build -j "$(sysctl -n hw.ncpu)" --enable-index-store ${TESTS[@]+"${TESTS[@]}"} 2>&1 | tee build.log | tail -3
-          # 7.37: an index of a build that failed is missing the files it never
-          # reached, so a scan of it is no evidence (7.37's first run scanned one).
-          build=${PIPESTATUS[0]}
-          if [ "$build" -ne 0 ]; then
-            grep -E "error:" build.log | sort -u | head -20 > periphery.err
-            printf 'analysis: failed (the build failed, exit %s)\ncommit: %s\ntool: periphery %s\n' "$build" "$commit" "$version" > periphery-status.txt
-            cat periphery-status.txt periphery.err
-            exit 1
-          fi
-          # SwiftPM keeps an index store beside every debug build.
-          STORE="$(find .build -type d -path '*/index/store' | head -1)"
-          echo "index store: $STORE"
-          # 7.35 (P2-04): a failed analysis is not "nothing unused". The
-          # status file names the tool version, the index store, and whether
-          # the scan finished (with its finding count) or failed (with its
-          # exit code); a failure fails this job.
-          set +e
-          periphery scan --skip-build --index-store-path "$STORE" ${SCOPE[@]+"${SCOPE[@]}"} \
-            --retain-objc-accessible --retain-codable-properties \
-            --format csv --relative-results > periphery.csv 2> periphery.err
-          code=$?
-          set -e
-          tail -20 periphery.err || true
-          if [ "$code" -ne 0 ] || [ -z "$STORE" ]; then
-            printf 'analysis: failed (exit %s)\ncommit: %s\ntool: periphery %s\nindex store: %s\n' "$code" "$commit" "$version" "${STORE:-none}" > periphery-status.txt
-            cat periphery-status.txt
-            exit 1
-          fi
-          findings=$(( $(wc -l < periphery.csv) > 0 ? $(wc -l < periphery.csv) - 1 : 0 ))
-          printf 'analysis: complete\nfindings: %s\ncommit: %s\ntool: periphery %s\nindex store: %s\ntests counted as users: %s\nretained: Objective-C accessible, Codable properties (check dynamic calls before removing)\n' \
-            "$findings" "$commit" "$version" "$STORE" "$WITH_TESTS" > periphery-status.txt
-          cat periphery-status.txt
-          head -60 periphery.csv
-      # 7.37: up even when the scan failed — the status and stderr say why.
-      - uses: actions/upload-artifact@v4
+            compiler-warnings.json
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: aom-dead-code
           path: |
+            scan-identity.txt
             periphery-status.txt
             periphery.csv
             periphery.err
-          retention-days: 14
-          if-no-files-found: warn
+          retention-days: 30
+
+  strict-core:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[health]')
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - name: AOMCore strict-concurrency inventory (not a release build)
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          swift build --target AOMCore -j "$(sysctl -n hw.ncpu)" --scratch-path "$RUNNER_TEMP/aom-strict" \
+              -Xswiftc -strict-concurrency=complete > "$RUNNER_TEMP/strict.log" 2>&1 || status=$?
+          {
+            echo "commit: $(git rev-parse HEAD)"
+            echo "strict AOMCore build exit: $status"
+            swift --version
+          } > strict-identity.txt
+          python3 -I -B scripts/ci_swift_warnings.py report "$RUNNER_TEMP/strict.log" > strict-core-warnings.json
+          { echo '### Strict concurrency (Swift 5 mode, Core only)'; cat strict-identity.txt; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" != 0 ]; then tail -80 "$RUNNER_TEMP/strict.log"; fi
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: strict-core-warnings
+          path: |
+            strict-identity.txt
+            strict-core-warnings.json
+          retention-days: 30
