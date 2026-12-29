@@ -40,7 +40,7 @@ enum PaletteAIProvider: String, CaseIterable, Identifiable {
     }
 
     /// Pure: the arguments of one read-only turn.
-    func arguments(prompt: String, session: String?, model: String = "default") -> [String] {
+    func arguments(prompt: String, session: String?, model: String = "default", harness: AOMDeepSeekHarness.Runtime? = nil) -> [String] {
         switch self {
         case .claude:
             var args = ["-p", prompt, "--output-format", "stream-json", "--include-partial-messages", "--verbose",
@@ -52,7 +52,8 @@ enum PaletteAIProvider: String, CaseIterable, Identifiable {
             if model != "default" { args += ["--model", model] }
             return args + ["--", prompt]
         case .dsh:
-            return AOMDeepSeekHarness.arguments(prompt: prompt, session: session)
+            guard let harness else { return [] }
+            return AOMDeepSeekHarness.arguments(in: harness.folder, standalone: harness.standalone, prompt: prompt, session: session)
         }
     }
 

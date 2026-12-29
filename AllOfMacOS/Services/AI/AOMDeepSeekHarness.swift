@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import Foundation
+import Security
 
 /// 7.2.2: DeepSeek Harness as a launcher agent beside Claude Code and Codex.
 ///
@@ -10,9 +11,9 @@ import Foundation
 /// newline-delimited events (session, tool_call, text, final) and
 /// `--session-id` continues it — and the app's Electron binary runs Node
 /// with ELECTRON_RUN_AS_NODE. Node can't import ES modules from inside an
-/// asar archive (every plugin failed to load), so the runtime is copied out
-/// once per app version to ~/Library/Caches/AllOfMacOS/DeepSeekHarness/<version>
-/// (about 107 MB, 9,800 files). It runs read-only (DSH_PERMISSION_MODE) in
+/// asar archive. Older releases are unpacked into a private temporary folder
+/// for the turn; current releases run the CLI from the verified bundle. No
+/// executable is taken from a previously writable cache. It runs read-only in
 /// the home folder, with the user's own DeepSeek Harness sign-in (~/.dsh).
 enum AOMDeepSeekHarness {
     static let bundleID = "com.deepseek.dsh"
@@ -43,12 +44,6 @@ enum AOMDeepSeekHarness {
     static var version: String {
         appURL.flatMap { Bundle(url: $0)?.infoDictionary?["CFBundleShortVersionString"] as? String } ?? "unknown"
     }
-
-    static var cacheRoot: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/AllOfMacOS/DeepSeekHarness", isDirectory: true)
-    }
-
-    static func runtimeFolder(version: String = version) -> URL { cacheRoot.appendingPathComponent(version, isDirectory: true) }
 
     /// The launcher script inside the copied runtime.
     static func binScript(in runtime: URL) -> URL {
@@ -99,20 +94,20 @@ enum AOMDeepSeekHarness {
         return args + ["--", prompt]
     }
 
-    static func arguments(prompt: String, session: String?) -> [String] {
-        guard bundledCLI != nil else {
-            return arguments(script: binScript(in: runtimeFolder()), prompt: prompt, session: session)
+    static func arguments(in runtime: URL, standalone: Bool, prompt: String, session: String?) -> [String] {
+        guard standalone else {
+            return arguments(script: binScript(in: runtime), prompt: prompt, session: session)
         }
-        var args = ["--profile", "headless", "--patch", proxyPatch(in: runtimeFolder()).path,
+        var args = ["--profile", "headless", "--patch", proxyPatch(in: runtime).path,
                     "--json", "--permission-mode", "read-only"]
         if let session { args += ["--session-id", session] }
         return args + ["--", prompt]
     }
 
     /// Pure: the agent's environment — Node mode, the read-only sandbox.
-    static func environment(_ base: [String: String]) -> [String: String] {
+    static func environment(_ base: [String: String], standalone: Bool) -> [String: String] {
         var environment = base
-        if bundledCLI != nil {
+        if standalone {
             environment.removeValue(forKey: "ELECTRON_RUN_AS_NODE")
             environment["AOM_DSH_PROXY_KEY"] = "local-proxy"
         } else {
@@ -122,54 +117,73 @@ enum AOMDeepSeekHarness {
         return environment
     }
 
-    // MARK: The copied runtime
+    // MARK: The prepared runtime
 
-    private static let lock = NSLock()
+    /// Hold the private extraction (or tiny modern CLI patch) until this
+    /// particular turn exits, including when its chat is closed mid-launch.
+    final class Runtime: Sendable {
+        let executable: URL
+        let folder: URL
+        let standalone: Bool
 
-    /// Copies the runtime out of the app once per version (a few seconds),
-    /// then answers at once; older versions' copies are removed.
-    static func prepareRuntime() throws -> URL {
-        lock.lock(); defer { lock.unlock() }
-        guard let app = appURL else { throw AOMAIError(message: "DeepSeek Harness isn't installed (looked for \(bundleID)).") }
-        let folder = runtimeFolder()
-        let marker = folder.appendingPathComponent(".complete")
-        if bundledCLI != nil {
-            guard AOMCodeSignature.isStillValid(app) else {
-                throw AOMAIError(message: "DeepSeek Harness's signature isn't valid; reinstall it.")
-            }
-            let patch = proxyPatchText(baseURL: proxyBaseURL(ProcessInfo.processInfo.environment))
-            // 9.2: ready since the last question, as it mostly is.
-            if FileManager.default.fileExists(atPath: marker.path),
-               (try? String(contentsOf: proxyPatch(in: folder), encoding: .utf8)) == patch { return folder }
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try patch.write(to: proxyPatch(in: folder), atomically: true, encoding: .utf8)
-            try Data().write(to: marker)
-            // 7.30: the Electron runtime earlier releases needed (134 MB here
-            // for 0.1.0-rc.22) is no longer read once the app has its own CLI.
-            pruneVersions(in: cacheRoot, keeping: folder.lastPathComponent)
-            return folder
+        fileprivate init(executable: URL, folder: URL, standalone: Bool) {
+            self.executable = executable
+            self.folder = folder
+            self.standalone = standalone
         }
-        if FileManager.default.fileExists(atPath: marker.path) { return folder }
-        // 7.27: code is copied out of a signed, unmodified app only.
-        guard AOMCodeSignature.isValid(app) else {
-            throw AOMAIError(message: "DeepSeek Harness's signature isn't valid; reinstall it.")
+
+        deinit {
+            let directory = folder
+            DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(at: directory) }
         }
-        try? FileManager.default.removeItem(at: folder)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let resources = app.appendingPathComponent("Contents/Resources")
-        try extract(asar: resources.appendingPathComponent("app.asar"), unpacked: resources.appendingPathComponent("app.asar.unpacked"),
-                    subtree: "dsh", into: folder)
-        try Data().write(to: marker)
-        pruneVersions(in: cacheRoot, keeping: folder.lastPathComponent)
-        return folder
     }
 
-    /// Removes the runtime folders of other Harness versions from AOM's own cache.
-    static func pruneVersions(in root: URL, keeping current: String) {
-        for old in (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        where old.lastPathComponent != current {
-            try? FileManager.default.removeItem(at: old)
+    /// The designated requirement of the installed official Developer ID
+    /// distribution. Both identifiers must name the same publisher. Verify
+    /// the resource envelope on each launch (its embedded CLI is a script,
+    /// not an independently signed Mach-O); a prior marker is not evidence.
+    static func publisherSigned(_ app: URL) -> Bool {
+        let identity = #"(identifier "com.deepseek.dsh" or identifier "com.deepseek.dsh-desktop") and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "NAN929V4UM""#
+        var code: SecStaticCode?, requirement: SecRequirement?
+        guard SecRequirementCreateWithString(identity as CFString, [], &requirement) == errSecSuccess, let requirement,
+              SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return false }
+        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)
+        return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
+    }
+
+    static func prepareRuntime(app: URL? = appURL, temporaryRoot: URL = FileManager.default.temporaryDirectory,
+                               trusted: (URL) -> Bool = publisherSigned) throws -> Runtime {
+        guard let app = app?.resolvingSymlinksInPath() else {
+            throw AOMAIError(message: "DeepSeek Harness isn't installed (looked for \(bundleID)).")
         }
+        guard trusted(app) else {
+            throw AOMAIError(message: "DeepSeek Harness isn't the signed DeepSeek release. Reinstall it to use it from AOM.")
+        }
+        let fm = FileManager.default
+        let cli = app.appendingPathComponent("Contents/Resources/runtime/cli/bin/dsh")
+        let standalone = fm.isExecutableFile(atPath: cli.path)
+        let program = standalone ? cli : app.appendingPathComponent("Contents/MacOS/DeepSeek Harness")
+        guard fm.isExecutableFile(atPath: program.path), AOMPathPolicy.resolvesInside(program.path, root: app.path) else {
+            throw AOMAIError(message: "DeepSeek Harness has no runnable program inside its signed app.")
+        }
+        // Do not use a bundle version (or a persistent .complete marker) as
+        // authority for executable paths. Only touch a new private directory.
+        let folder = temporaryRoot.appendingPathComponent("AOM-DSH-" + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let runtime = Runtime(executable: program, folder: folder, standalone: standalone)
+        if standalone {
+            let patch = proxyPatchText(baseURL: proxyBaseURL(ProcessInfo.processInfo.environment))
+            try patch.write(to: proxyPatch(in: folder), atomically: true, encoding: .utf8)
+        } else {
+            let resources = app.appendingPathComponent("Contents/Resources")
+            try extract(asar: resources.appendingPathComponent("app.asar"), unpacked: resources.appendingPathComponent("app.asar.unpacked"),
+                        subtree: "dsh", into: folder)
+            guard fm.fileExists(atPath: binScript(in: folder).path),
+                  AOMPathPolicy.resolvesInside(binScript(in: folder).path, root: folder.path) else {
+                throw AOMAIError(message: "DeepSeek Harness has no runnable script inside its runtime.")
+            }
+        }
+        return runtime
     }
 
     /// Writes one subtree of an Electron asar archive (header: a pickled
@@ -242,6 +256,7 @@ enum AOMDeepSeekHarness {
                     guard !overflow else { throw AOMAIError(message: "The DeepSeek Harness archive is unreadable.") }
                     try handle.seek(toOffset: start)
                     let data = size > 0 ? (try handle.read(upToCount: size) ?? Data()) : Data()
+                    guard data.count == size else { throw AOMAIError(message: "The DeepSeek Harness archive is incomplete.") }
                     try data.write(to: target)
                     if entry["executable"] as? Bool == true {
                         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)

@@ -32,29 +32,40 @@ final class AOM722Tests: XCTestCase {
                        [script.path, "--profile", "headless", "--json", "--", "--help me"], "the prompt can't become a flag")
         XCTAssertEqual(AOMDeepSeekHarness.arguments(script: script, prompt: "hi", session: "s1").suffix(4),
                        ["--session-id", "s1", "--", "hi"])
-        let env = AOMDeepSeekHarness.environment(["PATH": "/bin"])
-        if AOMDeepSeekHarness.bundledCLI != nil {
-            XCTAssertNil(env["ELECTRON_RUN_AS_NODE"])
-            XCTAssertEqual(env["AOM_DSH_PROXY_KEY"], "local-proxy")
-            let args = AOMDeepSeekHarness.arguments(prompt: "--help me", session: "s1")
-            XCTAssertEqual(args.prefix(2), ["--profile", "headless"])
-            XCTAssertTrue(args.contains("--permission-mode"))
-            XCTAssertEqual(args.suffix(4), ["--session-id", "s1", "--", "--help me"])
-        } else {
-            XCTAssertEqual(env["ELECTRON_RUN_AS_NODE"], "1")
+        for standalone in [true, false] {
+            let env = AOMDeepSeekHarness.environment(["PATH": "/bin"], standalone: standalone)
+            if standalone {
+                XCTAssertNil(env["ELECTRON_RUN_AS_NODE"])
+                XCTAssertEqual(env["AOM_DSH_PROXY_KEY"], "local-proxy")
+                let args = AOMDeepSeekHarness.arguments(in: folder, standalone: true, prompt: "--help me", session: "s1")
+                XCTAssertEqual(args.prefix(2), ["--profile", "headless"])
+                XCTAssertTrue(args.contains("--permission-mode"))
+                XCTAssertEqual(args.suffix(4), ["--session-id", "s1", "--", "--help me"])
+            } else {
+                XCTAssertEqual(env["ELECTRON_RUN_AS_NODE"], "1")
+            }
+            XCTAssertEqual(env["DSH_PERMISSION_MODE"], "read-only")
         }
-        XCTAssertEqual(env["DSH_PERMISSION_MODE"], "read-only")
         XCTAssertTrue(AOMDeepSeekHarness.binScript(in: URL(fileURLWithPath: "/c")).path.hasSuffix("@deepseek-ai/dsh/lib/bin.js"))
     }
 
-    func testDeepSeekHarnessKeepsOnlyTheCurrentRuntime() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("aom-dsh-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        for name in ["0.1.0-rc.22", "0.2.2-rc.5"] {
-            try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
-        }
-        AOMDeepSeekHarness.pruneVersions(in: root, keeping: "0.2.2-rc.5")
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["0.2.2-rc.5"])
+    func testHarnessRequiresThePublisherAndNeverReusesAnOldPatch() throws {
+        let fm = FileManager.default
+        let app = folder.appendingPathComponent("Fixture.app")
+        let cli = app.appendingPathComponent("Contents/Resources/runtime/cli/bin/dsh")
+        try fm.createDirectory(at: cli.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("fixture only".utf8).write(to: cli)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
+        XCTAssertFalse(AOMDeepSeekHarness.publisherSigned(app))
+        XCTAssertThrowsError(try AOMDeepSeekHarness.prepareRuntime(app: app, temporaryRoot: folder))
+        // No program is executed. Exercise the staging policy with a trusted test bundle.
+        let first = try AOMDeepSeekHarness.prepareRuntime(app: app, temporaryRoot: folder, trusted: { _ in true })
+        let patch = AOMDeepSeekHarness.proxyPatch(in: first.folder)
+        try "stale fixture".write(to: patch, atomically: true, encoding: .utf8)
+        let second = try AOMDeepSeekHarness.prepareRuntime(app: app, temporaryRoot: folder, trusted: { _ in true })
+        XCTAssertNotEqual(first.folder, second.folder)
+        XCTAssertTrue(second.standalone)
+        XCTAssertTrue(try String(contentsOf: AOMDeepSeekHarness.proxyPatch(in: second.folder), encoding: .utf8).contains("aom-local-proxy:"))
     }
 
     func testDeepSeekHarnessProxyPatchOnlyUsesLoopback() {

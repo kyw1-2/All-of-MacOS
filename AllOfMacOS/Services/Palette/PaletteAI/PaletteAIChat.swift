@@ -360,9 +360,10 @@ final class PaletteAIChat: ObservableObject {
                 let ticket = chatID
                 task = Task { [weak self] in
                     do {
-                        _ = try await Task.detached(priority: .userInitiated) { try AOMDeepSeekHarness.prepareRuntime() }.value
+                        let runtime = try await Task.detached(priority: .userInitiated) { try AOMDeepSeekHarness.prepareRuntime() }.value
                         guard let self, !Task.isCancelled, self.isRunning, self.chatID == ticket else { return }
-                        self.run(executable, arguments: agent.arguments(prompt: sent, session: session, model: ref.model), agent: .dsh)
+                        self.run(runtime.executable.path, arguments: agent.arguments(prompt: sent, session: session, model: ref.model, harness: runtime),
+                                 agent: .dsh, harness: runtime)
                     } catch {
                         guard let self, !Task.isCancelled, self.chatID == ticket else { return }
                         self.clearPassing()
@@ -603,7 +604,7 @@ final class PaletteAIChat: ObservableObject {
     /// said, and its end, went to the next question.
     private var turn = 0
 
-    private func run(_ executable: String, arguments: [String], agent provider: PaletteAIProvider) {
+    private func run(_ executable: String, arguments: [String], agent provider: PaletteAIProvider, harness: AOMDeepSeekHarness.Runtime? = nil) {
         failure = nil
         turn += 1
         let asked = turn
@@ -611,8 +612,8 @@ final class PaletteAIChat: ObservableObject {
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
-        process.environment = provider == .dsh ? AOMDeepSeekHarness.environment(PaletteAgentSession.environment)
-            : PaletteAgentSession.environment
+        process.environment = harness.map { AOMDeepSeekHarness.environment(PaletteAgentSession.environment, standalone: $0.standalone) }
+            ?? PaletteAgentSession.environment
         let output = Pipe(), errors = Pipe()
         process.standardOutput = output
         process.standardError = errors
@@ -631,7 +632,8 @@ final class PaletteAIChat: ObservableObject {
             }
         }
         errors.onAgentData { reader.appendError($0) }
-        process.terminationHandler = { [weak self] finished in
+        process.terminationHandler = { [weak self, harness] finished in
+            defer { withExtendedLifetime(harness) {} }
             AgentPipeReader.stopReading(output: output, errors: errors)
             let status = finished.terminationStatus
             let tail = reader.finishOutput(output.fileHandleForReading.drainWithoutWaiting())
