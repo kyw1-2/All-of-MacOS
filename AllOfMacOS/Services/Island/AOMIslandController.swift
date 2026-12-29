@@ -468,9 +468,8 @@ final class AOMIslandPanel: NSPanel {
                    backing: .buffered, defer: true)
         AOMHUDWindow.configure(self)
         identifier = Self.identifier
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = false
+        // Preserve the original order of panel setters on both sides of identifier.
+        AOMHUDWindow.configure(self)
         isFloatingPanel = true
         level = .statusBar
         hidesOnDeactivate = false
@@ -530,9 +529,7 @@ final class AOMIslandSensor: NSPanel {
     init(open: @escaping () -> Void) {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 184, height: 37), styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: true)
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = false
+        AOMHUDWindow.configure(self)
         isFloatingPanel = true
         level = .statusBar
         hidesOnDeactivate = false
