@@ -44,13 +44,7 @@ struct ClipboardPreferenceRow: View {
             get: { prefs[keyPath: keyPath] },
             set: { prefs[keyPath: keyPath] = $0; NotificationCenter.default.post(name: .aomSettingChanged, object: nil) }
         )
-        HubRowShell(icon: icon, tint: tint, title: title, subtitle: subtitle,
-                    onLabelTap: { value.wrappedValue.toggle() }) {
-            Toggle("", isOn: value)
-                .labelsHidden()
-                .toggleStyle(AOMRowSwitchStyle())
-                .accessibilityLabel(title)
-        }
+        HubSwitch(icon: icon, tint: tint, title: title, subtitle: subtitle, isOn: value)
     }
 }
 
@@ -182,14 +176,26 @@ struct HubToggleRow: View {
 
     var body: some View {
         HubSaved(aomSettingBool(key, fallback)) { value in
-            // The label is part of the control: clicking it flips the switch.
-            HubRowShell(icon: icon, tint: tint, title: title, subtitle: subtitle,
-                        onLabelTap: { value.wrappedValue.toggle() }) {
-                Toggle("", isOn: value)
-                    .labelsHidden()
-                    .toggleStyle(AOMRowSwitchStyle())
-                    .accessibilityLabel(title)
-            }
+            HubSwitch(icon: icon, tint: tint, title: title, subtitle: subtitle, isOn: value)
+        }
+    }
+}
+
+/// A settings row with a switch. The label is part of the control: clicking it
+/// flips the switch.
+private struct HubSwitch: View {
+    let icon: String
+    let tint: Color
+    let title: String
+    let subtitle: String
+    let isOn: Binding<Bool>
+
+    var body: some View {
+        HubRowShell(icon: icon, tint: tint, title: title, subtitle: subtitle, onLabelTap: { isOn.wrappedValue.toggle() }) {
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(AOMRowSwitchStyle())
+                .accessibilityLabel(title)
         }
     }
 }

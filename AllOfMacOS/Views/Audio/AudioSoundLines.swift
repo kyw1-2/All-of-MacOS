@@ -452,14 +452,7 @@ private struct AudioSoundLineRow: View {
                     .controlSize(.small)
                     .disabled(!mix.canInspect)
                     .help("Boost, balance and equalizer for \(app.name)")
-                    .aomPopover(isPresented: $showsEffects) {
-                        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                            Text(app.name).font(AOMFont.headline).lineLimit(1)
-                            ApplicationAudioEffects(app: app, stacked: true)
-                        }
-                        .padding(AOMSpace.x3)
-                        .frame(width: AOMSize.inspectorIdeal + AOMSpace.x3 * 2)
-                    }
+                    .audioEffectsPopover(for: app, isPresented: $showsEffects)
             }
         }
         .frame(minHeight: AOMIcon.hitArea)

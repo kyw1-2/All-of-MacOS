@@ -304,24 +304,7 @@ struct ClipboardPanelView: View {
     }
 
     private var shelfSearchButton: some View {
-        Button { state.searchFocusToken = UUID() } label: {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "magnifyingglass")
-                    .font(AOMFont.body.weight(.medium))
-                if !state.searchExpanded {
-                    Text("Search").font(AOMFont.body)
-                    AOMKeycap(text: "⌘F")
-                }
-            }
-            .foregroundStyle(searchFocused ? AOMColor.text : AOMColor.textGuide)
-            .padding(.horizontal, state.searchExpanded ? AOMSpace.x1 : AOMSpace.x3)
-            .frame(height: AOMSize.rowStandard)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-        .help("Search Clipboard (⌘F)")
-        .accessibilityLabel("Search Clipboard")
+        AOMStripSearchButton("Search Clipboard", isOpen: state.searchExpanded, isFocused: searchFocused) { state.searchFocusToken = UUID() }
     }
 
     /// Queueing is explicit and does not start collecting future copies.

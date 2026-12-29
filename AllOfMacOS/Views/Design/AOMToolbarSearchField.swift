@@ -211,3 +211,39 @@ struct AOMToolbarSearchField: NSViewRepresentable {
         }
     }
 }
+
+/// The magnifier at the head of the clipboard's and the captures' strips: a
+/// capsule that says Search and its key until the field beside it is open.
+struct AOMStripSearchButton: View {
+    let title: String
+    let isOpen: Bool
+    let isFocused: Bool
+    let action: () -> Void
+
+    init(_ title: String, isOpen: Bool, isFocused: Bool, action: @escaping () -> Void) {
+        self.title = title
+        self.isOpen = isOpen
+        self.isFocused = isFocused
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: "magnifyingglass").font(AOMFont.body.weight(.medium))
+                if !isOpen {
+                    Text("Search").font(AOMFont.body)
+                    AOMKeycap(text: "⌘F")
+                }
+            }
+            .foregroundStyle(isFocused ? AOMColor.text : AOMColor.textGuide)
+            .padding(.horizontal, isOpen ? AOMSpace.x1 : AOMSpace.x3)
+            .frame(height: AOMSize.rowStandard)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help("\(title) (⌘F)")
+        .accessibilityLabel(title)
+    }
+}

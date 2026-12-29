@@ -642,23 +642,7 @@ struct CaptureShelfView: View {
 
     private func search(count: Int) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            Button { state.searchFocusToken = UUID() } label: {
-                HStack(spacing: AOMSpace.x2) {
-                    Image(systemName: "magnifyingglass").font(AOMFont.body.weight(.medium))
-                    if !state.searchExpanded {
-                        Text("Search").font(AOMFont.body)
-                        AOMKeycap(text: "⌘F")
-                    }
-                }
-                .foregroundStyle(searchFocused ? AOMColor.text : AOMColor.textGuide)
-                .padding(.horizontal, state.searchExpanded ? AOMSpace.x1 : AOMSpace.x3)
-                .frame(height: AOMSize.rowStandard)
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .fixedSize()
-            .help("Search captures (⌘F)")
-            .accessibilityLabel("Search captures")
+            AOMStripSearchButton("Search captures", isOpen: state.searchExpanded, isFocused: searchFocused) { state.searchFocusToken = UUID() }
             if state.searchExpanded {
                 TextField("Search captures", text: $state.query)
                     .textFieldStyle(.plain).focusEffectDisabled()

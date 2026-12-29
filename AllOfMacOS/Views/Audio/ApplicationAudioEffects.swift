@@ -313,3 +313,17 @@ struct EqualizerSheet: View {
         .frame(minWidth: Self.width, idealWidth: Self.width)
     }
 }
+
+extension View {
+    /// One app's effects over its line or strip, where the inspector is closed.
+    func audioEffectsPopover(for app: AppAudioState, isPresented: Binding<Bool>) -> some View {
+        aomPopover(isPresented: isPresented) {
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                Text(app.name).font(AOMFont.headline).lineLimit(1)
+                ApplicationAudioEffects(app: app, stacked: true)
+            }
+            .padding(AOMSpace.x3)
+            .frame(width: AOMSize.inspectorIdeal + AOMSpace.x3 * 2)
+        }
+    }
+}

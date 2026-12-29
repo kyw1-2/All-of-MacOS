@@ -125,14 +125,7 @@ struct AudioChannelStrip: View {
                     .disabled(!display.canInspect)
                     .help("Effects for \(app.name)")
                     .accessibilityLabel("Effects for \(app.name)")
-                    .aomPopover(isPresented: $showsEffects) {
-                        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                            Text(app.name).font(AOMFont.headline).lineLimit(1)
-                            ApplicationAudioEffects(app: app, stacked: true)
-                        }
-                        .padding(AOMSpace.x3)
-                        .frame(width: AOMSize.inspectorIdeal + AOMSpace.x3 * 2)
-                    }
+                    .audioEffectsPopover(for: app, isPresented: $showsEffects)
                 }
             }
         }
