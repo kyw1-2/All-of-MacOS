@@ -79,6 +79,12 @@ enum PaletteApplications {
     private static var snapshot: Snapshot?
     /// The folders the snapshot was read from, as they were (`FolderStamps`).
     private static var readFolders: FolderStamps = [:]
+    // A refresh can coalesce a second pass; the group leaves only after the
+    // complete sequence. Waiting never holds this lock or polls the disk.
+    private static let activeReads = DispatchGroup()
+    static func whenIdle(_ ready: @escaping @Sendable () -> Void) {
+        activeReads.notify(queue: .main, execute: ready)
+    }
     private static var refreshing = false
     private static var refreshAgain = false
     private static var bundleIDCache: [String: String?] = [:]
@@ -144,6 +150,7 @@ enum PaletteApplications {
             return
         }
         refreshing = true
+        activeReads.enter()
         DispatchQueue.global(qos: .utility).async { runRefresh() }
     }
 
@@ -169,7 +176,7 @@ enum PaletteApplications {
         refreshing = again
         lock.unlock()
         if changed { DispatchQueue.main.async { NotificationCenter.default.post(name: didRefresh, object: nil) } }
-        if again { runRefresh() }
+        if again { runRefresh() } else { activeReads.leave() }
     }
 
     /// 6.7: after an uninstall the list is read again. 7.37: the removed app

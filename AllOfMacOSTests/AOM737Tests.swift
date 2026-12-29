@@ -281,7 +281,7 @@ final class AOM737Tests: XCTestCase {
     func testTypingReadsTheLastSnapshotAndScansOnce() async throws {
         let savedScanner = PaletteApplications.scanner
         defer { PaletteApplications.scanner = savedScanner; PaletteApplications.reset() }
-        try await waitUntil("an earlier scan to finish", timeout: 60) { !PaletteApplications.isRefreshing }
+        await waitForApplicationScan(timeout: 60)
         let gate = Gate()
         // 500 apps in vendor folders, and a running app on an external volume.
         let apps = (0..<500).map {
@@ -300,7 +300,8 @@ final class AOM737Tests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 1, "no keystroke waits for the folders")
         try await waitUntil("the scan to start") { gate.calls.count == 1 }
         gate.release()
-        try await waitUntil("the scan to land") { PaletteApplications.scans == scansBefore + 1 && !PaletteApplications.isRefreshing }
+        await waitForApplicationScan()
+        XCTAssertEqual(PaletteApplications.scans, scansBefore + 1)
         for _ in 0..<12 { _ = PaletteApplications.listed(running: running) }
         XCTAssertEqual(gate.calls, ["scan"], "one scan for the whole word")
         XCTAssertEqual(gate.onMainThread, 0, "the folders are never listed on the main thread")
@@ -313,6 +314,6 @@ final class AOM737Tests: XCTestCase {
         PaletteApplications.invalidate(removing: apps[0].url)
         XCTAssertFalse(PaletteApplications.listed(running: running).contains { $0.name == "App 0" })
         gate.release()
-        try await waitUntil("the rescan to land") { !PaletteApplications.isRefreshing }
+        await waitForApplicationScan()
     }
 }

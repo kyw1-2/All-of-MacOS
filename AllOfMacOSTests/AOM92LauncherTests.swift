@@ -137,26 +137,22 @@ final class AOM92LauncherTests: XCTestCase {
             PaletteApplications.reset()
             try? FileManager.default.removeItem(at: folder)
         }
-        func idle() async throws {
-            for _ in 0..<600 where PaletteApplications.isRefreshing { try await Task.sleep(for: .milliseconds(50)) }
-            XCTAssertFalse(PaletteApplications.isRefreshing)
-        }
-        try await idle()
+        await waitForApplicationScan()
         PaletteApplications.scanner = { PaletteApplications.read([folder]) }
         PaletteApplications.reset()
         PaletteApplications.refresh()
-        try await idle()
+        await waitForApplicationScan()
         XCTAssertEqual(PaletteApplications.all().map(\.name), ["Inner", "Top"])
 
         let scans = PaletteApplications.scans
         PaletteApplications.refresh()
-        try await idle()
+        await waitForApplicationScan()
         XCTAssertEqual(PaletteApplications.scans, scans, "nothing changed: nothing is read")
         XCTAssertEqual(PaletteApplications.all().map(\.name), ["Inner", "Top"])
 
         try add(vendor.appendingPathComponent("New.app"))
         PaletteApplications.refresh()
-        try await idle()
+        await waitForApplicationScan()
         XCTAssertEqual(PaletteApplications.all().map(\.name), ["Inner", "New", "Top"])
     }
 
