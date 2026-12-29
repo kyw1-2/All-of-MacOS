@@ -300,7 +300,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             AudioOutputRestore.restoreIfNeeded(reason: "a previous session")
             AudioOutputRestore.repairAirPlayDefaultAtLaunch()
         }
-        if !PresetManager.isUIPreview { Task { @MainActor in AOMTouchBar.shared.start() } }
         let showIcon = UserDefaults.standard.object(forKey: "showMenuBarIcon") as? Bool ?? true
         if showIcon {
             setupMenuBarIcon()
