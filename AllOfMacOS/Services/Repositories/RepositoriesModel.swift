@@ -31,12 +31,13 @@ final class RepositoriesModel: ObservableObject {
     @Published private(set) var problem: String?
 
     private let defaults: UserDefaults
-    private let watcher = RepositoryWatcher()
+    private let watcher: RepositoryWatcher
     private var isViewing = false
     private var work: Task<Void, Never>?
     private var changed: Set<String> = []
 
-    init(defaults: UserDefaults = .standard, rows: [Row] = []) {
+    init(defaults: UserDefaults = .standard, rows: [Row] = [], watcher: RepositoryWatcher = RepositoryWatcher()) {
+        self.watcher = watcher
         self.defaults = defaults
         self.rows = rows
         hasRead = !rows.isEmpty
@@ -81,7 +82,7 @@ final class RepositoriesModel: ObservableObject {
     func hide(_ row: Row) {
         defaults.set(hidden + [row.path], forKey: Self.hiddenKey)
         rows.removeAll { $0.path == row.path }
-        watcher.watch(rows.map(\.path))
+        if isViewing { watcher.watch(rows.map(\.path)) }
     }
 
     func show(_ path: String) {
