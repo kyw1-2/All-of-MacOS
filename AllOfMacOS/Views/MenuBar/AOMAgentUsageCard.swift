@@ -442,8 +442,9 @@ struct AOMAgentRingCell: View {
                         Text(line.title).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
                         // 9.5.8: the column is as wide as its widest value, in type as heavy as
                         // it gets. A width in points cut "100%" to "10…".
+                        // 9.13: "Used up" is the widest, where a limit is spent.
                         ZStack(alignment: .trailing) {
-                            Text("100%").font(AOMFont.caption.weight(.semibold).monospacedDigit()).hidden()
+                            Text("Used up").font(AOMFont.caption.weight(.semibold).monospacedDigit()).hidden()
                             Text(line.figure)
                                 .aomText(AOMFont.caption.weight(line.isLead ? .semibold : .regular).monospacedDigit(), line.isTight ? AOMColor.warningText : AOMColor.text)
                         }
