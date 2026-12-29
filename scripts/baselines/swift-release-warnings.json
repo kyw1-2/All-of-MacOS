@@ -1,0 +1,686 @@
+{
+  "commit": "c1fc2fa03854fc8e6b2520a631aa31ea79e8f105",
+  "run": "https://github.com/kyw1-2/All-of-MacOS/actions/runs/52508026703",
+  "warnings": [
+    {
+      "file": "AOMCore/Services/AOMOverlayActivation.swift",
+      "message": "weak variable 'asker' was never mutated; consider changing to 'let' constant",
+      "sites": 1
+    },
+    {
+      "file": "AOMCore/Services/AOMStudioRenderer/AOMStudioCameraFrames.swift",
+      "message": "'segments' was deprecated in macOS 13.0: Use load(.segments) instead",
+      "sites": 1
+    },
+    {
+      "file": "AOMCore/Services/AOMStudioRenderer/AOMStudioCameraFrames.swift",
+      "message": "'tracks(withMediaType:)' was deprecated in macOS 13.0: Use loadTracks(withMediaType:) instead",
+      "sites": 1
+    },
+    {
+      "file": "AOMCore/Services/ClipboardPreviewCache.swift",
+      "message": "capture of 'cache' with non-Sendable type 'NSCache<NSString, ClipboardPreviewCache.Content>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AOMCore/Services/ClipboardPreviewCache.swift",
+      "message": "capture of 'key' with non-Sendable type 'NSString' in a '@Sendable' closure",
+      "sites": 2
+    },
+    {
+      "file": "AOMCore/Services/ClipboardThumbnailCache.swift",
+      "message": "capture of 'cache' with non-Sendable type 'NSCache<NSString, ClipboardThumbnailCache.Preview>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AOMCore/Services/ClipboardThumbnailCache.swift",
+      "message": "reference to captured var 'image' in concurrently-executing code; this is an error in the Swift 6 language mode",
+      "sites": 2
+    },
+    {
+      "file": "AOMCore/Services/CoalescingRequests.swift",
+      "message": "conformance of 'Key' to protocol 'Hashable' may be isolated and cannot be passed to actor-isolated context",
+      "sites": 1
+    },
+    {
+      "file": "AOMCore/Services/Core/AOMKeyWindowState.swift",
+      "message": "converting non-Sendable function value to '@Sendable (Notification) -> Void' may introduce data races",
+      "sites": 1
+    },
+    {
+      "file": "AOMCore/Services/Files/FilesDualPane.swift",
+      "message": "capture of 'choice' with non-Sendable type 'FilesConflictChoice?' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AOMCore/Services/Files/FilesDualPane.swift",
+      "message": "capture of 'drop' with non-Sendable type 'FilesTransferQueue.Drop' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AOMCore/Services/Palette/BrowserProfileLauncher.swift",
+      "message": "converting non-Sendable function value to '@Sendable (NSRunningApplication?, (any Error)?) -> Void' may introduce data races",
+      "sites": 2
+    },
+    {
+      "file": "AOMCore/Views/Files/FilesFileDrag.swift",
+      "message": "conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AOMCore/Views/Files/FilesFileDrag.swift",
+      "message": "main actor-isolated static property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/App/AllOfMacOSApp.swift",
+      "message": "main actor-isolated static property 'guardFlag' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/App/AppDelegate.swift",
+      "message": "capture of 'self' with non-Sendable type 'AppDelegate?' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/App/AppDelegate.swift",
+      "message": "conformance of 'NSMenuItem' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode",
+      "sites": 10
+    },
+    {
+      "file": "AllOfMacOS/App/AppDelegate.swift",
+      "message": "main actor-isolated static property 'didChange' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/ActionExecutor/ActionExecutor+Targets.swift",
+      "message": "'fullPath(forApplication:)' was deprecated in macOS 11.0: Use -[NSWorkspace URLForApplicationWithBundleIdentifier:] instead.",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/ActionExecutor/ActionExecutor.swift",
+      "message": "main actor-isolated static property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/ActionExecutor/ParityActions.swift",
+      "message": "capture of 'p' with non-Sendable type 'ActionParameters' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/ActionExecutor/ParityActions.swift",
+      "message": "capture of 'picker' with non-Sendable type 'NSColorSampler?' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Agents/AgentLimitsMonitor.swift",
+      "message": "'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/AudioHomePod/AudioRealtimeMemory.swift",
+      "message": "'getsegbyname' was deprecated in macOS 13.0: No longer supported",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Automation/AutomationRuns.swift",
+      "message": "'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope",
+      "sites": 3
+    },
+    {
+      "file": "AllOfMacOS/Services/Automation/AutomationRuns.swift",
+      "message": "converting non-Sendable function value to '@Sendable @convention(block) () -> Void' may introduce data races",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Automation/AutomationRuns.swift",
+      "message": "main actor-isolated static property 'kept' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Automation/GestureStatistics.swift",
+      "message": "capture of 'defaults' with non-Sendable type 'UserDefaults' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Automation/ImageTemplateAutomation.swift",
+      "message": "capture of 'token' with non-Sendable type 'ImageMatchCancellation' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Capture/CaptureHistory.swift",
+      "message": "main actor-isolated static property 'listed' can not be mutated from a Sendable closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Capture/CaptureHistory.swift",
+      "message": "main actor-isolated static property 'listed' can not be referenced from a nonisolated context",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Capture/PhoneScan.swift",
+      "message": "main actor-isolated static property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Capture/ScreenCaptureService.swift",
+      "message": "capture of 'self' with non-Sendable type 'ScreenCaptureService' in a '@Sendable' closure",
+      "sites": 3
+    },
+    {
+      "file": "AllOfMacOS/Services/ClipboardMCP/ClipboardMCPServer.swift",
+      "message": "capture of 'self' with non-Sendable type 'ClipboardMCPServer.Connection' in a '@Sendable' closure",
+      "sites": 3
+    },
+    {
+      "file": "AllOfMacOS/Services/ClipboardMCP/ClipboardMCPServer.swift",
+      "message": "capture of 'self' with non-Sendable type 'ClipboardMCPServer.Connection?' in a '@Sendable' closure",
+      "sites": 3
+    },
+    {
+      "file": "AllOfMacOS/Services/ClipboardStore/ClipboardStore.swift",
+      "message": "main actor-isolated static property 'excludedTypes' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/ClipboardStore/ClipboardStore.swift",
+      "message": "main actor-isolated static property 'maximumEntryBytes' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/ClipboardStore/ClipboardStore.swift",
+      "message": "main actor-isolated static property 'presenceRetryInterval' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/ClipboardStore/ClipboardStore.swift",
+      "message": "main actor-isolated static property 'supportedTypes' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/ClipboardStore/ClipboardWritePayload.swift",
+      "message": "main actor-isolated static property 'maximumEntryBytes' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Services/ClipboardStore/SmartPinboardRules.swift",
+      "message": "main actor-isolated static property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Core/AOMAccessWatch.swift",
+      "message": "converting non-Sendable function value to '@Sendable () -> [AOMAccessWatch.Entry]' may introduce data races",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Dictation/DictationController.swift",
+      "message": "conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Extras/AOMExtras.swift",
+      "message": "converting function value of type '@MainActor (AOMExtra) -> (any AOMExtraService)?' to '(AOMExtra) -> (any AOMExtraService)?' loses global actor 'MainActor'; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Extras/AppRest.swift",
+      "message": "'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Services/Extras/DesktopNumber.swift",
+      "message": "main actor-isolated static property 'instantKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Extras/LidAwake.swift",
+      "message": "converting non-Sendable function value to '@Sendable (Notification) -> Void' may introduce data races",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Extras/WindowGrab.swift",
+      "message": "main actor-isolated static property 'modifiersKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Extras/Workspaces.swift",
+      "message": "capture of 'item' with non-Sendable type 'Workspaces.Item' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Extras/Workspaces.swift",
+      "message": "capture of 'items' with non-Sendable type '[(Workspaces.Item, CGRect)]' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Extras/Workspaces.swift",
+      "message": "capture of 'one' with non-Sendable type 'Workspaces.Item' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Extras/Workspaces.swift",
+      "message": "expression of type 'Bool' is unused",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Extras/Workspaces.swift",
+      "message": "main actor-isolated static property 'keysKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Files/FileCopies.swift",
+      "message": "main actor-isolated static property 'dpi' cannot be accessed from outside of the actor; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Files/RemoteFilesModel.swift",
+      "message": "'weak' ownership of capture 'job' differs from implicitly-captured strong reference in outer scope",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Files/SubmissionInspector.swift",
+      "message": "converting non-Sendable function value to '@Sendable () -> SubmissionInspector.Mounts' may introduce data races",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/InputSources/HangulLayoutConverter.swift",
+      "message": "main actor-isolated static property 'shared' can not be referenced from a Sendable closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/InputSources/KeyboardMonitor.swift",
+      "message": "main actor-isolated static property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/InputSources/QuickInputSwitcher.swift",
+      "message": "capture of 'tap' with non-Sendable type 'QuickInputSwitchTap?' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/MenuBar/MenuBarWeather.swift",
+      "message": "main actor-isolated static property 'maxAge' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Services/Palette/FileNames.swift",
+      "message": "capture 'shelf' was never used",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Palette/PaletteLauncherData.swift",
+      "message": "capture of 'query' with non-Sendable type 'NSMetadataQuery?' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Palette/PaletteRecentFiles.swift",
+      "message": "capture of 'query' with non-Sendable type 'NSMetadataQuery?' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/PointerEngine/DrawingGestureMonitor.swift",
+      "message": "main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/PresetManager/PresetManager.swift",
+      "message": "main actor-isolated static property 'exceptionsKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/PresetManager/PresetManager.swift",
+      "message": "main actor-isolated static property 'formerHiddenKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/PresetManager/PresetManager.swift",
+      "message": "main actor-isolated static property 'hiddenKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/PresetManager/PresetManager.swift",
+      "message": "main actor-isolated static property 'keysKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/PresetManager/PresetManager.swift",
+      "message": "main actor-isolated static property 'keysTooKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/PresetManager/PresetManager.swift",
+      "message": "main actor-isolated static property 'knownKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/PresetManager/PresetManager.swift",
+      "message": "main actor-isolated static property 'quickActionsKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Settings/AOMModuleSwitches.swift",
+      "message": "main actor-isolated static property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Services/Settings/PreferenceResetRegistry.swift",
+      "message": "main actor-isolated static property 'defaultsKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Services/SharedOutputRenderer/SharedOutputRenderer.swift",
+      "message": "capture of 'existing' with non-Sendable type 'SharedOutputRenderer.DeviceGraph' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/SharedOutputRenderer/SharedOutputRenderer.swift",
+      "message": "capture of 'graph' with non-Sendable type 'SharedOutputRenderer.DeviceGraph' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/SharedOutputRenderer/SharedOutputRenderer.swift",
+      "message": "capture of 'graph' with non-Sendable type 'SharedOutputRenderer.DeviceGraph?' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/SharedOutputRenderer/SharedOutputRenderer.swift",
+      "message": "capture of 'preparation' with non-Sendable type 'SharedOutputRenderer.Preparation' in a '@Sendable' closure",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Services/SystemTools/NetworkThroughput.swift",
+      "message": "reference to captured var 'self' in concurrently-executing code; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/TimeTracking/TimeTracker.swift",
+      "message": "converting non-Sendable function value to '@Sendable @convention(block) () -> Void' may introduce data races",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Today/FileReturnNotifications.swift",
+      "message": "passing non-Sendable parameter 'completion' to function expecting a '@Sendable' closure",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Services/TrackpadUtilityGestures/SwishDockMenuBarGestures.swift",
+      "message": "add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'AOMCore'",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/TrackpadUtilityGestures/SwishDockMenuBarGestures.swift",
+      "message": "capture of 'limit' with non-Sendable type 'AXDeadline' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/TrackpadUtilityGestures/TitleBarWindowSnap+Gestures.swift",
+      "message": "capture of 'apps' with non-Sendable type '[Dictionary<pid_t, [(key: String, target: WindowManager.Target, frame: CGRect)]>.Values.Element]' (aka 'Array<Array<(key: String, target: WindowManager.Target, frame: CGRect)>>') in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/TrackpadUtilityGestures/TitleBarWindowSnap+Gestures.swift",
+      "message": "capture of 'candidates' with non-Sendable type '[(String, SwishSnap.Place, WindowManager.Target)]' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/TrackpadUtilityGestures/TitleBarWindowSnap+Gestures.swift",
+      "message": "capture of 'state' with non-Sendable type 'TitleBarWindowSnap.DragState' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/TrackpadUtilityGestures/TitleBarWindowSnap+Gestures.swift",
+      "message": "capture of 'windows' with non-Sendable type '[String : WindowManager.Target]' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/TrackpadUtilityGestures/TrackpadMonitor.swift",
+      "message": "main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/TrackpadUtilityGestures/TrackpadMonitor.swift",
+      "message": "main actor-isolated static property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Services/TrackpadUtilityGestures/TrackpadUtilityGestures+System.swift",
+      "message": "passing non-Sendable parameter 'work' to function expecting a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/TrackpadUtilityGestures/TrackpadUtilityGestures.swift",
+      "message": "passing non-Sendable parameter 'work' to function expecting a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Utilities/AOMCleaningMode.swift",
+      "message": "main actor-isolated static property 'holdSeconds' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Utilities/AOMCleaningMode.swift",
+      "message": "main actor-isolated static property 'standardLength' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Utilities/ClosedThingsWatcher.swift",
+      "message": "add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'ApplicationServices'",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Utilities/ClosedThingsWatcher.swift",
+      "message": "capture of 'ear' with non-Sendable type 'ClosedThingsWatcher.Ear' in a '@Sendable' closure",
+      "sites": 3
+    },
+    {
+      "file": "AllOfMacOS/Services/Utilities/ClosedThingsWatcher.swift",
+      "message": "capture of 'ear' with non-Sendable type 'ClosedThingsWatcher.Ear?' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Utilities/ClosedThingsWatcher.swift",
+      "message": "capture of 'element' with non-Sendable type 'AXUIElement' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Utilities/ClosedThingsWatcher.swift",
+      "message": "converting non-Sendable function value to '@Sendable (NSRunningApplication?, (any Error)?) -> Void' may introduce data races",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Services/Utilities/ClosedThingsWatcher.swift",
+      "message": "main actor-isolated static property 'patience' can not be referenced from a Sendable closure",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Services/Utilities/WindowStash.swift",
+      "message": "capture of 'target' with non-Sendable type 'WindowManager.Target' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/Utilities/WindowStash.swift",
+      "message": "main actor-isolated static property 'slide' can not be referenced from a Sendable closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/WindowManager/AOMDesk.swift",
+      "message": "capture of 'found' with non-Sendable type '[WindowManager.OpenWindow]' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/WindowManager/SnapPreviewOverlay.swift",
+      "message": "main actor-isolated property 'generation' can not be referenced from a Sendable closure",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Services/WindowManager/SnapPreviewOverlay.swift",
+      "message": "main actor-isolated property 'panel' can not be referenced from a Sendable closure",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Services/WindowManager/WindowManager.swift",
+      "message": "main actor-isolated static property 'directions' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Services/WindowManager/WindowPartReader.swift",
+      "message": "converting non-Sendable function value to '@Sendable @convention(block) () -> Void' may introduce data races",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Views/Annotation/AnnotationEditor+Output.swift",
+      "message": "add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'AOMCore'",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Annotation/AnnotationEditor+Output.swift",
+      "message": "capture of 'document' with non-Sendable type 'AnnotationDocument' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Audio/AppAudioMixer.swift",
+      "message": "conformance of 'AudioSurfaceUpdates<Service>' to protocol 'ObservableObject' crosses into main actor-isolated code and can cause data races; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Audio/AppAudioMixer.swift",
+      "message": "no 'async' operations occur within 'await' expression",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Capture/CaptureShelf.swift",
+      "message": "main actor-isolated property 'entry' can not be referenced from a nonisolated context",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Views/Capture/QuickAccessOverlay.swift",
+      "message": "converting non-Sendable function value to '@Sendable (CGImage) -> CGImage?' may introduce data races",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Views/Clipboard/ClipboardPanelSheets.swift",
+      "message": "main actor-isolated property 'bounds' can not be referenced from a nonisolated context",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Clipboard/ClipboardPanelState.swift",
+      "message": "reference to captured var 'self' in concurrently-executing code; this is an error in the Swift 6 language mode",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Views/Clipboard/ClipboardPanelState.swift",
+      "message": "reference to captured var 'store' in concurrently-executing code; this is an error in the Swift 6 language mode",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Views/Clipboard/ClipboardSettingsView.swift",
+      "message": "main actor-isolated static property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Clipboard/ClipboardTextEditorWindow.swift",
+      "message": "main actor-isolated static property 'maximumEntryBytes' can not be referenced from a nonisolated autoclosure; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Coach/AOMCoach.swift",
+      "message": "conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Design/AOMToolScaffold.swift",
+      "message": "backward matching of the unlabeled trailing closure is deprecated; label the argument with 'before' to suppress this warning",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Files/FileCompareView.swift",
+      "message": "reference to captured var 'self' in concurrently-executing code; this is an error in the Swift 6 language mode",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Views/Focus/FocusPage.swift",
+      "message": "using '_' to ignore the result of a Void-returning function is redundant",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Launcher/AOMLauncherController.swift",
+      "message": "result of call to 'makeFirstResponder' is unused",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Launcher/QuickCommandPalette+Content.swift",
+      "message": "main actor-isolated static property 'shared' can not be referenced from a Sendable closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/MenuBar/AOMStatusPanelController.swift",
+      "message": "conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Shell/AOMModuleOffNotice.swift",
+      "message": "using '_' to ignore the result of a Void-returning function is redundant",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Shell/AOMPageHost.swift",
+      "message": "'weak' ownership of capture 'memory' differs from implicitly-captured strong reference in outer scope",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Shell/TutorialView.swift",
+      "message": "backward matching of the unlabeled trailing closure is deprecated; label the argument with 'opened' to suppress this warning",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Snippets/SnippetCaretForm.swift",
+      "message": "main actor-isolated static property 'shared' can not be referenced from a Sendable closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/SystemTools/AOMMacDrawing.swift",
+      "message": "main actor-isolated static property 'current' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/SystemTools/BackupSheet.swift",
+      "message": "backward matching of the unlabeled trailing closure is deprecated; label the argument with 'before' to suppress this warning",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Tiling/WindowSwitcherOverlay.swift",
+      "message": "add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'AOMCore'",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Tiling/WindowSwitcherOverlay.swift",
+      "message": "capture of 'limit' with non-Sendable type 'AXDeadline' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Utilities/AOMMirrorView.swift",
+      "message": "add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'AVFoundation'",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Utilities/AOMMirrorView.swift",
+      "message": "capture of 'device' with non-Sendable type 'AVCaptureDevice' in a '@Sendable' closure",
+      "sites": 2
+    },
+    {
+      "file": "AllOfMacOS/Views/Utilities/AOMMirrorView.swift",
+      "message": "capture of 'output' with non-Sendable type 'AVCaptureAudioDataOutput' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Utilities/AOMMirrorView.swift",
+      "message": "capture of 'output' with non-Sendable type 'AVCaptureAudioDataOutput?' in a '@Sendable' closure",
+      "sites": 1
+    },
+    {
+      "file": "AllOfMacOS/Views/Utilities/AOMMirrorView.swift",
+      "message": "capture of 'session' with non-Sendable type 'AVCaptureSession' in a '@Sendable' closure",
+      "sites": 4
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+"""The warning ratchet tolerates moved lines, not new sites or other modules."""
+import importlib.util
+import unittest
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("ci_swift_warnings", Path(__file__).with_name("ci_swift_warnings.py"))
+warnings_module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(warnings_module)
+warnings = warnings_module.warnings
+
+
+class SwiftWarningInventory(unittest.TestCase):
+    def test_batch_repetitions_color_and_line_movement_do_not_consume_another_slot(self):
+        message = "capture of 'value' with non-Sendable type"
+        old = f"/Users/runner/work/AOM/AOM/AOMCore/Models/Thing.swift:21:9: warning: {message} [#SendableClosureCaptures]"
+        current = f"AOMCore/Models/Thing.swift:28:11: warning: {message}"
+        self.assertEqual(warnings([old, old]), warnings(["\033[33m" + current + "\033[0m", current]))
+
+    def test_incremental_build_cannot_spend_two_slots_in_one_file_or_another_files_slot(self):
+        old = "AOMCore/Views/Thing.swift:7:3: warning: accidental cross-actor access"
+        duplicate = old.replace(":7:", ":17:")
+        other = old.replace("Thing.swift", "Another.swift")
+        extra = warnings([old, duplicate, other]) - warnings([old])
+        self.assertEqual(sum(extra.values()), 2)
+        self.assertEqual({file for file, _ in extra}, {"AOMCore/Views/Thing.swift", "AOMCore/Views/Another.swift"})
+
+    def test_compiler_notes_timing_and_tests_are_not_release_warnings(self):
+        lines = ["AOMCore/Thing.swift:1:9: note: this is a note",
+                 "AllOfMacOSTests/T.swift:1:9: warning: test-only",
+                 "AOMCore/T.swift:1:9: warning: instance method took 152ms to type-check",
+                 "signed-release\tBuild\t2026-12-29T11:18:30Z /Users/runner/work/AOM/AOM/AOMMain/main.swift:2:1: warning: new"]
+        self.assertEqual(warnings(lines), {("AOMMain/main.swift", "new"): 1})
+
+
+if __name__ == "__main__":
+    unittest.main()
