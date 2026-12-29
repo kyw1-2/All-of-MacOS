@@ -76,6 +76,17 @@ enum WorkflowVariables {
         return result
     }
 
+    /// A script's trailing newline is not part of the number. Always accept
+    /// AOM's stored dot notation and the current decimal mark, never parse
+    /// just a prefix or silently join separate lines.
+    static func number(_ raw: String, locale: Locale = .current) -> Double? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let value = Double(text) { return value }
+        guard let mark = locale.decimalSeparator, !mark.isEmpty, mark != ".",
+              text.contains(mark), !text.contains(".") else { return nil }
+        return Double(text.replacingOccurrences(of: mark, with: "."))
+    }
+
     static func value(_ name: String) -> String? {
         lock.lock(); defer { lock.unlock() }
         return values[name]

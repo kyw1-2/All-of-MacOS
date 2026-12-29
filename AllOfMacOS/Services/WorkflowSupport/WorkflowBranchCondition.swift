@@ -43,7 +43,7 @@ enum WorkflowBranchCondition {
     }
     static func compare(_ source: String, with value: String, operation: String) -> Bool {
         func numbers() -> (Double, Double)? {
-            guard let a = Double(source.trimmingCharacters(in: .whitespaces)), let b = Double(value.trimmingCharacters(in: .whitespaces)),
+            guard let a = WorkflowVariables.number(source), let b = WorkflowVariables.number(value),
                   a.isFinite, b.isFinite else { return nil }
             return (a, b)
         }

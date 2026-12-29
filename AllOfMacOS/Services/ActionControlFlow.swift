@@ -291,7 +291,7 @@ enum ControlFlowActions {
     @discardableResult
     static func adjust(variable name: String, by delta: Double) -> Bool {
         guard delta.isFinite else { return false }
-        let current = WorkflowVariables.value(name).flatMap { Double($0.trimmingCharacters(in: .whitespaces)) } ?? 0
+        let current = WorkflowVariables.value(name).flatMap { WorkflowVariables.number($0) } ?? 0
         let next = current + delta
         guard next.isFinite else { return false }
         return WorkflowVariables.set(name, value: format(next))
