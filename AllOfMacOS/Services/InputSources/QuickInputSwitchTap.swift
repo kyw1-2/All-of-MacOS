@@ -122,17 +122,23 @@ final class QuickInputSwitchTap {
     /// another app or a password field in front by now, letters are let go.
     /// Keys that went down before the wait still come up.
     private func release() {
+        if !queue.isIdle, began != place() { return leavePlace(nil) }
         holding = nil
-        let waiting = queue.giveUp()
-        guard !waiting.isEmpty else { return }
-        guard let began, place() != began else { return waiting.forEach { send($0, nil) } }
+        queue.giveUp().forEach { send($0, nil) }
+    }
+
+    /// Cancel the whole old batch, including any queued switch. Preserve
+    /// modifier transitions and releases for keys already sent before it.
+    private func leavePlace(_ proxy: CGEventTapProxy?) {
+        holding = nil
         var down = Set<Int64>()
-        for event in waiting {
+        for event in queue.giveUp() {
             let code = event.getIntegerValueField(.keyboardEventKeycode)
             switch event.type {
-            case .keyDown: down.insert(code)
-            case .keyUp: if down.remove(code) == nil { send(event, nil) }
-            default: send(event, nil)
+            case .keyDown:
+                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { down.insert(code) }
+            case .keyUp: if down.remove(code) == nil { send(event, proxy) }
+            default: send(event, proxy)
             }
         }
     }
@@ -144,6 +150,9 @@ final class QuickInputSwitchTap {
             return .passUnretained(event)
         }
         let code = event.getIntegerValueField(.keyboardEventKeycode)
+        // Check before both the barrier and the first real key in the new
+        // app. Otherwise that key joins the old batch and is lost with it.
+        if !queue.isIdle, began != place() { leavePlace(proxy) }
         if event.getIntegerValueField(.eventSourceUserData) == SyntheticInput.selfTag {
             guard code == Self.barrierKey else { return .passUnretained(event) }
             let next = queue.drain()
