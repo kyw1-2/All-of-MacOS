@@ -18,14 +18,35 @@ candidate="$trial/All of MacOS.app"
 /usr/bin/codesign --force --options runtime --sign "$selector" --entitlements "$root/AllOfMacOS/AllOfMacOS.entitlements" "$candidate"
 codesign --verify --deep --strict "$candidate"
 codesign -d --verbose=4 "$candidate" 2>&1 | grep -E '^CodeDirectory .*flags=.*\([^)]*runtime' >/dev/null
-status=0
-"$candidate/Contents/MacOS/AllOfMacOS" --aom-selftest-webp "$trial/result.json" || status=$?
-{
-    echo '### Hardened copy: bundled WebP compatibility (experimental)'
-    if [[ "$status" -eq 0 ]] && python3 -I -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])).get("success") is not True)' "$trial/result.json"; then
-        echo 'Encode/decode passed with CS_RUNTIME and the release identity on this runner.'
-    else
-        echo "Encode/decode did **not** verify (process exit $status). Do not enable full-app hardening on this evidence."
-    fi
-    echo 'The published app was not re-signed. AU loading, camera, Apple Events, prior TCC grants, and hardware-helper recovery were not exercised by this check.'
-} | tee -a "${GITHUB_STEP_SUMMARY:?}"
+# A broken startup/awaited framework must leave a bounded, negative receipt,
+# not consume the signed job's entire timeout. Setup/signature failures above
+# still fail this job. A positive receipt requires both process and image data.
+python3 -I - "$candidate/Contents/MacOS/AllOfMacOS" "$trial/result.json" <<'PY' | tee -a "${GITHUB_STEP_SUMMARY:?}"
+import json, pathlib, subprocess, sys
+app, report = sys.argv[1], pathlib.Path(sys.argv[2])
+print("### Hardened copy: bundled WebP compatibility (experimental)")
+try:
+    result = subprocess.run([app, "--aom-selftest-webp", report], timeout=45, check=False)
+except subprocess.TimeoutExpired:
+    issue = "self-test did not exit within 45 seconds"
+else:
+    try:
+        record = json.loads(report.read_bytes())
+    except (OSError, ValueError):
+        record = {}
+    if not isinstance(record, dict): record = {}
+    if result.returncode == 0 and record.get("success") is True and record.get("codec") is True:
+        issue = ""
+    elif record.get("codec") is False:
+        issue = "bundled codec unavailable"
+    elif record.get("success") is False:
+        issue = "codec or image comparison failed"
+    else:
+        issue = f"process exited {result.returncode}; no verified successful report"
+if issue:
+    print(f"Encode/decode did **not** verify: {issue}. Do not promote full-app hardening.")
+else:
+    print("Encode/decode passed with CS_RUNTIME and the release identity on this runner.")
+print("The published app was not re-signed. AU loading, camera, Apple Events, prior TCC grants, "
+      "and hardware-helper recovery were not exercised by this check.")
+PY
