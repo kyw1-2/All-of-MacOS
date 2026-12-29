@@ -218,6 +218,24 @@ final class AOM727Tests: XCTestCase {
         XCTAssertEqual(whole.width, 64)
     }
 
+    func testRepeatingBandUsesTheRestOfTheOverlap() throws {
+        func image(_ offset: Int) throws -> CGImage {
+            let context = try XCTUnwrap(CGContext(data: nil, width: 64, height: 120, bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            for row in 0..<120 {
+                let y = row + offset
+                let gray = y < 100 ? CGFloat((y / 10) % 2) : CGFloat(y) / 255
+                context.setFillColor(gray: gray, alpha: 1)
+                context.fill(CGRect(x: 0, y: 119 - row, width: 64, height: 1))
+            }
+            return try XCTUnwrap(context.makeImage())
+        }
+        let first = try image(0)
+        var stitcher = ScrollingCaptureService.BandStitcher(first: first, direction: .vertical)
+        XCTAssertEqual(stitcher.add(try image(30), after: first), 30)
+        XCTAssertEqual(stitcher.compose()?.height, 150)
+    }
+
     /// A list as an app draws it: rows 56 pixels high, alike but for the
     /// lengths of a name and a size.
     private func list(offset: Int) -> CGImage {
