@@ -156,26 +156,6 @@ final class AOM94ExtrasTests: XCTestCase {
         XCTAssertEqual(AOMVolumeCapRow.choices(with: 40), [10, 20, 30, 40, 50, 60, 70])
     }
 
-    // MARK: Music
-
-    func testMusicIsEndedOnlyWhenNobodyOpenedIt() {
-        var signs = MusicGuard.Signs()
-        XCTAssertFalse(MusicGuard.ends(always: false, shift: false, signs: signs, at: 100), "Opened by hand")
-        signs.playKey = 98
-        XCTAssertTrue(MusicGuard.ends(always: false, shift: false, signs: signs, at: 100))
-        XCTAssertFalse(MusicGuard.ends(always: false, shift: false, signs: signs, at: 104))
-        signs = .init(playKey: nil, headphones: 96)
-        XCTAssertTrue(MusicGuard.ends(always: false, shift: false, signs: signs, at: 100))
-        XCTAssertTrue(MusicGuard.ends(always: true, shift: false, signs: .init(), at: 100))
-        XCTAssertFalse(MusicGuard.ends(always: true, shift: true, signs: .init(), at: 100), "⇧ lets it open")
-    }
-
-    func testThePlayKeyIsToldFromTheVolumeKeys() {
-        XCTAssertTrue(MusicGuard.isPlayKey(16 << 16 | 0x0a << 8))
-        XCTAssertFalse(MusicGuard.isPlayKey(16 << 16 | 0x0b << 8), "Its release")
-        XCTAssertFalse(MusicGuard.isPlayKey(0 << 16 | 0x0a << 8), "Volume up")
-    }
-
     // MARK: Cut and paste in Finder
 
     func testWhatWasCutIsForgottenWithTheNextCopy() {

@@ -1,11 +1,8 @@
 import AOMCore
 import SwiftUI
 
-/// 9.4, on Audio › Devices & Effects: sound that goes down by itself (C4, C1),
-/// and Music that stays closed (C3).
+/// 9.4, on Audio › Devices & Effects: sound that goes down by itself (C4, C1).
 struct AudioQuietSections: View {
-    @AppStorage(MusicGuard.insteadKey) private var instead = ""
-
     var body: some View {
         AOMModuleSection("Quiet by Itself",
                    help: "The limit only ever lowers the volume. Choosing another output yourself changes nothing, and a volume set by hand is kept. A short sound, like a message coming in, doesn’t lower music.") {
@@ -26,19 +23,6 @@ struct AudioQuietSections: View {
                 }
             } else {
                 AOMSettingRow(AOMExtra.duckMusic.title, detail: "Needs macOS 14.2 or later", symbol: AOMExtra.duckMusic.symbol) { EmptyView() }
-            }
-        }
-        AOMModuleSection("Music App", help: "Without a key or earphones that explain it, Music was opened by you and opens as usual.") {
-            AOMExtraSwitchRow(.musicGuard)
-            AOMExtraAccessNotice(.musicGuard)
-            AOMExtraOptions(.musicGuard) {
-                AOMStoredToggleRow("Keep Music closed always", detail: "Hold ⇧ while opening it to let it open", symbol: "lock", key: MusicGuard.alwaysKey, usual: false)
-                AOMSettingRow("Open instead", symbol: "arrow.up.forward.app", indent: true) {
-                    AOMAppField("", none: "Nothing", bundleID: Binding(get: { instead }, set: {
-                        instead = $0
-                        NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
-                    }))
-                }
             }
         }
     }

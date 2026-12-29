@@ -6,7 +6,7 @@ import AppKit
 /// is off: no tap, no observer, no timer.
 enum AOMExtra: String, CaseIterable, Identifiable {
     // Windows, keys and sound
-    case windowGrab, volumeLimit, musicGuard, finderCut
+    case windowGrab, volumeLimit, finderCut
     // Finder and the ports
     case finderMenu, cableReport, archivePreview
     // Displays and sleep
@@ -49,7 +49,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
     var keywords: [String] { words.keywords }
 
     /// Those that are finished, for the lists that show them all.
-    static let built: [AOMExtra] = [.windowGrab, .volumeLimit, .musicGuard, .finderCut,
+    static let built: [AOMExtra] = [.windowGrab, .volumeLimit, .finderCut,
                                     .finderMenu, .cableReport, .archivePreview,
                                     .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber,
                                     .agentLimits, .hangulDocuments, .serverWatch,
@@ -74,10 +74,6 @@ enum AOMExtra: String, CaseIterable, Identifiable {
             Words(title: "Volume limit", detail: "Lowers a loud speaker after waking or when headphones go away",
                   symbol: "speaker.badge.exclamationmark", place: .page(.audio), path: "Audio › Devices & Effects",
                   keywords: ["loud", "wake", "headphones", "unplug", "큰 소리", "음량 제한", "이어폰", "깨어날 때"])
-        case .musicGuard:
-            Words(title: "Stop Music from opening by itself", detail: "The Play key and earphones no longer open it",
-                  symbol: "music.note", place: .page(.audio), path: "Audio › Devices & Effects",
-                  keywords: ["notunes", "itunes", "play key", "apple music", "뮤직", "애플 뮤직", "재생 키", "저절로"])
         case .finderCut:
             Words(title: "Cut and paste files in Finder", detail: "⌘X, then ⌘V moves them",
                   symbol: "scissors", place: .page(.files), path: "Files › In Finder",
@@ -189,7 +185,6 @@ final class AOMExtras {
         switch extra {
         case .windowGrab: WindowGrab()
         case .volumeLimit: VolumeLimit()
-        case .musicGuard: MusicGuard()
         case .finderCut: FinderCut()
         case .finderMenu: FinderMenuHost()
         case .matchBrightness: MatchBrightness()

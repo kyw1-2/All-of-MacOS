@@ -22,6 +22,7 @@ final class AOM94SettingsKeptTests: XCTestCase {
 
     func testRemovedHelpersStayDormantAcrossResetAndRestore() {
         let retired = [
+            "musicGuard",
             "holdToQuit",
             "lastWindowQuit",
             "dockHide",
