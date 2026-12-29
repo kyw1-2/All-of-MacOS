@@ -240,11 +240,24 @@ final class AOM95AppRestTests: XCTestCase {
         XCTAssertEqual(family, [10, 11, 12, 13])
     }
 
-    func testTheGuardWakesEachInItsOwnWay() {
+    func testTheGuardWakesEachInItsOwnWay() throws {
+        func member(_ pid: pid_t) -> AppRestMember { .init(process: .init(pid: pid, started: 100), executable: "app") }
         XCTAssertNil(AppRest.waking([:]))
-        XCTAssertEqual(AppRest.waking([5: .init(pids: [5, 6], isStopped: true)]), "kill -CONT 6 5")
-        XCTAssertEqual(AppRest.waking([5: .init(pids: [5, 6], isStopped: true), 8: .init(pids: [8, 9], isStopped: false)]),
-                       "kill -CONT 6 5; for p in 8 9; do /usr/sbin/taskpolicy -B -p $p; done")
+        let receipt = try XCTUnwrap(AppRest.waking([5: .init(members: [member(5), member(6)], isStopped: true),
+                                                   8: .init(members: [member(8), member(9)], isStopped: false)]))
+        var pids: [pid_t] = [], changes: [AppRestProcess.Change] = []
+        XCTAssertTrue(AppRestRecovery.run(receipt, read: { member($0).process }, issue: { changes.append($0); pids.append($1) }))
+        XCTAssertEqual(pids, [6, 5, 9, 8], "helpers wake before the application")
+        XCTAssertEqual(changes, [.resume, .resume, .restorePriority, .restorePriority])
+
+        var signals = 0
+        let reused = AppRestProcess(pid: 5, started: 200)
+        XCTAssertTrue(AppRestRecovery.run(receipt, read: { $0 == 5 ? reused : nil }, issue: { _, _ in signals += 1 }))
+        for change in [AppRestProcess.Change.stop, .slow, .resume, .restorePriority] {
+            member(5).process.perform(change, read: { _ in reused }, issue: { _, _ in signals += 1 })
+        }
+        XCTAssertEqual(signals, 0, "no old PID reaches either the live change or the crash guard's syscall")
+        XCTAssertFalse(AppRestRecovery.run("not a receipt", read: { _ in nil }, issue: { _, _ in XCTFail() }))
     }
 
     private func status(_ pid: pid_t) -> UInt32? {
@@ -276,7 +289,8 @@ final class AOM95AppRestTests: XCTestCase {
         try program.run()
         let pid = program.processIdentifier, stopped = UInt32(SSTOP)
         defer { kill(pid, SIGKILL); AppRest.resting.withValue { $0[pid] = nil } }
-        let rest = AppRest.Rest(pids: [pid], isStopped: true)
+        let member = try XCTUnwrap(AppRestMember.current(pid))
+        let rest = AppRest.Rest(members: [member], isStopped: true)
         AppRest.apply(rest)
         XCTAssertTrue(waits(for: stopped, pid))
         AppRest.touch(pid)
@@ -288,10 +302,9 @@ final class AOM95AppRestTests: XCTestCase {
         // What the guard runs when AOM was killed.
         AppRest.apply(rest)
         XCTAssertTrue(waits(for: stopped, pid))
-        let shell = try Process.run(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", XCTUnwrap(AppRest.waking([pid: rest]))])
-        shell.waitUntilExit()
+        XCTAssertTrue(AppRestRecovery.run(try XCTUnwrap(AppRest.waking([pid: rest]))))
         XCTAssertNotEqual(status(pid), stopped)
-        let slow = AppRest.Rest(pids: [pid], isStopped: false)
+        let slow = AppRest.Rest(members: [member], isStopped: false)
         let usual = try XCTUnwrap(priority(pid))
         AppRest.apply(slow)
         XCTAssertLessThan(try XCTUnwrap(priority(pid)), usual, "in the background class")

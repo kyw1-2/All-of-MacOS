@@ -23,15 +23,19 @@ final class KeyMappingGuard {
         lock.lock()
         defer { lock.unlock() }
         guard json != self.json || (json != nil && process?.isRunning != true) else { return true }
-        if let pipe {
-            // "done": the mapping was given back, or another guard has it.
-            try? pipe.fileHandleForWriting.write(contentsOf: Data("done\n".utf8))
-            try? pipe.fileHandleForWriting.close()
+        // Do not release a working guard until its replacement is running.
+        // A process-limit or launch error must not strand apps AOM stopped.
+        let previousPipe = pipe
+        func dismissPrevious() {
+            guard let previousPipe else { return }
+            try? previousPipe.fileHandleForWriting.write(contentsOf: Data("done\n".utf8))
+            try? previousPipe.fileHandleForWriting.close()
         }
-        process = nil
-        pipe = nil
-        self.json = json
-        guard let json else { return true }
+        guard let json else {
+            dismissPrevious()
+            self.json = nil; pipe = nil; process = nil
+            return true
+        }
         let task = Process(), input = Pipe()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
         task.arguments = ["-c", Self.script, "aom-key-guard"] + command + [json]
@@ -43,12 +47,13 @@ final class KeyMappingGuard {
         // Writing to a guard someone killed is no reason to end.
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         do { try task.run() } catch {
-            self.json = nil
             GestureLog.shared.logFromAnyThread("Key guard did not start: \(error.localizedDescription)", level: .error)
             return false
         }
         process = task
         pipe = input
+        self.json = json
+        dismissPrevious()
         return true
     }
 }

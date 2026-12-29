@@ -40,7 +40,7 @@ final class AppRest: ObservableObject, AOMExtraService {
 
     struct Rest: Equatable, Sendable {
         /// The app first, then all that belongs to it.
-        var pids: [pid_t]
+        var members: [AppRestMember]
         var isStopped: Bool
         /// Up for a moment, until then.
         var upUntil: Date?
@@ -141,6 +141,31 @@ final class AppRest: ObservableObject, AOMExtraService {
         return [root] + own.sorted()
     }
 
+    /// Take each process's birth and its parent from the same kernel read.
+    /// If a parent PID now identifies a newer process than its "child", that
+    /// edge is stale. No unreadable member is given a PID-only fallback.
+    nonisolated private static func members(of root: AppRestMember, others: Set<pid_t>) -> [AppRestMember]? {
+        var parents: [pid_t: pid_t] = [:], processes: [pid_t: AppRestProcess] = [:]
+        for pid in PaletteProcesses.allPIDs() {
+            guard let record = PaletteProcesses.bsd(pid),
+                  let identity = AppRestProcess.sample(pid, from: record) else { continue }
+            parents[pid] = record.ppid
+            processes[pid] = identity
+        }
+        guard processes[root.process.pid] == root.process else { return nil }
+        let validParents = parents.filter { pid, parent in
+            guard let ancestor = processes[parent], let child = processes[pid] else { return true }
+            return ancestor.started <= child.started
+        }
+        let family = Self.family(of: root.process.pid, others: others, parents: validParents, responsible: { Self.responsible($0) })
+        let result = family.compactMap { pid -> AppRestMember? in
+            guard let process = processes[pid], let path = PaletteProcesses.path(pid) else { return nil }
+            return AppRestMember(process: process, executable: path)
+        }
+        guard result.first == root else { return nil }
+        return result
+    }
+
     /// The app macOS holds responsible for a program that launchd started.
     nonisolated private static func responsible(_ pid: pid_t) -> pid_t? {
         guard #available(macOS 14.2, *) else { return nil }
@@ -188,7 +213,7 @@ final class AppRest: ObservableObject, AOMExtraService {
 
     private func lookAtFamily(_ pid: pid_t) {
         waits[pid] = nil
-        guard isChosen(pid) else { return }
+        guard isChosen(pid), let root = AppRestMember.current(pid) else { return }
         let others = Set(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
             .union([getpid()]).subtracting([pid])
         let stops = way == .stop
@@ -197,50 +222,58 @@ final class AppRest: ObservableObject, AOMExtraService {
             // stopped, only slowed down.
             let sound = AOMInUse.sound(), heard = sound.map { $0.playing.union($0.recording) } ?? []
             let stops = stops && sound != nil
-            let family = heard.contains(pid) ? [] : Self.family(of: pid, others: others, parents: FocusSystemProbes.parentMap(), responsible: { Self.responsible($0) })
+            let family = heard.contains(pid) ? nil : Self.members(of: root, others: others)
             AOMMain.async { [weak self] in
-                guard let self else { return }
-                if family.isEmpty { self.heard.insert(pid); return }
-                self.layDown(pid, Rest(pids: family, isStopped: stops))
+                guard let self, AppRestMember.current(pid) == root else { return }
+                if heard.contains(pid) { self.heard.insert(pid); return }
+                guard let family else { return }
+                self.layDown(pid, Rest(members: family, isStopped: stops && self.way == .stop))
             }
         }
     }
 
     /// On the main thread, where the news of an app in front comes too.
     private func layDown(_ pid: pid_t, _ found: Rest) {
-        guard isChosen(pid) else { return }
-        var rest = found, all = Self.resting.value
-        all[pid] = rest
-        // Nobody would wake it if AOM ended now: it is only slowed down then.
-        if !guardian.protect(Self.waking(all), command: ["/bin/sh", "-c"]) { rest.isStopped = false }
-        Self.resting.withValue { $0[pid] = rest }
-        Self.apply(rest)
+        guard isChosen(pid), Self.resting.value[pid] == nil, let root = found.members.first,
+              AppRestMember.current(pid) == root else { return }
+        var all = Self.resting.value
+        all[pid] = found
+        // An app not protected by a running guard is left as it is.
+        guard protect(all) else { return }
+        Self.resting.withValue { $0[pid] = found }
+        Self.apply(found)
         changed()
     }
 
     // MARK: Down and up
 
     nonisolated static func apply(_ rest: Rest) {
-        for pid in rest.pids {
-            if rest.isStopped { kill(pid, SIGSTOP) } else { setpriority(PRIO_DARWIN_PROCESS, id_t(pid), PRIO_DARWIN_BG) }
+        for member in rest.members where PaletteProcesses.path(member.process.pid) == member.executable {
+            member.process.perform(rest.isStopped ? .stop : .slow)
         }
     }
 
     /// The helpers first: the app would take one that stands still for a hung one.
     nonisolated static func lift(_ rest: Rest) {
-        for pid in rest.pids.reversed() {
-            if rest.isStopped { kill(pid, SIGCONT) } else { setpriority(PRIO_DARWIN_PROCESS, id_t(pid), 0) }
+        for member in rest.members.reversed() {
+            member.process.perform(rest.isStopped ? .resume : .restorePriority)
         }
     }
 
-    /// Pure: the shell command that wakes all of them, nil without any.
+    /// The executable is fixed; only strictly typed recovery data (no paths
+    /// or command strings) are passed across the crash guard's pipe lease.
     nonisolated static func waking(_ resting: [pid_t: Rest]) -> String? {
         let list = resting.sorted { $0.key < $1.key }.map(\.value)
-        let stopped = list.filter(\.isStopped).flatMap { $0.pids.reversed() }, slowed = list.filter { !$0.isStopped }.flatMap(\.pids)
-        var parts: [String] = []
-        if !stopped.isEmpty { parts.append("kill -CONT " + stopped.map(String.init).joined(separator: " ")) }
-        if !slowed.isEmpty { parts.append("for p in " + slowed.map(String.init).joined(separator: " ") + "; do /usr/sbin/taskpolicy -B -p $p; done") }
-        return parts.isEmpty ? nil : parts.joined(separator: "; ")
+        let entries = list.flatMap { rest in
+            rest.members.reversed().map { AppRestRecovery.Entry(process: $0.process, resume: rest.isStopped) }
+        }
+        return AppRestRecovery.encode(entries)
+    }
+
+    @discardableResult private func protect(_ all: [pid_t: Rest]) -> Bool {
+        if all.isEmpty { return guardian.protect(nil) }
+        guard let executable = Bundle.main.executableURL?.path, let payload = Self.waking(all) else { return false }
+        return guardian.protect(payload, command: [executable, AppRestRecovery.flag])
     }
 
     private func wake(_ pid: pid_t) {
@@ -259,11 +292,16 @@ final class AppRest: ObservableObject, AOMExtraService {
 
     /// What a slowed app started meanwhile was slow from the start.
     private func liftNewcomers(of pid: pid_t, but rest: Rest) {
+        guard let root = rest.members.first, root.process.pid == pid else { return }
+        let others = Set(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
+            .union([getpid()]).subtracting([pid])
         queue.async {
-            let new = Self.family(of: pid, others: [getpid()], parents: FocusSystemProbes.parentMap(), responsible: { Self.responsible($0) })
-            // It may be down again already.
-            guard Self.resting.value[pid] == nil else { return }
-            for child in new where !rest.pids.contains(child) && Self.resting.value[child] == nil { setpriority(PRIO_DARWIN_PROCESS, id_t(child), 0) }
+            guard let family = Self.members(of: root, others: others),
+                  AppRestMember.current(pid) == root, Self.resting.value[pid] == nil else { return }
+            let previous = Set(rest.members.map { $0.process.pid })
+            for child in family where !previous.contains(child.process.pid) && Self.resting.value[child.process.pid] == nil {
+                child.process.perform(.restorePriority)
+            }
         }
     }
 
@@ -329,7 +367,7 @@ final class AppRest: ObservableObject, AOMExtraService {
         }
         let place = event.cgEvent?.location ?? CGPoint(x: point.x, y: AOMScreenCoords.primaryHeight - point.y)
         guard let owner = WindowHitSnapshot.current()?.hit(place)?.identity.ownerPID else { return }
-        for (pid, rest) in Self.resting.value where rest.pids.contains(owner) { Self.touch(pid) }
+        for (pid, rest) in Self.resting.value where rest.members.contains(where: { $0.process.pid == owner }) { Self.touch(pid) }
     }
 
     /// Some app began or stopped making sound.
@@ -353,7 +391,7 @@ final class AppRest: ObservableObject, AOMExtraService {
 
     private func changed() {
         let all = Self.resting.value
-        guardian.protect(Self.waking(all), command: ["/bin/sh", "-c"])
+        protect(all)
         followClicks()
         let now = all.keys.compactMap { NSRunningApplication(processIdentifier: $0)?.localizedName }.sorted()
         if names != now { names = now }

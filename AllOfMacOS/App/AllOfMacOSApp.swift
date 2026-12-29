@@ -7,6 +7,10 @@ import AppKit
 public enum AOMLauncher {
     private static var instanceLease: SingleInstanceLease?
     public static func main() {
+        if CommandLine.arguments.dropFirst().first == AppRestRecovery.flag {
+            guard CommandLine.arguments.count == 3 else { exit(2) }
+            exit(AppRestRecovery.run(CommandLine.arguments[2]) ? 0 : 2)
+        }
         // 9.4: a status line of Claude Code, asked for several times a second: nothing else is begun.
         if CommandLine.arguments.count > 1, CommandLine.arguments[1] == AgentLimitsCommand.word { AgentLimitsCommand.run(CommandLine.arguments) }
         if CommandLine.arguments.count > 1, CommandLine.arguments[1] == HangulReadCommand.word { HangulReadCommand.run(Array(CommandLine.arguments.dropFirst(2))) }
