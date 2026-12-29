@@ -10,6 +10,9 @@ final class ActionSequenceRunner {
     private let matches: (TriggerAction) -> Bool
     private let branchMatches: (TriggerAction) -> Bool
     private var cancelled = false
+    // Continue on Failure applies to failed steps, never to an older press
+    // displaced by a newer one, even through enclosing groups or loops.
+    private var superseded = false
     /// Set by Break Loop; the nearest Repeat N Times clears it and stops iterating.
     private var breakPending = false
     private var finish: ((Bool) -> Void)?
@@ -63,7 +66,7 @@ final class ActionSequenceRunner {
             }
             self.attempt(action, mayRetry: retries || action.parameters.retriesOnFailure == true) { ok in
                 self.onStep?(action, ok ? .ran : self.outcome(ofFailed: action))
-                guard ok || action.parameters.continueOnFailure == true else { completion(false); return }
+                guard !self.superseded, ok || action.parameters.continueOnFailure == true else { completion(false); return }
                 // Break Loop skips the rest of every enclosing list up to its loop.
                 if self.breakPending { completion(true); return }
                 self.later(action.parameters.delayAfterMs ?? 0) {
@@ -140,7 +143,8 @@ final class ActionSequenceRunner {
             // Only the newest run with this action's id continues; older ones stop.
             let token = ActionFlowState.beginDebounce(action.id)
             later(action.parameters.waitMs ?? 500) {
-                done(ActionFlowState.isLatestDebounce(action.id, token: token))
+                self.superseded = !ActionFlowState.isLatestDebounce(action.id, token: token)
+                done(!self.superseded)
             }
         } else {
             // 9.3.1: some steps answer from a thread of macOS's own (an app that
