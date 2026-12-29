@@ -2,6 +2,18 @@ import AOMCore
 import AppKit
 import Combine
 
+/// Warmth and menu bar presets follow the local clock. A jump can cross a
+/// boundary in either direction, so evaluate at the jump before planning on.
+enum LocalScheduleClock {
+    static func nextCheck(after now: Date, calendar: Calendar = .current, minutesToEdge: (Int) -> Int?) -> Date? {
+        let parts = calendar.dateComponents([.hour, .minute, .second], from: now)
+        guard let minutes = minutesToEdge((parts.hour ?? 0) * 60 + (parts.minute ?? 0)) else { return nil }
+        let edge = now.addingTimeInterval(TimeInterval(minutes * 60 - (parts.second ?? 0)))
+        guard let jump = calendar.timeZone.nextDaylightSavingTimeTransition(after: now) else { return edge }
+        return min(edge, jump)
+    }
+}
+
 /// 8.11 (spec U-02): Display Warmth. One choice for every display (Neutral,
 /// Warm 4500 K, Night 2700 K) and an optional night window that turns
 /// Night on from 20:00 to 07:00. The tint is written by
@@ -85,9 +97,8 @@ final class DisplayWarmthController: ObservableObject {
     private func planNextChange(now: Date) {
         timer?.invalidate()
         timer = nil
-        guard let minutes = schedule.minutesToNextChange(from: WarmthSchedule.minute(of: now)) else { return }
-        let seconds = TimeInterval(minutes * 60) - TimeInterval(Calendar.current.component(.second, from: now)) + 1
-        let timer = Timer(timeInterval: max(1, seconds), repeats: false) { [weak self] _ in
+        guard let next = LocalScheduleClock.nextCheck(after: now, minutesToEdge: schedule.minutesToNextChange(from:)) else { return }
+        let timer = Timer(fire: next.addingTimeInterval(1), interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.apply() }
         }
         timer.tolerance = 5
@@ -105,6 +116,14 @@ final class DisplayWarmthController: ObservableObject {
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.apply() }
+            })
+        }
+        for name in [Notification.Name.NSSystemTimeZoneDidChange, .NSSystemClockDidChange] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.schedule.enabled else { return }
+                    self.apply()
+                }
             })
         }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,

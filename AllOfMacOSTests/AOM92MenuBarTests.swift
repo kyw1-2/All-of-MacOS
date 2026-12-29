@@ -68,6 +68,31 @@ final class AOM92MenuBarTests: XCTestCase {
         XCTAssertEqual(context.externalDisplays, 0)
     }
 
+    func testWarmthAndPresetClocksFollowShortAndLongNights() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let night = WarmthSchedule(enabled: true)
+        let preset = MenuBarScene(presetName: "Night", trigger: .schedule(days: [], start: 1200, end: 420))
+        for (month, day, hours) in [(3, 8, 10), (11, 1, 12), (5, 1, 11)] {
+            let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2025, month: month, day: day, hour: 20)))
+            func next(_ now: Date) throws -> Date {
+                let warmth = try XCTUnwrap(LocalScheduleClock.nextCheck(after: now, calendar: calendar,
+                                                                        minutesToEdge: night.minutesToNextChange(from:)))
+                let menu = LocalScheduleClock.nextCheck(after: now, calendar: calendar) { MenuBarSceneMonitor.minutesToNextEdge([preset], minute: $0) }
+                XCTAssertEqual(menu, warmth)
+                return warmth
+            }
+            var check = try next(start)
+            if hours != 11 {
+                XCTAssertEqual(check, calendar.timeZone.nextDaylightSavingTimeTransition(after: start))
+                check = try next(check.addingTimeInterval(1))
+            }
+            XCTAssertEqual(check, start.addingTimeInterval(TimeInterval(hours * 3600)))
+            XCTAssertEqual(WarmthSchedule.minute(of: check, calendar: calendar), 420)
+            XCTAssertNil(LocalScheduleClock.nextCheck(after: start, calendar: calendar, minutesToEdge: WarmthSchedule().minutesToNextChange(from:)))
+        }
+    }
+
     func testAScheduleWaitsForItsNextEdge() {
         func scene(_ start: Int, _ end: Int, on: Bool = true) -> MenuBarScene {
             MenuBarScene(presetName: "P", trigger: .schedule(days: [2], start: start, end: end), isEnabled: on)

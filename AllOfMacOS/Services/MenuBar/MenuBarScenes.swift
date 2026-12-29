@@ -202,9 +202,8 @@ final class MenuBarSceneMonitor: ObservableObject {
     private func armClock(now: Date = Date()) {
         timer?.invalidate()
         timer = nil
-        let parts = Calendar.current.dateComponents([.hour, .minute, .second], from: now)
-        guard let minutes = Self.minutesToNextEdge(scenes, minute: (parts.hour ?? 0) * 60 + (parts.minute ?? 0)) else { return }
-        let clock = Timer(timeInterval: Double(minutes * 60 - (parts.second ?? 0)) + 1, repeats: false) { [weak self] _ in
+        guard let next = LocalScheduleClock.nextCheck(after: now, minutesToEdge: { Self.minutesToNextEdge(scenes, minute: $0) }) else { return }
+        let clock = Timer(fire: next.addingTimeInterval(1), interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.evaluate() }
         }
         clock.tolerance = 5
