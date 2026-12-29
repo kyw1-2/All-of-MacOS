@@ -65,6 +65,7 @@ struct AOMAgentUsageLine: View {
                         if expanded == cell.agent { dismiss() } else { expanded = cell.agent }
                     }) {
                         AOMAgentRingCell(cell: cell, isNarrow: cells.count > 3)
+                            .padding(.vertical, cells.count > 3 ? AOMSpace.x1 : 0)
                             .frame(maxWidth: .infinity, minHeight: AOMSize.actionRow)
                             .background(expanded == cell.agent ? AOMColor.chromeSelection : Color.clear,
                                         in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
