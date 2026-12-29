@@ -142,10 +142,19 @@ final class RepositoriesModel: ObservableObject {
             }.value
             let found = await Self.statuses(paths, git: git)
             guard let self, !Task.isCancelled else { return }
-            self.take(found)
-            self.watcher.watch(paths)
-            self.isReading = false
+            self.finishRead(found)
         }
+    }
+
+    /// A row can be left out while git is still reading it. Use the
+    /// current selection for both the list and the event subscription.
+    func finishRead(_ found: [Row]) {
+        guard isViewing else { return }
+        let excluded = Set(hidden)
+        let visible = found.filter { !excluded.contains($0.path) }
+        take(visible)
+        watcher.watch(visible.map(\.path))
+        isReading = false
     }
 
     /// One that couldn't be read, once more; git only looks.
