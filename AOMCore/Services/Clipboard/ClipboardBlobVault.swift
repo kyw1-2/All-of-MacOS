@@ -1,6 +1,6 @@
 import Foundation
 
-/// 7.29 (audit §2.1): clipboard payloads over `ClipboardStore.blobThreshold`
+/// 7.29 (audit §2.1): clipboard payloads over `ClipboardHistoryArchive.blobThreshold`
 /// stay in their encrypted blob files instead of in memory. An entry holds
 /// a small lazy reference in place of such a payload —
 /// `AOMLAZY1:<sha256>:<byte count>` — and the bytes are read, decrypted and
