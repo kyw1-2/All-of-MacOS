@@ -873,9 +873,13 @@ extension AudioOutputService {
         dispatchPrecondition(condition: .onQueue(alertVolumeQueue))
         let set = percent.map { "set volume alert volume \($0)\n" } ?? ""
         let source = set + "return (alert volume of (get volume settings)) as text"
-        var error: NSDictionary?
-        guard let reply = NSAppleScript(source: source)?.executeAndReturnError(&error), error == nil,
-              let text = reply.stringValue, let value = Int(text), (0...100).contains(value) else { return nil }
+        let reply = AOMProcessRunner.run("/usr/bin/osascript", ["-e", source], timeout: 5, outputLimit: 1024)
+        return alertVolumeReply(succeeded: reply.succeeded, output: reply.stdoutText)
+    }
+
+    static func alertVolumeReply(succeeded: Bool, output: String) -> Double? {
+        guard succeeded, let value = Int(output.trimmingCharacters(in: .whitespacesAndNewlines)),
+              (0...100).contains(value) else { return nil }
         return Double(value)
     }
 

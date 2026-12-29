@@ -4,6 +4,15 @@ import XCTest
 /// All requests terminate in a fake readback. Never touch macOS sound settings.
 @MainActor
 final class AudioAlertVolumeTests: XCTestCase {
+    func testFailedScriptOrInvalidResponseIsNotReportedAsMuted() {
+        XCTAssertEqual(AudioOutputService.alertVolumeReply(succeeded: true, output: "0\n"), 0)
+        XCTAssertEqual(AudioOutputService.alertVolumeReply(succeeded: true, output: "100\n"), 100)
+        XCTAssertNil(AudioOutputService.alertVolumeReply(succeeded: false, output: "0\n"))
+        for value in ["", "101", "-1", "50\n0", "not readable"] {
+            XCTAssertNil(AudioOutputService.alertVolumeReply(succeeded: true, output: value))
+        }
+    }
+
     func testUnavailableReadLocksControlsUntilRetryWithoutGuessing() async {
         var readings: [Double?] = [nil, .nan, .infinity, 36]
         let alerts = AudioAlertVolume { request in

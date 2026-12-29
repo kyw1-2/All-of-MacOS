@@ -43,7 +43,13 @@ final class AOM818Tests: XCTestCase {
     }
 
     func testTabSelectionOnlyTakesATerminalDevice() {
-        XCTAssertNotNil(AgentProcessPeek.selectTabScript(bundleID: "com.apple.Terminal", device: "/dev/ttys003"))
+        for id in ["com.apple.Terminal", "com.googlecode.iterm2"] {
+            let script = AgentProcessPeek.selectTabScript(bundleID: id, device: "/dev/ttys003")
+            XCTAssertNotNil(script)
+            XCTAssertEqual(script, AgentProcessPeek.selectTabScript(bundleID: id, device: "/dev/ttys0001"),
+                           "device names are argv data; the program stays the same")
+            XCTAssertNil(AgentProcessPeek.selectTabScript(bundleID: id, device: "/dev/ttys003\n"))
+        }
         XCTAssertNil(AgentProcessPeek.selectTabScript(bundleID: "com.apple.Terminal", device: "/dev/ttys003\" & quit"))
         XCTAssertNil(AgentProcessPeek.selectTabScript(bundleID: "com.mitchellh.ghostty", device: "/dev/ttys003"))
     }

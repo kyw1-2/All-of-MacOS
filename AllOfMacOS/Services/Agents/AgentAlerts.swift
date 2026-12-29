@@ -203,12 +203,10 @@ enum AgentProcessPeek {
         let device = tty.map { "/dev/" + $0 }
         let id = app.bundleIdentifier ?? ""
         if let device, let script = selectTabScript(bundleID: id, device: device) {
-            DispatchQueue.global(qos: .userInitiated).async {
-                var error: NSDictionary?
-                let ran = NSAppleScript(source: script)?.executeAndReturnError(&error) != nil && error == nil
-                DispatchQueue.main.async {
-                    if !ran { app.activate() }
-                }
+            Task { @MainActor in
+                let result = await AOMProcessRunner.run("/usr/bin/osascript", ["-e", script, device],
+                                                        timeout: 10, outputLimit: 1024)
+                if !result.succeeded { app.activate() }
             }
             return
         }
@@ -218,14 +216,16 @@ enum AgentProcessPeek {
     /// AppleScript that selects the tab whose tty is `device`. The device
     /// comes from devname() ("/dev/ttys003"), never from the link.
     static func selectTabScript(bundleID: String, device: String) -> String? {
-        guard device.range(of: #"^/dev/tty[a-z]*[0-9]+$"#, options: .regularExpression) != nil else { return nil }
+        guard device.range(of: #"\A/dev/tty[a-z]*[0-9]+\z"#, options: .regularExpression) != nil else { return nil }
         switch bundleID {
         case "com.apple.Terminal":
             return """
+            on run argv
+            set wantedDevice to item 1 of argv
             tell application "Terminal"
                 repeat with w in windows
                     repeat with t in tabs of w
-                        if tty of t is "\(device)" then
+                        if tty of t is wantedDevice then
                             set selected tab of w to t
                             set index of w to 1
                         end if
@@ -233,14 +233,17 @@ enum AgentProcessPeek {
                 end repeat
                 activate
             end tell
+            end run
             """
         case "com.googlecode.iterm2":
             return """
+            on run argv
+            set wantedDevice to item 1 of argv
             tell application id "com.googlecode.iterm2"
                 repeat with w in windows
                     repeat with t in tabs of w
                         repeat with s in sessions of t
-                            if tty of s is "\(device)" then
+                            if tty of s is wantedDevice then
                                 select w
                                 tell t to select
                                 tell s to select
@@ -250,6 +253,7 @@ enum AgentProcessPeek {
                 end repeat
                 activate
             end tell
+            end run
             """
         default:
             return nil
