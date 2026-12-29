@@ -15,6 +15,7 @@ import secrets
 import signal
 import socket
 import subprocess
+import sys
 import threading
 from urllib.parse import parse_qs, urlsplit
 
@@ -112,6 +113,10 @@ def main():
     if not 1 <= jobs <= 256:
         parser.error("Unexpected compiler job count")
     check_plist()
+    # Exercise the shipping TLS transfer against a fixture-only CA before
+    # compiling the suite. Never change a keychain or use real clipboard data.
+    subprocess.run([sys.executable, "-I", "-B", str(Path(__file__).with_name("ci-preview-tls.py"))],
+                   check=True, timeout=120)
     nonce = secrets.token_hex(8)
     with serve(http.server.ThreadingHTTPServer, "127.0.0.1", nonce) as ipv4, serve(IPv6Loopback, "::1", nonce) as ipv6:
         # Preserve package-resolution settings; the clients themselves

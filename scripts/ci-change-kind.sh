@@ -22,7 +22,7 @@ classify() {
       scripts/package-aom-dev.sh|scripts/aom-compile-mode.sh|scripts/aom-min-macos.sh|scripts/ci-restore-mtimes.sh|.github/workflows/release.yml)
         kind=product ;;
       AllOfMacOSTests/*|.github/workflows/tests.yml|scripts/aom_build_cache.py|scripts/test_aom_build_cache.py|\
-      scripts/ci-*.sh|scripts/ci-*.py|scripts/ci_*.py|scripts/ci-suite-skips.txt|scripts/baselines/*|scripts/test_*.py|scripts/typecheck-external-builds.sh)
+      scripts/ci-*.sh|scripts/ci-*.py|scripts/ci_*.py|scripts/ci-suite-skips.txt|scripts/fixtures/*|scripts/baselines/*|scripts/test_*.py|scripts/typecheck-external-builds.sh)
         if [[ "$kind" != product ]]; then kind=tests; fi ;;
     esac
   done
