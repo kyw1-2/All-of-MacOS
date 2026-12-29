@@ -4,6 +4,22 @@ import XCTest
 
 /// Deterministic control-plane races. No live HAL, devices or preferences.
 final class AudioEngineLifecycleTests: XCTestCase {
+    func testFailedOutputDoesNotBlockAnotherAlreadyConnectedDefault() {
+        var snapshot = AudioControlSnapshot()
+        snapshot.devices = [AudioOutputDevice(id: 1, uid: "pod", name: "HomePod"),
+                            AudioOutputDevice(id: 2, uid: "wired", name: "Headphones")]
+        let app = "test.audio.\(UUID().uuidString)"
+        snapshot.defaultOutputUID = "pod"
+        let failure = AudioAttachFailure(ids: [8, 7], outputUID: snapshot.targetOutputUID(for: app))
+        XCTAssertTrue(failure.blocks(ids: [7, 8], outputUID: snapshot.targetOutputUID(for: app)))
+        XCTAssertFalse(failure.blocks(ids: [7], outputUID: "pod"))
+        snapshot.defaultOutputUID = nil
+        XCTAssertTrue(failure.blocks(ids: [7, 8], outputUID: snapshot.targetOutputUID(for: app)))
+        snapshot.defaultOutputUID = "wired"
+        XCTAssertFalse(failure.blocks(ids: [7, 8], outputUID: snapshot.targetOutputUID(for: app)))
+        XCTAssertTrue(failure.blocks(ids: [7, 8], outputUID: "pod"), "an explicit route hasn't changed")
+    }
+
     func testSleepAndWakeSettleBlockCallbacksBeforeFreshSweep() throws {
         var gate = AudioControlSyncGate()
         let beforeSleep = try XCTUnwrap(gate.beginBackground())

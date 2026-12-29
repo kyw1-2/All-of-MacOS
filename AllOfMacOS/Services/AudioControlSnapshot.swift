@@ -290,6 +290,23 @@ struct AudioControlSnapshot: Sendable {
     }
 }
 
+/// Don't repeat a failed tap on the same producer and output. A different
+/// default can be selected without any change to the HAL device list.
+struct AudioAttachFailure {
+    private let processIDs: [AudioObjectID]
+    private let outputUID: String?
+
+    init(ids: [AudioObjectID], outputUID: String?) {
+        processIDs = ids.sorted()
+        self.outputUID = outputUID
+    }
+
+    /// Gathered IDs are sorted. A gap during handover isn't a new route.
+    func blocks(ids: [AudioObjectID], outputUID: String?) -> Bool {
+        processIDs == ids && (outputUID == nil || self.outputUID == outputUID)
+    }
+}
+
 /// Main-thread bookkeeping for background gathers: at most one in flight, a
 /// request meanwhile runs exactly one more afterwards, and a snapshot older
 /// than one already applied (an inline sync overtook it) is dropped.
