@@ -35,6 +35,28 @@ final class RepositoriesModel: ObservableObject {
     private var isViewing = false
     private var work: Task<Void, Never>?
     private var changed: Set<String> = []
+    private var events = EventBatch()
+    private var eventWork: Task<Void, Never>?
+
+    /// Up to half a second after the last event, but never hold a continuously
+    /// changing repository for more than a second before handing it to git.
+    struct EventBatch {
+        private var first: TimeInterval?
+        private var paths: Set<String> = []
+
+        mutating func add(_ more: Set<String>, now: TimeInterval) -> TimeInterval? {
+            guard !more.isEmpty else { return nil }
+            let start = first ?? now
+            first = start
+            paths.formUnion(more)
+            return min(0.5, max(0, start + 1 - now))
+        }
+
+        mutating func take() -> Set<String> {
+            defer { first = nil; paths = [] }
+            return paths
+        }
+    }
 
     init(defaults: UserDefaults = .standard, rows: [Row] = [], watcher: RepositoryWatcher = RepositoryWatcher()) {
         self.watcher = watcher
@@ -42,7 +64,7 @@ final class RepositoriesModel: ObservableObject {
         self.rows = rows
         hasRead = !rows.isEmpty
         folders = defaults.stringArray(forKey: Self.foldersKey) ?? []
-        watcher.onChange = { [weak self] paths in self?.readAgain(paths) }
+        watcher.onChange = { [weak self] paths in self?.notedChanges(paths) }
     }
 
     var waiting: [Row] { rows.filter(\.isWaiting) }
@@ -118,6 +140,8 @@ final class RepositoriesModel: ObservableObject {
     /// Ends the watching and any git that runs.
     func stopViewing() {
         isViewing = false
+        discardEvents()
+        changed = []
         work?.cancel()
         work = nil
         isReading = false
@@ -132,6 +156,7 @@ final class RepositoriesModel: ObservableObject {
             return
         }
         problem = nil
+        discardEvents()
         work?.cancel()
         isReading = true
         changed = []
@@ -140,6 +165,7 @@ final class RepositoriesModel: ObservableObject {
             let paths = await Task.detached(priority: .userInitiated) {
                 Self.paths(folders: folders, agents: agents + AgentProjects.folders(), hidden: hidden)
             }.value
+            guard !Task.isCancelled else { return }
             let found = await Self.statuses(paths, git: git)
             guard let self, !Task.isCancelled else { return }
             self.finishRead(found)
@@ -155,26 +181,60 @@ final class RepositoriesModel: ObservableObject {
         take(visible)
         watcher.watch(visible.map(\.path))
         isReading = false
+        startChangedRead()
     }
 
     /// One that couldn't be read, once more; git only looks.
-    func retry(_ row: Row) { readAgain([row.path]) }
+    func retry(_ row: Row) {
+        guard isViewing else { return }
+        eventWork?.cancel()
+        eventWork = nil
+        changed.formUnion(events.take())
+        changed.insert(row.path)
+        startChangedRead()
+    }
 
-    /// Only those something changed in.
-    private func readAgain(_ paths: Set<String>) {
-        guard isViewing, let git = RepositoryFinder.git() else { return }
-        changed.formUnion(paths)
-        guard !isReading else { return }
+    private func discardEvents() {
+        eventWork?.cancel()
+        eventWork = nil
+        events = EventBatch()
+    }
+
+    private func notedChanges(_ paths: Set<String>) {
+        guard isViewing, !PresetManager.isUIPreview, !PresetManager.isRunningTests,
+              let delay = events.add(paths, now: ProcessInfo.processInfo.systemUptime) else { return }
+        eventWork?.cancel()
+        eventWork = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self, isViewing, !Task.isCancelled else { return }
+            eventWork = nil
+            changed.formUnion(events.take())
+            startChangedRead()
+        }
+    }
+
+    /// Single flight. A batch arriving during a full or partial read is kept
+    /// until that read ends. Hidden rows and closed windows are not revived.
+    private func startChangedRead() {
+        guard isViewing, !isReading, !changed.isEmpty,
+              !PresetManager.isUIPreview, !PresetManager.isRunningTests,
+              let git = RepositoryFinder.git() else { return }
         isReading = true
         work = Task { [weak self] in
             while let next = self?.changed, !next.isEmpty, !Task.isCancelled {
                 self?.changed = []
-                let found = await Self.statuses(next.sorted(), git: git)
+                let visible = next.intersection(self?.rows.map(\.path) ?? [])
+                let found = await Self.statuses(visible.sorted(), git: git)
                 guard !Task.isCancelled, let self else { return }
-                self.take(self.rows.map { row in found.first { $0.path == row.path } ?? row })
+                if !found.isEmpty { self.take(Self.merged(self.rows, with: found)) }
             }
             if !Task.isCancelled { self?.isReading = false }
         }
+    }
+
+    nonisolated static func merged(_ rows: [Row], with updates: [Row]) -> [Row] {
+        let byPath = Dictionary(updates.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        return rows.map { byPath[$0.path] ?? $0 }
     }
 
     func take(_ found: [Row]) {

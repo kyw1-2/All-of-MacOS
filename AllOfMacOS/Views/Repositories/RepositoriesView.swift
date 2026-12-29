@@ -38,7 +38,9 @@ struct RepositoriesView: View {
         }
         .frame(minWidth: 560, minHeight: 340)
         .focusedSceneValue(\.pageFind, AOMPageFind { focusSearch = true })
-        .onAppear { model.startViewing() }
+        .aomOnWindowVisibilityChange { seen in
+            if seen { model.startViewing() } else { model.stopViewing() }
+        }
         .onDisappear { model.stopViewing() }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("repositories.list", ["waiting": model.waiting.count, "behind": model.behind.count, "others": model.others.count, "unread": model.unread.count])
