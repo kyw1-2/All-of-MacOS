@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// 9.4 (new feature 1): what is left of a coding agent's usage limits. Claude
@@ -260,7 +261,12 @@ public enum AgentLimits {
 /// first time only its end.
 public struct AgentRecordTail: Sendable {
     public static let first = 256 << 10, most = 4 << 20
-    private var read: [String: UInt64] = [:]
+    private struct Cursor: Sendable {
+        let device: dev_t
+        let inode: ino_t
+        let offset: UInt64
+    }
+    private var read: [String: Cursor] = [:]
 
     public init() {}
 
@@ -268,16 +274,30 @@ public struct AgentRecordTail: Sendable {
     public mutating func lines(of path: String, with word: String) -> [Data] {
         guard let file = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { read[path] = nil; return [] }
         defer { try? file.close() }
-        guard let size = try? file.seekToEnd() else { return [] }
+        // Identify the open descriptor, not the path: a rotated file can
+        // already be as large as its predecessor when the event arrives.
+        var info = stat()
+        guard fstat(file.fileDescriptor, &info) == 0, info.st_size >= 0 else { return [] }
+        let size = UInt64(info.st_size)
         func back(_ bytes: Int) -> UInt64 { size > UInt64(bytes) ? size - UInt64(bytes) : 0 }
-        var start = read[path] ?? back(Self.first)
+        let previous = read[path].flatMap { cursor in
+            cursor.device == info.st_dev && cursor.inode == info.st_ino ? cursor.offset : nil
+        }
+        var start = previous ?? back(Self.first)
         if start > size { start = 0 }
         start = max(start, back(Self.most))
-        guard size > start, (try? file.seek(toOffset: start)) != nil, let data = try? file.read(upToCount: Int(size - start)),
-              let end = data.lastIndex(of: 0x0A) else { return [] }
-        read[path] = start + UInt64(end - data.startIndex) + 1
+        // The byte before a bounded tail distinguishes a complete first
+        // record from the end of an older line. Keep partial final lines.
+        let checkBoundary = start > 0 && start != previous
+        let offset = checkBoundary ? start - 1 : start
+        guard size > start, (try? file.seek(toOffset: offset)) != nil,
+              let data = try? file.read(upToCount: Int(size - offset)),
+              let end = data.lastIndex(of: 0x0A), end - data.startIndex >= (checkBoundary ? 1 : 0) else { return [] }
+        read[path] = Cursor(device: info.st_dev, inode: info.st_ino, offset: offset + UInt64(end - data.startIndex) + 1)
         let needle = Data(word.utf8)
         var found: [Data] = [], from = data.startIndex
+        if checkBoundary, let newline = data.firstIndex(of: 0x0A) { from = newline + 1 }
+        guard from < end, !needle.isEmpty else { return [] }
         while let hit = data.range(of: needle, in: from..<end) {
             let begin = data[data.startIndex..<hit.lowerBound].lastIndex(of: 0x0A).map { $0 + 1 } ?? data.startIndex
             let stop = data[hit.upperBound...].firstIndex(of: 0x0A) ?? end
