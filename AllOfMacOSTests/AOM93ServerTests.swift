@@ -551,6 +551,24 @@ final class AOM93ServerTests: XCTestCase {
         XCTAssertEqual(job.state.end?.failures.map(\.item), ["a.txt"])
     }
 
+    @MainActor func testChangedDownloadDoesNotReplaceTheReviewedCopyOrStopTheNextFile() async throws {
+        let server = Server(["/가📄.txt": "complete", "/second.txt": "still here"])
+        let local = try folder("Local")
+        let original = try papers(["가📄.txt"], in: local)[0]
+        let connection = RemoteConnection(name: "Storage", kind: .s3, address: "https://example.invalid")
+        let context = RemoteSync.Context(connection: connection, remoteFolder: "/", localFolder: local,
+                                         direction: .download, policy: .remote)
+        let line = AOMJobLine()
+        let review = try await RemoteSync.compare(context, client: server, line: line)
+        await server.put("/가📄.txt", "x", Date())
+        let run = await RemoteSync.run([.download("가📄.txt"), .download("second.txt")], of: review, client: server, line: line)
+        XCTAssertEqual(text(original), "가📄.txt")
+        XCTAssertEqual(run.outcome.done, [.download("second.txt")])
+        XCTAssertEqual(run.outcome.failures.map { $0.item.path }, ["가📄.txt"])
+        XCTAssertEqual(text(local.appendingPathComponent("second.txt")), "still here")
+        XCTAssertEqual(try names(in: local), ["가📄.txt", "second.txt"].sorted())
+    }
+
     @MainActor func testASyncTriesOnlyWhatFailedAgain() async throws {
         let server = Server(), nas = connection("NAS"), local = try folder("Projects")
         try papers(["a.txt", "b.txt"], in: local)

@@ -229,6 +229,12 @@ enum RemoteSync {
             let temporary = stage.appendingPathComponent("download")
             try await client.download(remote, to: temporary, moved: moved)
             try Task.checkCancellation()
+            // A successful GET or sftp exit is not evidence that this is the
+            // full object in the review. WebDAV can omit the length entirely.
+            if review.context.connection.kind != .webdav {
+                guard let reviewed = review.sides.remote[path], let arrived = FileTools.fingerprint(temporary),
+                      arrived.size == reviewed.size else { throw RemoteChange.changed }
+            }
             return try root.commitDownload(temporary, relativePath: path, expected: expected, reviewedVersion: version)
         case .deleteRemote:
             try await checkRemote(remote, expected: review.sides.remote[path], client: client)
