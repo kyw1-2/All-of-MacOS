@@ -88,7 +88,7 @@ enum SwitcherWindowList {
         var otherSpace: [SwitcherEntry] = []
         var minimized: [SwitcherEntry] = []
         var usedAX: [pid_t: Set<Int>] = [:]
-        var usedMenu: [pid_t: Set<Int>] = [:]
+        var unverified: [SwitcherEntry] = []
 
         func axMatch(_ window: SwitcherServerWindow, in app: SwitcherApp, minimized: Bool) -> Int? {
             let taken = usedAX[app.pid] ?? []
@@ -138,13 +138,7 @@ enum SwitcherWindowList {
                 continue
             }
             guard !window.title.isEmpty else { continue }
-            let taken = usedMenu[app.pid] ?? []
-            guard let menuIndex = app.windowMenu.indices.first(where: { !taken.contains($0) && app.windowMenu[$0].title == window.title })
-            else { continue }
-            usedMenu[app.pid, default: []].insert(menuIndex)
-            entry.windowMenuItem = app.windowMenu[menuIndex].element
-            entry.state = .otherSpace
-            otherSpace.append(entry)
+            unverified.append(entry)
         }
 
         // Minimized windows the server list didn't report.
@@ -155,6 +149,26 @@ enum SwitcherWindowList {
                 minimized.append(SwitcherEntry(windowID: synthetic, pid: pid, appName: app.name, bundleID: app.bundleID,
                                                title: window.title, state: .minimized, axWindow: window.element,
                                                windowMenuItem: nil, frame: window.frame ?? .zero))
+            }
+        }
+
+        // The Window menu includes current and minimized windows too. Reserve
+        // their entries before matching other Spaces, regardless of the order
+        // of the window server's rows. A closed window can linger in that list.
+        if !unverified.isEmpty {
+            var menu: [pid_t: [String: [Int]]] = [:]
+            for pid in Set(unverified.map(\.pid)) {
+                guard let items = apps[pid]?.windowMenu else { continue }
+                menu[pid] = Dictionary(grouping: items.indices.reversed(), by: { items[$0].title })
+            }
+            for entry in onScreen + minimized where !entry.title.isEmpty {
+                _ = menu[entry.pid]?[entry.title]?.popLast()
+            }
+            for var entry in unverified {
+                guard let index = menu[entry.pid]?[entry.title]?.popLast() else { continue }
+                entry.windowMenuItem = apps[entry.pid]?.windowMenu[index].element
+                entry.state = .otherSpace
+                otherSpace.append(entry)
             }
         }
 
