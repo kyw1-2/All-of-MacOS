@@ -310,11 +310,18 @@ enum ControlFlowActions {
             if ok { report() }
             completion(ok)
         case .askForInput:
+            guard !isCancelled() else { completion(false); return }
             if testing && AskForInput.provider == nil { report(); completion(true); return }
             let name = p.variableName ?? ""
             guard !name.isEmpty else { completion(false); return }
             // 9.3.1: the default text takes the values of the steps before it.
+            var answered = false
             AskForInput.ask(prompt: p.inputPrompt ?? "", initial: WorkflowVariables.interpolate(p.variableValue ?? "")) { value in
+                // A restart can stop this run while the alert's nested event
+                // loop is still open. Its eventual answer belongs to that run.
+                guard !answered else { return }
+                answered = true
+                guard !isCancelled() else { completion(false); return }
                 guard let value else { GestureLog.shared.logFromAnyThread("Ask For Input cancelled", level: .action); completion(false); return }
                 let ok = WorkflowVariables.set(name, value: value)
                 if ok { report() }
