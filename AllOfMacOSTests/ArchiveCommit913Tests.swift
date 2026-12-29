@@ -31,4 +31,21 @@ final class ArchiveCommit913Tests: XCTestCase {
         XCTAssertEqual(reports, 2)
         try checkOriginal(pair.output)
     }
+
+    func testSourceTruncatedDuringPackingCannotPublishAPaddedArchive() throws {
+        let pair = try files(bytes: 1_048_576)
+        let writer = try FileHandle(forWritingTo: pair.source)
+        defer { try? writer.close() }
+        var reports = 0
+        XCTAssertThrowsError(try AOMArchive.create([pair.source], format: .zip, to: pair.output, report: { progress in
+            guard progress.verb == "Packing" else { return }
+            reports += 1
+            if reports == 2 {
+                do { try writer.truncate(atOffset: 262_144) }
+                catch { XCTFail("Could not change fixture") }
+            }
+        }))
+        XCTAssertEqual(reports, 2)
+        try checkOriginal(pair.output)
+    }
 }

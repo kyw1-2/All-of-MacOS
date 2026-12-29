@@ -532,6 +532,7 @@ public enum AOMArchive {
             guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
             let handle = try FileHandle(forReadingFrom: file)
             defer { try? handle.close() }
+            var supplied: Int64 = 0
             // 9.2: a pool for each chunk, so a large file isn't in memory
             // whole before the next one is read.
             while try autoreleasepool(invoking: { () throws -> Bool in
@@ -539,10 +540,20 @@ public enum AOMArchive {
                 if isCancelled() { throw Failure.cancelled }
                 let written = chunk.withUnsafeBytes { archive_write_data(writer, $0.baseAddress, chunk.count) }
                 guard written == chunk.count else { throw Failure.write(errorString(writer)) }
+                supplied += Int64(written)
                 tally.add(Int64(chunk.count))
                 say()
                 return true
             }) {}
+            // A short input can be silently zero-padded to the declared size
+            // when libarchive closes an entry. Refuse that archive instead.
+            var end = stat()
+            guard supplied == status.st_size, fstat(handle.fileDescriptor, &end) == 0,
+                  end.st_dev == status.st_dev, end.st_ino == status.st_ino, end.st_size == status.st_size,
+                  end.st_mtimespec.tv_sec == status.st_mtimespec.tv_sec,
+                  end.st_mtimespec.tv_nsec == status.st_mtimespec.tv_nsec else {
+                throw Failure.write("\(relative) changed while it was being packed.")
+            }
         }
         if isCancelled() { throw Failure.cancelled }
         guard archive_write_close(writer) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
