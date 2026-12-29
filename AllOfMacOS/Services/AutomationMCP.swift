@@ -33,11 +33,18 @@ enum AutomationMCP {
              ["bundleID": string, "uid": string], required: ["bundleID", "uid"]),
     ]
 
+    // JSON numbers 0 and 1 also bridge to Bool. Only JSON true and false
+    // are explicit requests to change a switch.
+    private static func flag(_ value: Any?) -> Bool? {
+        guard let raw = value as? NSNumber, CFGetTypeID(raw) == CFBooleanGetTypeID() else { return nil }
+        return raw.boolValue
+    }
+
     /// Pure (7.46 audit): a save that omits `enabled` keeps an existing
     /// trigger's state. It used to switch a running automation off silently;
     /// a new trigger still starts disabled.
     static func namedTriggerEnabled(argument: Any?, existing: Bool?) -> Bool {
-        if let flag = argument as? Bool { return flag }
+        if let value = flag(argument) { return value }
         return existing ?? false
     }
 
@@ -67,6 +74,9 @@ enum AutomationMCP {
             return ["triggers": redactingSecrets(try object(triggers))]
         case "automation_save_named_trigger":
             let name = try requiredName()
+            if let enabled = args["enabled"], flag(enabled) == nil {
+                throw ClipboardMCPHandler.ToolError("enabled must be true or false.")
+            }
             guard let actionsJSON = args["actions"] as? [[String: Any]] else { throw ClipboardMCPHandler.ToolError("actions must be a JSON array.") }
             try rejectRedactedValues(actionsJSON)
             let data = try JSONSerialization.data(withJSONObject: actionsJSON)
@@ -138,8 +148,8 @@ enum AutomationMCP {
             return ["updated": audioSnapshot(of: target.pid)]
         case "automation_set_app_mute":
             guard #available(macOS 14.2, *) else { throw ClipboardMCPHandler.ToolError("Per-app audio needs macOS 14.2 or later.") }
+            guard let muted = flag(args["muted"]) else { throw ClipboardMCPHandler.ToolError("muted must be true or false.") }
             let target = try audioTarget(args)
-            guard let muted = args["muted"] as? Bool else { throw ClipboardMCPHandler.ToolError("muted is required.") }
             guard AppAudioEngine.shared.setGain(target.gain, muted: muted, pid: target.pid) else {
                 throw ClipboardMCPHandler.ToolError("The audio engine could not retune that app. Check its error in list_audio_apps.")
             }
