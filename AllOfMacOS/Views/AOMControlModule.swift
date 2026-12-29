@@ -23,6 +23,7 @@ struct AOMModuleFill: View {
             .overlay {
                 if contrast == .increased {
                     Self.shape.strokeBorder(AOMColor.strongLine, lineWidth: 1)
+                }
             }
     }
 }
