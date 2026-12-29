@@ -80,7 +80,7 @@ final class AOM93ReorderTests: XCTestCase {
     /// The buttons are gone, so the drag has to be there.
     func testNoListHasArrowsOfItsOwn() throws {
         let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AllOfMacOS/Views")
-        for path in ["TextCaptureSettingsView", "WorkspaceCustomization", "RecordingExportEditor", "Clipboard/PasteRecipeStudio",
+        for path in ["Capture/TextCaptureSettingsView", "Workspace/WorkspaceCustomization", "Recording/RecordingExportEditor", "Clipboard/PasteRecipeStudio",
                      "Launcher/LauncherFavoritesRow", "FolderRules/FolderRulesRuleEditor", "Annotation/AnnotationEditor+Properties",
                      "MenuBar/MenuBarScenesSheet", "MenuBar/MenuBarSettingsPanes"] {
             let text = try String(contentsOf: views.appendingPathComponent(path + ".swift"), encoding: .utf8)
