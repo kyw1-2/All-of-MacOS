@@ -1,0 +1,34 @@
+import AOMCore
+import XCTest
+
+final class ArchiveCommit913Tests: XCTestCase {
+    private func files(bytes: Int) throws -> (source: URL, output: URL) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("문서📘.txt")
+        let output = folder.appendingPathComponent("old.zip")
+        try Data(repeating: 65, count: bytes).write(to: source)
+        try Data("old".utf8).write(to: output)
+        return (source, output)
+    }
+
+    private func checkOriginal(_ url: URL) throws {
+        XCTAssertEqual(try Data(contentsOf: url), Data("old".utf8))
+        let contents = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
+        XCTAssertEqual(contents.sorted(), ["문서📘.txt", "old.zip"].sorted())
+    }
+
+    func testStopAfterLastArchiveWriteKeepsExistingDestination() throws {
+        let pair = try files(bytes: 20)
+        var reports = 0
+        XCTAssertThrowsError(try AOMArchive.create([pair.source], format: .zip, to: pair.output,
+                                                   isCancelled: { reports == 2 }, report: { progress in
+            if progress.verb == "Packing" { reports += 1 }
+        })) { error in
+            guard case AOMArchive.Failure.cancelled = error else { return XCTFail("Wrong failure") }
+        }
+        XCTAssertEqual(reports, 2)
+        try checkOriginal(pair.output)
+    }
+}

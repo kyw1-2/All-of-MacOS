@@ -544,7 +544,10 @@ public enum AOMArchive {
                 return true
             }) {}
         }
+        if isCancelled() { throw Failure.cancelled }
         guard archive_write_close(writer) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
+        // Finalizing a compressed stream can outlast the last progress update.
+        if isCancelled() { throw Failure.cancelled }
         try slot.publish(partial)
         completed = true
         return skipped
