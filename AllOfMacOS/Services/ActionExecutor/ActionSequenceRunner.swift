@@ -28,13 +28,7 @@ final class ActionSequenceRunner {
         let app = action.parameters.onlyAppBundleID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let title = action.parameters.windowTitleContains ?? ""
         let regex = action.parameters.windowTitleRegex ?? ""
-        let regexMatches: Bool
-        if regex.isEmpty { regexMatches = true }
-        else if regex.count > 256 { regexMatches = false }
-        else if let expression = AOMRegexCache.userRegex(regex, options: [.caseInsensitive]) {
-            let text = String(windowTitle.prefix(1024))
-            regexMatches = expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
-        } else { regexMatches = false }
+        let regexMatches = regex.isEmpty || WorkflowBranchCondition.regexMatches(windowTitle, pattern: regex)
         return (app.isEmpty || app == bundleID) && (title.isEmpty || windowTitle.localizedCaseInsensitiveContains(title)) && regexMatches && SystemConditions.matches(action.parameters, snapshot: system)
     }
     func cancel() { cancelled = true; wasCancelled = finish != nil; complete(false) }

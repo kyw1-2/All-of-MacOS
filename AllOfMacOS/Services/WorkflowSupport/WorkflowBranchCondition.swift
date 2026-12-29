@@ -41,6 +41,19 @@ enum WorkflowBranchCondition {
         }
         return previous[characters.count]
     }
+    /// Search only the first 1,024 characters, but let the matcher see
+    /// the boundary and whether a newline there is really the final one.
+    /// Keep lookahead bounded even for very large clipboard values.
+    static func regexMatches(_ source: String, pattern: String) -> Bool {
+        guard pattern.count <= 256,
+              let expression = AOMRegexCache.userRegex(pattern, options: [.caseInsensitive]) else { return false }
+        let prefix = source.prefix(1024)
+        let end = source.index(prefix.endIndex, offsetBy: 2, limitedBy: source.endIndex) ?? source.endIndex
+        let text = String(source[..<end])
+        let range = NSRange(location: 0, length: prefix.utf16.count)
+        return expression.firstMatch(in: text, options: [.withoutAnchoringBounds, .withTransparentBounds], range: range) != nil
+    }
+
     static func compare(_ source: String, with value: String, operation: String) -> Bool {
         func numbers() -> (Double, Double)? {
             guard let a = WorkflowVariables.number(source), let b = WorkflowVariables.number(value),
@@ -52,11 +65,7 @@ enum WorkflowBranchCondition {
         case "notEquals": return source != value
         case "contains": return source.localizedCaseInsensitiveContains(value)
         case "notContains": return !source.localizedCaseInsensitiveContains(value)
-        case "regex":
-            guard value.count <= 256,
-                  let expression = AOMRegexCache.userRegex(value, options: [.caseInsensitive]) else { return false }
-            let safeSource = String(source.prefix(1024))
-            return expression.firstMatch(in: safeSource, range: NSRange(safeSource.startIndex..., in: safeSource)) != nil
+        case "regex": return regexMatches(source, pattern: value)
         case "is", "isNot":
             let same = numbers().map { $0 == $1 } ?? (source.caseInsensitiveCompare(value) == .orderedSame)
             return operation == "is" ? same : !same
