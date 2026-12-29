@@ -93,16 +93,19 @@ enum AutomationMCP {
             return ["trigger": redactingSecrets(try object(trigger)), "saved": true]
         case "automation_run_named_trigger":
             let name = try requiredName()
-            let named = ActionExecutor.registeredTriggers.filter { trigger in
-                guard trigger.isEnabled, case .namedTrigger(let value) = trigger.input else { return false }; return value == name
+            guard AutomationGate.isOn, !TriggerSuppression.shared.isPaused else {
+                throw ClipboardMCPHandler.ToolError("Automation is off or paused.")
             }
-            guard !named.isEmpty else {
-                // None is registered while AOM is off (9.3.1).
-                throw ClipboardMCPHandler.ToolError(AutomationGate.isOn ? "No enabled named trigger matches this name."
-                    : "AOM is switched off, so no trigger runs. The person can turn it on in AOM's sidebar or menu bar panel.")
+            let matches = ActionExecutor.namedTriggerCandidates(name)
+            guard matches.count == 1, let trigger = matches.first else {
+                throw ClipboardMCPHandler.ToolError(matches.isEmpty ? "No enabled named trigger matches here." : "More than one named trigger matches here.")
             }
-            if named.count == 1, let missing = ActionTree.missing(named[0].actions) { throw ClipboardMCPHandler.ToolError("This trigger can't run yet: \(missing)") }
-            ActionExecutor.executeNamedTrigger(name)
+            if let problem = ActionTree.problem(trigger.actions) ?? ActionTree.missing(trigger.actions) {
+                throw ClipboardMCPHandler.ToolError("This trigger can't run yet: \(problem)")
+            }
+            guard ActionExecutor.enqueueNamedTrigger(trigger) else {
+                throw ClipboardMCPHandler.ToolError("The trigger is busy or no longer available.")
+            }
             return ["queued": true, "name": name, "completion": "asynchronous; normal app and trigger conditions apply"]
         case "automation_list_menus": return ["menus": redactingSecrets(try object(FloatingMenuStore.shared.menus))]
         case "automation_save_menu":

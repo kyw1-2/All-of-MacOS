@@ -251,9 +251,18 @@ class ActionExecutor {
             payloadOf: { if case .namedTrigger(let n) = $0.input { return n.trimmingCharacters(in: .whitespacesAndNewlines) }; return nil },
             appBundleIDOf: { $0.appBundleID }, groups: activationGroups, activationGroupIDOf: { $0.activationGroupID })
     }
+    /// Queue the exact trigger selected by the caller. The immediate result
+    /// is admission only. The steps can still fail later.
+    static func enqueueNamedTrigger(_ trigger: Trigger) -> Bool {
+        guard trigger.isEnabled, case .namedTrigger = trigger.input, triggersByID[trigger.id] == trigger else { return false }
+        return execute(trigger.actions, fromTrackpad: false, triggerID: trigger.id, context: ExecutionContext(),
+                       path: [trigger.id], completion: nil)
+    }
+
+    @discardableResult
     private static func execute(_ actions: [TriggerAction], fromTrackpad: Bool, triggerID: UUID,
-                                context: ExecutionContext, path: [UUID], completion: ((Bool) -> Void)?) {
-        guard !context.cancelled, context.remainingCalls > 0, path.count <= 16 else { completion?(false); return }
+                                context: ExecutionContext, path: [UUID], completion: ((Bool) -> Void)?) -> Bool {
+        guard !context.cancelled, context.remainingCalls > 0, path.count <= 16 else { completion?(false); return false }
         context.remainingCalls -= 1
         let policy = triggersByID[triggerID]?.executionPolicy ?? .ignoreWhileRunning
         let active = sequences.values.filter { $0.triggerID == triggerID }
@@ -262,14 +271,14 @@ class ActionExecutor {
             case .ignoreWhileRunning:
                 if path.count == 1 { AutomationRuns.missed([triggerID], .busy) }
                 completion?(false)
-                return
+                return false
             case .restart: cancelInvocations(triggerID)
-            case .parallel: guard active.count < 4 else { completion?(false); return }
+            case .parallel: guard active.count < 4 else { completion?(false); return false }
             }
         }
-        guard sequences.count < 32 else { completion?(false); return }
+        guard sequences.count < 32 else { completion?(false); return false }
         if let problem = ActionTree.problem(actions) ?? ActionTree.missing(actions) {
-            GestureLog.shared.logFromAnyThread(problem, level: .error); completion?(false); return
+            GestureLog.shared.logFromAnyThread(problem, level: .error); completion?(false); return false
         }
         // The runs of an automation the person made; a menu's or a button's own
         // steps have no history.
@@ -361,6 +370,7 @@ class ActionExecutor {
             if !ok, path.count == 1 { letGo(context.held) }
             completion?(ok)
         }
+        return true
     }
 
     /// The front window's title for a step's condition, for a moment: several
