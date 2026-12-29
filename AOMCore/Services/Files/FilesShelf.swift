@@ -422,7 +422,23 @@ public enum FilesFileActions {
     public static func moveBack(_ moves: [FilesTransfer.Move]) async -> FilesTransfer {
         await Task.detached(priority: .userInitiated) {
             var result = FilesTransfer()
-            for move in moves where move.from != move.to {
+            // A child moved out before its parent must go back after it.
+            // If the parent couldn't return, never put the child into a
+            // replacement directory that happens to have the old name.
+            var blocked = Set<String>()
+            for move in moves.reversed() where move.from != move.to {
+                let original = move.from.standardizedFileURL.path
+                if !blocked.isEmpty {
+                    var parent = (original as NSString).deletingLastPathComponent
+                    while parent.count > 1 && !blocked.contains(parent) {
+                        parent = (parent as NSString).deletingLastPathComponent
+                    }
+                    if blocked.contains(parent) {
+                        result.failures.append(.init(url: move.to, reason: "its original folder couldn't be restored"))
+                        continue
+                    }
+                }
+                blocked.insert(original)
                 let folder = FileManager.default.displayName(atPath: move.to.deletingLastPathComponent().path)
                 guard FolderRulesSafety.exists(move.to.path) else {
                     result.failures.append(.init(url: move.to, reason: "it's no longer in \(folder)"))
@@ -438,11 +454,14 @@ public enum FilesFileActions {
                 }
                 do {
                     try FileManager.default.moveItem(at: move.to, to: move.from)
+                    blocked.remove(original)
                     result.done.append(.init(from: move.to, to: move.from, identity: FolderRulesSafety.identity(move.from)))
                 } catch {
                     result.failures.append(.init(url: move.to, reason: reason(error)))
                 }
             }
+            result.done.reverse()
+            result.failures.reverse()
             return result
         }.value
     }
