@@ -28,7 +28,7 @@ struct FocusSessionSection: View {
         AOMModuleSection("Session", help: "Messaging, social and video apps stay hidden during a focus round and come back for breaks. Nothing is quit, and nothing leaves this Mac.") {
             AOMChoiceRow("Protection", detail: plan.protection.detail, symbol: "shield", selection: binding(\.protection),
                          FocusSessionPlan.Protection.allCases.map { ($0, $0.title) })
-            AOMToggleRow("Note after each round", detail: "One line, skippable, kept on this Mac", symbol: "square.and.pencil", isOn: binding(\.asksForNote))
+            AOMToggleRow("Note after each round", detail: "One line, kept on this Mac", symbol: "square.and.pencil", isOn: binding(\.asksForNote))
             AOMToggleRow("Start the next round by itself", symbol: "forward.end", isOn: binding(\.autoStartsNext))
         }
         let week = FocusWeek.summary(notes.rounds, now: Date())
