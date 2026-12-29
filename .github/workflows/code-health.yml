@@ -72,16 +72,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I -B "$RUNNER_TEMP/report-swift-warnings.py" report "$RUNNER_TEMP/build.log" > compiler-warnings.json
-          python3 -I - "$RUNNER_TEMP/build.log" <<'PY'
-          import pathlib, re, sys
-          diagnostics = set()
-          for line in pathlib.Path(sys.argv[1]).open(encoding="utf-8", errors="replace"):
-              timing = re.search(r"\.swift:\d+:\d+: warning: .*?\btook (\d+(?:\.\d+)?)ms to type-check", line)
-              if timing: diagnostics.add((float(timing[1]), line.strip().removeprefix(str(pathlib.Path.cwd()) + "/")))
-          with open("compile-timing.txt", "w") as out:
-              for ms, line in sorted(diagnostics, reverse=True): print(f"{ms:g}\t{line}", file=out)
-          print(f"{len(diagnostics)} distinct slow type checks")
-          PY
+          python3 -I -B "$RUNNER_TEMP/report-swift-warnings.py" timing "$RUNNER_TEMP/build.log" > compile-timing.txt
+          echo "$(wc -l < compile-timing.txt) distinct slow type checks (emitted diagnostics)"
           head -25 compile-timing.txt
       - name: Install Periphery
         run: brew install peripheryapp/periphery/periphery || brew install periphery
@@ -102,15 +94,7 @@ jobs:
             fi
           }
           rows() {
-            python3 -I - "$1.csv" <<'PY'
-          import collections, csv, sys
-          with open(sys.argv[1], newline="", encoding="utf-8") as source:
-              reader = csv.DictReader(source, strict=True)
-              if not {"Kind", "Location", "Hints"}.issubset(reader.fieldnames or []):
-                  sys.exit("Periphery CSV header missing or changed; do not report zero findings")
-              by_hint = collections.Counter(row["Hints"] for row in reader)
-              print(f"{sum(by_hint.values())} ({', '.join(f'{k}: {v}' for k, v in sorted(by_hint.items()))})")
-          PY
+            python3 -I -B "$RUNNER_TEMP/report-swift-warnings.py" periphery "$1.csv"
           }
           scan periphery --exclude-tests
           excluded="$(rows periphery)"

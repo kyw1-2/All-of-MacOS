@@ -34,6 +34,26 @@ class SwiftWarningInventory(unittest.TestCase):
                  "/runner/work/a/.build/checkouts/third-party/NewUI/Other.swift:5:9: warning: vendor"]
         self.assertEqual(warnings(lines), {("NewUI/Views/Fresh.swift", "new UI issue"): 1})
 
+    def test_colorized_typecheck_receipt_ignores_source_excerpt_and_duplicates(self):
+        # Matches the ANSI-painted 8.18 code-health artifact, as emitted by
+        # Swift Build. Raw and colored diagnostics represent the same site.
+        colored = ("AOMCore/Thing.swift:43:38: \033[1;33mwarning: \033[1;39m"
+                   "getter for property 'body' took 14756ms to type-check (limit: 150ms)\033[0;0m")
+        raw = "AOMCore/Thing.swift:43:38: warning: getter for property 'body' took 14756ms to type-check (limit: 150ms)"
+        caret = "    |      `- warning: getter for property 'body' took 14756ms to type-check (limit: 150ms)"
+        lines = [colored, raw, caret, "AOMCore/Thing.swift:8:3: warning: expression took 153.5ms to type-check"]
+        self.assertEqual(warnings_module.timings(lines, FIXTURES), [(14756, raw), (153.5, lines[-1])])
+        self.assertFalse(warnings(lines))
+
+    def test_periphery_38_unquoted_availability_comma_does_not_shift_hint(self):
+        header = "Kind,Name,Modifiers,Attributes,Accessibility,IDs,Location,Hints"
+        lines = [header,
+                 "class,Word,available(macOS 15.0, *),final|public,public,s:Word,AOMCore/Word.swift:6:20,redundantPublicAccessibility",
+                 "var.instance,other,,,public,s:other,AOMCore/Word.swift:8:9,unused"]
+        self.assertEqual(warnings_module.periphery_counts(lines), {"redundantPublicAccessibility": 1, "unused": 1})
+        with self.assertRaises(ValueError):
+            warnings_module.periphery_counts([header, "class,truncated"])
+
     def test_compiler_notes_timing_and_tests_are_not_release_warnings(self):
         lines = ["AOMCore/Thing.swift:1:9: note: this is a note",
                  "AllOfMacOSTests/T.swift:1:9: warning: test-only",
