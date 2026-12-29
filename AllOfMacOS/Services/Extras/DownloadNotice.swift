@@ -12,6 +12,7 @@ final class DownloadNotice: AOMExtraService {
     private static let downloaded = "Downloaded"
 
     struct Done: Equatable {
+        let activityID = "download." + UUID().uuidString
         let files: [URL]
         let words: String
         let at: Date
@@ -86,7 +87,7 @@ final class DownloadNotice: AOMExtraService {
     /// What the island shows.
     var activity: AOMLiveActivity? {
         done.map { done in
-            AOMLiveActivity(id: "download", kind: .transfer, symbol: done.words == Self.downloaded ? "arrow.down.circle.fill" : "waveform", leading: MenuBarTokenLine.cut(Self.name(done.files), to: 22),
+            AOMLiveActivity(id: done.activityID, kind: .transfer, symbol: done.words == Self.downloaded ? "arrow.down.circle.fill" : "waveform", leading: MenuBarTokenLine.cut(Self.name(done.files), to: 22),
                             trailing: "Done", detail: done.words, tone: .done,
                             actions: [.init(id: "open", title: done.files.count == 1 ? "Open" : "Show")]
                                 + (AOMModuleSwitches.shared.isOn(.files) ? [.init(id: "shelf", title: "Put on Shelf")] : []), since: done.at)
