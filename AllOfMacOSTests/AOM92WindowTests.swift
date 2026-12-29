@@ -22,6 +22,24 @@ final class AOM92WindowTests: XCTestCase {
         XCTAssertTrue(WindowManager.byApp([]).isEmpty)
     }
 
+    func testPinLookupKeepsTheWindowWalkOffMain() async {
+        let probe: @Sendable (AXDeadline) -> [Int] = { limit in
+            var onMain = 0
+            let frame = CGRect(x: 12, y: 25, width: 800, height: 640)
+            let found = WindowPinningService.matchForPin(Array(0..<20), frame: frame, title: "Doc", limit: limit) { index in
+                if Thread.isMainThread { onMain += 1 }
+                var facts = AOMAX.WindowFacts()
+                facts.frame = frame
+                facts.isMinimized = index != 12
+                return facts
+            }
+            return [found ?? -1, onMain]
+        }
+        XCTAssertEqual(probe(AXDeadline(budget: 1)), [12, 20])
+        let result = await WindowPinningService.readForPin(probe)
+        XCTAssertEqual(result, [12, 0])
+    }
+
     func testOnlyOtherMonitorsAreAskedAgain() {
         func monitor(_ id: CGDirectDisplayID, _ uuid: String) -> DisplayTarget {
             DisplayTarget(id: uuid, displayID: id, name: "Studio", isBuiltIn: false)
