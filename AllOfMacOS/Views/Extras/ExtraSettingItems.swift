@@ -4,7 +4,7 @@ import SwiftUI
 // 9.4: the rows of the helpers that live in Settings.
 
 extension SettingsCatalog {
-    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + fileItems() + appRestItems() + dockItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
+    static func extraItems() -> [SettingItem] { windowGrabItems() + workspaceItems() + fileItems() + appRestItems() + lastWindowItems() + holdToQuitItems() + agentLimitItems() + terminalItems() }
 
     /// The helpers' rows of a pane that is a page of its own.
     static func helperItems(on category: SettingsCategory) -> [SettingItem] { extraItems().filter { $0.category == category } }
@@ -101,24 +101,6 @@ extension SettingsCatalog {
                 AOMExtraOptions(.workspaces) { WorkspaceKeysRow() }
             },
             switchRow(.windowReturn, group: group, help: "Only a window that macOS pushed to another display is moved. One you moved yourself, or that macOS put back, stays. Undo Last Window Placement takes it back. It knows the places of this session: after an app was quit, its windows open where the app wants."),
-        ]
-    }
-
-    private static func dockItems() -> [SettingItem] {
-        let group = "Dock Icons", hide = AOMExtra.dockHide.keywords
-        return [
-            switchRow(.dockHide, group: group, help: "Only the icon of the app in front does this. Clicking another app brings it forward as always, and an app without a window opens one."),
-            row("dockHideWay", .windows, group, "What the click does", "Hide the app, minimize its windows, or go to the next one", hide) {
-                AOMExtraOptions(.dockHide) {
-                    AOMSettingRow("What the click does", indent: true) {
-                        HubChoicePicker(title: "What the click does", selection: aomSettingString(DockHide.wayKey, DockHide.Way.hide.rawValue),
-                                        options: DockHide.Way.allCases.map { ($0.title, $0.rawValue) })
-                    }
-                }
-            },
-            row("dockHideSpared", .windows, group, "Not for these apps", "Their icon does what the Dock does", hide) {
-                AOMExtraOptions(.dockHide) { AOMExtraAppsRow("Not for these apps", empty: "For every app", list: DockHide.spared) }
-            },
         ]
     }
 

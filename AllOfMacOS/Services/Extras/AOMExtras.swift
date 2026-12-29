@@ -7,8 +7,7 @@ import AppKit
 enum AOMExtra: String, CaseIterable, Identifiable {
     // Windows, keys and sound
     case windowGrab, holdToQuit, volumeLimit, musicGuard, finderCut
-    // The Dock
-    case dockHide, lastWindowQuit
+    case lastWindowQuit
     // Finder and the ports
     case finderMenu, cableReport, archivePreview
     // Displays and sleep
@@ -52,7 +51,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
 
     /// Those that are finished, for the lists that show them all.
     static let built: [AOMExtra] = [.windowGrab, .holdToQuit, .volumeLimit, .musicGuard, .finderCut,
-                                    .dockHide, .lastWindowQuit, .finderMenu, .cableReport, .archivePreview,
+                                    .lastWindowQuit, .finderMenu, .cableReport, .archivePreview,
                                     .matchBrightness, .builtInDisplay, .lidAwake, .duckMusic, .inUseAlerts, .desktopNumber,
                                     .agentLimits, .hangulDocuments, .serverWatch,
                                     .windowReturn, .workspaces, .fileNames, .downloadNotice, .appRest]
@@ -88,10 +87,6 @@ enum AOMExtra: String, CaseIterable, Identifiable {
             Words(title: "Cut and paste files in Finder", detail: "⌘X, then ⌘V moves them",
                   symbol: "scissors", place: .page(.files), path: "Files › In Finder",
                   keywords: ["cut", "move", "command x", "잘라내기", "파일 옮기기", "이동", "커맨드 엑스"])
-        case .dockHide:
-            Words(title: "Click the Dock icon again to hide", detail: "Hides the app in front, or minimizes or cycles its windows",
-                  symbol: "dock.arrow.down.rectangle", place: .settings(.windows), path: "Settings › Windows",
-                  keywords: ["dock", "minimize", "hide", "독", "숨기기", "최소화", "아이콘"])
         case .lastWindowQuit:
             Words(title: "Quit apps when their last window closes", detail: "In the apps you choose",
                   symbol: "rectangle.badge.xmark", place: .settings(.windows), path: "Settings › Windows",
@@ -206,7 +201,6 @@ final class AOMExtras {
         case .volumeLimit: VolumeLimit()
         case .musicGuard: MusicGuard()
         case .finderCut: FinderCut()
-        case .dockHide: DockHide()
         case .lastWindowQuit: LastWindowQuit()
         case .finderMenu: FinderMenuHost()
         case .matchBrightness: MatchBrightness()

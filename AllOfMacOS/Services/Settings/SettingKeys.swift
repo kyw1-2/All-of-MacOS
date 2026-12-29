@@ -44,8 +44,6 @@ enum SettingKeys {
         "windowGrabRaises": [.flag(WindowGrab.raisesKey, true)],
         "windowGrabSpared": [.any(WindowGrab.spared.key)],
         "workspaceKeys": [.text(Workspaces.keysKey, Workspaces.Keys.controlOption.rawValue, Workspaces.Keys.allCases.map { ($0.title, $0.rawValue) })],
-        "dockHideWay": [.text(DockHide.wayKey, DockHide.Way.hide.rawValue)],
-        "dockHideSpared": [.any(DockHide.spared.key)],
         "lastWindowApps": [.any(LastWindowQuit.everyKey), .any(LastWindowQuit.apps.key), .any(LastWindowQuit.spared.key)],
         "lastWindowMenuBar": [.flag(LastWindowQuit.menuBarKey, true)],
         // Typing & Input

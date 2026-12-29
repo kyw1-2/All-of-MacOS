@@ -235,16 +235,6 @@ final class AOM94ExtrasTests: XCTestCase {
 
     // MARK: The Dock
 
-    func testOnlyAQuickClickOnTheFrontAppPutsItAway() {
-        let press = DockHide.Press(pid: 5, at: CGPoint(x: 100, y: 20), time: 10)
-        let near = CGPoint(x: 102, y: 21)
-        XCTAssertTrue(DockHide.isClick(press, releasedAt: near, time: 10.2, front: 5))
-        XCTAssertFalse(DockHide.isClick(press, releasedAt: near, time: 10.5, front: 5), "The Dock's menu")
-        XCTAssertFalse(DockHide.isClick(press, releasedAt: CGPoint(x: 130, y: 20), time: 10.2, front: 5), "A drag")
-        XCTAssertFalse(DockHide.isClick(press, releasedAt: near, time: 10.2, front: 6))
-        XCTAssertFalse(DockHide.isClick(nil, releasedAt: near, time: 10.2, front: nil), "Nothing was pressed and nothing is in front")
-    }
-
     func testClicksAwayFromTheEdgesAskNothing() {
         let screens = [CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: 1440, y: -100, width: 1920, height: 1080)]
         XCTAssertTrue(AOMDockPlace.isNearEdge(CGPoint(x: 700, y: 30), screens: screens))

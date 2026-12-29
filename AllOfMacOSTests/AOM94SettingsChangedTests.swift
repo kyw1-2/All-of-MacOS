@@ -86,7 +86,7 @@ final class AOM94SettingsChangedTests: XCTestCase {
     func testAKeyReadsAsWords() {
         XCTAssertEqual(SettingDefaults.readable("AOMTitleBarSnapGrid"), "Title bar snap grid")
         XCTAssertEqual(SettingDefaults.readable("AOMHUDMode"), "HUD mode")
-        XCTAssertEqual(SettingDefaults.readable("AOMDockHide.way"), "Dock hide way")
+        XCTAssertEqual(SettingDefaults.readable("AOMWindowGrab.raises"), "Window grab raises")
         XCTAssertEqual(SettingDefaults.readable("AOMModules.v1"), "Modules")
         XCTAssertEqual(SettingDefaults.readable("AOMExtra.windowGrab"), "Window grab")
     }

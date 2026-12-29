@@ -293,7 +293,6 @@ class PresetManager {
             "AOMVolumeLimit.everyOutput", "AOMVolumeLimit.unplugPercent", "AOMVolumeLimit.unplugs", "AOMVolumeLimit.wakePercent", "AOMVolumeLimit.wakes",
             "AOMMusicGuard.always", "AOMMusicGuard.instead", "AOMFinderCut.returnOpens",
             "AOMFinderMenu.folders", "AOMFinderMenu.items", "AOMFinderMenu.terminal", "AOMFinderMenu.types",
-            "AOMDockHide.spared", "AOMDockHide.way",
             "AOMLastWindowQuit.apps", "AOMLastWindowQuit.everyApp", "AOMLastWindowQuit.spared", "AOMLastWindowQuit.sparesMenuBarApps",
             "AOMLidAwake.batteryFloor", "AOMLidAwake.minutes",
             "AOMDuckMusic.apps", "AOMDuckMusic.ignored", "AOMDuckMusic.level", "AOMDuckMusic.pauses",

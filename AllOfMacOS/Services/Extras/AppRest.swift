@@ -363,3 +363,18 @@ final class AppRest: ObservableObject, AOMExtraService {
     func showForPreview(_ names: [String]) { self.names = names }
 #endif
 }
+
+/// App Rest only checks for Dock clicks near screen edges.
+enum AOMDockPlace {
+    /// As deep as the largest Dock with its magnification.
+    static let deepest: CGFloat = 180
+
+    /// Near enough to a screen's edge to be on the Dock at all, so that a click
+    /// anywhere else asks nothing.
+    static func isNearEdge(_ point: CGPoint, screens: [CGRect]) -> Bool {
+        screens.contains { screen in
+            screen.insetBy(dx: -1, dy: -1).contains(point)
+                && (point.y - screen.minY <= deepest || point.x - screen.minX <= deepest || screen.maxX - point.x <= deepest)
+        }
+    }
+}

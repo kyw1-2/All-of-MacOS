@@ -22,6 +22,7 @@ final class AOM94SettingsKeptTests: XCTestCase {
 
     func testRemovedHelpersStayDormantAcrossResetAndRestore() {
         let retired = [
+            "dockHide",
             "dockPreviews",
         ]
         for name in retired {
@@ -38,6 +39,6 @@ final class AOM94SettingsKeptTests: XCTestCase {
         for key in [BuiltInDisplayOff.owedKey, DuckMusic.owedKey, ServerWatch.servicesKey, "AOMStashedWindows", "AOMQuickTimers"] {
             XCTAssertNotNil(PreferenceResetRegistry.preservationReason(for: key), key)
         }
-        XCTAssertTrue(PreferenceResetRegistry.resets(AOMExtra.dockHide.key))
+        XCTAssertTrue(PreferenceResetRegistry.resets(AOMExtra.windowGrab.key))
     }
 }
