@@ -204,13 +204,21 @@ final class RepositoriesModel: ObservableObject {
         guard isViewing, !PresetManager.isUIPreview, !PresetManager.isRunningTests,
               let delay = events.add(paths, now: ProcessInfo.processInfo.systemUptime) else { return }
         eventWork?.cancel()
+        // At the hard deadline consume now: another queued FSEvent must not
+        // cancel a zero-delay task and renew an already-expired batch.
+        guard delay > 0 else { drainEvents(); return }
         eventWork = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-            guard let self, isViewing, !Task.isCancelled else { return }
-            eventWork = nil
-            changed.formUnion(events.take())
-            startChangedRead()
+            guard !Task.isCancelled else { return }
+            self?.drainEvents()
         }
+    }
+
+    private func drainEvents() {
+        eventWork = nil
+        guard isViewing else { return }
+        changed.formUnion(events.take())
+        startChangedRead()
     }
 
     /// Single flight. A batch arriving during a full or partial read is kept
