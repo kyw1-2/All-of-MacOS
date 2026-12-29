@@ -72,6 +72,14 @@ PY
   IFS= read -r name
   IFS= read -r digest
 } < "$TMP/metadata"
+# A manual release delivery can constrain this invocation to exactly the CI
+# revision it reviewed. Normal background updates still follow the latest
+# eligible release; a racing publication must not change the requested install.
+if [ -n "${AOM_EXPECT_RELEASE_SHA:-}" ]; then
+  [[ "$AOM_EXPECT_RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid expected release revision" >&2; exit 4; }
+  [ "$tag" = "aom-v${remote_version}-b${remote_build}-g${AOM_EXPECT_RELEASE_SHA:0:12}" ] ||
+    { echo "Latest release is not the requested revision; nothing installed" >&2; exit 4; }
+fi
 installed_version="$("$PB" -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 installed_build="$("$PB" -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
 decision="$(python3 - "$installed_version" "$installed_build" "$remote_version" "$remote_build" <<'PY'
@@ -102,6 +110,11 @@ test "$("$PB" -c 'Print :CFBundleIdentifier' "$newapp/Contents/Info.plist")" = '
 test "$("$PB" -c 'Print :CFBundleShortVersionString' "$newapp/Contents/Info.plist")" = "$remote_version"
 test "$("$PB" -c 'Print :CFBundleVersion' "$newapp/Contents/Info.plist")" = "$remote_build"
 codesign --verify --deep --strict "$newapp"
+if [ -n "${AOM_EXPECT_RELEASE_SHA:-}" ]; then
+  [ "$("$PB" -c 'Print :AOMSourceRevision' "$newapp/Contents/Info.plist")" = "$AOM_EXPECT_RELEASE_SHA" ] &&
+    [ "$("$PB" -c 'Print :AOMSourceDirty' "$newapp/Contents/Info.plist")" = "false" ] ||
+    { echo "Signed DMG does not contain the requested clean source revision" >&2; exit 7; }
+fi
 test -d "$newapp/$HELPER"
 codesign --verify --strict "$newapp/$HELPER"
 # Compare the exact embedded leaf certificates (not just the easily duplicated CN).
