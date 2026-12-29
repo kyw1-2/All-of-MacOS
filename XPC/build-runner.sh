@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+minos="$(bash "$ROOT/scripts/aom-min-macos.sh")"
 CONTENTS="${1:?Usage: build-runner.sh Contents [signing-identity]}"
 SIGN_ID="$("$ROOT/scripts/resolve-signing-identity.sh" "${2:-${ALLOFMACOS_SIGN_ID:-AOM Dev}}")"
 HELPER="$CONTENTS/XPCServices/ScriptRunner.xpc"
@@ -13,7 +14,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 BINARIES=()
 for ARCH in $ARCHES; do
-    xcrun swiftc -O -swift-version 5 -target "$ARCH-apple-macosx14.0" -sdk "$SDK" \
+    xcrun swiftc -O -swift-version 5 -target "$ARCH-apple-macosx${minos}" -sdk "$SDK" \
         "$ROOT/AOMCore/Services/ScriptRunnerClient.swift" "$ROOT/XPC/ScriptRunnerMain.swift" -o "$WORK/$ARCH"
     BINARIES+=("$WORK/$ARCH")
 done

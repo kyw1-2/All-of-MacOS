@@ -19,10 +19,10 @@ classify() {
       AllOfMacOS/*|AOMMain/*|AOMCore/*|XPC/*|HardwareHelper/*|Extensions/*|AOMMenuBarNative/*|\
       Package.swift|Package.resolved|build-and-sign.sh|scripts/aomctl.py|\
       scripts/bundle-webp.sh|scripts/build-webp.sh|scripts/bundle-annotation-preview.sh|scripts/resolve-signing-identity.sh|\
-      scripts/package-aom-dev.sh|scripts/ci-restore-mtimes.sh|.github/workflows/release.yml)
+      scripts/package-aom-dev.sh|scripts/aom-compile-mode.sh|scripts/aom-min-macos.sh|scripts/ci-restore-mtimes.sh|.github/workflows/release.yml)
         kind=product ;;
       AllOfMacOSTests/*|.github/workflows/tests.yml|scripts/aom_build_cache.py|scripts/test_aom_build_cache.py|\
-      scripts/ci-change-kind.sh|scripts/test_ci_change_kind.py|scripts/ci-remote-loopback.py|scripts/typecheck-external-builds.sh)
+      scripts/ci-change-kind.sh|scripts/ci-static-checks.sh|scripts/ci-incremental-probe.sh|scripts/ci-suite-report.py|scripts/ci-suite-skips.txt|scripts/test_*.py|scripts/ci-remote-loopback.py|scripts/typecheck-external-builds.sh)
         if [[ "$kind" != product ]]; then kind=tests; fi ;;
     esac
   done

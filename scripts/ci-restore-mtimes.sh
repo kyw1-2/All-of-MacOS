@@ -31,3 +31,43 @@ for token in log.replace("\n", "\0").split("\0"):
             pass
 print(f"restored modification times of {len(seen)} of {len(tracked)} tracked files")
 PY
+
+# On cache hits, timestamps derived from two independent commits can collide
+# (same second, same length, different contents). The previous build records
+# the *tree* that actually supplied its inputs. Touch real changed paths against
+# that revision, not the merge base. An unknown cache is disposable, not proof.
+if [ "$#" -gt 0 ]; then
+  python3 - "$1" <<'PY'
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+scratch = Path(sys.argv[1])
+if scratch.as_posix() not in (".build", ".build-release") or scratch.is_symlink():
+    raise SystemExit("Unexpected CI scratch path")
+receipt = scratch / ".aom-source-revision-v1"
+head = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()
+old = ""
+if receipt.is_file() and not receipt.is_symlink() and receipt.stat().st_size <= 65:
+    old = receipt.read_bytes().decode("ascii", "ignore").strip()
+if scratch.exists():
+    if not re.fullmatch(r"[0-9a-f]{40}", old) or subprocess.run(
+        ["git", "cat-file", "-e", old + "^{commit}"], stderr=subprocess.DEVNULL
+    ).returncode:
+        print("Discarding CI scratch without a known source revision")
+        shutil.rmtree(scratch)
+    elif old != head:
+        paths = subprocess.check_output(["git", "diff", "--no-renames", "--name-only", "-z", old, head])
+        touched = 0
+        for path in paths.split(b"\0"):
+            if path and os.path.lexists(path):
+                os.utime(path, None, follow_symlinks=False)
+                touched += 1
+        print(f"Fresh timestamps for {touched} inputs changed since {old[:12]}")
+scratch.mkdir(exist_ok=True)
+receipt.write_text(head + "\n")
+PY
+fi

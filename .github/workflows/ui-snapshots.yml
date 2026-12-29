@@ -58,7 +58,7 @@ jobs:
       compare: ${{ steps.scope.outputs.compare }}
       step: ${{ steps.scope.outputs.step }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: ${{ inputs.scope == 'changed' && '0' || '1' }}
           persist-credentials: false
@@ -95,16 +95,10 @@ jobs:
     if: needs.plan.outputs.scope != 'design' && needs.plan.outputs.count != '' && needs.plan.outputs.count != '0'
     runs-on: xcode-27
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: ${{ fromJSON(needs.plan.outputs.modes || '["light"]') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - name: Restore source modification times
-        run: bash scripts/ci-restore-mtimes.sh
       # 7.38: the same debug build as the tests (tests.yml), so a snapshot run
       # after a test run of the branch compiles only what changed since.
       # 7.38 (review): restored, never saved. The light and dark jobs, a test
@@ -113,14 +107,16 @@ jobs:
       # so the next test run rebuilt its tests. Only the suite (tests.yml,
       # release.yml) saves the debug build.
       - name: Restore the tests' debug build
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .build
-          key: spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
+          key: spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
-            spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-
-            spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+            spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
+            spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-
+            spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+      - name: Normalize and verify restored debug inputs
+        run: bash scripts/ci-restore-mtimes.sh .build
       - name: Build debug binary
         run: swift build -j "$(sysctl -n hw.ncpu)"
       # 9.0: the runner reduces transparency and motion, which a Mac with its
@@ -136,25 +132,34 @@ jobs:
           done
           killall cfprefsd || true
           xcrun swift scripts/ci-wallpaper.swift || true
-      - name: Render preview matrix
-        # 7.29 security review (C3): the inputs are passed in the environment;
-        # written into the script text, a quote in one ran as shell.
+      - name: Render the selected appearances from the same build
         env:
           SNAPSHOT_SIZES: ${{ needs.plan.outputs.sizes }}
           SNAPSHOT_TABS: ${{ needs.plan.outputs.tabs }}
           SNAPSHOT_EXTRAS: ${{ needs.plan.outputs.extras }}
           SNAPSHOT_SCOPE: ${{ needs.plan.outputs.scope }}
-          SNAPSHOT_MODES: ${{ matrix.mode }}
+          MODES_JSON: ${{ needs.plan.outputs.modes }}
         run: |
+          set -euo pipefail
           BIN="$(swift build --show-bin-path)/AllOfMacOS"
           bash scripts/record-build-sdk.sh "$BIN"
-          bash scripts/ui-snapshot-matrix.sh "$BIN" "$RUNNER_TEMP/aom-snapshots" "$SNAPSHOT_SIZES" "$SNAPSHOT_TABS"
-      # The pictures go up even when a check above failed, so it can be seen.
-      - uses: actions/upload-artifact@v4
-        if: always()
+          modes="$(python3 -I -c 'import json,os; m=json.loads(os.environ["MODES_JSON"]); assert m and all(x in ("light","dark") for x in m); print(" ".join(m))')"
+          status=0
+          for mode in $modes; do
+            SNAPSHOT_MODES="$mode" bash scripts/ui-snapshot-matrix.sh "$BIN" "$RUNNER_TEMP/aom-snapshots-$mode" "$SNAPSHOT_SIZES" "$SNAPSHOT_TABS" || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && contains(fromJSON(needs.plan.outputs.modes), 'light')
         with:
-          name: aom-ui-snapshots-${{ matrix.mode }}
-          path: ${{ runner.temp }}/aom-snapshots
+          name: aom-ui-snapshots-light
+          path: ${{ runner.temp }}/aom-snapshots-light
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && contains(fromJSON(needs.plan.outputs.modes), 'dark')
+        with:
+          name: aom-ui-snapshots-dark
+          path: ${{ runner.temp }}/aom-snapshots-dark
           retention-days: 14
 
   design:
@@ -163,20 +168,20 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Restore source modification times
-        run: bash scripts/ci-restore-mtimes.sh
       - name: Restore the candidate debug build
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .build
-          key: spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
+          key: spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
-            spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-
+            spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
+            spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-
+      - name: Normalize and verify restored debug inputs
+        run: bash scripts/ci-restore-mtimes.sh .build
       - name: Build pinned sources and render exact minimum-size comparisons
         env:
           SNAPSHOT_CASES: ${{ needs.plan.outputs.cases }}
@@ -214,7 +219,7 @@ jobs:
           else
             bash scripts/ui-snapshot-design.sh "$bin" "$out" "$before_bin"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: aom-design-snapshots

@@ -9,10 +9,11 @@
 # sets with the same flags in seconds, so every test run catches it.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
+minos="$(bash "$root/scripts/aom-min-macos.sh")"
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
-target="$(uname -m)-apple-macosx14.0"
+target="$(uname -m)-apple-macosx${minos}"
 
-# 7.56: the five source sets are independent, so they run side by side
+# 7.56: the seven source sets are independent, so they run side by side
 # (33 s one after another on a three-core runner). Each writes its own log,
 # printed in order, and any failure fails the script after all have finished.
 logs="$(mktemp -d)"

@@ -1,12 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
+minos="$(bash "$root/scripts/aom-min-macos.sh")"
 contents="$1"
 sign_identity="${2:-AOM Dev}"
 preview="$contents/PlugIns/AOMAnnotationPreview.appex/Contents"
 mkdir -p "$preview/MacOS"
 xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
-  -module-name AOMAnnotationPreview -target "$(uname -m)-apple-macosx14.0" \
+  -module-name AOMAnnotationPreview -target "$(uname -m)-apple-macosx${minos}" \
   "$root/Extensions/AnnotationPreview/PreviewViewController.swift" \
   "$root"/AOMCore/Models/Annotation*.swift \
   "$root"/AOMCore/Models/AnnotationDocument/*.swift \
@@ -20,7 +21,7 @@ cp "$root/Extensions/AnnotationPreview/Info.plist" "$preview/Info.plist"
 thumbnail="$contents/PlugIns/AOMAnnotationThumbnail.appex/Contents"
 mkdir -p "$thumbnail/MacOS"
 xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
-  -module-name AOMAnnotationThumbnail -target "$(uname -m)-apple-macosx14.0" \
+  -module-name AOMAnnotationThumbnail -target "$(uname -m)-apple-macosx${minos}" \
   "$root/Extensions/AnnotationThumbnail/ThumbnailProvider.swift" \
   "$root"/AOMCore/Models/Annotation*.swift \
   "$root"/AOMCore/Models/AnnotationDocument/*.swift \
@@ -34,7 +35,7 @@ cp "$root/Extensions/AnnotationThumbnail/Info.plist" "$thumbnail/Info.plist"
 share="$contents/PlugIns/AOMAnnotationShare.appex/Contents"
 mkdir -p "$share/MacOS"
 xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
-  -module-name AOMAnnotationShare -target "$(uname -m)-apple-macosx14.0" \
+  -module-name AOMAnnotationShare -target "$(uname -m)-apple-macosx${minos}" \
   "$root/Extensions/AnnotationShare/ShareViewController.swift" \
   "$root/AOMCore/Services/AOMSharedImageStaging.swift" \
   -o "$share/MacOS/AOMAnnotationShare"
@@ -44,7 +45,7 @@ cp "$root/Extensions/AnnotationShare/Info.plist" "$share/Info.plist"
 finder="$contents/PlugIns/AOMFinderMenu.appex/Contents"
 mkdir -p "$finder/MacOS"
 xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
-  -module-name AOMFinderMenu -target "$(uname -m)-apple-macosx14.0" \
+  -module-name AOMFinderMenu -target "$(uname -m)-apple-macosx${minos}" \
   "$root/Extensions/FinderMenu/FinderMenu.swift" \
   "$root/AOMCore/Services/Files/FinderMenuPlan.swift" \
   -framework FinderSync -o "$finder/MacOS/AOMFinderMenu"
@@ -54,7 +55,7 @@ cp "$root/Extensions/FinderMenu/Info.plist" "$finder/Info.plist"
 archive="$contents/PlugIns/AOMArchivePreview.appex/Contents"
 mkdir -p "$archive/MacOS"
 xcrun swiftc -O -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
-  -module-name AOMArchivePreview -target "$(uname -m)-apple-macosx14.0" \
+  -module-name AOMArchivePreview -target "$(uname -m)-apple-macosx${minos}" \
   "$root/Extensions/ArchivePreview/ArchivePreview.swift" \
   "$root/AOMCore/Services/Files/ArchivePage.swift" \
   "$root/AOMCore/Services/Files/ZipArchive.swift" \

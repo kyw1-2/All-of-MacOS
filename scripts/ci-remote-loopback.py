@@ -5,6 +5,9 @@ import argparse
 import base64
 import contextlib
 import http.server
+import importlib.util
+import time
+
 import os
 from pathlib import Path
 import plistlib
@@ -116,14 +119,38 @@ def main():
         env = os.environ.copy()
         env.update(AOM_TEST_REMOTE_LOOPBACK_V4=str(ipv4.server_port),
                    AOM_TEST_REMOTE_LOOPBACK_V6=str(ipv6.server_port), AOM_TEST_REMOTE_LOOPBACK_NONCE=nonce)
-        with subprocess.Popen(["swift", "test", "-j", str(jobs)], env=env, start_new_session=True) as run:
+        args = ["swift", "test", "-j", str(jobs)]
+        if os.environ.get("AOM_CI_COVERAGE") == "1":
+            args += ["--enable-code-coverage", "--scratch-path", str(Path(os.environ["RUNNER_TEMP"]) / "coverage-spm")]
+        spec = importlib.util.spec_from_file_location("suite_report", Path(__file__).with_name("ci-suite-report.py"))
+        reporter = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(reporter)
+        report = reporter.SuiteReport()
+        # The log is streamed even when the suite hangs; no auto-retry.
+        with subprocess.Popen(args, env=env, start_new_session=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1) as run:
+            reader = threading.Thread(target=report.read, args=(run.stdout,), daemon=True)
+            reader.start()
+            end = time.monotonic() + 25 * 60
             try:
-                status = run.wait(timeout=25 * 60)
-            except subprocess.TimeoutExpired:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(run.pid, signal.SIGKILL)
-                run.wait(timeout=5)
-                raise SystemExit("Regression suite exceeded the 25-minute watchdog") from None
+                while True:
+                    try:
+                        status = run.wait(timeout=2)
+                        break
+                    except subprocess.TimeoutExpired:
+                        slow = report.over_budget(180)
+                        if slow or time.monotonic() >= end:
+                            raise SystemExit(f"Regression watchdog: {slow or 'whole-suite budget'}")
+            finally:
+                if run.poll() is None:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(run.pid, signal.SIGKILL)
+                    run.wait(timeout=5)
+                reader.join(timeout=10)
+        if reader.is_alive():
+            raise SystemExit("Regression log did not close")
+        if status == 0:
+            report.summary()
         if status != 0:
             raise SystemExit(status)
         if any(set(server.checked) != {"S3", "WebDAV"} for server in (ipv4, ipv6)):

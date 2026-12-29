@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -180,7 +181,10 @@ final class AOM7536Tests: XCTestCase {
         let source = root.appendingPathComponent("gone.txt")
         queue.add([source], to: root.appendingPathComponent("Elsewhere", isDirectory: true), move: false)
         let task = try XCTUnwrap(queue.tasks.first)
-        for _ in 0..<100 where !task.state.isEnded { try await Task.sleep(nanoseconds: 50_000_000) }
+        let ended = expectation(description: "Missing-file transfer reports its terminal state")
+        let subscription = task.$state.filter { $0.isEnded }.prefix(1).sink { _ in ended.fulfill() }
+        defer { subscription.cancel() }
+        await fulfillment(of: [ended], timeout: 5)
         XCTAssertEqual(task.state.end?.failures.map(\.item), ["gone.txt"], "the missing source should fail")
         XCTAssertEqual(queue.tasks.count, 1)
         queue.close(task)

@@ -23,13 +23,10 @@ on:
       - "scripts/resolve-signing-identity.sh"
       - "scripts/package-aom-dev.sh"
       - "scripts/ci-restore-mtimes.sh"
+      - "scripts/aom-compile-mode.sh"
+      - "scripts/aom-min-macos.sh"
       - ".github/workflows/release.yml"
   workflow_dispatch:
-    inputs:
-      cold_build:
-        description: "Bypass the signed SwiftPM cache for this run"
-        type: boolean
-        default: false
 
 # Private signing key is exposed only to trusted main branch builds, never PRs.
 # 7.29 security review (C1): the workflow token is read-only; only the publish
@@ -47,6 +44,17 @@ jobs:
   # 7.23 (CI timing audit): the suite and the signed release build run side
   # by side on two runners; publishing waits for both. Before, the release
   # build started only after the 9-minute suite, one after the other.
+  static:
+    if: github.ref == 'refs/heads/main' && vars.AOM_SIGNING_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Shared release static checks
+        run: bash scripts/ci-static-checks.sh
+
   tests:
     if: github.ref == 'refs/heads/main' && vars.AOM_SIGNING_READY == 'true'
     runs-on: xcode-27
@@ -59,33 +67,27 @@ jobs:
           fetch-depth: 0
       # Keep both preflight checks on the parallel suite runner. Publishing
       # requires this job even if the signed app finishes first.
-      - name: Check compiler cache isolation
-        run: python3 -B scripts/test_aom_build_cache.py
       - name: Type-check the helpers and extensions that compile app sources
         run: bash scripts/typecheck-external-builds.sh
-      - name: Restore source modification times
-        run: bash scripts/ci-restore-mtimes.sh
       - name: Cache the debug build
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .build
-          key: spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-${{ github.sha }}
+          key: spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-${{ github.sha }}
           restore-keys: |
-            spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-
+            spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-
+      - name: Normalize and verify restored debug inputs
+        run: bash scripts/ci-restore-mtimes.sh .build
       - name: Core regression checks
-        run: swift test -j "$(sysctl -n hw.ncpu)"
+        run: python3 -I -B scripts/ci-remote-loopback.py --jobs "$(sysctl -n hw.ncpu)"
 
   signed-release:
     if: github.ref == 'refs/heads/main' && vars.AOM_SIGNING_READY == 'true'
     runs-on: xcode-27
     timeout-minutes: 55
     env:
-      # This job never runs on PRs. Keep a separate tree and key family from
-      # tests, benchmarks and unsigned packages. 9.5.2: off unless the
-      # repository variable says "on". Any change to AOMCore empties it, and
-      # the last five releases all changed AOMCore: it was never used, and it
-      # only fits the app compiled as one whole (docs/design-9.5.2-build.md).
-      USE_RELEASE_CACHE: ${{ vars.AOM_RELEASE_CACHE == 'on' && !inputs.cold_build }}
+      # Never import or export compiler intermediates in a signing job. A clean
+      # native build preserves file-level parallelism independent of repository variables.
       ALLOFMACOS_SCRATCH_PATH: ${{ github.workspace }}/build/ci-signed-spm
     outputs:
       tag: ${{ steps.package.outputs.tag }}
@@ -134,81 +136,14 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # Release WMO is per module, not per source file. Only accept another
-      # app revision if every native/core input matches; purge the app module
-      # on that path even if a revert has older mtimes than the cached build.
-      - name: Restore source modification times and identify release inputs
-        if: env.USE_RELEASE_CACHE == 'true'
-        id: release-key
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash scripts/ci-restore-mtimes.sh
-          # Match build-and-sign.sh's toolchain selection.
-          if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
-            export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-          fi
-          CACHE_CONTEXT="$({
-            uname -m
-            sysctl -n hw.ncpu
-            xcodebuild -version
-            swift --version
-            xcrun --sdk macosx --show-sdk-path
-            xcrun --sdk macosx --show-sdk-build-version
-            echo "$GITHUB_WORKSPACE"
-          } | shasum -a 256 | awk '{print $1}')"
-          export CACHE_CONTEXT
-          echo "context=$CACHE_CONTEXT" >> "$GITHUB_OUTPUT"
-          python3 -B scripts/aom_build_cache.py key >> "$GITHUB_OUTPUT"
-          echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - name: Require an empty signing build directory
+        run: test ! -e "$ALLOFMACOS_SCRATCH_PATH"
 
-      - name: Restore trusted release compiler state before importing the key
-        if: steps.release-key.outcome == 'success'
-        id: release-restore
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        continue-on-error: true
-        timeout-minutes: 1
+      - name: Cache checksum-verified WebP source (not binaries)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: build/ci-signed-cache-v2
-          # Saved keys also contain a 64-digit inventory digest. Prefer a
-          # complete source match before falling back to Core/native only.
-          key: ${{ steps.release-key.outputs.key }}lookup
-          restore-keys: |
-            ${{ steps.release-key.outputs.key }}
-            ${{ steps.release-key.outputs.prefix }}
-
-      - name: Reject incomplete or incompatible compiler state
-        id: release-state
-        shell: bash
-        env:
-          PRIMARY: ${{ steps.release-key.outputs.key }}
-          CACHE_CONTEXT: ${{ steps.release-key.outputs.context }}
-          RESTORED: ${{ steps.release-restore.outcome }}
-          MATCHED: ${{ steps.release-restore.outputs.cache-matched-key }}
-          START: ${{ steps.release-key.outputs.start }}
-        run: |
-          set -euo pipefail
-          # Only the validated copy goes into the scratch. Discard even
-          # partially extracted downloads before importing signing keys.
-          rm -rf build/ci-signed-spm
-          state=disabled
-          if [ "$USE_RELEASE_CACHE" = true ]; then
-            state=cold
-            if [ "$RESTORED" = success ] && [ -n "$MATCHED" ]; then
-              if candidate="$(python3 -B scripts/aom_build_cache.py restore)" &&
-                 [[ "$candidate" == exact || "$candidate" == core-only ]]; then
-                state="$candidate"
-              else
-                echo "::warning::Invalid compiler snapshot. Building cold."
-                rm -rf build/ci-signed-spm
-              fi
-            fi
-          fi
-          rm -rf build/ci-signed-cache-v2
-          echo "state=$state" >> "$GITHUB_OUTPUT"
-          now="$(date +%s)"
-          echo "Release compiler cache: **$state** (restore + validation: $(( now - ${START:-$now} )) s)" | tee -a "$GITHUB_STEP_SUMMARY"
+          path: ${{ runner.temp }}/aom-webp-source
+          key: aom-webp-source-v1-${{ hashFiles('scripts/build-webp.sh') }}
 
       - name: Import AOM Dev signing identity into ephemeral keychain
         # 7.29 security review (C2): pinned to the commit v7.2.0 names (a tag
@@ -240,17 +175,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          target="$(sed -n 's/.*\.macOS(\.v\([0-9][0-9]*\)).*/\1.0/p' Package.swift | head -1)"
+          target="$(bash scripts/aom-min-macos.sh)"
           test -n "$target"
           echo "AOM_WEBP_ROOT=$RUNNER_TEMP/aom-webp" >> "$GITHUB_ENV"
           echo "AOM_WEBP_BUILD_TARGET=$target" >> "$GITHUB_ENV"
 
       - name: Build and sign app
         env:
+          AOM_WEBP_SOURCE_CACHE: ${{ runner.temp }}/aom-webp-source
           CI: "true"
           ALLOFMACOS_SKIP_AUTO_RELEASE: "1"
           ALLOFMACOS_SIGN_ID: "AOM Dev"
-          ALLOFMACOS_RELEASE_CACHE: ${{ steps.release-state.outputs.state }}
         shell: bash
         run: |
           set -euo pipefail
@@ -369,39 +304,6 @@ jobs:
           cat "$RUNNER_TEMP/webp-self-test.json" 2>/dev/null || echo "no report"
           exit "$status"
 
-      # Cache only SwiftPM intermediates after validation. The linked product,
-      # app, WebP tree, keychain, dSYMs and DMG never travel in this cache.
-      - name: Prepare compiler-only cache
-        if: steps.release-key.outcome == 'success' && steps.release-state.outputs.state != 'exact'
-        id: prepare-cache
-        continue-on-error: true
-        env:
-          PRIMARY: ${{ steps.release-key.outputs.key }}
-          CACHE_CONTEXT: ${{ steps.release-key.outputs.context }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -B scripts/aom_build_cache.py stage >> "$GITHUB_OUTPUT"
-          echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
-
-      - name: Save trusted release compiler state
-        if: steps.prepare-cache.outcome == 'success' && github.ref == 'refs/heads/main'
-        id: release-save
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        continue-on-error: true
-        timeout-minutes: 1
-        with:
-          path: build/ci-signed-cache-v2
-          key: ${{ steps.prepare-cache.outputs.key }}
-
-      - name: Report release cache save time
-        if: steps.prepare-cache.outcome == 'success'
-        env:
-          START: ${{ steps.prepare-cache.outputs.start }}
-          OUTCOME: ${{ steps.release-save.outcome }}
-        run: |
-          echo "Compiler cache save step: $OUTCOME ($(( $(date +%s) - START )) s)" >> "$GITHUB_STEP_SUMMARY"
-
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: aom-signed-dmg
@@ -457,7 +359,7 @@ jobs:
           exit "$status"
 
   publish:
-    needs: [tests, signed-release, webp-oldest-macos]
+    needs: [static, tests, signed-release, webp-oldest-macos]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

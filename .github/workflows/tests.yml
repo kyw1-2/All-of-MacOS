@@ -3,6 +3,14 @@ name: All of MacOS macOS CI
 on:
   workflow_dispatch:
     inputs:
+      coverage:
+        description: 'Measure coverage in an isolated build alongside the usual release compile'
+        type: boolean
+        default: false
+      check_parallel:
+        description: 'Additionally run isolated value-only fixtures in two XCTest worker processes'
+        type: boolean
+        default: false
       package:
         description: 'Also build the release app and DMG (about 20 minutes more)'
         type: boolean
@@ -30,43 +38,20 @@ jobs:
     outputs:
       kind: ${{ steps.kind.outputs.kind }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - name: Exercise compiler cache validation and reconstruction
-        run: python3 -B scripts/test_aom_build_cache.py
-      - name: Check change classification with real Git paths
-        run: python3 -I scripts/test_ci_change_kind.py
-      - name: Check tool page headers keep three actions or fewer
-        run: python3 -I scripts/test_tool_headers.py
-      - name: Check quiet words are in the 4.5:1 ink
-        run: python3 -I scripts/test_text_ink.py
-      - name: Check nothing outside a preview build calls what only one has
-        run: python3 -I scripts/test_preview_guards.py
-      - name: Check nothing brings AOM forward by itself
-        run: python3 -I scripts/test_app_activation.py
-      - name: Check nothing is drawn as decoration (four corners, no glow, no sparkles)
-        run: python3 -I scripts/test_quiet_native.py
-      - name: Check representative product, test and documentation paths
-        run: |
-          set -euo pipefail
-          check() { got="$(printf '%s\n' "$2" | bash scripts/ci-change-kind.sh -)"; test "$got" = "$1" || { echo "$2 → $got, expected $1"; exit 1; }; }
-          check product "AOMMenuBarNative/Sources/MenuBarNative.swift"
-          check product "AOMMain/main.swift"
-          check product "scripts/aomctl.py"
-          check product "scripts/build-webp.sh"
-          check tests "AllOfMacOSTests/AOM735Tests.swift"
-          check tests "scripts/aom_build_cache.py"
-          check other "docs/design-7.35.md"
+      - name: Shared release static checks
+        run: bash scripts/ci-static-checks.sh
       - id: kind
         # Workflow values reach the script through env (7.29 review, C3).
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" = "push" ]; then
+          if [ "$EVENT" = "push" ] || [ "$EVENT" = "pull_request" ]; then
             kind="$(bash scripts/ci-change-kind.sh "$BEFORE" "$HEAD_SHA")"
             echo "kind=$kind" >> "$GITHUB_OUTPUT"
           else
@@ -82,13 +67,14 @@ jobs:
     # PRs and explicit CI requests stay ad-hoc and never receive signing secrets.
     needs: changes
     if: >-
-      github.event_name != 'push' || vars.AOM_SIGNING_READY != 'true' ||
-      needs.changes.outputs.kind == 'tests'
+      github.event_name == 'workflow_dispatch' ||
+      (needs.changes.outputs.kind != 'other' &&
+       (github.event_name != 'push' || vars.AOM_SIGNING_READY != 'true' || needs.changes.outputs.kind == 'tests'))
     runs-on: xcode-27
     timeout-minutes: 55
     steps:
       # Full history: the mtime restore below needs each file's last commit.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Environment
@@ -98,31 +84,55 @@ jobs:
           # 7.23: the runner's cores, not the MacBook's limit of 2 (CI timing audit).
           echo "JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
           echo "cores $(sysctl -n hw.ncpu), memory $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
+      - name: Prove changed sources beat a warm compiler cache
+        run: bash scripts/ci-incremental-probe.sh
       - name: Verify independent identifiers
         run: |
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' 'AllOfMacOS/App/Info.plist')" = 'com.kyw.allofmacos'
       # 7.23: incremental debug builds across runs. Sources get their last
       # commit's time so the cached build only recompiles what changed.
-      - name: Restore source modification times
-        run: bash scripts/ci-restore-mtimes.sh
       - name: Cache the debug build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .build
-          key: spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
+          key: spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
-            spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-
-            spm-debug-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+            spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
+            spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-main-
+            spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+      - name: Normalize and verify restored debug inputs
+        run: bash scripts/ci-restore-mtimes.sh .build
       # 7.38: the XPC runner, the hardware helper and the app extensions
       # compile app sources themselves, which the app build doesn't see.
       # Seconds here instead of failing 25 minutes into a packaged build.
       - name: Type-check the helpers and extensions that compile app sources
         run: bash scripts/typecheck-external-builds.sh
       - name: Core regression checks
+        env:
+          AOM_CI_COVERAGE: ${{ inputs.coverage && '1' || '0' }}
         # Run the same suite, with inert loopback peers so the integration
         # test runs in this suite rather than adding a conditional skip.
         run: python3 -I -B scripts/ci-remote-loopback.py --jobs "$JOBS"
+
+      - name: Export the isolated LLVM coverage summary
+        if: inputs.coverage
+        run: |
+          set -euo pipefail
+          profile="$(find "$RUNNER_TEMP/coverage-spm" -name default.profdata -print -quit)"
+          test -s "$profile"
+          bin="$(find "$RUNNER_TEMP/coverage-spm" -path '*.xctest/Contents/MacOS/*' -type f -print -quit)"
+          test -x "$bin"
+          xcrun llvm-cov export -summary-only -instr-profile="$profile" "$bin" > "$RUNNER_TEMP/coverage.json"
+          python3 -I -c 'import json,sys; print("### Whole-package line coverage:", json.load(open(sys.argv[1]))["data"][0]["totals"]["lines"])' "$RUNNER_TEMP/coverage.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.coverage
+        with:
+          name: coverage-${{ github.sha }}
+          path: ${{ runner.temp }}/coverage.json
+          retention-days: 14
+      - name: Check isolated value tests under parallel execution
+        if: inputs.check_parallel && !inputs.coverage
+        run: swift test --skip-build --parallel --num-workers 2 --filter 'AOM94TokenTests|AOMContrastTests'
 
   # 9.2 (review of 9.1): the release configuration, compiled before a merge.
   # 9.0.0 passed the suite, which is a debug build, and then failed to compile
@@ -130,28 +140,40 @@ jobs:
   # test_preview_guards.py finds most of that in a second; this finds all of it.
   release-compile:
     needs: changes
-    if: github.event_name != 'push'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.changes.outputs.kind == 'product')
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Select build concurrency
         run: echo "JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
-      - name: Restore source modification times
-        run: bash scripts/ci-restore-mtimes.sh
+      - name: Identify release compiler mode for the cache
+        id: compiler
+        shell: bash
+        run: |
+          source scripts/aom-compile-mode.sh
+          aom_select_release_mode
+          echo "mode=$compile_mode" >> "$GITHUB_OUTPUT"
       - name: Cache the release build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .build-release
-          key: spm-release-compile-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
+          key: spm-release-compile-v2-${{ steps.compiler.outputs.mode }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            spm-release-compile-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
-            spm-release-compile-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
-      - name: Compile the release configuration
-        run: swift build -c release --scratch-path .build-release -j "$JOBS"
+            spm-release-compile-v2-${{ steps.compiler.outputs.mode }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-
+            spm-release-compile-v2-${{ steps.compiler.outputs.mode }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+      - name: Normalize and verify restored release-compile inputs
+        run: bash scripts/ci-restore-mtimes.sh .build-release
+      - name: Compile the same release configuration as signing
+        shell: bash
+        run: |
+          source scripts/aom-compile-mode.sh
+          aom_select_release_mode
+          SCRATCH=.build-release
+          aom_release_build -j "$JOBS"
 
   # Ad-hoc packaging has its own scratch and no signing secrets. Overlap
   # compilation with the suite. The prerelease still requires the entire run.
@@ -163,19 +185,26 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 55
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Select build concurrency
         run: echo "JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+      - name: Cache checksum-verified WebP source (not binaries)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/aom-webp-source
+          key: aom-webp-source-v1-${{ hashFiles('scripts/build-webp.sh') }}
+
       - name: Build test application
         env:
+          AOM_WEBP_SOURCE_CACHE: ${{ runner.temp }}/aom-webp-source
           ALLOFMACOS_SIGN_ID: '-'
         run: |
           # 7.37 (R1): the codec as the release builds it — pinned source,
           # the app's minimum macOS — not Homebrew's bottle.
           # 7.56: built by build-and-sign.sh beside the app's compile.
-          target="$(sed -n 's/.*\.macOS(\.v\([0-9][0-9]*\)).*/\1.0/p' Package.swift | head -1)"
+          target="$(bash scripts/aom-min-macos.sh)"
           # 7.38: the release build has its own scratch folder. Built into the
           # cached .build beside the debug build, it made the next run's debug
           # build start over (412 s for a change to one test file, after a
@@ -196,7 +225,7 @@ jobs:
         run: |
           hdiutil create -quiet -volname 'All of MacOS CI' -srcfolder 'build/All of MacOS.app' -format UDZO 'All-of-MacOS-CI.dmg'
           hdiutil verify 'All-of-MacOS-CI.dmg'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: All-of-MacOS-ci-testing-only
           path: All-of-MacOS-CI.dmg
@@ -212,7 +241,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 15
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: All-of-MacOS-ci-testing-only
           path: dmg

@@ -90,10 +90,17 @@ final class AOM95FilesTests: XCTestCase {
         XCTAssertFalse(FileNameChanges.isSpared("/Users/me/Cachesnot", FileNameIndex.spared))
     }
 
-    /// The programs of this Mac: several hundred thousand names.
+    /// Deterministic small corpus on every runner. The actual applications
+    /// tree, whose size depends on the image, is timed by the opt-in live job.
     func testItIsQuick() throws {
+        let live = ProcessInfo.processInfo.environment["AOM_LIVE_FILE_INDEX"] == "1"
+        if !live {
+            for i in 0..<1024 { try make("Fixture-\(i % 32)/file-\(i).txt") }
+            try make("Xcode.app/Contents/Info.plist")
+        }
         var clock = Date()
-        let index = try XCTUnwrap(FileNameIndex.build(root: "/Applications", event: 0))
+        let index = try XCTUnwrap(FileNameIndex.build(root: live ? "/Applications" : folder.path, sparing: [], event: 0))
+        if !live { XCTAssertEqual(try found("info.plist", index), ["Xcode.app/Contents/Info.plist"]) }
         let built = Date().timeIntervalSince(clock)
         clock = Date()
         for text in ["info.plist", "xcode", "zzqqxx", "co"] { _ = index.search(try XCTUnwrap(FileNameTerm(text))) }

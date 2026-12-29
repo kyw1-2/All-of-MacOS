@@ -12,7 +12,7 @@
 # both libraries target exactly DEPLOYMENT_TARGET.
 set -euo pipefail
 out="$1"
-target="${2:-14.0}"
+target="${2:-$(bash "$(dirname "$0")/aom-min-macos.sh")}"
 archs="${3:-arm64}"
 version="1.6.0"
 # The upstream release tarball (the same file and digest Homebrew's formula pins).
@@ -21,12 +21,26 @@ url="https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libw
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/aom-webp-XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-curl --fail --location --silent --show-error --retry 3 --proto '=https' -o "$work/libwebp.tar.gz" "$url"
+# Cache only upstream source (never executable objects in a signing job).
+# Always verify the copy we actually unpack, including cache hits.
+source_cache="${AOM_WEBP_SOURCE_CACHE:-}"
+cached="${source_cache:+$source_cache/$sha256.tar.gz}"
+if [ -n "$cached" ] && [ -f "$cached" ] && cp "$cached" "$work/libwebp.tar.gz" &&
+   echo "$sha256  $work/libwebp.tar.gz" | shasum -a 256 -c - >/dev/null; then
+  echo "Using verified WebP source from cache"
+else
+  curl --fail --location --silent --show-error --retry 3 --proto '=https' -o "$work/libwebp.tar.gz" "$url"
+fi
 echo "$sha256  $work/libwebp.tar.gz" | shasum -a 256 -c -
+if [ -n "$cached" ]; then
+  mkdir -p "$source_cache"
+  cp "$work/libwebp.tar.gz" "$cached"
+fi
 tar -xzf "$work/libwebp.tar.gz" -C "$work"
 src="$work/libwebp-${version}"
 
-command -v cmake >/dev/null 2>&1 || brew install cmake
+command -v cmake >/dev/null || { echo "cmake required in the selected build image" >&2; exit 1; }
+cmake --version
 cmake -S "$src" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
   -DCMAKE_OSX_DEPLOYMENT_TARGET="$target" -DCMAKE_OSX_ARCHITECTURES="$archs" \
   -DCMAKE_INSTALL_PREFIX="$work/prefix" \
