@@ -18,6 +18,26 @@ final class UninstallSentinelWatcher: ObservableObject {
     @Published private(set) var state = UninstallSentinel.State.load()
 
     private var source: DispatchSourceFileSystemObject?
+    private var session: Session?
+
+    /// The source may stop while a bundle waits for the previous one,
+    /// during the scan, or while the result waits for the main queue.
+    final class Session: @unchecked Sendable {
+        private let active = AOMLocked(true)
+        var isActive: Bool { active.value }
+        func stop() { active.value = false }
+
+        func scan(on queue: DispatchQueue, inspect: @escaping @Sendable () -> UninstallSentinel.Offer?,
+                  deliver: @escaping @MainActor (UninstallSentinel.Offer) -> Void) {
+            queue.async { [self] in
+                guard isActive, let result = inspect() else { return }
+                DispatchQueue.main.async { [self] in
+                    if isActive { deliver(result) }
+                }
+            }
+        }
+    }
+
     private var known: Set<String> = []
     private var settle: DispatchWorkItem?
     private var queue: [UninstallSentinel.Offer] = []
@@ -67,7 +87,11 @@ final class UninstallSentinelWatcher: ObservableObject {
         }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete],
                                                                queue: .main)
-        source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.trashChanged() } }
+        let session = Session()
+        self.session = session
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { if session.isActive { self?.trashChanged() } }
+        }
         source.setCancelHandler { close(fd) }
         source.resume()
         self.source = source
@@ -75,6 +99,12 @@ final class UninstallSentinelWatcher: ObservableObject {
     }
 
     private func stop() {
+        session?.stop()
+        session = nil
+        queue.removeAll()
+        shown = nil
+        if let panel { AOMHUDWindow.dismiss(panel) }
+        panel = nil
         settle?.cancel()
         settle = nil
         source?.cancel()
@@ -112,19 +142,19 @@ final class UninstallSentinelWatcher: ObservableObject {
             AOMApp.log("UninstallSentinel").info("Not offered (\(String(describing: skip), privacy: .public))")
             return
         }
-        guard let bundleID else { return }
+        guard let bundleID, let session else { return }
         let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library", isDirectory: true)
-        work.async {
+        session.scan(on: work, inspect: {
             let name = (try? CleanupTools.uninstallIdentity(for: app).name) ?? app.deletingPathExtension().lastPathComponent
             let scan = CleanupTools.leftoverScan(bundleID: bundleID, appName: name, library: library)
+            guard session.isActive else { return nil }
             let bytes = scan.matches.reduce(Int64(0)) { $0 + $1.candidate.size }
             // 9.2 (re-review 11-26): checking the signature reads the whole
             // app, gigabytes for some; not for one that left nothing.
             let outcome: UninstallSentinel.Offer.Outcome = scan.matches.isEmpty ? .nothingLeft : Self.signatureIsValid(app) ? .offered : .unsigned
-            let offer = UninstallSentinel.Offer(bundleID: bundleID, name: name, trashedPath: app.path, date: Date(),
+            return UninstallSentinel.Offer(bundleID: bundleID, name: name, trashedPath: app.path, date: Date(),
                                                 fileCount: scan.matches.count, bytes: bytes, outcome: outcome)
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.offer(offer) } }
-        }
+        }, deliver: { [weak self] in self?.offer($0) })
     }
 
     /// A bundle whose code signature doesn't hold is recorded, never offered.
