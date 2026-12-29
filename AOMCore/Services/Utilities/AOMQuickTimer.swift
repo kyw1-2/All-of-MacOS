@@ -88,6 +88,13 @@ public enum AOMTimerQuery {
             if !started || running, let part = length(word, next: next, first: !started) {
                 seconds += part.seconds
                 index += part.words
+                // A separate 반 belongs to the preceding Korean unit, never
+                // to a bare number, a clock or a label starting with 반.
+                if index < words.count, bare(words[index]) == "반",
+                   let scale = koreanUnitSuffix(bare(words[index - 1])) {
+                    seconds += scale / 2
+                    index += 1
+                }
                 started = true
                 running = true
                 continue
@@ -111,6 +118,10 @@ public enum AOMTimerQuery {
 
     private static func unit(_ name: String) -> Double? { units.first { $0.names.contains(name) }?.seconds }
 
+    private static func koreanUnitSuffix(_ word: String) -> Double? {
+        ["시간", "분", "초"].first(where: { word.hasSuffix($0) }).flatMap(unit)
+    }
+
     /// The length at a word: "1:30", "10" (the first number only), "10 min",
     /// "1h30m", "1시간반". nil when the word is not one.
     private static func length(_ word: String, next: String?, first: Bool) -> (seconds: Double, words: Int)? {
@@ -120,6 +131,9 @@ public enum AOMTimerQuery {
         }
         if let number = number(word) {
             if let next, let scale = unit(next) { return (number * scale, 2) }
+            if let next, next.hasSuffix("반"), let scale = unit(String(next.dropLast())) {
+                return ((number + 0.5) * scale, 2)
+            }
             return first ? (number * 60, 1) : nil
         }
         var total = 0.0
