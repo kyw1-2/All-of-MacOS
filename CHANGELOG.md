@@ -1,3 +1,11 @@
+## [9.13.1] - 2026-12-29 — Less work between changes
+
+- **System panel and Scratchpad**: the same four busiest apps are ranked without reading every process's memory when its CPU use is below the cutoff. Editing one line in a long note reuses the answers to unchanged calculations. In the recording panel, updating the clock no longer refreshes all other controls each second.
+- **Repositories and the launcher**: file changes that arrive together share one refresh. Recent launcher choices are saved together. Forgetting choices and quitting still save the final state.
+- **App Rest and clipboard**: recovery checks that a PID still belongs to the same app. Opening a clipboard history key verifies that it is a private file before reading it. An unexpected key file is left in place.
+- **AI settings**: a provider key stays with the server address approved for it. If you already use a custom address, save its key once in Settings → AI. Existing keys for default providers and the separate signed DeepSeek Harness login do not need to be entered again.
+- **Inside**: signed releases and pull requests use the same compiler selection and loopback checks. Light and dark previews can share one build. See [verification and limits](docs/9.13.1-verification.md) for what is measured and what still needs real hardware.
+
 ## [9.13.0] - 2026-12-29 — Stop means stop
 
 - **Stop** ends a recording's export, a scroll capture, text recognition, making or opening an archive and fitting a picture or PDF to a size, and leaves no half file. A transfer that was stopped doesn't start again by itself.

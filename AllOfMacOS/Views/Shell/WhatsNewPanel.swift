@@ -29,6 +29,12 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.13.1
+        Item(version: "9.13.1", symbol: "note.text", title: "Edit One Calculation",
+             detail: "In Scratchpad, changing a line no longer calculates all the unchanged formulas again."),
+        Item(version: "9.13.1", symbol: "key", title: "A Key Stays With Its Server",
+             detail: "If you already use a custom AI server, save its key once in Settings → AI. Default servers and DeepSeek Harness keep working without this step.",
+             note: "Changed"),
         // 9.13
         Item(version: "9.13.0", symbol: "stop.circle", title: "Stop Means Stop",
              detail: "Exports, scroll captures, archives and transfers end at once when you stop them, and leave no half files.",
