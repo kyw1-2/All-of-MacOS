@@ -33,7 +33,8 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     @Published private(set) var claudeReceived = false {
         didSet { if oldValue != claudeReceived { changed() } }
     }
-    private var isOn = false
+    private var isOn: Bool { reader != nil }
+    private var wakeRefresh: DispatchWorkItem?
     private var generation = UUID()
     private var pending = Set<CodingAgent>()
     private var queued = [CodingAgent: DispatchWorkItem]()
@@ -66,9 +67,23 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         }
     }
 
+    /// The session that enqueued the work must still be running when its
+    /// turn arrives. A new session never revives the old queue.
+    final class ReadQueue: @unchecked Sendable {
+        private let queue: DispatchQueue
+        private let active = AOMLocked(true)
+        init(queue: DispatchQueue = DispatchQueue(label: "com.kyw.allofmacos.agent-limits", qos: .utility)) {
+            self.queue = queue
+        }
+        func async(_ work: @escaping @Sendable () -> Void) {
+            queue.async { [active] in if active.value { work() } }
+        }
+        func stop() { active.value = false }
+    }
+
     /// Read off the main thread, one after the other.
     private final class Reader: @unchecked Sendable {
-        let queue = DispatchQueue(label: "com.kyw.allofmacos.agent-limits", qos: .utility)
+        let queue = ReadQueue()
         private var tail = AgentRecordTail()
         let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath()
 
@@ -143,16 +158,14 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             return batch
         }
     }
-    private var reader = Reader()
+    private var reader: Reader?
 
     func start() {
         guard !isOn, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
-        isOn = true
-        // Events queued before a stop must not advance this session's file offsets.
-        self.reader = Reader()
+        let reader = Reader()
+        self.reader = reader
         let session = generation
         present = Set(CodingAgent.allCases.filter { $0 != .harness && Self.isHere($0) })
-        let reader = reader
         try? FileManager.default.createDirectory(at: AgentLimitsCommand.file.deletingLastPathComponent(), withIntermediateDirectories: true)
         ClaudeAppLink.begin()
         claudeInstalled = ClaudeAppLink.isConnected()
@@ -179,7 +192,19 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             },
             center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 // The network is back a little after the Mac.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { MainActor.assumeIsolated { self?.ask(ifOlderThan: 600) } }
+                MainActor.assumeIsolated {
+                    guard let self, self.generation == session else { return }
+                    self.wakeRefresh?.cancel()
+                    let work = DispatchWorkItem { [weak self] in
+                        MainActor.assumeIsolated {
+                            guard let self, self.generation == session else { return }
+                            self.wakeRefresh = nil
+                            self.ask(ifOlderThan: 600)
+                        }
+                    }
+                    self.wakeRefresh = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: work)
+                }
             }
         ]
         let watcher = RepositoryWatcher(latency: 0.5) { paths in
@@ -215,7 +240,10 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     func stop() {
         statusText = StatusText()
         guard isOn else { return }
-        isOn = false
+        reader?.queue.stop()
+        reader = nil
+        wakeRefresh?.cancel()
+        wakeRefresh = nil
         generation = UUID()
         for work in queued.values { work.cancel() }
         queued.removeAll()
@@ -256,14 +284,13 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
 
     /// An installed extension hasn't necessarily run in a conversation.
     func updateClaudeLink() {
-        guard isOn else { return }
+        guard let reader else { return }
         let installed = ClaudeAppLink.isConnected()
         if installed != claudeInstalled {
             claudeInstalled = installed
             changed()
         }
         guard claudeInstalled else { claudeReceived = false; return }
-        let reader = reader
         reader.queue.async {
             let received = !reader.read(ClaudeAppLink.file.path).isEmpty
             DispatchQueue.main.async { [weak self] in
@@ -275,9 +302,9 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
 
     /// Re-arm session directories that appeared after AOM launched.
     private func watchSources() {
+        guard let reader else { return }
         watcher?.watch(reader.folders.filter { FileManager.default.fileExists(atPath: $0) })
         guard historyWatcher == nil, Self.isHere(.claude) else { return }
-        let reader = self.reader
         let session = generation
         historyWatcher = ResilientFileWatcher(path: reader.home.path + ClaudeAppLink.history) {
             reader.queue.async {
@@ -302,12 +329,11 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     /// Asks the agents on this Mac what is left, but not one that was asked
     /// less than `age` ago.
     func ask(ifOlderThan age: TimeInterval = 120, _ agents: [CodingAgent] = CodingAgent.allCases) {
-        guard isOn else { return }
+        guard let reader else { return }
         let previous = watcher?.paths
         watchSources()
         let rescan = age == 0 || previous != watcher?.paths
         let session = generation
-        let reader = reader
         reader.queue.async {
             var batch = rescan ? reader.recent(agents) : reader.reports(agents.contains(.harness) ? [Reader.harness.path] : [])
             if agents.contains(.claude) { batch.levels = reader.history() + batch.levels }
