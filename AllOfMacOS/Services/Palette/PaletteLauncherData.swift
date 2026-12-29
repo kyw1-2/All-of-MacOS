@@ -34,6 +34,8 @@ final class PaletteLauncherData: ObservableObject {
 
     private var metadataQuery: NSMetadataQuery?
     private var metadataObserver: NSObjectProtocol?
+    private var namesTask: Task<Void, Never>?
+    private var spotlightTask: Task<Void, Never>?
     private var fileTicket = 0
     private(set) var fileTerm = ""
 
@@ -46,49 +48,74 @@ final class PaletteLauncherData: ObservableObject {
         let text = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text != fileTerm || fileStatus == .idle else { return }
         fileTerm = text
+        namesTask?.cancel()
+        namesTask = nil
         stopFileSearch()
         fileTicket &+= 1
         let ticket = fileTicket
         let parsed = PaletteFileQuery.parse(text)
         let kept = Self.stillFound(files, by: parsed, after: fileQuery)
         fileQuery = parsed
-        guard !parsed.isEmpty else { files = []; fileStatus = .idle; return }
+        if byName { byName = false }
+        guard !parsed.isEmpty else {
+            FileNames.shared.close()
+            files = []
+            fileStatus = .idle
+            return
+        }
         if PresetManager.isUIPreview { files = Self.sampleFiles(); fileStatus = .done(total: files.count); return }
         if kept.count != files.count { files = kept }
         fileStatus = .searching
-        byName = false
         // 9.5: a name alone is in the list of all names, hidden files and those
         // in apps too. Until there is one, Spotlight looks.
         if AOMExtras.isOn(.fileNames), !parsed.hasConditions || parsed.folder == nil && parsed.kind == nil && parsed.within == nil {
             FileNames.shared.open()
-            FileNames.shared.changed = { [weak self] in self?.findNames(text, ticket: ticket, orElse: nil) }
-            findNames(text, ticket: ticket) { [weak self] in self?.askSpotlight(parsed, ticket: ticket) }
+            let fallback: () -> Void = { [weak self] in self?.askSpotlight(parsed, ticket: ticket) }
+            FileNames.shared.changed = { [weak self] in _ = self?.findNames(text, ticket: ticket, orElse: fallback) }
+            findNames(text, ticket: ticket, orElse: fallback)
             return
         }
+        FileNames.shared.close()
         askSpotlight(parsed, ticket: ticket)
     }
 
-    private func findNames(_ text: String, ticket: Int, orElse: (() -> Void)?) {
-        guard fileTicket == ticket else { return }
-        Task { [weak self] in
-            let answer = await FileNames.shared.find(text)
-            guard let self, self.fileTicket == ticket else { return }
-            guard let answer else { orElse?(); return }
+    // One query can receive several revisions of the index. A file ticket
+    // alone cannot distinguish their answers when they finish out of order.
+    @discardableResult
+    func findNames(_ text: String, ticket: Int,
+                   read: @escaping @MainActor (String) async -> FileNames.Answer? = { await FileNames.shared.find($0) },
+                   orElse: (() -> Void)?) -> Task<Void, Never>? {
+        guard fileTicket == ticket else { return nil }
+        namesTask?.cancel()
+        let task = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let answer = await read(text)
+            guard let self, !Task.isCancelled, self.fileTicket == ticket else { return }
+            self.namesTask = nil
+            guard let answer else {
+                if self.fileStatus == .searching, self.metadataQuery == nil, self.spotlightTask == nil { orElse?() }
+                return
+            }
             self.stopFileSearch()
-            self.byName = true
+            if !self.byName { self.byName = true }
             if self.files != answer.hits { self.files = answer.hits }
-            self.fileStatus = .done(total: answer.total)
+            if self.fileStatus != .done(total: answer.total) { self.fileStatus = .done(total: answer.total) }
         }
+        namesTask = task
+        return task
     }
 
+    func canStartSpotlight(ticket: Int) -> Bool { fileTicket == ticket && !byName }
+
     private func askSpotlight(_ parsed: PaletteFileQuery, ticket: Int) {
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(180))
-            guard let self, self.fileTicket == ticket else { return }
+        spotlightTask?.cancel()
+        spotlightTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+            guard let self, self.canStartSpotlight(ticket: ticket) else { return }
             // 7.12: a folder that's gone or closed to AOM says so instead of "no file".
             if let folder = parsed.folderURL {
                 let problem = await Task.detached(priority: .userInitiated) { Self.unavailability(of: folder) }.value
-                guard self.fileTicket == ticket else { return }
+                guard !Task.isCancelled, self.canStartSpotlight(ticket: ticket) else { return }
                 if let problem {
                     self.files = []
                     self.fileStatus = .unavailable(problem)
@@ -103,7 +130,7 @@ final class PaletteLauncherData: ObservableObject {
             self.metadataObserver = NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidFinishGathering,
                                                                            object: query, queue: .main) { [weak self, weak query] _ in
                 MainActor.assumeIsolated {
-                    guard let self, let query, self.fileTicket == ticket else { return }
+                    guard let self, let query, self.metadataQuery === query, self.canStartSpotlight(ticket: ticket) else { return }
                     query.disableUpdates()
                     let total = query.resultCount
                     self.files = (0..<min(total, 80)).compactMap { index in
@@ -147,6 +174,8 @@ final class PaletteLauncherData: ObservableObject {
     }
 
     func stopFileSearch() {
+        spotlightTask?.cancel()
+        spotlightTask = nil
         if let metadataObserver { NotificationCenter.default.removeObserver(metadataObserver) }
         metadataObserver = nil
         metadataQuery?.stop()
@@ -154,6 +183,8 @@ final class PaletteLauncherData: ObservableObject {
     }
 
     func resetFiles() {
+        namesTask?.cancel()
+        namesTask = nil
         fileTicket &+= 1
         stopFileSearch()
         files = []

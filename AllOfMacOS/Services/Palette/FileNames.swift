@@ -139,6 +139,7 @@ final class FileNames: ObservableObject, AOMExtraService {
     func find(_ text: String) async -> Answer? {
         guard isOn, let term = FileNameTerm(text) else { return nil }
         await opening?.value
+        guard !Task.isCancelled, isOn, opening != nil else { return nil }
         let shelf = shelf
         return await Task.detached(priority: .userInitiated) { () -> Answer? in
             guard let found = shelf.find(term) else { return nil }
