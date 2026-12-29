@@ -8,8 +8,7 @@ public final class RepositoryWatcher {
     private var stream: FSEventStreamRef?
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.repositories.events", qos: .utility)
     public private(set) var paths: [String] = []
-    /// The real path of each, as macOS names it, with the one asked for.
-    private let real = AOMLocked<[(real: String, asked: String)]>([])
+    private var registration: Registration?
     /// Called on the main queue.
     public var onChange: ((Set<String>) -> Void)?
     /// Instead of that, for who follows files and not repositories: the files
@@ -26,13 +25,22 @@ public final class RepositoryWatcher {
         guard sorted != paths else { return }
         stop()
         guard !sorted.isEmpty else { return }
-        real.value = sorted.map { (Self.realPath($0), $0) }
-        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
-                                           retain: nil, release: nil, copyDescription: nil)
+        // Let the stream retain its own registration, never a dangling
+        // pointer to the watcher or the paths from a later subscription.
+        let subscription = Registration(sorted.map { (Self.realPath($0), $0) }, files: onFiles) { [weak self] in
+            self?.onChange?($0)
+        }
+        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(subscription).toOpaque(),
+            retain: { raw in
+                if let raw { _ = Unmanaged<Registration>.fromOpaque(raw).retain() }
+                return raw
+            }, release: { raw in
+                if let raw { Unmanaged<Registration>.fromOpaque(raw).release() }
+            }, copyDescription: nil)
         let callback: FSEventStreamCallback = { _, info, _, eventPaths, _, _ in
             guard let info else { return }
             let changed = (Unmanaged<CFArray>.fromOpaque(eventPaths).takeUnretainedValue() as NSArray) as? [String] ?? []
-            Unmanaged<RepositoryWatcher>.fromOpaque(info).takeUnretainedValue().received(changed)
+            Unmanaged<Registration>.fromOpaque(info).takeUnretainedValue().receive(changed)
         }
         guard let created = FSEventStreamCreate(kCFAllocatorDefault, callback, &context, sorted as CFArray,
                                                 FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latency,
@@ -43,11 +51,14 @@ public final class RepositoryWatcher {
             FSEventStreamRelease(created)
             return
         }
+        registration = subscription
         stream = created
         paths = sorted
     }
 
     public func stop() {
+        registration?.stop()
+        registration = nil
         paths = []
         guard let stream else { return }
         FSEventStreamStop(stream)
@@ -74,10 +85,28 @@ public final class RepositoryWatcher {
         })
     }
 
-    private func received(_ changed: [String]) {
-        if let onFiles { onFiles(changed); return }
-        let hits = Self.hits(changed, in: real.value)
-        guard !hits.isEmpty else { return }
-        DispatchQueue.main.async { [weak self] in self?.onChange?(hits) }
+    final class Registration: @unchecked Sendable {
+        private let active = AOMLocked(true)
+        private let paths: [(real: String, asked: String)]
+        private let files: (([String]) -> Void)?
+        private let change: (Set<String>) -> Void
+
+        init(_ paths: [(real: String, asked: String)], files: (([String]) -> Void)?, change: @escaping (Set<String>) -> Void) {
+            self.paths = paths
+            self.files = files
+            self.change = change
+        }
+
+        func stop() { active.value = false }
+
+        func receive(_ changed: [String]) {
+            guard active.value else { return }
+            if let files { files(changed); return }
+            let hits = RepositoryWatcher.hits(changed, in: paths)
+            guard !hits.isEmpty else { return }
+            DispatchQueue.main.async { [self] in
+                if active.value { change(hits) }
+            }
+        }
     }
 }
