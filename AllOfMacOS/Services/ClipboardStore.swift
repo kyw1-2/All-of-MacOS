@@ -1209,9 +1209,10 @@ final class ClipboardStore: ObservableObject {
     }
 
     /// Puts items back on the pinboards they were on, those that still exist.
-    func restorePinboards(_ snapshot: [UUID: Set<UUID>]) {
+    func restorePinboards(_ snapshot: [UUID: Set<UUID>], ifUnchanged applied: [UUID: Set<UUID>]? = nil) {
         let known = Set(boards.map(\.id))
         changeEntries {
+            if let applied, applied[$0.id] != $0.pinboardIDs { return false }
             guard let places = snapshot[$0.id]?.intersection(known), $0.pinboardIDs != places else { return false }
             $0.pinboardIDs = places
             return true
@@ -1493,6 +1494,8 @@ final class ClipboardStore: ObservableObject {
         if !batch.memberships.isEmpty {
             for index in updated.indices {
                 if let ids = batch.memberships[updated[index].id] {
+                    // A surviving clip may have moved since this deletion.
+                    if settings.onePinboardPerItem && !updated[index].pinboardIDs.isEmpty { continue }
                     updated[index].pinboardIDs.formUnion(ids.intersection(boardIDs))
                 }
             }
