@@ -334,7 +334,6 @@ enum ActionType: String, Codable, Identifiable, CaseIterable {
     // Utility
     case recognizeScreenText = "Find Text on Screen (OCR)"
     case sendMIDI = "Send MIDI Message"
-    case sendOSC = "Send OSC Message"
     case pickScreenColor = "Pick Color from Screen"
     case hapticFeedback = "Haptic Feedback"
     case postDistributedNotification = "Post Distributed Notification"
@@ -440,6 +439,7 @@ struct TriggerAction: Identifiable, Codable, Hashable {
     private enum CodingKeys: String, CodingKey { case id, actionType, isEnabled, parameters }
     private static let retiredNames: Set<String> = [
         "Launchpad",
+        "Send OSC Message",
     ]
     fileprivate var retiredFields: [String: SavedTriggerBinding.JSON]?
     var isRetired: Bool { retiredFields != nil }
@@ -688,9 +688,6 @@ struct ActionParameters: Codable, Hashable {
     var midiChannel: Int?   // 1…16
     var midiNumber: Int?    // note, controller or program, 0…127
     var midiValue: Int?     // velocity or controller value, 0…127
-    var oscHost: String?
-    var oscPort: Int?
-    var oscAddress: String?
     var notificationName: String?
     /// Haptic Feedback: generic, alignment or levelChange.
     var hapticPattern: String?

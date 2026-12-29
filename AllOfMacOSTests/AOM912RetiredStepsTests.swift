@@ -9,6 +9,7 @@ final class AOM912RetiredStepsTests: XCTestCase {
     private var retired: [(String, Object)] {
         [
             ("Launchpad", ["label": "Old name"]),
+            ("Send OSC Message", ["oscHost": "localhost", "oscPort": 8000, "oscAddress": "/test", "text": "1 2"]),
         ]
     }
 

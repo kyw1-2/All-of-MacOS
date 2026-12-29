@@ -101,8 +101,6 @@ struct ParityActionForm: View {
             screenTextForm
         case .sendMIDI:
             midiForm
-        case .sendOSC:
-            oscForm
         case .pickScreenColor:
             variableField(default: "color")
             note("Copies the color as #RRGGBB. Escape cancels and fails the step.")
@@ -203,21 +201,6 @@ struct ParityActionForm: View {
             }
         }
         note("Sent from AOM's virtual source “All of MacOS”; choose it as a MIDI input in the receiving app.")
-    }
-
-    @ViewBuilder
-    private var oscForm: some View {
-        let p = action.parameters
-        HStack {
-            TextField("Host", text: string(\.oscHost, default: "127.0.0.1")).textFieldStyle(.roundedBorder)
-            TextField("Port", value: Binding(get: { p.oscPort ?? 8000 },
-                                             set: { value in save { $0.parameters.oscPort = min(65_535, max(1, value)) } }),
-                      format: .number.grouping(.never))
-                .textFieldStyle(.roundedBorder).frame(width: AOMEditorSize.numberField)
-        }
-        TextField("Address, e.g. /scene/1/go", text: string(\.oscAddress, default: "/aom")).textFieldStyle(.roundedBorder)
-        AOMValueField("Arguments, e.g. 1 0.5 \"two words\" true", text: string(\.text, default: ""))
-        note("Integers, decimals, true/false and \"quoted text\" become i, f, T/F and s arguments. Sent once over UDP.")
     }
 
     @ViewBuilder

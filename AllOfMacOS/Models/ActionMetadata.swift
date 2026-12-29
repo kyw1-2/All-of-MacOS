@@ -514,8 +514,6 @@ extension ActionType {
                                      description: "Reads text on the pointer's display and clicks a phrase or stores all of it.")
         case .sendMIDI: return ActionMetadata(category: .utilityActions, symbol: "pianokeys",
                                      description: "Sends a note, controller or program change from AOM's virtual MIDI source.")
-        case .sendOSC: return ActionMetadata(category: .utilityActions, symbol: "network",
-                                     description: "Sends an Open Sound Control message over UDP.")
         case .pickScreenColor: return ActionMetadata(category: .utilityActions, symbol: "eyedropper",
                                      description: "Shows the system color sampler and copies the chosen color as hex.")
         case .hapticFeedback: return ActionMetadata(category: .utilityActions, symbol: "hand.tap",
