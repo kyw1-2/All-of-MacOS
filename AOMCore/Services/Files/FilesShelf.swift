@@ -152,7 +152,10 @@ public final class FilesShelfStore: ObservableObject {
     /// Undo of Delete Shelf.
     public func restoreShelf(_ entry: (index: Int, shelf: FilesShelfList, wasActive: Bool)) {
         guard shelf(entry.shelf.id) == nil else { return }
-        library.shelves.insert(entry.shelf, at: min(entry.index, library.shelves.count))
+        // A shelf created or renamed while Undo was available owns its name.
+        var restored = entry.shelf
+        restored.name = uniqueName(restored.name)
+        library.shelves.insert(restored, at: min(entry.index, library.shelves.count))
         if entry.wasActive { library.activeID = entry.shelf.id }
         commit()
     }
