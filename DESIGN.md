@@ -5,6 +5,19 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.12.0 — one material, one lead
+
+Sources: `docs/AOM-9.12.0-UI-References.md`. The layout it was weighed against: `docs/AOM-9.12.0-Layout-Spec.md`.
+
+- **One material on a page.** Modules are the same white glass as the panes (`AOMModuleFill`). Grey slabs on white panes are out.
+- **One lead on a page** (`AOMLeadModule`, or the page's own object: the desk, the drop place, the preview). Everything else is one size down.
+- **Color says something or isn't there**: the lead's fill, what is on, what is chosen in a filter, warnings, an app's own icon. Lists and the sidebar have outline symbols without a square (`AOMToolGlyph`); a chosen row is neutral.
+- **What is next comes before how things are.** On Today the schedule stands over the Mac's numbers.
+- **No second sidebar.** Categories of one page are filters on a row (`AOMScopeBar`) over what they filter.
+- **What can be started stands by the title**, not at the foot of a column where a low window cuts it off.
+- **The last line of a set is full.** A button that belongs to the set is its last key, never alone under it.
+- Settings, launcher results and automation steps keep their colored tiles: there the color finds the row.
+
 ## 9.10.0 — big capsules on a see-through page
 
 Control Center is the model for the main window. Sources: `docs/AOM-9.10.0-UI-References.md`.

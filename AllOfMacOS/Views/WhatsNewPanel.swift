@@ -30,6 +30,19 @@ enum WhatsNew {
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
         // 9.11
+        Item(version: "9.12.0", symbol: "square.on.circle", title: "Calmer Pages",
+             detail: "White glass instead of grey slabs, one large main tool on a page, and color only where it says something.",
+             note: "Changed"),
+        Item(version: "9.12.0", symbol: "calendar", title: "Today Starts with What Is Next",
+             detail: "Your schedule and agent usage come before how the Mac is. Focus and Keep Awake are beside the title.",
+             note: "Changed"),
+        Item(version: "9.12.0", symbol: "checkmark.circle", title: "Twelve Faults Mended",
+             detail: "Undo in files and pinboards, long scroll captures, Paste As with several tables, minimized windows and more.",
+             note: "Fixed"),
+        Item(version: "9.12.0", symbol: "minus.circle", title: "Ten Features Fewer",
+             detail: "Dock previews, Touch Bar controls, server watch and seven more are gone. Automations keep their other steps.",
+             note: "Removed"),
+        // 9.11
         Item(version: "9.11.0", symbol: "sum", title: "The Total of What You Selected",
              detail: "Select a list of amounts and Text Actions shows what they come to. Press it to copy the total.",
              note: "New"),
@@ -184,7 +197,7 @@ enum WhatsNew {
              detail: "Which project answers on which port, and what isn't committed or pushed yet. Both look only while their window is open.",
              note: "New"),
         Item(version: "9.4.0", symbol: "switch.2", title: "Small Helpers, Off at First",
-             detail: "Hold ⌘Q to quit, drag windows from anywhere, move files with ⌘X, a volume limit, previews in the Dock and more. Search for them in Settings.",
+             detail: "Drag windows from anywhere, move files with ⌘X, a volume limit and more. Search for them in Settings.",
              note: "New"),
         Item(version: "9.4.0", symbol: "speaker.wave.2", title: "App Volume Goes by Ear",
              detail: "A step sounds the same at any height, as with the main volume. The number beside an app can differ from before; its sound does not.",

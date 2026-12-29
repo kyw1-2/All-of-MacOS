@@ -1,3 +1,18 @@
+## [9.12.0] - 2026-12-29 — Calmer, and ten features fewer
+
+- **One material**: tools and switches in the main window are white glass like the panes beside them, not grey slabs on them. What is on is brighter, with its disc in the accent color.
+- **One thing leads a page**: Capture Area in Capture, the drop place in Files, the preview in Text Actions. Lists and the sidebar have plain symbols instead of colored squares, and a chosen row is neutral.
+- **Today** shows what is next and the agents' usage before how the Mac is. Focus and Keep Awake stand beside the title.
+- **System Tools** has its categories as one row over the tools instead of a second sidebar, so eight switches stand four by four.
+- **Menu bar panel → Tools**: the last line of commands is full, with Edit Controls as its last key.
+- **Folder Rules**: a copy that a rule makes and renames is no longer taken up again by the same rule.
+- **Files**: undoing a move of a folder and of something in it brings both back. Undo in the Drop Shelf no longer adds a file twice.
+- **Capture**: a slow save no longer takes the place of a newer Save As. Scroll capture finds the right step in lists whose rows look alike. A code inside a longer number is kept beside the text.
+- **Clipboard**: a recipe that returns nothing leaves the clipboard alone. Paste As works on several links, JSON texts and tables at once, in order. Undo for pinboards leaves later changes alone.
+- **Window switcher**: a minimized window with the same frame as an open one is told apart from it.
+- **Text Actions**: Markdown links keep brackets in names and addresses. **Launcher**: “1시간 반” is 90 minutes.
+- **Removed**: Touch Bar controls; previews in the Dock; hiding, minimizing or cycling with a click in the Dock; quitting with the last window; holding or doubling ⌘Q; stopping Music from opening by itself; server watch; and the automation steps Launchpad, Send OSC Message and Post Distributed Notification. A saved automation keeps such a step as “No longer in AOM”, skips it and runs the rest. Why each one: docs/removed-9.12.0.md.
+
 ## [9.11.0] - 2026-12-29 — Five small helpers
 
 - **Text Actions → Calculate** also adds up a list. Select amounts in lines or cells and the bar shows their total, such as “Total 23,500원”; a press copies it. How many there are and their average are in its help. A selection with two currencies, or with a line it can't be sure of, gets no total instead of a guess.
