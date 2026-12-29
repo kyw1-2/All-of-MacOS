@@ -123,28 +123,39 @@ enum FitToSize {
         guard let document = PDFDocument(url: source) else { throw Failure.unsupported }
         guard !document.isLocked else { throw Failure.isLocked }
         var least = Int.max
-        func fits() -> Bool {
-            guard let size = bytes(output), size > 0 else { return false }
+        func fits(_ written: Bool) -> Bool {
+            guard let size = checkedPDFSize(output, written: written, pages: document.pageCount) else { return false }
             least = min(least, size)
             if size <= target { return true }
             try? FileManager.default.removeItem(at: output)
             return false
         }
         let tries = Double(1 + 2 * FitSizePlan.pages.count)
-        try? MacMagicSystemToolService.shared.compressPDF(url: source, to: output)
-        if fits() { return false }
+        let first: Void? = try? MacMagicSystemToolService.shared.compressPDF(url: source, to: output)
+        if fits(first != nil) { return false }
         for (step, page) in FitSizePlan.pages.enumerated() {
             progress(Double(step + 1) / tries)
             guard let filter = QuartzFilter(properties: filterProperties(dpi: page.dpi, quality: page.quality)) else { break }
-            autoreleasepool { _ = document.write(to: output, withOptions: [PDFDocumentWriteOption(rawValue: "QuartzFilter"): filter]) }
-            if fits(), let copy = PDFDocument(url: output), copy.pageCount == document.pageCount { return false }
+            let written = autoreleasepool { document.write(to: output, withOptions: [PDFDocumentWriteOption(rawValue: "QuartzFilter"): filter]) }
+            if fits(written) { return false }
         }
         for (step, page) in FitSizePlan.pages.enumerated() {
             progress(Double(1 + FitSizePlan.pages.count + step) / tries)
             try MacMagicSystemToolService.shared.compressPDF(url: source, to: output, mode: .pagesAsImages, quality: page.quality, dpi: Double(page.dpi))
-            if fits() { return true }
+            if fits(true) { return true }
         }
         throw least == .max ? Failure.cannotEncode : Failure.least(least, "this PDF")
+    }
+
+    /// Only a completed write with every page can be a candidate. A failed
+    /// encoder can leave a small partial file in this private staging slot.
+    static func checkedPDFSize(_ staged: URL, written: Bool, pages: Int) -> Int? {
+        guard written, let size = bytes(staged), size > 0, pages > 0,
+              let copy = PDFDocument(url: staged), copy.pageCount == pages else {
+            _ = unlink(staged.path)
+            return nil
+        }
+        return size
     }
 
     /// What `/System/Library/Filters/Reduce File Size.qfilter` is made of, with our numbers.

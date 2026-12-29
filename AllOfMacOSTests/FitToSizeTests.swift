@@ -124,6 +124,21 @@ final class FitToSizeTests: XCTestCase {
         XCTAssertTrue(CompressionEngine.hasTransparency(picture))
     }
 
+    func testFailedOrShortPDFIsNeverACompressionCandidate() throws {
+        let staged = folder.appendingPathComponent("copy")
+        let pdf = PDFDocument()
+        pdf.insert(PDFPage(), at: 0)
+        XCTAssertTrue(pdf.write(to: staged))
+        XCTAssertNil(FitToSize.checkedPDFSize(staged, written: false, pages: 1))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
+        XCTAssertTrue(pdf.write(to: staged))
+        XCTAssertNil(FitToSize.checkedPDFSize(staged, written: true, pages: 2))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
+        XCTAssertTrue(pdf.write(to: staged))
+        XCTAssertEqual(FitToSize.checkedPDFSize(staged, written: true, pages: 1), size(staged))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: staged.path))
+    }
+
     func testAPDFKeepsItsTextWhileItCan() async throws {
         let url = folder.appendingPathComponent("보고서.pdf")
         var page = CGRect(x: 0, y: 0, width: 595, height: 842)
