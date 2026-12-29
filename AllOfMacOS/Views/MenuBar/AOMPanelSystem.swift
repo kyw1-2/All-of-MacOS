@@ -40,8 +40,9 @@ struct AOMBusyApp: Identifiable, Equatable, Sendable {
             return id
         }
         let highest = cpus.values.map { $0 / divisor }.sorted(by: >).prefix(count)
-        guard let cutoff = highest.enumerated().last(where: { $0.offset < least || $0.element >= 0.5 })?.element
-        else { return [] }
+        var lastShown: Double?
+        for (index, cpu) in highest.enumerated() where index < least || cpu >= 0.5 { lastShown = cpu }
+        guard let cutoff = lastShown else { return [] }
         let candidates = Set(cpus.compactMap { id, cpu in cpu / divisor >= cutoff ? id : nil })
         let parts = zip(samples, groups).compactMap { sample, id -> Part? in
             guard candidates.contains(id) else { return nil }
