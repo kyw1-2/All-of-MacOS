@@ -5,7 +5,7 @@ import ImageIO
 /// Keeps full-clip statistics and bounded preview decoding off the input loop.
 /// Cached immutable render content includes attributed text; its UTF-16 size
 /// contributes to the cache budget. Original image bytes are not retained.
-public final class ClipboardPreviewCache: @unchecked Sendable {
+public final class ClipboardPreviewCache: Sendable {
     public static let shared = ClipboardPreviewCache()
 
     public final class Content: NSObject, @unchecked Sendable {
@@ -22,27 +22,24 @@ public final class ClipboardPreviewCache: @unchecked Sendable {
         }
     }
 
-    private let cache: NSCache<NSString, Content>
-    private let counts = NSCache<NSString, NSNumber>()
+    private let cache: ClipboardRenderCache<Content>
+    private let counts = ClipboardRenderCache<NSNumber>(countLimit: 2_000)
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.clipboard-preview", qos: .userInitiated)
     /// 9.3.1: previews go after two minutes without a look at one. NSCache lets
     /// go only when memory runs short, so up to 64 MB of them stayed all day.
     private let idle: ClipboardIdleClear
 
     private init() {
-        let cache = NSCache<NSString, Content>()
-        cache.totalCostLimit = 64 * 1024 * 1024
-        cache.countLimit = 200
+        let cache = ClipboardRenderCache<Content>(countLimit: 200, totalCostLimit: 64 * 1024 * 1024)
         self.cache = cache
         idle = ClipboardIdleClear(after: 120) { cache.removeAllObjects() }
-        counts.countLimit = 2_000
     }
 
     /// How many characters a text clip has, by itself. 9.2: a card that shows
     /// the number had the whole preview made for it, the formatted text
     /// included, and kept for as long as there was room.
     public func characterCount(of entry: ClipboardEntry) async -> Int? {
-        let key = "\(entry.id.uuidString):\(entry.contentVersion.uuidString)" as NSString
+        let key = "\(entry.id.uuidString):\(entry.contentVersion.uuidString)"
         if let known = counts.object(forKey: key) { return known.intValue }
         return await withCheckedContinuation { continuation in
             queue.async { [self] in
@@ -54,7 +51,7 @@ public final class ClipboardPreviewCache: @unchecked Sendable {
     }
 
     public func content(for entry: ClipboardEntry) async -> Content {
-        let key = "\(entry.id.uuidString):\(entry.contentVersion.uuidString)" as NSString
+        let key = "\(entry.id.uuidString):\(entry.contentVersion.uuidString)"
         idle.touch()
         if let cached = cache.object(forKey: key) { return cached }
         return await withCheckedContinuation { continuation in

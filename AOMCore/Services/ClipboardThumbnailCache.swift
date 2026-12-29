@@ -3,14 +3,14 @@ import ImageIO
 import os
 
 /// Decode bounded previews off the UI thread; selection never decodes full clipboard images.
-public final class ClipboardThumbnailCache: @unchecked Sendable {
+public final class ClipboardThumbnailCache: Sendable {
     public static let shared = ClipboardThumbnailCache()
     public final class Preview: NSObject, @unchecked Sendable {
         public let image: CGImage?
         public let dimensions: String
         public init(image: CGImage?, dimensions: String) { self.image = image; self.dimensions = dimensions }
     }
-    private let cache: NSCache<NSString, Preview>
+    private let cache: ClipboardRenderCache<Preview>
     private let queue: DispatchQueue
     /// 9.3.1: the pictures go three minutes after the last look at one. Up to
     /// 48 MB of them stayed for as long as macOS had memory to spare.
@@ -19,9 +19,7 @@ public final class ClipboardThumbnailCache: @unchecked Sendable {
 
     public init(queue: DispatchQueue = DispatchQueue(label: "com.kyw.allofmacos.clipboard-thumbnails", qos: .userInitiated)) {
         self.queue = queue
-        let cache = NSCache<NSString, Preview>()
-        cache.totalCostLimit = 48 * 1024 * 1024
-        cache.countLimit = 150
+        let cache = ClipboardRenderCache<Preview>(countLimit: 150, totalCostLimit: 48 * 1024 * 1024)
         self.cache = cache
         idle = ClipboardIdleClear(after: Self.idleSeconds) { cache.removeAllObjects() }
     }
@@ -40,13 +38,13 @@ public final class ClipboardThumbnailCache: @unchecked Sendable {
         idle.touch()
         let pixels = min(max(1, maximumPixels), 600)
         let key = "\(id.uuidString):\((revision ?? id).uuidString):\(pixels)"
-        if let cached = cache.object(forKey: key as NSString) { return cached }
+        if let cached = cache.object(forKey: key) { return cached }
         let cancelled = OSAllocatedUnfairLock(initialState: false)
         let preview: Preview? = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 queue.async { [self] in
                     guard !cancelled.withLock({ $0 }) else { continuation.resume(returning: nil); return }
-                    if let cached = cache.object(forKey: key as NSString) { continuation.resume(returning: cached); return }
+                    if let cached = cache.object(forKey: key) { continuation.resume(returning: cached); return }
                     guard let data = load(), !cancelled.withLock({ $0 }) else { continuation.resume(returning: nil); return }
                     var image: CGImage?
                     var dimensions = "Image"
@@ -65,9 +63,10 @@ public final class ClipboardThumbnailCache: @unchecked Sendable {
                         ] as CFDictionary)
                     }
                     let result = Preview(image: image, dimensions: dimensions)
+                    let bytes = (image?.bytesPerRow ?? 0) * (image?.height ?? 0)
                     let didCache = cancelled.withLock { didCancel -> Bool in
                         guard !didCancel else { return false }
-                        cache.setObject(result, forKey: key as NSString, cost: (image?.bytesPerRow ?? 0) * (image?.height ?? 0))
+                        cache.setObject(result, forKey: key, cost: bytes)
                         return true
                     }
                     continuation.resume(returning: didCache ? result : nil)
