@@ -18,7 +18,7 @@ Asked for: take out the ten least needed features (Codex, `codex/9.12-remove`), 
 | Clipboard | | Search over the list only. The field would change its place between list and gallery, and Korean being typed could be lost. It needs a field that isn't rebuilt first. |
 | System Tools | Categories as one row; eight switches four by four | |
 | Text Actions | Preview first, then place and name | |
-| Files | A higher drop place as the page's lead; nothing in the room Servers left | |
+| Files | A higher drop place as the page's lead; nothing in the room Servers left | The two lists end where their own rows end. Filling the shorter one would only add an empty strip. |
 
 The B and C screens weren't written: Astra's usage had run out.
 

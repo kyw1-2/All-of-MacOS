@@ -23,6 +23,7 @@ struct AOMLiveDesk: View {
     @State private var pointed: CustomSnapZone.Layout?
     @FocusState private var keyed: CustomSnapZone.Layout?
     @Environment(\.aomReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
 
     /// A window in the hand.
     private struct Held: Equatable {
@@ -253,6 +254,8 @@ struct AOMLiveDesk: View {
                     AOMLayoutDiagram(layout: layout, highlighted: now == layout)
                         .frame(width: AOMSize.placeShape.width, height: AOMSize.placeShape.height)
                         .frame(width: AOMSize.placeButton.width, height: AOMSize.placeButton.height)
+                        // 9.12: they stand on a white pane, where white glass can't be seen.
+                        .background { if now != layout { Capsule().fill(AOMColor.controlFill(scheme)) } }
                 }
                 .buttonStyle(AOMModuleButtonStyle(lit: now == layout))
                 .focused($keyed, equals: layout)

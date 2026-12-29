@@ -4,7 +4,7 @@
 - **One thing leads a page**: Capture Area in Capture, the drop place in Files, the preview in Text Actions. Lists and the sidebar have plain symbols instead of colored squares, and a chosen row is neutral.
 - **Today** shows what is next and the agents' usage before how the Mac is. Focus and Keep Awake stand beside the title.
 - **System Tools** has its categories as one row over the tools instead of a second sidebar, so eight switches stand four by four.
-- **Menu bar panel → Tools**: the last line of commands is full, with Edit Controls as its last key.
+- **Menu bar panel → Tools**: the commands end in one full line, with Edit Controls as its last key.
 - **Folder Rules**: a copy that a rule makes and renames is no longer taken up again by the same rule.
 - **Files**: undoing a move of a folder and of something in it brings both back. Undo in the Drop Shelf no longer adds a file twice.
 - **Capture**: a slow save no longer takes the place of a newer Save As. Scroll capture finds the right step in lists whose rows look alike. A code inside a longer number is kept beside the text.

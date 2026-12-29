@@ -398,26 +398,15 @@ struct AOMToolsPage: View {
             let shown = Set(AOMPanelCommands.shown(quickActions.map(\.id), tiles: layout, sessionIDs: sessionIDs))
             let more = quickActions.filter { shown.contains($0.id) }
             if !editing {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2, alignment: .top), count: quickColumns),
-                          spacing: AOMSpace.x2) {
-                    ForEach(more) { action in
-                        // 9.12: on a tile like the controls above; bare, they looked left over.
-                        Button(action: action.onRun) {
-                            AOMPanelCommandKey(title: action.title, symbol: action.symbol)
-                                .frame(minHeight: AOMSize.tileRow).aomPanelTile()
+                // 9.12: on tiles like the controls above, Edit Controls the last of
+                // them. The last line's share its width, so it is never half empty.
+                VStack(spacing: AOMSpace.x2) {
+                    ForEach(Array(stride(from: 0, through: more.count, by: quickColumns)), id: \.self) { start in
+                        HStack(alignment: .top, spacing: AOMSpace.x2) {
+                            ForEach(more[start..<min(start + quickColumns, more.count)]) { commandTile($0) }
+                            if start + quickColumns > more.count { editTile }
                         }
-                            .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
-                            .disabled(!action.isEnabled)
-                            .help(action.fullTitle ?? action.title)
                     }
-                    // 9.12: the last of the keys, not a button left alone under them.
-                    Button { withAnimation(AOMMotion.quickCurve) { editing = true } } label: {
-                        AOMPanelCommandKey(title: "Edit", symbol: "slider.horizontal.3")
-                            .frame(minHeight: AOMSize.tileRow).aomPanelTile()
-                    }
-                    .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
-                    .help("Edit Controls")
-                    .accessibilityLabel("Edit Controls")
                 }
             }
             if editing { editBar }
@@ -541,6 +530,26 @@ struct AOMToolsPage: View {
                                       run: { withAnimation(AOMMotion.quickCurve) { editing = true } }, startsGroup: true))
         }
         return lines
+    }
+
+    private func commandTile(_ action: AOMPanelQuickAction) -> some View {
+        Button(action: action.onRun) {
+            AOMPanelCommandKey(title: action.title, symbol: action.symbol)
+                .frame(minHeight: AOMSize.tileRow).aomPanelTile()
+        }
+        .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
+        .disabled(!action.isEnabled)
+        .help(action.fullTitle ?? action.title)
+    }
+
+    private var editTile: some View {
+        Button { withAnimation(AOMMotion.quickCurve) { editing = true } } label: {
+            AOMPanelCommandKey(title: "Edit", symbol: "slider.horizontal.3")
+                .frame(minHeight: AOMSize.tileRow).aomPanelTile()
+        }
+        .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
+        .help("Edit Controls")
+        .accessibilityLabel("Edit Controls")
     }
 
     /// Edit Controls: every tile not yet on the page, by what it is about; one
