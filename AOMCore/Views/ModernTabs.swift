@@ -120,6 +120,37 @@ public final class AOMScrollChromePolicy {
     private var notificationTokens: [NSObjectProtocol] = []
     /// Windows being looked through, and those asked for again meanwhile.
     private var looking = Set<ObjectIdentifier>(), asked = Set<ObjectIdentifier>()
+    private var edits = TextEdits()
+    private var editTask: Task<Void, Never>?
+
+    /// Only for typing into an existing editor, never for commands or clicks.
+    /// One scan after a pause, a bounded backup during sustained typing and
+    /// one final look for asynchronous search results. A SwiftUI descendant
+    /// may be replaced without its root changing, so keep no "scanned" mark.
+    struct TextEdits {
+        private var first: TimeInterval?
+        private var last: TimeInterval?
+        private var scanned = -TimeInterval.infinity
+        private var followup: TimeInterval?
+
+        mutating func note(at now: TimeInterval) {
+            if first == nil { first = now }
+            last = now
+            followup = nil
+        }
+
+        var due: TimeInterval? {
+            guard let first, let last else { return followup }
+            return max(scanned + 1, min(last + 0.2, first + 2))
+        }
+
+        mutating func didScan(at now: TimeInterval) {
+            followup = last.flatMap { $0 + 1.1 > now ? $0 + 1.1 : nil }
+            first = nil
+            last = nil
+            scanned = now
+        }
+    }
 
     public func start() {
         guard notificationTokens.isEmpty else { return }
@@ -133,6 +164,15 @@ public final class AOMScrollChromePolicy {
                 }
             })
         }
+        // A new list used before the deferred discovery pass gets its chrome
+        // at the start of native scrolling, not on every scroll-wheel event.
+        notificationTokens.append(NotificationCenter.default.addObserver(forName: NSScrollView.willStartLiveScrollNotification,
+                                                                          object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let scroll = note.object as? NSScrollView, let window = scroll.window, Self.isManaged(window) else { return }
+                self?.attachSurface(to: scroll)
+            }
+        })
         if let key = NSApp.keyWindow { followUpdates(of: key) }
         for window in NSApp.windows where Self.isManaged(window) { refresh(window) }
     }
@@ -149,14 +189,22 @@ public final class AOMScrollChromePolicy {
         guard target !== updateWindow || (target != nil && updateToken == nil) else { return }
         if let updateToken { NotificationCenter.default.removeObserver(updateToken) }
         updateToken = nil
+        endEdits()
         updateWindow = target
         guard let target else { return }
         updateToken = NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: target,
                                                              queue: .main) { [weak self] note in
             let window = note.object as? NSWindow
             MainActor.assumeIsolated {
-                guard let window, window.isKeyWindow, let type = NSApp.currentEvent?.type, type == .leftMouseUp || type == .keyDown else { return }
-                self?.look(through: window)
+                guard let window, window.isKeyWindow, let event = NSApp.currentEvent,
+                      event.type == .leftMouseUp || event.type == .keyDown else { return }
+                if event.type == .keyDown, (window.firstResponder as? NSTextView)?.isEditable == true,
+                   event.modifierFlags.intersection([.command, .control]).isEmpty,
+                   !Self.navigationKeys.contains(event.keyCode) {
+                    self?.noteEdit(in: window)
+                } else {
+                    self?.look(through: window)
+                }
             }
         }
     }
@@ -169,10 +217,41 @@ public final class AOMScrollChromePolicy {
         return window.styleMask.contains(.titled)
     }
 
+    // Return, tab, esc, keypad enter, home/end/page and arrow keys. Do not
+    // inspect, retain or trace what was typed.
+    private static let navigationKeys: Set<UInt16> = [36, 48, 53, 76, 115, 116, 119, 121, 123, 124, 125, 126]
+
+    private func endEdits() {
+        editTask?.cancel()
+        editTask = nil
+        edits = TextEdits()
+    }
+
+    private func noteEdit(in window: NSWindow) {
+        edits.note(at: ProcessInfo.processInfo.systemUptime)
+        guard editTask == nil else { return }
+        editTask = Task { [weak self, weak window] in
+            while !Task.isCancelled, let self, let deadline = edits.due {
+                let now = ProcessInfo.processInfo.systemUptime
+                if deadline > now {
+                    do { try await Task.sleep(for: .seconds(deadline - now)) } catch { return }
+                    continue
+                }
+                guard let window, window === updateWindow, window.isKeyWindow, Self.isManaged(window) else {
+                    endEdits(); return
+                }
+                edits.didScan(at: now)
+                refresh(window)
+            }
+            if !Task.isCancelled { self?.editTask = nil }
+        }
+    }
+
     /// A moment from now, when what was clicked has been drawn, and a second
     /// after that for what took longer; once a second while it goes on.
     private func look(through window: NSWindow) {
         guard Self.isManaged(window) else { return }
+        if updateWindow === window { endEdits() }
         let key = ObjectIdentifier(window)
         asked.insert(key)
         guard looking.insert(key).inserted else { return }
@@ -189,15 +268,20 @@ public final class AOMScrollChromePolicy {
 
     private func refresh(_ window: NSWindow) {
         guard Self.isManaged(window), let content = window.contentView else { return }
+        let trace = AOMPerformance.begin("ScrollChrome.discover")
+        defer { AOMPerformance.end("ScrollChrome.discover", trace) }
         attach(in: content)
     }
 
     /// A scroll view keeps its own `Surface`, and takes it along when it goes.
     public func attach(in view: NSView) {
-        if let scroll = view as? NSScrollView, objc_getAssociatedObject(scroll, &Self.surfaceKey) == nil {
-            objc_setAssociatedObject(scroll, &Self.surfaceKey, Surface(scroll), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        }
+        if let scroll = view as? NSScrollView { attachSurface(to: scroll) }
         for child in view.subviews { attach(in: child) }
+    }
+
+    private func attachSurface(to scroll: NSScrollView) {
+        guard objc_getAssociatedObject(scroll, &Self.surfaceKey) == nil else { return }
+        objc_setAssociatedObject(scroll, &Self.surfaceKey, Surface(scroll), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
     private static var surfaceKey: UInt8 = 0
