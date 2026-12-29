@@ -66,10 +66,17 @@ final class RemoteMeter: Sendable {
 enum RemoteTransfer {
     /// Three tries with 1 s and 2 s between them, where another may help.
     static func retrying(_ body: () async throws -> Void) async throws {
+        try await retrying(untilStopped: { false }, body)
+    }
+
+    private static func retrying(untilStopped stopped: () -> Bool, _ body: () async throws -> Void) async throws {
         var attempt = 1
         while true {
+            // A job can be stopped independently of the enclosing Swift task.
+            guard !stopped(), !Task.isCancelled else { throw CancellationError() }
             do { return try await body() } catch {
-                guard attempt < FileSyncPlanner.attempts, RemoteError.mayPass(error), !Task.isCancelled else { throw error }
+                guard !stopped(), !Task.isCancelled else { throw CancellationError() }
+                guard attempt < FileSyncPlanner.attempts, RemoteError.mayPass(error) else { throw error }
                 try await Task.sleep(nanoseconds: UInt64(FileSyncPlanner.backoff(attempt: attempt) * 1_000_000_000))
                 attempt += 1
             }
@@ -90,10 +97,10 @@ enum RemoteTransfer {
                            next: @MainActor (Item) -> Void, _ work: @MainActor (Item) async throws -> Void) async -> Outcome<Item> {
         var outcome = Outcome<Item>()
         for (index, item) in items.enumerated() {
-            guard !line.isStopped else { outcome.isStopped = true; break }
+            guard !line.isStopped, !Task.isCancelled else { outcome.isStopped = true; break }
             next(item)
             do {
-                try await retrying { try await work(item) }
+                try await retrying(untilStopped: { line.isStopped }) { try await work(item) }
                 outcome.done.append(item)
             } catch {
                 guard !line.isStopped, !(error is CancellationError) else { outcome.isStopped = true; break }
