@@ -64,6 +64,7 @@ final class AppRest: ObservableObject, AOMExtraService {
     private var isPlanning = false
     private var lastDragLook: TimeInterval = 0
     private let guardian = KeyMappingGuard()
+    private var receipt: AppRestReceiptStore.Armed?
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.app-rest", qos: .utility)
 
     private var way: Way { UserDefaults.standard.string(forKey: Self.wayKey).flatMap(Way.init(rawValue:)) ?? .slow }
@@ -260,8 +261,8 @@ final class AppRest: ObservableObject, AOMExtraService {
         }
     }
 
-    /// The executable is fixed; only strictly typed recovery data (no paths
-    /// or command strings) are passed across the crash guard's pipe lease.
+    /// Strictly typed recovery data. Only its private receipt handle, not
+    /// these process IDs, is accepted by the executable's recovery mode.
     nonisolated static func waking(_ resting: [pid_t: Rest]) -> String? {
         let list = resting.sorted { $0.key < $1.key }.map(\.value)
         let entries = list.flatMap { rest in
@@ -271,9 +272,23 @@ final class AppRest: ObservableObject, AOMExtraService {
     }
 
     @discardableResult private func protect(_ all: [pid_t: Rest]) -> Bool {
-        if all.isEmpty { return guardian.protect(nil) }
+        if all.isEmpty {
+            guardian.protect(nil)
+            receipt?.discard(); receipt = nil
+            return true
+        }
         guard let executable = Bundle.main.executableURL?.path, let payload = Self.waking(all) else { return false }
-        return guardian.protect(payload, command: [executable, AppRestRecovery.flag])
+        let command = [executable, AppRestRecovery.flag]
+        if let receipt, receipt.plan == payload, receipt.isPresent {
+            return guardian.protect(receipt.id, command: command)
+        }
+        guard let store = AppRestReceiptStore.system, let owner = AppRestReceiptStore.ownProcess,
+              let next = try? store.arm(payload, owner: owner) else { return false }
+        guard guardian.protect(next.id, command: command) else { next.discard(); return false }
+        let old = receipt
+        receipt = next
+        old?.discard()
+        return true
     }
 
     private func wake(_ pid: pid_t) {

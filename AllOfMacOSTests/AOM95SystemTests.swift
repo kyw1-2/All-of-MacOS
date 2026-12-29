@@ -246,18 +246,19 @@ final class AOM95AppRestTests: XCTestCase {
         let receipt = try XCTUnwrap(AppRest.waking([5: .init(members: [member(5), member(6)], isStopped: true),
                                                    8: .init(members: [member(8), member(9)], isStopped: false)]))
         var pids: [pid_t] = [], changes: [AppRestProcess.Change] = []
-        XCTAssertTrue(AppRestRecovery.run(receipt, read: { member($0).process }, issue: { changes.append($0); pids.append($1) }))
+        let entries = try XCTUnwrap(AppRestRecovery.entries(in: receipt))
+        AppRestRecovery.restore(entries, read: { member($0).process }, issue: { changes.append($0); pids.append($1) })
         XCTAssertEqual(pids, [6, 5, 9, 8], "helpers wake before the application")
         XCTAssertEqual(changes, [.resume, .resume, .restorePriority, .restorePriority])
 
         var signals = 0
         let reused = AppRestProcess(pid: 5, started: 200)
-        XCTAssertTrue(AppRestRecovery.run(receipt, read: { $0 == 5 ? reused : nil }, issue: { _, _ in signals += 1 }))
+        AppRestRecovery.restore(entries, read: { $0 == 5 ? reused : nil }, issue: { _, _ in signals += 1 })
         for change in [AppRestProcess.Change.stop, .slow, .resume, .restorePriority] {
             member(5).process.perform(change, read: { _ in reused }, issue: { _, _ in signals += 1 })
         }
         XCTAssertEqual(signals, 0, "no old PID reaches either the live change or the crash guard's syscall")
-        XCTAssertFalse(AppRestRecovery.run("not a receipt", read: { _ in nil }, issue: { _, _ in XCTFail() }))
+        XCTAssertNil(AppRestRecovery.entries(in: "not a receipt"))
     }
 
     private func status(_ pid: pid_t) -> UInt32? {
@@ -302,7 +303,15 @@ final class AOM95AppRestTests: XCTestCase {
         // What the guard runs when AOM was killed.
         AppRest.apply(rest)
         XCTAssertTrue(waits(for: stopped, pid))
-        XCTAssertTrue(AppRestRecovery.run(try XCTUnwrap(AppRest.waking([pid: rest]))))
+        let payload = try XCTUnwrap(AppRest.waking([pid: rest]))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = AppRestReceiptStore(base: dir)
+        let owner = try XCTUnwrap(AppRestReceiptStore.ownProcess)
+        let receipt = try store.arm(payload, owner: owner)
+        XCTAssertFalse(store.consume(receipt.id), "the actual test parent is still live")
+        XCTAssertTrue(store.consume(receipt.id, ownerGone: { $0 == owner }))
         XCTAssertNotEqual(status(pid), stopped)
         let slow = AppRest.Rest(members: [member], isStopped: false)
         let usual = try XCTUnwrap(priority(pid))

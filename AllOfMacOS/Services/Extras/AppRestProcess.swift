@@ -68,14 +68,19 @@ enum AppRestRecovery {
         return String(decoding: bytes, as: UTF8.self)
     }
 
-    @discardableResult static func run(_ payload: String,
-        read: (pid_t) -> AppRestProcess? = AppRestProcess.current,
-        issue: (AppRestProcess.Change, pid_t) -> Void = { $0.apply($1) }) -> Bool {
-        guard let entries = try? JSONDecoder().decode([Entry].self, from: Data(payload.utf8)),
-              !entries.isEmpty, entries.allSatisfy({ $0.process.pid > 1 && $0.process.started != 0 }) else { return false }
+    static func valid(_ entries: [Entry]) -> Bool {
+        !entries.isEmpty && entries.allSatisfy { $0.process.pid > 1 && $0.process.started != 0 }
+    }
+
+    static func entries(in payload: String) -> [Entry]? {
+        guard let entries = try? JSONDecoder().decode([Entry].self, from: Data(payload.utf8)), valid(entries) else { return nil }
+        return entries
+    }
+
+    static func restore(_ entries: [Entry], read: (pid_t) -> AppRestProcess? = AppRestProcess.current,
+                        issue: (AppRestProcess.Change, pid_t) -> Void = { $0.apply($1) }) {
         for entry in entries {
             entry.process.perform(entry.resume ? .resume : .restorePriority, read: read, issue: issue)
         }
-        return true
     }
 }
