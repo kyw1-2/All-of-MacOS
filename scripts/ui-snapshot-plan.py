@@ -55,7 +55,7 @@ ROUTES = (
     (r"MenuBar/|MenuBar[A-Z]|AOMMenuBar|AOMStatusMenu|AOMStatusPanel", "13", "menubarpanel"),
     (r"Island/|AOMIsland|HUDPresenter", "", "island"),
     (r"Automation|Workflow/|ModernGestures|TriggerList|GesturePreview|ActionList", "2", "automation-inspector"),
-    (r"ModernWindowSnapping|SnapEditors|SnapZone|WindowPinning", "3", ""),
+    (r"Tiling/|ModernWindowSnapping|SnapEditors|SnapZone|WindowPinning", "3", ""),
     (r"Capture|Annotation|Recording|ScreenRuler|PinnedScreenshot", "4", ""),
     (r"Clipboard", "5", ""),
     (r"Audio|AppAudioMixer", "6", ""),

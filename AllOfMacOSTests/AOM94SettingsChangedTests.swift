@@ -177,13 +177,13 @@ final class AOM94SettingsChangedTests: XCTestCase {
     /// A folded line names what is behind it, and every name is a section.
     func testFoldedSectionsNameWhatTheyHold() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let capture = try String(contentsOf: root.appendingPathComponent("AllOfMacOS/Views/CaptureSettingsView.swift"), encoding: .utf8)
+        let capture = try String(contentsOf: root.appendingPathComponent("AllOfMacOS/Views/Capture/CaptureSettingsView.swift"), encoding: .utf8)
         for (title, names) in CaptureSettingsView.folded {
             XCTAssertTrue(capture.contains("AOMSection(\"\(title)\""), title)
             XCTAssertLessThanOrEqual(names.count, 60)
         }
         let clipboard = try ["ClipboardSettingsView", "ClipboardIntelligenceSettingsView"].map {
-            try String(contentsOf: root.appendingPathComponent("AllOfMacOS/Views/\($0).swift"), encoding: .utf8)
+            try String(contentsOf: root.appendingPathComponent("AllOfMacOS/Views/Clipboard/\($0).swift"), encoding: .utf8)
         }.joined()
         for (title, names) in ClipboardSettingsView.folded {
             XCTAssertTrue(clipboard.contains("AOMSection(\"\(title)\""), title)

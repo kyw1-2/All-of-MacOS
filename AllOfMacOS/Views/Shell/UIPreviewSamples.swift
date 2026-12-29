@@ -7,7 +7,7 @@ import SwiftUI
 /// (`--aom-preview-tables`, `-servers`, `-repositories`, `-save-open`), and
 /// the ten everyday utilities (`-utilities`, `-snap-assist`, `-app-keys` …).
 @MainActor
-enum AOM94PreviewSamples {
+enum UIPreviewSamples {
     static func openIfRequested() {
         let arguments = ProcessInfo.processInfo.arguments
         guard PresetManager.isUIPreview else { return }

@@ -128,12 +128,12 @@ class SnapshotPlanTests(unittest.TestCase):
         detail = PLAN.plan({"SNAPSHOT_SCOPE": "smoke", "SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": "launcher-detail"})
         self.assertEqual(self.enumerate(detail), [self.enumerate(plan)[2]])
         mixed = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: [
-            "AllOfMacOS/Views/MainShell.swift", "AllOfMacOS/Views/Launcher/QuickCommandPalette.swift"])
+            "AllOfMacOS/Views/Shell/MainShell.swift", "AllOfMacOS/Views/Launcher/QuickCommandPalette.swift"])
         self.assertEqual((mixed["scope"], len(self.enumerate(mixed))), ("full-fallback", 84))
 
     def test_change_union_and_inspectors(self):
         plan = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: [
-            "AllOfMacOS/Views/Files/FileCompareView.swift", "AllOfMacOS/Views/AutomationRows.swift",
+            "AllOfMacOS/Views/Files/FileCompareView.swift", "AllOfMacOS/Views/Automation/AutomationRows.swift",
             "AllOfMacOS/Views/MenuBar/MenuBarLayoutEditor.swift", "docs/readme.md"])
         self.assertEqual(plan["tabs"], "2 11 13")
         self.assertEqual(plan["extras"], "menubarpanel automation-inspector files-inspector tool-compare")
@@ -167,8 +167,8 @@ class SnapshotPlanTests(unittest.TestCase):
         self.assertEqual(len(self.enumerate(tabs_only)), 4)
 
     def test_shared_changes_and_unavailable_baselines_preserve_full_checks(self):
-        for paths in [None, ["AllOfMacOS/Views/AOMTokens.swift"], ["Package.swift"], ["unknown/path"],
-                      ["AllOfMacOS/Views/Files/FilesPage.swift", "AllOfMacOS/Views/MainWindow.swift"]]:
+        for paths in [None, ["AllOfMacOS/Views/Design/AOMTokens.swift"], ["Package.swift"], ["unknown/path"],
+                      ["AllOfMacOS/Views/Files/FilesPage.swift", "AllOfMacOS/Views/Shell/MainWindow.swift"]]:
             plan = PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: paths)
             self.assertEqual((plan["scope"], plan["count"]), ("full-fallback", 78))
         self.assertEqual(PLAN.plan({"SNAPSHOT_SCOPE": "changed"}, lambda _: ["docs/guide.md"])["count"], 0)

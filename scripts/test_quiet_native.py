@@ -21,9 +21,9 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORNERS = {"control": 8, "well": 12, "card": 18, "panel": 26}
-TOKENS = "AllOfMacOS/Views/AOMTokens.swift"
+TOKENS = "AllOfMacOS/Views/Design/AOMTokens.swift"
 # Where the controls' shape is given, for every view.
-CAPSULE_BUTTON = ("AllOfMacOS/Views/AOMDesignKit.swift", "AllOfMacOS/Views/AOMControls.swift")
+CAPSULE_BUTTON = ("AllOfMacOS/Views/Design/AOMDesignKit.swift", "AllOfMacOS/Views/Design/AOMControls.swift")
 # Click Hints' halo is part of a hint style a person picks.
 # Where the character is the content: what a person types, copies or searches
 # for, a password's dots, and a list pasted into a preview.
