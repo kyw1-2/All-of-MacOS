@@ -125,16 +125,27 @@ final class HotspotSaver: ObservableObject {
         todayBytes = usage()[Self.dayKey()] ?? 0
         guard monitor == nil else { return }
         let monitor = NWPathMonitor()
+        let deliver = bind(monitor)
         monitor.pathUpdateHandler = { path in
             let costly = path.status == .satisfied && path.isExpensive
             let constrained = path.isConstrained
             let name = path.availableInterfaces.first?.name
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { HotspotSaver.shared.pathChanged(costly: costly, constrained: constrained, interface: name) }
+                deliver(costly, constrained, name)
             }
         }
         monitor.start(queue: DispatchQueue(label: "com.kyw.allofmacos.hotspot-saver", qos: .utility))
-        self.monitor = monitor
+    }
+
+    /// Cancellation cannot withdraw a path already enqueued on main. Only
+    /// the monitor that owns this subscription may pause or resume apps.
+    func bind(_ source: NWPathMonitor) -> @MainActor @Sendable (Bool, Bool, String?) -> Void {
+        monitor?.cancel()
+        monitor = source
+        return { [weak self, weak source] costly, constrained, name in
+            guard let self, let source, self.monitor === source else { return }
+            self.pathChanged(costly: costly, constrained: constrained, interface: name)
+        }
     }
 
     func setEnabled(_ enabled: Bool) {
