@@ -1,0 +1,79 @@
+# Lives only on a throwaway ci/commits* branch: builds the tests, lists every error, and runs the named ones.
+name: Commit builds
+on:
+  push:
+    branches: ['ci/commits**']
+permissions:
+  contents: read
+concurrency:
+  group: commit-builds-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: times
+        run: bash scripts/ci-restore-mtimes.sh
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: .build
+          key: check94-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            check94-${{ github.ref_name }}-
+      - name: build
+        run: |
+          swift build --build-tests -Xswiftc -continue-building-after-errors > build.log 2>&1; code=$?
+          echo "BUILD exit $code"
+          grep -aE "error:" build.log | sed "s#$PWD/##" | sort -u | head -400 || true
+          tail -3 build.log
+          exit $code
+        shell: bash {0}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .build
+          key: check94-${{ github.ref_name }}-${{ github.sha }}
+      - name: helpers
+        run: bash scripts/typecheck-external-builds.sh 2>&1 | tail -30
+      - name: tests
+        run: |
+          filter="$(tr -s ' ' '|' < .github/some-tests)"
+          [ -n "$filter" ] || exit 0
+          (
+            if [ "$filter" = all ]; then python3 -I -B scripts/ci-remote-loopback.py --jobs 4 > test.log 2>&1; echo $? > code.txt
+            else swift test --skip-build --filter "$filter" > test.log 2>&1; echo $? > code.txt; fi
+          ) &
+          for _ in $(seq 1 96); do [ -s code.txt ] && break; sleep 5; done
+          if [ ! -s code.txt ]; then
+            echo "CRASH it hangs"; grep -a "started\." test.log | tail -3 | sed 's/^/CRASH /'; tail -5 test.log | sed 's/^/CRASH /'
+            pid="$(pgrep -n xctest)"; sample "$pid" 2 -file hang.txt > /dev/null 2>&1; sed -n '/Call graph/,/Total number/p' hang.txt | grep -aE "Thread_|AllOfMacOS|AOMCore|libsystem_kernel" | head -90 | cut -c1-230 | sed 's/^/CRASH /'
+            pkill -9 xctest; echo 1 > code.txt
+          fi
+          code="$(cat code.txt)"
+          grep -aE "error:|Executed [0-9]+ tests|PROBE|Fatal|crash|signal|CRASH" test.log | grep -avE "CoreData|Executed [0-9]{1,3} tests?, with 0 failures" | sed "s#$PWD/##" | sort | uniq -c | head -200
+          tail -3 test.log
+          echo "RAN $(grep -acE "Test Case .* (passed|failed|skipped)" test.log) tests"
+          if grep -aq "No matching test cases" test.log; then echo "CRASH no test ran"; code=1; fi
+          if grep -aq "signal code" test.log; then
+            sleep 12; ls -t ~/Library/Logs/DiagnosticReports | head -5
+            python3 -I - <<'PY'
+          import glob, json, os
+          for path in sorted(glob.glob(os.path.expanduser('~/Library/Logs/DiagnosticReports/*.ips')), key=os.path.getmtime)[-2:]:
+              text = open(path).read(); body = json.loads(text[text.index('\n') + 1:])
+              print('CRASH', os.path.basename(path), body.get('exception'), body.get('asi'))
+              images = body['usedImages']
+              for thread in body['threads']:
+                  if not thread.get('triggered'): continue
+                  print('CRASH thread', thread.get('queue') or thread.get('name'))
+                  for frame in thread['frames'][:40]:
+                      print('CRASH  ', images[frame['imageIndex']].get('name'), frame.get('symbol'), frame.get('sourceFile'), frame.get('sourceLine'))
+          PY
+          fi
+          exit $code
+        shell: bash {0}
