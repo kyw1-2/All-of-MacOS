@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import Security
 
@@ -99,30 +100,97 @@ public enum ClipboardArchiveEncryption {
         return SymmetricKey(data: kept)
     }
 
-    /// nil when there is no file yet.
-    static func readKeyFile(at url: URL) throws -> Data? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        do { return try Data(contentsOf: url) } catch { throw Failure.invalidKey }
+    /// Open a private Keys directory without following a link in its place.
+    /// The caller keeps this descriptor for every operation on the key.
+    private static func openKeyDirectory(_ folder: URL, create: Bool) throws -> Int32? {
+        let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        let parent = folder.deletingLastPathComponent()
+        var base = open(parent.path, flags)
+        if base < 0, errno == ENOENT {
+            guard create else { return nil }
+            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            base = open(parent.path, flags)
+        }
+        guard base >= 0 else { throw Failure.invalidKey }
+        defer { close(base) }
+        let leaf = folder.lastPathComponent
+        var fd = openat(base, leaf, flags)
+        if fd < 0, errno == ENOENT {
+            guard create else { return nil }
+            guard mkdirat(base, leaf, 0o700) == 0 || errno == EEXIST else { throw Failure.invalidKey }
+            fd = openat(base, leaf, flags)
+        }
+        guard fd >= 0 else { throw Failure.invalidKey }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_uid == geteuid(), info.st_mode & S_IFMT == S_IFDIR,
+              info.st_mode & 0o7777 == 0o700 else {
+            close(fd)
+            throw Failure.invalidKey
+        }
+        return fd
     }
 
-    /// Creates the file exclusively (0600, folder 0700). If another writer
-    /// got there first, its key wins and is returned.
+    /// Only a genuinely absent file is a migration/create opportunity.
+    static func readKeyFile(at url: URL) throws -> Data? {
+        guard let folder = try openKeyDirectory(url.deletingLastPathComponent(), create: false) else { return nil }
+        defer { close(folder) }
+        return try readKey(in: folder, leaf: url.lastPathComponent)
+    }
+
+    private static func readKey(in folder: Int32, leaf: String) throws -> Data? {
+        let fd = openat(folder, leaf, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        if fd < 0, errno == ENOENT { return nil }
+        guard fd >= 0 else { throw Failure.invalidKey }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_uid == geteuid(), info.st_mode & S_IFMT == S_IFREG,
+              info.st_mode & 0o7777 == 0o600, info.st_nlink == 1, info.st_size == 32 else { throw Failure.invalidKey }
+        // A growing file cannot cause an unbounded read.
+        var bytes = [UInt8](repeating: 0, count: 33)
+        let count = bytes.withUnsafeMutableBytes { buffer -> Int in
+            var total = 0
+            while total < buffer.count {
+                let n = Darwin.read(fd, buffer.baseAddress!.advanced(by: total), buffer.count - total)
+                if n < 0, errno == EINTR { continue }
+                if n < 0 { return -1 }
+                if n == 0 { break }
+                total += n
+            }
+            return total
+        }
+        guard count == 32 else { throw Failure.invalidKey }
+        return Data(bytes.prefix(count))
+    }
+
+    /// Only a complete, synced 32-byte file becomes the key. The existing
+    /// winner is always validated (including when another creator wins).
     static func createKeyFile(at url: URL, data: Data) throws -> Data {
-        let folder = url.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
-        let fd = open(url.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
-        if fd < 0 {
-            if errno == EEXIST, let existing = try readKeyFile(at: url) { return existing }
-            throw Failure.invalidKey
+        guard data.count == 32,
+              let folder = try openKeyDirectory(url.deletingLastPathComponent(), create: true) else { throw Failure.invalidKey }
+        defer { close(folder) }
+        let leaf = url.lastPathComponent
+        if let existing = try readKey(in: folder, leaf: leaf) { return existing }
+        let stage = ".new-" + UUID().uuidString
+        let fd = openat(folder, stage, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+        guard fd >= 0 else { throw Failure.invalidKey }
+        defer { close(fd) }
+        var published = false
+        defer { if !published { _ = unlinkat(folder, stage, 0) } }
+        let wrote = data.withUnsafeBytes { buffer -> Bool in
+            var total = 0
+            while total < buffer.count {
+                let n = Darwin.write(fd, buffer.baseAddress!.advanced(by: total), buffer.count - total)
+                if n < 0, errno == EINTR { continue }
+                guard n > 0 else { return false }
+                total += n
+            }
+            return true
         }
-        let written = data.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
-        let synced = fsync(fd)
-        close(fd)
-        guard written == data.count, synced == 0 else {
-            try? FileManager.default.removeItem(at: url)
-            throw Failure.invalidKey
-        }
-        return data
+        guard wrote, fsync(fd) == 0 else { throw Failure.invalidKey }
+        if renameatx_np(folder, stage, folder, leaf, UInt32(RENAME_EXCL)) == 0 { published = true }
+        else if errno != EEXIST { throw Failure.invalidKey }
+        guard let kept = try readKey(in: folder, leaf: leaf) else { throw Failure.invalidKey }
+        return kept
     }
 }

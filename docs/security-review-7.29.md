@@ -60,8 +60,13 @@ declarations of the Foundation and libarchive calls they make. That is not a bui
   shared images only from the extension's staging folder. See O2 for the capture commands.
 - **MCP socket** (`ClipboardMCPServer`): 0600 in a 0700 folder, `getpeereid`, a token on the first line, 16
   connections, 5 s to authenticate, 4 MB lines, bounded output with a stall deadline, `SO_NOSIGPIPE`.
-- **Secrets**: clipboard history AES-GCM with a keychain key (`ClipboardArchiveEncryption`), lazy blobs checked
-  against their SHA-256 (`ClipboardBlobVault`), TOTP (RFC 6238, D2/D3 fixes present), API keys in the keychain.
+- **Secrets (updated after 8.17)**: clipboard history uses AES-GCM. Its key is a 0600 regular file inside the user's
+  0700 `Application Support/AllOfMacOS/Keys` directory, named `clipboard-history.key` (`ClipboardArchiveEncryption`), not an active Keychain
+  entry. When no file exists, an old login Keychain item can be migrated once; an invalid file is not replaced.
+  Key and archive are not automatically excluded from backups: a backup that holds both can open the history,
+  so protect the backup itself. These permissions do not defend against other code running as the same user.
+  Lazy blobs are checked against SHA-256 (`ClipboardBlobVault`); TOTP uses RFC 6238 (D2/D3 fixes present)
+  and API keys remain in the Keychain.
 - **Administrator and shell paths**: `SystemToolsCommand.administratorScript` (every argument shell-quoted, then
   escaped for AppleScript), argument arrays everywhere else; the only `sh -c`/`zsh -c` strings are constants or
   names from a fixed list (`AppRelaunch`, `AOMAI.shellEnvironment`).
