@@ -5,7 +5,7 @@
 - **App Rest and clipboard**: recovery checks that a PID still belongs to the same app. Opening a clipboard history key verifies that it is a private file before reading it. An unexpected key file is left in place.
 - **Clipboard link previews**: optional titles and images are fetched only on a direct public HTTPS route. When a link needs a proxy or only serves HTTP, the copied link still works; AOM leaves out the network preview.
 - **AI settings**: a provider key stays with the server address approved for it. If you already use a custom address, save its key once in Settings → AI. Existing keys for default providers and the separate signed DeepSeek Harness login do not need to be entered again.
-- **Inside**: signed releases and pull requests use the same compiler selection and loopback checks. Light and dark previews can share one build. See [verification and limits](docs/9.13.1-verification.md) for what is measured and what still needs real hardware.
+- **Inside**: signed releases and pull requests use the same compiler selection and loopback checks. Light and dark previews can share one build. Batching the optimized Core as well as the app cut the median paired cold build by 185 seconds on three CI hosts; one pair was slower. See [verification and limits](docs/9.13.1-verification.md) for what is measured and what still needs real hardware.
 
 ## [9.13.0] - 2026-12-29 — Stop means stop
 

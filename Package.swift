@@ -3,7 +3,7 @@ import PackageDescription
 
 // 9.5.2: as one whole, the app's 816 files are optimised by one compiler on one of the runner's three cores,
 // 21 to 32 minutes of a release. File by file they are spread over all of them (docs/design-9.5.2-build.md).
-// Only build-and-sign.sh asks for it: Swift Build, the default engine, can't build a package that way.
+// The shared release selector requests this for packaging and its matching CI compile only on the native engine.
 // 9.13.1: AOMCore also passes the paired cold-build and runtime gates (docs/bench-9.13-aomcore.md).
 let releaseFileCompilation: [SwiftSetting] = Context.environment["AOM_COMPILE_BY_FILE"] == "1"
     ? [.unsafeFlags(["-no-whole-module-optimization", "-enable-batch-mode"], .when(configuration: .release))] : []
