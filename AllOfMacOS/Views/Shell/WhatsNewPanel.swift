@@ -29,6 +29,19 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.14
+        Item(version: "9.14.0", symbol: "textformat", title: "Names on the Buttons",
+             detail: "Window places, the Audio views and the buttons that add a rule or an automation say what they do.",
+             note: "Changed"),
+        Item(version: "9.14.0", symbol: "text.magnifyingglass", title: "Search by Meaning, by Name",
+             detail: "In Clipboard it is a button beside the search field, no longer a second magnifier in the toolbar.",
+             note: "Changed"),
+        Item(version: "9.14.0", symbol: "menubar.rectangle", title: "Where an Icon Went",
+             detail: "Menu Bar says whether an icon is behind the notch, cut off at the edge or not found.",
+             note: "Changed"),
+        Item(version: "9.14.0", symbol: "checkmark.circle", title: "Needs Approval",
+             detail: "The notch island shows the whole words when an agent waits for you.",
+             note: "Fixed"),
         // 9.13.1
         Item(version: "9.13.1", symbol: "note.text", title: "Edit One Calculation",
              detail: "In Scratchpad, changing a line no longer calculates all the unchanged formulas again."),

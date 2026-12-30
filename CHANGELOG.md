@@ -1,3 +1,15 @@
+## [9.14.0] - 2026-12-30 — A word where a picture isn't enough
+
+- **Window Tiling**: the six places have their names under the pictures: Left, Right, Top, Bottom, Center, Fill.
+- **Lists**: the button under Folder Rules, Automation and Text Actions says what it adds, such as “New Rule”, instead of a bare plus.
+- **Clipboard**: searching by meaning is a named button beside the search field, no longer a second magnifier in the toolbar. Open Shelf has its name.
+- **Audio**: Lines, List and Channels are words. The page says when app mixing is off and that the settings below aren't applied yet. Floating Mixer and Record have their names in a wide window, and a small one keeps its search field.
+- **Recap**: Ready to Turn On shows six features first. Show All opens the rest.
+- **System Tools**: one line says which readings couldn't be taken, with Turn On Hardware Helper beside it.
+- **Menu Bar**: icons are “behind the notch”, “cut off at the edge” or “not found” instead of overlapping or missing in the app's own terms.
+- **Notch island**: an agent that waits for you says “Needs approval”. Before, the words were cut to “Waiting for a…”.
+- **Automation, Text Actions and Folder Rules**: plainer words for what a rule covers and for what is kept while it is off.
+
 ## [9.13.1] - 2026-12-29 — Less work between changes
 
 - **System panel and Scratchpad**: the same four busiest apps are ranked without reading every process's memory when its CPU use is below the cutoff. Editing one line in a long note reuses the answers to unchanged calculations. In the recording panel, updating the clock no longer refreshes all other controls each second.
