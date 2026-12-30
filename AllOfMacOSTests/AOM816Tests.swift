@@ -261,7 +261,7 @@ final class AOM816Tests: XCTestCase {
 
         let saved = AudioSignalStrip.blocks(signal(.saved))
         XCTAssertEqual(saved.first { $0.kind == .equalizer }?.state, .saved)
-        XCTAssertEqual(AudioSignalStrip.note(signal(.saved)), "Direct · effects not in path")
+        XCTAssertEqual(AudioSignalStrip.note(signal(.saved)), "These settings aren’t applied now")
 
         let bypassed = AudioSignalStrip.blocks(signal(.bypassed))
         XCTAssertEqual(bypassed.first { $0.kind == .equalizer }?.state, .bypassed)

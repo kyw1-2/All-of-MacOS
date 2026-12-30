@@ -121,7 +121,7 @@ struct FolderRulesRuleEditor: View {
 
     private func subtitle(_ rule: FolderRule) -> String {
         let folder = model.config.folder(rule.folderID)?.name ?? "No folder"
-        return rule.includeSubfolders ? "In \(folder) and its subfolders" : "In \(folder), top level only"
+        return rule.includeSubfolders ? "In \(folder) and its subfolders" : "In \(folder), not its subfolders"
     }
 
     private func status(_ rule: FolderRule) -> AOMStatus? {

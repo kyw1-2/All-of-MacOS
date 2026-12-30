@@ -251,8 +251,11 @@ struct SoundRecordMenu: View {
 
     var body: some View {
         Button { recorder.toggle(.mac) } label: {
-            Label(recorder.source == nil ? "Record the Mac’s Sound" : "Stop Recording Sound", systemImage: recorder.source == nil ? "record.circle" : "stop.circle.fill")
+            // 9.14: a round picture alone could be anything.
+            Label(recorder.source == nil ? "Record" : "Stop", systemImage: recorder.source == nil ? "record.circle" : "stop.circle.fill")
+                .labelStyle(.titleAndIcon)
         }
+        .accessibilityLabel(recorder.source == nil ? "Record the Mac’s Sound" : "Stop Recording Sound")
         .disabled(!isSupported)
         .help(recorder.source.map { "Stop recording the sound of \($0.name)" }
               ?? "Record everything the Mac plays to a file, without the microphone. For one app, use Record Its Sound in the app’s menu.")

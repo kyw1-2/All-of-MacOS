@@ -121,7 +121,7 @@ enum AudioSignalStrip {
     /// Shown under the strip when AOM is not in the path at all.
     static func note(_ input: Input) -> String? {
         guard input.canInspect else { return "This process has no settings of its own." }
-        return input.mode == .applied ? nil : "Direct · effects not in path"
+        return input.mode == .applied ? nil : "These settings aren’t applied now"
     }
 
     static func spoken(_ block: Block) -> String {

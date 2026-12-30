@@ -1759,7 +1759,7 @@ struct ClipboardStudioView: View {
                 PasteRunbooksMenu()
                 ClipTagsMenu(store: store, search: { search.query = $0 }, toast: toast)
             } label: {
-                Label("Recipes, Runbooks and Tags", systemImage: "wand.and.stars")
+                Label("Recipes, Runbooks and Tags", systemImage: "book")
             }
             .help("Paste recipes, Copy Rules, saved Paste Stacks, and your tags and notes")
             .aomCoachAnchor("clipboard.recipes")

@@ -32,11 +32,11 @@ struct HardwareCareCard: View {
                     BatteryCareSection(model: model)
                     Divider()
                 }
-                HStack {
+                if !fansUnread || !model.sample.sensors.isEmpty { HStack {
                     if model.sample.fanCount == 0 {
                         Text("This Mac has no fans.").foregroundStyle(AOMColor.textGuide)
                     } else if fansUnread {
-                        if !model.sample.sensors.isEmpty { Text("Fan speed couldn’t be read.").foregroundStyle(AOMColor.textGuide) }
+                        Text("Fan speed couldn’t be read.").foregroundStyle(AOMColor.textGuide)
                     } else {
                         ForEach(model.sample.fans) { fan in
                             Text("Fan \(fan.id + 1): \(fan.rpm, specifier: "%.0f") RPM").monospacedDigit()
@@ -49,7 +49,7 @@ struct HardwareCareCard: View {
                             Text("Curve").tag(FanPreset.curve)
                         }.frame(maxWidth: 240).disabled(model.busy || !model.helperBundled)
                     }
-                }
+                } }
                 if model.sample.fanCount != 0 && !model.sample.fans.isEmpty && model.helperBundled {
                     AOMFootnote("Quiet returns to Auto at 75 °C or under thermal pressure", detail: "Quiet uses the verified minimum RPM and returns to Auto at 75 °C, high thermal pressure, or missing CPU/GPU readings. Max uses each fan’s verified maximum.")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)

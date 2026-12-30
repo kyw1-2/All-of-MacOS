@@ -356,7 +356,7 @@ struct AudioWorkspaceView: View {
             Button {
                 service.showPanel()
             } label: {
-                Label("Floating Mixer", systemImage: "slider.vertical.3")
+                Label("Floating Mixer", systemImage: "slider.vertical.3").labelStyle(.titleAndIcon)
             }
             .help("Open the floating per-app audio mixer panel")
             if !devicesShown {
@@ -419,6 +419,12 @@ struct AudioWorkspaceView: View {
                 workTabs
                 Spacer(minLength: AOMSpace.x1)
                 mixerOptions(count: count)
+            }
+            // 9.14: the count goes before the row breaks in two.
+            HStack(spacing: AOMSpace.x2) {
+                workTabs
+                Spacer(minLength: AOMSpace.x1)
+                mixerOptions(count: 0)
             }
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 workTabs
