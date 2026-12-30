@@ -18,6 +18,9 @@ public struct AgentSignal: Equatable {
             case .clear: "Cleared"
             }
         }
+
+        /// The same state where only one short word has room.
+        public var shortWords: String { self == .waiting ? "Approval" : words }
     }
 
     public var state: State

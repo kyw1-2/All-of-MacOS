@@ -1,3 +1,12 @@
+## [9.14.1] - 2026-12-30 — Words that fit
+
+- **Notch island**: an agent that waits for you says “Approval” in the closed island. In 9.14.0 “Needs approval” was wider than its side and was cut off. The open island and VoiceOver keep “Needs approval”, and VoiceOver no longer says it twice.
+- **Automation**: the filter over the list shows what it is set to: the app's or the group's own name. A group was called “App”.
+- **Menu Bar**: when some apps couldn't be read, the page says “Some icons weren’t checked” instead of “Every shown icon can be seen”.
+- **Clipboard**: searching by meaning keeps a word on its button in a narrower window, “Meaning”, and the header has the room for it.
+- **Window Tiling**: the line about keys says what they do. ↑ fills the screen, and Return works with two displays as well.
+- **Text Actions**: while the Selection Bar is off, the count says how many are chosen, not how many are on.
+
 ## [9.14.0] - 2026-12-30 — A word where a picture isn't enough
 
 - **Window Tiling**: the six places have their names under the pictures: Left, Right, Top, Bottom, Center, Fill.

@@ -5,6 +5,14 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.14.1 — words that fit
+
+Sources: `docs/AOM-9.14.1-UI-References.md`.
+
+- The closed island's two wings stay alike and narrow. A state too long for one gets a shorter word (`closedTrailing`), not a wider side; the open island and VoiceOver say it whole. `AOM92IslandTests` measures every agent state against the wing.
+- A filter's label is the choice it holds: an app's or group's own name.
+- While a feature is off, a count of its parts says “chosen”, never “on”.
+
 ## 9.14.0 — a word where a picture isn't enough
 
 Sources: `docs/AOM-9.14.0-UI-References.md`.

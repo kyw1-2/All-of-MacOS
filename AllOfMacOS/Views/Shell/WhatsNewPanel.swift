@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.14.1
+        Item(version: "9.14.1", symbol: "checkmark.circle", title: "Words That Fit",
+             detail: "The closed notch island says “Approval” whole when an agent waits. Open it for the rest.",
+             note: "Fixed"),
+        Item(version: "9.14.1", symbol: "line.3.horizontal.decrease", title: "The Filter Says Its Choice",
+             detail: "Over the Automation list it is the app's or group's own name.",
+             note: "Fixed"),
         // 9.14
         Item(version: "9.14.0", symbol: "textformat", title: "Names on the Buttons",
              detail: "Window places, the Audio views and the buttons that add a rule or an automation say what they do.",

@@ -165,19 +165,23 @@ struct ModernGesturesWorkspace: View {
         return pinned + others
     }
 
+    private var scopeGroupName: String? {
+        appState.selectedActivationGroupID.flatMap { id in appState.currentPreset.activationGroups.first { $0.id == id }?.name }
+    }
+
     private var scopeTitle: String {
         if showsAllScopes { return "All automations" }
-        if let id = appState.selectedActivationGroupID,
-           let group = appState.currentPreset.activationGroups.first(where: { $0.id == id }) { return "Group: " + group.name }
+        if let group = scopeGroupName { return "Group: " + group }
         return appState.selectedAppTarget.isGlobal ? "Only those for every app" : "Only in " + appState.selectedAppTarget.name
     }
 
-    /// The menu's own short name for the filter it is showing. A group is not
-    /// an app, and "everything" includes group automations too.
-    static func scopeFilterTitle(showsAll: Bool, group: Bool, everyApp: Bool) -> String {
-        if showsAll { return "Everything" }
-        if group { return "Group" }
-        return everyApp ? "Every app" : "App"
+    /// The filter's label is the choice it holds, as on any pop-up button:
+    /// the app's or group's own name, not "App" for a group. A long name is
+    /// cut here only; the line below and the tooltip say it whole.
+    static func scopeFilterTitle(showsAll: Bool, group: String?, app: String?) -> String {
+        if showsAll { return "All apps" }
+        guard let name = group ?? app else { return "For every app" }
+        return name.count > 20 ? name.prefix(19).trimmingCharacters(in: .whitespaces) + "…" : name
     }
 
     /// The view tabs over the list: All, Every app, then each app and group
@@ -549,8 +553,8 @@ struct ModernGesturesWorkspace: View {
                     .labelsHidden()
                 } label: {
                     Text(Self.scopeFilterTitle(showsAll: showsAllScopes,
-                                               group: appState.selectedActivationGroupID != nil,
-                                               everyApp: appState.selectedAppTarget.isGlobal))
+                                               group: scopeGroupName,
+                                               app: appState.selectedAppTarget.isGlobal ? nil : appState.selectedAppTarget.name))
                 }
                 .accessibilityLabel("Filter by app or group")
                 .accessibilityValue(scopeTitle)

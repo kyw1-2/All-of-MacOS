@@ -60,9 +60,9 @@ final class TextActionsSamplePreviewTests: XCTestCase {
         XCTAssertFalse(saved.isOn(.formatJSON))
     }
 
-    func testActionCountSaysKeptWhileTheSelectionBarIsOff() {
+    func testActionCountSaysChosenWhileTheSelectionBarIsOff() {
         XCTAssertEqual(TextActionsPage.actionCount(enabled: 7, total: 12, barOn: true), "7 of 12 on")
-        XCTAssertEqual(TextActionsPage.actionCount(enabled: 7, total: 12, barOn: false), "7 of 12 kept")
+        XCTAssertEqual(TextActionsPage.actionCount(enabled: 7, total: 12, barOn: false), "7 of 12 chosen")
     }
 
     func testExternalActionsAreDescriptionsOnlyAndOmitPrivateSettings() throws {

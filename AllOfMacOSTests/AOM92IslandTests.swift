@@ -1,6 +1,5 @@
 import AOMCore
 @testable import AllOfMacOS
-import AppKit
 import XCTest
 
 /// 9.2 (the 9.1 review's first finding): the island read the pointer ten
@@ -89,31 +88,27 @@ final class AOM92IslandTests: XCTestCase {
         XCTAssertEqual(AgentSignal.State.waiting.words, "Needs approval")
     }
 
-    func testAWaitingAgentFitsItsWholeWordsInTheCompactIsland() {
-        let text = AgentSignal.State.waiting.words
+    /// 9.15: 9.14 wrote "Needs approval" in a wing it doesn't fit.
+    func testEveryAgentStateFitsTheClosedIslandWhole() {
         let base = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .title3).pointSize, weight: .semibold)
-        let rounded = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: base.pointSize) } ?? base
-        let textWidth = (text as NSString).size(withAttributes: [.font: rounded]).width
-        let wings = AOMIslandGeometry.compactWings(for: text, notchWidth: 184)
-        let inset = AOMSpace.x3 + AOMSpace.x1
-        XCTAssertGreaterThanOrEqual(wings.trailing - inset, textWidth)
-        XCTAssertEqual(wings.trailing, AOMIslandGeometry.compactWordWing)
-        XCTAssertEqual(wings.leading, 84, "the name keeps the room it needs")
-
-        let geometry = AOMIslandGeometry.place(screen: CGRect(x: 0, y: 0, width: 1512, height: 982),
-                                               visibleTop: 945, safeTop: 37, leftArea: 664, rightArea: 664)
-        let compact = geometry.compactIsland(trailing: text)
-        XCTAssertEqual(compact.width, geometry.island(.expanded, rows: 1).width,
-                       "compact does not outgrow the expanded island")
-        XCTAssertEqual(geometry.compactIsland(trailing: "42:10"), geometry.island(.compact),
-                       "a clock keeps the usual wing")
+        let font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: base.pointSize) } ?? base
+        let room = AOMIslandGeometry.compactWing - AOMSpace.x3 - AOMSpace.x1
+        for state in AgentSignal.State.allCases {
+            let activity = AOMLiveActivity(id: "agent", kind: state == .waiting ? .agentWaiting : .agentWorking,
+                                           symbol: "hand.raised.fill", leading: "Claude", trailing: state.words)
+            let width = (activity.closedTrailing as NSString).size(withAttributes: [.font: font]).width
+            XCTAssertLessThanOrEqual(width, room, activity.closedTrailing)
+        }
     }
 
-    func testTheSpokenAgentStateIsNotRepeated() {
-        let waiting = AOMLiveActivity(id: "agent", kind: .agentWaiting, symbol: "hand.raised.fill",
-                                      leading: "Claude Code", trailing: AgentSignal.State.waiting.words,
-                                      detail: "Needs approval · Terminal 2")
+    func testTheClosedIslandShortensOnlyTheWaitingWords() {
+        let waiting = AOMLiveActivity(id: "agent", kind: .agentWaiting, symbol: "hand.raised.fill", leading: "Claude Code",
+                                      trailing: AgentSignal.State.waiting.words, detail: "Needs approval · Terminal 2")
+        XCTAssertEqual(waiting.closedTrailing, "Approval")
+        XCTAssertEqual(waiting.trailing, "Needs approval", "the open island keeps the whole words")
         XCTAssertEqual(waiting.spoken, "Claude Code, Needs approval, Terminal 2")
+        let clock = AOMLiveActivity(id: "focus", kind: .focus, symbol: "moon.fill", leading: "Focus", trailing: "42:10")
+        XCTAssertEqual(clock.closedTrailing, "42:10")
     }
 
     func testADetailGetsShorterByWholeParts() {

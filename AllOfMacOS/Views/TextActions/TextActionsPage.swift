@@ -238,7 +238,7 @@ struct TextActionsPage: View {
                     Text(Self.actionCount(enabled: settings.enabledActions.count,
                                           total: settings.actions.count, barOn: settings.isOn))
                         .help(settings.isOn ? "Enabled actions appear when they apply to the selected text."
-                              : "The Selection Bar is off. These choices are kept for when it is on.")
+                              : "The Selection Bar is off. These actions appear once it is on.")
                 }
             }
             .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
@@ -251,7 +251,7 @@ struct TextActionsPage: View {
     /// The switches can be chosen while the bar is off, but nothing is on
     /// until the Selection Bar itself is on.
     static func actionCount(enabled: Int, total: Int, barOn: Bool) -> String {
-        "\(enabled) of \(total) \(barOn ? "on" : "kept")"
+        "\(enabled) of \(total) \(barOn ? "on" : "chosen")"
     }
 
     /// What the action applies to; nothing when the switch beside it already

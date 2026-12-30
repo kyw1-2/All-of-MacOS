@@ -463,7 +463,7 @@ struct ClipboardStudioView: View {
                 }
                 HStack(spacing: AOMSpace.x3) {
                     boardBar
-                    header(count: snapshot?.entries.count, shortMeaning: true).frame(minWidth: 380, idealWidth: 390, maxWidth: 480)
+                    header(count: snapshot?.entries.count, shortMeaning: true).frame(minWidth: 420, idealWidth: 430, maxWidth: 500)
                 }
                 VStack(spacing: AOMSpace.x2) {
                     header(count: snapshot?.entries.count)

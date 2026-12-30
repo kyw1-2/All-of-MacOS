@@ -429,9 +429,7 @@ final class AOMIslandController: ObservableObject {
         let sensor = self.sensor ?? AOMIslandSensor { [weak self] in self?.open() }
         self.sensor = sensor
         let second = AOMIslandModel.detached(activities, mode: current) != nil
-        let trailing = AOMIslandModel.primary(activities)?.trailing ?? ""
-        sensor.listen(geometry.onScreen(geometry.hoverZone(current, rows: rowCount, second: second, trailing: trailing)),
-                      followsPointer: pointer == .hover)
+        sensor.listen(geometry.onScreen(geometry.hoverZone(current, rows: rowCount, second: second)), followsPointer: pointer == .hover)
     }
 
     private func makePanel() -> AOMIslandPanel {

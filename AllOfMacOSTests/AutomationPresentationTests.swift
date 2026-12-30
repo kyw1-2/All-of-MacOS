@@ -14,11 +14,12 @@ final class AutomationPresentationTests: XCTestCase {
         XCTAssertEqual(ModernGesturesWorkspace.emptyFilter(in: scoped, input: .all), .search)
     }
 
-    func testTheScopeFilterNamesTheActualFilter() {
-        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: true, group: false, everyApp: true), "Everything")
-        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: false, group: true, everyApp: false), "Group")
-        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: false, group: false, everyApp: true), "Every app")
-        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: false, group: false, everyApp: false), "App")
+    func testTheScopeFilterNamesTheActualChoice() {
+        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: true, group: "Work", app: nil), "All apps")
+        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: false, group: "Work", app: nil), "Work")
+        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: false, group: nil, app: nil), "For every app")
+        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: false, group: nil, app: "Safari"), "Safari")
+        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: false, group: nil, app: "A Very Long Application Name"), "A Very Long Applica…")
     }
 
     func testRunCountPrefersStableIDsAndRejectsAmbiguousLegacyInputAfterFiltering() {
