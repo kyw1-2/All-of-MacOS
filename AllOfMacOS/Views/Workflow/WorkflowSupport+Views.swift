@@ -157,7 +157,7 @@ struct CheatSheetView: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text("Shortcuts").aomText(AOMFont.pageTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
-                Text("Scope: \(app)").help(bundleID ?? app).aomText(AOMFont.callout, AOMColor.textGuide)
+                Text("In \(app)").help(bundleID ?? app).aomText(AOMFont.callout, AOMColor.textGuide)
             }
             Spacer(minLength: AOMSpace.x3)
             TextField("Search", text: $query)

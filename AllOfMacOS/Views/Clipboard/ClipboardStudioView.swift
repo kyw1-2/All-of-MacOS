@@ -296,8 +296,7 @@ struct ClipboardStudioView: View {
         .accessibilityAddTraits(.aomIf(on, .isSelected))
     }
 
-
-    /// One search field in the page header. The toolbar keeps By Meaning.
+    /// One search field in the page header. By Meaning stands beside it.
     private func searchBar(count: Int?) -> some View {
         let label = count.map { $0 == 1 ? "1 match" : "\($0.formatted()) matches" }
         return ClipboardSearchBar(text: $search.query, focus: $searchFocused,

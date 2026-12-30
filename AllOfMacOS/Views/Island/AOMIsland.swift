@@ -486,7 +486,7 @@ struct AOMIslandGallery: View {
         AOMLiveActivity(id: "focus", kind: .focus, symbol: "moon.fill", leading: "Focus", trailing: "42:10",
                         detail: "Round 3 of 4", tone: .attention, progress: 0.4, actions: [.init(id: "open", title: "Open")]),
         AOMLiveActivity(id: "agent.1", kind: .agentWaiting, symbol: "hand.raised.fill", leading: "Claude Code",
-                        trailing: "Waiting", detail: "Approval · Terminal 2", tone: .attention,
+                        trailing: "Waiting for approval", detail: "Waiting for approval · Terminal 2", tone: .attention,
                         actions: [.init(id: "open", title: "Go"), .init(id: "dismiss", title: "Dismiss")]),
         AOMLiveActivity(id: "class.1", kind: .classSoon, symbol: "calendar", leading: "English class", trailing: "12m",
                         detail: "Starts in 12 min · Zoom", actions: [.init(id: "open", title: "Join")]),

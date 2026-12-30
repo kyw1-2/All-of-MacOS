@@ -602,5 +602,7 @@ private struct PlaceButtonStyle: ButtonStyle {
         }
         .contentShape(Rectangle())
         .aomPressDip(configuration.isPressed)
+        .aomAnimation(.hover, value: pointed)
+        .aomAnimation(.quick, value: lit)
     }
 }
