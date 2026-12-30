@@ -78,6 +78,14 @@ final class MenuBarPositionReviewTests: XCTestCase {
         XCTAssertTrue(stale.summary.contains("Read Icons Again"))
     }
 
+    func testAnUncheckedAppIsNotCalledEveryIconSeen() {
+        let shown = icon("VPN", x: 820)
+        XCTAssertEqual(Review(items: [shown], screens: [builtIn]).headline, "Every shown icon can be seen")
+        let gaps = [AOMMenuShelfProbe.Gap(name: "Music", reason: .partial)]
+        XCTAssertEqual(Review(items: [shown], screens: [builtIn], gaps: gaps).headline,
+                       "Some icons weren’t checked")
+    }
+
     func testAnUnvisitedAppIsNotCountedAsAPartialReadOrAnIcon() {
         let apps = ["Music", "Mail", "Weather"].enumerated().map { index, name in
             AOMMenuShelfApp(pid: pid_t(index + 1), bundleID: "test.\(name)", name: name)

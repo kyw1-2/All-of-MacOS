@@ -14,6 +14,13 @@ final class AutomationPresentationTests: XCTestCase {
         XCTAssertEqual(ModernGesturesWorkspace.emptyFilter(in: scoped, input: .all), .search)
     }
 
+    func testTheScopeFilterNamesTheActualFilter() {
+        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: true, group: false, everyApp: true), "Everything")
+        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: false, group: true, everyApp: false), "Group")
+        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: false, group: false, everyApp: true), "Every app")
+        XCTAssertEqual(ModernGesturesWorkspace.scopeFilterTitle(showsAll: false, group: false, everyApp: false), "App")
+    }
+
     func testRunCountPrefersStableIDsAndRejectsAmbiguousLegacyInputAfterFiltering() {
         let a = Trigger(name: "Personal", input: input)
         let b = Trigger(name: "Shared", input: input)

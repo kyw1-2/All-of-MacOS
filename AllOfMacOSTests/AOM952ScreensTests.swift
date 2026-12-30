@@ -52,8 +52,11 @@ final class AOM952ScreensTests: XCTestCase {
     }
 
     func testTheDeskSaysWhatItsKeysDo() {
-        XCTAssertTrue(AOMLiveDesk.keys(displays: 1).contains("Return"))
-        XCTAssertTrue(AOMLiveDesk.keys(displays: 2).contains("changes the display"))
+        let one = AOMLiveDesk.keys(displays: 1)
+        let two = AOMLiveDesk.keys(displays: 2)
+        XCTAssertTrue(one.contains("place it") && one.contains("Return"))
+        XCTAssertTrue(two.contains("changes the display") && two.contains("brings it to the front"))
+        XCTAssertFalse(one.contains("to a side"), "the arrows also center, fill and lower the window")
         // 9.14: every place under the desk has a word of its own.
         let names = AOMLiveDesk.quick.map(AOMLiveDesk.short)
         XCTAssertEqual(names, ["Left", "Right", "Top", "Bottom", "Center", "Fill"])
