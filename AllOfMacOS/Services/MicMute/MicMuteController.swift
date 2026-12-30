@@ -100,6 +100,9 @@ final class MicMuteController: ObservableObject {
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var holdWatchdog: Timer?
+    private let appCenter: NotificationCenter
+    private let workspaceCenter: NotificationCenter
+    private var holdObservers: [(NotificationCenter, NSObjectProtocol)] = []
     private var launchObserver: NSObjectProtocol?
     private var systemListener: AOMPropertyListener?
     private var deviceListeners: [AOMPropertyListener] = []
@@ -108,7 +111,10 @@ final class MicMuteController: ObservableObject {
     private var recoveryObserver: NSObjectProtocol?
     private var statusItem: NSStatusItem?
 
-    init(hardware: MicMuteHardware, defaults: UserDefaults, hud: MicMuteHUDPresenting?, usesSystemHUD: Bool = false) {
+    init(hardware: MicMuteHardware, defaults: UserDefaults, hud: MicMuteHUDPresenting?, usesSystemHUD: Bool = false,
+         appCenter: NotificationCenter = .default, workspaceCenter: NotificationCenter = NSWorkspace.shared.notificationCenter) {
+        self.appCenter = appCenter
+        self.workspaceCenter = workspaceCenter
         self.hardware = hardware
         self.defaults = defaults
         self.injectedHUD = hud
@@ -252,6 +258,19 @@ final class MicMuteController: ObservableObject {
 
     private func startHoldWatchdog() {
         guard holdWatchdog == nil else { return }
+        // Neither the release nor another watchdog tick is guaranteed before
+        // this process stops receiving input. End only a hold we opened.
+        for (center, name) in [(appCenter, NSApplication.willTerminateNotification),
+                               (workspaceCenter, NSWorkspace.willSleepNotification),
+                               (workspaceCenter, NSWorkspace.sessionDidResignActiveNotification)] {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let release = self.tracker.reset() else { return }
+                    self.handle(release)
+                }
+            }
+            holdObservers.append((center, token))
+        }
         // Believed for this hold only if it says now that the key is down.
         let code = CGKeyCode(tracker.key.keyCode)
         let tells = CGEventSource.keyState(.combinedSessionState, key: code)
@@ -269,6 +288,8 @@ final class MicMuteController: ObservableObject {
     }
 
     private func stopHoldWatchdog() {
+        for (center, token) in holdObservers { center.removeObserver(token) }
+        holdObservers.removeAll()
         holdWatchdog?.invalidate()
         holdWatchdog = nil
     }
