@@ -1,5 +1,6 @@
 import AOMCore
 @testable import AllOfMacOS
+import AppKit
 import XCTest
 
 /// 9.2 (the 9.1 review's first finding): the island read the pointer ten
@@ -86,6 +87,33 @@ final class AOM92IslandTests: XCTestCase {
 
     func testAWaitingAgentIsSaidInWordsThatFitTheIsland() {
         XCTAssertEqual(AgentSignal.State.waiting.words, "Needs approval")
+    }
+
+    func testAWaitingAgentFitsItsWholeWordsInTheCompactIsland() {
+        let text = AgentSignal.State.waiting.words
+        let base = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .title3).pointSize, weight: .semibold)
+        let rounded = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: base.pointSize) } ?? base
+        let textWidth = (text as NSString).size(withAttributes: [.font: rounded]).width
+        let wings = AOMIslandGeometry.compactWings(for: text, notchWidth: 184)
+        let inset = AOMSpace.x3 + AOMSpace.x1
+        XCTAssertGreaterThanOrEqual(wings.trailing - inset, textWidth)
+        XCTAssertEqual(wings.trailing, AOMIslandGeometry.compactWordWing)
+        XCTAssertEqual(wings.leading, 84, "the name keeps the room it needs")
+
+        let geometry = AOMIslandGeometry.place(screen: CGRect(x: 0, y: 0, width: 1512, height: 982),
+                                               visibleTop: 945, safeTop: 37, leftArea: 664, rightArea: 664)
+        let compact = geometry.compactIsland(trailing: text)
+        XCTAssertEqual(compact.width, geometry.island(.expanded, rows: 1).width,
+                       "compact does not outgrow the expanded island")
+        XCTAssertEqual(geometry.compactIsland(trailing: "42:10"), geometry.island(.compact),
+                       "a clock keeps the usual wing")
+    }
+
+    func testTheSpokenAgentStateIsNotRepeated() {
+        let waiting = AOMLiveActivity(id: "agent", kind: .agentWaiting, symbol: "hand.raised.fill",
+                                      leading: "Claude Code", trailing: AgentSignal.State.waiting.words,
+                                      detail: "Needs approval · Terminal 2")
+        XCTAssertEqual(waiting.spoken, "Claude Code, Needs approval, Terminal 2")
     }
 
     func testADetailGetsShorterByWholeParts() {

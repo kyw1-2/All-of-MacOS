@@ -123,6 +123,7 @@ struct MenuBarPositionReview {
         let states = Set(positions.values.map(\.state))
         if positions.values.contains(where: \.isObstructed) { return "Some icons can’t be seen" }
         if states.contains(.missing) { return "Some icons weren’t found" }
+        if !gaps.isEmpty { return "Some icons weren’t checked" }
         return states == [.onDisplay] ? "Every shown icon can be seen" : "Shown at last read"
     }
 
