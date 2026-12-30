@@ -77,7 +77,7 @@ struct AutomationRunsSection: View {
                     VStack(alignment: .leading, spacing: AOMSpace.x3) {
                         HStack {
                             line(shown)
-                            Menu("Inspect Run") {
+                            Menu("Choose a Run") {
                                 ForEach(runs, id: \.id) { run in
                                     Button("\(run.at.formatted(date: .abbreviated, time: .standard)) · \(run.outcome.title)") { chosen = run.id }
                                 }

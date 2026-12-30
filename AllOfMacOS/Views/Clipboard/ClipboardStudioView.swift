@@ -274,15 +274,21 @@ struct ClipboardStudioView: View {
     }
 
     /// 7.40.1: search by words or by meaning, as on the shelf.
-    private var meaningSwitch: some View {
+    /// 9.14: it stands with the field it changes. In the toolbar it was a second magnifier.
+    private func meaningSwitch(named: Bool) -> some View {
         let on = ClipboardPanelState.asksForMeaning(search.query)
         return Button {
             search.query = ClipboardPanelState.togglingMeaning(search.query)
             searchFocused = true
         } label: {
-            Label(on ? "Meaning On" : "Search by Meaning", systemImage: on ? "checkmark.circle.fill" : "text.magnifyingglass")
-                .foregroundStyle(on ? AOMColor.accent : AOMColor.textGuide)
+            let symbol = on ? "checkmark.circle.fill" : "text.magnifyingglass"
+            Group {
+                if named { Label("By Meaning", systemImage: symbol).labelStyle(.titleAndIcon) } else { Image(systemName: symbol) }
+            }
+            .foregroundStyle(on ? AOMColor.accent : AOMColor.text)
         }
+        .buttonStyle(AOMSoftButtonStyle())
+        .fixedSize()
         .help(on ? "Searching by meaning; click to match words" : "Search by meaning")
         .accessibilityLabel("Search by meaning")
         .aomCoachAnchor("clipboard.meaning")
@@ -386,7 +392,7 @@ struct ClipboardStudioView: View {
 
     private var shelfButton: some View {
         Button { ClipboardPanelController.shared.show() } label: {
-            Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled")
+            Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled").labelStyle(.titleAndIcon)
         }
         .accessibilityLabel("Open Shelf")
         .aomCoachAnchor("clipboard.openShelf")
@@ -395,10 +401,11 @@ struct ClipboardStudioView: View {
 
     /// A query and its scope belong together. The field stays mounted when
     /// type labels collapse to a picker, including during IME composition.
-    private func header(count: Int?) -> some View {
-        HStack(spacing: AOMSpace.x3) {
+    private func header(count: Int?, named: Bool = true) -> some View {
+        HStack(spacing: AOMSpace.x2) {
             searchBar(count: count)
                 .frame(minWidth: 220, maxWidth: .infinity)
+            meaningSwitch(named: named)
             ClipboardFilterMenus(kind: $search.kind, source: $search.source, recentDays: $search.recentDays,
                                  sources: sources, onClear: { search.clear(.filters) })
                 .layoutPriority(1)
@@ -450,7 +457,11 @@ struct ClipboardStudioView: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AOMSpace.x4) {
                     boardBar
-                    header(count: snapshot?.entries.count).frame(minWidth: 356, idealWidth: 410, maxWidth: 480)
+                    header(count: snapshot?.entries.count).frame(minWidth: 460, idealWidth: 500, maxWidth: 560)
+                }
+                HStack(spacing: AOMSpace.x3) {
+                    boardBar
+                    header(count: snapshot?.entries.count, named: false).frame(minWidth: 380, idealWidth: 390, maxWidth: 480)
                 }
                 VStack(spacing: AOMSpace.x2) {
                     header(count: snapshot?.entries.count)
@@ -527,7 +538,6 @@ struct ClipboardStudioView: View {
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
             toolbarContent
-            ToolbarItem(placement: .primaryAction) { meaningSwitch }
         }
         return base
         .onChange(of: findRequest) { _, requested in

@@ -202,9 +202,22 @@ struct AOMLiveDesk: View {
         return CGRect(x: zone.targetX, y: zone.targetY, width: zone.targetWidth, height: zone.targetHeight)
     }
 
+    /// The word under a place's picture; the whole name is in the tip.
+    static func short(_ layout: CustomSnapZone.Layout) -> String {
+        switch layout {
+        case .leftHalf: "Left"
+        case .rightHalf: "Right"
+        case .topHalf: "Top"
+        case .bottomHalf: "Bottom"
+        case .center: "Center"
+        case .maximize: "Fill"
+        default: layout.rawValue
+        }
+    }
+
     /// What the keys do to the window chosen.
     static func keys(displays: Int) -> String {
-        displays > 1 ? "Arrow keys place it, ⌥ and an arrow changes the display" : "Arrow keys place it, Return brings it forward"
+        displays > 1 ? "Arrow keys move it to a side. ⌥ with an arrow changes the display." : "Arrow keys move it to a side. Return brings it to the front."
     }
 
     /// The named place a window stands in now.
@@ -257,7 +270,7 @@ struct AOMLiveDesk: View {
                         // 9.12: they stand on a white pane, where white glass can't be seen.
                         .background { if now != layout { Capsule().fill(AOMColor.controlFill(scheme)) } }
                 }
-                .buttonStyle(AOMModuleButtonStyle(lit: now == layout))
+                .buttonStyle(PlaceButtonStyle(name: Self.short(layout), lit: now == layout, pointed: pointed == layout))
                 .focused($keyed, equals: layout)
                 .onHover { inside in
                     if inside { pointed = layout } else if pointed == layout { pointed = nil }
@@ -569,5 +582,25 @@ struct AOMDeskCover: View {
         }
         .padding(AOMSpace.x2)
         .frame(width: AOMSize.deskCover.width, height: AOMSize.deskCover.height)
+    }
+}
+
+/// 9.14: a place as its picture with its name under it. Six pictures without
+/// names had to be pointed at one by one. The name is pressed too.
+private struct PlaceButtonStyle: ButtonStyle {
+    let name: String
+    let lit: Bool
+    let pointed: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(spacing: AOMSpace.x0_5) {
+            configuration.label
+                .background { AOMModuleFill(lit: lit, active: pointed || configuration.isPressed) }
+            Text(name)
+                .aomText(AOMFont.caption.weight(lit ? .semibold : .regular), lit ? AOMColor.text : AOMColor.textGuide)
+                .lineLimit(1)
+        }
+        .contentShape(Rectangle())
+        .aomPressDip(configuration.isPressed)
     }
 }

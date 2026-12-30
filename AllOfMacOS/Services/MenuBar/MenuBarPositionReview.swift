@@ -25,11 +25,11 @@ struct MenuBarPositionReview {
 
     enum State: String {
         case onDisplay = "On display"
-        case notch = "Overlaps notch"
-        case edge = "Across screen edge"
+        case notch = "Behind the notch"
+        case edge = "Cut off at the edge"
         case outside = "Off screen"
-        case missing = "Position unknown"
-        case mirrored = "Shared display area"
+        case missing = "Not found"
+        case mirrored = "On mirrored displays"
 
         var searchTerms: String {
             switch self {
@@ -95,11 +95,11 @@ struct MenuBarPositionReview {
         if stale { return "Layout changed. Read Icons Again to check positions." }
         let counts = Dictionary(grouping: positions.values, by: \.state).mapValues(\.count)
         var parts: [String] = []
-        if let n = counts[.notch] { parts.append("\(n) notch overlap\(n == 1 ? "" : "s")") }
-        if let n = counts[.edge] { parts.append("\(n) across an edge") }
+        if let n = counts[.notch] { parts.append("\(n) behind the notch") }
+        if let n = counts[.edge] { parts.append("\(n) cut off at the edge") }
         if let n = counts[.outside] { parts.append("\(n) off screen") }
-        if let n = counts[.missing] { parts.append("\(n) unknown") }
-        if let n = counts[.mirrored] { parts.append("\(n) shared") }
+        if let n = counts[.missing] { parts.append("\(n) not found") }
+        if let n = counts[.mirrored] { parts.append("\(n) on mirrored displays") }
         if !parts.isEmpty { return parts.joined(separator: ", ") }
         if screens.count == 1 { return screens[0].name }
         return "\(screens.count) displays, one shared layout"
@@ -115,6 +115,15 @@ struct MenuBarPositionReview {
 
     var mirrored: Bool {
         screens.contains { $0.mirrored } || positions.values.contains { $0.state == .mirrored }
+    }
+
+    /// What the reading means in one line. A position that wasn't found is not
+    /// called hidden, and a mirrored one is not called seen.
+    var headline: String {
+        let states = Set(positions.values.map(\.state))
+        if positions.values.contains(where: \.isObstructed) { return "Some icons can’t be seen" }
+        if states.contains(.missing) { return "Some icons weren’t found" }
+        return states == [.onDisplay] ? "Every shown icon can be seen" : "Shown at last read"
     }
 
     var hasWarning: Bool {

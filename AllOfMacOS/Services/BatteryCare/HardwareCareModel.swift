@@ -214,7 +214,7 @@ final class HardwareCareModel: ObservableObject {
         switch status {
         case .enabled: helperStatus = "Hardware helper enabled"
         case .requiresApproval: helperStatus = "Allow AOM in System Settings → General → Login Items"
-        case .notRegistered: helperStatus = "Optional helper is not enabled"
+        case .notRegistered: helperStatus = "Fan control and Discharge need the hardware helper"
         default: helperStatus = "Fan control and Discharge need the hardware helper, which this build doesn’t include"
         }
     }

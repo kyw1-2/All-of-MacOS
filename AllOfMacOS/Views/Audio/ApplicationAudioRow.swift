@@ -207,6 +207,7 @@ struct ApplicationAudioRow: View {
             service.toggleMagicBoost(bundleID: app.bundleID)
         }
         .disabled(!display.canEdit)
+        .frame(width: compact ? nil : AudioRowMetrics.optionWidth)
         if inspectorShown {
             // D18: the effects are in the inspector; this shows them there.
             Button(action: onSelect) {
@@ -218,9 +219,11 @@ struct ApplicationAudioRow: View {
             .buttonStyle(.borderless)
             .accessibilityLabel("Effects for \(app.name) in the inspector")
             .help("Show \(app.name)'s effects in the inspector")
+            .frame(width: compact ? nil : AudioRowMetrics.optionWidth)
         } else {
             DisclosureButton(expanded: $expanded, label: "Effects for \(app.name)", onToggle: onSelect)
                 .disabled(!display.canInspect)
+                .frame(width: compact ? nil : AudioRowMetrics.optionWidth)
         }
     }
 

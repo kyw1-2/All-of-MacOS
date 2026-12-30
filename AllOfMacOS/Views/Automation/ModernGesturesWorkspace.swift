@@ -528,8 +528,8 @@ struct ModernGesturesWorkspace: View {
             HStack(spacing: AOMSpace.x2) {
                 Menu {
                     Picker("Filter by app or group", selection: Binding(get: { scopeTab }, set: selectScope)) {
-                        Text("All scopes").tag(ScopeTab.all)
-                        Text("Every app only").tag(ScopeTab.everywhere)
+                        Text("All apps and groups").tag(ScopeTab.all)
+                        Text("Only those for every app").tag(ScopeTab.everywhere)
                         ForEach(appState.currentPreset.appTargets.filter { !$0.isGlobal }) { target in
                             Text(target.name).tag(ScopeTab.app(target.id))
                         }
@@ -540,7 +540,7 @@ struct ModernGesturesWorkspace: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 } label: {
-                    Text(activeScope ? "Scope" : "All scopes")
+                    Text(activeScope ? "App" : "All apps")
                 }
                 .accessibilityLabel("Filter by app or group")
                 .accessibilityValue(scopeTitle)

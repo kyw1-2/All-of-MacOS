@@ -709,7 +709,7 @@ struct StatisticsView: View {
             let count = "\(shown.count == AOMActivityLog.limit ? "Latest " : "")\(shown.count.formatted()) \(unit)"
             let controls = narrow ? AnyLayout(VStackLayout(alignment: .trailing, spacing: AOMSpace.x1))
                                   : AnyLayout(HStackLayout(spacing: AOMSpace.x2))
-            return AOMSection("Event Log", detail: "\(scope) · \(count) retained",
+            return AOMSection("Event Log", detail: "\(scope) · \(count)",
                               help: "Shows up to \(AOMActivityLog.limit) recent matches. Search filters this log, not the chart.") {
                 controls {
                     AOMPageSearchField(text: $query, prompt: "Filter events", focusRequest: $requestFind)

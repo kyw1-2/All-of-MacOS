@@ -86,7 +86,7 @@ struct TextActionsBarDetail: View {
 
     var body: some View {
         AOMPage(maxWidth: AOMSize.readableWidth) {
-            AOMPageHeader("Selection Bar", subtitle: settings.isOn ? "Shows actions when you select text" : "Changes are saved while the bar is off",
+            AOMPageHeader("Selection Bar", subtitle: settings.isOn ? "Shows actions when you select text" : "Off. What you choose here is kept for when it is on.",
                           help: "Select text in any app and a bar appears above it: copy, search, translate, look up, calculate and more. It never takes the keyboard, and it stays out of password fields and the apps you exclude.") {
                 AOMModuleToggle(title: "Text Actions", symbol: "character.cursor.ibeam", isOn: $settings.isOn)
                     .frame(width: AOMSize.moduleHeader)

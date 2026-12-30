@@ -546,7 +546,12 @@ struct AOMAddRemoveBar<More: View>: View {
         VStack(spacing: 0) {
             AOMDivider()
             HStack(spacing: AOMSpace.x0_5) {
-                AOMIconButton("plus", label: addLabel, action: add)
+                // 9.14: the button that starts something says what, on every list.
+                Button(addLabel, systemImage: "plus", action: add)
+                    .labelStyle(.titleAndIcon)
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .fixedSize()
+                    .help(addLabel)
                 AOMIconButton("minus", label: removeLabel) { remove?() }
                     .disabled(remove == nil)
                 if !(More.self == EmptyView.self) {

@@ -11,8 +11,10 @@ struct HardwareCareCard: View {
         // "Battery & Hardware" title stood right under it.
         AOMSection(padding: AOMSpace.cardPadding) {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                let fansUnread = model.sample.fanCount != 0 && model.sample.fans.isEmpty
                 if model.sample.sensors.isEmpty {
-                    Text("Temperature and power readings are unavailable.")
+                    // 9.14: one line for what can't be read, not one for each.
+                    Text(fansUnread ? "Temperature, power and fan speed couldn’t be read." : "Temperature and power couldn’t be read.")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 } else {
                     AOMFlowLayout(spacing: AOMSpace.x5, lineSpacing: AOMSpace.x2) {
@@ -33,8 +35,8 @@ struct HardwareCareCard: View {
                 HStack {
                     if model.sample.fanCount == 0 {
                         Text("This Mac has no fans.").foregroundStyle(AOMColor.textGuide)
-                    } else if model.sample.fans.isEmpty {
-                        Text("Fan speed is unavailable.").foregroundStyle(AOMColor.textGuide)
+                    } else if fansUnread {
+                        if !model.sample.sensors.isEmpty { Text("Fan speed couldn’t be read.").foregroundStyle(AOMColor.textGuide) }
                     } else {
                         ForEach(model.sample.fans) { fan in
                             Text("Fan \(fan.id + 1): \(fan.rpm, specifier: "%.0f") RPM").monospacedDigit()
@@ -59,8 +61,9 @@ struct HardwareCareCard: View {
                     // offers install only where it can work): a build
                     // without the helper offers nothing it can't do.
                     if model.helperBundled && !model.helperReady {
-                        Button("Enable Hardware Helper…") { model.installHelper() }.disabled(model.busy)
-                        Button("Refresh Helper Status") { model.refreshHelper() }
+                        Button("Turn On Hardware Helper…") { model.installHelper() }.disabled(model.busy)
+                        Button("Check Again") { model.refreshHelper() }
+                            .help("Read again whether the helper is allowed")
                     }
                 }
                 if !model.message.isEmpty { Text(model.message).font(AOMFont.caption).textSelection(.enabled) }

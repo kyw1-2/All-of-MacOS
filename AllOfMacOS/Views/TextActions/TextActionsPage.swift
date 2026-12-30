@@ -236,7 +236,7 @@ struct TextActionsPage: View {
                         .help("Move the selected action up or down")
                 } else {
                     let count = "\(settings.enabledActions.count) of \(settings.actions.count)"
-                    Text(settings.isOn ? "\(count) enabled" : "\(count) saved")
+                    Text("\(count) on")
                         .help(settings.isOn ? "Enabled actions appear when they apply to the selected text."
                               : "The Selection Bar is off. This is the saved configuration.")
                 }

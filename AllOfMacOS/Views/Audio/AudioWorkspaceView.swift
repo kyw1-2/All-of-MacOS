@@ -343,7 +343,7 @@ struct AudioWorkspaceView: View {
     /// One line: the state in words, then what it is doing.
     private var subtitle: String {
         guard service.isSupported else { return "Requires macOS 14.2 or newer" }
-        guard service.soundEnabled else { return "macOS plays audio directly. Your mix is saved." }
+        guard service.soundEnabled else { return "App mixing is off. Turn it on to use the levels below." }
         let playing = service.apps.lazy.filter(\.isPlaying).count
         let applied = service.apps.reduce(into: 0) { count, app in
             if outputs.status(for: app, enabled: true) == .applied { count += 1 }
@@ -441,9 +441,8 @@ struct AudioWorkspaceView: View {
                         .lineLimit(1)
                 }
                 AOMSegmented("Mixer layout", selection: layoutSelection) {
-                    ForEach(AudioMixerLayout.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    ForEach(AudioMixerLayout.allCases) { Text($0.short).tag($0).accessibilityLabel($0.title) }
                 }
-                .labelStyle(.iconOnly)
                 .labelsHidden()
                 .fixedSize()
                 .help("Sound lines, a list or channel strips. Narrow windows always show the list.")
@@ -617,6 +616,9 @@ enum AudioMixerLayout: String, CaseIterable, Identifiable {
         }
     }
 
+    /// 9.14: three pictures didn't say what they would show.
+    var short: String { self == .lines ? "Lines" : title }
+
     var symbol: String {
         switch self {
         case .lines: "point.topleft.down.to.point.bottomright.curvepath"
@@ -645,8 +647,9 @@ private struct AudioMixerHeader: View {
             Color.clear.frame(minWidth: AudioRowMetrics.sliderMinWidth,
                               maxWidth: AudioRowMetrics.sliderMaxWidth, maxHeight: 1)
             Color.clear.frame(width: AOMRowControlMetrics.valueWidth, height: 1)
-            title("Options")
-                .frame(width: AudioRowMetrics.buttonWidth * 2 + AOMSpace.x3, alignment: .leading)
+            // 9.14: each of the two buttons has its own word over it.
+            title("Boost").fixedSize().frame(width: AudioRowMetrics.optionWidth)
+            title("Effects").fixedSize().frame(width: AudioRowMetrics.optionWidth)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x1 + AOMSpace.x0_5)

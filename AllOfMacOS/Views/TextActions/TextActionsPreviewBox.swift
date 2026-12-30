@@ -141,7 +141,7 @@ struct TextActionsPreviewPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             AOMSectionTitle("Preview") {
-                Toggle("Simulate read-only text", isOn: $readOnly)
+                Toggle("Text that can’t be edited", isOn: $readOnly)
                     .toggleStyle(.checkbox)
                     .fixedSize()
                     .help("Try a read-only selection, as on a web page. Cut and Paste disappear and rewrites would be copied.")

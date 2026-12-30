@@ -7,11 +7,13 @@ import UniformTypeIdentifiers
 enum AudioRowMetrics {
     /// Name + icon, route, three buttons, fader, percent and their insets.
     /// Even the 520 pt floating panel keeps a named output, not a mystery glyph.
-    static let tableMinimum: CGFloat = 700
+    static let tableMinimum: CGFloat = 732
     /// Mute, Magic Boost and disclosure buttons: the icon-button hit width
     /// and a small control's height, so rows stay one control tall.
     static let buttonWidth = AOMIcon.hitArea
     static let buttonHeight: CGFloat = 22
+    /// Boost and Effects in the table, as wide as the words over them.
+    static let optionWidth: CGFloat = 44
     /// A row's volume slider grows between these widths.
     static let sliderMinWidth: CGFloat = 140
     static let sliderMaxWidth: CGFloat = 260

@@ -9,6 +9,9 @@ import SwiftUI
 struct ReadyToTurnOnSection: View {
     @State private var items: [DormantFeature] = []
     @State private var showsOn = false
+    /// 9.14: thirty modules under the log were a wall. Six are read, the rest are one press away.
+    @State private var showsAll = false
+    private static let first = 6
     /// What may have turned one on or off. 9.2: heard only while Recap is on
     /// screen, and once for a slider that is dragged. Working the list out
     /// asks for the default browser and decodes the plans and rules, and each
@@ -23,9 +26,14 @@ struct ReadyToTurnOnSection: View {
     var body: some View {
         let off = items.filter { !$0.isOn }
         let on = items.filter(\.isOn)
-        AOMModuleSection("Ready to Turn On", detail: off.isEmpty ? "All on" : "\(off.count) of \(items.count) waiting",
+        AOMModuleSection("Ready to Turn On", detail: off.isEmpty ? "All on" : "\(off.count) still off",
                    help: "Features already in AOM that are off or not set up yet. Turn On flips one switch; Open goes to the place to set it up. Nothing changes until you click.") {
-            ForEach(off) { item in module(item) }
+            ForEach(showsAll ? off : Array(off.prefix(Self.first))) { item in module(item) }
+            if off.count > Self.first {
+                AOMFoldButton(showsAll ? "Show Fewer" : "Show All (\(off.count))", isExpanded: $showsAll)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .aomModuleWide()
+            }
             if !on.isEmpty {
                 AOMFoldButton("On (\(on.count))", isExpanded: $showsOn)
                     .frame(maxWidth: .infinity, alignment: .leading)

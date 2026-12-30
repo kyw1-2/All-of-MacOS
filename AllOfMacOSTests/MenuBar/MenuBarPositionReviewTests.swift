@@ -28,7 +28,8 @@ final class MenuBarPositionReviewTests: XCTestCase {
         XCTAssertEqual(result.positions[underNotch.id], Review.Position(state: .notch, screen: builtIn))
         XCTAssertEqual(result.positions[external.id], Review.Position(state: .onDisplay, screen: studio))
         XCTAssertEqual(result.positions[right.id], Review.Position(state: .onDisplay, screen: builtIn))
-        XCTAssertEqual(result.summary, "1 notch overlap")
+        XCTAssertEqual(result.summary, "1 behind the notch")
+        XCTAssertEqual(result.headline, "Some icons can’t be seen")
     }
 
     func testHiddenIconsAreNeverMistakenForOverflowAndEveryProblemHasAName() {
@@ -42,7 +43,7 @@ final class MenuBarPositionReviewTests: XCTestCase {
         XCTAssertEqual(result.positions[edge.id]?.state, .edge)
         XCTAssertNil(result.positions[hidden.id])
         XCTAssertNil(result.positions[always.id])
-        XCTAssertEqual(result.summary, "1 across an edge, 1 off screen")
+        XCTAssertEqual(result.summary, "1 cut off at the edge, 1 off screen")
     }
 
     func testInvalidOrMissingGeometryNeverClaimsAnOverflow() {
@@ -151,7 +152,7 @@ final class MenuBarPositionReviewTests: XCTestCase {
         XCTAssertEqual(MenuBarMapCursor.matches("항상 숨김", in: lanes, review: review), [hidden])
         XCTAssertTrue(MenuBarMapCursor.matches("notch", in: lanes, review: review.invalidated()).isEmpty)
         let label = MenuBarMap.accessibilityName(overlapping, in: lanes, review: review)
-        XCTAssertTrue(label.contains("Built-in, Overlaps notch"))
+        XCTAssertTrue(label.contains("Built-in, Behind the notch"))
         XCTAssertFalse(MenuBarMap.accessibilityName(hidden, in: lanes, review: review).contains("last read"))
     }
 }

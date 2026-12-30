@@ -16,7 +16,7 @@ struct MenuBarScanDetails: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
             if review.mirrored {
-                Label("Shared display area. Stop mirroring and read again to move icons.", systemImage: "rectangle.on.rectangle")
+                Label("Displays are mirrored. Stop mirroring and read again to move icons.", systemImage: "rectangle.on.rectangle")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -36,7 +36,7 @@ struct MenuBarScanDetails: View {
                             Image(systemName: review.hasWarning ? "exclamationmark.triangle.fill" : "display")
                                 .foregroundStyle(review.hasWarning ? AOMColor.warningText : AOMColor.textGuide)
                                 .accessibilityHidden(true)
-                            Text(sample ? "Sample positions" : "Shown at last read")
+                            Text(sample ? "Sample positions" : review.headline)
                                 .font(AOMFont.headline)
                         }
                         Text(review.summary)
@@ -48,7 +48,7 @@ struct MenuBarScanDetails: View {
                     Button {
                         expanded.toggle()
                     } label: {
-                        Label(expanded ? "Close" : "Inspect", systemImage: expanded ? "chevron.up" : "chevron.down")
+                        Label(expanded ? "Hide Details" : "Show Details", systemImage: expanded ? "chevron.up" : "chevron.down")
                             .frame(minHeight: AOMIcon.hitArea)
                             .contentShape(Rectangle())
                     }
