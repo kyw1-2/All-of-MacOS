@@ -43,6 +43,11 @@ final class AOM92ClipboardSearchTests: XCTestCase {
         XCTAssertEqual(ClipboardSearchQuery.filterTokens(in: "is:pinned is:secret is:hidden "), ["is:pinned"])
     }
 
+    func testMeaningKeepsAWordInTheTighterClipboardHeader() {
+        XCTAssertEqual(ClipboardStudioView.meaningTitle(short: false), "By Meaning")
+        XCTAssertEqual(ClipboardStudioView.meaningTitle(short: true), "Meaning")
+    }
+
     func testASearchTakesTheVerdictsAlongAndKeepsTheOnesItMakes() async throws {
         try await counting { calls in
             let intelligence = ClipboardIntelligence.shared

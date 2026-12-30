@@ -217,7 +217,8 @@ struct AOMLiveDesk: View {
 
     /// What the keys do to the window chosen.
     static func keys(displays: Int) -> String {
-        displays > 1 ? "Arrow keys move it to a side. ⌥ with an arrow changes the display." : "Arrow keys move it to a side. Return brings it to the front."
+        displays > 1 ? "Arrow keys place it. ⌥ with an arrow changes the display. Return brings it to the front."
+            : "Arrow keys place it. Return brings it to the front."
     }
 
     /// The named place a window stands in now.

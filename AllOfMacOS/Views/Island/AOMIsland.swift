@@ -38,9 +38,11 @@ struct AOMIslandBody: View {
     @State private var page = 0
 
     private var rows: (rows: [AOMLiveActivity], more: Int) { AOMIslandModel.expanded(activities, page: page) }
+    private var primaryActivity: AOMLiveActivity? { AOMIslandModel.primary(activities) }
     private var rect: CGRect {
-        geometry.island(mode, rows: rows.rows.count,
-                        wing: transient.map { AOMIslandGeometry.wing(for: $0.title) } ?? AOMIslandGeometry.compactWing)
+        if mode == .compact { return geometry.compactIsland(trailing: primaryActivity?.trailing ?? "") }
+        return geometry.island(mode, rows: rows.rows.count,
+                               wing: transient.map { AOMIslandGeometry.wing(for: $0.title) } ?? AOMIslandGeometry.compactWing)
     }
     private var radius: CGFloat {
         switch mode {
@@ -145,13 +147,20 @@ struct AOMIslandBody: View {
 
     /// Two wings around the notch (or side by side on a capsule).
     private func wings(left: AnyView, right: AnyView) -> some View {
-        let wing = geometry.notched ? max(0, (rect.width - geometry.notch.width) / 2) : rect.width / 2
+        let sizes: (leading: CGFloat, trailing: CGFloat)
+        if mode == .compact {
+            sizes = AOMIslandGeometry.compactWings(for: primaryActivity?.trailing ?? "",
+                                                   notchWidth: geometry.notched ? geometry.notch.width : 0)
+        } else {
+            let wing = geometry.notched ? max(0, (rect.width - geometry.notch.width) / 2) : rect.width / 2
+            sizes = (wing, wing)
+        }
         return HStack(spacing: 0) {
             // The inset is part of the wing. Added outside it, both wings ran
             // 12 pt over and the glyph and the clock touched the edges.
-            left.padding(.leading, AOMSpace.x3).frame(width: wing, alignment: .leading)
+            left.padding(.leading, AOMSpace.x3).frame(width: sizes.leading, alignment: .leading)
             if geometry.notched { Color.clear.frame(width: geometry.notch.width) }
-            right.padding(.trailing, AOMSpace.x3).frame(width: wing, alignment: .trailing)
+            right.padding(.trailing, AOMSpace.x3).frame(width: sizes.trailing, alignment: .trailing)
         }
         .frame(width: rect.width, height: rect.height)
     }

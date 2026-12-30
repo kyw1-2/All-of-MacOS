@@ -101,9 +101,10 @@ public struct AOMLiveActivity: Identifiable, Equatable {
     /// word ("Waiting"): the open island writes the one as large as it goes.
     public var hasFigure: Bool { trailing.contains(where: \.isNumber) }
 
-    /// "Claude Code, Approval, Terminal 2" for VoiceOver.
+    /// "Claude Code, Needs approval, Terminal 2" for VoiceOver, without
+    /// repeating what the figure already says.
     public var spoken: String {
-        [leading, trailing, detail].filter { !$0.isEmpty }.joined(separator: ", ")
+        [leading, trailing, headerDetail].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
@@ -229,6 +230,9 @@ public enum AOMIslandModel {
 public struct AOMIslandGeometry: Equatable {
     public static let minimalWing: CGFloat = 26
     public static let compactWing: CGFloat = 92
+    /// A state word gets room beside the notch without making compact wider
+    /// than the single-activity expanded island.
+    public static let compactWordWing: CGFloat = 132
     /// A value change's wings grow for a longer title ("Window Snapped").
     public static let transientWing: ClosedRange<CGFloat> = 92...160
     /// Open for one thing alone, and with others beside it (9.4).
@@ -282,6 +286,34 @@ public struct AOMIslandGeometry: Equatable {
         min(transientWing.upperBound, max(transientWing.lowerBound, CGFloat(title.count) * 7.5 + 44))
     }
 
+    /// Title 3 semibold rounded letters measure about 7.8 pt at 15 pt. The
+    /// insets leave the text whole; figures keep the usual wing.
+    public static func compactTrailingWing(for text: String) -> CGFloat {
+        guard text.contains(where: \.isLetter) else { return compactWing }
+        let needed = (CGFloat(text.count) * 7.8 + 22).rounded(.up)
+        return min(compactWordWing, max(compactWing, needed))
+    }
+
+    /// Compact wings for a state word. The right wing grows for the word and
+    /// the name wing gives up only what it can spare, so the closed island
+    /// never grows wider than the expanded island for one activity.
+    public static func compactWings(for trailing: String, notchWidth: CGFloat) -> (leading: CGFloat, trailing: CGFloat) {
+        let trailing = compactTrailingWing(for: trailing)
+        guard trailing > compactWing else { return (compactWing, compactWing) }
+        let room = expandedWidth.lowerBound - notchWidth - trailing
+        return (min(compactWing, max(minimalWing, room)), trailing)
+    }
+
+    /// The compact island for an activity's trailing text.
+    public func compactIsland(trailing: String) -> CGRect {
+        let wings = Self.compactWings(for: trailing, notchWidth: notched ? notch.width : 0)
+        let top: CGFloat = notched ? 0 : Self.pillGap
+        let bar = notched ? barHeight : Self.pillHeight
+        let width = notched ? notch.width + wings.leading + wings.trailing : wings.leading + wings.trailing + 16
+        let x = notched ? notch.minX - wings.leading : panel.width / 2 - width / 2
+        return CGRect(x: x, y: top, width: width, height: bar)
+    }
+
     public func island(_ mode: AOMIslandMode, rows: Int = 1, wing: CGFloat = compactWing) -> CGRect {
         let midX = notched ? notch.midX : panel.width / 2
         let top: CGFloat = notched ? 0 : Self.pillGap
@@ -317,9 +349,9 @@ public struct AOMIslandGeometry: Equatable {
     /// items beside the notch keep their clicks. 9.3.1: with no notch, the
     /// circle of a `second` activity opens it too; a click on it fell through
     /// to the window underneath.
-    public func hoverZone(_ mode: AOMIslandMode, rows: Int, second: Bool = false) -> CGRect {
+    public func hoverZone(_ mode: AOMIslandMode, rows: Int, second: Bool = false, trailing: String = "") -> CGRect {
         if notched, mode != .expanded { return notch }
-        let rect = island(mode, rows: rows)
+        let rect = mode == .compact ? compactIsland(trailing: trailing) : island(mode, rows: rows)
         return second ? rect.union(detached(beside: rect)) : rect
     }
 

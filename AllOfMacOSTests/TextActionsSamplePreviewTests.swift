@@ -60,6 +60,11 @@ final class TextActionsSamplePreviewTests: XCTestCase {
         XCTAssertFalse(saved.isOn(.formatJSON))
     }
 
+    func testActionCountSaysKeptWhileTheSelectionBarIsOff() {
+        XCTAssertEqual(TextActionsPage.actionCount(enabled: 7, total: 12, barOn: true), "7 of 12 on")
+        XCTAssertEqual(TextActionsPage.actionCount(enabled: 7, total: 12, barOn: false), "7 of 12 kept")
+    }
+
     func testExternalActionsAreDescriptionsOnlyAndOmitPrivateSettings() throws {
         var config = TextActionsSettings()
         config.translator = .papago

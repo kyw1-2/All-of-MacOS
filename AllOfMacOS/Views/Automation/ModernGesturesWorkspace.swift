@@ -169,7 +169,15 @@ struct ModernGesturesWorkspace: View {
         if showsAllScopes { return "All automations" }
         if let id = appState.selectedActivationGroupID,
            let group = appState.currentPreset.activationGroups.first(where: { $0.id == id }) { return "Group: " + group.name }
-        return appState.selectedAppTarget.isGlobal ? "Every app only" : "Only in " + appState.selectedAppTarget.name
+        return appState.selectedAppTarget.isGlobal ? "Only those for every app" : "Only in " + appState.selectedAppTarget.name
+    }
+
+    /// The menu's own short name for the filter it is showing. A group is not
+    /// an app, and "everything" includes group automations too.
+    static func scopeFilterTitle(showsAll: Bool, group: Bool, everyApp: Bool) -> String {
+        if showsAll { return "Everything" }
+        if group { return "Group" }
+        return everyApp ? "Every app" : "App"
     }
 
     /// The view tabs over the list: All, Every app, then each app and group
@@ -540,7 +548,9 @@ struct ModernGesturesWorkspace: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 } label: {
-                    Text(activeScope ? "App" : "All apps")
+                    Text(Self.scopeFilterTitle(showsAll: showsAllScopes,
+                                               group: appState.selectedActivationGroupID != nil,
+                                               everyApp: appState.selectedAppTarget.isGlobal))
                 }
                 .accessibilityLabel("Filter by app or group")
                 .accessibilityValue(scopeTitle)
