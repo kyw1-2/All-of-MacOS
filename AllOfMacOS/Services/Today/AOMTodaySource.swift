@@ -130,7 +130,7 @@ final class AOMTodaySource: ObservableObject {
         var agents = AgentAlerts.shared.board.lines.filter { $0.signal.state == .waiting }
             .map { (id: $0.id, name: $0.signal.agentName, detail: [$0.signal.state.words, $0.place].filter { !$0.isEmpty }
                 .joined(separator: AOMMeta.separator)) }
-        if PresetManager.isUIPreview { agents = [(id: "sample", name: "Codex", detail: "Waiting for approval · Terminal 2")] }
+        if PresetManager.isUIPreview { agents = [(id: "sample", name: "Codex", detail: "Needs approval · Terminal 2")] }
         let pins = PresetManager.isUIPreview ? Self.samplePins(now: now) : MenuBarDDays.pins
         return AOMTodayBoard.rows(events: events, deadlines: pins.map { (id: $0.id.uuidString, title: $0.name, day: $0.day) },
                                   focus: focusRow, agents: agents,

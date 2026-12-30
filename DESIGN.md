@@ -13,6 +13,8 @@ Sources: `docs/AOM-9.14.0-UI-References.md`.
 - **The bar under a list names what it adds** (`AOMAddRemoveBar`): "+ New Rule", not "+".
 - **What changes a search stands with its field.** One magnifier on a page.
 - **A state is said in the words of the person who has it**, with what to do: "behind the notch", not "notch overlap"; "couldn't be read", not "unavailable". What wasn't found is not called hidden.
+- **A sample says what the app says.** The island's read "Waiting" while a real agent's words were cut to "Waiting for a…"; now both say "Needs approval".
+- **Words beside toolbar pictures give way to the page's search field** in a small window.
 - **Offers open with six**, then Show All with their number.
 
 ## 9.12.0 — one material, one lead

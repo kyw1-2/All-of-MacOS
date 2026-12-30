@@ -12,7 +12,7 @@ public struct AgentSignal: Equatable {
 
         public var words: String {
             switch self {
-            case .waiting: "Waiting for approval"
+            case .waiting: "Needs approval"
             case .working: "Working"
             case .done: "Done"
             case .clear: "Cleared"

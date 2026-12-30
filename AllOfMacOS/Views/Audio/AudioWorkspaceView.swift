@@ -351,12 +351,15 @@ struct AudioWorkspaceView: View {
         return "\(playing) playing · \(applied) with settings applied"
     }
 
+    private var namesTools: Bool { availableWidth >= 1040 }
+
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup(placement: .automatic) {
             Button {
                 service.showPanel()
             } label: {
-                Label("Floating Mixer", systemImage: "slider.vertical.3").labelStyle(.titleAndIcon)
+                // 9.14: named where there is room; a small window keeps its search field instead.
+                Label("Floating Mixer", systemImage: "slider.vertical.3").aomToolbarName(namesTools)
             }
             .help("Open the floating per-app audio mixer panel")
             if !devicesShown {
@@ -371,7 +374,7 @@ struct AudioWorkspaceView: View {
                 .help(showsInspector ? "Hide the selected app's effects (⌥⌘I)"
                                      : "Show the selected app's effects beside the mixer when the window has room (⌥⌘I)")
             }
-            SoundRecordMenu(isSupported: service.isSupported)
+            SoundRecordMenu(isSupported: service.isSupported, named: namesTools)
             Menu {
                 Button("Reconnect Audio", systemImage: "arrow.clockwise") {
                     service.reconnectAll()

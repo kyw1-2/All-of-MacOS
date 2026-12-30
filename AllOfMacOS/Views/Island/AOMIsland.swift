@@ -361,7 +361,8 @@ struct AOMIslandHero: View {
                         .layoutPriority(1)
                     let detail = activity.headerDetail
                     if !detail.isEmpty {
-                        ViewThatFits(in: .horizontal) { ForEach(AOMLiveActivity.shorter(detail), id: \.self) { Text($0).fixedSize() } }
+                        // 9.14: with nothing as its last size, the place goes before the words in front are cut.
+                        ViewThatFits(in: .horizontal) { ForEach(AOMLiveActivity.shorter(detail) + [""], id: \.self) { Text($0).fixedSize() } }
                             .font(AOMFont.body)
                             .foregroundStyle(AOMColor.islandInkSecondary)
                     }
@@ -486,7 +487,7 @@ struct AOMIslandGallery: View {
         AOMLiveActivity(id: "focus", kind: .focus, symbol: "moon.fill", leading: "Focus", trailing: "42:10",
                         detail: "Round 3 of 4", tone: .attention, progress: 0.4, actions: [.init(id: "open", title: "Open")]),
         AOMLiveActivity(id: "agent.1", kind: .agentWaiting, symbol: "hand.raised.fill", leading: "Claude Code",
-                        trailing: "Waiting for approval", detail: "Waiting for approval · Terminal 2", tone: .attention,
+                        trailing: "Needs approval", detail: "Needs approval · Terminal 2", tone: .attention,
                         actions: [.init(id: "open", title: "Go"), .init(id: "dismiss", title: "Dismiss")]),
         AOMLiveActivity(id: "class.1", kind: .classSoon, symbol: "calendar", leading: "English class", trailing: "12m",
                         detail: "Starts in 12 min · Zoom", actions: [.init(id: "open", title: "Join")]),

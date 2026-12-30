@@ -84,6 +84,10 @@ final class AOM92IslandTests: XCTestCase {
         XCTAssertTrue(view.trackingAreas.isEmpty)
     }
 
+    func testAWaitingAgentIsSaidInWordsThatFitTheIsland() {
+        XCTAssertEqual(AgentSignal.State.waiting.words, "Needs approval")
+    }
+
     func testADetailGetsShorterByWholeParts() {
         XCTAssertEqual(AOMLiveActivity.shorter("Approval · Terminal 2"), ["Approval · Terminal 2", "Approval"])
         XCTAssertEqual(AOMLiveActivity.shorter("Full Screen"), ["Full Screen"])

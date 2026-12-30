@@ -244,16 +244,24 @@ struct ApplicationAudioRow: View {
 
 }
 
+extension View {
+    /// A toolbar button's name beside its picture, or the picture alone.
+    @ViewBuilder func aomToolbarName(_ shown: Bool) -> some View {
+        if shown { labelStyle(.titleAndIcon) } else { labelStyle(.iconOnly) }
+    }
+}
+
 /// 9.5: what is played, into a file.
 struct SoundRecordMenu: View {
     let isSupported: Bool
+    let named: Bool
     @ObservedObject private var recorder = SoundRecorder.shared
 
     var body: some View {
         Button { recorder.toggle(.mac) } label: {
             // 9.14: a round picture alone could be anything.
             Label(recorder.source == nil ? "Record" : "Stop", systemImage: recorder.source == nil ? "record.circle" : "stop.circle.fill")
-                .labelStyle(.titleAndIcon)
+                .aomToolbarName(named)
         }
         .accessibilityLabel(recorder.source == nil ? "Record the Mac’s Sound" : "Stop Recording Sound")
         .disabled(!isSupported)
