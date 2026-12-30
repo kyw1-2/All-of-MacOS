@@ -81,6 +81,11 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             if path.hasSuffix("/" + AgentLimitsCommand.file.lastPathComponent) { return AgentLimitsCommand.stored(in: AgentLimitsCommand.file) ?? [] }
             guard path.hasSuffix(".jsonl") else { return [] }
             if path.contains("/.codex/sessions/") {
+                // 9.10: session records belong to the Codex command's own
+                // account. When DeepSeek Harness holds a Codex grant, that
+                // account is the one shown, so older command readings must
+                // not momentarily replace or outrun the grant's figures.
+                if DSHCodexUsage.hasCredential(home: home) { return [] }
                 return AgentLimits.latestCodex(tail.lines(of: path, with: "\"rate_limits\""))
             }
             return tail.lines(of: path, with: "\"quotaLimits\"").suffix(3).compactMap(AgentLimits.claudeRecord)
@@ -283,7 +288,9 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             let wait = Self.retryDelay(age: age, trouble: troubles[agent])
             guard sourceChanged || now.timeIntervalSince(asked[agent] ?? .distantPast) >= wait else { continue }
             pathsAsked[agent] = commands
-            guard !commands.isEmpty else {
+            // A Codex account connected to DeepSeek Harness is read through
+            // its grant, even when no Codex command is installed on this Mac.
+            guard !commands.isEmpty || (agent == .codex && DSHCodexUsage.hasCredential()) else {
                 if Self.isHere(agent) { present.insert(agent) } else { present.remove(agent) }
                 troubles[agent] = present.contains(agent) ? .missing : nil
                 asked[agent] = nil
@@ -369,6 +376,10 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         let folder = AOMSupportDirectory.file("Agents/empty")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var answer = AgentAnswer.trouble(.missing)
+        // 9.10: the Codex account DeepSeek Harness is connected to can differ
+        // from the one the Codex app and command use. When Harness has a
+        // grant, its account is the one AOM shows for Codex.
+        if agent == .codex, let connected = DSHCodexUsage.answer() { return connected }
         for command in commands.prefix(3) {
             switch agent {
             case .claude: answer = claude(command, environment: environment, folder: folder)
