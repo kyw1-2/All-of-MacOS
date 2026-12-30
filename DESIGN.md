@@ -5,6 +5,16 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.14.0 — a word where a picture isn't enough
+
+Sources: `docs/AOM-9.14.0-UI-References.md`.
+
+- **A picture that has to be pointed at to be understood gets a word**: a place for a window, a view of a page, a column of small buttons. The tip keeps the whole name.
+- **The bar under a list names what it adds** (`AOMAddRemoveBar`): "+ New Rule", not "+".
+- **What changes a search stands with its field.** One magnifier on a page.
+- **A state is said in the words of the person who has it**, with what to do: "behind the notch", not "notch overlap"; "couldn't be read", not "unavailable". What wasn't found is not called hidden.
+- **Offers open with six**, then Show All with their number.
+
 ## 9.12.0 — one material, one lead
 
 Sources: `docs/AOM-9.12.0-UI-References.md`. The layout it was weighed against: `docs/AOM-9.12.0-Layout-Spec.md`.
