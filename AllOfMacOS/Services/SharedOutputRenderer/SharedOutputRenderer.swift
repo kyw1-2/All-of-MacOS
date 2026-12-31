@@ -140,6 +140,7 @@ final class SharedOutputRenderer {
             // The old device object is gone: a fade has nothing left to play to.
             guard old.bus.hasNoLiveSources else { return .failed("AirPlay device reconnected. Reconnect audio processing.") }
             old.stop(); airPlayOutputs.removeValue(forKey: device.uid)
+            airPlayMissingSince[device.uid] = nil
         }
         if airPlayOutputs[device.uid] == nil {
             guard device.canStart(isAirPlay: true) else { return .failed("AirPlay output changed. Reconnect audio processing.") }
@@ -478,8 +479,7 @@ final class SharedOutputRenderer {
     @discardableResult
     func shutdown() -> [AirPlayOutputRenderer] {
         let stopped = Array(airPlayOutputs.values)
-        for output in stopped { output.stop() }
-        airPlayOutputs.removeAll()
+        shutdownAirPlayOutputs()
         // One still being started is stopped behind that.
         for preparation in preparations.values { Self.engineQueue.async { preparation.started?.engine.stop() } }
         preparations.removeAll()

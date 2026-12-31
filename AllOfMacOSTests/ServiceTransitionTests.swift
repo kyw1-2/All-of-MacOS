@@ -8,6 +8,12 @@ import XCTest
 @testable import AllOfMacOS
 
 final class ServiceTransitionTests: XCTestCase {
+    func testLiveAirPlayOutputGetsGraceOnFirstMissingRead() {
+        XCTAssertFalse(SharedOutputRenderer.releasesMissingAirPlay(missingFor: 0, deviceAlive: true))
+        XCTAssertTrue(SharedOutputRenderer.releasesMissingAirPlay(missingFor: SharedOutputRenderer.airPlayMissingGrace, deviceAlive: true))
+        XCTAssertTrue(SharedOutputRenderer.releasesMissingAirPlay(missingFor: 0, deviceAlive: false))
+    }
+
     func testAudioReformatFailureReportsPartialTake() {
         let url = URL(fileURLWithPath: "/take.m4a")
         for silent in [true, false] {
