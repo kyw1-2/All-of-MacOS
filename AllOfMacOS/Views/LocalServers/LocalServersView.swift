@@ -16,13 +16,14 @@ struct LocalServersView: View {
     private var projects: [LocalServer] { model.projects.filter { $0.matches(query) } }
     private var system: [LocalServer] { model.system.filter { $0.matches(query) } }
 
-    private var detail: String? {
-        guard model.hasRead, !model.projects.isEmpty else { return nil }
-        return model.projects.count == 1 ? "1 server for your projects" : "\(model.projects.count) servers for your projects"
+    /// The window says its own name; this says what it found.
+    private var focus: String? {
+        guard model.hasRead else { return nil }
+        return model.projects.isEmpty ? "No servers for your projects" : model.projects.count == 1 ? "1 server for your projects" : "\(model.projects.count) servers for your projects"
     }
 
     var body: some View {
-        AOMToolScaffold(focus: "Local Servers", detail: detail,
+        AOMToolScaffold(focus: focus,
                         help: "Every program of yours that waits for connections on this Mac. Stop asks it to end, as ⌃C does in its terminal. AOM looks only while this window is open.",
                         helpTopic: "Local Servers", showsStatus: false) {
             AOMToolbarSearchField(text: $query, prompt: "Port, name or folder", focusRequest: $focusSearch)

@@ -10,7 +10,7 @@ struct PhoneScanView: View {
     @ObservedObject var model: PhoneScanModel
 
     var body: some View {
-        AOMToolScaffold(focus: "Scan with iPhone", detail: model.pages.isEmpty ? nil : model.pages.count == 1 ? "1 page" : "\(model.pages.count) pages",
+        AOMToolScaffold(focus: model.pages.isEmpty ? nil : model.pages.count == 1 ? "1 page" : "\(model.pages.count) pages",
                         help: "Your iPhone or iPad opens its camera when you choose it. It has to use the same Apple Account as this Mac, with Wi-Fi and Bluetooth on for both. The pages go into your captures.",
                         helpTopic: "Scan with iPhone", showsStatus: false) {
             if model.pages.isEmpty {

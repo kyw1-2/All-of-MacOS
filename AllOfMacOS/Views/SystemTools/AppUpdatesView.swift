@@ -10,16 +10,17 @@ struct AppUpdatesView: View {
     @ObservedObject private var brew = HomebrewModel.shared
     @State private var showsUnknown = false
 
-    private var detail: String? {
-        guard model.checkedAt != nil else { return nil }
+    /// The window says its own name; this says what it found.
+    private var focus: String {
+        guard model.checkedAt != nil else { return "Checking…" }
         let count = model.updates.count
-        return count == 0 ? "Nothing new" : count == 1 ? "1 update" : "\(count) updates"
+        return count == 0 ? "No Updates" : count == 1 ? "1 Update" : "\(count) Updates"
     }
 
     var body: some View {
-        AOMToolScaffold(focus: "App Updates", detail: detail,
+        AOMToolScaffold(focus: focus,
                         help: "Asks each app’s own update address, and Apple for apps from the App Store. That happens when this window opens and with Check Again. AOM installs nothing: the app or the App Store does.",
-                        helpTopic: "App Updates", showsStatus: false) {
+                        helpTopic: "App Updates", showsStatus: false, barOnFocus: true) {
             if model.isChecking { ProgressView().controlSize(.small).accessibilityLabel("Checking") }
             Button("Check Again") { model.check() }.disabled(model.isChecking)
         } content: {
@@ -42,7 +43,7 @@ struct AppUpdatesView: View {
                     if model.updates.isEmpty {
                         AOMNotice(info: "Everything That Could Be Checked Is Up to Date", detail: "\(model.current.count) apps answered.")
                     } else {
-                        AOMSection("Updates", detail: "\(model.updates.count)") { rows(model.updates) }
+                        AOMSection("Updates") { rows(model.updates) }
                     }
                     if brew.brew != nil {
                         AOMSection("Homebrew") {

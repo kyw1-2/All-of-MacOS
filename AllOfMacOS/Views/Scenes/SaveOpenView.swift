@@ -145,14 +145,15 @@ struct SaveOpenView: View {
     let close: @MainActor () -> Void
     @FocusState private var nameFocused: Bool
 
-    private var detail: String? {
+    /// The window says its own name; this says what it found.
+    private var focus: String? {
         guard model.found != nil else { return nil }
         let count = model.items.filter { !model.isOff($0) }.count
         return count == 1 ? "1 thing to keep" : "\(count) things to keep"
     }
 
     var body: some View {
-        AOMToolScaffold(focus: "Save What’s Open", detail: detail,
+        AOMToolScaffold(focus: focus,
                         help: "Keeps this as a scene. Running it opens what isn’t open, puts the windows back and says for each step what it did. Safari doesn’t say which windows are private: take those pages out.",
                         helpTopic: "Save What’s Open", showsStatus: false) {
             TextField("Name", text: $model.name, prompt: Text("Name of the scene"))

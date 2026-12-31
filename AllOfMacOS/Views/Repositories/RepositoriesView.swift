@@ -18,13 +18,14 @@ struct RepositoriesView: View {
         }
     }
 
-    private var detail: String? {
+    /// The window says its own name; this says what it found.
+    private var focus: String? {
         guard model.hasRead, !model.rows.isEmpty else { return nil }
         return RepositoriesModel.summary(waiting: model.waiting.count, unread: model.unread.count, behind: model.behind.count, all: model.rows.count)
     }
 
     var body: some View {
-        AOMToolScaffold(focus: "Repositories", detail: detail,
+        AOMToolScaffold(focus: focus,
                         help: "The git repositories in the folders you add, and those Claude Code and Codex worked in during the last 30 days. AOM only reads them, and only while this window is open.",
                         helpTopic: "Repositories", showsStatus: false) {
             AOMToolbarSearchField(text: $query, prompt: "Repository or branch", focusRequest: $focusSearch)

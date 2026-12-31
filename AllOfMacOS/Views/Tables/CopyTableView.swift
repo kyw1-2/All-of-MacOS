@@ -9,7 +9,7 @@ struct CopyTableView: View {
     let close: @MainActor () -> Void
 
     var body: some View {
-        AOMToolScaffold(focus: "Table", detail: model.size,
+        AOMToolScaffold(focus: model.size,
                         help: "Click a cell to correct it. Right-click a row to join it with the one above, for a cell of two lines that was read as two rows.",
                         helpTopic: "Copy Table", showsStatus: false) {
             if model.tables.count > 1 {

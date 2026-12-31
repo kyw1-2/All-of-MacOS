@@ -13,6 +13,7 @@ Sources: `docs/AOM-9.15.0-UI-References.md`.
 - **Tiles that stand over one another share both edges.** The panel's unit is what fills its width.
 - **What edits a tile stands over its corner, not on its name.**
 - **Tiles in a row all have a second line or none has**; an action's is its keys.
+- **A tool window's big line says what it found, never the window's name again**: "2 Updates" under a title bar that reads App Updates. One small button stands on that line (`barOnFocus`), not on a row of its own.
 - **A list of files is in Finder's order**, whatever order the source had.
 - **In a line of two parts the one that tells rows apart is whole**; the other is cut.
 

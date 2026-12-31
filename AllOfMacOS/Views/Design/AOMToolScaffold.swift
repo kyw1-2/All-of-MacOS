@@ -7,7 +7,7 @@ import SwiftUI
 ///
 /// - a **bar** on the canvas: the sources and the one primary action;
 /// - one **focal line** at Title (22 pt): the object or the number the window
-///   is about, with a Callout detail beside it and help behind ⓘ;
+///   is about, never the window's own name again, with a Callout detail beside it and help behind ⓘ;
 /// - the **work** in a section card;
 /// - a **status line** at the bottom (progress, the last result).
 ///
@@ -28,12 +28,15 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
     /// 9.3 (U1): what takes a while is in the status line's place, from its first
     /// second until the next thing is done.
     var job: AOMJob?
+    /// 9.15: the tools stand on the focal line. For a window with one small
+    /// button, which had an empty row to itself.
+    var barOnFocus = false
     @ViewBuilder var bar: Bar
     @ViewBuilder var content: Content
     @ViewBuilder var status: Status
 
     init(focus: String? = nil, detail: String? = nil, focusLabel: String? = nil, focusFont: Font = AOMFont.focus,
-         help: String? = nil, helpTopic: String? = nil, showsStatus: Bool = true, job: AOMJob? = nil,
+         help: String? = nil, helpTopic: String? = nil, showsStatus: Bool = true, job: AOMJob? = nil, barOnFocus: Bool = false,
          @ViewBuilder bar: () -> Bar,
          @ViewBuilder content: () -> Content,
          @ViewBuilder status: () -> Status = { EmptyView() }) {
@@ -45,6 +48,7 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
         self.helpTopic = helpTopic
         self.showsStatus = showsStatus
         self.job = job
+        self.barOnFocus = barOnFocus
         self.bar = bar()
         self.content = content()
         self.status = status()
@@ -52,16 +56,18 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: AOMSpace.x2) {
-                bar
-                // 9.5.8: without a focal line ⓘ stands with the tools. It had a
-                // whole empty row to itself.
-                if focus == nil, let help { AOMInfoButton(help, topic: helpTopic, textStyle: AOMFont.callout) }
-            }
+            if !barOnFocus || focus == nil {
+                HStack(spacing: AOMSpace.x2) {
+                    bar
+                    // 9.5.8: without a focal line ⓘ stands with the tools. It had a
+                    // whole empty row to itself.
+                    if focus == nil, let help { AOMInfoButton(help, topic: helpTopic, textStyle: AOMFont.callout) }
+                }
                 .controlSize(.regular)
                 .padding(.horizontal, AOMSpace.x4)
                 .padding(.vertical, AOMSpace.x3)
-            AOMDivider()
+                AOMDivider()
+            }
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 if let focus {
                     HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
@@ -75,6 +81,7 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
                                 .lineLimit(1).help(focusDetail)
                         }
                         Spacer(minLength: AOMSpace.x2)
+                        if barOnFocus { bar.controlSize(.regular) }
                         if let help { AOMInfoButton(help, topic: helpTopic, textStyle: AOMFont.callout) }
                     }
                     // On the line the sections' titles and rows start on.
