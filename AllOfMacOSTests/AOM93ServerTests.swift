@@ -168,6 +168,30 @@ final class AOM93ServerTests: XCTestCase {
         XCTAssertEqual(end, AOMJobEnd(.done, "1 file uploaded"))
     }
 
+    func testRepeatedUploadNamesInLargeFolder() {
+        let items = (1...10_000).map { i -> RemoteItem in
+            let name = i == 1 ? "report.txt" : i < 101 ? "report \(i).txt" : "other \(i)"
+            return RemoteItem(path: "/docs/" + name, name: name, isFolder: false, size: 1, modified: nil)
+        }
+        let files = (0..<100).map { URL(fileURLWithPath: "/input/\($0)/report.txt", isDirectory: false) }
+        func key(_ name: String) -> String {
+            name.precomposedStringWithCanonicalMapping.folding(options: .caseInsensitive, locale: Locale(identifier: "en_US_POSIX"))
+        }
+        let before = { () -> [RemoteTransfer.Target] in
+            let there = Dictionary(grouping: items) { key($0.name) }
+            var names = Set(there.keys)
+            return files.map { file in
+                let url = URL(fileURLWithPath: "/" + file.lastPathComponent, isDirectory: false)
+                let free = AOMPathPolicy.uniqueURL(url) { names.contains(key($0.lastPathComponent)) }
+                names.insert(key(free.lastPathComponent))
+                return .path(RemotePath.join("/docs", free.lastPathComponent))
+            }
+        }
+        let after = { RemoteTransfer.targets(files, in: "/docs", among: items, choice: .keepBoth) }
+        XCTAssertEqual(after().last, .path("/docs/report 200.txt"))
+        Speed99.compare("services916-folder-10000", before: before, after: after)
+    }
+
     func testWhereEachFileOfAnUploadGoes() {
         func item(_ name: String, isFolder: Bool = false) -> RemoteItem { RemoteItem(path: "/docs/" + name, name: name, isFolder: isFolder, size: 1, modified: nil) }
         let items = [item("a.txt"), item("Photos", isFolder: true)]

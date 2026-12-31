@@ -214,6 +214,7 @@ enum RemoteTransfer {
     static func targets(_ files: [URL], in folder: String, among items: [RemoteItem], choice: FilesConflictChoice?) -> [Target] {
         let there = Dictionary(grouping: items) { key($0.name) }
         var names = Set(there.keys), replaced = Set<String>()
+        var nextSuffix: [String: Int] = [:]
         return files.map { file in
             let name = file.lastPathComponent
             if let matches = there[key(name)] {
@@ -231,7 +232,14 @@ enum RemoteTransfer {
                 }
             }
             // Two files of one name in this upload are both kept.
-            let free = AOMPathPolicy.uniqueURL(URL(fileURLWithPath: "/" + name, isDirectory: false)) { names.contains(key($0.lastPathComponent)) }
+            // Names only accumulate during a batch. Resume after the last numbered candidate.
+            var next = nextSuffix[name] ?? 2
+            let free = AOMPathPolicy.uniqueURL(URL(fileURLWithPath: "/" + name, isDirectory: false), startingAt: next) { candidate in
+                let leaf = candidate.lastPathComponent
+                if leaf != name { next += 1 }
+                return names.contains(key(leaf))
+            }
+            if next > 2 { nextSuffix[name] = next }
             names.insert(key(free.lastPathComponent))
             return .path(RemotePath.join(folder, free.lastPathComponent))
         }
