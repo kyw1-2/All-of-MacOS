@@ -223,7 +223,8 @@ struct AOMFootnote: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
             Text(text)
-            AOMInfoButton(detail, textStyle: AOMFont.caption)
+            // 9.16: no taller than its line, or a row with one stood higher.
+            AOMInfoButton(detail, textStyle: AOMFont.caption).padding(.vertical, -AOMSpace.x1)
         }
         // No `.help(detail)`: HIG tooltips stay within 60–75 characters; the
         // detail is the ⓘ popover's.

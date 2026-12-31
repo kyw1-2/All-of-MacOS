@@ -9,14 +9,6 @@ struct AOMExtraSwitchRow: View {
     let extra: AOMExtra
     var help: String?
     @AppStorage private var isOn: Bool
-    @Environment(\.aomModules) private var modules
-
-    /// 9.16: the rows beside it in Settings have no picture, so their titles
-    /// stand on one line.
-    private var symbol: String? {
-        if case .settings = extra.words.place, !modules { return nil }
-        return extra.symbol
-    }
 
     init(_ extra: AOMExtra, help: String? = nil) {
         self.extra = extra
@@ -25,7 +17,7 @@ struct AOMExtraSwitchRow: View {
     }
 
     var body: some View {
-        AOMToggleRow(extra.title, detail: extra.detail, symbol: symbol, help: help,
+        AOMToggleRow(extra.title, detail: extra.detail, symbol: extra.symbol, help: help,
                      isOn: Binding(get: { isOn }, set: { new in
                          if new, extra == .builtInDisplay { BuiltInDisplayOff.shared.chosen() }
                          AOMExtras.shared.set(extra, on: new)

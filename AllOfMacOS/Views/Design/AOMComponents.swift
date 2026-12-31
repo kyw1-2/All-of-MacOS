@@ -478,8 +478,16 @@ struct AOMRowTitleInset: PreferenceKey {
 }
 
 private struct AOMSettingWayBackKey: EnvironmentKey { static let defaultValue: AOMSettingWayBack? = nil }
+private struct AOMPlainRowsKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
+    /// 9.16: rows without a picture, as Settings has them. Where some rows of
+    /// a card had one and some had none, their titles stood on two lines.
+    var aomPlainRows: Bool {
+        get { self[AOMPlainRowsKey.self] }
+        set { self[AOMPlainRowsKey.self] = newValue }
+    }
+
     var aomSettingWayBack: AOMSettingWayBack? {
         get { self[AOMSettingWayBackKey.self] }
         set { self[AOMSettingWayBackKey.self] = newValue }
@@ -537,6 +545,7 @@ struct AOMSettingRow<Control: View>: View {
     @ViewBuilder var control: Control
     @Environment(\.aomSettingWayBack) private var wayBack
     @Environment(\.aomModules) private var modules
+    @Environment(\.aomPlainRows) private var plain
 
     init(_ title: String, detail: String? = nil, symbol: String? = nil, indent: Bool = false,
          help: String? = nil, showsDivider: Bool = true, onLabelTap: (() -> Void)? = nil,
@@ -555,11 +564,12 @@ struct AOMSettingRow<Control: View>: View {
     private var hasDetail: Bool { !(detail ?? "").isEmpty }
     /// 9.16: what belongs to a row stands under that row's title. One with no
     /// symbol was indented to a little before it.
+    private var picture: String? { plain ? nil : symbol }
     private var indentation: CGFloat {
-        !indent ? 0 : symbol == nil ? AOMSpace.rowSymbolInset - AOMSpace.rowInset : AOMSpace.x5
+        !indent ? 0 : picture == nil ? AOMSpace.rowSymbolInset - AOMSpace.rowInset : AOMSpace.x5
     }
     private var leadingInset: CGFloat {
-        (symbol == nil ? AOMSpace.rowInset : AOMSpace.rowSymbolInset) + indentation
+        (picture == nil ? AOMSpace.rowInset : AOMSpace.rowSymbolInset) + indentation
     }
 
     var body: some View {
@@ -612,9 +622,9 @@ struct AOMSettingRow<Control: View>: View {
 
     private var label: some View {
         HStack(alignment: .center, spacing: AOMSpace.rowGap) {
-            if let symbol {
+            if let picture {
                 // 5.0: a System Settings row icon in the page's hue.
-                AOMRowIcon(symbol: symbol)
+                AOMRowIcon(symbol: picture)
             }
             words
         }

@@ -375,6 +375,7 @@ struct SettingsHubView: View {
     // notifications and sheet); one chain took 1.8–4.2 s to type-check.
     var body: some View {
         splitView
+            .environment(\.aomPlainRows, true)
             .onReceive(NotificationCenter.default.publisher(for: .aomRestartTutorial)) { _ in startTutorial() }
             .onReceive(NotificationCenter.default.publisher(for: .aomResetPreferences)) { _ in confirmReset() }
             .onReceive(NotificationCenter.default.publisher(for: .aomOpenReleaseNotes)) { _ in openReleaseNotes() }

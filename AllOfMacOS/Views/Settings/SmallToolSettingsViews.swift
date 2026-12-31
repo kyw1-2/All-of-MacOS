@@ -32,12 +32,12 @@ private struct SettingButtons: View {
     let buttons: [(title: String, act: () -> Void)]
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: AOMSpace.x2)], spacing: AOMSpace.x2) {
-            ForEach(buttons, id: \.title) { button in
-                Button(action: button.act) { Text(button.title).frame(maxWidth: .infinity) }
-            }
+        // 9.16: side by side from where the titles start. In even columns each
+        // stood in the middle of its own.
+        AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
+            ForEach(buttons, id: \.title) { Button($0.title, action: $0.act) }
         }
-        .modifier(AOMFillsWidth())
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x2)
     }

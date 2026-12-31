@@ -55,7 +55,7 @@ private struct KeyRemapNote: View {
         Label(text, systemImage: AOMTone.warning.symbol)
             .font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.leading, AOMSpace.rowSymbolInset).padding(.trailing, AOMSpace.rowInset)
+            .padding(.horizontal, AOMSpace.rowInset)
             .padding(.bottom, AOMSpace.x2)
     }
 }
@@ -98,8 +98,8 @@ struct KeyRemapRow: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove \(HIDKey.title(remap.from)) remap")
                 }
-                // Indented to the "Remap keys" title, past its 20 pt symbol (e.3).
-                .padding(.leading, AOMSpace.rowSymbolInset).padding(.trailing, AOMSpace.rowInset)
+                // From where the "Remap keys" title starts.
+                .padding(.horizontal, AOMSpace.rowInset)
                 .padding(.vertical, AOMSpace.x1)
             }
             if hyperEnabled, remaps.contains(where: { Int($0.from) == hyperSource }) {

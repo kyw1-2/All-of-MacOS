@@ -154,8 +154,7 @@ struct GlassSolidNote: View {
             Label(note, systemImage: "accessibility")
                 .aomText(AOMFont.caption, AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, AOMSpace.rowSymbolInset)
-                .padding(.trailing, AOMSpace.rowInset)
+                .padding(.horizontal, AOMSpace.rowInset)
                 .padding(.bottom, AOMSpace.x2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

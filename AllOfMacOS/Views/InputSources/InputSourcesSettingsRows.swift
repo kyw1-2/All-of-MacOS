@@ -82,10 +82,6 @@ struct InputSourcesRulesRows: View {
             HStack(spacing: AOMSpace.x2) {
                 if model.rules.isEmpty {
                     // The empty state shares the row with Add App (one line, not two).
-                    Image(systemName: "app.badge")
-                        .foregroundStyle(AOMColor.textSecondary)
-                        .frame(width: AOMIcon.row)
-                        .accessibilityHidden(true)
                     Text("No apps yet. Add the apps you type in, then pick each one's input source.")
                         .aomText(AOMFont.callout, AOMColor.textGuide)
                         .fixedSize(horizontal: false, vertical: true)
