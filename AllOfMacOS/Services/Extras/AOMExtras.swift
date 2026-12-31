@@ -112,7 +112,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
                   keywords: ["oversight", "privacy", "webcam", "카메라", "마이크", "켜짐", "알림", "개인정보"])
         case .desktopNumber:
             Words(title: "Desktop number in the menu bar", detail: "Which desktop you are on, beside AOM's icon",
-                  symbol: "rectangle.split.3x1", place: .page(.menuBar), path: "Menu Bar › AOM Menu",
+                  symbol: "rectangle.split.3x1", place: .page(.menuBar), path: "Menu Bar › Panel and Menu",
                   keywords: ["space", "spaces", "mission control", "whichspace", "데스크탑", "번호", "스페이스"])
         case .agentLimits:
             Words(title: "Agent limits", detail: "What is used of Claude Code’s, Codex’s and Antigravity’s limits",

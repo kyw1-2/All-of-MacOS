@@ -48,7 +48,7 @@ extension AOMSetupRoute {
                              nextStep: "원하는 모니터의 밝기 슬라이더를 움직인 뒤 ‘Apply’를 누르세요. 원래 값으로 되돌리려면 적용 전에 ‘Revert’를 누르세요.")
         case .audio:
             return GuideCopy(goal: "앱마다 소리 크기 조절하기",
-                             nextStep: "‘App Audio’를 켜고 소리가 재생 중인 앱의 음량 슬라이더를 움직이세요.")
+                             nextStep: "‘App mixing’을 켜고 소리가 재생 중인 앱의 음량 슬라이더를 움직이세요.")
         case .clipboard:
             return GuideCopy(goal: "전에 복사한 내용 다시 찾기",
                              nextStep: "클립보드 기록을 검색하세요. 원하는 항목을 선택하고 ‘Copy’를 누르면 다시 붙여넣을 수 있습니다.")
@@ -57,7 +57,7 @@ extension AOMSetupRoute {
                              nextStep: "‘Idle Apps’에 앱을 추가하고 숨기거나 끝낼 때를 고르세요. 휴식 알림이 필요하면 켜세요.")
         case .automation:
             return GuideCopy(goal: "제스처나 단축키로 동작 실행하기",
-                             nextStep: "트리거를 추가하고 사용할 제스처나 단축키를 선택하세요. 그 입력에 연결할 동작을 지정하세요.")
+                             nextStep: "‘New Automation’을 누르고 사용할 제스처나 단축키를 선택하세요. 그 입력에 연결할 동작을 지정하세요.")
         case .windowTiling:
             return GuideCopy(goal: "화면을 나눠 창 배치하기",
                              nextStep: "모니터를 선택하고 영역 세트를 추가하세요. 각 영역에 창을 끌어 놓을 때 맞춰질 위치와 크기를 정할 수 있습니다.")
@@ -116,13 +116,13 @@ extension AOMSetupRoute {
                          keywords: "bartender ice organize items hiding show 아이콘 아이콘숨기기 숨기기 숨김 정리 배치 레이아웃 표시 바텐더")
         case .weather:
             return Topic(goal: "Show the weather for your city",
-                         destination: "Menu Bar › Weather",
+                         destination: "Menu Bar › Settings › Weather",
                          nextStep: "Choose a city, then turn on Show in menu bar.",
                          symbol: "cloud.sun",
                          keywords: "temperature forecast location 날씨 기온 온도 도시 위치")
         case .hotkeys:
             return Topic(goal: "Open menu bar items with the keyboard",
-                         destination: "Menu Bar › Hotkeys",
+                         destination: "Menu Bar › Settings › Hotkeys",
                          nextStep: "Click the shortcut field beside an action and press the keys you want to use.",
                          symbol: "keyboard",
                          keywords: "shortcuts record keybinding 단축키 핫키 키보드")
@@ -147,7 +147,7 @@ extension AOMSetupRoute {
         case .audio:
             return Topic(goal: "Set volume for each app",
                          destination: "Audio",
-                         nextStep: "Turn on App Audio, then use the volume slider for each app that’s playing sound.",
+                         nextStep: "Turn on App mixing, then use the volume slider for each app that’s playing sound.",
                          symbol: "speaker.wave.2",
                          keywords: "mixer output speaker headphones soundsource 오디오 소리 음량 볼륨 믹서 스피커 앱별")
         case .clipboard:
@@ -165,7 +165,7 @@ extension AOMSetupRoute {
         case .automation:
             return Topic(goal: "Run an action with a gesture or shortcut",
                          destination: "Automation",
-                         nextStep: "Add a trigger, choose the input to watch for and assign an action.",
+                         nextStep: "Click New Automation, choose the input to watch for and assign an action.",
                          symbol: "bolt",
                          keywords: "trackpad mouse keyboard hotkey macro 자동화 제스처 단축키 트랙패드 마우스 매크로")
         case .windowTiling:

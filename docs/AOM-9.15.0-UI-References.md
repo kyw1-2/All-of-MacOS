@@ -14,6 +14,8 @@ light and dark, at 1320 × 860 and 980 × 652. No text, code or picture is copie
 | Archives | Entries were listed in the order they were packed: 18, 8, 9, 11 | Finder's order, folders before what is in them; the folder part of a path is dim |
 | Automation list | “4 Finge…inch Out → Maximi…dow” | A usual input is read whole, the action gives way |
 | Audio, inspector | While mixing is off, “Saved Effects” repeated the signal path above it: boost, balance, equalizer | The path says them once; the section comes back with its controls |
+| Setup Guide, HUDs | They sent people to “Menu Bar › Weather”, “Menu Bar Items”, “AOM Menu” and “App Audio”, none of which is on the page | The names the pages show: Settings › Weather, Layout, Panel and Menu, App mixing |
+| Menu Bar, tab row | A blue arrow after Settings meant “back to Layout”, beside the Layout tab | Only Esc does it now |
 | Window Tiling | In a wide window the displays kept to 960 pt | Up to 1,040 pt |
 
 Looked at and left: the empty lower part of Window Tiling is where saved layouts are listed; the picture's sample has none.

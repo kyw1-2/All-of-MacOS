@@ -95,7 +95,7 @@ enum MenuBarHotkeys {
     }
 
     private static func sayHidingIsOff() {
-        GestureHUD.shared.show(title: "Menu Bar", detail: "Turn on Hide menu bar icons in Menu Bar › General.", kind: .unsupported)
+        GestureHUD.shared.show(title: "Menu Bar", detail: "Turn on Hide menu bar icons in Menu Bar › Settings › General.", kind: .unsupported)
     }
 
     @MainActor

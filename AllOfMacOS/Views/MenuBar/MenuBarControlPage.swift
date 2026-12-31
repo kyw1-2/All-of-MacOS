@@ -176,6 +176,7 @@ struct MenuBarControlPage: View {
             }
             pane
         }
+        .background { escapeToLayout }
         .id(tab)
         .aomPage("Menu Bar")
         .aomToast(feedback)
@@ -206,14 +207,17 @@ struct MenuBarControlPage: View {
     @ViewBuilder private var pageActions: some View {
         if compactLayout { guideButton.fixedSize() }
         settingsMenu.fixedSize()
+    }
+
+    /// Esc goes back to Layout. 9.15: only the key; the Layout tab is in sight
+    /// on every pane, and an arrow after the last control pointed at nothing.
+    @ViewBuilder private var escapeToLayout: some View {
         if tab != .layout {
-            Button { tabRaw = MenuBarSettingsTab.layout.rawValue } label: {
-                Label("Menu Bar Layout", systemImage: "chevron.left")
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .keyboardShortcut(.cancelAction)
-            .help("Return to Layout (Esc)")
+            Button("Menu Bar Layout") { tabRaw = MenuBarSettingsTab.layout.rawValue }
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
         }
     }
 

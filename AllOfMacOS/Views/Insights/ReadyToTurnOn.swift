@@ -176,7 +176,7 @@ struct DormantFeature: Identifiable {
         list.append(DormantFeature(
             id: "R12", title: "Menu bar scripts", symbol: "terminal",
             state: scripts == 0 ? "None yet" : "\(scripts) script\(scripts == 1 ? "" : "s")", why: "Proxy and server status in words in the menu bar",
-            place: "Menu Bar › Scripts", isOn: scripts > 0, kind: .open) { AppDelegate.current?.showMainWindow(on: .menuBar) })
+            place: "Menu Bar › Settings › Scripts", isOn: scripts > 0, kind: .open) { AppDelegate.current?.showMainWindow(on: .menuBar) })
 
         // R13
         let dialogs = FilesSettings.shared.dialogHelper
