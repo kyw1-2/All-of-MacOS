@@ -324,7 +324,7 @@ extension QuickCommandPalette {
         case .base: kind = "Number base"
         }
         return [PaletteItem(
-            id: "calculator", title: result.display, subtitle: question, icon: "equal.square", section: .calculator,
+            id: "calculator", title: AOMCalculator.grouped(result.display), subtitle: question, icon: "equal.square", section: .calculator,
             primary: PaletteAction(title: "Copy Answer", symbol: "doc.on.doc") {
                 close(); copyToClipboard(result.display, announce: result.display)
             },

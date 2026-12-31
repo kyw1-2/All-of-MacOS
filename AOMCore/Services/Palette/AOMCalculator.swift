@@ -2,7 +2,8 @@ import Foundation
 
 /// The safe calculator shared by the ⌘K palette and Text Actions. A
 /// recursive-descent parser over a closed grammar (AOMCalculatorParser.swift):
-/// numbers with "." or "," decimals, + − × ÷ * / ^ % !, parentheses, a fixed
+/// numbers with "." or "," decimals or Korean steps ("3만 5천", "2억 5000만"),
+/// + − × ÷ * / ^ % !, parentheses, a fixed
 /// list of functions and constants, percentages ("20% of 150", "150 + 10%"),
 /// unit conversions (AOMCalculatorUnits.swift) and 0x / 0b / 0o numbers.
 /// Never NSExpression: it can call methods named in the text. Nothing in the
@@ -142,6 +143,25 @@ public enum AOMCalculator {
             if text == "-0" { text = "0" }
         }
         return decimal == "," ? text.replacingOccurrences(of: ".", with: ",") : text
+    }
+
+    /// The answer to look at: "20,000,000", or "12.345,5" where a comma is the
+    /// decimal mark. Copying keeps the plain digits. Four digits, powers
+    /// and other bases need no marks.
+    public static func grouped(_ answer: String) -> String {
+        let sign = answer.hasPrefix("-") ? "-" : ""
+        let body = answer.dropFirst(sign.count)
+        let digits = body.prefix { ("0"..."9").contains($0) }
+        let rest = body.dropFirst(digits.count)
+        let next = rest.first
+        guard digits.count > 4, next != "e", next != "x" else { return answer }
+        let mark = next == "," ? "." : ","
+        var shown = ""
+        for (index, digit) in digits.enumerated() {
+            if index > 0, (digits.count - index) % 3 == 0 { shown += mark }
+            shown.append(digit)
+        }
+        return sign + shown + rest
     }
 
     private static func scientific(_ value: Double, significant: Int) -> String {

@@ -103,7 +103,10 @@ public enum AOMCalcLexer {
                     }
                 }
                 let (mantissa, comma, point) = try decimal(raw, localeDecimal: localeDecimal)
-                let value = exponent == 0 ? mantissa : mantissa * pow(10, Double(exponent))
+                var value = exponent == 0 ? mantissa : mantissa * pow(10, Double(exponent))
+                if exponent == 0, let korean = try koreanNumber(chars, from: end, first: mantissa) {
+                    (value, end) = korean
+                }
                 tokens.append(AOMCalcToken(kind: .number(value), spaceBefore: space, decimalComma: comma, decimalPoint: point))
                 space = false
                 index = end
@@ -158,8 +161,15 @@ public enum AOMCalcLexer {
                     while cursor < chars.count, chars[cursor].isCalcDigit { digits.append(chars[cursor]); cursor += 1 }
                     if digits == "2" || digits == "10" { word += digits; end = cursor }
                 }
-                push(.word(word))
                 index = end
+                // "3만원의 10%": won is what the number counts, 의 is "of".
+                var afterNumber = tokens.last.map { $0.kind == .symbol(")") || $0.kind == .symbol("%") } ?? false
+                if case .number? = tokens.last?.kind { afterNumber = true }
+                if afterNumber, ["원", "원의", "의"].contains(word) {
+                    if word.hasSuffix("의") { push(.symbol("*")) }
+                    continue
+                }
+                push(.word(word))
                 continue
             }
             // Anything else (; $ ` @ quotes, control characters …) is not a sum.
@@ -167,6 +177,54 @@ public enum AOMCalcLexer {
         }
         tokens.append(AOMCalcToken(kind: .end, spaceBefore: space))
         return tokens
+    }
+
+    private static let koreanSmall: [Character: Double] = ["십": 10, "백": 100, "천": 1000]
+    private static let koreanLarge: [Character: Double] = ["만": 1e4, "억": 1e8, "조": 1e12]
+
+    /// The rest of a number written the Korean way: "3만 5천", "2억 5000만",
+    /// "1.5만", "2천만". `first` is the digits already read and `start` the
+    /// place after them. Nil when no 십, 백, 천, 만, 억 or 조 follows. Each
+    /// step has to be smaller than the one before: "3만 5억" is no number.
+    private static func koreanNumber(_ chars: [Character], from start: Int, first: Double) throws -> (Double, Int)? {
+        guard start < chars.count, koreanSmall[chars[start]] != nil || koreanLarge[chars[start]] != nil else { return nil }
+        var index = start
+        var pending: Double? = first
+        var total = 0.0, group = 0.0
+        var smallest = Double.infinity, large = Double.infinity
+        while true {
+            if index < chars.count, let step = koreanSmall[chars[index]] {
+                guard let digits = pending, step < smallest else { throw AOMCalcError.syntax }
+                group += digits * step
+                smallest = step
+                pending = nil
+                index += 1
+            } else if index < chars.count, let step = koreanLarge[chars[index]] {
+                guard pending != nil || group > 0, step < large else { throw AOMCalcError.syntax }
+                total += (group + (pending ?? 0)) * step
+                (group, pending, large, smallest) = (0, nil, step, .infinity)
+                index += 1
+            } else if pending != nil {
+                break
+            }
+            // "2천만": the next step stands right here.
+            if index < chars.count, koreanSmall[chars[index]] != nil || koreanLarge[chars[index]] != nil { continue }
+            // More digits, with or without a space: "3만 5천", "3만5000".
+            var next = index
+            while next < chars.count, chars[next] == " " { next += 1 }
+            guard pending == nil, next < chars.count, chars[next].isCalcDigit else { break }
+            var raw = ""
+            while next < chars.count, chars[next].isCalcDigit
+                    || (chars[next] == "," && next + 1 < chars.count && chars[next + 1].isCalcDigit) {
+                raw.append(chars[next]); next += 1
+            }
+            guard raw.count <= 15 else { throw AOMCalcError.tooComplex }
+            pending = try decimal(raw, localeDecimal: ".").0
+            index = next
+        }
+        let rest = pending ?? 0
+        guard rest < min(smallest, large) else { throw AOMCalcError.syntax }
+        return (total + group + rest, index)
     }
 
     /// Reads digits with "." or "," as the decimal separator. With both, the

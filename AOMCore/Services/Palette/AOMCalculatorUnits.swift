@@ -51,14 +51,14 @@ public enum AOMCalculatorUnits {
         entry("nm", "nm", .length, 1e-9, folded: ["nanometer", "nanometers", "nanometre", "nanometres"], foldSymbol: false),
         entry("µm", "µm", .length, 1e-6, exact: ["µm", "μm", "um"],
               folded: ["micrometer", "micrometers", "micrometre", "micrometres", "micron", "microns"], foldSymbol: false),
-        entry("mm", "mm", .length, 0.001, folded: ["millimeter", "millimeters", "millimetre", "millimetres"], target: "in"),
-        entry("cm", "cm", .length, 0.01, folded: ["centimeter", "centimeters", "centimetre", "centimetres"], target: "in"),
-        entry("m", "m", .length, 1, folded: ["meter", "meters", "metre", "metres"], target: "ft"),
-        entry("km", "km", .length, 1000, folded: ["kilometer", "kilometers", "kilometre", "kilometres"], target: "mi"),
-        entry("in", "in", .length, 0.0254, exact: ["in", "\"", "″"], folded: ["inch", "inches"], target: "cm"),
-        entry("ft", "ft", .length, 0.3048, exact: ["ft", "'", "′"], folded: ["foot", "feet"], target: "m"),
+        entry("mm", "mm", .length, 0.001, folded: ["millimeter", "millimeters", "millimetre", "millimetres", "밀리미터"], target: "in"),
+        entry("cm", "cm", .length, 0.01, folded: ["centimeter", "centimeters", "centimetre", "centimetres", "센티미터", "센티"], target: "in"),
+        entry("m", "m", .length, 1, folded: ["meter", "meters", "metre", "metres", "미터"], target: "ft"),
+        entry("km", "km", .length, 1000, folded: ["kilometer", "kilometers", "kilometre", "kilometres", "킬로미터"], target: "mi"),
+        entry("in", "in", .length, 0.0254, exact: ["in", "\"", "″"], folded: ["inch", "inches", "인치"], target: "cm"),
+        entry("ft", "ft", .length, 0.3048, exact: ["ft", "'", "′"], folded: ["foot", "feet", "피트"], target: "m"),
         entry("yd", "yd", .length, 0.9144, folded: ["yard", "yards"], target: "m"),
-        entry("mi", "mi", .length, 1609.344, folded: ["mile", "miles"], target: "km"),
+        entry("mi", "mi", .length, 1609.344, folded: ["mile", "miles", "마일"], target: "km"),
     ]
 
     private static let others: [Entry] = [
@@ -67,10 +67,10 @@ public enum AOMCalculatorUnits {
         // Mass (base kilogram). 돈 (3.75 g) and 근 (600 g) are the Korean
         // gold and meat units.
         entry("mg", "mg", .mass, 1e-6, folded: ["milligram", "milligrams"]),
-        entry("g", "g", .mass, 0.001, folded: ["gram", "grams", "gramme", "grammes"], target: "oz"),
-        entry("kg", "kg", .mass, 1, folded: ["kilogram", "kilograms", "kilo", "kilos"], target: "lb"),
+        entry("g", "g", .mass, 0.001, folded: ["gram", "grams", "gramme", "grammes", "그램"], target: "oz"),
+        entry("kg", "kg", .mass, 1, folded: ["kilogram", "kilograms", "kilo", "kilos", "킬로그램", "킬로"], target: "lb"),
         entry("t", "t", .mass, 1000, folded: ["tonne", "tonnes", "ton", "tons", "톤"], target: "lb"),
-        entry("oz", "oz", .mass, 0.028349523125, folded: ["ounce", "ounces"], target: "g"),
+        entry("oz", "oz", .mass, 0.028349523125, folded: ["ounce", "ounces", "온스"], target: "g"),
         entry("lb", "lb", .mass, 0.45359237, exact: ["lb", "lbs"], folded: ["pound", "pounds"], target: "kg"),
         entry("st", "st", .mass, 6.35029318, folded: ["stone", "stones"], target: "kg"),
         entry("ct", "ct", .mass, 0.0002, folded: ["carat", "carats"], target: "g"),
@@ -94,7 +94,7 @@ public enum AOMCalculatorUnits {
               folded: ["milliliter", "milliliters", "millilitre", "millilitres", "cc"], target: "fl oz"),
         entry("cL", "cL", .volume, 1e-5, exact: ["cL", "cl"], folded: ["centiliter", "centiliters"]),
         entry("dL", "dL", .volume, 1e-4, exact: ["dL", "dl"], folded: ["deciliter", "deciliters"]),
-        entry("L", "L", .volume, 1e-3, exact: ["L", "l", "ℓ"], folded: ["liter", "liters", "litre", "litres"], target: "gal"),
+        entry("L", "L", .volume, 1e-3, exact: ["L", "l", "ℓ"], folded: ["liter", "liters", "litre", "litres", "리터"], target: "gal"),
         entry("gal", "gal", .volume, 0.003785411784, folded: ["gallon", "gallons"], target: "L"),
         entry("qt", "qt", .volume, 0.000946352946, folded: ["quart", "quarts"], target: "L"),
         entry("pint", "pint", .volume, 0.000473176473, exact: ["pint", "pints"], target: "mL"),
@@ -150,7 +150,7 @@ public enum AOMCalculatorUnits {
         entry("h", "h", .time, 3600, exact: ["h", "hr", "hrs", "시간"], folded: ["hour", "hours"], target: "min"),
         entry("d", "d", .time, 86400, exact: ["d", "일"], folded: ["day", "days"], target: "h"),
         entry("wk", "wk", .time, 604_800, exact: ["wk", "wks", "주"], folded: ["week", "weeks"], target: "d"),
-        entry("mo", "mo", .time, 2_629_746, folded: ["month", "months"], target: "d"),
+        entry("mo", "mo", .time, 2_629_746, folded: ["month", "months", "개월"], target: "d"),
         entry("yr", "yr", .time, 31_556_952, exact: ["yr", "yrs", "y", "년"], folded: ["year", "years"], target: "d"),
 
         // Screen lengths at 2× (Retina): one point is two pixels.

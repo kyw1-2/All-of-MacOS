@@ -83,3 +83,27 @@ final class LeftInTrashTests: XCTestCase {
                        plain.message + " “photo.png” is still in the Trash.")
     }
 }
+
+/// 9.16: the launcher's sums read numbers the way they are said in Korean.
+final class KoreanSumTests: XCTestCase {
+    private func answer(_ text: String) -> String? { AOMCalculator.evaluate(text, locale: Locale(identifier: "ko_KR"))?.display }
+
+    func testKoreanNumbers() {
+        for (text, expected) in [("3만 5천 + 2만", "55000"), ("2억 5000만 * 4%", "10000000"), ("1.5만+2천", "17000"), ("2천만/12*12", "20000000"),
+                                 ("1억 2천3백만 - 3백만", "120000000"), ("3만5000원 * 3", "105000"), ("3만원의 10%", "3000"), ("(3만 + 2만)원 + 1", "50001"),
+                                 ("1조 / 1억", "10000"), ("2억 5,000만 + 0", "250000000"), ("12만 - 3만 20", "89980"), ("30평", "99.1736 m²"), ("10인치", "25.4 cm")] {
+            XCTAssertEqual(answer(text), expected, text)
+        }
+    }
+
+    func testLongAnswersHaveMarksToLookAt() {
+        for (plain, shown) in [("20000000", "20,000,000"), ("-12345.678 km", "-12,345.678 km"), ("12345,5", "12.345,5"), ("1234", "1234"),
+                               ("123456e+3", "123456e+3"), ("0xFFFFFF", "0xFFFFFF")] {
+            XCTAssertEqual(AOMCalculator.grouped(plain), shown)
+        }
+    }
+
+    func testWordsAreNotSums() {
+        for text in ["3만 5억 + 1", "3만원", "5만개", "만원", "10만원 to usd", "3의 배수", "천 + 만"] { XCTAssertNil(answer(text), text) }
+    }
+}
