@@ -44,6 +44,9 @@ final class BluetoothBatteries: ObservableObject {
     private var disconnects: [String: IOBluetoothUserNotification] = [:]
     private var screenUse: AnyCancellable?
     private var watching = false
+    /// Connected before AOM listened (at launch, or while the screen was
+    /// locked): macOS may tell of those as well, and they aren't news.
+    private var knownConnected: Set<String> = []
     private var generation = 0
     private var timer: Timer?
     private var warned: Set<String> = []
@@ -66,6 +69,8 @@ final class BluetoothBatteries: ObservableObject {
     private func resume() {
         watching = true
         if connectToken == nil {
+            knownConnected = Set((IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? [])
+                .filter { $0.isConnected() }.compactMap { $0.addressString })
             connectToken = IOBluetoothDevice.register(forConnectNotifications: BluetoothConnectSink.shared,
                                                       selector: #selector(BluetoothConnectSink.connected(_:device:)))
         }
@@ -111,13 +116,14 @@ final class BluetoothBatteries: ObservableObject {
         timer?.invalidate(); timer = nil
     }
 
-    fileprivate func connection(_ token: IOBluetoothUserNotification, name: String, address: String) {
-        guard token === connectToken else { return }
-        refresh(reason: .connected(name: name, address: address))
+    fileprivate func connection(name: String, address: String) {
+        guard watching else { return }
+        refresh(reason: knownConnected.contains(address) ? .periodic : .connected(name: name, address: address))
     }
 
-    fileprivate func disconnection(_ token: IOBluetoothUserNotification, address: String) {
-        guard token === disconnects[address] else { return }
+    fileprivate func disconnection(address: String) {
+        guard watching else { return }
+        knownConnected.remove(address)
         disconnects.removeValue(forKey: address)?.unregister()
         generation &+= 1
         refresh(reason: .periodic)
@@ -281,13 +287,13 @@ final class BluetoothConnectSink: NSObject {
         let name = device.name ?? "", address = device.addressString ?? ""
         // The levels show up a few seconds after the link comes up.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-            MainActor.assumeIsolated { BluetoothBatteries.shared.connection(note, name: name, address: address) }
+            MainActor.assumeIsolated { BluetoothBatteries.shared.connection(name: name, address: address) }
         }
     }
 
     @objc func disconnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         let address = device.addressString ?? ""
-        AOMMain.async { BluetoothBatteries.shared.disconnection(note, address: address) }
+        AOMMain.async { BluetoothBatteries.shared.disconnection(address: address) }
     }
 }
 
