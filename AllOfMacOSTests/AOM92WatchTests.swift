@@ -33,6 +33,17 @@ final class AOM92WatchTests: XCTestCase {
         XCTAssertTrue(use.isInUse)
     }
 
+    func testUnlockDoesNotBringBackASwitchedAwaySession() {
+        let workspace = NotificationCenter(), session = NotificationCenter()
+        let use = AOMScreenUse(workspace: workspace, session: session, locked: true)
+        XCTAssertFalse(use.isInUse)
+        workspace.post(name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        session.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        XCTAssertFalse(use.isInUse)
+        workspace.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        XCTAssertTrue(use.isInUse)
+    }
+
     func testAFollowerHearsOfEachChangeOnce() {
         let workspace = NotificationCenter(), use = AOMScreenUse(workspace: workspace, session: NotificationCenter())
         var heard: [Bool] = []
