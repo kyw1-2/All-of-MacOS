@@ -40,13 +40,4 @@ final class AOM915Tests: XCTestCase {
         XCTAssertEqual(boost(true, 150), "Magic Boost, 150%")
         XCTAssertEqual(boost(false, 150), "150%")
     }
-
-    /// The guide sends a person to a name that is on the page.
-    func testTheGuideNamesMenuBarPanesAsThePageDoes() {
-        let quick = MenuBarSettingsTab.quickPanes.map { "Menu Bar › \($0.shortTitle)" }
-        let other = MenuBarSettingsTab.otherPanes.map { "Menu Bar › Settings › \($0.title)" }
-        for route in AOMSetupRoute.matching("") where route.destination.hasPrefix("Menu Bar") {
-            XCTAssertTrue((quick + other).contains(route.destination), route.destination)
-        }
-    }
 }

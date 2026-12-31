@@ -13,7 +13,9 @@ final class SetupRouteTests: XCTestCase {
                 continue
             }
             let page = try XCTUnwrap(route.page)
-            let target = route.menuPane?.shortTitle ?? (route == .displays ? SystemToolGroup.display.name : nil)
+            // 9.15: the page has its first panes as buttons and the others in its Settings menu, by their full names.
+            let target = route.menuPane.map { MenuBarSettingsTab.quickPanes.contains($0) ? $0.shortTitle : "Settings › " + $0.title }
+                ?? (route == .displays ? SystemToolGroup.display.name : nil)
             XCTAssertEqual(route.destination, [page.title, target].compactMap { $0 }.joined(separator: " › "))
             XCTAssertEqual(route.menuPane != nil, route.page == .menuBar)
         }
