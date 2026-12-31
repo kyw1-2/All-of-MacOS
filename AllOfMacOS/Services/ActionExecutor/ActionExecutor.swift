@@ -1147,7 +1147,12 @@ class ActionExecutor {
     /// Type Text action (lock screen, Secure Event Input, focus tracking).
     /// `app`: the one it is meant for; another one in front gets nothing.
     static func typeReplacementText(_ text: String, into app: NSRunningApplication? = nil, completion: ((Bool) -> Void)? = nil) {
-        typeText(text, into: app, intervalMs: nil, isCancelled: { false }) { success in
+        typeReplacementText(text, into: app, isCancelled: { false }, completion: completion)
+    }
+
+    static func typeReplacementText(_ text: String, into app: NSRunningApplication?, isCancelled: @escaping () -> Bool,
+                                    completion: ((Bool) -> Void)?) {
+        typeText(text, into: app, intervalMs: nil, isCancelled: isCancelled) { success in
             completion?(success)
         }
     }

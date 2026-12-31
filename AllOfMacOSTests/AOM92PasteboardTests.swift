@@ -15,6 +15,21 @@ final class AOM92PasteboardTests: XCTestCase {
         return board
     }
 
+    func testCancelledPasteRestoresWithoutPressing() async {
+        let board = board([[NSPasteboard.PasteboardType.string.rawValue: Data("previous".utf8)]])
+        var cancelled = false
+        let ok: Bool = await withCheckedContinuation { done in
+            ExtendedActions.pasteString("replacement", pasteboard: board, isCancelled: { cancelled },
+                                        press: { XCTFail("Paste was cancelled"); return true }, restoreDelay: 0) {
+                done.resume(returning: $0)
+            }
+            XCTAssertEqual(board.string(forType: .string), "replacement")
+            cancelled = true
+        }
+        XCTAssertFalse(ok)
+        XCTAssertEqual(board.string(forType: .string), "previous")
+    }
+
     func testAClipboardIsPutAsideUpToALimit() {
         let text = NSPasteboard.PasteboardType.string.rawValue, custom = "com.example.aom-test"
         let board = board([[text: Data("hello".utf8), custom: Data(count: 1_000)], [text: Data("again".utf8)]])
