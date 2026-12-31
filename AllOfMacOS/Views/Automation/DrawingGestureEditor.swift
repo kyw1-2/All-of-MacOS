@@ -150,26 +150,23 @@ struct DrawingPatternComposer: View {
                                 .fill(name == template.name ? Color.accentColor.opacity(0.12) : Color.clear))
                             .overlay(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous)
                                 .strokeBorder(name == template.name ? Color.accentColor : Color.clear))
-                        }.buttonStyle(.plain)
+                        }
+                        .buttonStyle(AOMRowButtonStyle(dips: true))
+                        .accessibilityAddTraits(name == template.name ? .isSelected : [])
                     }
                 }.padding(2)
             }.scrollIndicators(.never).frame(height: 106)
             HStack {
-                Text(testing ? "Test recognition (does not execute actions)" : "Record gesture variations")
+                Text(testing ? "Draw to test. Nothing runs." : "Draw it up to three times")
                     .font(AOMFont.section)
                 Spacer()
                 Text("\(samples.count)/3 saved").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
             }
-            HStack(spacing: 8) {
-                Button("Record variations") { testsRecognition = false; testFeedback = nil }
-                    .buttonStyle(AOMSoftButtonStyle())
-                    .tint(testing ? .secondary : .accentColor)
-                Button("Test recognition") { testsRecognition = true; testFeedback = nil }
-                    .buttonStyle(AOMSoftButtonStyle())
-                    .tint(testing ? .accentColor : .secondary)
-                    .disabled(samples.isEmpty)
-                Spacer()
+            AOMSegmented("Mode", selection: Binding(get: { testing }, set: { testsRecognition = $0; testFeedback = nil })) {
+                Text("Record").tag(false); Text("Test").tag(true)
             }
+            .labelsHidden()
+            .disabled(samples.isEmpty)
             DrawingStrokePad { path in
                 if let normalized = DrawingRecognizer.normalized(path) {
                     warning = nil
