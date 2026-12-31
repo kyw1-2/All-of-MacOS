@@ -60,3 +60,15 @@ final class AOM915Tests: XCTestCase {
         XCTAssertEqual(said(21), "Nothing planned")
     }
 }
+
+final class FileOpeningTests: XCTestCase {
+    private func file(_ name: String) -> URL { URL(fileURLWithPath: "/tmp/aom-none/\(name)") }
+
+    func testAFileThatDidNotOpenIsNamed() {
+        XCTAssertNil(AOMFileOpening.problem([], exists: { _ in true }))
+        XCTAssertEqual(AOMFileOpening.problem([file("a.pdf")], exists: { _ in false }), "“a.pdf” was moved or deleted.")
+        XCTAssertEqual(AOMFileOpening.problem([file("a.xyz")], exists: { _ in true }), "No app on this Mac opened “a.xyz”.")
+        XCTAssertEqual(AOMFileOpening.problem([file("a.pdf"), file("b.pdf")], exists: { _ in false }),
+                       "“a.pdf” and 1 more did not open. They may have been moved or deleted.")
+    }
+}

@@ -1020,7 +1020,7 @@ extension QuickCommandPalette {
         func run() {
             if host == .window { close() }
             if revealing { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
-            else { NSWorkspace.shared.open(file.url) }
+            else { AOMFileOpening.open([file.url]) }
         }
         guard let target = file.latest else { run(); return }
         guard !PresetManager.isUIPreview, let owner, owner.contains(target) else { return }

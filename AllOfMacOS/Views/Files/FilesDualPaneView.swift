@@ -567,7 +567,7 @@ struct FilesPaneColumn: View {
     private func open(_ item: FilesPaneModel.Item) {
         guard !FilesPageSamples.enabled, model.listedFolder == model.folder,
               let current = model.items.first(where: { $0.id == item.id }) else { return }
-        if current.isFolder { model.open(current.url) } else { NSWorkspace.shared.open(current.url) }
+        if current.isFolder { model.open(current.url) } else { AOMFileOpening.open([current.url]) }
     }
 }
 

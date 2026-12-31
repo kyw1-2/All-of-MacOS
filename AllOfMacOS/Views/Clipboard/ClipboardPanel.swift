@@ -969,7 +969,7 @@ final class ClipboardPanelController {
         guard !PresetManager.isUIPreview else { return }
         if !entry.fileURLs.isEmpty {
             hide()
-            for url in entry.fileURLs.prefix(10) { NSWorkspace.shared.open(url) }
+            AOMFileOpening.open(Array(entry.fileURLs.prefix(10)))
         } else if entry.kind == .link, let text = entry.text, let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
                   ["https", "http"].contains(url.scheme?.lowercased() ?? "") {
             hide()

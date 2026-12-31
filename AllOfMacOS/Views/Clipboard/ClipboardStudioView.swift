@@ -938,7 +938,7 @@ struct ClipboardStudioView: View {
     private func open(_ entry: ClipboardEntry) {
         guard !PresetManager.isUIPreview else { return }
         if let url = ClipActionList.link(entry) { NSWorkspace.shared.open(url) }
-        else { for url in entry.fileURLs.prefix(10) { NSWorkspace.shared.open(url) } }
+        else { AOMFileOpening.open(Array(entry.fileURLs.prefix(10))) }
     }
 
     /// The retry or recovery for a storage problem, on the same screen that

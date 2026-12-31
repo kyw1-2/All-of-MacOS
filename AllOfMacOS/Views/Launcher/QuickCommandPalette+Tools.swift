@@ -292,7 +292,7 @@ extension QuickCommandPalette {
         let folder = (parent.path as NSString).abbreviatingWithTildeInPath
         let primary = hit.isFolder
             ? PaletteAction(title: "Browse Folder", symbol: "folder", effect: .push(.folder(hit.url))) {}
-            : PaletteAction(title: "Open", symbol: "arrow.up.forward.app") { NSWorkspace.shared.open(hit.url) }
+            : PaletteAction(title: "Open", symbol: "arrow.up.forward.app") { AOMFileOpening.open([hit.url]) }
         var secondaries = [PaletteAction(title: hit.isFolder ? "Open in Finder" : "Show in Finder", symbol: "folder") {
             if hit.isFolder { NSWorkspace.shared.open(hit.url) } else { NSWorkspace.shared.activateFileViewerSelecting([hit.url]) }
         }]
