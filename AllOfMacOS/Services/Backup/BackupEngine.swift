@@ -453,6 +453,7 @@ enum BackupEngine {
             say("Copying", number, of: plan.copies.count, path)
             let from = source.appendingPathComponent(path), to = destination.appendingPathComponent(path)
             do {
+                try checkParents(of: path, in: destination)
                 try copy(from, to: to, isCancelled: isCancelled) { bytes in
                     tally.add(bytes)
                     say("Copying", number, of: plan.copies.count, path)
@@ -478,6 +479,8 @@ enum BackupEngine {
                 say("Moving", number, of: plan.deletions.count, path)
                 let item = destination.appendingPathComponent(path), kept = net.appendingPathComponent(path)
                 do {
+                    try checkParents(of: path, in: destination)
+                    try checkParents(of: safetyNetFolder + "/" + net.lastPathComponent + "/" + path, in: destination)
                     guard try CopyLeaf(item) != nil else { throw Failure.missing(path) }
                     try fm.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try fm.moveItem(at: item, to: kept)
@@ -524,6 +527,21 @@ enum BackupEngine {
 
     /// A scan lists file and link leaves, not directories. A missing entry
     /// in that list is not proof that the destination name is free.
+    private static func checkParents(of path: String, in root: URL) throws {
+        var current = root
+        for part in path.split(separator: "/").dropLast() {
+            current.appendPathComponent(String(part), isDirectory: true)
+            var item = stat()
+            guard lstat(current.path, &item) == 0 else {
+                if errno == ENOENT { return }
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            guard item.st_mode & S_IFMT == S_IFDIR else {
+                throw Failure.unsafe("A backup folder is a link or file. Check the destination and try again.")
+            }
+        }
+    }
+
     private struct CopyLeaf: Equatable {
         let device: dev_t
         let inode: ino_t
@@ -564,6 +582,7 @@ enum BackupEngine {
         for old in strays {
             // The same file by both names: a disk that tells them apart has two, or none.
             guard let new = wanted[old.lowercased()],
+                  (try? checkParents(of: old, in: root)) != nil, (try? checkParents(of: new, in: root)) != nil,
                   let there = try? CopyLeaf(root.appendingPathComponent(old)),
                   there == (try? CopyLeaf(root.appendingPathComponent(new))) else { continue }
             var folder = root
@@ -667,7 +686,8 @@ enum BackupEngine {
 
     static func pruneSafetyNet(_ destination: URL, now: Date, days: Int) {
         let net = destination.appendingPathComponent(safetyNetFolder)
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: net.path) else { return }
+        guard (try? checkParents(of: safetyNetFolder + "/entry", in: destination)) != nil,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: net.path) else { return }
         for name in BackupPlanner.expiredSafetyNets(names, now: now, days: days) {
             try? FileManager.default.removeItem(at: net.appendingPathComponent(name))
         }
