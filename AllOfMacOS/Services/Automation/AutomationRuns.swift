@@ -271,6 +271,10 @@ final class AutomationRuns {
         bodies.forEach { $0() }
     }
 
+    var reportClearFailure: () -> Void = {
+        GestureHUD.shared.show(title: "Automation History Not Cleared", detail: "Check storage and permissions, then try again.", kind: .failure)
+    }
+
     func clear() {
         epoch &+= 1
         lastRecorded = [:]
@@ -282,7 +286,16 @@ final class AutomationRuns {
         saving?.cancel()
         saving = nil
         isLoaded = true
-        if let file { Self.queue.async { try? FileManager.default.removeItem(at: file) } }
+        if let file {
+            let generation = epoch
+            Self.queue.async { [weak self] in
+                guard unlink(file.path) != 0, errno != ENOENT else { return }
+                AOMMain.async { [weak self] in
+                    guard let self, self.epoch == generation else { return }
+                    self.reportClearFailure()
+                }
+            }
+        }
         becomeReady()
         changed.send(UUID())
     }

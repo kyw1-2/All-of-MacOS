@@ -188,6 +188,22 @@ final class AOM94AutomationRunsTests: XCTestCase {
         Speed99.compare("services916-runs-flush-10000", before: before, after: after)
     }
 
+    func testClearHistoryNeverDeletesADirectory() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let child = folder.appendingPathComponent("keep")
+        try Data([1]).write(to: child)
+        let runs = AutomationRuns(file: folder)
+        var failed = false
+        runs.reportClearFailure = { failed = true }
+        runs.clear()
+        runs.flush(waits: true)
+        for _ in 0..<100 where !failed { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(failed)
+        XCTAssertEqual(try Data(contentsOf: child), Data([1]))
+    }
+
     func testQuitWaitsForAlreadyQueuedWritesAndClears() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

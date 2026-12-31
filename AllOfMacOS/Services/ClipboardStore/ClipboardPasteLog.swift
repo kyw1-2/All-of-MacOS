@@ -147,6 +147,10 @@ final class ClipboardPasteLog {
         await barrier()
     }
 
+    var reportEraseFailure: () -> Void = {
+        GestureHUD.shared.show(title: "Paste Log Not Erased", detail: "Check storage and permissions, then try again.", kind: .failure)
+    }
+
     func erase() {
         loadGeneration = UUID()
         loadingTask?.cancel()
@@ -161,8 +165,16 @@ final class ClipboardPasteLog {
         let primary = primaryURL
         // Synchronous removal makes the erase visible immediately; the queued
         // copy runs after any in-flight write and deletes a stale resurrection.
-        try? FileManager.default.removeItem(at: primary)
-        queue.async { try? FileManager.default.removeItem(at: primary) }
+        _ = unlink(primary.path)
+        let generation = loadGeneration
+        queue.async { [weak self] in
+            guard unlink(primary.path) != 0, errno != ENOENT else { return }
+            AOMMain.async { [weak self] in
+                guard let self, self.loadGeneration == generation else { return }
+                self.lastError = "The paste log couldn't be erased. Check storage and permissions."
+                self.reportEraseFailure()
+            }
+        }
     }
 
     private func scheduleSave() {
@@ -204,7 +216,7 @@ final class ClipboardPasteLog {
             }
         }
         await didPersist?()
-        guard let outcome else { return } // superseded by a newer write or an erase
+        guard let outcome, captured == revisionCounter.current else { return } // superseded by a newer write or an erase
         switch outcome {
         case .success:
             lastError = nil

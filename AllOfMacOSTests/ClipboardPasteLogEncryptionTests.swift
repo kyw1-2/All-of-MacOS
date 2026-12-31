@@ -27,6 +27,24 @@ final class ClipboardPasteLogEncryptionTests: XCTestCase {
                             destinationKind: .search, date: Date(timeIntervalSince1970: Double(index)))
     }
 
+    func testErasePasteLogPreservesUnexpectedFolderAndReportsFailure() async throws {
+        let dir = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let log = ClipboardPasteLog(directory: dir, cipher: testCipher, saveDelay: 0)
+        let folder = dir.appendingPathComponent("paste-events-v2.encrypted")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let child = folder.appendingPathComponent("keep")
+        try Data([2]).write(to: child)
+        var failed = false
+        log.reportEraseFailure = { failed = true }
+        log.erase()
+        await log.flush()
+        for _ in 0..<100 where !failed { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(failed)
+        XCTAssertNotNil(log.lastError)
+        XCTAssertEqual(try Data(contentsOf: child), Data([2]))
+    }
+
     func testRapidRecordsKeepNewestAndEraseIsFinal() async {
         let dir = makeDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
