@@ -57,7 +57,11 @@ final class SoundOutputOrderService: ObservableObject {
                 self.apply()
             }
         }
-        rows = Self.load()
+        guard let saved = Self.load(UserDefaults.standard.object(forKey: Self.listKey)) else {
+            GestureLog.shared.logFromAnyThread("Unreadable sound output order; automatic switching paused", level: .error)
+            return
+        }
+        rows = saved
         let outputs = Self.outputs()
         learn(outputs)
         current = AudioOutputService.currentDevice()?.uid
@@ -157,11 +161,18 @@ final class SoundOutputOrderService: ObservableObject {
 
     func play(on row: Row) { AudioOutputService.shared.select(name: row.name, uid: row.uid) { _ in } }
 
-    private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(rows), forKey: Self.listKey) }
+    private func save() {
+        guard Self.load(UserDefaults.standard.object(forKey: Self.listKey)) != nil,
+              let data = try? JSONEncoder().encode(rows) else { return }
+        UserDefaults.standard.set(data, forKey: Self.listKey)
+    }
 
-    private static func load() -> [Row] {
-        guard let data = UserDefaults.standard.data(forKey: listKey) else { return [] }
-        return (try? JSONDecoder().decode([Row].self, from: data)) ?? []
+    // Only a missing setting may be seeded from the current devices.
+    nonisolated static func load(_ stored: Any?) -> [Row]? {
+        guard let stored else { return [] }
+        guard let data = stored as? Data, let rows = try? JSONDecoder().decode([Row].self, from: data),
+              !rows.contains(where: { $0.uid.isEmpty }), Set(rows.map(\.uid)).count == rows.count else { return nil }
+        return rows
     }
 
     private func learn(_ outputs: [Found]) {
@@ -171,8 +182,8 @@ final class SoundOutputOrderService: ObservableObject {
         for index in next.indices {
             if let name = real.first(where: { $0.device.uid == next[index].uid })?.device.name, !name.isEmpty { next[index].name = name }
         }
-        let known = Set(next.map(\.uid))
-        let new = real.filter { !known.contains($0.device.uid) }
+        var known = Set(next.map(\.uid))
+        let new = real.filter { !$0.device.uid.isEmpty && known.insert($0.device.uid).inserted }
         let uids = next.isEmpty ? SoundOutputOrder.firstOrder(new.map { ($0.device.uid, $0.kind) }) : new.map(\.device.uid)
         next += uids.compactMap { uid in
             new.first { $0.device.uid == uid }.map { Row(uid: uid, name: $0.device.name, kind: $0.kind.rawValue) }

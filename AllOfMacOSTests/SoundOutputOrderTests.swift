@@ -5,6 +5,16 @@ import XCTest
 
 /// 9.4: where sound goes when devices come and go.
 final class SoundOutputOrderTests: XCTestCase {
+    func testOnlyMissingSoundOrderCanBeSeededFromScratch() throws {
+        typealias Service = SoundOutputOrderService
+        XCTAssertEqual(Service.load(nil), [])
+        XCTAssertNil(Service.load("broken"))
+        XCTAssertNil(Service.load(Data([0])))
+        let row = Service.Row(uid: "usb", name: "Desk", kind: 1, isNever: true)
+        XCTAssertNil(Service.load(try JSONEncoder().encode([row, row])))
+        XCTAssertEqual(Service.load(try JSONEncoder().encode([row])), [row])
+    }
+
     private let order = ["airpods", "usb", "mac", "tv"]
     private func outputs(_ uids: String...) -> [SoundOutputOrder.Output] { uids.map { .init(uid: $0, isAirPlay: $0 == "homepod") } }
 
