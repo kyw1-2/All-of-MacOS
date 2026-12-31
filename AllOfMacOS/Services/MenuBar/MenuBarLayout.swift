@@ -149,7 +149,7 @@ enum MenuBarLayoutPolicy {
 enum MenuBarCommandDrag {
     /// Blocks for about half a second; call off the main thread. Returns the
     /// pointer where it was.
-    static func perform(from start: CGPoint, to end: CGPoint) {
+    static func perform(from start: CGPoint, to end: CGPoint, ticket: MenuBarInputTicket) -> Bool {
         let source = CGEventSource(stateID: .combinedSessionState)
         // Gemini 7.9: no 250 ms freeze of the real mouse after the warp back.
         source?.localEventsSuppressionInterval = 0
@@ -174,24 +174,35 @@ enum MenuBarCommandDrag {
             // 7.27: tagged, so AOM's ⌘-drag trigger ignores its own drag.
             SyntheticInput.post(event, tap: .cghidEventTap)
         }
+        guard ticket.current, !ScreenLock.isLocked, !CGEventSource.buttonState(.combinedSessionState, button: .left) else { return false }
         CGWarpMouseCursorPosition(start)
         mouse(.mouseMoved, start, command: false)
         usleep(40_000)
+        guard ticket.current else { return false }
         key(true)
+        defer {
+            key(false)
+            if let original, ticket.current { CGWarpMouseCursorPosition(original) }
+        }
         usleep(40_000)
+        guard ticket.current, !ScreenLock.isLocked else { return false }
         mouse(.leftMouseDown, start)
+        var last = start
+        defer {
+            mouse(.leftMouseUp, last)
+            usleep(40_000)
+        }
         usleep(90_000)
         let steps = 14
         for step in 1...steps {
+            guard ticket.current else { return false }
             let t = CGFloat(step) / CGFloat(steps)
-            mouse(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t))
+            last = CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t)
+            mouse(.leftMouseDragged, last)
             usleep(16_000)
         }
         usleep(90_000)
-        mouse(.leftMouseUp, end)
-        usleep(40_000)
-        key(false)
-        if let original { CGWarpMouseCursorPosition(original) }
+        return ticket.current
     }
 }
 
@@ -642,10 +653,10 @@ final class MenuBarLayoutModel: ObservableObject {
         let target = entry.item
         let neighborItem = neighbor.flatMap { key in items.first { $0.id == key }?.item }
         let request = MoveUndo(item: target, section: section, neighbor: neighborItem)
+        let input = MenuBarInputTicket()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
             guard let self else { return }
             let frames = hider.axFrames()
-            let displays = MenuBarStripPolicy.displays()
             let apps = AOMMenuShelfPolicy.orderedApps(NSWorkspace.shared.runningApplications.filter {
                 $0.processIdentifier == target.pid || $0.processIdentifier == neighborItem?.pid })
             self.worker.async { [weak self] in
@@ -660,17 +671,16 @@ final class MenuBarLayoutModel: ObservableObject {
                 let to = MenuBarLayoutPolicy.dropPoint(section: section, before: before, toggle: frames.toggle,
                                                        divider: frames.divider, always: frames.always)
                 var moved = false
-                if let from, let to, from.width > 0, (neighbor == nil || before != nil),
-                   MenuBarLayoutPolicy.isVisible(from, displays: displays),
-                   before.map({ MenuBarLayoutPolicy.isVisible($0, displays: displays) }) ?? true {
-                    MenuBarCommandDrag.perform(from: CGPoint(x: from.midX, y: from.midY), to: to)
-                    moved = true
+                if let from, let to, snapshot.appsLeft == 0, neighbor == nil || before != nil,
+                   input.contains(from), input.contains(CGRect(origin: to, size: CGSize(width: 1, height: 1))),
+                   before.map(input.contains) ?? true {
+                    moved = MenuBarCommandDrag.perform(from: CGPoint(x: from.midX, y: from.midY), to: to, ticket: input)
                 }
                 usleep(450_000)
                 AOMMain.async { [weak self] in
                     guard let self else { return }
                     self.busy = false
-                    if !moved {
+                    if !moved || !input.current {
                         hider.endInspection()
                         if neighbor == nil || neighborItem != nil { self.unconfirmedMove = request }
                         self.status = "\(target.displayName) isn't on screen (behind the notch?). ⌘-drag it yourself, then Refresh."
