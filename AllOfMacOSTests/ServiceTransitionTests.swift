@@ -5,6 +5,22 @@ import XCTest
 @testable import AllOfMacOS
 
 final class ServiceTransitionTests: XCTestCase {
+    func testAppRestWaitsForBothWakeAndActiveSession() {
+        var state = AppRest.Availability()
+        XCTAssertTrue(state.ready)
+        state.inactive = true
+        state.asleep = true
+        state.inactive = false
+        XCTAssertFalse(state.ready)
+        state.inactive = true
+        state.asleep = false
+        XCTAssertFalse(state.ready)
+        state.inactive = false
+        XCTAssertTrue(state.ready)
+        state.shuttingDown = true
+        XCTAssertFalse(state.ready)
+    }
+
     func testWorkspaceReparkKeepsUnmovedWindowsAndActualLanding() {
         let target = WindowManager.Target(window: AXUIElementCreateApplication(getpid()), pid: getpid())
         let old = CGRect(x: 999, y: 799, width: 400, height: 300)
