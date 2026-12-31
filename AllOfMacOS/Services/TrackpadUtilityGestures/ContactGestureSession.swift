@@ -156,8 +156,12 @@ struct ContactGestureSession {
     static func edgeSwipe(origin: TouchPoint, dx: Float, dy: Float) -> TrackpadGesture? {
         let edge: Float = 0.12
         let horizontal = abs(dx) > abs(dy)
-        if origin.x < edge { return dy > 0 ? .oneFingerSwipeUpOnLeftEdge : .oneFingerSwipeDownOnLeftEdge }
-        if origin.x > 1 - edge { return dy > 0 ? .oneFingerSwipeUpOnRightEdge : .oneFingerSwipeDownOnRightEdge }
+        // At a corner either edge is possible. Travel across a side is
+        // not a downward swipe just because dy is zero.
+        if !horizontal, dy != 0 {
+            if origin.x < edge { return dy > 0 ? .oneFingerSwipeUpOnLeftEdge : .oneFingerSwipeDownOnLeftEdge }
+            if origin.x > 1 - edge { return dy > 0 ? .oneFingerSwipeUpOnRightEdge : .oneFingerSwipeDownOnRightEdge }
+        }
         if origin.y > 1 - edge {
             return horizontal ? (dx > 0 ? .oneFingerSwipeRightOnTopEdge : .oneFingerSwipeLeftOnTopEdge) : nil
         }

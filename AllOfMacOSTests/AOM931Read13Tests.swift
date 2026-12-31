@@ -85,6 +85,15 @@ final class AOM931Read13Tests: XCTestCase {
 
     // MARK: Touch frames
 
+    func testEdgeSwipeFollowsTravelAtCornersAndIgnoresMotionAcrossASide() {
+        let side = TouchPoint(id: 1, x: 0.01, y: 0.5, size: 1)
+        let corner = TouchPoint(id: 1, x: 0.99, y: 0.99, size: 1)
+        XCTAssertNil(ContactGestureSession.edgeSwipe(origin: side, dx: 0.13, dy: 0))
+        XCTAssertNil(ContactGestureSession.edgeSwipe(origin: side, dx: 0.13, dy: -0.01))
+        XCTAssertEqual(ContactGestureSession.edgeSwipe(origin: corner, dx: -0.2, dy: 0), .oneFingerSwipeLeftOnTopEdge)
+        XCTAssertEqual(ContactGestureSession.edgeSwipe(origin: corner, dx: 0, dy: -0.2), .oneFingerSwipeDownOnRightEdge)
+    }
+
     private func fingers(_ count: Int, y: Float = 0.5) -> [TouchPoint] {
         (0..<count).map { TouchPoint(id: $0 + 1, x: 0.4 + Float($0) * 0.1, y: y, size: 1) }
     }
