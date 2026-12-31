@@ -89,7 +89,10 @@ struct AOMToolScaffold<Bar: View, Content: View, Status: View>: View {
                 }
                 content
             }
-            .padding(AOMSpace.x4)
+            .padding([.horizontal, .top], AOMSpace.x4)
+            // 9.16: a list runs on to the edge and rests above it. It was cut
+            // off over an empty strip.
+            .safeAreaPadding(.bottom, AOMSpace.x4)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if let job { AOMJobFoot(job: job) { statusLine } } else { statusLine }
         }

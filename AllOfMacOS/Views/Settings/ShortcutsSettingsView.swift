@@ -177,7 +177,7 @@ struct LauncherShortcutSettings: View {
             .help("Open the launcher directly, even when its global shortcut is unavailable")
         }) {
             LauncherShortcutSection(embedded: true, visit: visit)
-            AOMDivider().padding(.leading, AOMSpace.rowSymbolInset)
+            AOMRowDivider(inset: AOMSpace.rowSymbolInset)
             QuickEntryShortcutSettings(visit: visit)
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS

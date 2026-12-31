@@ -60,7 +60,7 @@ struct AOMAISettingsView: View {
                     VStack(spacing: 0) {
                         ForEach(AOMAIProvider.allCases) { provider in
                             AOMAIProviderSettingsRow(provider: provider, refresh: refresh)
-                            if provider != AOMAIProvider.allCases.last { Divider().padding(.leading, 52) }
+                            if provider != AOMAIProvider.allCases.last { AOMRowDivider(inset: 52) }
                         }
                     }
                     .aomCard(padding: 0)

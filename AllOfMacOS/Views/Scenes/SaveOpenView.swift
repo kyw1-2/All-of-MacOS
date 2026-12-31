@@ -206,7 +206,7 @@ struct SaveOpenView: View {
                     AOMSection(group.title, detail: "\(group.items.filter { !model.isOff($0) }.count) of \(group.items.count)") {
                         LazyVStack(spacing: 0) {
                             ForEach(group.items) { item in
-                                if item.id != group.items.first?.id { AOMDivider().padding(.leading, AOMSpace.rowInset) }
+                                if item.id != group.items.first?.id { AOMRowDivider() }
                                 row(item)
                             }
                         }
@@ -232,9 +232,13 @@ struct SaveOpenView: View {
         let isOff = model.isOff(item)
         return Toggle(isOn: Binding(get: { !isOff }, set: { _ in model.toggle(item) })) {
             HStack(spacing: AOMSpace.x2) {
-                if let icon = AOMIconCache.app(item.bundleID) {
-                    Image(nsImage: icon).resizable().frame(width: 18, height: 18).accessibilityHidden(true)
+                Group {
+                    if let icon = AOMIconCache.app(item.bundleID) { Image(nsImage: icon).resizable() } else {
+                        // The names stay in one line under each other.
+                        Image(systemName: "app.dashed").foregroundStyle(AOMColor.textGuide)
+                    }
                 }
+                .frame(width: 18, height: 18).accessibilityHidden(true)
                 Text(item.title).aomText(AOMFont.body, isOff ? AOMColor.textGuide : AOMColor.text).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: AOMSpace.x2)
                 Text(item.detail).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).truncationMode(.middle)

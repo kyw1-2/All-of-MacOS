@@ -86,7 +86,7 @@ struct LocalServersView: View {
     private func rows(_ servers: [LocalServer]) -> some View {
         VStack(spacing: 0) {
             ForEach(servers) { server in
-                if server.id != servers.first?.id { AOMDivider().padding(.leading, AOMSpace.rowInset) }
+                if server.id != servers.first?.id { AOMRowDivider() }
                 LocalServerRow(server: server, ending: model.ending[server.id], model: model)
             }
         }

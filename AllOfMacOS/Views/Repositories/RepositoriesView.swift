@@ -89,7 +89,7 @@ struct RepositoriesView: View {
     private func rows(_ rows: [RepositoriesModel.Row]) -> some View {
         LazyVStack(spacing: 0) {
             ForEach(rows) { row in
-                if row.id != rows.first?.id { AOMDivider().padding(.leading, AOMSpace.rowInset) }
+                if row.id != rows.first?.id { AOMRowDivider() }
                 RepositoryRow(row: row, model: model)
             }
         }
