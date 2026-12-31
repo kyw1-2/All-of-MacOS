@@ -9,6 +9,7 @@ final class AOMSoundWatch {
     private let selectors: [AudioObjectPropertySelector]
     private let told: @MainActor () -> Void
     private var list: AOMAudioWatch?
+    private var restart: NSObjectProtocol?
     private var apps: [AudioObjectID: [AOMAudioWatch]] = [:]
     private var isTelling = false
 
@@ -17,11 +18,29 @@ final class AOMSoundWatch {
         guard #available(macOS 14.2, *) else { return nil }
         self.selectors = selectors
         self.told = told
-        guard let list = AOMAudioWatch(kAudioHardwarePropertyProcessObjectList, told: { [weak self] in
+        listen()
+        guard list != nil else { return nil }
+        AudioServiceRestart.watch()
+        restart = NotificationCenter.default.addObserver(forName: AudioServiceRestart.didRestart, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.listen()
+                self?.tell()
+            }
+        }
+    }
+
+    deinit {
+        if let restart { NotificationCenter.default.removeObserver(restart) }
+    }
+
+    @available(macOS 14.2, *)
+    private func listen() {
+        // A reused object number needs a fresh listener too.
+        apps.removeAll()
+        list = AOMAudioWatch(kAudioHardwarePropertyProcessObjectList) { [weak self] in
             self?.follow()
             self?.tell()
-        }) else { return nil }
-        self.list = list
+        }
         follow()
     }
 
