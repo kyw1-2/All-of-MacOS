@@ -39,7 +39,7 @@ struct AOMThemeSettingsRow: View {
                 Button("Restore Defaults") { store.reset() }
                     .buttonStyle(AOMSoftButtonStyle())
                     .disabled(theme == .standard)
-                    .help("Back to macOS's own greys and the standard contrast")
+                    .help("Back to macOS's own grays and the standard contrast")
             }
             HStack(spacing: AOMSpace.x4) {
                 AOMThemeThumbnail(theme: theme, dark: false, accent: accent)

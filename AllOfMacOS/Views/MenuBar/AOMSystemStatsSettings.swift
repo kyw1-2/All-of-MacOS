@@ -55,7 +55,7 @@ struct AOMSystemStatsSettings: View {
         if embedded {
             rows
         } else {
-            AOMSection("System Stats") { rows }
+            AOMSection("CPU, Memory and Network") { rows }
         }
     }
 

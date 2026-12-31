@@ -182,7 +182,7 @@ struct DormantFeature: Identifiable {
         let dialogs = FilesSettings.shared.dialogHelper
         list.append(DormantFeature(
             id: "R13", title: "Open and Save dialog helper", symbol: "folder.badge.gearshape",
-            state: dialogs ? "On" : "Off", why: "Recent and favourite folders in every upload and save dialog",
+            state: dialogs ? "On" : "Off", why: "Recent and favorite folders in every upload and save dialog",
             place: "Files › Open and Save Dialogs", isOn: dialogs, kind: .turnOn) { FilesSettings.shared.dialogHelper = true })
 
         // R14

@@ -227,7 +227,7 @@ struct MenuBarBarPane: View {
                 }
             }
         }
-        AOMSection("Behaviour") {
+        AOMSection("Behavior") {
             Group {
                 AOMToggleRow("Show hidden icons in the Bar", detail: "Instead of swapping them into the menu bar (also in General)",
                              symbol: "menubar.dock.rectangle", isOn: bar.binding)

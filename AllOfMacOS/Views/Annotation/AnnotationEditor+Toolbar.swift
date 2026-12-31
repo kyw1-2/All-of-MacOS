@@ -873,7 +873,7 @@ extension AnnotationEditorView {
             } else if tool == .move {
                 // 8.16 (N11)
                 Toggle("Smart guides", isOn: $smartGuidesEnabled).toggleStyle(.checkbox).font(AOMFont.callout)
-                    .help("Snap to edges, centres, equal spacing and text lines while moving")
+                    .help("Snap to edges, centers, equal spacing and text lines while moving")
                 Text("Hold Command ⌘ to place freely.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
             Spacer()
