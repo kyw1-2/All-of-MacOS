@@ -194,19 +194,19 @@ struct InputSourcesBadgeRow: View {
                     .labelsHidden()
                     .toggleStyle(AOMRowSwitchStyle())
             }
-            HStack(spacing: AOMSpace.x2) {
-                AOMPopUp("Where", selection: $position, InputSourceBadgePosition.allCases) { Text($0.title).tag($0) }
-                .fixedSize()
-                Spacer(minLength: AOMSpace.x3)
-                Button("Preview") {
-                    let id = InputSources.currentID() ?? "com.apple.keylayout.ABC"
-                    let name = InputSources.enabled().first { $0.id == id }?.name ?? id
-                    InputSourceBadge.shared.show(InputSourceBadgeLogic.glyph(id: id, name: name), name: name)
+            AOMSettingRow("Where", indent: true) {
+                HStack(spacing: AOMSpace.x2) {
+                    AOMPopUp("Where", selection: $position, InputSourceBadgePosition.allCases) { Text($0.title).tag($0) }
+                        .labelsHidden()
+                        .fixedSize()
+                    Button("Preview") {
+                        let id = InputSources.currentID() ?? "com.apple.keylayout.ABC"
+                        let name = InputSources.enabled().first { $0.id == id }?.name ?? id
+                        InputSourceBadge.shared.show(InputSourceBadgeLogic.glyph(id: id, name: name), name: name)
+                    }
+                    .help("Shows the badge for the current input source")
                 }
-                .help("Shows the badge for the current input source")
             }
-            .padding(.horizontal, AOMSpace.rowInset)
-            .padding(.vertical, AOMSpace.x2)
             .dependentSetting(on: isOn)
         }
         .onChange(of: isOn) { _, value in
