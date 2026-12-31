@@ -166,6 +166,7 @@ enum SoundRecordingInput {
 }
 
 enum SoundFileEnd: Equatable {
+    static let restartProblem = "Core Audio restarted."
     case nothing, failed(String), silent(URL), made(URL)
     /// 9.6.2: a full disk, say: what came before it is in the file.
     case cut(URL, String)
@@ -198,6 +199,7 @@ private final class SoundFile: @unchecked Sendable {
     private var file: ExtAudioFileRef?
     private var createdIdentity: String?
     private var formatWatch: AOMPropertyListener?
+    private var restartWatch: AOMPropertyListener?
     private var isOver = false
     private var problem: String?
 
@@ -214,6 +216,14 @@ private final class SoundFile: @unchecked Sendable {
     func follow() {
         LocalAudioCapture.queue.async { [self] in
             guard !isOver, problem == nil else { return }
+            // The shared delayed restart signal can arrive in the next take.
+            // Tie this listener to the file and serialize it with end().
+            if restartWatch == nil {
+                restartWatch = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject),
+                    AOMCoreAudio.address(kAudioHardwarePropertyServiceRestarted), on: LocalAudioCapture.queue) { [weak self] in
+                    self?.serviceRestarted()
+                }
+            }
             let owners = AppAudioEngine.processObjectsByOwner()
             switch source {
             case .mac:
@@ -321,6 +331,17 @@ private final class SoundFile: @unchecked Sendable {
         return file
     }
 
+    private func serviceRestarted() {
+        guard !isOver, problem == nil else { return }
+        // HAL has discarded the IOProc and may already have reassigned its
+        // object numbers. Only the file still belongs to this recording.
+        formatWatch?.forget()
+        proc = nil
+        tap = AudioObjectID(kAudioObjectUnknown)
+        device = AudioObjectID(kAudioObjectUnknown)
+        fail(SoundFileEnd.restartProblem)
+    }
+
     private func fail(_ why: String) {
         problem = why
         takeApart()
@@ -328,6 +349,7 @@ private final class SoundFile: @unchecked Sendable {
     }
 
     private func takeApart() {
+        restartWatch = nil
         formatWatch = nil
         if tap != kAudioObjectUnknown || device != kAudioObjectUnknown { LocalAudioCapture.takeApart(tapID: tap, aggregateID: device, procID: proc) }
         proc = nil

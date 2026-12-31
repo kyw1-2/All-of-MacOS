@@ -18,6 +18,8 @@ final class ServiceTransitionTests: XCTestCase {
         let url = URL(fileURLWithPath: "/take.m4a")
         for silent in [true, false] {
             XCTAssertEqual(SoundFileEnd.recorded(url, problem: "format", silent: silent), .cut(url, "format"))
+            XCTAssertEqual(SoundFileEnd.recorded(url, problem: SoundFileEnd.restartProblem, silent: silent),
+                           .cut(url, SoundFileEnd.restartProblem))
         }
         XCTAssertEqual(SoundFileEnd.recorded(url, problem: nil, silent: false), .made(url))
     }
