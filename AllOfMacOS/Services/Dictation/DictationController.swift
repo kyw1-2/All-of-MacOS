@@ -223,7 +223,7 @@ final class DictationController: ObservableObject {
               let app = NSWorkspace.shared.frontmostApplication,
               !TriggerSuppression.shared.isPaused, !TriggerSuppression.shared.isPaused(forApp: app.bundleIdentifier) else { return false }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
-            GestureHUD.shared.show(title: "Dictation", detail: "Allow microphone access in Settings › Dictation first.", kind: .permission)
+            GestureHUD.shared.show(title: "Dictation", detail: "Allow microphone access in Settings › Typing & Input first.", kind: .permission)
             return false
         }
         let id = UUID()

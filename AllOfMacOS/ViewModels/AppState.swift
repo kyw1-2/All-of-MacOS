@@ -649,7 +649,7 @@ class AppState: ObservableObject {
         let note = removed == 0 ? "" : "\n\n\(removed) action\(removed == 1 ? " uses a feature" : "s use features") "
             + "All of MacOS no longer has. Each is kept as a notice that names it; change or remove it in Automations."
         presetOperationReporter("Preset Imported",
-                                "What it replaced is kept in Settings › Backups as \(kept.lastPathComponent)." + note,
+                                "What it replaced is kept in Settings › Advanced › Backups as \(kept.lastPathComponent)." + note,
                                 removed == 0 ? .success : .actionNeeded)
         return true
     }
@@ -690,7 +690,7 @@ class AppState: ObservableObject {
                                               protecting: confirmed.url) else { return false }
         guard let settings = confirmed.settings else {
             presetOperationReporter("Backup Restored",
-                                    "What it replaced is kept in Settings › Backups as \(kept.lastPathComponent).", .success)
+                                    "What it replaced is kept in Settings › Advanced › Backups as \(kept.lastPathComponent).", .success)
             return true
         }
         SettingsChangeLog.shared.by(.restore)
@@ -699,7 +699,7 @@ class AppState: ObservableObject {
         let count = applied.set + applied.removed
         presetOperationReporter("Backup Restored",
                                 "Automations and \(count) setting\(count == 1 ? "" : "s") restored. What they replaced, "
-                                + "automations and settings, is kept in Settings › Backups as \(kept.lastPathComponent).\n\n"
+                                + "automations and settings, is kept in Settings › Advanced › Backups as \(kept.lastPathComponent).\n\n"
                                 + "Quit and reopen All of MacOS so every part uses the restored settings. "
                                 + "Whether automation is paused is not part of a backup and did not change.", .actionNeeded)
         return true

@@ -124,7 +124,7 @@ final class AppKeysService: ObservableObject {
         case .hide(let id): NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.hide()
         case .open(let id):
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {
-                GestureHUD.shared.show(title: "\(AOMAppDisplayName.name(id)) isn't installed", detail: "Its letter is in Settings › Input", icon: "questionmark.app")
+                GestureHUD.shared.show(title: "\(AOMAppDisplayName.name(id)) isn't installed", detail: "Its letter is in Settings › Typing & Input", icon: "questionmark.app")
                 return
             }
             // Opened, not only activated: one without a window gets one, as from the Dock.
