@@ -144,6 +144,19 @@ final class AOM94AutomationRunsTests: XCTestCase {
         XCTAssertEqual(runs.runs(of: id).count, AutomationRuns.kept)
     }
 
+    func testFirstRunAfterACutLineSurvivesRestart() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("runs.jsonl")
+        try Data("{\"id\":".utf8).write(to: file)
+        let runs = AutomationRuns(file: file), id = UUID()
+        runs.add(AutomationRun(trigger: id, app: "Fixture", outcome: .ran))
+        runs.flush(waits: true)
+        let saved = AutomationRuns.read(try Data(contentsOf: file))
+        XCTAssertEqual(saved.runs[id]?.map(\.outcome), [.ran])
+    }
+
     /// Only what is new is added to the file; a line that was cut off is left out.
     func testTheFileGrowsByWhatIsNew() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom94-runs-\(UUID().uuidString)")

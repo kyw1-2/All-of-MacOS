@@ -338,9 +338,15 @@ final class AutomationRuns {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             return try data.write(to: file, options: .atomic)
         }
-        let handle = try FileHandle(forWritingTo: file)
+        let handle = try FileHandle(forUpdating: file)
         defer { try? handle.close() }
-        try handle.seekToEnd()
+        let end = try handle.seekToEnd()
+        if end > 0 {
+            try handle.seek(toOffset: end - 1)
+            let last = try handle.read(upToCount: 1)
+            try handle.seekToEnd()
+            if last?.first != 10 { try handle.write(contentsOf: Data([10])) }
+        }
         try handle.write(contentsOf: data)
     }
 
