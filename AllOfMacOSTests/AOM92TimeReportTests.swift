@@ -32,6 +32,25 @@ final class AOM92TimeReportTests: XCTestCase {
         return ledger
     }
 
+    func testTimeSaveLeavesUnreadableDayWhenMoveFails() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("2026-12-25.json")
+        XCTAssertEqual(TimeTracker.openDay(file).destination, file)
+        let original = Data("partial day".utf8)
+        try original.write(to: file)
+        let opened = TimeTracker.openDay(file) { _, _ in throw CocoaError(.fileWriteNoPermission) }
+        XCTAssertNotEqual(opened.destination, file)
+        XCTAssertTrue(TimeTracker.isDayRecord(opened.destination.lastPathComponent))
+        let records = ledger([(0, "editor", nil), (30, "editor", nil)]).kept
+        try JSONEncoder().encode(records).write(to: opened.destination, options: .atomic)
+        XCTAssertEqual(try Data(contentsOf: file), original)
+        XCTAssertEqual(TimeTracker.openDay(opened.destination).segments, records)
+        XCTAssertEqual(TimeTracker.openDay(file).destination, file)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
     func testClockRollbackDoesNotShortenCompletedWork() {
         let live = ledger([(0, "editor", nil), (30, "editor", nil), (5, "editor", nil)])
         XCTAssertEqual(live.kept.map(\.duration), [30])

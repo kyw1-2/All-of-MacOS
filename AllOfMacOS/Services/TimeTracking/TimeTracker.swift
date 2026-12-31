@@ -296,6 +296,7 @@ final class TimeTracker: ObservableObject {
 
     private var ledger = TimeLedger()
     private var ledgerDay = ""
+    private var dayFile: URL?
     private var timer: Timer?
     private var activations: NSObjectProtocol?
     private var screenUse: AnyCancellable?
@@ -446,7 +447,13 @@ final class TimeTracker: ObservableObject {
         // every day of them stayed; one read later waits for the save.
         if !ledgerDay.isEmpty, !pastDays.isEmpty { pastDays[ledgerDay] = ledger.kept }
         ledgerDay = day
-        ledger = TimeLedger(segments: Self.load(day: day, settingAsideUnreadable: true))
+        let url = Self.directory.appendingPathComponent("\(day).json")
+        let opened = Self.openDay(url)
+        dayFile = opened.destination
+        if dayFile != url {
+            GestureHUD.shared.show(title: "Time Record Unreadable", detail: "The original was left alone. New time goes to \(opened.destination.lastPathComponent).", kind: .failure)
+        }
+        ledger = TimeLedger(segments: opened.segments)
         today = ledger.kept
     }
 
@@ -454,13 +461,12 @@ final class TimeTracker: ObservableObject {
     /// quit (the default) it waits for the write, so nothing is lost. The
     /// folder is pruned at most once an hour instead of on every save.
     func save(synchronously: Bool = true) {
-        guard !ledgerDay.isEmpty, isUnsaved else {
+        guard let url = dayFile, isUnsaved else {
             if synchronously { Self.ioQueue.sync {} } // one that is still being written
             return
         }
         isUnsaved = false
         lastSave = Date()
-        let url = Self.directory.appendingPathComponent("\(ledgerDay).json")
         let segments = ledger.kept
         let prunes = Date().timeIntervalSince(lastPrune) > 3600
         if prunes { lastPrune = Date() }
@@ -476,20 +482,30 @@ final class TimeTracker: ObservableObject {
         if synchronously { Self.ioQueue.sync(execute: work) } else { Self.ioQueue.async(execute: work) }
     }
 
-    nonisolated static func load(day: String, settingAsideUnreadable: Bool = false) -> [TimeSegment] {
+    nonisolated static func load(day: String) -> [TimeSegment] {
         let url = directory.appendingPathComponent("\(day).json")
-        if let data = try? Data(contentsOf: url),
-           let segments = try? JSONDecoder().decode([TimeSegment].self, from: data) { return segments }
-        // 7.60 (line audit W18): a record of today that exists but can't be
-        // read is set aside, not replaced by today's next save. The name still
-        // reads as that day's record, so pruning and Erase All reach it.
-        if settingAsideUnreadable, FileManager.default.fileExists(atPath: url.path) {
-            let aside = directory.appendingPathComponent("\(day).json.unreadable-\(Int(Date().timeIntervalSince1970)).json")
-            do { try FileManager.default.moveItem(at: url, to: aside) } catch {
+        return (try? JSONDecoder().decode([TimeSegment].self, from: Data(contentsOf: url))) ?? []
+    }
+
+    nonisolated static func openDay(_ url: URL, move: (URL, URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: $1) })
+        -> (segments: [TimeSegment], destination: URL) {
+        do {
+            return (try JSONDecoder().decode([TimeSegment].self, from: Data(contentsOf: url)), url)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return ([], url)
+        } catch {
+            let folder = url.deletingLastPathComponent()
+            let aside = folder.appendingPathComponent("\(url.lastPathComponent).unreadable-\(UUID().uuidString).json")
+            do {
+                guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { throw error }
+                try move(url, aside)
+                return ([], url)
+            } catch {
                 GestureLog.shared.logFromAnyThread("Time tracking: could not set aside \(url.lastPathComponent): \(error.localizedDescription)", level: .error)
+                let recovery = folder.appendingPathComponent("\(url.lastPathComponent).recovered-\(UUID().uuidString).json")
+                return ([], recovery)
             }
         }
-        return []
     }
 
     /// Finished days as they were read. A day that is over never changes, and
@@ -565,6 +581,7 @@ final class TimeTracker: ObservableObject {
         var failure: String?
         let directory = Self.directory
         Self.ioQueue.sync { failure = Self.erase(directory) }
+        if failure == nil, !ledgerDay.isEmpty { dayFile = directory.appendingPathComponent(ledgerDay + ".json") }
         if let failure {
             GestureHUD.shared.show(title: "Time Records Not Fully Erased", detail: "Some records are still on this Mac: \(failure)")
         }
