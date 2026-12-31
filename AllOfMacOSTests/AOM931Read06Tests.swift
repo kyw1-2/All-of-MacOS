@@ -84,6 +84,8 @@ final class AOM931Read06Tests: XCTestCase {
         let all = [mouse, speaker, away]
         XCTAssertEqual(BluetoothBatteries.connected(name: "", address: "10-20-30-40-50-6f", in: all), speaker, "by its address, however it is written")
         XCTAssertEqual(BluetoothBatteries.connected(name: "Mouse", address: "", in: all), mouse, "by its name without one")
+        XCTAssertNil(BluetoothBatteries.connected(name: "Mouse", address: "ff-ff-ff-ff-ff-ff", in: all))
+        XCTAssertNil(BluetoothBatteries.connected(name: "Mouse", address: "", in: all + [device("Mouse", "11:22:33:44:55:66")]))
         XCTAssertNil(BluetoothBatteries.connected(name: "Headset", address: "ff-ff-ff-ff-ff-ff", in: all), "never another device's battery")
         XCTAssertNil(BluetoothBatteries.connected(name: "Keyboard", address: "0a-0b-0c-0d-0e-0f", in: all))
         XCTAssertNil(BluetoothBatteries.connected(name: "", address: "", in: all))
