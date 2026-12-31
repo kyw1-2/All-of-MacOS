@@ -143,6 +143,7 @@ final class AutomationRuns {
     /// Oldest first.
     private var runs: [UUID: [AutomationRun]] = [:]
     private var unsaved: Set<UUID> = []
+    private var dirtyTriggers: Set<UUID> = []
     /// What each step was when it last ran, for "Run to Here". Not kept: the
     /// values steps hand on aren't either.
     private var lastSteps: [UUID: [UUID: TriggerAction]] = [:]
@@ -186,7 +187,11 @@ final class AutomationRuns {
             list.append(run)
             unsaved.insert(run.id)
         }
-        if list.count > Self.kept { list.removeFirst(list.count - Self.kept) }
+        dirtyTriggers.insert(run.trigger)
+        if list.count > Self.kept {
+            for gone in list.prefix(list.count - Self.kept) { unsaved.remove(gone.id) }
+            list.removeFirst(list.count - Self.kept)
+        }
         runs[run.trigger] = list
         if !steps.isEmpty {
             // A step that was kept stays as it was known.
@@ -267,6 +272,7 @@ final class AutomationRuns {
         runs = [:]
         lastSteps = [:]
         unsaved = []
+        dirtyTriggers = []
         saving?.cancel()
         saving = nil
         isLoaded = true
@@ -350,6 +356,14 @@ final class AutomationRuns {
         try handle.write(contentsOf: data)
     }
 
+    nonisolated static func pending(in runs: [UUID: [AutomationRun]], ids: Set<UUID>, triggers: Set<UUID>) -> [AutomationRun] {
+        var result: [AutomationRun] = []
+        for trigger in triggers {
+            for run in runs[trigger] ?? [] where ids.contains(run.id) { result.append(run) }
+        }
+        return result.sorted { $0.at < $1.at }
+    }
+
     /// `waits` at quit: the write is done when this returns.
     func flush(waits: Bool = false) {
         saving?.cancel()
@@ -359,7 +373,8 @@ final class AutomationRuns {
             if waits { Self.queue.sync {} }
             return
         }
-        let new = runs.values.flatMap { $0 }.filter { unsaved.contains($0.id) }.sorted { $0.at < $1.at }
+        let new = Self.pending(in: runs, ids: unsaved, triggers: dirtyTriggers)
+        dirtyTriggers = []
         unsaved = []
         let epoch = epoch
         let write = {
@@ -368,6 +383,7 @@ final class AutomationRuns {
                 AOMMain.async { [weak self] in
                     guard let self, epoch == self.epoch else { return }
                     unsaved.formUnion(new.map(\.id))
+                    dirtyTriggers.formUnion(new.map(\.trigger))
                 }
             }
         }

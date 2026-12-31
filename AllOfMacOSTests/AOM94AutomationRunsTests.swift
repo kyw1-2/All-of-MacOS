@@ -144,6 +144,23 @@ final class AOM94AutomationRunsTests: XCTestCase {
         XCTAssertEqual(runs.runs(of: id).count, AutomationRuns.kept)
     }
 
+    func testFlushSelectionInTenThousandRunLines() {
+        let triggers = (0..<400).map { _ in UUID() }
+        let lines = (0..<10_000).map { i -> AutomationRun in
+            var run = AutomationRun(trigger: triggers[i % triggers.count], app: "Fixture", outcome: .ran)
+            run.at = Date(timeIntervalSince1970: Double(i))
+            return run
+        }
+        let decoded = AutomationRuns.read(AutomationRuns.lines(lines))
+        XCTAssertEqual(decoded.lines, 10_000)
+        let dirty = Set(lines.suffix(3).map(\.id))
+        let changed = Set(lines.suffix(3).map(\.trigger))
+        let before = { decoded.runs.values.flatMap { $0 }.filter { dirty.contains($0.id) }.sorted { $0.at < $1.at } }
+        let after = { AutomationRuns.pending(in: decoded.runs, ids: dirty, triggers: changed) }
+        XCTAssertEqual(after(), Array(lines.suffix(3)))
+        Speed99.compare("services916-runs-flush-10000", before: before, after: after)
+    }
+
     func testQuitWaitsForAlreadyQueuedWritesAndClears() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
