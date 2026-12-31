@@ -146,7 +146,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
         Task { _ = try? await ScreenRecordingService.shared.stopRecording(); refresh() }
     }
 
-    /// "Until 3:45 PM", as a sentence of its own.
+    /// "Until 15:45", as a sentence of its own.
     var keepAwakeWords: String? { keepAwakeRemaining.map { $0.prefix(1).uppercased() + $0.dropFirst() } }
 
     /// Anything running that the panel lists on top.

@@ -216,7 +216,7 @@ extension QuickCommandPalette {
         }
         if id.hasPrefix("event.") {
             guard let event = schedule.events?.first(where: { "event.\($0.id)" == id }) else { return nil }
-            var fields: [(String, String)] = [("When", event.isAllDay ? "All day" : "\(event.start.formatted(date: .abbreviated, time: .shortened)) – \(PaletteSchedule.clock(event.end))")]
+            var fields: [(String, String)] = [("When", event.isAllDay ? "All day" : "\(event.start.aomStamp) – \(PaletteSchedule.clock(event.end))")]
             fields.append(("Calendar", event.calendar))
             if let location = event.location { fields.append(("Where", location)) }
             if let link = event.meetingLink { fields.append(("Meeting", link.host ?? link.absoluteString)) }

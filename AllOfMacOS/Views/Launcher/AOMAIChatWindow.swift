@@ -86,7 +86,7 @@ private struct AOMAIChatList: View {
                 ForEach(history.records) { record in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(record.title).lineLimit(1).help(record.title)
-                        Text(record.date.formatted(date: .abbreviated, time: .shortened))
+                        Text(record.date.aomStamp)
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                     }
                     .tag(record.id)

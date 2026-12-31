@@ -629,7 +629,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
 
-    /// "62%, resets 4:10 PM", "New since 4:10 PM".
+    /// "62%, resets 16:10", "New since 16:10".
     nonisolated static func words(_ limit: AgentLimit, now: Date) -> String {
         if limit.isOver(at: now) { return limit.resets.map { "New since \(clock($0, now: now))" } ?? "Previous period, \(limit.percent)% used" }
         let state = limit.isReached ? "Limit reached" : "\(limit.percent)% used"

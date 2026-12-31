@@ -426,10 +426,10 @@ final class SystemToolsModel: ObservableObject {
     private func ownStates() -> [SystemToolID: SystemToolState] {
         var next: [SystemToolID: SystemToolState] = [:]
         let awake = KeepAwakeService.shared
-        next[.keepAwake] = awake.isActive ? .on(awake.origin == .externalDisplay ? "Display connected" : awake.endsAt.map { "Until " + $0.formatted(date: .omitted, time: .shortened) } ?? "On") : .off()
+        next[.keepAwake] = awake.isActive ? .on(awake.origin == .externalDisplay ? "Display connected" : awake.endsAt.map { "Until " + $0.aomTime } ?? "On") : .off()
         next[.windowDim] = SystemToolState(WindowDimmer.shared.isEnabled)
         let timer = SleepTimerService.shared
-        next[.sleepTimer] = timer.isActive ? .on("At " + (timer.firesAt?.formatted(date: .omitted, time: .shortened) ?? "")) : .off()
+        next[.sleepTimer] = timer.isActive ? .on("At " + (timer.firesAt?.aomTime ?? "")) : .off()
         next[.awakeWhileApp] = SystemToolState(AppAwakeService.shared.isActive)
         if let services = VPNModel.shared.lastServices { next[.vpn] = Self.vpnState(services) }
         if let outdated = HomebrewModel.shared.outdated {
@@ -1080,7 +1080,7 @@ final class SystemToolsModel: ObservableObject {
         let timer = SleepTimerService.shared
         let menu = NSMenu()
         if timer.isActive, let date = timer.firesAt {
-            menu.addItem(SystemToolMenuItem(title: "Cancel (Sleeps at \(date.formatted(date: .omitted, time: .shortened)))") {
+            menu.addItem(SystemToolMenuItem(title: "Cancel (Sleeps at \(date.aomTime))") {
                 timer.cancel(); self.succeed(.sleepTimer, "Sleep timer cancelled")
             })
             menu.addItem(.separator())
@@ -1090,7 +1090,7 @@ final class SystemToolsModel: ObservableObject {
         for (title, minutes) in durations {
             menu.addItem(SystemToolMenuItem(title: title) {
                 timer.start(minutes: minutes)
-                let at = timer.firesAt?.formatted(date: .omitted, time: .shortened) ?? ""
+                let at = timer.firesAt?.aomTime ?? ""
                 self.succeed(.sleepTimer, "The Mac sleeps at \(at) (keep All of MacOS open)")
             })
         }

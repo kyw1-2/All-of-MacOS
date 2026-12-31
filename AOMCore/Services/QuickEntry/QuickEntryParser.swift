@@ -184,12 +184,12 @@ public enum QuickEntryParser {
         return QuickEntrySentence(title: title, date: date, hasTime: true)
     }
 
-    /// "Tomorrow 3:00 PM", "Fri 28 Nov" — the preview line.
+    /// "Tomorrow 15:00", "Fri 28 Nov" — the preview line.
     public static func describe(_ sentence: QuickEntrySentence, now: Date = Date(), calendar: Calendar = .current) -> String {
         let dayText: String
         if calendar.isDate(sentence.date, inSameDayAs: now) { dayText = "Today" }
         else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(sentence.date, inSameDayAs: tomorrow) { dayText = "Tomorrow" }
         else { dayText = sentence.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) }
-        return sentence.hasTime ? "\(dayText) \(sentence.date.formatted(date: .omitted, time: .shortened))" : "\(dayText) · all day"
+        return sentence.hasTime ? "\(dayText) \(sentence.date.aomTime)" : "\(dayText) · all day"
     }
 }

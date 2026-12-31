@@ -373,8 +373,8 @@ struct StatisticsView: View {
             return "\(count) lifetime \(figures.fired == 1 ? "run" : "runs") since \(start)"
         }
         let start = now.addingTimeInterval(-interval)
-        let from = start.formatted(date: .abbreviated, time: .shortened)
-        let to = now.formatted(date: .abbreviated, time: .shortened)
+        let from = start.aomStamp
+        let to = now.aomStamp
         // 8.3 (UI pass): "33 inputs" beside "26 runs" read as two counts
         // of one thing; inputs are what was detected, runs what matched.
         return "\(from) – \(to) · \(figures.detected.formatted()) \(figures.detected == 1 ? "input" : "inputs") detected"
@@ -439,14 +439,14 @@ struct StatisticsView: View {
 
         func detailLabel(for date: Date) -> String {
             if unit == .hour {
-                return date.formatted(date: .abbreviated, time: .shortened) + repeatedHourSuffix(date)
+                return date.aomStamp + repeatedHourSuffix(date)
             }
             return label(for: date)
         }
 
         func label(for date: Date) -> String {
             switch unit {
-            case .hour: date.formatted(date: .omitted, time: .shortened)
+            case .hour: date.aomTime
             case .month: date.formatted(.dateTime.month(.abbreviated).year(.twoDigits))
             case .year: date.formatted(.dateTime.year())
             default: date.formatted(.dateTime.month(.abbreviated).day())
@@ -1314,12 +1314,12 @@ enum AOMActivityLog {
     }
 
     /// The time of a line: one time, or the first and last of a run that
-    /// spans more than a minute ("2:10–2:15 AM").
+    /// spans more than a minute ("02:10–02:15").
     static func timeText(_ line: Line, calendar: Calendar = .current) -> String {
-        let latest = line.latest.formatted(date: .omitted, time: .shortened)
+        let latest = line.latest.aomTime
         guard line.count > 1,
               calendar.dateInterval(of: .minute, for: line.earliest)?.start != calendar.dateInterval(of: .minute, for: line.latest)?.start
         else { return latest }
-        return (line.earliest..<line.latest).formatted(.interval.hour().minute())
+        return AOMDayRibbon.clock(of: line.earliest..<line.latest, calendar: calendar)
     }
 }

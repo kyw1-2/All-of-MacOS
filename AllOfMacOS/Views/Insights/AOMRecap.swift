@@ -31,7 +31,7 @@ struct AOMRecap: Equatable {
 
         func barTitle(_ start: Date, isLast: Bool) -> String {
             switch self {
-            case .day: isLast ? "Now" : start.formatted(.dateTime.hour())
+            case .day: isLast ? "Now" : start.aomTime
             case .week: isLast ? "Today" : start.formatted(.dateTime.weekday(.abbreviated))
             case .all: isLast ? "This Week" : start.formatted(.dateTime.month(.abbreviated).day())
             }
@@ -243,7 +243,7 @@ struct AOMRecap: Equatable {
             return calendar.isDate(date, inSameDayAs: day)
         }
 
-        /// "Tuesday 3 PM", "Tuesdays 3 PM".
+        /// "Tuesday 15:00", "Tuesdays 15:00".
         func name(_ slot: Slot) -> String {
             guard rows.indices.contains(slot.row) else { return "" }
             return "\(rows[slot.row].spoken) \(AOMRecapHeatmap.hourLabel(slot.hour))"

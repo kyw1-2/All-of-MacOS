@@ -172,10 +172,10 @@ struct FilesInfoInspector: View {
                     AOMInspectorRow("Size", text: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
                 }
                 if let created = info.created {
-                    AOMInspectorRow("Created", text: created.formatted(date: .abbreviated, time: .shortened))
+                    AOMInspectorRow("Created", text: created.aomStamp)
                 }
                 if let modified = info.modified {
-                    AOMInspectorRow("Modified", text: modified.formatted(date: .abbreviated, time: .shortened))
+                    AOMInspectorRow("Modified", text: modified.aomStamp)
                 }
             }
         }

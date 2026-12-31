@@ -93,7 +93,7 @@ final class KeepAwakeService: ObservableObject {
     var remainingDescription: String? {
         guard let endsAt, isActive else { return isActive ? "until turned off" : nil }
         // 7.27: the end time only; an interval formatter wrote "until 2:00 PM – 3:00 PM".
-        return "until " + endsAt.formatted(date: .omitted, time: .shortened)
+        return "until " + endsAt.aomTime
     }
 
     @discardableResult

@@ -251,7 +251,7 @@ struct CaptureSelectionSnapshot: Equatable {
         guard rows.count > 1 else {
             title = first.displayName
             let file = rows[0].file?.lastPathComponent ?? (rows[0].recording ? "Recording file unavailable" : "Not saved")
-            details = [file, "\(first.pixelWidth) × \(first.pixelHeight)", first.capturedAt.formatted(date: .abbreviated, time: .shortened)]
+            details = [file, "\(first.pixelWidth) × \(first.pixelHeight)", first.capturedAt.aomStamp]
             return
         }
         title = "\(rows.count.formatted()) captures"

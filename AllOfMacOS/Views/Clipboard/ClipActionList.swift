@@ -67,7 +67,7 @@ struct ClipSelectionSnapshot: Equatable {
         if entry.pastesOnce { return "Leaves after one paste" }
         guard let expiry = entry.expiresAt else { return nil }
         let isToday = Calendar.current.isDate(expiry, inSameDayAs: now)
-        return "Leaves " + (isToday ? expiry.formatted(date: .omitted, time: .shortened)
+        return "Leaves " + (isToday ? expiry.aomTime
                                     : expiry.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
     }
 

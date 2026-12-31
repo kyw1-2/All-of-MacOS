@@ -156,7 +156,7 @@ struct LocalServerRow: View {
             TimelineView(.everyMinute) { context in
                 Text(LocalServer.running(context.date.timeIntervalSince(server.startDate)))
                     .aomText(AOMFont.callout, AOMColor.textGuide).monospacedDigit().lineLimit(1).fixedSize()
-                    .help("Running since \(server.startDate.formatted(date: .abbreviated, time: .shortened))")
+                    .help("Running since \(server.startDate.aomStamp)")
             }
         }
     }

@@ -104,7 +104,7 @@ final class FocusSession {
         let minutes = newRun.phaseMinutes
         FocusEnvironment.shared.system.showHUD(
             symbol: "moon.fill", title: "Focus for \(KeepAwakeDurationQuery.title(minutes: minutes))",
-            detail: ["Until \(newRun.phaseEnd.formatted(date: .omitted, time: .shortened))", newRun.roundText.map { "round \($0)" },
+            detail: ["Until \(newRun.phaseEnd.aomTime)", newRun.roundText.map { "round \($0)" },
                      newRun.plan.protection == .untilEnd ? "until it ends" : nil].compactMap { $0 }.joined(separator: " · "),
             seconds: 2)
         changed()
@@ -172,7 +172,7 @@ final class FocusSession {
         hideBlockedApps()
         schedule()
         FocusEnvironment.shared.system.showHUD(symbol: "moon.fill", title: "Round \(current.round) of \(current.plan.rounds)",
-                                               detail: "Until \(current.phaseEnd.formatted(date: .omitted, time: .shortened))", seconds: 1.6)
+                                               detail: "Until \(current.phaseEnd.aomTime)", seconds: 1.6)
         changed()
     }
 
@@ -241,7 +241,7 @@ final class FocusSession {
             symbol: next.phase.isBreak ? "cup.and.saucer" : "moon.fill",
             title: next.phase.isBreak ? "\(next.phase.title) · \(KeepAwakeDurationQuery.title(minutes: Int((next.remaining(at: now) / 60).rounded(.up))))"
                 : "Round \(next.round) of \(next.plan.rounds)",
-            detail: next.phase.isBreak ? "Every app opens until the break ends" : "Until \(next.phaseEnd.formatted(date: .omitted, time: .shortened))",
+            detail: next.phase.isBreak ? "Every app opens until the break ends" : "Until \(next.phaseEnd.aomTime)",
             seconds: 2)
         changed()
     }

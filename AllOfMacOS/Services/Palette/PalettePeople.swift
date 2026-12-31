@@ -168,7 +168,7 @@ final class PaletteSchedule: ObservableObject {
     }
 
     nonisolated static func clock(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
+        date.aomTime
     }
 
     /// Pure: "Today", "Tomorrow", "Monday 24 November".

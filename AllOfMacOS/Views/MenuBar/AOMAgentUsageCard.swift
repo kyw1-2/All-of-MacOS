@@ -233,7 +233,7 @@ struct AOMAgentTable: View {
                 } else if let seen = cells.flatMap(\.readings).map(\.seen).max() {
                     Text(AOMDayRibbon.clock(of: seen)).aomText(AOMFont.caption, AOMColor.textGuide)
                         .help("The newest reading. Each agent’s details have its own time.")
-                        .accessibilityLabel("Last reading \(seen.formatted(date: .abbreviated, time: .shortened))")
+                        .accessibilityLabel("Last reading \(seen.aomStamp)")
                 }
                 Button { monitor.ask(ifOlderThan: 0) } label: {
                     Image(systemName: "arrow.clockwise")
@@ -317,7 +317,7 @@ enum AOMAgentUsage {
             }
             if let reason { parts.append(reason) }
             if let seen = readings.map(\.seen).max() {
-                parts.append("Read " + seen.formatted(date: .abbreviated, time: .shortened))
+                parts.append("Read " + seen.aomStamp)
             }
             return parts.joined(separator: ", ")
         }

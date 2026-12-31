@@ -8,7 +8,7 @@ public enum WeatherError: Error, Equatable {
     public var message: String {
         switch self {
         case .offline: return "No connection"
-        case .limited(let until): return "Open-Meteo asked AOM to wait until \(until.formatted(date: .omitted, time: .shortened))"
+        case .limited(let until): return "Open-Meteo asked AOM to wait until \(until.aomTime)"
         case .failed(let reason): return reason
         }
     }

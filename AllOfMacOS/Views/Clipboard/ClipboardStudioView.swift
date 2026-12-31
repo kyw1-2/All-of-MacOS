@@ -1429,7 +1429,7 @@ struct ClipboardStudioView: View {
     private func details(_ entry: ClipboardEntry) -> [DetailRow] {
         [DetailRow(label: "Kind", value: entry.kind.displayName),
          DetailRow(label: "From", value: entry.sourceName ?? "Unknown app"),
-         DetailRow(label: "Copied", value: entry.lastCopiedAt.formatted(date: .abbreviated, time: .shortened)),
+         DetailRow(label: "Copied", value: entry.lastCopiedAt.aomStamp),
          DetailRow(label: "Contents", value: detailContent?.version == entry.contentVersion ? detailContent?.summary ?? "…" : "…"),
          DetailRow(label: "Pinboards", value: pinboardNames(entry) ?? "None")]
     }

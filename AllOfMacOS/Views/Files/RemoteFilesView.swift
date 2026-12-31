@@ -186,7 +186,7 @@ struct RemoteFilesView: View {
                         Text(item.isFolder ? "" : ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
                             .font(AOMFont.caption).monospacedDigit().lineLimit(1)
                             .frame(width: Self.sizeWidth, alignment: .trailing)
-                        Text(item.modified?.formatted(date: .abbreviated, time: .shortened) ?? "")
+                        Text(item.modified?.aomStamp ?? "")
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                             .frame(width: Self.dateWidth, alignment: .trailing)
                     }

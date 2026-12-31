@@ -1442,7 +1442,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                              accessibilityDescription: nil)
         item.state = service.isActive ? .on : .off
         if service.isActive {
-            item.toolTip = service.endsAt.map { "On until \($0.formatted(date: .omitted, time: .shortened))" } ?? "On until you turn it off"
+            item.toolTip = service.endsAt.map { "On until \($0.aomTime)" } ?? "On until you turn it off"
         }
         let submenu = NSMenu()
         func duration(_ title: String, _ minutes: Int?) -> NSMenuItem {

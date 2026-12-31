@@ -35,7 +35,7 @@ struct FocusSessionSection: View {
         if !week.notes.isEmpty {
             AOMSection("Notes This Week") {
                 ForEach(week.notes.prefix(5)) { note in
-                    AOMSettingRow(note.text, detail: "\(note.ended.formatted(date: .abbreviated, time: .shortened)) · \(note.minutes) min") { EmptyView() }
+                    AOMSettingRow(note.text, detail: "\(note.ended.aomStamp) · \(note.minutes) min") { EmptyView() }
                 }
             }
         }
@@ -60,7 +60,7 @@ struct FocusSessionSection: View {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Text(plan.rounds == 1 ? "minutes" : "min per round")
                     .aomText(AOMFont.headline, AOMColor.text)
-                Text("Plan ends " + Self.finish(plan, from: now).formatted(date: .omitted, time: .shortened))
+                Text("Plan ends " + Self.finish(plan, from: now).aomTime)
                     .aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
             }
             Spacer(minLength: 0)
@@ -127,12 +127,12 @@ struct FocusSessionSection: View {
     private func face(_ run: FocusRun, now: Date, awaits: Bool) -> some View {
         face(progress: awaits ? 1 : run.progress(at: now), isBreak: run.phase.isBreak,
              clock: awaits ? "0:00" : AOMIslandModel.clock(Int(run.remaining(at: now).rounded(.up))),
-             under: run.isPaused(at: now) ? Self.openWords(run) : "Until " + run.phaseEnd.formatted(date: .omitted, time: .shortened),
+             under: run.isPaused(at: now) ? Self.openWords(run) : "Until " + run.phaseEnd.aomTime,
              spoken: Self.spoken(run, now: now, awaits: awaits))
     }
 
     static func openWords(_ run: FocusRun) -> String {
-        run.pausedUntil.map { "Apps open until " + $0.formatted(date: .omitted, time: .shortened) } ?? "Apps open"
+        run.pausedUntil.map { "Apps open until " + $0.aomTime } ?? "Apps open"
     }
 
     private func running(_ run: FocusRun, awaits: Bool) -> some View {

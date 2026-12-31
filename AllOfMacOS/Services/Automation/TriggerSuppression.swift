@@ -114,7 +114,7 @@ enum TriggerSuppressionReason: Equatable, CustomStringConvertible {
         switch self {
         case .paused(let until):
             guard let until else { return "Paused until resumed" }
-            return "Paused until \(until.formatted(date: .omitted, time: .shortened))"
+            return "Paused until \(until.aomTime)"
         case .pausedForApp(let id): return "Paused for \(id)"
         case .holdingModifiers: return "Disabled while holding a modifier key"
         case .recentKeystroke: return "Disabled briefly after a keystroke"

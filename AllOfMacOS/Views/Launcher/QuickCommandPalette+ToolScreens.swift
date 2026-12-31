@@ -161,7 +161,7 @@ extension QuickCommandPalette {
                               icon: "exclamationmark.triangle", group: nil, primary: PaletteAction(title: "Back", effect: .stay) { pop() })]
         }
         let label = { (entry: ClipboardEntry) in
-            [entry.sourceName, entry.lastCopiedAt.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.aomMetaLine()
+            [entry.sourceName, entry.lastCopiedAt.aomStamp].compactMap { $0 }.aomMetaLine()
         }
         let header = "− \(label(one))   + \(label(two))"
         let swap = PaletteAction(title: "Swap Sides", symbol: "arrow.left.arrow.right", effect: .stay) {

@@ -238,14 +238,6 @@ struct BackupSettingsView: View {
     @State private var maxBackups = Double(PresetManager.maxBackups)
     @State private var listing = BackupFolderListing()
 
-    /// Built once, not on every render of the sheet.
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateStyle = .medium
-        f.timeStyle = .short
-        return f
-    }()
-
     var body: some View {
         // The same sections and rows as the other Settings sheets
         // (Permissions, Shortcuts): monochrome symbols, no coloured squircles.
@@ -353,7 +345,7 @@ struct BackupSettingsView: View {
                 AOMInlineEmpty(symbol: "doc.badge.clock", message: "No automatic backups on this Mac yet.")
             } else if let visit = listing.request {
                 ForEach(listing.rows, id: \.url) { backup in
-                    let date = Self.dateFormatter.string(from: backup.date)
+                    let date = backup.date.aomStamp
                     AOMSettingRow(date, detail: backupSubtitle(backup), symbol: "doc.badge.clock") {
                         HStack(spacing: AOMSpace.x2) {
                             Button("Restore…") { confirmRestore(backup.url, date: backup.date, from: visit) }
@@ -419,7 +411,7 @@ struct BackupSettingsView: View {
         let preview = source.preview(current: appState.currentPreset)
         let hasSettings = preview.hasSettings
         let alert = NSAlert()
-        alert.messageText = "Restore the backup from \(Self.dateFormatter.string(from: date))?"
+        alert.messageText = "Restore the backup from \(date.aomStamp)?"
         alert.informativeText = preview.summary + "\n\n"
             + "It replaces your current automations, app profiles and snap layouts"
             + (hasSettings ? ", and optionally your settings" : "")

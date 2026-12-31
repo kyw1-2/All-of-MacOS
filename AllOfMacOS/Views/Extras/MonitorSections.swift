@@ -125,7 +125,7 @@ struct LidAwakeSection: View {
     private var status: (title: String, detail: String, symbol: String)? {
         switch lid.state {
         case .on(let until):
-            return ("Until \(until.formatted(date: .omitted, time: .shortened))",
+            return ("Until \(until.aomTime)",
                     LidAwake.isNeedless ? "With a monitor and the charger, macOS stays awake anyway" : "Don’t put it in a bag: it gets warm", "clock")
         case .asking: return ("Asking the helper", "It takes a moment", "clock")
         case .off, .ended: return nil

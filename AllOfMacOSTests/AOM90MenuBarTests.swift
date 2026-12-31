@@ -101,15 +101,15 @@ final class AOM90MenuBarTests: XCTestCase {
         XCTAssertEqual(AOMTileSize.large.next, .unit)
     }
 
-    /// 1×1 76, 2×1 and 2×2 160 wide, in rows of 88; four columns fit the 360 pt panel.
+    /// 1×1 78, 2×1 and 2×2 164 wide, in rows of 88; four columns fill the 360 pt panel.
     func testTileFrames() {
         func frame(_ column: Int, _ size: AOMTileSize) -> CGRect {
             AOMTileLayout.frame(column: column, row: 0, size: size, unit: AOMSize.tileUnit, height: AOMSize.tileRow, gap: AOMSpace.tileGap)
         }
-        XCTAssertEqual(frame(0, .unit).size, CGSize(width: 76, height: 88))
-        XCTAssertEqual(frame(2, .wide).size, CGSize(width: 160, height: 88))
-        XCTAssertEqual(frame(0, .large).size, CGSize(width: 160, height: 2 * 88 + AOMSpace.tileGap))
-        XCTAssertLessThanOrEqual(frame(2, .wide).maxX, AOMSize.menuPanelWidth - AOMSpace.x3 * 2)
+        XCTAssertEqual(frame(0, .unit).size, CGSize(width: 78, height: 88))
+        XCTAssertEqual(frame(2, .wide).size, CGSize(width: 164, height: 88))
+        XCTAssertEqual(frame(0, .large).size, CGSize(width: 164, height: 2 * 88 + AOMSpace.tileGap))
+        XCTAssertEqual(frame(2, .wide).maxX, AOMSize.menuPanelWidth - AOMSpace.x3 * 2)
     }
 
     /// 9.0-q: a round key says its state in a word, never by its colour alone,

@@ -439,7 +439,7 @@ final class SystemTriggerMonitor {
         guard entry.runsLate, let due = schedule.missed(entry.id, entry.kind, now: now) else { return }
         scheduler(Self.lateDelay) { [weak self] in
             guard let self, let entry = self.entries.first(where: { $0.id == entry.id && $0.kind == entry.kind }) else { return }
-            self.fire(entry, reason: "late, it was due \(due.formatted(date: .abbreviated, time: .shortened))")
+            self.fire(entry, reason: "late, it was due \(due.aomStamp)")
         }
     }
 

@@ -268,7 +268,7 @@ struct AudioWorkspaceView: View {
                     AOMInspectorRow(mix.status == .applied ? "Output" : "Saved Output", text: route.label).help(route.detail)
                 }
                 if let until {
-                    AOMInspectorRow("Muted until", text: until.formatted(date: .omitted, time: .shortened))
+                    AOMInspectorRow("Muted until", text: until.aomTime)
                 } else if app.muted && mix.effectMode != .applied && mix.canInspect {
                     AOMInspectorRow("Mute", text: "On when applied")
                 }

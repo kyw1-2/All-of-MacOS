@@ -160,7 +160,7 @@ struct AOMTimerRow: View {
             AOMRing(fraction: timer.progress(at: now), tint: .amber, lineWidth: 4).frame(width: AOMSpace.x7, height: AOMSpace.x7)
             VStack(alignment: .leading, spacing: 0) {
                 Text(timer.title).aomText(AOMFont.headline, AOMColor.text).lineLimit(1)
-                Text(timer.isPaused ? "Paused" : timer.end.map { "Rings at " + $0.formatted(date: .omitted, time: .shortened) } ?? "")
+                Text(timer.isPaused ? "Paused" : timer.end.map { "Rings at " + $0.aomTime } ?? "")
                     .aomText(AOMFont.callout, AOMColor.textGuide)
             }
             Spacer(minLength: 0)

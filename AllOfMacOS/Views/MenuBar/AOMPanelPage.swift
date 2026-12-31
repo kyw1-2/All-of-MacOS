@@ -668,7 +668,7 @@ struct AOMToolsPage: View {
             // Its name in Edit Controls; the tile reads the displays itself.
             return AOMBrightnessTileHost.state("All displays", count: 0, isKnown: true)
         case "keepAwake":
-            // Under the round key there is room for a figure, not for "until 3:45 PM".
+            // Under the round key there is room for a figure, not for "until 15:45".
             return AOMTileState(title: "Awake", subtitle: model.keepAwakeWords ?? "Off", symbol: "cup.and.saucer.fill",
                                 isOn: model.keepAwake, value: model.keepAwakeMinutesLeft.map { "\($0) min" }, run: { model.keepAwake ? model.stopAwake() : model.keepAwakeHour() })
         case "appAudio":
@@ -761,7 +761,7 @@ private struct AOMMemoryTileHost: View {
 /// words. A name takes two lines before it loses its middle, and is whole in
 /// the tip. Pressed dips to 96 %; editing shows remove at the top left (as iOS
 /// does) and resize at the bottom right, so the badges of neighbouring tiles
-/// never meet.
+/// never meet. 9.15: both stand over the corner, half in the gap, clear of the name.
 struct AOMTileView: View {
     let spec: AOMTileSpec
     let state: AOMTileState
@@ -809,8 +809,8 @@ struct AOMTileView: View {
                     .accessibilityHidden(true)
             }
         }
-        .overlay(alignment: .topLeading) { if editing { badge("minus", "Remove \(state.title)", remove) } }
-        .overlay(alignment: .bottomTrailing) { if editing { badge("arrow.up.left.and.arrow.down.right", "Resize \(state.title)", resize) } }
+        .overlay(alignment: .topLeading) { if editing { badge("minus", "Remove \(state.title)", remove).offset(x: -AOMSpace.x1, y: -AOMSpace.x1) } }
+        .overlay(alignment: .bottomTrailing) { if editing { badge("arrow.up.left.and.arrow.down.right", "Resize \(state.title)", resize).offset(x: AOMSpace.x1, y: AOMSpace.x1) } }
     }
 
     /// The key a symbol sits on: the accent while on, a well at rest.

@@ -80,7 +80,7 @@ enum MenuBarSceneEngine {
         parts.hour = minute / 60
         parts.minute = minute % 60
         guard let date = Calendar.current.date(from: parts) else { return "\(minute / 60):\(minute % 60)" }
-        return date.formatted(date: .omitted, time: .shortened)
+        return date.aomTime
     }
 
     static func dayList(_ days: [Int]) -> String {

@@ -140,7 +140,7 @@ struct SettingsChangedPane<Rows: View>: View {
 
     /// The time of today, the day before that.
     static func when(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
-        calendar.isDate(date, inSameDayAs: now) ? date.formatted(date: .omitted, time: .shortened)
+        calendar.isDate(date, inSameDayAs: now) ? date.aomTime
             : date.formatted(.dateTime.month(.abbreviated).day())
     }
 

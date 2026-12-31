@@ -172,11 +172,12 @@ enum AOMSize {
     /// In the smallest window, where all thirteen pages have to fit.
     static let sidebarRowShort: CGFloat = 26
     static let sidebarRail: CGFloat = 56
-    /// Menu bar panel: 360 wide, tiles 76 (1×1) and twice that with the gap
+    /// Menu bar panel: 360 wide, tiles 78 (1×1; 9.15: 76 left
+    /// them 8 short of the tiles below) and twice that with the gap
     /// between (2×1, 2×2), each row high enough for a name on two lines over
     /// its state (9.0-q).
     static let menuPanelWidth: CGFloat = 360
-    static let tileUnit: CGFloat = 76
+    static let tileUnit: CGFloat = 78
     static let tileRow: CGFloat = 88
     /// Today's two lists stand side by side from this width.
     static let todayTwoColumns: CGFloat = 760
@@ -1267,9 +1268,10 @@ extension AOMMainTab {
         // as a board of cards (Oracle 1.1.2-paste-cleanshot-uiux, killer §5.3).
         case .home, .insights, .clipboard: .board
         case .capture, .menuBar: .studio
-        case .audio, .tools: .instrument
+        // 9.15: the displays on Window Tiling are dragged on; a wide window gives them its room.
+        case .audio, .tools, .snapping: .instrument
         case .gestures, .folderRules, .textActions: .flow
-        case .snapping, .files, .focus: .form
+        case .files, .focus: .form
         }
     }
 }

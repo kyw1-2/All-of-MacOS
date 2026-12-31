@@ -352,7 +352,7 @@ struct FolderCompareView: View {
         let size = SystemStatus.size(side.size)
         if side.isFolder { return "Folder · \(side.files) file\(side.files == 1 ? "" : "s") · \(size)" }
         guard let date = side.modified else { return size }
-        return "\(size) · \(date.formatted(date: .abbreviated, time: .shortened))"
+        return "\(size) · \(date.aomStamp)"
     }
 
     private func symbol(_ status: FolderCompare.Status) -> String {

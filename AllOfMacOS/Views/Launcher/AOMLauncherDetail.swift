@@ -302,8 +302,8 @@ struct LauncherFileDetail: View {
         var result: [(String, String)] = []
         if let kind = values.localizedTypeDescription { result.append(("Kind", kind)) }
         if let size = values.fileSize { result.append(("Size", ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))) }
-        if let date = values.contentModificationDate { result.append(("Modified", date.formatted(date: .abbreviated, time: .shortened))) }
-        if let date = values.creationDate { result.append(("Created", date.formatted(date: .abbreviated, time: .shortened))) }
+        if let date = values.contentModificationDate { result.append(("Modified", date.aomStamp)) }
+        if let date = values.creationDate { result.append(("Created", date.aomStamp)) }
         return result
     }
 }

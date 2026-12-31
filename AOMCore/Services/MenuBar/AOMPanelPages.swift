@@ -232,8 +232,8 @@ public struct AOMTileLayout: Equatable, Sendable {
     /// Rows the grid takes.
     public var rowCount: Int { placed().map { $0.row + $0.spec.size.rows }.max() ?? 0 }
 
-    /// A tile's frame for a unit's width, a row's height and the gap (4 × 76 +
-    /// 3 × 8 = 328 wide).
+    /// A tile's frame for a unit's width, a row's height and the gap (4 × 78 +
+    /// 3 × 8 = 336 wide).
     public static func frame(column: Int, row: Int, size: AOMTileSize, unit: CGFloat, height: CGFloat, gap: CGFloat) -> CGRect {
         CGRect(x: CGFloat(column) * (unit + gap), y: CGFloat(row) * (height + gap),
                width: CGFloat(size.columns) * unit + CGFloat(size.columns - 1) * gap,

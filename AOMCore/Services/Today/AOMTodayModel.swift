@@ -299,6 +299,11 @@ public enum AOMDayRibbon {
         return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
+    /// "09:10–10:25".
+    public static func clock(of range: Range<Date>, calendar: Calendar = .current) -> String {
+        clock(of: range.lowerBound, calendar: calendar) + "–" + clock(of: range.upperBound, calendar: calendar)
+    }
+
     /// The band in one sentence, nil when nothing is on it: "Today's 3 events
     /// and 2 Focus rounds, the next at 18:30".
     public static func summary(_ blocks: [AOMRibbonBlock], nowHour: Double) -> String? {
@@ -395,4 +400,13 @@ public enum AOMDayRibbon {
         }
         return layout(list)
     }
+}
+
+/// 9.15: one clock for the app. Today and the panel said "18:30" while Focus,
+/// Recap, Files and the launcher said "6:30 PM" of the same evening.
+public extension Date {
+    /// "18:30".
+    var aomTime: String { AOMDayRibbon.clock(of: self) }
+    /// "Dec 30, 2026, 18:30", the day in the Mac's own order.
+    var aomStamp: String { formatted(date: .abbreviated, time: .omitted) + ", " + aomTime }
 }

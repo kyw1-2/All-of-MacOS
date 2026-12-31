@@ -242,9 +242,6 @@ struct AOMRecapHeatmap: View {
     }
 
     static func hourLabel(_ hour: Int) -> String {
-        var parts = DateComponents()
-        parts.hour = hour
-        let date = Calendar.current.date(from: parts) ?? Date()
-        return date.formatted(.dateTime.hour())
+        AOMDayRibbon.clock(Double(hour))
     }
 }

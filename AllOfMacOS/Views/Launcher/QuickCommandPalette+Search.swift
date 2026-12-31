@@ -355,7 +355,7 @@ extension QuickCommandPalette {
                 placement: .pinned, accessory: "Off")]
         }
         let ends = Date().addingTimeInterval(TimeInterval(request.minutes * 60))
-            .formatted(date: .omitted, time: .shortened)
+            .aomTime
         let subtitle = request.keepDisplay ? "The display stays on until \(ends) · 화면 계속 켜기"
                                            : "Until \(ends) · Display may sleep · 잠자기 방지"
         var row = PaletteItem(
@@ -375,7 +375,7 @@ extension QuickCommandPalette {
         guard isSearching, let minutes = KeepAwakeDurationQuery.focusMinutes(trimmed) else { return [] }
         // 8.18: a session started "Until it ends" isn't replaced from here.
         guard FocusSession.shared.run == nil || FocusSession.shared.canInterrupt else { return [] }
-        let ends = Date().addingTimeInterval(TimeInterval(minutes * 60)).formatted(date: .omitted, time: .shortened)
+        let ends = Date().addingTimeInterval(TimeInterval(minutes * 60)).aomTime
         var row = PaletteItem(
             id: "focus.custom", title: "Focus for \(KeepAwakeDurationQuery.title(minutes: minutes))",
             subtitle: "Until \(ends) · messaging, social and video apps stay hidden · 집중 모드", icon: "moon.fill",
@@ -391,7 +391,7 @@ extension QuickCommandPalette {
     private func timerItems() -> [PaletteItem] {
         guard isSearching else { return [] }
         func row(_ seconds: Int, label: String, id: String) -> PaletteItem {
-            let ends = Date().addingTimeInterval(TimeInterval(seconds)).formatted(date: .omitted, time: .shortened)
+            let ends = Date().addingTimeInterval(TimeInterval(seconds)).aomTime
             var row = PaletteItem(
                 id: id, title: "Timer for \(AOMTimerQuery.words(seconds))" + (label.isEmpty ? "" : ": \(label)"),
                 subtitle: "Rings at \(ends) · 타이머", icon: "timer", section: .commands,
