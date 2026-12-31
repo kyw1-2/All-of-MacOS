@@ -426,6 +426,8 @@ enum BackupEngine {
         }
         // Part of a folder is no plan: a file that wasn't reached would count as removed.
         guard !sourceScan.stopped, !destinationScan.stopped else { return BackupResult(cancelled: true) }
+        let sensitive = try? destination.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames
+        try checkSourceNames(sourceScan.entries.keys, caseSensitive: sensitive)
         respell(&destinationScan.entries, like: sourceScan.entries, in: destination)
         // Taken for missing, so they are copied again and read back.
         for path in set.suspects ?? [] where sourceScan.entries[path] != nil { destinationScan.entries[path]?.modified = .distantPast }
@@ -571,6 +573,27 @@ enum BackupEngine {
             size = item.st_size
             changedSeconds = item.st_ctimespec.tv_sec
             changedNanos = item.st_ctimespec.tv_nsec
+        }
+    }
+
+    // Check parents as well as leaves before even a case-only rename at the destination.
+    static func checkSourceNames(_ paths: some Sequence<String>, caseSensitive: Bool?) throws {
+        guard caseSensitive != true else { return }
+        var spelling: [String: String] = [:]
+        for path in paths {
+            var prefix = ""
+            for part in path.split(separator: "/") {
+                if !prefix.isEmpty { prefix += "/" }
+                prefix += part
+                let key = prefix.folding(options: .caseInsensitive, locale: nil)
+                if let earlier = spelling[key] {
+                    if earlier != prefix {
+                        throw Failure.unsafe("“\(earlier)” and “\(prefix)” may have the same name on the backup disk. Rename one or choose a case-sensitive disk.")
+                    }
+                } else {
+                    spelling[key] = prefix
+                }
+            }
         }
     }
 
