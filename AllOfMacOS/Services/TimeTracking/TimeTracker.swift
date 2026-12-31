@@ -53,7 +53,11 @@ struct TimeLedger: Equatable {
 
     private(set) var segments: [TimeSegment] = []
 
-    init(segments: [TimeSegment] = []) { self.segments = segments }
+    init(segments: [TimeSegment] = []) {
+        self.segments = segments
+        // Stored segments already passed the two-sample title check before saving.
+        if !segments.isEmpty { sightings = 2 }
+    }
 
     /// One sample: the front app at `now`, or idle. A sample soon after the
     /// last one, same app and title, extends it; anything else starts a new

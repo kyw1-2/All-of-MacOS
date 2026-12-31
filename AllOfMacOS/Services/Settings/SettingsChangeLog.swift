@@ -30,6 +30,16 @@ struct SettingsChange: Codable, Equatable, Identifiable {
     var old: Data?
     var new: Data?
 
+    var oldOmitted: Bool?
+    var newOmitted: Bool?
+    var canRestore: Bool { oldOmitted != true && (old == nil || oldValue != nil) }
+
+    static func record(key: String, author: Author, old: Any?, new: Any?) -> Self {
+        let before = data(old), after = data(new)
+        return Self(key: key, at: Date(), author: author, old: before, new: after,
+                    oldOmitted: old != nil && before == nil, newOmitted: new != nil && after == nil)
+    }
+
     var oldValue: Any? { Self.value(old) }
     var newValue: Any? { Self.value(new) }
 
@@ -58,6 +68,11 @@ final class SettingsChangeLog: ObservableObject {
 
     /// The newest first.
     @Published private(set) var changes: [SettingsChange] = []
+
+    @Published private(set) var saveProblem: String?
+    var reportFailure: (String) -> Void = { detail in
+        GestureHUD.shared.show(title: "Settings History Not Saved", detail: detail, kind: .failure)
+    }
 
     private let file: URL?
     private var known: [String: Any] = [:]
@@ -112,7 +127,7 @@ final class SettingsChangeLog: ObservableObject {
         // isn't who changes something later.
         next = nil
         guard !found.isEmpty else { return }
-        note(found.map { SettingsChange(key: $0.key, at: Date(), author: author, old: SettingsChange.data($0.old), new: SettingsChange.data($0.new)) })
+        note(found.map { SettingsChange.record(key: $0.key, author: author, old: $0.old, new: $0.new) })
     }
 
     /// Pure: an automation that ran a moment ago, else whoever is at AOM's windows.
@@ -139,8 +154,9 @@ final class SettingsChangeLog: ObservableObject {
             if let index = list.firstIndex(where: { $0.key == change.key }), list[index].author == change.author,
                change.at.timeIntervalSince(list[index].at) < oneChange {
                 change.old = list[index].old
+                change.oldOmitted = list[index].oldOmitted
                 list.remove(at: index)
-                if change.old == change.new { continue }
+                if change.oldOmitted != true && change.newOmitted != true && change.old == change.new { continue }
             }
             list.insert(change, at: 0)
         }
@@ -165,14 +181,26 @@ final class SettingsChangeLog: ObservableObject {
     private static let writing = DispatchQueue(label: "com.kyw.allofmacos.settings-changes", qos: .utility)
 
     private func save() {
-        guard let file else { return }
-        let changes = changes
+        let changes = changes, file = file
         // 9.6.2: in their order; a slow one came back over a cleared list.
-        Self.writing.async {
-            guard let data = try? JSONEncoder().encode(changes) else { return }
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: file, options: .atomic)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        Self.writing.async { [weak self] in
+            let problem: String?
+            do {
+                guard let file else { throw CocoaError(.fileWriteUnknown) }
+                let data = try JSONEncoder().encode(changes)
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+                problem = nil
+            } catch {
+                problem = changes.isEmpty ? "The history couldn't be cleared on disk. Check storage and try again."
+                    : "Recent changes may be missing from history after you quit. Check available space and permissions."
+            }
+            AOMMain.async { [weak self] in
+                guard let self, self.saveProblem != problem else { return }
+                self.saveProblem = problem
+                if let problem { self.reportFailure(problem) }
+            }
         }
     }
 

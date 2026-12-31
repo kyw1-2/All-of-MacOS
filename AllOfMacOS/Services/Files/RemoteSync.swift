@@ -235,6 +235,11 @@ enum RemoteSync {
                 guard let reviewed = review.sides.remote[path], let arrived = FileTools.fingerprint(temporary),
                       arrived.size == reviewed.size else { throw RemoteChange.changed }
             }
+            if expected != nil {
+                guard let reviewed = review.sides.remote[path] else { throw RemoteChange.changed }
+                try await checkRemote(remote, expected: reviewed, client: client)
+                try Task.checkCancellation()
+            }
             return try root.commitDownload(temporary, relativePath: path, expected: expected, reviewedVersion: version)
         case .deleteRemote:
             try await checkRemote(remote, expected: review.sides.remote[path], client: client)
@@ -243,6 +248,8 @@ enum RemoteSync {
             _ = try root.matchingFile(path, expected: nil)
             try await client.delete(remote)
         case .deleteLocal:
+            try await checkRemote(remote, expected: nil, client: client)
+            try Task.checkCancellation()
             try root.trashReviewedFile(path, expected: version)
         }
         return nil

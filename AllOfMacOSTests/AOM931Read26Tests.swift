@@ -151,6 +151,23 @@ final class AOM931Read26Tests: XCTestCase {
         }
     }
 
+    func testArchiveKeepsFolderWhenOnlyANestedFileChanges() throws {
+        let source = try folder("probe")
+        let child = try file("doc", in: folder("probe/inside"), "old")
+        var environment = environment()
+        environment.run = { request in
+            try? Data("zip".utf8).write(to: URL(fileURLWithPath: request.arguments.last!))
+            try? Data("updated".utf8).write(to: child)
+            return .init(status: 0, stdout: Data(), stderr: "")
+        }
+        environment.trash = { _ in XCTFail("Edited folder must stay"); throw FolderRuleFailure("Unexpected Trash") }
+        let executor = FolderRuleExecutor(environment: environment)
+        XCTAssertThrowsError(try executor.perform(.init(kind: .compress), item: source,
+            info: .init(url: source, isDirectory: true), counter: 1, interactive: false))
+        XCTAssertEqual(try Data(contentsOf: child), Data("updated".utf8))
+        XCTAssertEqual(try names(in: root), ["probe"])
+    }
+
     func testAnArchiveIsMadeOnceWhereThereIsNoTrash() throws {
         let inbox = try folder("Inbox"), watched = FolderRuleFolder(path: inbox.path)
         try file("probe.txt", in: inbox)

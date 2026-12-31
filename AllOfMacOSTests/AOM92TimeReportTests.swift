@@ -32,6 +32,17 @@ final class AOM92TimeReportTests: XCTestCase {
         return ledger
     }
 
+    func testReloadKeepsSeparateProjectsInTheSameApp() throws {
+        let live = ledger([(0, "editor", "First"), (15, "editor", "First"),
+                           (25, "editor", "Second"), (45, "editor", "Second")])
+        XCTAssertEqual(live.kept.map(\.duration), [15, 30])
+        let saved = try JSONEncoder().encode(live.kept)
+        var resumed = TimeLedger(segments: try JSONDecoder().decode([TimeSegment].self, from: saved))
+        XCTAssertEqual(resumed.kept, live.kept)
+        resumed.record(bundleID: "other", app: "Other", title: nil, at: start.addingTimeInterval(90), idle: false)
+        XCTAssertEqual(resumed.kept, live.kept)
+    }
+
     func testATitleThatKeepsChangingIsStillTimeWithItsApp() {
         let player = ledger(stride(from: 0.0, through: 3_600, by: 5).map { ($0, "player", "Song \($0)") })
         XCTAssertEqual(TimeReport.total(player.kept), 3_600)

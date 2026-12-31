@@ -66,10 +66,20 @@ final class SettingsChangedModel: ObservableObject {
 
     /// Whether the value is still the one this change made. 9.6.2: an older
     /// line's arrow said it undid the change, and took later ones with it.
-    func isCurrent(_ change: SettingsChange) -> Bool { SettingsChange.data(defaults.object(forKey: change.key)) == change.new }
+    func isCurrent(_ change: SettingsChange) -> Bool {
+        let current = defaults.object(forKey: change.key)
+        if change.newOmitted == true { return false }
+        return current == nil ? change.new == nil : change.new != nil && SettingsChange.data(current) == change.new
+    }
 
     /// The value one change replaced.
     func undo(_ change: SettingsChange) {
+        guard change.canRestore else {
+            if !PresetManager.isRunningTests {
+                GestureHUD.shared.show(title: "Setting Kept", detail: "The previous value isn't available in history.", kind: .failure)
+            }
+            return
+        }
         self.change(rows: owners[change.key].map { [$0.item.id] } ?? []) {
             if let old = change.oldValue { defaults.set(old, forKey: change.key) } else { defaults.removeObject(forKey: change.key) }
         }

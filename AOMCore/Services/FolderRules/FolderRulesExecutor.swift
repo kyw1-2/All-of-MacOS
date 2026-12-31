@@ -425,15 +425,39 @@ public struct FolderRuleExecutor {
 
     // MARK: ZIP
 
+    // An in-place edit leaves the containing folder's modification time alone.
+    private func contentsForArchive(_ root: URL) throws -> [String: AOMFileSlot.Stamp] {
+        var info = stat()
+        guard lstat(root.path, &info) == 0 else { throw FolderRuleFailure("The original couldn't be read.") }
+        guard info.st_mode & S_IFMT == S_IFDIR else { return [:] }
+        let failure = FolderRuleFailure("The folder couldn't be checked in full. The original was kept.")
+        var incomplete = false
+        guard let walker = fileManager.enumerator(at: root, includingPropertiesForKeys: [], options: [],
+            errorHandler: { _, _ in incomplete = true; return false }) else { throw failure }
+        var entries: [String: AOMFileSlot.Stamp] = [:]
+        for case let url as URL in walker {
+            try autoreleasepool {
+                let path = url.path
+                guard let stamp = AOMFileSlot.stamp(path), entries.updateValue(stamp, forKey: path) == nil else { throw failure }
+            }
+        }
+        guard !incomplete else { throw failure }
+        return entries
+    }
+
     private func compress(_ item: URL, trashOriginal: Bool) throws -> Step {
         let zip = FolderRulePatterns.uniqueURL(item.deletingLastPathComponent()
             .appendingPathComponent(item.lastPathComponent + ".zip")) { FolderRulesSafety.exists($0.path) }
         let original = AOMFileSlot(item)
+        let contents = try contentsForArchive(item)
         try publishNew(zip) { staged in
             let request = FolderRulesProcess.Request("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", item.path, staged.path],
                                                      timeout: 900)
             let result = environment.run(request)
             guard result.succeeded, FolderRulesSafety.exists(staged.path) else { throw FolderRuleFailure(result.failure(request)) }
+            guard try contentsForArchive(item) == contents else {
+                throw FolderRuleFailure("The folder changed during compression. The original was kept.")
+            }
             try FolderRulesSafety.requireUnchanged(original)
         }
         var undo: FolderRuleUndo?

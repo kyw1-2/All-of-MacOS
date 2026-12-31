@@ -17,6 +17,15 @@ final class BackupLeafGuardTests: XCTestCase {
         try body(source, destination)
     }
 
+    func testCaseCollisionsAreRejectedBeforeBackupPlanning() throws {
+        for names in [["Doc", "doc"], ["Reports/A", "Reports/a"], ["Pics/a", "pics/b"], ["Foo", "foo/x"]] {
+            XCTAssertThrowsError(try BackupEngine.checkSourceNames(names, caseSensitive: false))
+            XCTAssertThrowsError(try BackupEngine.checkSourceNames(names.reversed(), caseSensitive: nil))
+            XCTAssertNoThrow(try BackupEngine.checkSourceNames(names, caseSensitive: true))
+        }
+        XCTAssertNoThrow(try BackupEngine.checkSourceNames(["Pics/a", "Pics/b", "Docs/A"], caseSensitive: false))
+    }
+
     func testBackupDoesNotReplaceAFolderOrMoveItsChildrenOnEitherMode() throws {
         for mode in BackupSet.Mode.allCases {
             try withFolders { source, destination in

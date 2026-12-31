@@ -139,6 +139,42 @@ final class AOM94SettingsChangedTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "AOMCaptureFormat"))
     }
 
+    func testChangeHistoryReportsFailedSaveAndClearUntilRecovery() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data().write(to: root)
+        let log = SettingsChangeLog(file: root.appendingPathComponent("changes.json"))
+        var notices: [String] = []
+        log.reportFailure = { notices.append($0) }
+        log.note([change("a", 1, 2, 0)])
+        for _ in 0..<200 where notices.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertEqual(log.changes.count, 1)
+        log.clear()
+        for _ in 0..<200 where notices.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(notices.last?.contains("clear") == true)
+        try FileManager.default.removeItem(at: root)
+        log.note([change("b", 0, 1, 1)])
+        for _ in 0..<200 where log.saveProblem != nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNil(log.saveProblem)
+        XCTAssertEqual(notices.count, 2)
+    }
+
+    func testUndoOfAnOmittedOldValueNeverDeletesItsReplacement() throws {
+        let (defaults, suite) = defaults()
+        let model = SettingsChangedModel(defaults: defaults, domain: suite)
+        let key = "AOMCaptureFormat"
+        let first = SettingsChange.record(key: key, author: .you, old: String(repeating: "x", count: 5000), new: "jpeg")
+        let next = SettingsChange.record(key: key, author: .you, old: "jpeg", new: "png")
+        let merged = try XCTUnwrap(SettingsChangeLog.adding([next], to: [first]).first)
+        let saved = try JSONDecoder().decode(SettingsChange.self, from: JSONEncoder().encode(merged))
+        XCTAssertFalse(saved.canRestore)
+        defaults.set("png", forKey: key)
+        model.undo(saved)
+        XCTAssertEqual(defaults.string(forKey: key), "png")
+        XCTAssertTrue(change(key, nil, "png", 0).canRestore)
+    }
+
     func testAChangeIsKeptAsAFileAndALongValueIsnt() throws {
         let one = change("a", true, ["x": 1], 0, .automation(nil))
         XCTAssertEqual(try JSONDecoder().decode(SettingsChange.self, from: JSONEncoder().encode(one)), one)
