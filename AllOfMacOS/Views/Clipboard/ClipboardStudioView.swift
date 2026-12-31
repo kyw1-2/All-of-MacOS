@@ -668,7 +668,8 @@ struct ClipboardStudioView: View {
         content
         .aomSheet(isPresented: $showingNewBoardSheet) { newBoardSheet }
         .onChange(of: search.board) { _, board in savedBoard = board?.uuidString ?? "" }
-        .onChange(of: search.kind) { _, kind in savedKind = kind?.rawValue ?? "" }
+        // A review picture chooses its own type; the next one must not open with it.
+        .onChange(of: search.kind) { _, kind in if !PresetManager.isUIPreview { savedKind = kind?.rawValue ?? "" } }
         .aomSheet(isPresented: $showingNewTextSheet) { newTextSheet }
         .onAppear(perform: restoreClipboardFilters)
         // 9.3.1: at launch the page is here before the saved pinboards are, so
