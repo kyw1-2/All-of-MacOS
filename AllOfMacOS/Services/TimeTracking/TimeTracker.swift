@@ -119,7 +119,7 @@ struct TimeLedger: Equatable {
     private var sightings = 0
 
     private func lastSample(before now: Date) -> Date? {
-        sampled.flatMap { now.timeIntervalSince($0) <= Self.longestGap ? $0 : nil }
+        sampled.flatMap { (0...Self.longestGap).contains(now.timeIntervalSince($0)) ? $0 : nil }
     }
 
     /// Whether the last segment goes on from one of the same app.

@@ -32,6 +32,14 @@ final class AOM92TimeReportTests: XCTestCase {
         return ledger
     }
 
+    func testClockRollbackDoesNotShortenCompletedWork() {
+        let live = ledger([(0, "editor", nil), (30, "editor", nil), (5, "editor", nil)])
+        XCTAssertEqual(live.kept.map(\.duration), [30])
+        var switched = ledger([(0, "editor", nil), (30, "editor", nil)])
+        switched.switched(to: "browser", app: "Browser", at: start.addingTimeInterval(5), idle: false)
+        XCTAssertEqual(switched.kept.map(\.duration), [30])
+    }
+
     func testReloadKeepsSeparateProjectsInTheSameApp() throws {
         let live = ledger([(0, "editor", "First"), (15, "editor", "First"),
                            (25, "editor", "Second"), (45, "editor", "Second")])
