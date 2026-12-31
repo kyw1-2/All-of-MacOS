@@ -67,6 +67,7 @@ final class Workspaces: ObservableObject, AOMExtraService {
     private var deaf = Date.distantPast
     private var displays: [CGRect] = []
     private var settling: DispatchWorkItem?
+    private var needsRepark = false
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.workspaces", qos: .userInteractive, attributes: .concurrent)
 
@@ -100,6 +101,7 @@ final class Workspaces: ObservableObject, AOMExtraService {
         observers.forEach { $0.0.removeObserver($0.1) }
         observers = []
         settling?.cancel()
+        needsRepark = false
         AOMDigitHotKeys.workspaces.unregister()
         keys = nil
         // After a move under way.
@@ -139,7 +141,7 @@ final class Workspaces: ObservableObject, AOMExtraService {
         let epoch = epoch
         WindowManager.shared.readWindows(holdsPlacing: false) { [self] windows in
             guard epoch == self.epoch else { return }
-            guard isOn, let windows else { isMoving = false; return }
+            guard isOn, let windows else { finishMove(); return }
             let from = current, comes = away[number] ?? []
             let front = WindowManager.shared.captureTarget()
             last[from] = front.flatMap { front in windows.first { Self.same($0.target, front) }?.target }
@@ -185,7 +187,7 @@ final class Workspaces: ObservableObject, AOMExtraService {
             guard epoch == self.epoch else { return }
             let item = parkable((windows ?? []).filter { Self.same($0.target, front) })
             guard isOn, let one = item.first else {
-                isMoving = false
+                finishMove()
                 AOMExtraNotice.say("Can’t Send This Window", "It has to be an ordinary one", symbol: AOMExtra.workspaces.symbol, key: "workspaces")
                 return
             }
@@ -206,18 +208,26 @@ final class Workspaces: ObservableObject, AOMExtraService {
                 } else {
                     queue.async { Self.write(one.home.origin, to: one.target.window, within: 0.3) }
                 }
-                isMoving = false
                 save()
+                finishMove()
             }
         }
         return true
     }
 
     private func arrived() {
-        isMoving = false
         save()
         let apps = apps(in: current)
         AOMExtraNotice.say("Workspace \(current)", apps.isEmpty ? "Empty" : apps.prefix(3).joined(separator: ", "), symbol: "\(current).square", key: "workspaces", for: 1)
+        finishMove()
+    }
+
+    private func finishMove() {
+        isMoving = false
+        if needsRepark {
+            needsRepark = false
+            displaysChanged()
+        }
         if let number = next {
             next = nil
             go(to: number)
@@ -321,29 +331,39 @@ final class Workspaces: ObservableObject, AOMExtraService {
         settling?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.isOn, !self.isMoving else { return }
+                guard let self, self.isOn else { return }
+                guard !self.isMoving else { self.needsRepark = true; return }
                 let now = WindowManager.shared.screens().map(\.frame)
-                guard now != self.displays else { return }
+                guard !now.isEmpty, now != self.displays else { return }
                 self.displays = now
-                let all = self.away.flatMap { number, items in items.map { (number, $0) } }
-                let moves = all.compactMap { number, item -> (Int, Item)? in
+                let moves = self.away.values.joined().compactMap { item -> (Item, CGRect)? in
                     guard let point = WorkspacePlan.parking(for: item.home, displays: now) else { return nil }
-                    var item = item
-                    item.parked.origin = point
-                    return (number, item)
+                    return (item, CGRect(origin: point, size: item.parked.size))
                 }
                 self.isMoving = true
                 let epoch = self.epoch
-                self.move(moves.map { ($0.1, $0.1.parked) }) { _ in
+                self.move(moves) { landed in
                     guard epoch == self.epoch else { return }
-                    self.away = Dictionary(grouping: moves, by: \.0).mapValues { $0.map(\.1) }
-                    self.isMoving = false
+                    var frames: [UUID: CGRect] = [:]
+                    for (move, frame) in zip(moves, landed) { frames[move.0.id] = frame }
+                    self.away = Self.reparked(self.away, frames: frames)
                     self.save()
+                    self.finishMove()
                 }
             }
         }
         settling = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
+
+    nonisolated static func reparked(_ away: [Int: [Item]], frames: [UUID: CGRect]) -> [Int: [Item]] {
+        away.mapValues { items in
+            items.map { item in
+                var item = item
+                if let frame = frames[item.id] { item.parked = frame }
+                return item
+            }
+        }
     }
 
     // MARK: Told

@@ -1,8 +1,21 @@
+import ApplicationServices
 import CoreAudio
+import Darwin
 import XCTest
 @testable import AllOfMacOS
 
 final class ServiceTransitionTests: XCTestCase {
+    func testWorkspaceReparkKeepsUnmovedWindowsAndActualLanding() {
+        let target = WindowManager.Target(window: AXUIElementCreateApplication(getpid()), pid: getpid())
+        let old = CGRect(x: 999, y: 799, width: 400, height: 300)
+        let first = Workspaces.Item(target: target, bundleID: "a", appName: "A", home: .zero, parked: old)
+        let second = Workspaces.Item(target: target, bundleID: "a", appName: "A", home: .zero, parked: old)
+        let landed = old.offsetBy(dx: 200, dy: 100)
+        let result = Workspaces.reparked([2: [first], 3: [second]], frames: [first.id: landed])
+        XCTAssertEqual(result[2]?.first?.parked, landed)
+        XCTAssertEqual(result[3]?.first?.parked, old)
+    }
+
     func testDuckTracksMicrophoneStopWithOutputStillOpen() throws {
         guard #available(macOS 14.2, *) else { throw XCTSkip("Process audio requires macOS 14.2") }
         XCTAssertTrue(DuckMusic.playbackChanges.contains(kAudioProcessPropertyIsRunningInput))
