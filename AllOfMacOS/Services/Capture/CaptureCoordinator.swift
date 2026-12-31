@@ -189,7 +189,7 @@ final class CaptureCoordinator {
                 self.showOverlay(for: entry, explicit: true)
             }
             if decoded.isEmpty {
-                GestureHUD.shared.show(title: "Import Failed", detail: "Select readable PNG, JPEG, HEIC, TIFF, WebP or MP4 files.")
+                GestureHUD.shared.show(title: "Couldn't Import", detail: "Select readable PNG, JPEG, HEIC, TIFF, WebP or MP4 files.")
             } else if decoded.count < urls.count {
                 // 9.3.1: those that can't be read, and those past the twelfth.
                 GestureHUD.shared.show(title: "Added \(decoded.count) of \(urls.count) Files",
@@ -698,7 +698,7 @@ final class CaptureCoordinator {
                     showOverlay(for: stored)
                 }
             } catch {
-                GestureHUD.shared.show(title: "Copy Failed", detail: error.localizedDescription)
+                GestureHUD.shared.show(title: "Couldn't Copy", detail: error.localizedDescription)
                 showOverlay(for: stored, explicit: true)
                 return false
             }
@@ -712,7 +712,7 @@ final class CaptureCoordinator {
                     showOverlay(for: stored)
                 }
             } catch {
-                GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
+                GestureHUD.shared.show(title: "Couldn't Save", detail: error.localizedDescription)
                 showOverlay(for: stored, explicit: true)
                 return false
             }

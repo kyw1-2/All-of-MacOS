@@ -82,7 +82,7 @@ enum AOMMenuBarPanelClips {
             } catch is CancellationError {
                 return
             } catch {
-                if requestStillCurrent() { GestureHUD.shared.show(title: "Not Copied", detail: "Select the item again.") }
+                if requestStillCurrent() { GestureHUD.shared.show(title: "Couldn't Copy", detail: "Select the item again.") }
                 return
             }
             guard requestStillCurrent() else { return }

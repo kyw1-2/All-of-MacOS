@@ -347,7 +347,7 @@ final class QuickAccessOverlayController {
                 GestureHUD.shared.show(title: "Copied", detail: "Image on the clipboard")
                 if !keepOpen { dismiss(deleteFile: false) }
             } catch {
-                GestureHUD.shared.show(title: "Copy Failed", detail: error.localizedDescription)
+                GestureHUD.shared.show(title: "Couldn't Copy", detail: error.localizedDescription)
             }
         }
     }
@@ -357,7 +357,7 @@ final class QuickAccessOverlayController {
         mediaOperation { [self] in
             guard let url = await ensureFileAsync() else { return }
             guard ScreenCaptureService.shared.copyFileToClipboard(url) else {
-                GestureHUD.shared.show(title: "Copy Failed", detail: "Couldn't copy the capture file.")
+                GestureHUD.shared.show(title: "Couldn't Copy", detail: "The clipboard didn't take the capture.")
                 return
             }
             GestureHUD.shared.show(title: "Copied", detail: url.lastPathComponent)
@@ -461,7 +461,7 @@ final class QuickAccessOverlayController {
                 let board = NSPasteboard.general
                 board.clearContents()
                 guard board.setString(code, forType: .string) else {
-                    GestureHUD.shared.show(title: "Copy Failed", detail: "Couldn't copy QR contents.")
+                    GestureHUD.shared.show(title: "Couldn't Copy", detail: "The clipboard didn't take the QR contents.")
                     return
                 }
                 GestureHUD.shared.show(title: "QR Copied", detail: "QR contents copied as text.")
@@ -600,7 +600,7 @@ final class QuickAccessOverlayController {
         guard !isVideo else { return }
         let revision = entry.imageRevision
         mediaOperation { [self] in
-            guard let source = await readPicture(orSay: "Transform Failed") else { return }
+            guard let source = await readPicture(orSay: "Couldn't Change the Picture") else { return }
             let rendered = await QuickAccessImageTools.renderAsync(source, render: render)
             applyTransform(rendered, scale: scale, label: label, ifRevision: revision)
         }
@@ -609,7 +609,7 @@ final class QuickAccessOverlayController {
     private func applyTransform(_ image: CGImage?, scale: CGFloat? = nil, label: String, ifRevision revision: Int? = nil) {
         guard !isVideo else { return }
         guard let image else {
-            GestureHUD.shared.show(title: "Transform Failed", detail: "Couldn't render image.")
+            GestureHUD.shared.show(title: "Couldn't Change the Picture", detail: "The new picture couldn't be drawn. The original is as it was.")
             return
         }
         guard CaptureHistory.shared.replaceImage(of: entry, with: image, scale: scale ?? entry.scale, ifRevision: revision) else {
@@ -749,7 +749,7 @@ final class QuickAccessOverlayController {
                 _ = try await NSWorkspace.shared.open([url], withApplicationAt: appURL,
                                                      configuration: NSWorkspace.OpenConfiguration())
             } catch {
-                GestureHUD.shared.show(title: "Open Failed", detail: error.localizedDescription)
+                GestureHUD.shared.show(title: "Couldn't Open", detail: error.localizedDescription)
             }
         }
     }
@@ -862,7 +862,7 @@ final class QuickAccessOverlayController {
             }
             return url
         } catch {
-            GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
+            GestureHUD.shared.show(title: "Couldn't Save", detail: error.localizedDescription)
             return nil
         }
     }
@@ -875,7 +875,7 @@ final class QuickAccessOverlayController {
         }
         let capture = currentResult()
         guard !CaptureHistoryEntry.isEmpty(capture.image), let url = try? ScreenCaptureService.shared.writeToDisk(capture) else {
-            GestureHUD.shared.show(title: "Save Failed", detail: "The capture could not be written to disk.")
+            GestureHUD.shared.show(title: "Couldn't Save", detail: "The capture could not be written to disk.")
             return nil
         }
         CaptureHistory.shared.attachFile(url, to: entry.id)

@@ -294,13 +294,13 @@ extension QuickCommandPalette {
                                          let loaded = await availability.load()
                                          // A failed or superseded read cannot confirm that times are still free.
                                          guard loaded, let fresh = availability.busy else {
-                                             GestureHUD.shared.show(title: "Not Copied", detail: "AOM couldn't confirm those times are still free.")
+                                             GestureHUD.shared.show(title: "Couldn't Copy", detail: "AOM couldn't confirm those times are still free.")
                                              sourcesChanged()
                                              return
                                          }
                                          let free = PaletteFreeSlots.stillFree(chosen, busy: fresh, now: Date())
                                          guard !free.isEmpty else {
-                                             GestureHUD.shared.show(title: "Not Copied", detail: "Those times aren't free any more.")
+                                             GestureHUD.shared.show(title: "Couldn't Copy", detail: "Those times aren't free any more.")
                                              return
                                          }
                                          let text = PaletteFreeSlots.text(free, korean: korean)

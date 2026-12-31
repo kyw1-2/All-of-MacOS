@@ -115,7 +115,7 @@ final class TextCaptureController {
     /// neither replaces it nor adds to it — and the HUD says so.
     private func clipboardUnchanged(since changeCount: Int) -> Bool {
         guard pasteboard.changeCount != changeCount else { return true }
-        GestureHUD.shared.show(title: "Not Copied", detail: "You copied something else while AOM was reading. Capture again to copy the text.")
+        GestureHUD.shared.show(title: "Couldn't Copy", detail: "You copied something else while AOM was reading. Capture again to copy the text.")
         return false
     }
 
@@ -161,7 +161,7 @@ final class TextCaptureController {
                                       additive: settings.additiveClipboard)
         pasteboard.clearContents()
         guard pasteboard.setString(clip.text, forType: .string) else {
-            GestureHUD.shared.show(title: "Copy Failed", detail: "The recognized codes could not be copied to the clipboard.")
+            GestureHUD.shared.show(title: "Couldn't Copy", detail: "The recognized codes could not be copied to the clipboard.")
             return []
         }
         if settings.playsSound { AOMSystemSound.play("Pop") }

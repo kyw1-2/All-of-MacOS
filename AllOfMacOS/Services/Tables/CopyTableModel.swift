@@ -78,7 +78,7 @@ final class CopyTableModel: ObservableObject {
         let text = table.text(as: format)
         pasteboard.clearContents()
         guard pasteboard.setString(text, forType: .string) else {
-            GestureHUD.shared.show(title: "Copy Failed", detail: "The table could not be put on the clipboard.", kind: .failure)
+            GestureHUD.shared.show(title: "Couldn't Copy", detail: "The table could not be put on the clipboard.", kind: .failure)
             return false
         }
         if format == .tsv { pasteboard.setString(text, forType: .tabularText) }
@@ -97,7 +97,7 @@ final class CopyTableModel: ObservableObject {
         // Excel reads a CSV without this mark as another alphabet than UTF-8.
         let data = Data([0xEF, 0xBB, 0xBF]) + Data(table.csv.utf8)
         do { try data.write(to: url, options: .atomic) } catch {
-            GestureHUD.shared.show(title: "Couldn’t Save", detail: error.localizedDescription, kind: .failure)
+            GestureHUD.shared.show(title: "Couldn't Save", detail: error.localizedDescription, kind: .failure)
         }
     }
 

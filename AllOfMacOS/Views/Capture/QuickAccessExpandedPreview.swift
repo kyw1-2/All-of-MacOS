@@ -290,7 +290,7 @@ enum CapturePreviewActions {
     static func copy(_ entry: CaptureHistoryEntry, completion: @escaping (Bool) -> Void = { _ in }) {
         copyReporting(entry, completion: { error in
             if let error {
-                GestureHUD.shared.show(title: "Copy Failed", detail: error)
+                GestureHUD.shared.show(title: "Couldn't Copy", detail: error)
             } else {
                 GestureHUD.shared.show(title: "Copied", detail: entry.kind == .videoRecording ? "MP4 file copied" : "Image copied")
             }
@@ -381,7 +381,7 @@ enum CapturePreviewActions {
         }
         if entry.kind == .videoRecording {
             guard let file = entry.playableVideoURL else {
-                GestureHUD.shared.show(title: "Save Failed", detail: "The recording is missing or could not be verified.")
+                GestureHUD.shared.show(title: "Couldn't Save", detail: "The recording is missing or could not be verified.")
                 completion(false)
                 return
             }
@@ -402,7 +402,7 @@ enum CapturePreviewActions {
                 let url = try await ScreenCaptureService.shared.writeToDiskAsync(try await result(entry))
                 finishImageExport(url, target: target, completion: completion)
             } catch {
-                GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
+                GestureHUD.shared.show(title: "Couldn't Save", detail: error.localizedDescription)
                 completion(false)
             }
         }
@@ -493,7 +493,7 @@ enum CapturePreviewActions {
                 let named = try await CaptureNaming.defaultName(for: result(entry))
                 askWhereToSave(entry, name: named, asSheet: asSheet, completion: completion)
             } catch {
-                GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
+                GestureHUD.shared.show(title: "Couldn't Save", detail: error.localizedDescription)
                 completion(false)
             }
         }
@@ -522,7 +522,7 @@ enum CapturePreviewActions {
                         GestureHUD.shared.show(title: "Saved", detail: destination.lastPathComponent)
                         completion(true)
                     } catch {
-                        GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
+                        GestureHUD.shared.show(title: "Couldn't Save", detail: error.localizedDescription)
                         completion(false)
                     }
                 }
@@ -537,7 +537,7 @@ enum CapturePreviewActions {
                     try await ScreenCaptureService.shared.writeToURLAsync(try await result(entry), to: destination, format: format)
                     finishImageExport(destination, target: target, completion: completion)
                 } catch {
-                    GestureHUD.shared.show(title: "Save Failed", detail: error.localizedDescription)
+                    GestureHUD.shared.show(title: "Couldn't Save", detail: error.localizedDescription)
                     completion(false)
                 }
             }

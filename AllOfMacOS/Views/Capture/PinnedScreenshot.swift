@@ -482,7 +482,7 @@ final class PinnedWindow: NSPanel {
                 try await ScreenCaptureService.shared.copyToClipboardAsync(CapturePreviewActions.result(entry))
                 GestureHUD.shared.show(title: "Copied", about: .copy)
             } catch {
-                GestureHUD.shared.show(title: "Copy Failed", detail: error.localizedDescription)
+                GestureHUD.shared.show(title: "Couldn't Copy", detail: error.localizedDescription)
             }
         }
     }

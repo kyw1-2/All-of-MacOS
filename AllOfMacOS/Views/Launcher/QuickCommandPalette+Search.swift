@@ -1005,7 +1005,7 @@ extension QuickCommandPalette {
                     CapturePreviewActions.copyReporting(current, includeVerifiedFile: true, isCurrent: {
                         Self.currentCapture(key, in: captureHistory.entries) != nil
                     }) { failure in
-                        if let failure { GestureHUD.shared.show(title: "Copy Failed", detail: failure, kind: .failure) }
+                        if let failure { GestureHUD.shared.show(title: "Couldn't Copy", detail: failure, kind: .failure) }
                     }
                 }] : [])
             item.sourceIntent = .capture(key)

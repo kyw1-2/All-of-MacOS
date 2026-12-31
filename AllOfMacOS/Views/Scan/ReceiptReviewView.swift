@@ -229,7 +229,7 @@ struct ReceiptReviewView: View {
         panel.nameFieldStringValue = "Receipts.csv"
         guard AOMOverlayActivation.runModal(panel) == .OK, let url = panel.url else { return }
         do { try model.csv(header: header).write(to: url, options: .atomic) } catch {
-            GestureHUD.shared.show(title: "Couldn’t Save", detail: error.localizedDescription, kind: .failure)
+            GestureHUD.shared.show(title: "Couldn't Save", detail: error.localizedDescription, kind: .failure)
         }
     }
 }

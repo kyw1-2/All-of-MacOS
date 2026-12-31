@@ -52,7 +52,7 @@ enum CaptureActions {
         if entry.kind == .videoRecording {
             guard let url = entry.playableVideoURL,
                   ScreenCaptureService.shared.copyFileToClipboard(url) else {
-                output.notify("Copy Failed", "The MP4 file is unavailable.")
+                output.notify("Couldn't Copy", "The MP4 file is unavailable.")
                 completion?(false); return
             }
             output.notify("Copied", "MP4 file on the clipboard")
@@ -70,7 +70,7 @@ enum CaptureActions {
                 output.notify("Copied", "Image on the clipboard")
                 completion?(true)
             } catch {
-                output.notify("Copy Failed", error.localizedDescription)
+                output.notify("Couldn't Copy", error.localizedDescription)
                 completion?(false)
             }
         }
@@ -98,7 +98,7 @@ enum CaptureActions {
                 output.notify("Saved", url.lastPathComponent)
                 completion?(true)
             } catch {
-                output.notify("Save Failed", error.localizedDescription)
+                output.notify("Couldn't Save", error.localizedDescription)
                 completion?(false)
             }
         }
@@ -122,7 +122,7 @@ enum CaptureActions {
             do {
                 pinURL = try await saveResult(for: entry)
             } catch {
-                output.notify("Save Failed", error.localizedDescription)
+                output.notify("Couldn't Save", error.localizedDescription)
                 completion?(false); return
             }
             PinnedScreenshotController.shared.pin(entry: entry, url: pinURL)
@@ -150,7 +150,7 @@ enum CaptureActions {
                 try revision.check()
                 guard output.copyText(text) else {
                     completion?(false)
-                    output.notify("Copy Failed", "The clipboard could not be updated.")
+                    output.notify("Couldn't Copy", "The clipboard could not be updated.")
                     return
                 }
                 completion?(true)

@@ -66,7 +66,7 @@ final class PhoneScanModel: ObservableObject {
                     if AOMPlainText.write(texts.joined(separator: "\n\n")) {
                         GestureHUD.shared.show(title: "Text Copied", detail: Self.source(texts.count, of: pages.count))
                     } else {
-                        GestureHUD.shared.show(title: "Copy Failed", detail: "The clipboard could not be updated.", kind: .failure)
+                        GestureHUD.shared.show(title: "Couldn't Copy", detail: "The clipboard could not be updated.", kind: .failure)
                     }
                 }
             } catch {

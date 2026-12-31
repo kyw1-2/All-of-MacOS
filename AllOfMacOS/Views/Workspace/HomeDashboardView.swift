@@ -633,7 +633,7 @@ enum CaptureItemActions {
                      completion: ((String?) -> Void)? = nil) {
         CapturePreviewActions.copyReporting(entry, includeVerifiedFile: true, isCurrent: isCurrent) { failure in
             if let completion { completion(failure) }
-            else if let failure { GestureHUD.shared.show(title: "Copy Failed", detail: failure) }
+            else if let failure { GestureHUD.shared.show(title: "Couldn't Copy", detail: failure) }
         }
     }
 
