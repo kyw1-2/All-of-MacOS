@@ -6,6 +6,26 @@ import XCTest
 /// 9.2 (re-review 05-3, 05-4): the menu bar's automatic presets and pictures.
 @MainActor
 final class AOM92MenuBarTests: XCTestCase {
+    func testStatusDraftProtectsNewerUnreadableAndReplacedMenus() throws {
+        let suite = "menu.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var menu = AOMStatusMenuLayout()
+        menu.version += 1
+        for bytes in [try JSONEncoder().encode(menu), Data([0])] {
+            defaults.set(bytes, forKey: AOMStatusMenuStore.key)
+            let store = AOMStatusMenuStore(defaults: defaults)
+            XCTAssertEqual(store.save(.init(), basedOn: 0), .failed)
+            store.restoreDefaults()
+            XCTAssertEqual(defaults.data(forKey: AOMStatusMenuStore.key), bytes)
+        }
+        defaults.removeObject(forKey: AOMStatusMenuStore.key)
+        let first = AOMStatusMenuStore(defaults: defaults), second = AOMStatusMenuStore(defaults: defaults)
+        XCTAssertEqual(first.save(.init(panel: ["bar.strip"]), basedOn: 0), .saved)
+        XCTAssertEqual(second.save(.init(), basedOn: 0), .conflict)
+        XCTAssertEqual(AOMStatusMenuStore(defaults: defaults).layout.panel, ["bar.strip"])
+    }
+
     func testMenuClickDoesNotFallBackToReusedOrdinal() {
         func icon(_ key: String) -> AOMMenuShelfItem {
             .init(pid: 123, ownerBundleID: "example", ownerName: "Example", title: "A", axIdentifier: key, ordinal: 0)

@@ -281,6 +281,15 @@ final class AOMStatusMenuStore: ObservableObject {
     @discardableResult
     func save(_ draft: AOMStatusMenuLayout, basedOn revision: Int) -> SaveResult {
         guard revision == layout.revision else { return .conflict }
+        // A blank fallback is not an empty saved menu. A restore or a
+        // second editor can also have changed the persisted draft.
+        if defaults.object(forKey: Self.key) != nil {
+            guard let data = defaults.data(forKey: Self.key),
+                  let saved = try? JSONDecoder().decode(AOMStatusMenuLayout.self, from: data),
+                  saved.version <= AOMStatusMenuLayout.currentVersion else { return .failed }
+            guard saved == layout else { return .conflict }
+        } else if layout != AOMStatusMenuLayout() { return .conflict }
+        guard revision < Int.max else { return .failed }
         var next = draft
         next.version = AOMStatusMenuLayout.currentVersion
         next.revision = layout.revision + 1
@@ -293,10 +302,7 @@ final class AOMStatusMenuStore: ObservableObject {
 
     /// Back to the 7.7 menu and Workspace's quick actions.
     func restoreDefaults() {
-        var next = AOMStatusMenuLayout()
-        next.revision = layout.revision + 1
-        if let data = try? JSONEncoder().encode(next) { defaults.set(data, forKey: Self.key) }
-        layout = next
+        save(AOMStatusMenuLayout(), basedOn: layout.revision)
     }
 
     /// The panel's quick commands now (AC-02).
