@@ -94,6 +94,22 @@ final class AOM931Read28Tests: XCTestCase {
         XCTAssertEqual(reminders.check(.eyes), .remind)
     }
 
+    func testAlreadyLockedScreenResetsBreakClockOnlyOnUnlock() {
+        let settings = FocusSettingsStore(defaults: TriggerSuppression.defaultsForCurrentProcess(tag: "BreakLocked"))
+        settings.settings = FocusSettings()
+        settings.settings.eyeBreaksEnabled = true
+        let session = NotificationCenter()
+        let screen = AOMScreenUse(workspace: NotificationCenter(), session: session, locked: true)
+        var now = t0
+        let reminders = FocusReminderController(system: Desk(), settings: settings, clock: { now }, schedules: false)
+        reminders.refresh()
+        reminders.followScreen(screen)
+        now = now.addingTimeInterval(3600)
+        XCTAssertNil(reminders.check(.eyes))
+        session.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        XCTAssertEqual(reminders.nextDue(.eyes), now.addingTimeInterval(FocusReminderController.eyeInterval))
+    }
+
     func testABreakTakenBeforeTheReminderCounts() throws {
         XCTAssertEqual(FocusReminderClock.nextLook(due: t0.addingTimeInterval(1_200), now: t0, secondsSinceInput: 0), t0.addingTimeInterval(300))
         XCTAssertEqual(FocusReminderClock.nextLook(due: t0.addingTimeInterval(1_200), now: t0, secondsSinceInput: 100), t0.addingTimeInterval(200),

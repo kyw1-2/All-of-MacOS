@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 
 /// The two optional break reminders: 20-20-20 eye breaks (every 20 minutes
 /// at the screen, look 20 feet away for 20 seconds) and stand-up reminders.
@@ -60,7 +61,7 @@ final class FocusReminderController {
     private let schedules: Bool
     private(set) var clocks: [FocusReminderKind: FocusReminderClock] = [:]
     private var timers: [FocusReminderKind: Timer] = [:]
-    private var observers: [NSObjectProtocol] = []
+    private var screenUse: AnyCancellable?
     enum Absence: Hashable { case system, screens, session }
     private var away: Set<Absence> = []
 
@@ -189,24 +190,15 @@ final class FocusReminderController {
 
     private func updateObservers() {
         let wanted = schedules && !clocks.isEmpty
-        if wanted, observers.isEmpty {
-            let center = NSWorkspace.shared.notificationCenter
-            let events: [(Absence, Notification.Name, Notification.Name)] = [
-                (.system, NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification),
-                (.screens, NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification),
-                (.session, NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification)
-            ]
-            for (reason, leave, resume) in events {
-                observers.append(center.addObserver(forName: leave, object: nil, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.wentAway(reason) }
-                })
-                observers.append(center.addObserver(forName: resume, object: nil, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.returned(reason) }
-                })
-            }
-        } else if !wanted, !observers.isEmpty {
-            for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
-            observers.removeAll()
+        if !wanted { screenUse = nil }
+        else if screenUse == nil { followScreen(.shared) }
+    }
+
+    func followScreen(_ screen: AOMScreenUse) {
+        screenUse = screen.$isInUse.sink { [weak self] inUse in
+            guard let self else { return }
+            if !inUse { self.wentAway(.session) }
+            else if self.away.contains(.session) { self.returned(.session) }
         }
     }
 }
