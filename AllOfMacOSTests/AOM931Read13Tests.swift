@@ -243,6 +243,20 @@ final class AOM931Read13Tests: XCTestCase {
 
     // MARK: Gestures on windows
 
+    func testPinchCloseNeverSelectsBulkTabActions() {
+        func button(_ text: String) -> Bool {
+            SwishTabs.isCloseButton(role: "AXButton", subrole: nil, labels: [text], closeTitles: ["Close", "Close Tab"])
+        }
+        XCTAssertFalse(button("Close Other Tabs"))
+        XCTAssertTrue(button("Close (⌘W)"))
+        let single = "Name:close tab\nTarget:1"
+        let actions = ["Close Tabs to the Right", "Reopen Close Tab", single]
+        XCTAssertEqual(SwishTabs.closeMethod(hasCloseButton: false, actions: actions, selected: false,
+                                             windowFocused: true, appFrontmost: true), .action(single))
+        XCTAssertEqual(SwishTabs.closeMethod(hasCloseButton: false, actions: [], selected: false,
+                                             windowFocused: true, appFrontmost: true), .none)
+    }
+
     func testStreamInterruptionReleasesCommandWithoutChoosingAnApp() {
         let defaults = UserDefaults.standard
         let menu = TrackpadUtilityGestures.menuBarGesturesKey, mode = TrackpadUtilityGestures.menuBarSwitcherKey

@@ -344,14 +344,15 @@ enum SwishTabs {
 
     /// Pure: whether a child of a tab is its close button: an AXButton with
     /// subrole AXCloseButton, or labelled with a localised "Close Tab" or
-    /// "Close", or starting with "Close" (VS Code: "Close (⌘W)").
+    /// "Close", optionally with a shortcut (VS Code: "Close (⌘W)"). Do not
+    /// press broader commands such as "Close Other Tabs".
     static func isCloseButton(role: String?, subrole: String?, labels: [String?], closeTitles: Set<String>) -> Bool {
         guard role == "AXButton" else { return false }
         if subrole == "AXCloseButton" { return true }
         return labels.contains { label in
             guard let label else { return false }
-            return AppKitMenuTitles.matches(label, closeTitles)
-                || label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("close")
+            let title = label.split(separator: "(", maxSplits: 1, omittingEmptySubsequences: false).first
+            return AppKitMenuTitles.matches(title.map(String.init), closeTitles)
         }
     }
 
@@ -382,7 +383,12 @@ enum SwishTabs {
     }
 
     private static func mentionsCloseTab(_ text: String?) -> Bool {
-        text?.lowercased().contains("close tab") ?? false
+        guard let text else { return false }
+        return text.split(whereSeparator: \.isNewline).contains { line in
+            let title = line.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let name = title.hasPrefix("name:") ? String(title.dropFirst(5)) : title
+            return name.trimmingCharacters(in: .whitespaces) == "close tab"
+        }
     }
 
     /// Pure: whether detaching makes sense: the family supports it and the
@@ -443,26 +449,16 @@ enum SwishTabs {
             descriptions.append(ok ? description.map { $0 as String } : nil)
         }
 
-        let selected = SwishTabAX.isSelected(tab, deadline)
-        let app = AOMAX.app(pid)
-        let focused = SwishTabAX.element(SwishTabAX.copy(app, kAXFocusedWindowAttribute, deadline))
-        let windowFocused = focused.map { CFEqual($0, window) } ?? false
-        let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
-
+        // An action may take long enough to change the selection before
+        // refusing. Check the destination of ⌘W only after that attempt.
         let method = closeMethod(hasCloseButton: false, actions: names, descriptions: descriptions,
-                                 selected: selected, windowFocused: windowFocused, appFrontmost: frontmost)
-        switch method {
-        case .action(let name):
-            if SwishTabAX.perform(tab, name, deadline) { return method }
-            // The action refused; ⌘W is still right while the tab is selected.
-            let fallback = closeMethod(hasCloseButton: false, actions: [], selected: selected,
-                                       windowFocused: windowFocused, appFrontmost: frontmost)
-            return fallback == .commandW && postCommandW(to: pid) ? .commandW : .none
-        case .commandW:
-            return postCommandW(to: pid) ? .commandW : .none
-        case .closeButton, .none:
-            return .none
-        }
+                                 selected: false, windowFocused: false, appFrontmost: false)
+        if case .action(let name) = method, SwishTabAX.perform(tab, name, deadline) { return method }
+        let focused = SwishTabAX.element(SwishTabAX.copy(AOMAX.app(pid), kAXFocusedWindowAttribute, deadline))
+        let fallback = closeMethod(hasCloseButton: false, actions: [], selected: SwishTabAX.isSelected(tab, deadline),
+                                   windowFocused: focused.map { CFEqual($0, window) } ?? false,
+                                   appFrontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
+        return fallback == .commandW && postCommandW(to: pid) ? .commandW : .none
     }
 
     /// ⌘W (keycode 13) straight to the app's process, tagged so AOM's own
