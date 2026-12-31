@@ -27,4 +27,17 @@ final class AOM915Tests: XCTestCase {
         XCTAssertEqual(ArchiveToolModel.split("work/docs/").name, "docs")
         XCTAssertEqual(ArchiveToolModel.split("readme.md").name, "readme.md")
     }
+
+    /// While mixing is off the strip alone says the saved effects.
+    func testTheSignalPathSaysBothBoosts() {
+        func boost(_ magic: Bool, _ percent: Int) -> String? {
+            AudioSignalStrip.blocks(.init(appName: "Music", mode: .saved, canInspect: true, volumePercent: 80, muted: false,
+                                          overdrivePercent: percent, magicBoost: magic, balanceLabel: "Center", balanceCentered: true,
+                                          equalizer: nil, outputEffect: nil, outputName: "System"))
+                .first { $0.kind == .boost }?.value
+        }
+        XCTAssertEqual(boost(true, 100), "Magic Boost")
+        XCTAssertEqual(boost(true, 150), "Magic Boost, 150%")
+        XCTAssertEqual(boost(false, 150), "150%")
+    }
 }

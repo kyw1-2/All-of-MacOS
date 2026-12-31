@@ -104,7 +104,10 @@ enum AudioSignalStrip {
             guard path != .unavailable, path != .bypassed else { return path }
             return active ? path : .off
         }
-        let boost = input.magicBoost ? "Magic Boost" : "\(input.overdrivePercent)%"
+        // 9.15: both when both are set; the strip is the only place that says
+        // them while mixing is off.
+        let boost = !input.magicBoost ? "\(input.overdrivePercent)%"
+            : input.overdrivePercent == 100 ? "Magic Boost" : "Magic Boost, \(input.overdrivePercent)%"
         return [
             Block(kind: .source, value: input.appName, state: path == .unavailable ? .unavailable : .applied),
             Block(kind: .volume, value: input.muted ? "Muted" : "\(input.volumePercent)%",
@@ -134,7 +137,8 @@ struct AudioSignalStripView: View {
     let input: AudioSignalStrip.Input
     /// The app's meter; only the bar follows it.
     var level: AppAudioMeters.Reading?
-    let reveal: (String) -> Void
+    /// Nil while the app's settings can only be read: there is no control to go to.
+    let reveal: ((String) -> Void)?
 
     var body: some View {
         let blocks = AudioSignalStrip.blocks(input)
@@ -161,7 +165,7 @@ struct AudioSignalStripView: View {
     /// A block with a control is a button that goes to it; the rest are
     /// plain labels (a disabled button would dim them like Off).
     @ViewBuilder private func blockView(_ block: AudioSignalStrip.Block) -> some View {
-        if let target = block.kind.controlID {
+        if let reveal, let target = block.kind.controlID {
             Button { reveal(target) } label: { blockLabel(block) }
                 .buttonStyle(.plain)
                 .help("Go to \(block.kind.title)")

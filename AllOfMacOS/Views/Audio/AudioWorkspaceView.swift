@@ -275,14 +275,19 @@ struct AudioWorkspaceView: View {
             }
             // 8.16 (N04): what the sound passes through, in order, read only.
             AOMInspectorSection("Signal Path") {
-                AudioSignalStripView(input: signalInput(app, mix: mix), level: mix.showsMeter ? service.meters.reading(for: app) : nil) { id in
+                AudioSignalStripView(input: signalInput(app, mix: mix), level: mix.showsMeter ? service.meters.reading(for: app) : nil,
+                                     reveal: mix.canEdit ? { id in
                     withAnimation(AOMMotion.standard) { proxy.scrollTo(id, anchor: .center) }
-                }
+                } : nil)
                 .aomCoachAnchor("audio.signal")
             }
-            AOMInspectorSection(mix.canInspect && !mix.canEdit ? "Saved Effects" : "Effects") {
-                ApplicationAudioEffects(app: app, stacked: true, showsRoute: false)
-                    .id(app.bundleID)
+            // 9.15: only with its controls. While mixing is off this repeated
+            // the strip above it, row for row.
+            if mix.canEdit {
+                AOMInspectorSection("Effects") {
+                    ApplicationAudioEffects(app: app, stacked: true, showsRoute: false)
+                        .id(app.bundleID)
+                }
             }
         } }
     }
