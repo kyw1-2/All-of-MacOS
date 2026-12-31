@@ -68,7 +68,7 @@ struct TextActionBarView: View {
             inspect(item)
         }
         .background(selected ? AOMFill.accent(.chosen) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                    in: Capsule(style: .continuous))
         .accessibilityAddTraits(.aomSelected(selected))
     }
 
@@ -195,12 +195,12 @@ private struct TextActionBarButtonBody: View {
         configuration.label
             .foregroundStyle(AOMColor.text)
             .background {
-                RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                Capsule(style: .continuous)
                     .fill(configuration.isPressed ? AOMColor.track : (hovering ? AOMColor.sunken : Color.clear))
             }
             .overlay {
                 if hovering && contrast == .increased {
-                    RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+                    Capsule(style: .continuous)
                         .strokeBorder(AOMColor.strongLine, lineWidth: 1)
                 }
             }

@@ -342,8 +342,8 @@ struct SelectionView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
-            .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).stroke(Color.white.opacity(0.2), lineWidth: 0.5))
+            .background(Color.black.opacity(0.78), in: Capsule(style: .continuous))
+            .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.2), lineWidth: 0.5))
             .position(cursorLabelPosition())
             .allowsHitTesting(false)
     }
@@ -365,7 +365,7 @@ struct SelectionView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
-                .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .background(Color.black.opacity(0.6), in: Capsule(style: .continuous))
                 // 9.3.1: on the pointer's other side near the edges, where it
                 // was cut off.
                 .position(x: pointer.x + 92 > size.width ? pointer.x - 52 : pointer.x + 52,
@@ -868,8 +868,8 @@ private struct ToolbarIconButton: View {
                 .frame(width: mark == nil ? 34 : 50, height: 30)
                 .foregroundStyle(selected ? Color.white : Color.primary)
                 .background(selected ? Color.accentColor : hovering ? AOMFill.dark(.raised) : .clear,
-                            in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                            in: Capsule(style: .continuous))
+                .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

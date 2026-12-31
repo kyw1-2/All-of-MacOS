@@ -1269,7 +1269,7 @@ private struct QuickAccessPillStyle: ButtonStyle {
 
         var body: some View {
             // 8.4: the fill deepens (mediaPill) and the button dips (DESIGN.md §6).
-            let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
+            let shape = Capsule(style: .continuous)
             configuration.label
                 .background(AOMFeatureColor.mediaPill(pressed: configuration.isPressed, hovering: hovering), in: shape)
                 .overlay(shape.strokeBorder(AOMFeatureColor.mediaPillEdge(hovering: hovering), lineWidth: 0.5))

@@ -118,7 +118,7 @@ struct CapturePreviewContent: View {
                 .padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowSingle)
         }
         .menuStyle(.borderlessButton).fixedSize()
-        .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+        .background(AOMColor.track, in: Capsule(style: .continuous))
         .help("Zoom (⌘0 fits, ⌘1 is the actual size)")
     }
 
@@ -600,8 +600,8 @@ struct CaptureDragHandle: View {
         }
         .foregroundStyle(AOMColor.textGuide).padding(.horizontal, AOMSpace.x3 + AOMSpace.x0_5)
         .frame(height: AOMFeatureSize.barControlHeight)
-        .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+        .background(AOMColor.track, in: Capsule(style: .continuous))
+        .overlay(Capsule(style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
         .accessibilityLabel("Drag image to another app")
     }
 }

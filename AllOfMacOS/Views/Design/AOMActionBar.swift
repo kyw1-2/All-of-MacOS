@@ -491,9 +491,9 @@ struct AOMBarButton: View {
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: AOMIcon.hitArea)
             .background(hovering ? AOMColor.rowHover : (primary ? AOMFill.accent(.rest) : Color.clear),
-                        in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                        in: Capsule(style: .continuous))
             .overlay {
-                if hasKeys { RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.focusRing, lineWidth: 2) }
+                if hasKeys { Capsule(style: .continuous).strokeBorder(AOMColor.focusRing, lineWidth: 2) }
             }
             .contentShape(Rectangle())
         }

@@ -189,8 +189,8 @@ struct CaptureCard: View {
             }
         }
         .padding(AOMSpace.x0_5)
-        .background(AOMColor.raised, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
+        .background(AOMColor.raised, in: Capsule(style: .continuous))
+        .overlay(Capsule(style: .continuous).strokeBorder(AOMColor.hairline, lineWidth: 0.5))
         .aomCardShadow()
     }
 
@@ -290,7 +290,7 @@ private struct CaptureHoverActionStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .background(configuration.isPressed ? AOMFill.page(.pressed) : hovering ? AOMFill.page(.raised) : .clear,
-                            in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                            in: Capsule(style: .continuous))
                 .aomPressDip(configuration.isPressed)
                 .onHover { hovering = $0 }
                 .aomAnimation(.hover, value: hovering)
