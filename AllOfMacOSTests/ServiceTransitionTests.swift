@@ -114,6 +114,17 @@ final class ServiceTransitionTests: XCTestCase {
         XCTAssertFalse(state.ready)
     }
 
+    func testWorkspaceRecoveryConsumesEachCornerMatchOnlyOnce() {
+        let target = WindowManager.Target(window: AXUIElementCreateApplication(getpid()), pid: getpid())
+        let corner = CGRect(x: 999, y: 799, width: 400, height: 300)
+        var windows = ["first", "second"].map {
+            WindowManager.OpenWindow(target: target, bundleID: "a", title: "", identifier: $0, frame: corner)
+        }
+        XCTAssertEqual(Workspaces.takeParkedWindow(pid: getpid(), parked: corner, from: &windows)?.identifier, "first")
+        XCTAssertEqual(Workspaces.takeParkedWindow(pid: getpid(), parked: corner, from: &windows)?.identifier, "second")
+        XCTAssertNil(Workspaces.takeParkedWindow(pid: getpid(), parked: corner, from: &windows))
+    }
+
     func testWorkspaceReparkKeepsUnmovedWindowsAndActualLanding() {
         let target = WindowManager.Target(window: AXUIElementCreateApplication(getpid()), pid: getpid())
         let old = CGRect(x: 999, y: 799, width: 400, height: 300)

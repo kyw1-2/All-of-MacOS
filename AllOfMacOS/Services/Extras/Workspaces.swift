@@ -413,6 +413,15 @@ final class Workspaces: ObservableObject, AOMExtraService {
         UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey)
     }
 
+    // The snapshot does not change when an AX write moves a window. Two
+    // same-sized windows of one app can occupy exactly the same corner.
+    nonisolated static func takeParkedWindow(pid: pid_t, parked: CGRect, from windows: inout [WindowManager.OpenWindow]) -> WindowManager.OpenWindow? {
+        guard let index = windows.firstIndex(where: {
+            $0.target.pid == pid && SwitcherWindowList.close($0.frame, parked, tolerance: 12)
+        }) else { return nil }
+        return windows.remove(at: index)
+    }
+
     /// Windows that an AOM that crashed left behind the corner.
     func recover() {
         guard let data = UserDefaults.standard.data(forKey: Self.savedKey) else { return }
@@ -424,9 +433,9 @@ final class Workspaces: ObservableObject, AOMExtraService {
         let epoch = epoch
         WindowManager.shared.readWindows(holdsPlacing: false) { [self] windows in
             // Nothing was read: they stay written down.
-            guard epoch == self.epoch, let windows else { return }
+            guard epoch == self.epoch, var windows else { return }
             owed = saved.filter { one in
-                guard let window = windows.first(where: { $0.target.pid == one.pid && SwitcherWindowList.close($0.frame, one.parked, tolerance: 12) }) else { return false }
+                guard let window = Self.takeParkedWindow(pid: one.pid, parked: one.parked, from: &windows) else { return false }
                 return !Self.write(one.home.origin, to: window.target.window, within: 0.3)
             }
             save()
