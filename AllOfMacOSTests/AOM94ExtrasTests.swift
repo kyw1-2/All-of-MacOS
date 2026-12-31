@@ -397,6 +397,13 @@ final class AOM94ExtrasTests: XCTestCase {
         XCTAssertFalse(taps.pressed(isDown: true, alone: true, at: 2.4))
     }
 
+    func testFollowingBrightnessDoesNotReplaceUnreadableMonitorCurves() {
+        let defaults = freshDefaults(), data = Data([0xff])
+        defaults.set(data, forKey: MatchBrightness.curvesKey)
+        MatchBrightness.set(.init(), for: "new", defaults)
+        XCTAssertEqual(defaults.data(forKey: MatchBrightness.curvesKey), data)
+    }
+
     func testMonitorFollowsBetweenItsTwoLevels() {
         var curve = MatchBrightness.Curve(darkest: 0.2, brightest: 0.8)
         XCTAssertEqual(curve.level(for: 0), 0.2, accuracy: 0.001)

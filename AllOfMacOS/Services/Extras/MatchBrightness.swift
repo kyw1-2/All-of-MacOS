@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 
 /// 9.4 (D4): the monitors follow the built-in screen's brightness, between a
 /// darkest and a brightest level of each. One that is changed by hand keeps its
@@ -35,9 +36,13 @@ final class MatchBrightness: AOMExtraService {
     /// Pure: macOS dims an unused screen before it sleeps; that isn't followed.
     nonisolated static func isDimming(from: Double, to: Double, idle: TimeInterval) -> Bool { idle > 25 && to < from - 0.15 }
 
-    static func curves(_ defaults: UserDefaults = .standard) -> [String: Curve] { defaults.decoded([String: Curve].self, forKey: curvesKey) ?? [:] }
+    private static func saved(_ defaults: UserDefaults) -> [String: Curve]? {
+        guard defaults.object(forKey: curvesKey) != nil else { return [:] }
+        return defaults.decoded([String: Curve].self, forKey: curvesKey)
+    }
+    static func curves(_ defaults: UserDefaults = .standard) -> [String: Curve] { saved(defaults) ?? [:] }
     static func set(_ curve: Curve, for monitor: String, _ defaults: UserDefaults = .standard) {
-        var all = curves(defaults)
+        guard var all = saved(defaults) else { return }
         all[monitor] = curve
         defaults.setEncoded(all, forKey: curvesKey)
     }
@@ -48,45 +53,56 @@ final class MatchBrightness: AOMExtraService {
     /// What each monitor was last put to, by its own number.
     private var sent: [String: Double] = [:]
     private var refused: [String: Int] = [:]
-    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
-    private var isAsleep = false
+    private var writes: [String: UUID] = [:]
+    private var displays: NSObjectProtocol?
+    private var screen: AnyCancellable?
     private var pending: DispatchWorkItem?
 
     func start() {
-        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
-        let workspace = NSWorkspace.shared.notificationCenter
-        func on(_ center: NotificationCenter, _ name: Notification.Name, _ work: @escaping @MainActor () -> Void) {
-            observers.append((center, center.addObserver(forName: name, object: nil, queue: .main) { _ in MainActor.assumeIsolated { work() } }))
+        guard screen == nil, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        screen = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+            guard let self else { return }
+            if !inUse { self.suspend(); return }
+            self.displays = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                                  object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.displaysChanged(after: 1) }
+            }
+            self.displaysChanged(after: self.screen == nil ? 0 : 3)
         }
-        on(workspace, NSWorkspace.screensDidSleepNotification) { [weak self] in self?.isAsleep = true }
-        on(workspace, NSWorkspace.screensDidWakeNotification) { [weak self] in
-            self?.isAsleep = false
-            self?.displaysChanged(after: 3)
-        }
-        on(.default, NSApplication.didChangeScreenParametersNotification) { [weak self] in self?.displaysChanged(after: 1) }
-        displaysChanged(after: 0)
     }
 
     /// The monitors stay as bright as they are.
     func stop() {
-        observers.forEach { $0.0.removeObserver($0.1) }
-        observers = []
+        screen = nil
+        suspend()
+    }
+
+    private func suspend() {
+        if let displays { NotificationCenter.default.removeObserver(displays) }
+        displays = nil
+        detach()
+    }
+
+    private func detach() {
         pending?.cancel()
         news?.end()
         news = nil
         source = nil
+        writes = [:]
         sent = [:]
         refused = [:]
         followed = nil
     }
 
     func settingsChanged() {
+        writes = [:]
         sent = [:]
         follow()
     }
 
     private func displaysChanged(after delay: TimeInterval) {
-        pending?.cancel()
+        guard displays != nil else { return }
+        detach()
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.attach() } }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -109,32 +125,41 @@ final class MatchBrightness: AOMExtraService {
 
     private func follow() {
         // A built-in screen that AOM turned off (D1) says nothing about the room.
-        guard let source, !isAsleep, !ScreenLock.isLocked, !BuiltInDisplayOff.shared.isDark, let now = DisplayControlService.brightness(source).map(Double.init) else { return }
+        guard let source, !ScreenLock.isLocked, !BuiltInDisplayOff.shared.isDark, let now = DisplayControlService.brightness(source).map(Double.init) else { return }
         if let followed, Self.isDimming(from: followed, to: now, idle: FocusSystemProbes.secondsSinceLastInput()) { return }
         let before = followed ?? now
         followed = now
-        let curves = Self.curves()
+        guard let curves = Self.saved(.standard) else { return }
         for monitor in DisplayControlService.displays() where !monitor.isBuiltIn {
             guard refused[monitor.id, default: 0] < 3 else { continue }
             var curve = curves[monitor.id] ?? Curve()
             // It isn't where it was put: a hand has moved it since.
-            if let last = sent[monitor.id], let level = DisplayControlService.combinedBrightness(monitor.displayID).map(Double.init),
+            if writes[monitor.id] == nil, let last = sent[monitor.id], let level = DisplayControlService.combinedBrightness(monitor.displayID).map(Double.init),
                abs(level - last) > 0.03 {
                 curve = curve.moved(to: level, source: before)
                 Self.set(curve, for: monitor.id)
             }
             let level = curve.level(for: now)
             guard abs(level - (sent[monitor.id] ?? -1)) >= Self.step else { continue }
+            if sent[monitor.id] == nil, let actual = DisplayControlService.combinedBrightness(monitor.displayID),
+               abs(Double(actual) - level) < Self.step {
+                sent[monitor.id] = level
+                continue
+            }
             sent[monitor.id] = level
+            let request = UUID()
+            writes[monitor.id] = request
             DisplayControlService.setCombinedBrightness(monitor.displayID, Float(level)) { [weak self] done in
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.answered(monitor, done) } }
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.answered(monitor, request, done) } }
             }
         }
     }
 
-    private func answered(_ monitor: DisplayTarget, _ done: Bool) {
-        guard source != nil else { return }
+    private func answered(_ monitor: DisplayTarget, _ request: UUID, _ done: Bool) {
+        guard writes[monitor.id] == request else { return }
+        writes[monitor.id] = nil
         guard !done else { refused[monitor.id] = nil; return }
+        sent[monitor.id] = nil
         let count = refused[monitor.id, default: 0] + 1
         refused[monitor.id] = count
         if count == 3 {
