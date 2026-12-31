@@ -160,6 +160,21 @@ final class AOM94SettingsChangedTests: XCTestCase {
         XCTAssertEqual(notices.count, 2)
     }
 
+    func testUndoOfAnOmittedOldValueNeverDeletesItsReplacement() throws {
+        let (defaults, suite) = defaults()
+        let model = SettingsChangedModel(defaults: defaults, domain: suite)
+        let key = "AOMCaptureFormat"
+        let first = SettingsChange.record(key: key, author: .you, old: String(repeating: "x", count: 5000), new: "jpeg")
+        let next = SettingsChange.record(key: key, author: .you, old: "jpeg", new: "png")
+        let merged = try XCTUnwrap(SettingsChangeLog.adding([next], to: [first]).first)
+        let saved = try JSONDecoder().decode(SettingsChange.self, from: JSONEncoder().encode(merged))
+        XCTAssertFalse(saved.canRestore)
+        defaults.set("png", forKey: key)
+        model.undo(saved)
+        XCTAssertEqual(defaults.string(forKey: key), "png")
+        XCTAssertTrue(change(key, nil, "png", 0).canRestore)
+    }
+
     func testAChangeIsKeptAsAFileAndALongValueIsnt() throws {
         let one = change("a", true, ["x": 1], 0, .automation(nil))
         XCTAssertEqual(try JSONDecoder().decode(SettingsChange.self, from: JSONEncoder().encode(one)), one)

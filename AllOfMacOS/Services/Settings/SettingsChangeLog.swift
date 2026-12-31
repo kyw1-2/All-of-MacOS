@@ -30,6 +30,16 @@ struct SettingsChange: Codable, Equatable, Identifiable {
     var old: Data?
     var new: Data?
 
+    var oldOmitted: Bool?
+    var newOmitted: Bool?
+    var canRestore: Bool { oldOmitted != true && (old == nil || oldValue != nil) }
+
+    static func record(key: String, author: Author, old: Any?, new: Any?) -> Self {
+        let before = data(old), after = data(new)
+        return Self(key: key, at: Date(), author: author, old: before, new: after,
+                    oldOmitted: old != nil && before == nil, newOmitted: new != nil && after == nil)
+    }
+
     var oldValue: Any? { Self.value(old) }
     var newValue: Any? { Self.value(new) }
 
@@ -117,7 +127,7 @@ final class SettingsChangeLog: ObservableObject {
         // isn't who changes something later.
         next = nil
         guard !found.isEmpty else { return }
-        note(found.map { SettingsChange(key: $0.key, at: Date(), author: author, old: SettingsChange.data($0.old), new: SettingsChange.data($0.new)) })
+        note(found.map { SettingsChange.record(key: $0.key, author: author, old: $0.old, new: $0.new) })
     }
 
     /// Pure: an automation that ran a moment ago, else whoever is at AOM's windows.
@@ -144,8 +154,9 @@ final class SettingsChangeLog: ObservableObject {
             if let index = list.firstIndex(where: { $0.key == change.key }), list[index].author == change.author,
                change.at.timeIntervalSince(list[index].at) < oneChange {
                 change.old = list[index].old
+                change.oldOmitted = list[index].oldOmitted
                 list.remove(at: index)
-                if change.old == change.new { continue }
+                if change.oldOmitted != true && change.newOmitted != true && change.old == change.new { continue }
             }
             list.insert(change, at: 0)
         }
