@@ -247,8 +247,11 @@ struct TutorialOverlayView: View {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Label(state.summary, systemImage: state.complete ? "checkmark.circle" : "info.circle")
                     .font(AOMFont.headline).foregroundStyle(AOMColor.text)
-                Text(state.nextStep).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
+                // "3 of 3 allowed" with its check already says it.
+                if !state.complete {
+                    Text(state.nextStep).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: AOMSpace.x2)
@@ -363,11 +366,10 @@ struct TutorialOverlayView: View {
         HStack(spacing: AOMSpace.x3) {
             if page == 0 {
                 Button("Skip") { finish() }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(AOMColor.textGuide)
+                    .buttonStyle(AOMSoftButtonStyle())
             } else {
                 Button("Back") { page -= 1 }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(AOMSoftButtonStyle())
             }
             Spacer()
             HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {

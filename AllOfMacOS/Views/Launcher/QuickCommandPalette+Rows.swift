@@ -214,22 +214,22 @@ extension QuickCommandPalette {
             // (an empty Clipboard History offered it with an empty field).
             if navigation.isRoot && searchScope != .all {
                 Button(isSearching ? "Search All" : "Show All") { selectScope(.all) }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(AOMSoftButtonStyle())
                     .padding(.top, AOMSpace.x2)
             } else if isSearching {
                 Button("Clear Search") {
                     query = ""
                     isFieldFocused = true
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(AOMSoftButtonStyle())
                 .padding(.top, AOMSpace.x2)
             } else if navigation.current == .clipboard, clipboardFilter != nil {
                 Button("Show Everything") { setClipboardFilter(nil) }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(AOMSoftButtonStyle())
                     .padding(.top, AOMSpace.x2)
             } else if navigation.depth > 0 {
                 Button("Go Back") { pop() }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(AOMSoftButtonStyle())
                     .padding(.top, AOMSpace.x2)
             }
         }

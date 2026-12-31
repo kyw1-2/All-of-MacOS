@@ -60,7 +60,7 @@ struct ConnectionsView: View {
                             }
                         }
                     } header: {
-                        HStack { Text("New Since Watching"); Spacer(); Button("Clear") { map.clearEvents() }.buttonStyle(.borderless) }
+                        HStack { Text("New Since Watching"); Spacer(); Button("Clear") { map.clearEvents() }.buttonStyle(AOMSoftButtonStyle()) }
                     }
                 }
                 Section {

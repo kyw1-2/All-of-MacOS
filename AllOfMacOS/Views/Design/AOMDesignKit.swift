@@ -306,9 +306,8 @@ struct AOMScopeBar<ID: Hashable>: View {
         } label: {
             Text(accessibilityLabel)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.aomSoft)
         .fixedSize()
-        .font(AOMFont.callout)
         .help("Choose by name")
         .accessibilityLabel("\(accessibilityLabel) names")
     }
