@@ -27,6 +27,27 @@ public enum AOMKoreanDays {
     ]
     private static let otherNames = ["설": "설날", "구정": "설날", "한가위": "추석", "석가탄신일": "부처님오신날", "초파일": "부처님오신날"]
 
+    private static let months: [(name: String, offset: Int)] = [("다다음달", 2), ("다음달", 1), ("담달", 1), ("지난달", -1), ("저번달", -1), ("이번달", 0), ("이달", 0)]
+
+    /// "월말", "다음 달 말일", "이번 달 25일", "연말".
+    private static func inMonth(_ name: String, today: Date, calendar: Calendar) -> Date? {
+        let year = calendar.component(.year, from: today)
+        if ["연말", "올해말", "올해말일"].contains(name) { return calendar.date(from: DateComponents(year: year, month: 12, day: 31)) }
+        let month = months.first { name.hasPrefix($0.name) }
+        let word = month.map { String(name.dropFirst($0.name.count)) } ?? name
+        guard let first = calendar.dateInterval(of: .month, for: today)?.start,
+              let start = calendar.date(byAdding: .month, value: month?.offset ?? 0, to: first),
+              let length = calendar.range(of: .day, in: .month, for: start)?.count else { return nil }
+        let day: Int?
+        if word == "말일" || word == (month == nil ? "월말" : "말") {
+            day = length
+        } else {
+            day = month != nil && word.hasSuffix("일") ? Int(word.dropLast()) : nil
+        }
+        guard let day, (1...length).contains(day) else { return nil }
+        return calendar.date(byAdding: .day, value: day - 1, to: start)
+    }
+
     /// The day `text` names, or nil. A holiday is the next one, today
     /// included; with `past` the last one. A bare weekday is the coming one,
     /// and with a week ("다음 주 금요일") weeks begin on Monday.
@@ -36,6 +57,7 @@ public enum AOMKoreanDays {
         func shifted(_ days: Int) -> Date? { calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: today)) }
         if let days = relative[name] { return shifted(days) }
         if let day = weekday(name, today: today, calendar: calendar, past: past) { return shifted(day) }
+        if let date = inMonth(name, today: today, calendar: calendar) { return date }
         if let (month, day) = fixed[name] {
             let year = calendar.component(.year, from: today)
             for step in 0...1 {
@@ -60,5 +82,42 @@ public enum AOMKoreanDays {
         if let week { return wanted - now + 7 * week.offset }
         let ahead = (wanted - now + 7) % 7
         return past && ahead > 0 ? ahead - 7 : ahead
+    }
+}
+
+/// The words around a question asked in Korean, which the launcher's answers
+/// (time, dates, money) read the same way.
+enum AOMKoreanQuestion {
+    static func isKorean(_ text: String) -> Bool { text.unicodeScalars.contains { (0xAC00...0xD7A3).contains($0.value) } }
+
+    /// Without the marks at its end: "뉴욕 몇 시?".
+    static func unmarked(_ text: String) -> String {
+        var text = Substring(text)
+        while let last = text.last, "?!. ".contains(last) { text.removeLast() }
+        return String(text)
+    }
+
+    /// The day counted to ("크리스마스까지 며칠 남았어", "추석 며칠 남았지")
+    /// or from ("3월 1일부터 며칠 지났어").
+    static func countedDay(_ query: String) -> (day: String, past: Bool)? {
+        let count = #/^(.+?)(까지|부터)(?:는|은)?(?: ?(?:며칠|몇 ?일))?(?: ?(?:이나 )?(?:남았|남음|남은|지났|지남|됐|되었)[가-힣 ]{0,5})?$/#
+        if let asked = query.wholeMatch(of: count) { return (String(asked.1), asked.2 == "부터") }
+        let left = #/^(.+?)(?:은|는|이|가)? (?:며칠|몇 ?일)(?:이나)? ?(남|지)(?:았|음|은|났|남)[가-힣]{0,3}$/#
+        return query.wholeMatch(of: left).map { (String($0.1), $0.2 == "지") }
+    }
+
+    private static let days = ["하루": 1, "이틀": 2, "사흘": 3, "나흘": 4, "닷새": 5, "엿새": 6, "이레": 7, "여드레": 8, "아흐레": 9, "열흘": 10, "보름": 15]
+    private static let counts = ["한": 1, "두": 2, "세": 3, "석": 3, "네": 4, "넉": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10]
+
+    /// "이틀", "일주일", "두 달", "반년", "한 해".
+    static func length(_ text: String) -> (Int, Calendar.Component)? {
+        let name = text.filter { $0 != " " }
+        if let days = days[name] { return (days, .day) }
+        if name == "일주일" { return (1, .weekOfYear) }
+        if name == "반년" { return (6, .month) }
+        for (unit, component) in [("주", Calendar.Component.weekOfYear), ("달", .month), ("해", .year)] where name.hasSuffix(unit) {
+            return counts[String(name.dropLast())].map { ($0, component) }
+        }
+        return nil
     }
 }

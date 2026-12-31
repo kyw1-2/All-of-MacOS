@@ -148,6 +148,33 @@ final class KoreanDayTests: XCTestCase {
         XCTAssertEqual(answer("크리스마스까지")?.copy, "358")
         XCTAssertEqual(AOMDateMath.pinnableDay("추석까지", now: now, calendar: calendar)?.name, "추석")
     }
+
+    func testDaysAskedInKorean() {
+        let now = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 9))!
+        for (text, copy) in [("두 달 뒤", "2027-03-01"), ("일주일 뒤", "2027-01-08"), ("보름 전", "2026-12-17"), ("5월 5일은 무슨 요일이야?", "2027-05-05"),
+                             ("이틀 뒤는 무슨 요일", "2027-01-03"), ("크리스마스까지 며칠 남았어", "358"), ("추석 며칠 남았지", "257"), ("3월 1일부터 며칠 지났어", "306"),
+                             ("1월 1일부터 3월 1일까지", "59"), ("다음 달 5일", "2027-02-05"), ("월말", "2027-01-31"), ("연말까지", "364")] {
+            XCTAssertEqual(AOMDateMath.answer(text, now: now, calendar: calendar)?.copy, copy, text)
+        }
+        for text in ["서울에서 부산까지", "3일부터 5일까지", "가나다 뒤", "무슨 요일", "다음 달 32일", "오늘"] {
+            XCTAssertNil(AOMDateMath.answer(text, now: now, calendar: calendar), text)
+        }
+        XCTAssertEqual(AOMDateMath.pinnableDay("추석 며칠 남았지", now: now, calendar: calendar)?.name, "추석")
+        XCTAssertEqual(AOMWeekdayAnswer.answer("5영업일 뒤", now: now, calendar: calendar)?.copy, "2027-01-08")
+    }
+
+    func testTimesAndMoneyAskedInKorean() {
+        let seoul = TimeZone(identifier: "Asia/Seoul")!, now = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 9))!
+        for (text, copy) in [("뉴욕 몇 시", "19:00"), ("지금 하와이는 몇 시야?", "14:00"), ("뉴욕 오후 3시는 한국 몇 시", "05:00"), ("한국시간 오후 3시 뉴욕", "01:00")] {
+            XCTAssertEqual(AOMWorldClock.answer(text, now: now, here: seoul)?.copy, copy, text)
+        }
+        for text in ["몇 시", "회의 몇 시", "지금 몇 시"] { XCTAssertNil(AOMWorldClock.answer(text, now: now, here: seoul), text) }
+        for (text, amount, from, to) in [("3만 5천원 달러로", 35_000.0, "KRW", "USD"), ("100달러는 한국 돈으로 얼마야?", 100, "USD", "KRW"),
+                                         ("1만 엔은 몇 원이야", 10_000, "JPY", "KRW"), ("1억 2천만원을 유로로", 120_000_000, "KRW", "EUR"), ("100달러 얼마", 100, "USD", nil)] {
+            XCTAssertEqual(AOMCurrency.parse(text, known: ["USD", "KRW", "JPY", "EUR"]), .init(amount: amount, from: from, to: to), text)
+        }
+        for text in ["사진 얼마", "5만개", "몇 원", "얼마"] { XCTAssertNil(AOMCurrency.parse(text, known: ["USD", "KRW"]), text) }
+    }
 }
 
 /// 9.16: a search typed with the other input source on.

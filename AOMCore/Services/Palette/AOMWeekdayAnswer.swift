@@ -73,6 +73,10 @@ public enum AOMWeekdayAnswer {
             default: return nil
             }
         }
+        // "5영업일 뒤", "3 평일 전".
+        if let asked = text.wholeMatch(of: #/([0-9]{1,6}) ?(?:영업일|평일) ?(후|뒤|전)에?/#) {
+            return amount(asked.1).map { asked.2 == "전" ? -$0 : $0 }
+        }
         let parts = text.split(separator: " ")
         let future = parts.first == "in"
         let index = future ? 1 : 0

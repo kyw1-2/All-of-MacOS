@@ -90,7 +90,7 @@ public enum AOMWorldClock {
     /// "9am in london", "seoul 3pm to new york", "뉴욕 오후 3시 서울".
     public static func answer(_ text: String, now: Date = Date(), here: TimeZone = .current,
                               locale: Locale = .aomClock) -> AOMWorldAnswer? {
-        let query = text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        let query = plain(text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased())
         guard query.count <= 64 else { return nil }
         for prefix in ["time in ", "what time is it in ", "current time in "] where query.hasPrefix(prefix) {
             return zone(named: String(query.dropFirst(prefix.count))).map { current(in: $0, now: now, here: here, locale: locale) }
@@ -130,6 +130,31 @@ public enum AOMWorldClock {
                               copy: shown.time, kind: .time)
     }
 
+    /// "뉴욕은 지금 몇 시야?" is "뉴욕 시간", and "뉴욕 오후 3시는 한국시간으로
+    /// 몇 시" is "뉴욕 오후 3시 한국": the places and the time without their
+    /// particles. Text with no Korean stays as it is.
+    static func plain(_ query: String) -> String {
+        guard AOMKoreanQuestion.isKorean(query) else { return query }
+        var text = AOMKoreanQuestion.unmarked(query)
+        var asks = false
+        if let found = text.firstMatch(of: #/ ?몇 ?시(?:야|지|죠|니|냐|예요|에요|인가요?|일까)?$/#) {
+            text.removeSubrange(found.range)
+            asks = true
+        }
+        let words = text.split(separator: " ").map(String.init).filter { !["지금", "현재", "시간", "시각", "시간으로", "시각으로"].contains($0) || !asks }
+            .map { word -> String in
+                if zone(named: word) != nil { return word }
+                for ending in ["시간으로", "시각으로", "시간은", "시간", "시각", "에서는", "에서", "으로", "에는", "은", "는", "이", "가", "의", "에", "로"]
+                    where word.hasSuffix(ending) {
+                    let name = String(word.dropLast(ending.count))
+                    if zone(named: name) != nil || (ending.count == 1 && clock(name) != nil) { return name }
+                }
+                return word
+            }
+        let plain = words.joined(separator: " ")
+        return asks && zone(named: plain) != nil ? plain + " 시간" : plain
+    }
+
     static func current(in zone: TimeZone, now: Date, here: TimeZone, locale: Locale) -> AOMWorldAnswer {
         let shown = format(now, in: zone, locale: locale, withDay: true)
         let hours = Double(zone.secondsFromGMT(for: now) - here.secondsFromGMT(for: now)) / 3600
@@ -157,12 +182,19 @@ public enum AOMDateMath {
     private static let dates = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue)
 
     /// "days until 12/25", "크리스마스까지", "d-day 2027-01-01", "100일 후",
-    /// "in 3 weeks", "today + 30 days", "오늘부터 100일".
+    /// "in 3 weeks", "today + 30 days", "오늘부터 100일", "두 달 뒤",
+    /// "5월 5일은 무슨 요일", "1월 1일부터 3월 1일까지".
     public static func answer(_ text: String, now: Date = Date(), calendar: Calendar = .current,
                               locale: Locale = .current) -> AOMWorldAnswer? {
-        let query = text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        var query = AOMKoreanQuestion.unmarked(text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased())
         guard query.count <= 48 else { return nil }
         let today = calendar.startOfDay(for: now)
+        var weekday = false
+        if let asked = query.firstMatch(of: #/(?:은|는|이)? ?(?:무슨|어떤) ?요일(?:이야|이지|이죠|이에요|인가요?|일까)?$/#) {
+            query.removeSubrange(asked.range)
+            weekday = true
+        }
+        if let range = days(between: query, today: today, calendar: calendar, locale: locale) { return range }
         if let found = offset(query), let date = calendar.date(byAdding: found.1, value: found.0, to: today) {
             let (count, unit) = found
             let style = Date.FormatStyle(date: .complete, time: .omitted, locale: locale)
@@ -173,7 +205,8 @@ public enum AOMDateMath {
         }
         // 9.16: "다음 주 금요일", "모레", "추석": the day itself, counted from
         // today. "오늘" alone looks for the Today page.
-        if query != "오늘", let date = AOMKoreanDays.day(query, today: today, calendar: calendar) {
+        if weekday || query != "오늘", let date = weekday ? day(query, today: today, calendar: calendar)
+            : AOMKoreanDays.day(query, today: today, calendar: calendar) {
             let days = calendar.dateComponents([.day], from: today, to: date).day ?? 0
             let distance = days == 0 ? "Today" : "\(abs(days)) day\(abs(days) == 1 ? "" : "s") \(days < 0 ? "ago" : "from today")"
             return AOMWorldAnswer(title: date.formatted(Date.FormatStyle(date: .complete, time: .omitted, locale: locale)),
@@ -186,10 +219,7 @@ public enum AOMDateMath {
             target = String(query.dropFirst(prefix.count))
             past = prefix.hasSuffix("since ")
         }
-        for suffix in ["까지 며칠", "까지 몇일", "까지", "부터 며칠", "부터"] where target == nil && query.hasSuffix(suffix) {
-            target = String(query.dropLast(suffix.count))
-            past = suffix.hasPrefix("부터")
-        }
+        if target == nil, let named = AOMKoreanQuestion.countedDay(query) { (target, past) = named }
         guard let target, let date = day(target, today: today, calendar: calendar, past: past) else { return nil }
         let days = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: date)).day ?? 0
         let style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale).weekday(.abbreviated)
@@ -203,22 +233,33 @@ public enum AOMDateMath {
     /// pin it beside AOM's icon. nil for offsets ("100일 후") and past days.
     public static func pinnableDay(_ text: String, now: Date = Date(),
                                    calendar: Calendar = .current) -> (name: String, day: Date)? {
-        let query = text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        let query = AOMKoreanQuestion.unmarked(text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased())
         guard query.count <= 48, offset(query) == nil else { return nil }
         let today = calendar.startOfDay(for: now)
         var target: String?
         for prefix in ["days until ", "days till ", "until ", "d-day ", "디데이 "] where query.hasPrefix(prefix) {
             target = String(query.dropFirst(prefix.count))
         }
-        for suffix in ["까지 며칠", "까지 몇일", "까지"] where target == nil && query.hasSuffix(suffix) {
-            target = String(query.dropLast(suffix.count))
-        }
+        if target == nil, let named = AOMKoreanQuestion.countedDay(query), !named.past { target = named.day }
         guard let target, let date = day(target, today: today, calendar: calendar) else { return nil }
         let day = calendar.startOfDay(for: date)
         guard day >= today else { return nil }
         // A date typed as digits names nothing; a word ("christmas") is its own name.
         let name = target.contains(where: \.isLetter) ? target.prefix(1).uppercased() + target.dropFirst() : ""
         return (name, day)
+    }
+
+    /// "1월 1일부터 3월 1일까지": the days from one to the other.
+    private static func days(between query: String, today: Date, calendar: Calendar, locale: Locale) -> AOMWorldAnswer? {
+        guard let asked = query.wholeMatch(of: #/(.+?)(?:부터|에서) ?(.+?)까지(?: ?(?:는|은))?(?: ?(?:며칠|몇 ?일)(?:이야|이지|이에요|인가요?)?)?/#),
+              let first = day(String(asked.1), today: today, calendar: calendar),
+              let last = day(String(asked.2), today: first, calendar: calendar) else { return nil }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: last)).day ?? 0
+        guard days > 0 else { return nil }
+        let style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale).weekday(.abbreviated)
+        return AOMWorldAnswer(title: "\(days) day\(days == 1 ? "" : "s")",
+                              subtitle: "\(first.formatted(style)) → \(last.formatted(style)) · \(days + 1) with both days",
+                              copy: String(days), kind: .date)
     }
 
     static func isoDay(_ date: Date, calendar: Calendar) -> String {
@@ -242,6 +283,7 @@ public enum AOMDateMath {
             text = String(text.dropLast(suffix.count)); break
         }
         guard explicit || text != query.trimmingCharacters(in: .whitespaces) else { return nil }
+        if let named = AOMKoreanQuestion.length(text) { return (sign * named.0, named.1) }
         let digits = text.prefix(while: \.isNumber)
         guard !digits.isEmpty, digits.count <= 5, let count = Int(digits) else { return nil }
         let unit = text.dropFirst(digits.count).trimmingCharacters(in: .whitespaces)
@@ -331,7 +373,7 @@ public enum AOMCurrency {
         "$": "USD", "dollar": "USD", "dollars": "USD", "달러": "USD", "불": "USD", "₩": "KRW", "원": "KRW", "won": "KRW",
         "원화": "KRW", "¥": "JPY", "엔": "JPY", "yen": "JPY", "엔화": "JPY", "€": "EUR", "euro": "EUR", "euros": "EUR",
         "유로": "EUR", "£": "GBP", "pound": "GBP", "pounds": "GBP", "파운드": "GBP", "위안": "CNY", "yuan": "CNY",
-        "rmb": "CNY", "위안화": "CNY", "홍콩달러": "HKD", "대만달러": "TWD", "바트": "THB", "동": "VND", "루피": "INR",
+        "rmb": "CNY", "위안화": "CNY", "한국돈": "KRW", "우리돈": "KRW", "미국돈": "USD", "일본돈": "JPY", "중국돈": "CNY", "홍콩달러": "HKD", "대만달러": "TWD", "바트": "THB", "동": "VND", "루피": "INR",
     ]
     static let multipliers: [String: Double] = ["k": 1e3, "천": 1e3, "만": 1e4, "백만": 1e6, "m": 1e6, "억": 1e8]
 
@@ -339,8 +381,15 @@ public enum AOMCurrency {
     /// "100달러 원화로". `known`: the codes rates exist for; any other three
     /// letters are not money.
     public static func parse(_ text: String, known: Set<String>) -> Request? {
-        let query = text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        var query = AOMKoreanQuestion.unmarked(text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " "))
         guard query.count <= 40, !known.isEmpty else { return nil }
+        if AOMKoreanQuestion.isKorean(query) {
+            // "100달러 얼마야", "100달러는 한국 돈으로 얼마", "1만 엔은 몇 원이야".
+            query = query.replacing(#/ 돈/#, with: "돈")
+                .replacing(#/(?:은|는|이|가)? ?얼마(?:야|지|죠|예요|에요|인가요?|일까)?$/#, with: "")
+                .replacing(#/(?:은|는|이|가|을|를)? 몇 ?/#, with: " ")
+                .replacing(#/(원|엔|달러|유로|위안|돈)(?:이야|이지|이에요|예요|인가요?)$/#, with: { String($0.1) })
+        }
         func request(_ left: String, _ target: String?) -> Request? {
             guard let found = money(left, known: known), found.1 != target else { return nil }
             return Request(amount: found.0, from: found.1, to: target)
@@ -350,10 +399,11 @@ public enum AOMCurrency {
                   let target = code(String(query[range.upperBound...]), known: known) else { continue }
             return request(String(query[..<range.lowerBound]), target)
         }
+        if let last = query.last, "은는을를".contains(last), let found = request(String(query.dropLast()), nil) { return found }
         if let space = query.lastIndex(of: " ") {
             var tail = String(query[query.index(after: space)...])
             for particle in ["으로", "로"] where tail.hasSuffix(particle) { tail.removeLast(particle.count); break }
-            if let target = code(tail, known: known), let found = request(String(query[..<space]), target) { return found }
+            if let target = code(tail, known: known), let found = request(String(query[..<space]).replacing(#/(?:은|는|을|를)$/#, with: ""), target) { return found }
         }
         return request(query, nil)
     }
@@ -396,6 +446,12 @@ public enum AOMCurrency {
             let word = text.prefix(while: { !isDigit($0) })
             guard let amount = Double(text.dropFirst(word.count)), amount.isFinite, let from = code(String(word), known: known)
             else { return nil }
+            return (amount, from)
+        }
+        // "3만5천원", "1억2000만원": the steps the calculator reads.
+        if let end = text.lastIndex(where: { isDigit($0) || "십백천만억조".contains($0) }), "십백천만억조".contains(where: text[...end].contains),
+           let from = code(String(text[text.index(after: end)...]), known: known), let tokens = try? AOMCalcLexer.tokens(String(text[...end]), localeDecimal: "."),
+           tokens.count == 2, case .number(let amount) = tokens[0].kind {
             return (amount, from)
         }
         let number = text.prefix(while: isDigit)
