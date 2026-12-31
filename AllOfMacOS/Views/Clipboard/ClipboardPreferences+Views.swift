@@ -192,17 +192,12 @@ struct ClipboardDetachedPreview: View {
                         .font(AOMFont.headline).lineLimit(1)
                         .foregroundStyle(.aomInk(quiet: current.title.isEmpty))
                         .contentShape(Rectangle())
-                        .onTapGesture {
-                            editedTitle = current.title
-                            isEditingTitle = true
-                            Task { @MainActor in
-                                try? await Task.sleep(for: .milliseconds(30))
-                                titleFocused = true
-                            }
-                        }
+                        .onTapGesture { beginTitleEdit() }
                         .help(current.title.isEmpty ? "Click to name this item" : "Click to rename")
-                        .accessibilityLabel("Title, \(current.title.isEmpty ? current.kind.displayName : current.title). Click to rename.")
+                        .accessibilityLabel("Title, \(current.title.isEmpty ? current.kind.displayName : current.title)")
                         .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("Renames the item")
+                        .accessibilityAction { beginTitleEdit() }
                 }
                 Spacer()
                 if let said {
@@ -237,6 +232,15 @@ struct ClipboardDetachedPreview: View {
             .onChange(of: titleFocused) { _, focused in
                 if !focused, isEditingTitle { commitTitle() }
             }
+    }
+
+    private func beginTitleEdit() {
+        editedTitle = current.title
+        isEditingTitle = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(30))
+            titleFocused = true
+        }
     }
 
     private func commitTitle() {
