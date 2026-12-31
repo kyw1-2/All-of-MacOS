@@ -76,8 +76,8 @@ enum FileReminders {
     static func pick(_ subject: ReminderTimeView.Subject) {
         // One window; another file asked for takes its place.
         AOMToolWindows.shared.close(ReminderTimeView.window)
-        AOMToolWindows.shared.show(ReminderTimeView.window, title: "Remind Me", size: NSSize(width: 340, height: 320),
-                                   minSize: NSSize(width: 340, height: 320), autosave: "AOMReminderTimeWindow") {
+        AOMToolWindows.shared.show(ReminderTimeView.window, title: "Remind Me", size: NSSize(width: 340, height: 420),
+                                   minSize: NSSize(width: 340, height: 420), autosave: "AOMReminderDayWindow") {
             ReminderTimeView(subject: subject) { AOMToolWindows.shared.close(ReminderTimeView.window) }
         }
     }
@@ -114,9 +114,7 @@ struct ReminderTimeView: View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             Text(subject.name).aomText(AOMFont.headline, AOMColor.text)
                 .lineLimit(2).truncationMode(.middle).fixedSize(horizontal: false, vertical: true).help(subject.name)
-            DatePicker("Day", selection: $date, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
-                .datePickerStyle(.graphical).labelsHidden()
-                .frame(maxWidth: .infinity)
+            AOMDayPicker(date: $date)
             HStack {
                 Text("Time").aomText(AOMFont.body, AOMColor.text)
                 Spacer()
@@ -136,7 +134,7 @@ struct ReminderTimeView: View {
             .controlSize(.large)
         }
         .padding(AOMSpace.x4)
-        .frame(minWidth: 340, minHeight: 320)
+        .frame(minWidth: 340, minHeight: 420)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("reminder.time", ["name": subject.name.count])
 #endif

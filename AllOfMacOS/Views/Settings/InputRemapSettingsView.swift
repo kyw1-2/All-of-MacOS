@@ -206,7 +206,6 @@ struct ButtonDragRow: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(zip(ButtonDrag.buttons, [$middle, $back, $forward])), id: \.0.number) { button, use in
                 AOMSettingRow("Hold the \(button.title.lowercased()) and move", detail: button.number == 2 ? "Without moving it stays a click" : nil,
-                              symbol: button.number == 2 ? "computermouse" : nil, indent: button.number != 2,
                               help: button.number == 2 ? "Scrolls: the page goes with the pointer in every direction, and glides on when you let go. Switches desktops: left and right go to the next desktop, up opens Mission Control, down shows the app’s windows. A button that one of your automations uses stays with it." : nil) {
                     AOMPopUp(button.title, selection: use) {
                         ForEach(ButtonDragTracker.Use.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }

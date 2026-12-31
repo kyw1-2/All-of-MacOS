@@ -80,7 +80,7 @@ struct MouseNavigationSettingsRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            AOMSettingRow("Mouse Back and Forward", detail: detail, symbol: "arrow.left.arrow.right.circle",
+            AOMSettingRow("Mouse Back and Forward", detail: detail,
                           showsDivider: false, onLabelTap: { enabled.toggle() }) {
                 Toggle("Mouse Back and Forward", isOn: $enabled)
             }
