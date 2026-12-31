@@ -35,7 +35,7 @@ struct AOMPopUp<Value: Hashable, Options: View>: View {
 
 /// From macOS 26 on a pop-up in a wider frame stays as narrow as its choice and
 /// stands in the middle, out of line with the row above.
-private struct AOMFillsWidth: ViewModifier {
+struct AOMFillsWidth: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *) { content.buttonSizing(.flexible) } else { content }
     }

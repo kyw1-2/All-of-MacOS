@@ -37,6 +37,7 @@ private struct SettingButtons: View {
                 Button(action: button.act) { Text(button.title).frame(maxWidth: .infinity) }
             }
         }
+        .modifier(AOMFillsWidth())
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x2)
     }
