@@ -257,7 +257,6 @@ class TrackpadMonitor {
         source.onFrame = { [weak self] device, frame, timestamp in
             guard let self else { return }
             self.hardwareFrames += 1
-            self.lastHardwareFrame = ProcessInfo.processInfo.systemUptime
             self.latestRawStates = frame.states
             if frame.contacts.count == 4 { self.hardwareFourFingerFrames += 1 }
             self.processTouchFrame(frame.contacts, count: frame.contacts.count, timestamp: timestamp,
@@ -383,16 +382,10 @@ class TrackpadMonitor {
             }
         }
         tipTapShield.observe(device: deviceID, count: points.count, now: ProcessInfo.processInfo.systemUptime)
-        // Track the peak so a click arriving from the mouse tap can tell a
-        // force press from an ordinary one; the fingers lifting resets it.
-        if points.isEmpty {
-            peakPressure = 0
-            livePressure = 0
-        } else {
-            // Lazy: no array per frame on the hottest input path.
-            let framePressure = points.lazy.map(\.pressure).max() ?? 0
-            livePressure = framePressure
-            peakPressure = max(peakPressure, framePressure)
+        // Calibration sees every pad, but only the pad that owns the click
+        // can raise, refresh or clear its pressure.
+        let framePressure = points.lazy.map(\.pressure).max() ?? 0
+        if !points.isEmpty {
             lastHardwarePressure = max(lastHardwarePressure, framePressure)
             // Bucketed to a tenth so a run of real touches shows the spread.
             pressureHistogram.record(framePressure)
@@ -434,6 +427,9 @@ class TrackpadMonitor {
         // click/drawing state or blank its live contacts.
         if activeDevice == nil, !points.isEmpty { activeDevice = deviceID }
         guard activeDevice == nil || activeDevice == deviceID else { return }
+        lastHardwareFrame = ProcessInfo.processInfo.systemUptime
+        livePressure = framePressure
+        peakPressure = points.isEmpty ? 0 : max(peakPressure, framePressure)
         lastContactDevice = deviceID
         currentFingers = points.count
         lastSingleFingerPos = points.count == 1 ? points.first.map { (x: $0.x, y: $0.y) } : nil
@@ -1439,6 +1435,8 @@ class TrackpadMonitor {
         frameLock.lock(); registrationGeneration = UUID(); frameLock.unlock()
         pendingTaps.values.forEach { $0.item.cancel() }; pendingTaps.removeAll()
         sessions.removeAll(); activeDevice = nil; rawOwnedUntil = 0
+        peakPressure = 0; livePressure = 0; lastHardwareFrame = nil
+        trackpadScroll = ScrollStepper(step: 40, minInterval: 0.15)
         currentFingers = 0; lastSingleFingerPos = nil
         positionClickGeneration = UUID(); pendingPositionClickChecks = 0; positionClickFired = false
         trackpadIsPressed = false; pressDragActive = false; pressDragDeltaX = 0

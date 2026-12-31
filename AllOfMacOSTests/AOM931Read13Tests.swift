@@ -98,6 +98,22 @@ final class AOM931Read13Tests: XCTestCase {
         (0..<count).map { TouchPoint(id: $0 + 1, x: 0.4 + Float($0) * 0.1, y: y, size: 1) }
     }
 
+    func testPressureBelongsOnlyToTheActivePadAndRegistration() {
+        let monitor = TrackpadMonitor(systemMonitoringEnabled: false, frontmostBundleID: { nil })
+        monitor.modifierFlagsProvider = { 0 }
+        let finger = TouchPoint(id: 1, x: 0.5, y: 0.5, size: 1, pressure: 0.5)
+        let force = TouchPoint(id: 2, x: 0.5, y: 0.5, size: 1, pressure: 1)
+        monitor.processTouchFrame([finger], count: 1, timestamp: 1, pressedButtons: 0, deviceID: 1)
+        monitor.processTouchFrame([force], count: 1, timestamp: 1.01, pressedButtons: 0, deviceID: 2)
+        XCTAssertEqual(monitor.diagnosticSnapshot()["peakPressure"] as? Double, 0.5)
+        monitor.processTouchFrame([], count: 0, timestamp: 1.02, pressedButtons: 0, deviceID: 2)
+        XCTAssertEqual(monitor.diagnosticSnapshot()["livePressure"] as? Double, 0.5)
+        monitor.registerTriggers([])
+        XCTAssertEqual(monitor.diagnosticSnapshot()["peakPressure"] as? Double, 0)
+        XCTAssertEqual(monitor.diagnosticSnapshot()["livePressure"] as? Double, 0)
+        XCTAssertEqual(monitor.diagnosticSnapshot()["frameAgeSeconds"] as? Double, -1)
+    }
+
     /// The touch of each pad is followed by itself.
     func testATapIsToldWhileAFingerRestsOnAnotherPad() {
         let monitor = TrackpadMonitor(systemMonitoringEnabled: false, frontmostBundleID: { nil })
