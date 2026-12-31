@@ -124,7 +124,7 @@ enum RemoteTransfer {
     /// part of the new one, and nothing of the old. `replaces`: the person said
     /// so when they chose the name; otherwise a file that came there since stays,
     /// and this one is "Report 2.pdf". Returns where it is.
-    static func download(_ path: String, to url: URL, replaces: Bool, client: any RemoteClient,
+    static func download(_ path: String, to url: URL, replacing slot: AOMFileSlot?, client: any RemoteClient,
                          moved: @escaping @Sendable (Int64) -> Void) async throws -> URL {
         let files = FileManager.default
         let stage = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url.deletingLastPathComponent(), create: true)
@@ -132,15 +132,19 @@ enum RemoteTransfer {
         let temporary = stage.appendingPathComponent(url.lastPathComponent)
         try await client.download(path, to: temporary, moved: moved)
         try Task.checkCancellation()
-        guard replaces else {
+        guard let slot else {
             let target = AOMPathPolicy.uniqueURL(url)
             try files.moveItem(at: temporary, to: target)
             return target
         }
         // In one step, and never over a folder.
-        if Darwin.rename(temporary.path, url.path) == 0 { return url }
-        guard errno == EXDEV else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        _ = try files.replaceItemAt(url, withItemAt: temporary)
+        do { try slot.publish(temporary) } catch let error as POSIXError where error.code == .EXDEV {
+            let beside = slot.staged()
+            try files.copyItem(at: temporary, to: beside)
+            defer { try? files.removeItem(at: beside) }
+            try Task.checkCancellation()
+            try slot.publish(beside)
+        }
         return url
     }
 

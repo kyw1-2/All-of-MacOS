@@ -311,6 +311,25 @@ final class AOM93ServerTests: XCTestCase {
 
     // MARK: Downloads and deletions
 
+    @MainActor func testDownloadCannotReplaceAnEditMadeWhileWaitingForTheServer() async throws {
+        let server = Server(["/Report.pdf": "server"]), nas = connection("NAS")
+        let model = RemoteFilesModel([nas]) { _ in server }
+        let root = try folder(), target = root.appendingPathComponent("Report.pdf")
+        try Data("old".utf8).write(to: target)
+        model.open(nas.id)
+        try await wait { !model.items.isEmpty }
+        await server.hold("Report.pdf")
+        model.download(try XCTUnwrap(model.pin(model.items[0])), to: target, replaces: true)
+        let job = try XCTUnwrap(model.tasks.last)
+        try await wait { await server.asked.contains("download /Report.pdf") }
+        try Data("edited".utf8).write(to: target, options: .atomic)
+        await server.letGo()
+        try await wait { job.state.isEnded }
+        XCTAssertEqual(job.state.end?.kind, .failed)
+        XCTAssertEqual(text(target), "edited")
+        XCTAssertEqual(try names(in: root), ["Report.pdf"])
+    }
+
     @MainActor func testADownloadKeepsTheOldFileUntilTheNewOneIsWhole() async throws {
         let server = Server(["/Report.pdf": "the new report"]), nas = connection("NAS"), model = RemoteFilesModel([nas]) { _ in server }
         let root = try folder(), target = root.appendingPathComponent("Report.pdf")
