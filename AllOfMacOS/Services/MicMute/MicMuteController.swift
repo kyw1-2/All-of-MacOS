@@ -179,6 +179,10 @@ final class MicMuteController: ObservableObject {
     }
 
     private func reconcile() {
+        // The no-device readback is false, not evidence of an unmute. A
+        // callback for the outgoing device can precede the default change.
+        guard let device = hardware.deviceID() else { return }
+        if systemListener != nil, device != listenedDevice { defaultInputChanged(); return }
         let effect = machine.observe(hardwareMuted: hardware.isMuted())
         if case .adopt(let muted) = effect {
             isMuted = muted
@@ -187,7 +191,7 @@ final class MicMuteController: ObservableObject {
         }
     }
 
-    private func perform(_ effect: MicMuteMachine.Effect) {
+    private func perform(_ effect: MicMuteMachine.Effect, quietly: Bool = false) {
         switch effect {
         case .none:
             break
@@ -197,6 +201,14 @@ final class MicMuteController: ObservableObject {
             updateIndicator()
         case .apply(let muted, let cause):
             guard hardware.setMuted(muted) else {
+                if muted, hardware.deviceID() == nil {
+                    // Release during disconnection: keep the resting mute for
+                    // the next default input, but show no device indicator.
+                    isMuted = machine.muted
+                    isTalking = machine.talking
+                    updateIndicator()
+                    return
+                }
                 let name = hardware.deviceName() ?? "The microphone"
                 _ = machine.observe(hardwareMuted: hardware.isMuted())
                 isMuted = machine.muted
@@ -211,7 +223,7 @@ final class MicMuteController: ObservableObject {
             isTalking = machine.talking
             deviceName = hardware.deviceName()
             updateIndicator()
-            announce(muted: muted, cause: cause)
+            if !quietly { announce(muted: muted, cause: cause) }
         }
     }
 
@@ -252,7 +264,7 @@ final class MicMuteController: ObservableObject {
         case .pressed:
             // Pause AOM stops push-to-talk from opening the microphone; a
             // release is always honoured so the microphone never stays open.
-            guard moduleOn, pushToTalkEnabled, screenInUse, AutomationGate.isOn,
+            guard moduleOn, pushToTalkEnabled, screenInUse, AutomationGate.isOn, hardware.deviceID() != nil,
                   !started || !ScreenLock.isLocked else { return }
             reconcile()
             perform(machine.keyDown())
@@ -457,7 +469,7 @@ final class MicMuteController: ObservableObject {
     }
 
     private func hardwareChanged() {
-        perform(machine.observe(hardwareMuted: hardware.isMuted()))
+        reconcile()
     }
 
     private func defaultInputChanged() {
@@ -470,11 +482,10 @@ final class MicMuteController: ObservableObject {
         // 7.28.1 (check 6): a headset the microphone pin is about to switch
         // away from is still muted, but without a HUD of its own (the pin
         // shows one), so connecting AirPods shows one notice, not two.
-        if case .apply(let muted, .deviceChanged) = effect, MicrophonePin.shared.willRestore(from: device) {
-            if hardware.setMuted(muted) { isMuted = muted; isTalking = machine.talking; updateIndicator() }
-            return
-        }
-        perform(effect)
+        if case .apply(_, .deviceChanged) = effect, MicrophonePin.shared.willRestore(from: device) {
+            perform(effect, quietly: true) // suppress success only, not a failed mute
+        } else { perform(effect) }
+        updateIndicator()
     }
 
     // MARK: - Menu bar indicator

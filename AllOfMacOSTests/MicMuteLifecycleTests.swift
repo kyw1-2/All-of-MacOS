@@ -9,15 +9,35 @@ final class MicMuteLifecycleTests: XCTestCase {
     private final class Mic: MicMuteHardware {
         var muted = true
         var writes: [Bool] = []
-        func deviceID() -> AudioDeviceID? { 1 }
+        var connected = true
+        func deviceID() -> AudioDeviceID? { connected ? 1 : nil }
         func deviceName() -> String? { "Test" }
         func isMuted() -> Bool { muted }
         func canMute() -> Bool { true }
         func setMuted(_ value: Bool) -> Bool {
+            guard connected else { return false }
             writes.append(value)
             muted = value
             return true
         }
+    }
+
+    func testReleaseWithoutInputKeepsMuteIntentForReconnection() throws {
+        let name = "MicMuteTests.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(true, forKey: MicMuteController.Keys.pushToTalk)
+        let mic = Mic()
+        let controller = MicMuteController(hardware: mic, defaults: defaults, hud: nil)
+        let key = controller.pushToTalkKey
+        controller.handleFlagsChanged(keyCode: key.keyCode, flags: key.deviceMask)
+        XCTAssertTrue(controller.isTalking)
+        mic.connected = false
+        controller.handleFlagsChanged(keyCode: key.keyCode, flags: 0)
+        controller.refreshFromHardware()
+        XCTAssertFalse(controller.isTalking)
+        XCTAssertTrue(controller.isMuted)
+        XCTAssertEqual(mic.writes, [false])
     }
 
     func testInterruptedHoldRestoresMuteOnceAndAllowsNextPress() throws {
