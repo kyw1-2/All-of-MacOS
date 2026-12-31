@@ -400,6 +400,12 @@ struct SettingsHubView: View {
                    args.indices.contains(index + 1), let preview = AdvancedSheet(rawValue: args[index + 1]) {
                     sheet = preview
                 }
+                // …and a section further down (`--aom-preview-settings-section pointerEngine`).
+                if PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-settings-section"),
+                   args.indices.contains(index + 1) {
+                    let row = args[index + 1], pane = category
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { groupJump = GroupJump(category: pane, row: row) }
+                }
             }
             .aomSheet(item: $rows.sheet) { sheet in
                 // Resizable from a sensible minimum, so long lists and editors
@@ -678,6 +684,9 @@ struct SettingsHubView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // 9.15: their line stands over the scrolling part, so nothing ever
+            // passes under the title. The bar drew itself as a white strip.
+            .modifier(AOMBareToolbar())
         } else if sections.isEmpty, let scope = results.scope {
             ContentUnavailableView {
                 Label("No Results in " + scope.title, systemImage: "magnifyingglass")

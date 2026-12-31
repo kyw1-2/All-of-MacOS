@@ -5,17 +5,18 @@ struct CompressionSettingsView: View {
     @AppStorage(ShareUpload.imageFormatKey) private var format = CompressionEngine.ImageFormat.heic
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle("Compress large clipboard images", isOn: $optimizeClipboard)
-            if optimizeClipboard {
-                AOMFootnote("Copies stay JPEG or PNG; originals are kept for 7 days", detail: "Clipboard copies stay JPEG, or PNG when transparent, so every app can paste them. Originals are kept for seven days in Application Support → AllOfMacOS → Compressed Originals.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+        VStack(spacing: 0) {
+            AOMSettingRow("Compress large clipboard images", detail: "Copies stay JPEG or PNG; originals are kept for 7 days",
+                          help: "Clipboard copies stay JPEG, or PNG when transparent, so every app can paste them. Originals are kept for seven days in Application Support → AllOfMacOS → Compressed Originals.",
+                          showsDivider: false, onLabelTap: { optimizeClipboard.toggle() }) {
+                Toggle("Compress large clipboard images", isOn: $optimizeClipboard)
             }
-            AOMPopUp("Image format for compressed files", selection: $format) {
-                ForEach(CompressionEngine.ImageFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) }
+            AOMSettingRow("Format of compressed files", detail: "For images you compress as files") {
+                AOMPopUp("Format of compressed files", selection: $format) {
+                    ForEach(CompressionEngine.ImageFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) }
+                }
             }
         }
-        .padding()
         .onChange(of: optimizeClipboard) { _, _ in ClipboardImageOptimizer.shared.refresh() }
     }
 }

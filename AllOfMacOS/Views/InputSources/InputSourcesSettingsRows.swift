@@ -186,9 +186,10 @@ struct InputSourcesBadgeRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HubRowShell(icon: "character.bubble", tint: .indigo, title: "Show the input source when it changes",
-                        subtitle: "A small 한 or A beside the text cursor — or the pointer where an app doesn't share its cursor — for a moment, whether a rule or your 한/영 key changed it. Never in password fields.",
-                        onLabelTap: { isOn.toggle() }) {
+            // 9.15: the end of the sentence was cut, and it is the part about passwords.
+            AOMSettingRow("Show the input source when it changes", detail: "A small 한 or A beside the text cursor, never in password fields",
+                          help: "It shows for a moment, whether a rule or your 한/영 key changed it, and beside the pointer where an app doesn’t share its cursor.",
+                          showsDivider: false, onLabelTap: { isOn.toggle() }) {
                 Toggle("Show the input source when it changes", isOn: $isOn)
                     .labelsHidden()
                     .toggleStyle(AOMRowSwitchStyle())

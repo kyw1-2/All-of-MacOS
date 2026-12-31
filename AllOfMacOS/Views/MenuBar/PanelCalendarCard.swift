@@ -285,41 +285,49 @@ struct PanelCalendarSettingsView: View {
     private func look() { mayRead = PaletteSchedule.shared.access == .granted }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle("Month and world clocks in the menu bar panel", isOn: $enabled)
-            if !mayRead {
-                Button("Allow Calendar Access…") { Task { _ = await PaletteSchedule.shared.requestAccess(); look() } }
-                Text("Without it the month shows no event dots.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+        VStack(alignment: .leading, spacing: 0) {
+            AOMSettingRow("Month and world clocks", detail: "At the end of the panel’s Now page", showsDivider: false, onLabelTap: { enabled.toggle() }) {
+                Toggle("Month and world clocks", isOn: $enabled)
             }
-            ForEach(zones, id: \.self) { zone in
-                HStack {
-                    Text(PanelCalendar.city(zone))
-                    Text(zone).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                    Spacer()
-                    Button("Remove") { zones.removeAll { $0 == zone }; PanelCalendar.clocks = zones }
+            if !mayRead {
+                AOMSettingRow("Calendar access", detail: "Without it the month shows no event dots") {
+                    Button("Allow Calendar Access…") { Task { _ = await PaletteSchedule.shared.requestAccess(); look() } }
                 }
             }
-            if zones.count < PanelCalendar.maximumClocks {
-                Menu("Add a City") {
-                    ForEach(Self.suggestions.filter { !zones.contains($0) }, id: \.self) { zone in
-                        Button(PanelCalendar.city(zone)) { add(zone) }
-                    }
-                    Divider()
-                    ForEach(Self.regions, id: \.name) { region in
-                        Menu(region.name) {
-                            ForEach(region.zones.filter { !zones.contains($0) }, id: \.self) { zone in
-                                Button(PanelCalendar.place(zone)) { add(zone) }
+            ForEach(zones, id: \.self) { zone in
+                AOMSettingRow(PanelCalendar.city(zone), detail: zone) {
+                    AOMIconButton("minus.circle", label: "Remove \(PanelCalendar.city(zone))") { zones.removeAll { $0 == zone }; PanelCalendar.clocks = zones }
+                }
+            }
+            HStack(spacing: AOMSpace.x2) {
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text("World clocks").aomText(AOMFont.body, AOMColor.text)
+                    Text(zones.count < PanelCalendar.maximumClocks ? "Up to three cities" : "Three cities fit in the panel. Remove one to add another.")
+                        .aomText(AOMFont.caption, AOMColor.textGuide)
+                }
+                Spacer(minLength: AOMSpace.x2)
+                if zones.count < PanelCalendar.maximumClocks {
+                    Menu("Add a City") {
+                        ForEach(Self.suggestions.filter { !zones.contains($0) }, id: \.self) { zone in
+                            Button(PanelCalendar.city(zone)) { add(zone) }
+                        }
+                        Divider()
+                        ForEach(Self.regions, id: \.name) { region in
+                            Menu(region.name) {
+                                ForEach(region.zones.filter { !zones.contains($0) }, id: \.self) { zone in
+                                    Button(PanelCalendar.place(zone)) { add(zone) }
+                                }
                             }
                         }
                     }
+                    .fixedSize()
                 }
-                .fixedSize()
-            } else {
-                Text("Three cities fit in the panel. Remove one to add another.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             }
+            .padding(.horizontal, AOMSpace.rowInset)
+            .padding(.vertical, AOMSpace.rowPadding)
+            .frame(minHeight: AOMSize.rowDetail)
+            .overlay(alignment: .top) { AOMRowDivider() }
         }
-        .padding()
         .onAppear(perform: look)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in look() }
     }

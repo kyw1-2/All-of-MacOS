@@ -172,20 +172,18 @@ private struct PointerSpeedRow: View {
     @Binding var speed: Double?
 
     var body: some View {
-        HStack(spacing: AOMSpace.x2) {
-            Image(systemName: device.isTrackpad ? "rectangle.and.hand.point.up.left" : "computermouse").foregroundStyle(AOMColor.textSecondary)
-                .frame(width: 20).accessibilityHidden(true)
-            Text(device.name).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: AOMSpace.x2)
+        AOMSettingRow(device.name, symbol: device.isTrackpad ? "rectangle.and.hand.point.up.left" : "computermouse") {
             if isLinear {
                 Text("Linear").foregroundStyle(AOMColor.textGuide)
             } else {
-                Slider(value: Binding(get: { speed ?? device.speed }, set: { speed = ($0 * 16).rounded() / 16 }), in: PointerAcceleration.speeds)
-                    .frame(width: 160)
-                    .accessibilityLabel("Pointer speed of \(device.name)")
-                Button("Use macOS’s") { speed = nil }
-                    .disabled(speed == nil)
-                    .help("The speed set in System Settings for all mice, or all trackpads")
+                HStack(spacing: AOMSpace.x2) {
+                    Slider(value: Binding(get: { speed ?? device.speed }, set: { speed = ($0 * 16).rounded() / 16 }), in: PointerAcceleration.speeds)
+                        .frame(width: 160)
+                        .accessibilityLabel("Pointer speed of \(device.name)")
+                    Button("Use macOS’s") { speed = nil }
+                        .disabled(speed == nil)
+                        .help("The speed set in System Settings for all mice, or all trackpads")
+                }
             }
         }
         .help("AOM remembers this speed for \(device.name) and sets it whenever it is connected")
@@ -243,30 +241,41 @@ struct PointerOptionsRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle("Linear external mouse movement", isOn: $linear)
-            if !["Off", "On"].contains(engine.status) { Text(engine.status).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide) }
+        VStack(alignment: .leading, spacing: 0) {
+            AOMSettingRow("Linear external mouse movement",
+                          detail: ["Off", "On"].contains(engine.status) ? "The pointer goes as far as the hand, however fast it moves" : engine.status,
+                          showsDivider: false, onLabelTap: { linear.toggle() }) {
+                Toggle("Linear external mouse movement", isOn: $linear)
+            }
             ForEach(devices) { device in
                 PointerSpeedRow(device: device, isLinear: linear && !device.isTrackpad, speed: Binding(get: { speeds[device.id] }, set: { speeds[device.id] = $0 }))
             }
-            Toggle("Smooth mouse wheel", isOn: $smooth)
+            AOMSettingRow("Smooth mouse wheel", detail: "Needs Accessibility access", onLabelTap: { smooth.toggle() }) {
+                Toggle("Smooth mouse wheel", isOn: $smooth)
+            }
             if smooth {
                 AOMAppsField("Keep the raw wheel in", empty: "No exceptions.", bundleIDs: $smoothExceptions)
+                    .padding(.horizontal, AOMSpace.rowInset)
+                    .padding(.vertical, AOMSpace.x2)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                     .aomPreviewSection("settings.scroll.smoothing", ["enabled": smooth, "exceptions": smoothExceptions])
 #endif
             }
-            Toggle("Enable UGREEN side wheel (2B89:0912)", isOn: $thumbWheel)
-            Toggle("Side wheel controls volume", isOn: $thumbWheelVolume)
-                .disabled(!thumbWheel)
-                .help("Off uses the original horizontal-scroll fallback")
-            Toggle("Reverse UGREEN side-wheel direction", isOn: $thumbWheelReversed)
-                .disabled(!thumbWheel)
-                .help("Reverse the side wheel without reversing the main wheel")
-            Text("Wheel changes require Accessibility permission.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            AOMSettingRow("UGREEN side wheel", detail: "Model 2B89:0912. Needs Accessibility access", onLabelTap: { thumbWheel.toggle() }) {
+                Toggle("UGREEN side wheel", isOn: $thumbWheel)
+            }
+            Group {
+                AOMSettingRow("Side wheel controls volume", detail: "Off scrolls sideways", indent: true,
+                              onLabelTap: { if thumbWheel { thumbWheelVolume.toggle() } }) {
+                    Toggle("Side wheel controls volume", isOn: $thumbWheelVolume)
+                }
+                AOMSettingRow("Reverse the side wheel", detail: "The main wheel stays as it is", indent: true,
+                              onLabelTap: { if thumbWheel { thumbWheelReversed.toggle() } }) {
+                    Toggle("Reverse the side wheel", isOn: $thumbWheelReversed)
+                }
+            }
+            .dependentSetting(on: thumbWheel)
         }
-        .padding()
         .onAppear { if !PresetManager.isUIPreview { engine.look() } }
         .onChange(of: linear) { _, value in ScrollControlsPreview.apply { InputRemapSettings.linearMouse = value } }
         .onChange(of: speeds) { _, value in ScrollControlsPreview.apply { InputRemapSettings.pointerSpeeds = value } }

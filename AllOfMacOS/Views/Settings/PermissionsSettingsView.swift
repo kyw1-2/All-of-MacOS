@@ -116,7 +116,7 @@ struct PermissionsSettingsView: View {
         @ObservedObject var check: LastCheck
 
         var body: some View {
-            Text("Checked \(check.date.formatted(date: .omitted, time: .standard))")
+            Text("Checked \(check.date.aomTime)")
                 .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
         }
     }

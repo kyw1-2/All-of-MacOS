@@ -528,6 +528,12 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
       MIN_WINDOWS=2 shot "settings-page-${name}-${mode}" --aom-preview-settings --aom-preview-settings-width 780 --aom-preview-settings-tall --aom-preview-settings-pane "$name" --aom-preview-journey --aom-preview-activate
     done
   fi
+  # The long pages from a section further down.
+  if wants settings-lower; then
+    for place in menuBar:panelCalendar windows:spaceSwipe input:appKeys capture:historyCapacity capture:clickIndicators automation:hyperKey automation:pointerEngine modules:moduleSettings general:windowDim general:linkRules; do
+      MIN_WINDOWS=2 shot "settings-lower-${place#*:}-${mode}" --aom-preview-settings --aom-preview-settings-width 780 --aom-preview-settings-tall --aom-preview-settings-pane "${place%%:*}" --aom-preview-settings-section "${place#*:}" --aom-preview-journey --aom-preview-activate
+    done
+  fi
   if wants panel-calendar; then
     MIN_WINDOWS=2 shot "panel-calendar-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-journey --aom-preview-activate -AOMPanelCalendarEnabled YES -AOMWorldClocks '("America/New_York","Europe/London")'
   fi
