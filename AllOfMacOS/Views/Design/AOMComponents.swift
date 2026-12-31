@@ -559,7 +559,8 @@ struct AOMSettingRow<Control: View>: View {
 
     /// 9.10: on a capsule of its own among the others of its section.
     private var module: some View {
-        HStack(spacing: AOMSpace.x3) {
+        // 9.15: the gaps of `AOMModuleFace`, beside which it stands.
+        HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
             if let symbol { AOMModuleDisc(symbol: symbol) }
             words.frame(minWidth: AOMSize.moduleWords, alignment: .leading)
                 .contentShape(Rectangle()).modifier(AOMLabelTap(action: onLabelTap))
@@ -610,13 +611,15 @@ struct AOMSettingRow<Control: View>: View {
 
     private var words: some View {
         Group {
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            VStack(alignment: .leading, spacing: modules ? 1 : AOMSpace.x0_5) {
                 HStack(alignment: .center, spacing: AOMSpace.x1) {
                     Text(guide: title)
                         .aomText(modules ? AOMFont.headline.weight(.semibold) : AOMFont.body, AOMColor.text)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let help { AOMInfoButton(help, topic: title) }
+                    // 9.15: no taller than its line either; rows with one stood
+                    // their words further apart than the rows beside them.
+                    if let help { AOMInfoButton(help, topic: title).padding(.vertical, -AOMSpace.x1) }
                     if let wayBack, wayBack.title == title, wayBack.isChanged {
                         // No taller than the line it stands in.
                         wayBack.button.padding(.vertical, -AOMSpace.x2)

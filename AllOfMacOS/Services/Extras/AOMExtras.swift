@@ -84,7 +84,7 @@ enum AOMExtra: String, CaseIterable, Identifiable {
                   keywords: ["right click", "context menu", "new file", "copy path", "terminal", "우클릭", "오른쪽 클릭", "새 파일", "경로 복사", "터미널"])
         case .cableReport:
             Words(title: "Cable & Charging", detail: "What each port carries, and why charging is slow",
-                  symbol: "cable.connector", place: .page(.tools), path: "System Tools › Battery",
+                  symbol: "cable.connector", place: .page(.tools), path: "System Tools › Battery & Power",
                   keywords: ["usb", "usb-c", "thunderbolt", "watt", "charger", "speed", "케이블", "충전", "속도", "충전기", "와트"])
         case .archivePreview:
             Words(title: "Archive previews", detail: "Space on a zip or tar shows what is inside",
@@ -92,15 +92,15 @@ enum AOMExtra: String, CaseIterable, Identifiable {
                   keywords: ["quick look", "zip", "tar", "압축", "훑어보기", "스페이스바", "미리보기"])
         case .matchBrightness:
             Words(title: "Match external brightness", detail: "Monitors follow the MacBook's screen",
-                  symbol: "sun.max", place: .page(.tools), path: "System Tools › Displays",
+                  symbol: "sun.max", place: .page(.tools), path: "System Tools › Display",
                   keywords: ["sync brightness", "monitor", "ddc", "밝기", "외장 모니터", "맞추기", "동기화"])
         case .builtInDisplay:
             Words(title: "Turn off the built-in display", detail: "Use only the monitor, with the lid open",
-                  symbol: "laptopcomputer.slash", place: .page(.tools), path: "System Tools › Displays",
+                  symbol: "laptopcomputer.slash", place: .page(.tools), path: "System Tools › Display",
                   keywords: ["blackout", "disconnect", "clamshell", "내장 화면", "맥북 화면", "끄기", "외장만"])
         case .lidAwake:
             Words(title: "Stay awake with the lid closed", detail: "For a set time, until it gets hot or the battery is low",
-                  symbol: "powersleep", place: .page(.tools), path: "System Tools › Battery",
+                  symbol: "powersleep", place: .page(.tools), path: "System Tools › Battery & Power",
                   keywords: ["clamshell", "lid", "sleep", "amphetamine", "덮개", "안 자기", "잠자기 방지", "닫아도"])
         case .duckMusic:
             Words(title: "Lower music when something else plays", detail: "Music comes back when the video or call ends",
