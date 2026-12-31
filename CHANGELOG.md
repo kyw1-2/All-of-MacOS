@@ -2,7 +2,7 @@
 
 - **Time** is written one way in the whole app, 18:30. Today and the panel had a 24-hour clock while Focus, Recap, Files, the launcher and backups said 6:30 PM of the same evening.
 - **Menu bar panel**: press a day in the month to see when you are busy on it; today opens Today. Titles stay out of the panel. The controls and the commands under them share one right edge, the capture tiles say their keys, and the badges in Edit Controls no longer cover names.
-- **Settings**: Dictation, the mouse and trackpad, scrolling, sensors, clipboard images and the world clocks are rows like every other setting, under a title of their own. “Global shortcut” didn't say of what, and the sentence about passwords was cut. Uploading a screenshot stands with what follows a capture.
+- **Settings**: Dictation, the mouse and trackpad, scrolling, sensors, clipboard images and the world clocks are rows like every other setting, under a title of their own. “Global shortcut” didn't say of what, and the sentence about passwords was cut. Uploading a screenshot stands with what follows a capture. Dimming, Presenting and Scratchpad were one unnamed block with cut buttons (“Draw on Scr…”); each has its title, and the buttons their whole names.
 - **Automation**: what sets an automation off is read whole in the list. It was “4 Finge…inch Out”.
 - **Files**: what is in an archive is listed in Finder's order, and the folder part of a path is dim.
 - **Tool windows** (App Updates, Local Servers, Repositories, Copy Table, Scan, Bluetooth Batteries): the big line says what was found, such as “2 Updates”, instead of the window's name again.

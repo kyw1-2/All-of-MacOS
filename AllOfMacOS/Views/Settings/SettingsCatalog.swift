@@ -93,7 +93,7 @@ enum SettingsCatalog {
         "appKeys": "Apps from the Keyboard",
         "linkRules": "Links", "wholeFileNames": "Files", "finderPictures": "Files",
         // 7.28
-        "windowDim": "Focus and Presenting", "presenter": "Focus and Presenting", "scratchpad": "Focus and Presenting",
+        "windowDim": "Dimming", "presenter": "Presenting", "scratchpad": "Scratchpad",
         "soundOutputOrder": "Connections and Devices", "connectionAlerts": "Connections and Devices",
         // The window-tiling rows mirror the Window Tiling page and use its
         // row names, in boxes of 8 rows or fewer (e.2).
