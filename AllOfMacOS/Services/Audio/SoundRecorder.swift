@@ -2,6 +2,7 @@ import AOMCore
 import AppKit
 import AudioToolbox
 import CoreAudio
+import Darwin
 
 /// 9.5: what one app or the whole Mac plays, into a file. The sound is heard
 /// as before, whatever the volume, and no microphone is on.
@@ -113,6 +114,12 @@ final class SoundRecorder: ObservableObject {
 }
 
 enum SoundRecordingInput {
+    static func removeEmptyTake(at url: URL, createdIdentity: String?) {
+        guard let createdIdentity, let current = CaptureHistoryEntry.facts(url.path),
+              current.isRegularFile, current.identity == createdIdentity else { return }
+        _ = unlink(url.path)
+    }
+
     // One preallocated atomic word describes the current Float32 layout.
     // No ASBD, object or pointer replacement on the recording thread.
     static let mono: UInt64 = 1
@@ -179,6 +186,7 @@ private final class SoundFile: @unchecked Sendable {
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var proc: AudioDeviceIOProcID?
     private var file: ExtAudioFileRef?
+    private var createdIdentity: String?
     private var formatWatch: AOMPropertyListener?
     private var isOver = false
     private var problem: String?
@@ -243,7 +251,7 @@ private final class SoundFile: @unchecked Sendable {
         guard AudioHardwareCreateAggregateDevice(parts as CFDictionary, &device) == noErr, device != kAudioObjectUnknown,
               var format = AppAudioEngine.property(tap, selector: kAudioTapPropertyFormat, as: AudioStreamBasicDescription.self),
               AppAudioEngine.supports(format), SoundRecordingInput.layout(format) != 0 else { return fail("The sound comes in a form that can’t be recorded.") }
-        guard let file = Self.create(url, for: &format) else { return fail("The file couldn’t be made in \(url.deletingLastPathComponent().lastPathComponent).") }
+        guard let file = create(url, for: &format) else { return fail("The file couldn’t be made in \(url.deletingLastPathComponent().lastPathComponent).") }
         self.file = file
         rate.store(UInt64(format.mSampleRate))
         layout.store(SoundRecordingInput.layout(format))
@@ -286,16 +294,16 @@ private final class SoundFile: @unchecked Sendable {
               AudioDeviceStart(device, proc) == noErr else { return fail("The sound’s form changed, and the recording ended there.") }
     }
 
-    private static func create(_ url: URL, for format: inout AudioStreamBasicDescription) -> ExtAudioFileRef? {
+    private func create(_ url: URL, for format: inout AudioStreamBasicDescription) -> ExtAudioFileRef? {
         var kept = AudioStreamBasicDescription()
         kept.mFormatID = kAudioFormatMPEG4AAC
         kept.mSampleRate = min(format.mSampleRate, 48_000)
         kept.mChannelsPerFrame = format.mChannelsPerFrame
         var file: ExtAudioFileRef?
         guard ExtAudioFileCreateWithURL(url as CFURL, kAudioFileM4AType, &kept, nil, 0, &file) == noErr, let file else { return nil }
+        createdIdentity = CaptureHistoryEntry.facts(url.path)?.identity
         guard ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat, UInt32(MemoryLayout.size(ofValue: format)), &format) == noErr else {
             ExtAudioFileDispose(file)
-            try? FileManager.default.removeItem(at: url)
             return nil
         }
         // The first call makes its buffers, before the sound's own thread needs them.
@@ -326,7 +334,7 @@ private final class SoundFile: @unchecked Sendable {
             takeApart()
             if frames.load() == 0 {
                 // An empty file AOM made just now.
-                try? FileManager.default.removeItem(at: url)
+                SoundRecordingInput.removeEmptyTake(at: url, createdIdentity: createdIdentity)
                 return told(problem.map(SoundFileEnd.failed) ?? .nothing)
             }
             if broken.load() != 0 { return told(.cut(url, "The file couldn’t be written to the end. Check the space on the disk.")) }
