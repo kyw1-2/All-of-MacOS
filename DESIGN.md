@@ -5,6 +5,17 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.15.0 — one clock, one edge
+
+Sources: `docs/AOM-9.15.0-UI-References.md`.
+
+- **A time is `date.aomTime` ("18:30"), a day with its time `date.aomStamp`.** Never `.formatted(time: .shortened)` on a page: one evening had two clocks. A field to pick a time stays the system's.
+- **Tiles that stand over one another share both edges.** The panel's unit is what fills its width.
+- **What edits a tile stands over its corner, not on its name.**
+- **Tiles in a row all have a second line or none has**; an action's is its keys.
+- **A list of files is in Finder's order**, whatever order the source had.
+- **In a line of two parts the one that tells rows apart is whole**; the other is cut.
+
 ## 9.14.1 — words that fit
 
 Sources: `docs/AOM-9.14.1-UI-References.md`.
