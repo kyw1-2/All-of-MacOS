@@ -266,7 +266,7 @@ final class WindowManager: ObservableObject {
             layouts.append(SavedWindowLayout(name: name, windows: windows))
         }
         layouts[existing ?? (layouts.count - 1)].displayFrames = displayFrames
-        guard persistLayouts() else { layouts = previousLayouts; lastLayoutResult = "Could not save the layout; previous layouts kept."; return false }
+        guard persistLayouts() else { layouts = previousLayouts; lastLayoutResult = "Couldn't save the layout; previous layouts kept."; return false }
         // 7.62 (Ghidra report N17): a replaced layout says so.
         lastLayoutResult = existing == nil ? "Saved \(Self.windows(windows.count))." : "Replaced \u{201C}\(name)\u{201D} with \(Self.windows(windows.count))."
         return true
@@ -276,14 +276,14 @@ final class WindowManager: ObservableObject {
         guard !layoutBusy else { return }
         let previousLayouts = layouts
         layouts.removeAll { $0.id == id }
-        if !persistLayouts() { layouts = previousLayouts; lastLayoutResult = "Could not remove the layout; it is kept." }
+        if !persistLayouts() { layouts = previousLayouts; lastLayoutResult = "Couldn't remove the layout; it is kept." }
     }
     /// 9.3.1: a removed layout comes back with Undo, to its place in the list.
     func bringBackLayout(_ layout: SavedWindowLayout, at index: Int) {
         guard layouts.count < Self.layoutLimit, !layouts.contains(where: { $0.id == layout.id || $0.name == layout.name }) else { return }
         let previousLayouts = layouts
         layouts.insert(layout, at: min(max(0, index), layouts.count))
-        if !persistLayouts() { layouts = previousLayouts; lastLayoutResult = "Could not bring the layout back." }
+        if !persistLayouts() { layouts = previousLayouts; lastLayoutResult = "Couldn't bring the layout back." }
     }
     @discardableResult
     private func persistLayouts() -> Bool {

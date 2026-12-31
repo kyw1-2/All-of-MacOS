@@ -798,7 +798,7 @@ class ActionExecutor {
                             ?? (raw.hasPrefix("/") ? URL(fileURLWithPath: raw) : nil)
                             ?? applicationURL(named: name) {
                     NSWorkspace.shared.openApplication(at: url, configuration: .init()) { app, error in
-                        if let error { GestureLog.shared.logFromAnyThread("Could not open \(name): \(error.localizedDescription)", level: .error) }
+                        if let error { GestureLog.shared.logFromAnyThread("Couldn't open \(name): \(error.localizedDescription)", level: .error) }
                         completion(app != nil)
                     }
                 } else {

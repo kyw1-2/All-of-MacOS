@@ -314,7 +314,7 @@ extension AnnotationEditorView {
             let payload = await Task.detached(priority: .userInitiated) { AnnotationImagePayload(image: image) }.value
             guard let payload, let id = document.insertImageLayer(payload, imageScale: imageScale, scale: scale, center: center,
                                                                   style: style) else {
-                status = "Could not add that image (too large?)."
+                status = "Couldn't add that image (too large?)."
                 return
             }
             select([id])
@@ -329,7 +329,7 @@ extension AnnotationEditorView {
             guard response == .OK, let url = panel.url else { return }
             Task { @MainActor in
                 guard let entry = await AnnotationEditorController.reading(imageAt: url) else {
-                    status = "Could not add that image."
+                    status = "Couldn't add that image."
                     return
                 }
                 insertImageLayer(entry.image, imageScale: entry.scale)

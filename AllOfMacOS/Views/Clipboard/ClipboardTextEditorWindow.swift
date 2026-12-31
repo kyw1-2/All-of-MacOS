@@ -319,7 +319,7 @@ private struct ClipboardRichTextEditor: View {
             switch request.operation {
             case .newText:
                 guard store.createTextItem(text, rtfData: rtf) != nil else {
-                    error = store.lastError ?? "Could not create this clipboard item."; return
+                    error = store.lastError ?? "Couldn't create this clipboard item."; return
                 }
             case .editEntry(let id):
                 guard store.entries.contains(where: { $0.id == id }) else {

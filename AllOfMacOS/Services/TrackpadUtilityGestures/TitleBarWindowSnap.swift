@@ -1353,7 +1353,7 @@ final class TitleBarWindowSnap {
             if !app.hide() { refused.append(app.localizedName ?? "?") }
         }
         if !refused.isEmpty {
-            GestureLog.shared.logFromAnyThread("Could not hide: \(refused.joined(separator: ", "))", level: .error)
+            GestureLog.shared.logFromAnyThread("Couldn't hide: \(refused.joined(separator: ", "))", level: .error)
         }
         report(refused.isEmpty)
     }

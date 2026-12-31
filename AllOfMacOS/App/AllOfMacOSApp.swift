@@ -403,7 +403,7 @@ struct BackupSettingsView: View {
         guard check(url, from: visit, nominated: nominated) else { return }
         // What would change, before anything does.
         guard let source = try? PresetManager.prepareRestore(of: url) else {
-            appState.presetOperationReporter("Could Not Read the Backup",
+            appState.presetOperationReporter("Couldn't Read the Backup",
                                              "\(url.lastPathComponent) is not a readable AOM backup. Nothing was changed.", .failure)
             return
         }

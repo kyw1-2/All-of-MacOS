@@ -966,7 +966,7 @@ final class AppAudioEngine {
                 } ?? false
                 if session.sourceToken == nil || session.outputUID != uid || session.sourceToken?.deviceID != device.id {
                     guard moveOutput(session, device: device, isAirPlay: snapshot.isAirPlay(device)) else {
-                        errors[app.pid] = "Could not move audio to \(device.name). Previous output retained; use Reconnect to retry."
+                        errors[app.pid] = "Couldn't move audio to \(device.name). Previous output retained; use Reconnect to retry."
                         // If the previous object vanished, retaining its mute
                         // would strand the producer in silence.
                         if !ready { fail(session, message: "Audio output disconnected. Native playback restored; use Reconnect to retry.") }
@@ -1528,7 +1528,7 @@ final class AppAudioEngine {
         guard let source = MainActor.assumeIsolated({ SharedOutputRenderer.shared.addSource(
             device: device, isAirPlay: isAirPlay,
             render: { transport.render(frames: $0, output: $1, mixer: mixer, allowWaiting: isAirPlay) }) }) else {
-            errors[pid] = "Cannot play through \(device.name). Choose another output or reconnect it."
+            errors[pid] = "Can't play through \(device.name). Choose another output or reconnect it."
             return nil
         }
         let session = Session(pid: pid, bundleID: bundleID, tapID: capture.tapID, aggregateID: capture.aggregateID,
@@ -1680,7 +1680,7 @@ final class AppAudioEngine {
         if ownsTap {
             let tapStatus = AudioHardwareCreateProcessTap(description, &tapID)
             guard tapStatus == noErr, tapID != kAudioObjectUnknown else {
-                throw LocalAudioCapture.Refusal(message: "Cannot capture this app’s audio (\(tapStatus)). Check Screen & System Audio Recording permission.")
+                throw LocalAudioCapture.Refusal(message: "Can't capture this app’s audio (\(tapStatus)). Check Screen & System Audio Recording permission.")
             }
         }
         let aggregateDict: [String: Any] = [
@@ -1801,7 +1801,7 @@ final class AppAudioEngine {
         var tapID = AudioObjectID(kAudioObjectUnknown)
         let status = AudioHardwareCreateProcessTap(description, &tapID)
         guard status == noErr, tapID != kAudioObjectUnknown else {
-            errors[pid] = "Cannot mute this app’s audio (\(status)). Check Screen & System Audio Recording permission."
+            errors[pid] = "Can't mute this app’s audio (\(status)). Check Screen & System Audio Recording permission."
             return nil
         }
         let session = Session(pid: pid, bundleID: bundleID, tapID: tapID, aggregateID: AudioObjectID(kAudioObjectUnknown),

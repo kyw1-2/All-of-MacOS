@@ -218,7 +218,7 @@ final class TextCaptureHUDController {
         if board.setString(text, forType: .string) {
             GestureHUD.shared.show(title: "Copied", detail: TextCaptureHUDModel.characters(text.count))
         } else {
-            GestureHUD.shared.show(title: "Could Not Copy", detail: "The clipboard did not accept the text.")
+            GestureHUD.shared.show(title: "Couldn't Copy", detail: "The clipboard didn't take the text.")
         }
         dismissUnlessReading()
     }
@@ -388,7 +388,7 @@ final class TextCaptureEditorWindowController: NSObject, NSWindowDelegate {
                                              let board = NSPasteboard.general
                                              board.clearContents()
                                              guard board.setString(value, forType: .string) else {
-                                                 GestureHUD.shared.show(title: "Could Not Copy", detail: "The clipboard did not accept the text.")
+                                                 GestureHUD.shared.show(title: "Couldn't Copy", detail: "The clipboard didn't take the text.")
                                                  return
                                              }
                                              GestureHUD.shared.show(title: "Copied", detail: TextCaptureHUDModel.characters(value.count))

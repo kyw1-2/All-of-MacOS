@@ -12,13 +12,13 @@ final class ClipboardImageEdit {
 
         var message: String {
             switch self {
-            case .changed: return "Could not update history. The original changed or expired. Use Save As."
-            case .unavailable: return "Could not access clipboard history. Try again or use Save As."
+            case .changed: return "Couldn't update history. The original changed or expired. Use Save As."
+            case .unavailable: return "Couldn't access clipboard history. Try again or use Save As."
             case .tooLarge: return "Image too large for clipboard history. Use Save As."
-            case .encoding: return "Could not create the image. Try again or use Save As."
-            case .timedOut: return "Could not update history in time. Try again or use Save As."
-            case .unconfirmed: return "Could not confirm the history update. Retry or use Save As."
-            case .busy: return "Could not start another update while saving."
+            case .encoding: return "Couldn't create the image. Try again or use Save As."
+            case .timedOut: return "Couldn't update history in time. Try again or use Save As."
+            case .unconfirmed: return "Couldn't confirm the history update. Retry or use Save As."
+            case .busy: return "Couldn't start another update while saving."
             }
         }
     }

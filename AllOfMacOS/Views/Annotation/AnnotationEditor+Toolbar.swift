@@ -683,7 +683,7 @@ extension AnnotationEditorView {
                 // on it, and with the covers that hold. A plain blur can be read
                 // again, so it hides nothing here.
                 guard let seen = await Self.whatCanBeRead(document, scale: backing) else {
-                    status = "Could not draw the picture to look through it."
+                    status = "Couldn't draw the picture to look through it."
                     return
                 }
                 let lines = try await TextRecognitionService.recognizeWithLayout(seen)
@@ -746,7 +746,7 @@ extension AnnotationEditorView {
             defer { smartHighlightBusy = false }
             do {
                 guard let seen = await Self.whatCanBeRead(document, scale: backing) else {
-                    status = "Could not draw the picture to look through it."
+                    status = "Couldn't draw the picture to look through it."
                     return
                 }
                 let faces = try await FaceFinder.faces(in: seen)
@@ -773,7 +773,7 @@ extension AnnotationEditorView {
         }
     }
 
-    private static let changedMeanwhile = "Could not finish: the picture changed in the meantime. Try again."
+    private static let changedMeanwhile = "Couldn't finish: the picture changed in the meantime. Try again."
 
     private func removeBackground() {
         let source = document.baseImage
@@ -788,7 +788,7 @@ extension AnnotationEditorView {
                     return
                 }
                 guard document.replaceBaseImage(output) else {
-                    status = "Could not remove the background."
+                    status = "Couldn't remove the background."
                     return
                 }
                 status = "Background removed. Undo restores the original."
@@ -800,7 +800,7 @@ extension AnnotationEditorView {
 
     private func transformImage(_ operation: AnnotationDocument.ImageTransform) {
         guard document.transformImage(operation, scale: scale) else {
-            status = "Could not transform the screenshot."
+            status = "Couldn't transform the screenshot."
             return
         }
         // Undo retains the source image and its editable layers.

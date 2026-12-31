@@ -34,7 +34,7 @@ final class RecordingCameraSource: NSObject, AVCaptureVideoDataOutputSampleBuffe
         let output = AVCaptureVideoDataOutput()
         output.alwaysDiscardsLateVideoFrames = true
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-        guard session.canAddOutput(output) else { session.commitConfiguration(); throw CaptureError.captureFailed("Cannot receive camera frames.") }
+        guard session.canAddOutput(output) else { session.commitConfiguration(); throw CaptureError.captureFailed("Can't receive camera frames.") }
         session.addOutput(output); output.setSampleBufferDelegate(self, queue: queue)
         session.commitConfiguration()
         await withCheckedContinuation { continuation in queue.async { self.count(true); self.session.startRunning(); continuation.resume() } }

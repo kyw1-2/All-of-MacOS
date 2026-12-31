@@ -414,7 +414,7 @@ class PresetManager {
             catch { presetLog.notice("The legacy settings file was left alone; the complete backup was saved.") }
             return url
         } catch {
-            presetLog.error("Could not save a complete backup: \(error.localizedDescription, privacy: .private)")
+            presetLog.error("Couldn't save a complete backup: \(error.localizedDescription, privacy: .private)")
             return nil
         }
     }

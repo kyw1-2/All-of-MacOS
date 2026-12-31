@@ -118,7 +118,7 @@ class AppState: ObservableObject {
         if let unreadable = PresetManager.takeUnreadablePresetReport() {
             let opened = preset.triggers.count
             AOMMain.async { [weak self] in
-                self?.presetOperationReporter("Automations Could Not Be Read",
+                self?.presetOperationReporter("Automations Couldn't Be Read",
                                               Self.unreadablePresetDetail(kept: unreadable.kept, opened: opened), .failure)
             }
         }
@@ -622,14 +622,14 @@ class AppState: ObservableObject {
             presetOperationReporter("Preset Exported", url.lastPathComponent, .success)
             return true
         } catch {
-            presetOperationReporter("Could Not Export the Preset", error.localizedDescription, .failure)
+            presetOperationReporter("Couldn't Export the Preset", error.localizedDescription, .failure)
             return false
         }
     }
 
     @discardableResult
     func importPreset(from url: URL) -> Bool {
-        let failure = "Could Not Import the Preset"
+        let failure = "Couldn't Import the Preset"
         let preset: Preset
         do { preset = try presetManager.importPreset(from: url) }
         catch {
@@ -661,7 +661,7 @@ class AppState: ObservableObject {
     /// and the restored preset is saved without a rolling backup of its own.
     @discardableResult
     func restorePresetBackup(_ url: URL, includeSettings: Bool = false, defaults: UserDefaults = .standard) -> Bool {
-        let failure = "Could Not Restore the Backup"
+        let failure = "Couldn't Restore the Backup"
         do {
             let source = try PresetManager.prepareRestore(of: url, readSidecar: includeSettings)
             guard !includeSettings || source.settings != nil else {
@@ -680,7 +680,7 @@ class AppState: ObservableObject {
     @discardableResult
     func restorePresetBackup(_ confirmed: PresetManager.PreparedRestore, defaults: UserDefaults = .standard) -> Bool {
         guard let kept = replaceCurrentPreset(with: confirmed.preset, reason: "before-restore", rollingBackup: false,
-                                              failure: "Could Not Restore the Backup", settings: defaults,
+                                              failure: "Couldn't Restore the Backup", settings: defaults,
                                               protecting: confirmed.url) else { return false }
         guard let settings = confirmed.settings else {
             presetOperationReporter("Backup Restored",

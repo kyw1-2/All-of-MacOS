@@ -29,7 +29,7 @@ struct LocalAudioCapture {
         var tapID = AudioObjectID(kAudioObjectUnknown)
         let tapStatus = AudioHardwareCreateProcessTap(description, &tapID)
         guard tapStatus == noErr, tapID != kAudioObjectUnknown else {
-            throw Refusal(message: "Cannot capture this app’s audio (\(tapStatus)). Check Screen & System Audio Recording permission.")
+            throw Refusal(message: "Can't capture this app’s audio (\(tapStatus)). Check Screen & System Audio Recording permission.")
         }
         // Capture-only aggregate: no microphone, hardware output streams,
         // or assumptions about the tap being the last buffer in a mixed device.

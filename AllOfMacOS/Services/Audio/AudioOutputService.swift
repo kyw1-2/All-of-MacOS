@@ -416,7 +416,7 @@ final class AudioOutputService {
         if request.change == .toggleMute {
             let properties = outputMuteProperties(device)
             if !properties.isEmpty {
-                guard let muted = currentMuteState(device) else { done(false, "Cannot read mute state"); return true }
+                guard let muted = currentMuteState(device) else { done(false, "Can't read mute state"); return true }
                 var value: UInt32 = muted ? 0 : 1
                 for var property in properties {
                     guard request.isCurrent else { done(false, changed); return true }
@@ -430,14 +430,14 @@ final class AudioOutputService {
                         done(true, muted ? "Output unmuted" : "Output muted")
                     }
                     else if left > 0 { queue.asyncAfter(deadline: .now() + 0.05) { verifyMute(left - 1) } }
-                    else { done(false, "Cannot confirm mute state") }
+                    else { done(false, "Can't confirm mute state") }
                 }
                 verifyMute(20)
                 return true
             }
         }
         guard let property = volumeProperty(device) else { return false }
-        guard let initial = hardwareVolume(device, property), request.isCurrent else { done(false, "Cannot read the selected output"); return true }
+        guard let initial = hardwareVolume(device, property), request.isCurrent else { done(false, "Can't read the selected output"); return true }
         guard let requested = level(for: request, from: initial) else { done(false, Self.skippedLevel(request)); return true }
         if case .step(let step) = request.change, step > 0, requested == initial {
             // 9.3.1: a step up at 100% has what it asked for, as one down at 0%
@@ -492,7 +492,7 @@ final class AudioOutputService {
     private func applyWithoutDevice(_ request: AudioVolumeRequest, changed: String, isCurrent current: @escaping () -> Bool,
                                     done: @escaping (Bool, String) -> Void) {
         let target = request.target, device = target.id
-        guard let initial = Self.volume(of: target), current() else { done(false, "Cannot read the selected output"); return }
+        guard let initial = Self.volume(of: target), current() else { done(false, "Can't read the selected output"); return }
         guard let level = Self.level(for: request, from: initial) else { done(false, Self.skippedLevel(request)); return }
         if MonitorControls.shared.outputLevel(device: device, uid: target.uid) != nil {
             DisplayMediaKeys.shared.setOutputVolume(target: target, level: level, isCurrent: { request.isCurrent }) { ok in
@@ -602,7 +602,7 @@ final class AudioOutputService {
         var stableTarget: AudioOutputTarget?
         let start = ProcessInfo.processInfo.systemUptime
         guard let url = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension"), NSWorkspace.shared.open(url) else {
-            completion(nil, "Could not open Sound settings"); return
+            completion(nil, "Couldn't open Sound settings"); return
         }
         // 7.27: the Settings tree (up to 1,500 nodes) is walked on a utility
         // queue, four times a second, not on the main thread; the result

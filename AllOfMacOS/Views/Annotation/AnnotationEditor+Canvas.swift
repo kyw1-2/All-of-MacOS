@@ -166,7 +166,7 @@ extension AnnotationEditorView {
                                                                    insertImageLayer(image, imageScale: imageScale ?? scale,
                                                                                     center: point)
                                                                },
-                                                               onUnreadable: { status = "Could not read that as an image." }))
+                                                               onUnreadable: { status = "Couldn't read that as an image." }))
                 .shadow(color: .black.opacity(0.16), radius: 14, y: 3)
                 .padding(24)
                 .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
@@ -197,7 +197,7 @@ extension AnnotationEditorView {
 
     /// A failure or a "nothing to do" message: shown with the warning glyph.
     static func isProblem(_ message: String) -> Bool {
-        ["failed", "Could not", "Couldn't", "Nothing to", "No image", "No matching", "too large"]
+        ["failed", "Couldn't", "Nothing to", "No image", "No matching", "too large"]
             .contains { message.localizedCaseInsensitiveContains($0) }
     }
 

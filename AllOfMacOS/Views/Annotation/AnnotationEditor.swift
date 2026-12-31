@@ -78,7 +78,7 @@ final class AnnotationEditorController {
             window.present()
         } catch {
             let alert = NSAlert()
-            alert.messageText = "Could Not Open Annotation Project"
+            alert.messageText = "Couldn't Open Annotation Project"
             alert.informativeText = error.localizedDescription
             AOMOverlayActivation.runModal(alert)
         }
@@ -120,7 +120,7 @@ final class AnnotationEditorController {
         }
         Task {
             guard let entry = await Self.reading(imageAt: url) else {
-                GestureHUD.shared.show(title: "Could Not Open", detail: url.lastPathComponent)
+                GestureHUD.shared.show(title: "Couldn't Open", detail: url.lastPathComponent)
                 return
             }
             open(capture: entry, url: nil)

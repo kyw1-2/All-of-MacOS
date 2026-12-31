@@ -914,7 +914,7 @@ final class ClipboardPanelController {
             do {
                 let output = try await BackgroundRemoval.removingBackground(source)
                 guard let created = await store.createImageItem(output, from: entry) else {
-                    state.status = store.lastError ?? "Could not add the image."
+                    state.status = store.lastError ?? "Couldn't add the image."
                     return
                 }
                 state.selected = [created.id]

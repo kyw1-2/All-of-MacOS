@@ -137,7 +137,7 @@ struct AOMMadeRow: View {
             } catch is CancellationError {
                 if !Task.isCancelled, current() { say("This copy changed or expired.", .warning) }
             } catch {
-                if current() { say("Could not copy: \(error.localizedDescription)", .danger) }
+                if current() { say("Couldn't copy: \(error.localizedDescription)", .danger) }
             }
         }
     }

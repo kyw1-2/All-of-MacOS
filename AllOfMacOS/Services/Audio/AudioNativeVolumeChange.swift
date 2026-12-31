@@ -14,9 +14,9 @@ enum AudioNativeVolumeChange {
             switch self {
             case .applied: ""
             case .routeChanged: "Output changed during volume adjustment"
-            case .unreadable: "Cannot read the selected output"
+            case .unreadable: "Can't read the selected output"
             case .refused: "Output refused volume change"
-            case .notConfirmed: "Could not confirm volume and mute on the selected output"
+            case .notConfirmed: "Couldn't confirm volume and mute on the selected output"
             }
         }
     }

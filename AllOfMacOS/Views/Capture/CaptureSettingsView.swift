@@ -420,7 +420,7 @@ struct CaptureSettingsView: View {
                 Button("Test") {
                     focusTestResult = "Running “\(name.wrappedValue)”…"
                     RecordingFocus.run(name.wrappedValue) { ok, message in
-                        focusTestResult = ok ? "“\(name.wrappedValue)” ran successfully." : "“\(name.wrappedValue)” failed: \(message)"
+                        focusTestResult = ok ? "“\(name.wrappedValue)” ran." : "“\(name.wrappedValue)” failed: \(message)"
                     }
                 }
                 .disabled(name.wrappedValue.trimmingCharacters(in: .whitespaces).isEmpty)

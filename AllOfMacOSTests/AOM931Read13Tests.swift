@@ -343,7 +343,7 @@ final class AOM931Read13Tests: XCTestCase {
         }
         layer.observe(points: [], timestamp: 100.2)
         XCTAssertEqual(desktop.asked, 1)
-        XCTAssertEqual(said, ["Could Not Minimize the Window"])
+        XCTAssertEqual(said, ["Couldn't Minimize the Window"])
     }
 }
 

@@ -207,7 +207,7 @@ enum KeyboardLayoutFixer {
                 return
             }
             // ⌥⇧← : select the word before the caret, then read it.
-            guard SyntheticInput.key(123, flags: [.maskAlternate, .maskShift]) else { completion(false, "Could not select the last word"); return }
+            guard SyntheticInput.key(123, flags: [.maskAlternate, .maskShift]) else { completion(false, "Couldn't select the last word"); return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
                 SelectedTextReader.read { word in
                     MainActor.assumeIsolated {

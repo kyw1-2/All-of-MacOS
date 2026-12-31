@@ -22,7 +22,7 @@ enum CopyWithSource {
             }
             let text = QuoteFormatter.text(selection.text, title: source.title, address: source.address, as: format)
             completion(TextActionPasteboard.copy(text) ? .confirmed("Copied with Source")
-                       : .failed(title: "Could Not Copy", detail: "The clipboard did not accept the text."))
+                       : .failed(title: "Couldn't Copy", detail: "The clipboard didn't take the text."))
         }
     }
 
@@ -128,7 +128,7 @@ struct CopyWithSourceView: View {
             close()
             GestureHUD.shared.show(title: said, icon: "quote.opening")
         } else {
-            GestureHUD.shared.show(title: "Could Not Copy", detail: "The clipboard did not accept the text.", kind: .failure)
+            GestureHUD.shared.show(title: "Couldn't Copy", detail: "The clipboard didn't take the text.", kind: .failure)
         }
     }
 }

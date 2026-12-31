@@ -543,7 +543,7 @@ final class AOMMenuShelfController: ObservableObject {
             let success = AOMMenuShelfProbe.activate(item, requireMenuID: requireMenuID, ticket: ticket)
             if !success, ticket.current {
                 DispatchQueue.main.async {
-                    self?.message = "Could not activate \(item.title); its menu-bar item may have moved or closed."
+                    self?.message = "Couldn't activate \(item.title); its menu-bar item may have moved or closed."
                     GestureHUD.shared.show(title: "Menu Bar Item Not Opened",
                                            detail: "\(item.title) moved, closed, or two items now match it. \(retry)")
                 }

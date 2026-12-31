@@ -817,7 +817,7 @@ final class CaptureHistory: ObservableObject {
                     wrote = CGImageDestinationFinalize(destination) && rename(staged.path, url.path) == 0
                 }
             } catch {
-                historyLog.error("Could not save history cache: \(error.localizedDescription, privacy: .public)")
+                historyLog.error("Couldn't save history cache: \(error.localizedDescription, privacy: .public)")
             }
             // Half a picture would pass for one in the index behind it.
             if !wrote { try? FileManager.default.removeItem(at: staged) }

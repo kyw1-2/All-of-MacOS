@@ -60,13 +60,13 @@ enum TextActionPerformer {
         switch item.id {
         case .copy:
             TextActionPasteboard.copySelection(selection, in: app) { ok in
-                completion(ok ? .confirmed("Copied") : .failed(title: "Could Not Copy", detail: "The clipboard did not accept the text."))
+                completion(ok ? .confirmed("Copied") : .failed(title: "Couldn't Copy", detail: "The clipboard didn't take the text."))
             }
         case .cut:
             cut(selection, app: app, completion: completion)
         case .paste:
             guard let app, TextActionPasteboard.press(TextActionPasteboard.keyV, in: app) else {
-                completion(.failed(title: "Could Not Paste", detail: "The app is no longer in front."))
+                completion(.failed(title: "Couldn't Paste", detail: "The app is no longer in front."))
                 return
             }
             completion(.done)
@@ -99,7 +99,7 @@ enum TextActionPerformer {
             // Never in place of the amounts it was made from.
             if let total = context.total {
                 completion(TextActionPasteboard.copy(total.formattedTotal) ? .confirmed("Copied")
-                           : .failed(title: "Could Not Copy", detail: "The clipboard did not accept the total."))
+                           : .failed(title: "Couldn't Copy", detail: "The clipboard didn't take the total."))
                 return
             }
             guard let result = TextActionApplicability.calculation(context.calculation, for: traits) else {
@@ -110,7 +110,7 @@ enum TextActionPerformer {
                 replace(result.display, in: selection, app: app, completion: completion)
             } else {
                 completion(TextActionPasteboard.copy(result.display) ? .confirmed("Copied")
-                           : .failed(title: "Could Not Copy", detail: "The clipboard did not accept the result."))
+                           : .failed(title: "Couldn't Copy", detail: "The clipboard didn't take the result."))
             }
         case .count:
             completion(.done)
@@ -126,14 +126,14 @@ enum TextActionPerformer {
             }
             let payload = preparedChatGPTPrompt(template: settings.customChatGPTPrompt, selection: text)
             guard TextActionPasteboard.copy(payload) else {
-                completion(.failed(title: "Could Not Copy", detail: "The clipboard did not accept the text."))
+                completion(.failed(title: "Couldn't Copy", detail: "The clipboard didn't take the text."))
                 return
             }
             NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
                 let reason = error?.localizedDescription
                 AOMMain.async {
                     if let reason {
-                        completion(.failed(title: "Could Not Open ChatGPT", detail: reason))
+                        completion(.failed(title: "Couldn't Open ChatGPT", detail: reason))
                     } else {
                         GestureHUD.shared.show(title: "AI Prompt Ready", detail: "Review and press ⌘V in ChatGPT. Nothing was sent automatically.")
                         completion(.done)
@@ -153,13 +153,13 @@ enum TextActionPerformer {
                 guard let changed = await Task.detached(priority: .userInitiated, operation: {
                     TextActionTransforms.apply(variant, to: text, clipboardURL: clipboardURL)
                 }).value else {
-                    completion(.failed(title: "Could Not Change the Text", detail: variant == .formatJSON
+                    completion(.failed(title: "Couldn't Change the Text", detail: variant == .formatJSON
                                        ? "The selection is not valid JSON." : "The selection cannot be changed this way."))
                     return
                 }
                 if alternate || selection.editability == .readOnly {
                     completion(TextActionPasteboard.copy(changed) ? .confirmed("Copied")
-                               : .failed(title: "Could Not Copy", detail: "The clipboard did not accept the result."))
+                               : .failed(title: "Couldn't Copy", detail: "The clipboard didn't take the result."))
                 } else {
                     replace(changed, in: selection, app: app, completion: completion)
                 }
@@ -168,8 +168,8 @@ enum TextActionPerformer {
     }
 
     private static func open(_ url: URL?, failure: String, _ completion: @escaping (Outcome) -> Void) {
-        guard let url else { completion(.failed(title: "Could Not Open", detail: failure)); return }
-        completion(NSWorkspace.shared.open(url) ? .done : .failed(title: "Could Not Open", detail: failure))
+        guard let url else { completion(.failed(title: "Couldn't Open", detail: failure)); return }
+        completion(NSWorkspace.shared.open(url) ? .done : .failed(title: "Couldn't Open", detail: failure))
     }
 
     /// Puts `text` in place of the selection: through Accessibility when the
@@ -177,12 +177,12 @@ enum TextActionPerformer {
     static func replace(_ text: String, in selection: TextSelection, app: NSRunningApplication?,
                         completion: @escaping (Outcome) -> Void) {
         guard let app, !app.isTerminated else {
-            completion(.failed(title: "Could Not Replace the Text", detail: "The app is no longer running."))
+            completion(.failed(title: "Couldn't Replace the Text", detail: "The app is no longer running."))
             return
         }
         let paste = {
             TextActionPasteboard.paste(text, into: app) { ok in
-                completion(ok ? .done : .failed(title: "Could Not Replace the Text",
+                completion(ok ? .done : .failed(title: "Couldn't Replace the Text",
                                                detail: "\(selection.appName ?? "The app") did not accept the change."))
             }
         }
@@ -195,7 +195,7 @@ enum TextActionPerformer {
                 case .replaced: completion(.done)
                 case .rejected: paste()
                 case .selectionChanged:
-                    completion(.failed(title: "Could Not Replace the Text", detail: "The selection changed. Select the text again."))
+                    completion(.failed(title: "Couldn't Replace the Text", detail: "The selection changed. Select the text again."))
                 }
             }
         }
@@ -206,7 +206,7 @@ enum TextActionPerformer {
     private static func cut(_ selection: TextSelection, app: NSRunningApplication?, completion: @escaping (Outcome) -> Void) {
         let pasteboard = NSPasteboard.general
         let before = pasteboard.changeCount
-        let failed = Outcome.failed(title: "Could Not Cut", detail: "\(selection.appName ?? "The app") did not take the cut.")
+        let failed = Outcome.failed(title: "Couldn't Cut", detail: "\(selection.appName ?? "The app") did not take the cut.")
         guard let app, TextActionPasteboard.press(TextActionPasteboard.keyX, in: app) else { completion(failed); return }
         TextActionPasteboard.waitForChange(from: before, timeout: 0.5) { changed in
             if changed { completion(.done); return }

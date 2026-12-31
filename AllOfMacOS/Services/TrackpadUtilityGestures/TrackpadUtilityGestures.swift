@@ -773,7 +773,7 @@ final class TrackpadUtilityGestures: ObservableObject {
         log("Menu-bar gesture: minimized \(done.count) window(s)\(everyScreen ? " on every display" : "")")
         if !done.isEmpty { haptic() }
         if failed > 0 {
-            announce("Could Not Minimize \(Self.count(failed, "Window"))", nil, .failure)
+            announce("Couldn't Minimize \(Self.count(failed, "Window"))", nil, .failure)
         } else if done.isEmpty {
             announce("No Windows to Minimize", everyScreen ? nil : "Swipe down again for every display.", .unsupported)
         }
@@ -818,7 +818,7 @@ final class TrackpadUtilityGestures: ObservableObject {
             .compactMap { $0 }.joined(separator: ". ")
         if restored > 0 { haptic() }
         if failed > 0 {
-            announce("Could Not Restore \(Self.count(failed, "Window"))", problems + ".", .failure)
+            announce("Couldn't Restore \(Self.count(failed, "Window"))", problems + ".", .failure)
         } else if skipped > 0 {
             announce("Some Windows Were Skipped", problems + ".", .unsupported)
         } else if windows.isEmpty {
@@ -848,7 +848,7 @@ final class TrackpadUtilityGestures: ObservableObject {
         }
         haptic()
         run(moves) { [weak self] failed in
-            if failed > 0 { self?.announce("Could Not Unsnap \(Self.count(failed, "Window"))", nil, .failure) }
+            if failed > 0 { self?.announce("Couldn't Unsnap \(Self.count(failed, "Window"))", nil, .failure) }
         }
     }
 
@@ -887,7 +887,7 @@ final class TrackpadUtilityGestures: ObservableObject {
         haptic()
         run(moves) { [weak self] failed in
             if failed > 0 {
-                self?.announce("Could Not Move \(Self.count(failed, "Window"))",
+                self?.announce("Couldn't Move \(Self.count(failed, "Window"))",
                                "To the display \(SwishSnap.arrow(way)).", .failure)
             }
         }
@@ -909,7 +909,7 @@ final class TrackpadUtilityGestures: ObservableObject {
         }
         log("Menu-bar gesture: \(previous ? "previous" : "next") app")
         if desktop.activate(pid) { haptic() }
-        else { announce("Could Not Switch Apps", desktop.appName(pid), .failure) }
+        else { announce("Couldn't Switch Apps", desktop.appName(pid), .failure) }
     }
 
     /// Swish: "Tap, hold and scroll to invoke the ⌘-tab app switcher". With
@@ -987,7 +987,7 @@ final class TrackpadUtilityGestures: ObservableObject {
             case .noScrollArea:
                 self.announce("Nothing to Scroll", "The front window has no scroll area AOM can reach.", .unsupported)
             case .failed:
-                self.announce("Could Not Scroll to the Top", desktop.appName(front), .failure)
+                self.announce("Couldn't Scroll to the Top", desktop.appName(front), .failure)
             }
         }
     }
@@ -1073,7 +1073,7 @@ final class TrackpadUtilityGestures: ObservableObject {
         // 9.3.1: as the menu bar's swipe says it; here a refusal looked like a
         // gesture AOM had missed.
         let failed = (all ? open.count : 1) - done.count
-        if failed > 0 { announce("Could Not Minimize \(Self.count(failed, "Window"))", desktop.appName(pid), .failure) }
+        if failed > 0 { announce("Couldn't Minimize \(Self.count(failed, "Window"))", desktop.appName(pid), .failure) }
     }
 
     /// Swish: "Swipe up to unminimize and chain the last window. Use the
@@ -1101,7 +1101,7 @@ final class TrackpadUtilityGestures: ObservableObject {
         let lost = targets.filter { !restored.contains($0) }
         if !lost.isEmpty {
             minimized.push(lost.map { ($0, nil) }, source: .dock)
-            announce("Could Not Restore \(Self.count(lost.count, "Window"))", "Swipe up again to retry.", .failure)
+            announce("Couldn't Restore \(Self.count(lost.count, "Window"))", "Swipe up again to retry.", .failure)
         }
         log("Dock gesture: unminimized \(restored.count) window(s) of \(desktop.appName(pid) ?? "app")")
         if let last = restored.first { focus(last) }
@@ -1186,7 +1186,7 @@ final class TrackpadUtilityGestures: ObservableObject {
                 self.haptic()
             } else {
                 let denied = !ActionPermissions.canPostEvents
-                self.announce("Could Not Send ⌘N",
+                self.announce("Couldn't Send ⌘N",
                               denied ? "Allow AOM in Privacy & Security › Accessibility." : desktop.appName(pid),
                               denied ? .permission : .failure)
             }
@@ -1306,7 +1306,7 @@ final class TrackpadUtilityGestures: ObservableObject {
         schedulePendingPinch(.pinchIn, origin: .missionControl, pid: window.pid, at: timestamp) { [weak self] in
             guard let self, self.missionControlGesturesEnabled, self.allowedNow(), self.mayAct(onWindowOf: window.pid) else { return }
             self.log("Mission Control gesture: close a window of \(desktop.appName(window.pid) ?? "app")")
-            if desktop.close(window) { self.haptic() } else { self.announce("Could Not Close the Window", nil, .failure) }
+            if desktop.close(window) { self.haptic() } else { self.announce("Couldn't Close the Window", nil, .failure) }
         }
     }
 
@@ -1318,7 +1318,7 @@ final class TrackpadUtilityGestures: ObservableObject {
             minimized.push([(window, nil)], source: .dock)
             haptic()
         } else {
-            announce("Could Not Minimize the Window", nil, .failure)
+            announce("Couldn't Minimize the Window", nil, .failure)
         }
     }
 

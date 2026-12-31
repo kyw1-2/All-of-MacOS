@@ -124,7 +124,7 @@ final class HUDPolicyTests: XCTestCase {
     func testUntypedRefusalsStayVisibleWithFailuresOnly() {
         let refusals: [(String, String?, HUDFeedbackKind)] = [
             ("Accessibility Needed", "Allow All of MacOS in Privacy & Security › Accessibility.", .permission),
-            ("Could Not Pin", nil, .failure), ("Could Not Open", nil, .failure),
+            ("Could Not Pin", nil, .failure), ("Could Not Open", nil, .failure), ("Couldn't Open", "The clipboard didn't take the text.", .failure),
             ("Can't record", nil, .failure), ("Snippet Not Inserted", nil, .failure),
             ("Recording Interrupted", nil, .failure), ("Import Rejected", "Select a regular media file.", .failure),
             ("Video Unavailable", "The recording is missing or could not be verified.", .unsupported),

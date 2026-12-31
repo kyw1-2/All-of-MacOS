@@ -60,7 +60,7 @@ extension TrackpadUtilityGestures {
             AppRest.release(running.processIdentifier)
         }
         guard app.terminate() else {
-            report("Could Not Ask \(name) to Quit", "macOS did not deliver the quit request. Nothing was closed.")
+            report("Couldn't Ask \(name) to Quit", "macOS did not deliver the quit request. Nothing was closed.")
             return
         }
         after(gracePeriod) { [weak app] in

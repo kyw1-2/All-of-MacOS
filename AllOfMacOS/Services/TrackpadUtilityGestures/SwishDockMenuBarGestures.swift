@@ -643,7 +643,7 @@ final class SystemGestureDesktop: GestureDesktop {
             if !other.hide() { refused.append(other.localizedName ?? "?") }
         }
         if !refused.isEmpty {
-            GestureLog.shared.logFromAnyThread("Could not hide: \(refused.joined(separator: ", "))", level: .error)
+            GestureLog.shared.logFromAnyThread("Couldn't hide: \(refused.joined(separator: ", "))", level: .error)
         }
         return refused.isEmpty
     }

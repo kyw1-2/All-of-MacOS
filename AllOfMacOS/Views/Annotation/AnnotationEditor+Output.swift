@@ -83,7 +83,7 @@ extension AnnotationEditorView {
             guard response == .OK, let url = panel.url else { return }
             Task { @MainActor in
                 guard let entry = await AnnotationEditorController.reading(imageAt: url) else {
-                    status = "Could not add that image."
+                    status = "Couldn't add that image."
                     return
                 }
                 placementRequest = AnnotationPlacementRequest(image: entry.image, scale: entry.scale)
@@ -280,7 +280,7 @@ extension AnnotationEditorView {
             zoom = nil
             status = "Image added — \(placement.title.lowercased())."
         } else {
-            status = "Could not add that image (too large?)."
+            status = "Couldn't add that image (too large?)."
         }
     }
 
@@ -455,7 +455,7 @@ extension AnnotationEditorView {
 
     func applyToHistory(closeWhenDone: Bool) {
         guard !exportInFlight, let historyEdit else { return }
-        guard let image = renderedImage() else { status = "Could not render the image."; return }
+        guard let image = renderedImage() else { status = "Couldn't render the image."; return }
         let exportedState = AnnotationSavedState(document)
         exportInFlight = true
         historyEdit.apply(image) { outcome in

@@ -222,7 +222,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             ]
         ])
         video.expectsMediaDataInRealTime = true
-        guard writer.canAdd(video) else { throw CaptureError.captureFailed("Cannot configure the video encoder.") }
+        guard writer.canAdd(video) else { throw CaptureError.captureFailed("Can't configure the video encoder.") }
         writer.add(video)
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -236,7 +236,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 128_000
             ])
             track.expectsMediaDataInRealTime = true
-            guard writer.canAdd(track) else { throw CaptureError.captureFailed("Cannot configure the audio encoder.") }
+            guard writer.canAdd(track) else { throw CaptureError.captureFailed("Can't configure the audio encoder.") }
             writer.add(track)
             return track
         }
@@ -244,7 +244,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         var micTrack: AVAssetWriterInput?
         if wantsComputer { systemTrack = try audioTrack() }
         if wantsMic { micTrack = try audioTrack() }
-        guard writer.startWriting() else { throw writer.error ?? CaptureError.captureFailed("Could not start recording.") }
+        guard writer.startWriting() else { throw writer.error ?? CaptureError.captureFailed("Couldn't start recording.") }
         let movie = RecordingPipeline.Movie(writer: writer, video: video, pictures: adaptor, sound: systemTrack, microphone: micTrack)
         self.movie = movie
         outputURL = url; recordingRect = globalRect; recordedScale = effectiveScale
@@ -261,10 +261,10 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 cameraWriter.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
                 let cameraInput = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 640, AVVideoHeightKey: 640])
                 cameraInput.expectsMediaDataInRealTime = true
-                guard cameraWriter.canAdd(cameraInput) else { throw CaptureError.captureFailed("Cannot save editable camera track.") }
+                guard cameraWriter.canAdd(cameraInput) else { throw CaptureError.captureFailed("Can't save editable camera track.") }
                 cameraWriter.add(cameraInput)
                 let cameraAdaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: cameraInput, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 640, kCVPixelBufferHeightKey as String: 640, kCVPixelBufferIOSurfacePropertiesKey as String: [:]])
-                guard cameraWriter.startWriting() else { throw cameraWriter.error ?? CaptureError.captureFailed("Cannot start camera track.") }
+                guard cameraWriter.startWriting() else { throw cameraWriter.error ?? CaptureError.captureFailed("Can't start camera track.") }
                 cameraMovie = RecordingPipeline.Camera(writer: cameraWriter, video: cameraInput, pictures: cameraAdaptor)
             }
             let pipeline = RecordingPipeline(movie: movie, camera: cameraMovie, size: CGSize(width: width, height: height)) { [weak self] in self?.heard($0) }

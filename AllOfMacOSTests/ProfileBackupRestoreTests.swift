@@ -249,7 +249,7 @@ final class ProfileBackupRestoreTests: XCTestCase {
         let current = state.currentPreset.name
         XCTAssertFalse(state.restorePresetBackup(backup, includeSettings: true, defaults: try defaults()))
         XCTAssertEqual(state.currentPreset.name, current, "nothing was replaced")
-        XCTAssertEqual(reports.last?.0, "Could Not Restore the Backup")
+        XCTAssertEqual(reports.last?.0, "Couldn't Restore the Backup")
         XCTAssertEqual(reports.last?.1, true)
     }
 
@@ -265,7 +265,7 @@ final class ProfileBackupRestoreTests: XCTestCase {
         let current = state.currentPreset.name
         XCTAssertFalse(state.restorePresetBackup(backup))
         XCTAssertEqual(state.currentPreset.name, current, "no snapshot, no replacement")
-        XCTAssertEqual(reports.last?.0, "Could Not Restore the Backup")
+        XCTAssertEqual(reports.last?.0, "Couldn't Restore the Backup")
         XCTAssertEqual(reports.last?.1, true)
     }
 
@@ -394,7 +394,7 @@ final class ProfileBackupRestoreTests: XCTestCase {
         try Data(#"{"format":"aom.preset","schemaVersion":999,"preset":{"triggers":[]}}"#.utf8).write(to: newer)
         XCTAssertFalse(state.importPreset(from: newer))
         XCTAssertEqual(state.currentPreset.name, "Work Profile", "a rejected file changes nothing")
-        XCTAssertEqual(reports.last?.0, "Could Not Import the Preset")
+        XCTAssertEqual(reports.last?.0, "Couldn't Import the Preset")
         XCTAssertEqual(reports.last?.1, true)
         XCTAssertTrue(PresetCodec.Failure.unsupportedVersion.localizedDescription.contains("newer version"))
     }
@@ -667,7 +667,7 @@ final class ProfileBackupRestoreTests: XCTestCase {
         state.presetOperationReporter = { title, _, style in reports.append((title, style == .failure)) }
         let unwritable = URL(fileURLWithPath: "/System/aom-audit-\(UUID().uuidString).json")
         XCTAssertFalse(state.exportPreset(to: unwritable))
-        XCTAssertEqual(reports.last?.0, "Could Not Export the Preset")
+        XCTAssertEqual(reports.last?.0, "Couldn't Export the Preset")
         XCTAssertEqual(reports.last?.1, true)
     }
 }

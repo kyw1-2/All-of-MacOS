@@ -452,7 +452,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
         let session = LiveScript(script: script, command: command, inbox: inbox)
         session.watcher = watchStream(session)
         guard session.watcher != nil else {
-            setStatus(.failed("Could not watch the script for changes."), script)
+            setStatus(.failed("Couldn't watch the script for changes."), script)
             return
         }
         guard approved(script) != nil else {

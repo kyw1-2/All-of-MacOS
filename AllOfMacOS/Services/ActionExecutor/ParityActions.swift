@@ -619,7 +619,7 @@ enum ParityActions {
             DispatchQueue.main.async {
                 if volumes.isEmpty { GestureHUD.shared.show(title: "No Disks to Eject", icon: "eject") }
                 else if failed.isEmpty { GestureHUD.shared.show(title: "Ejected \(volumes.count) Disk\(volumes.count == 1 ? "" : "s")", icon: "eject") }
-                else { log("Could not eject: \(failed.joined(separator: ", ")) — a file may be open") }
+                else { log("Couldn't eject: \(failed.joined(separator: ", ")) — a file may be open") }
                 completion(failed.isEmpty)
             }
         }

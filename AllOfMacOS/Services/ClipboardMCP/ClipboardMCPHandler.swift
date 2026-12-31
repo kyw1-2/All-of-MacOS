@@ -273,7 +273,7 @@ enum ClipboardMCPHandler {
                 throw ToolError("content must be non-empty text.")
             }
             let target = arguments["pinboard_id"] == nil ? nil : try board(arguments, store: store)
-            guard let created = store.createTextItem(content) else { throw ToolError(store.lastError ?? "Could not create the item.") }
+            guard let created = store.createTextItem(content) else { throw ToolError(store.lastError ?? "Couldn't create the item.") }
             if let title = arguments["title"] as? String, !title.isEmpty { store.rename(entryID: created.id, title: title) }
             if let target { store.pin(entryID: created.id, boardID: target.id) }
             return summary(store.entries.first { $0.id == created.id } ?? created, store: store)
@@ -302,7 +302,7 @@ enum ClipboardMCPHandler {
             let item = try entry(arguments, store: store)
             guard !isSecret(item) else { throw ToolError("Secrets are not copied on behalf of AI tools. Paste it yourself from the clipboard panel.") }
             guard try store.write(entryIDs: [item.id], plainText: arguments["plain_text"] as? Bool ?? false) else {
-                throw ToolError("Could not write to the clipboard.")
+                throw ToolError("Couldn't write to the clipboard.")
             }
             return ["copied": item.id.uuidString]
         case "list_pinboards":
@@ -314,7 +314,7 @@ enum ClipboardMCPHandler {
             guard let name = arguments["name"] as? String, !name.trimmingCharacters(in: .whitespaces).isEmpty else { throw ToolError("name is required.") }
             let color = (arguments["color"] as? String).flatMap { ClipboardStore.boardColors.contains($0) ? $0 : nil } ?? "blue"
             let board = store.createBoard(name: name, color: color)
-            guard store.boards.contains(where: { $0.id == board.id }) else { throw ToolError("Could not create the pinboard.") }
+            guard store.boards.contains(where: { $0.id == board.id }) else { throw ToolError("Couldn't create the pinboard.") }
             return ["id": board.id.uuidString, "name": board.name, "color": board.color, "itemCount": 0]
         case "rename_pinboard":
             let target = try board(arguments, store: store)

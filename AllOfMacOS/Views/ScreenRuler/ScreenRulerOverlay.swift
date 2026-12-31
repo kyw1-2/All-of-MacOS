@@ -312,7 +312,7 @@ final class ScreenRulerOverlayController {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         guard pasteboard.setString(text, forType: .string) else {
-            showNotice("Could not copy to the clipboard", seconds: 2)
+            showNotice("Couldn't copy to the clipboard", seconds: 2)
             return
         }
         showNotice("Copied \(text)", seconds: 1.6)

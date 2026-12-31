@@ -357,7 +357,7 @@ final class QuickAccessOverlayController {
         mediaOperation { [self] in
             guard let url = await ensureFileAsync() else { return }
             guard ScreenCaptureService.shared.copyFileToClipboard(url) else {
-                GestureHUD.shared.show(title: "Copy Failed", detail: "Could not copy the capture file.")
+                GestureHUD.shared.show(title: "Copy Failed", detail: "Couldn't copy the capture file.")
                 return
             }
             GestureHUD.shared.show(title: "Copied", detail: url.lastPathComponent)
@@ -443,7 +443,7 @@ final class QuickAccessOverlayController {
     private func pin() {
         guard !isVideo else { return }
         mediaOperation { [self] in
-            guard await readPicture(orSay: "Could Not Pin") != nil else { return }
+            guard await readPicture(orSay: "Couldn't Pin") != nil else { return }
             PinnedScreenshotController.shared.pin(entry: entry, url: entry.currentCaptureURL)
             dismiss(deleteFile: false)
             keepFile()
@@ -461,7 +461,7 @@ final class QuickAccessOverlayController {
                 let board = NSPasteboard.general
                 board.clearContents()
                 guard board.setString(code, forType: .string) else {
-                    GestureHUD.shared.show(title: "Copy Failed", detail: "Unable to copy QR contents.")
+                    GestureHUD.shared.show(title: "Copy Failed", detail: "Couldn't copy QR contents.")
                     return
                 }
                 GestureHUD.shared.show(title: "QR Copied", detail: "QR contents copied as text.")
@@ -609,7 +609,7 @@ final class QuickAccessOverlayController {
     private func applyTransform(_ image: CGImage?, scale: CGFloat? = nil, label: String, ifRevision revision: Int? = nil) {
         guard !isVideo else { return }
         guard let image else {
-            GestureHUD.shared.show(title: "Transform Failed", detail: "Unable to render image.")
+            GestureHUD.shared.show(title: "Transform Failed", detail: "Couldn't render image.")
             return
         }
         guard CaptureHistory.shared.replaceImage(of: entry, with: image, scale: scale ?? entry.scale, ifRevision: revision) else {

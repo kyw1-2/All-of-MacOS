@@ -120,7 +120,7 @@ enum ExtendedActions {
                 if !app.hide() { refused.append(app.localizedName ?? "?") }
             }
             // A partial result is not reported as success (3.3.1, alongside audit F09).
-            if !refused.isEmpty { log("Could not hide: \(refused.joined(separator: ", "))") }
+            if !refused.isEmpty { log("Couldn't hide: \(refused.joined(separator: ", "))") }
             completion(refused.isEmpty)
 
         // MARK: Mouse
@@ -515,7 +515,7 @@ enum ExtendedActions {
     private static func playSound(_ p: ActionParameters, _ completion: @escaping (Bool) -> Void) {
         guard let url = fileURL(p.filePath) else { log("Sound file not found"); completion(false); return }
         onMain {
-            guard let sound = NSSound(contentsOf: url, byReference: true) else { log("Cannot play this file"); completion(false); return }
+            guard let sound = NSSound(contentsOf: url, byReference: true) else { log("Can't play this file"); completion(false); return }
             sound.volume = Float((p.levelPercent ?? 100) / 100)
             // 7.27: a finished sound is let go at once (they were kept, up to 8).
             sound.delegate = SoundRelease.shared

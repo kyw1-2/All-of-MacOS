@@ -215,7 +215,7 @@ struct ReceiptReviewView: View {
         guard !PresetManager.isUIPreview else { return }
         let count = ready, isAll = ready == included
         guard model.copy(header: header) else {
-            GestureHUD.shared.show(title: "Could Not Copy", detail: "The clipboard did not accept the rows.", kind: .failure)
+            GestureHUD.shared.show(title: "Couldn't Copy", detail: "The clipboard didn't take the rows.", kind: .failure)
             return
         }
         GestureHUD.shared.show(title: count == 1 ? "Copied 1 Row" : "Copied \(count) Rows",

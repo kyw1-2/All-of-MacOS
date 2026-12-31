@@ -27,7 +27,7 @@ final class PinnedScreenshotController {
                     _ = try await entry.readImage()
                     show(entry, url: url)
                 } catch {
-                    GestureHUD.shared.show(title: "Could Not Pin", detail: error.localizedDescription)
+                    GestureHUD.shared.show(title: "Couldn't Pin", detail: error.localizedDescription)
                 }
             }
             return
@@ -51,7 +51,7 @@ final class PinnedScreenshotController {
             Task { @MainActor in
                 for url in panel.urls {
                     guard let entry = await AnnotationEditorController.reading(imageAt: url) else {
-                        GestureHUD.shared.show(title: "Could Not Pin", detail: url.lastPathComponent)
+                        GestureHUD.shared.show(title: "Couldn't Pin", detail: url.lastPathComponent)
                         continue
                     }
                     self?.pin(entry: entry, url: url)

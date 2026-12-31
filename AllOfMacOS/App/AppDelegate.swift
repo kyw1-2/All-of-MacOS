@@ -758,7 +758,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         // isn't a picture nothing happened at all.
         Task {
             guard let entry = await AnnotationEditorController.reading(imageAt: url) else {
-                GestureHUD.shared.show(title: "Could Not Open", detail: "“\(url.lastPathComponent)” isn't a picture, or is too large to annotate.",
+                GestureHUD.shared.show(title: "Couldn't Open", detail: "“\(url.lastPathComponent)” isn't a picture, or is too large to annotate.",
                                        kind: .failure)
                 return
             }
@@ -1346,7 +1346,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         do { try task.run() }
         catch {
             MainActor.assumeIsolated { AOMQuitQuestion.restartFailed() }
-            appDelegateLog.error("Could not schedule restart: \(error.localizedDescription, privacy: .public)")
+            appDelegateLog.error("Couldn't schedule restart: \(error.localizedDescription, privacy: .public)")
             // 7.46 audit: a failed restart used to do nothing at all, silently.
             GestureHUD.shared.show(title: "Restart Didn't Start", detail: "AOM stays open. Quit and open it again.")
             return
