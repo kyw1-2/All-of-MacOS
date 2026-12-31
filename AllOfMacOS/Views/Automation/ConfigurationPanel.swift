@@ -356,7 +356,7 @@ struct TriggerConfigView: View {
                               rows: true, expanded: true) {
                     AOMSettingRow("Minimum rest time") {
                         HStack(spacing: AOMSpace.x2) {
-                            Slider(value: $tipTapMinRestTime, in: 0.02...0.4, step: 0.01)
+                            Slider(value: $tipTapMinRestTime, in: GestureSettingsView.restRange, step: 0.01)
                                 .frame(width: AOMRowControlMetrics.sliderWidth)
                                 .accessibilityLabel("Minimum rest time")
                                 .accessibilityValue("\(Int(tipTapMinRestTime * 1000)) ms")
@@ -384,7 +384,7 @@ struct TriggerConfigView: View {
                               rows: true, expanded: true) {
                     AOMSettingRow("Minimum drag distance") {
                         HStack(spacing: AOMSpace.x2) {
-                            Slider(value: $pressDragThreshold, in: 10...600, step: 10)
+                            Slider(value: $pressDragThreshold, in: GestureSettingsView.dragRange, step: 10)
                                 .frame(width: AOMRowControlMetrics.sliderWidth)
                                 .accessibilityLabel("Minimum drag distance")
                                 .accessibilityValue("\(Int(pressDragThreshold)) pt")

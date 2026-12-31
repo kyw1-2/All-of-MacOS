@@ -39,6 +39,10 @@ enum GestureSensitivity {
 }
 
 struct GestureSettingsView: View {
+    /// The gesture's own page has these two sliders as well. 9.16: each page had
+    /// a range of its own, and a value past the other's end jumped when touched.
+    static let restRange = 0.02...0.5, dragRange = 10.0...1000
+
     @ObservedObject private var suppression = TriggerSuppression.shared
     @AppStorage("AOMGlobalSwipeMinVelocity") private var velocity = 200.0
     @AppStorage("AOMTipTapMinRestTime") private var tipTap = 0.12
@@ -60,16 +64,17 @@ struct GestureSettingsView: View {
                 AOMFootnote("Lower speeds catch gentler swipes", detail: "Lower speeds recognize gentler swipes. Individual swipe overrides take priority; choose Use Global Default in the trigger settings to remove an override.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 LabeledContent("TipTap resting time", value: "\(Int(tipTap * 1000)) ms")
-                Slider(value: $tipTap, in: 0.05...0.5, step: 0.01)
+                Slider(value: $tipTap, in: Self.restRange, step: 0.01)
                 LabeledContent("Press-drag distance", value: "\(Int(drag)) pt")
-                Slider(value: $drag, in: 50...1000, step: 25)
+                Slider(value: $drag, in: Self.dragRange, step: 10)
             }
             Section("Force Click") {
                 Toggle("Recognize Force Click triggers", isOn: $forcePressEnabled)
                 if forcePressEnabled {
                     LabeledContent("Pressure threshold", value: forcePressThreshold.formatted(.number.precision(.fractionLength(2))))
-                    Slider(value: $forcePressThreshold, in: 0.5...1.5, step: 0.05)
+                    Slider(value: $forcePressThreshold, in: 0.5...1, step: 0.05)
                     // 9.3.1: a reading is 0 to 1 (`TouchFrameDecoder`), so nothing gets past that.
+                    // The slider went to 1.5 until 9.16; one set there is still told.
                     if forcePressThreshold > 1.001 {
                         AOMEditorNote("No press reads above 1.00, so Force Click triggers never run with this threshold.", tone: .warning)
                     }
