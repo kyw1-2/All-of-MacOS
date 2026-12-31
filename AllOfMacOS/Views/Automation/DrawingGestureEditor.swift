@@ -176,15 +176,14 @@ struct DrawingPatternComposer: View {
                         }
                         if let best = distances.min() {
                             let match = DrawingRecognizer.certainty(from: best)
-                            testFeedback = String(format: "Recognition: %.0f%% · required %.0f%% · %@",
-                                 match * 100, certainty * 100,
-                                 match >= certainty && best <= 0.21 ? "PASS" : "TRY AGAIN")
+                            let known = match >= certainty
+                            testFeedback = "\(known ? "Recognized" : "Not recognized"): \(Int(match * 100))% certain, \(Int((certainty * 100).rounded()))% needed."
                         }
                     } else {
                         if samples.count >= 3 { samples.removeFirst() }
                         samples.append(normalized)
                         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { name = "Custom drawing" }
-                        testFeedback = "Variation saved. Draw it again for improved reliability."
+                        testFeedback = samples.count < 3 ? "Saved. Drawing it again makes it easier to recognize." : "Saved. Now try it under Test."
                     }
                 } else {
                     testFeedback = nil

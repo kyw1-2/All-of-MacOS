@@ -22,6 +22,17 @@ final class AOM92InputTests: XCTestCase {
         }
     }
 
+    /// 9.16: a certainty under 70% was offered, but 70% was always asked for.
+    func testALowerCertaintyTakesALooserDrawing() {
+        func line(to y: Double) -> [DrawingPoint] { (0...20).map { DrawingPoint(x: 1 - Double($0) / 20, y: y * Double($0) / 20) } }
+        var trigger = Trigger(name: "Left", input: .drawingPattern("Left"))
+        trigger.drawingSamples = [line(to: 0)]
+        let slanted = line(to: 0.56) // about 60% certain
+        XCTAssertNil(DrawingRecognizer.bestMatch(slanted, among: [trigger]))
+        trigger.drawingCertainty = 0.5
+        XCTAssertEqual(DrawingRecognizer.bestMatch(slanted, among: [trigger])?.name, "Left")
+    }
+
     func testMouseTimingCountsFromTheNextPress() throws {
         let suite = "AOM92Input-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

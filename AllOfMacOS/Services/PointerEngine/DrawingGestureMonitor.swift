@@ -49,12 +49,14 @@ enum DrawingRecognizer {
         guard directionIndependent, let reverse = distance(input, Array(template.reversed())) else { return forward }
         return min(forward, reverse)
     }
-    static func bestMatch(_ input: [DrawingPoint], among triggers: [Trigger], threshold: Double = 0.21) -> Trigger? {
+    /// The gesture's own certainty decides. 9.16: a fixed limit of 70% stood
+    /// beside it, so the slider's half below that changed nothing.
+    static func bestMatch(_ input: [DrawingPoint], among triggers: [Trigger]) -> Trigger? {
         let scores = triggers.compactMap { trigger -> (Trigger,Double)? in
             let distances = trigger.drawingSamples.compactMap {
                 score(input, template: $0, directionIndependent: trigger.drawingIgnoreDirection)
             }
-            guard let distance = distances.min(), distance <= threshold,
+            guard let distance = distances.min(),
                   certainty(from: distance) >= trigger.drawingCertainty else { return nil }
             return (trigger, distance)
         }.sorted { $0.1 < $1.1 }
