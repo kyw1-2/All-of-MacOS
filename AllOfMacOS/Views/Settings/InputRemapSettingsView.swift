@@ -143,20 +143,25 @@ struct ReverseWheelRow: View {
     @State private var exceptions = InputRemapSettings.scrollExceptions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle("Reverse mouse wheel", isOn: $wheel)
-            AOMPopUp("Horizontal wheel", selection: $horizontal) {
-                ForEach(HorizontalScrollMode.allCases, id: \.self) { Text($0.title).tag($0) }
+        VStack(alignment: .leading, spacing: 0) {
+            AOMToggleRow("Reverse mouse wheel", isOn: $wheel)
+            AOMSettingRow("Horizontal wheel") {
+                AOMPopUp("Horizontal wheel", selection: $horizontal) {
+                    ForEach(HorizontalScrollMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
             }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
             .aomPreviewSection("settings.scroll.horizontal", [
                 "mode": horizontal.rawValue, "optionTitles": HorizontalScrollMode.allCases.map(\.title),
             ])
 #endif
-            Toggle("Reverse trackpad scrolling", isOn: $touch)
+            AOMToggleRow("Reverse trackpad scrolling", isOn: $touch)
             AOMAppsField("Keep macOS’s direction in", empty: "No exceptions.", bundleIDs: $exceptions)
+                .padding(.horizontal, AOMSpace.rowInset)
+                .padding(.vertical, AOMSpace.x2)
         }
-        .padding()
         .onChange(of: wheel) { _, value in ScrollControlsPreview.apply { InputRemapSettings.reverseMouseWheel = value } }
         .onChange(of: touch) { _, value in ScrollControlsPreview.apply { InputRemapSettings.reverseTouchScroll = value } }
         .onChange(of: horizontal) { _, value in ScrollControlsPreview.apply { InputRemapSettings.horizontalScrollMode = value } }

@@ -110,7 +110,7 @@ extension SettingsCatalog {
             SettingItem(id: "sensors", category: .menuBar, title: "Hardware sensors",
                         subtitle: "Menu bar readings and hardware alerts",
                         keywords: bar + ["sensor fan speed cpu temperature adapter input alerts 온도 충전 센서 팬 속도 어댑터 전력"],
-                        content: AnyView(SensorSettingsView().padding()), group: "Hardware Sensors", stored: SettingKeys.special["sensors"] ?? [])
+                        content: AnyView(SensorSettingsView()), group: "Hardware Sensors", stored: SettingKeys.special["sensors"] ?? [])
         ]
     }
 }
