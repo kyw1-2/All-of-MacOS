@@ -100,16 +100,21 @@ final class AutomationRunRecorder {
     private let began = ProcessInfo.processInfo.systemUptime
     private var lastBad: (step: String, outcome: AutomationRun.Outcome)?
     private var isOver = false
+    private var positions: [UUID: Int] = [:]
 
     init(trigger: UUID, app: String?, kept: [UUID] = []) {
         run = AutomationRun(trigger: trigger, app: app, outcome: .ran)
         run.steps = kept.map { .init(id: $0, outcome: .kept) }
+        for (index, id) in kept.enumerated() where positions[id] == nil { positions[id] = index }
     }
 
     func step(_ action: TriggerAction, _ outcome: AutomationRun.Outcome) {
-        if let index = run.steps.firstIndex(where: { $0.id == action.id }) {
+        if let index = positions[action.id] {
             if outcome.weight > run.steps[index].outcome.weight { run.steps[index].outcome = outcome }
-        } else { run.steps.append(.init(id: action.id, outcome: outcome)) }
+        } else {
+            positions[action.id] = run.steps.count
+            run.steps.append(.init(id: action.id, outcome: outcome))
+        }
         // What a group holds says it before the group does.
         if [.failed, .noPermission, .stopped].contains(outcome), !action.actionType.canContainChildren { lastBad = (action.displayName, outcome) }
     }
@@ -233,8 +238,9 @@ final class AutomationRuns {
     /// still the same; the others run again.
     func stepsToKeep(before step: UUID, in actions: [TriggerAction], of trigger: UUID) -> [UUID] {
         guard let last = runs[trigger]?.last(where: { !$0.isMiss }), let known = lastSteps[trigger] else { return [] }
+        let successful = Set(last.steps.lazy.filter { $0.outcome == .ran || $0.outcome == .kept }.map(\.id))
         return actions.prefix { $0.id != step }.filter { action in
-            known[action.id] == action && last.steps.contains { $0.id == action.id && ($0.outcome == .ran || $0.outcome == .kept) }
+            known[action.id] == action && successful.contains(action.id)
         }.map(\.id)
     }
 
@@ -244,10 +250,10 @@ final class AutomationRuns {
     func stepsToRepeat(before step: UUID, in actions: [TriggerAction], of trigger: UUID) -> [UUID] {
         load()
         guard let last = runs[trigger]?.last(where: { !$0.isMiss }) else { return [] }
+        let successful = Set(last.steps.lazy.filter { $0.outcome == .ran || $0.outcome == .kept }.map(\.id))
         let kept = Set(stepsToKeep(before: step, in: actions, of: trigger))
         return actions.prefix { $0.id != step }.filter { action in
-            action.isEnabled && !kept.contains(action.id)
-                && last.steps.contains { $0.id == action.id && ($0.outcome == .ran || $0.outcome == .kept) }
+            action.isEnabled && !kept.contains(action.id) && successful.contains(action.id)
         }.map(\.id)
     }
 

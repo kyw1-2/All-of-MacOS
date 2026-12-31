@@ -144,6 +144,33 @@ final class AOM94AutomationRunsTests: XCTestCase {
         XCTAssertEqual(runs.runs(of: id).count, AutomationRuns.kept)
     }
 
+    func testLongRunKeepsFirstStepOrderAndOutcomes() {
+        let actions = (0..<1_000).map { _ in step(.showHUD) }
+        let trigger = UUID()
+        let before = { () -> [AutomationRun.Step] in
+            var steps: [AutomationRun.Step] = []
+            for action in actions where !steps.contains(where: { $0.id == action.id }) {
+                steps.append(.init(id: action.id, outcome: .ran))
+            }
+            return steps
+        }
+        let after = { () -> [AutomationRun.Step] in
+            let recorder = AutomationRunRecorder(trigger: trigger, app: nil)
+            for action in actions { recorder.step(action, .ran) }
+            return recorder.finished(ok: true, cancelled: false, power: nil)?.steps ?? []
+        }
+        Speed99.compare("services916-steps-1000", before: before, after: after)
+        let runs = AutomationRuns(file: nil)
+        var run = AutomationRun(trigger: trigger, app: nil, outcome: .ran)
+        run.steps = after()
+        runs.add(run, steps: actions)
+        let until = actions[999].id
+        XCTAssertEqual(runs.stepsToKeep(before: until, in: actions, of: trigger), actions.prefix(999).map(\.id))
+        var edited = actions
+        edited[3].parameters.text = "different"
+        XCTAssertEqual(runs.stepsToRepeat(before: until, in: edited, of: trigger), [actions[3].id])
+    }
+
     func testFlushSelectionInTenThousandRunLines() {
         let triggers = (0..<400).map { _ in UUID() }
         let lines = (0..<10_000).map { i -> AutomationRun in
