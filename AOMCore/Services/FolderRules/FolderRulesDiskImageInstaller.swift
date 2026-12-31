@@ -190,9 +190,12 @@ public enum FolderRulesDiskImageInstaller {
             do {
                 try fileManager.moveItem(at: staging, to: destination)
             } catch {
-                if let trashedOld { try? fileManager.moveItem(at: trashedOld, to: destination) }
+                var left = ""
+                if let trashedOld, (try? fileManager.moveItem(at: trashedOld, to: destination)) == nil {
+                    left = " The old copy is still in the Trash."
+                }
                 try? fileManager.removeItem(at: staging)
-                throw FolderRuleFailure.wrapping(error, "Couldn't finish installing “\(appName)”.")
+                throw FolderRuleFailure.wrapping(error, "Couldn't finish installing “\(appName)”.\(left)")
             }
         } else {
             guard replaced == nil else {
