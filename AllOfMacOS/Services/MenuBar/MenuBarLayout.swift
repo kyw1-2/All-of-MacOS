@@ -126,6 +126,13 @@ enum MenuBarLayoutPolicy {
         displays.contains { $0.frame.contains(frame) && $0.notch?.intersects(frame) != true }
     }
 
+    /// AX coordinates can be from a different display arrangement. A frame
+    /// inside a display isn't necessarily on its menu bar.
+    static func inMenuBar(_ frame: CGRect, bounds: CGRect, height: CGFloat) -> Bool {
+        frame.size.width > 0 && frame.size.height > 0 && bounds.contains(frame)
+            && frame.maxY <= bounds.minY + height + 1
+    }
+
     /// The colour most of the menu bar shows (its top row), for lanes that
     /// blend with the captured pictures.
     static func median(_ colors: [NSColor]) -> NSColor? {
@@ -230,6 +237,8 @@ enum MenuBarItemImager {
     /// isn't for the capture's background executor).
     struct Displays: Sendable {
         var scales: [CGDirectDisplayID: CGFloat] = [:]
+        var bounds: [CGDirectDisplayID: CGRect] = [:]
+        var heights: [CGDirectDisplayID: CGFloat] = [:]
         var notches: [CGDirectDisplayID: CGRect] = [:]
     }
 
@@ -239,25 +248,28 @@ enum MenuBarItemImager {
         for screen in NSScreen.screens {
             guard let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else { continue }
             out.scales[id] = screen.backingScaleFactor
+            out.bounds[id] = MenuBarStripPolicy.axRect(screen.frame, primaryHeight: primary)
+            out.heights[id] = max(24, NSStatusBar.system.thickness, screen.safeAreaInsets.top)
             if let notch = GestureHUD.notchRect(screen) { out.notches[id] = MenuBarStripPolicy.axRect(notch, primaryHeight: primary) }
         }
         return out
     }
 
     static func capture(_ frames: [String: CGRect], displays info: Displays) async -> Result {
-        guard hasPermission, !frames.isEmpty,
+        guard hasPermission, !frames.isEmpty, !ScreenLock.isLocked,
               let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) else { return Result() }
         var result = Result()
         for display in content.displays {
             let bounds = CGDisplayBounds(display.displayID)
+            guard bounds == info.bounds[display.displayID], let height = info.heights[display.displayID] else { continue }
             let notch = info.notches[display.displayID]
             // Only items wholly on this display and clear of its notch: an item
             // pushed off the next display, or under the notch, would come back
             // as app-menu text or black (Gemini 7.9).
             let mine = frames.filter { _, rect in
-                rect.width > 0 && rect.height > 0 && bounds.contains(rect) && notch?.intersects(rect) != true
+                MenuBarLayoutPolicy.inMenuBar(rect, bounds: bounds, height: height) && notch?.intersects(rect) != true
             }
-            guard !mine.isEmpty else { continue }
+            guard !mine.isEmpty, !ScreenLock.isLocked else { continue }
             let band = CGRect(x: 0, y: 0, width: bounds.width,
                               height: min(bounds.height, max(24, (mine.values.map(\.maxY).max() ?? 24) - bounds.minY + 1)))
             let scale = info.scales[display.displayID] ?? 2
@@ -512,7 +524,8 @@ final class MenuBarLayoutModel: ObservableObject {
                 // AOM's own icons (its menu, weather) are items like any other;
                 // only the Hider's chevron and dividers are left out.
                 let native = MenuBarNativeHiding.isAvailable
-                if native, !UserDefaults.standard.bool(forKey: "AOMMenuBarSections.seeded"),
+                let current = screens == MenuBarPositionReview.currentScreens() && AOMScreenUse.shared.isInUse
+                if current, native, !UserDefaults.standard.bool(forKey: "AOMMenuBarSections.seeded"),
                    let chevron = hiderFrames.toggle, MenuBarSectionStore.all.isEmpty, !MenuBarNativeHiding.shared.isHolding {
                     // First run on macOS 27: what already sat left of the hide arrow starts Hidden.
                     let seed = MenuBarSectionStore.seed(items: snapshot.items.filter { $0.pid != own }.compactMap { item in
@@ -542,7 +555,8 @@ final class MenuBarLayoutModel: ObservableObject {
                 self.items = laid
                 self.scanNotice = snapshot.notice
                 self.positionReview = MenuBarPositionReview(items: laid, screens: screens, gaps: snapshot.gaps,
-                                                           stale: screens != MenuBarPositionReview.currentScreens())
+                                                           stale: !current)
+                guard current else { done(true); return }
                 var frames: [String: CGRect] = [:]
                 // While anything is hidden only the Shown items are where they look.
                 let collapsed = MenuBarHider.shared.isRunning
@@ -561,6 +575,8 @@ final class MenuBarLayoutModel: ObservableObject {
                 Task { @MainActor [weak self] in
                     let pictures = await MenuBarItemImager.capture(frames, displays: displays)
                     guard let self, ticket == self.generation else { done(false); return }
+                    guard AOMScreenUse.shared.isInUse, screens == MenuBarPositionReview.currentScreens(),
+                          !ScreenLock.isLocked else { done(true); return }
                     let tried = collapsed || onlyMissingPictures ? Set(frames.keys) : Set(laid.map(\.imageKey))
                     self.pictureless.formUnion(tried.subtracting(pictures.images.keys))
                     // Pictures stay from earlier reads (an item behind the notch keeps its last one).

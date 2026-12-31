@@ -6,6 +6,14 @@ import XCTest
 /// 9.2 (re-review 05-3, 05-4): the menu bar's automatic presets and pictures.
 @MainActor
 final class AOM92MenuBarTests: XCTestCase {
+    func testMenuPicturesStayWithinEachDisplaysOwnTopBand() {
+        let display = CGRect(x: -1200, y: -500, width: 1200, height: 800)
+        let icon = CGRect(x: -100, y: -500, width: 24, height: 32)
+        XCTAssertTrue(MenuBarLayoutPolicy.inMenuBar(icon, bounds: display, height: 32))
+        XCTAssertFalse(MenuBarLayoutPolicy.inMenuBar(icon.offsetBy(dx: 0, dy: 500), bounds: display, height: 32))
+        XCTAssertFalse(MenuBarLayoutPolicy.inMenuBar(display, bounds: display, height: 32))
+    }
+
     func testStatusClockRestoresOnlyCurrentDemandAfterScreenSleep() {
         let workspace = NotificationCenter()
         let screen = AOMScreenUse(workspace: workspace, session: NotificationCenter())
