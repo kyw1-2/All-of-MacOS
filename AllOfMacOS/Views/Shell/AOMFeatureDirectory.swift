@@ -121,12 +121,12 @@ struct AOMFeatureDirectory: View {
                 TextField(searchPrompt, text: $query)
                     .textFieldStyle(.plain).focusEffectDisabled().focused($searchFocused).accessibilityLabel("Find a tool or task")
                     .onSubmit {
-                        let results = pages
-                        if results.count == 1, let tab = results.first { open(tab) }
-                        else if results.isEmpty, utilities.count == 1, let link = utilities.first { openUtility(link) }
-                        else if results.isEmpty, let topic = topics.first { topic.open() }
+                        let found = self.found
+                        if found.pages.count == 1, let tab = found.pages.first { open(tab) }
+                        else if found.pages.isEmpty, found.utilities.count == 1, let link = found.utilities.first { openUtility(link) }
+                        else if found.pages.isEmpty, let topic = found.topics.first { topic.open() }
                         // Only a Settings pane answers: Return did nothing (9.3.1).
-                        else if results.isEmpty, let category = settings.first { AOMSettingsLink.open(category) }
+                        else if found.pages.isEmpty, let category = found.settings.first { AOMSettingsLink.open(category) }
                     }
                 if !query.isEmpty {
                     AOMIconButton("xmark.circle.fill", label: "Clear tool search") { query = ""; searchFocused = true }
@@ -139,11 +139,12 @@ struct AOMFeatureDirectory: View {
             .overlay { if searchFocused { Capsule().aomInnerLine(AOMColor.accent, width: 2) } }
             AOMScopeBar(items: Self.scopes, selection: $scope, accessibilityLabel: "Group", wrapsLabels: true)
                 .onChange(of: scope) { _, value in if value == .setup { searchFocused = true } }
-            let results = pages
-            let matchedSettings = settings
-            let matchedTopics = topics
-            let matchedUtilities = utilities
-            if results.isEmpty && matchedSettings.isEmpty && matchedTopics.isEmpty && matchedUtilities.isEmpty {
+            let found = self.found
+            let results = found.pages
+            let matchedSettings = found.settings
+            let matchedTopics = found.topics
+            let matchedUtilities = found.utilities
+            if found.isEmpty {
                 AOMEmptyState("No matching tools", systemImage: "magnifyingglass",
                               message: "Try a task like screenshot, clipboard or audio, or browse all tools.") {
                     Button("Show All Tools") { query = ""; scope = .all }
@@ -197,26 +198,28 @@ struct AOMFeatureDirectory: View {
         }
     }
 
-    /// Every page but this one.
-    private var pages: [AOMMainTab] {
-        scope == .setup ? [] : AOMFeatureSearch.results(query: query, group: scope.group).filter { $0 != .home }
+    /// What the search finds: pages but this one, utilities, Settings panes
+    /// and the Setup Guide's topics (all of them in its own scope).
+    private struct Found {
+        var pages: [AOMMainTab] = []
+        var utilities: [AOMUtilityLink] = []
+        var settings: [SettingsCategory] = []
+        var topics: [AOMSetupRoute] = []
+        var isEmpty: Bool { pages.isEmpty && utilities.isEmpty && settings.isEmpty && topics.isEmpty }
     }
 
-    /// 9.6.2: the utilities a search finds. They went away with the first letter.
-    private var utilities: [AOMUtilityLink] {
-        scope == .setup || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : AOMUtilityLink.matching(query)
+    private var found: Found {
+        let first = places(for: query)
+        guard first.isEmpty, let other = HangulLayoutConverter.otherLayout(query) else { return first }
+        return places(for: other)
     }
 
-    /// The Settings panes that a search finds.
-    private var settings: [SettingsCategory] {
-        query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : SettingsCategory.allCases.filter { $0.matchesDiscovery(query) }
-    }
-
-    /// The Setup Guide's topics: all of them in its scope, the matching ones
-    /// under the tools while searching.
-    private var topics: [AOMSetupRoute] {
-        let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return scope == .setup || searching ? AOMSetupRoute.matching(query) : []
+    private func places(for query: String) -> Found {
+        let searching = !query.aomIsBlank, setup = scope == .setup
+        return Found(pages: setup ? [] : AOMFeatureSearch.results(query: query, group: scope.group).filter { $0 != .home },
+                     utilities: setup || !searching ? [] : AOMUtilityLink.matching(query),
+                     settings: searching ? SettingsCategory.allCases.filter { $0.matchesDiscovery(query) } : [],
+                     topics: setup || searching ? AOMSetupRoute.matching(query) : [])
     }
 
     /// A topic: what you want to do, the next step and where; opens the place.

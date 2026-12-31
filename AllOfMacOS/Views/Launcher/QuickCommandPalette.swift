@@ -490,17 +490,24 @@ struct QuickCommandPalette: View {
             }
 
             let matcher = Matcher(trimmed)
-            var hits: [(rank: Int, closeness: Int, use: Double, index: Int)] = []
             var pinned: [Int] = [], fallback: [Int] = []
             for i in items.indices {
                 switch items[i].placement {
                 case .pinned: pinned.append(i)
                 case .fallback: fallback.append(i)
-                case .ranked:
-                    guard let match = matcher.match(items[i], matchingSection: true) else { continue }
-                    hits.append((match.rank, match.closeness, -knowledge.decayedScore(items[i].id, now: now), i))
+                case .ranked: break
                 }
             }
+            func matched(_ matcher: Matcher) -> [(rank: Int, closeness: Int, use: Double, index: Int)] {
+                items.indices.compactMap { i in
+                    guard items[i].placement == .ranked, let match = matcher.match(items[i], matchingSection: true) else { return nil }
+                    return (match.rank, match.closeness, -knowledge.decayedScore(items[i].id, now: now), i)
+                }
+            }
+            var hits = matched(matcher)
+            // 9.16: nothing at all, so perhaps typed with the other input source on.
+            // An answer above the list ("5 usd in krw") was typed as meant.
+            if hits.isEmpty, pinned.isEmpty, let other = HangulLayoutConverter.otherLayout(trimmed) { hits = matched(Matcher(other)) }
             hits.sort { $0 < $1 }
             if let first = hits.first, items[first.index].userAlias != matcher.aliasNeedle,
                let pick = knowledge.pick(for: trimmed), let i = hits.firstIndex(where: { items[$0.index].id == pick }), i > 0 {
@@ -518,7 +525,10 @@ struct QuickCommandPalette: View {
         static func filtered(_ items: [PaletteItem], query: String) -> [PaletteItem] {
             let trimmed = trimmedQuery(query)
             guard !trimmed.isEmpty else { return items }
-            let matcher = Matcher(trimmed)
+            return HangulLayoutConverter.found(trimmed) { filtered(items, by: Matcher($0)) }
+        }
+
+        private static func filtered(_ items: [PaletteItem], by matcher: Matcher) -> [PaletteItem] {
             var groups: [String: Int] = [:]
             var hits: [(group: Int, rank: Int, index: Int)] = []
             for i in items.indices {

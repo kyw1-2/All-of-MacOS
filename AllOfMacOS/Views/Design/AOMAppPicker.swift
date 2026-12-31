@@ -25,9 +25,11 @@ enum AOMAppCatalog {
 
     /// Those whose name holds every word that was typed.
     static func matching(_ choices: [Choice], _ query: String) -> [Choice] {
-        let words = query.split(separator: " ")
-        guard !words.isEmpty else { return choices }
-        return choices.filter { choice in words.allSatisfy { choice.name.localizedStandardContains($0) } }
+        guard !query.aomIsBlank else { return choices }
+        return HangulLayoutConverter.found(query) { query in
+            let words = query.split(separator: " ")
+            return choices.filter { choice in words.allSatisfy { choice.name.localizedStandardContains($0) } }
+        }
     }
 
     @MainActor

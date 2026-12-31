@@ -138,3 +138,21 @@ final class KoreanDayTests: XCTestCase {
         XCTAssertEqual(AOMDateMath.pinnableDay("추석까지", now: now, calendar: calendar)?.name, "추석")
     }
 }
+
+/// 9.16: a search typed with the other input source on.
+@MainActor
+final class OtherLayoutSearchTests: XCTestCase {
+    func testOnlyWhenNothingWasFound() {
+        XCTAssertEqual(HangulLayoutConverter.otherLayout("skfTl"), "날씨")
+        XCTAssertEqual(HangulLayoutConverter.otherLayout("ㅊ메"), "cap")
+        XCTAssertNil(HangulLayoutConverter.otherLayout("a"))
+        XCTAssertNil(HangulLayoutConverter.otherLayout("12:30"))
+        let names = ["Google Chrome", "카카오톡", "Notes"]
+        let apps = names.map { PaletteApplications.App(name: $0, url: URL(fileURLWithPath: "/Applications/\($0).app")) }
+        XCTAssertEqual(PaletteApplications.matching("ㅊㅗ개ㅡㄷ", in: apps).map(\.name), ["Google Chrome"])
+        XCTAssertEqual(PaletteApplications.matching("zkzkdh", in: apps).map(\.name), ["카카오톡"])
+        XCTAssertEqual(PaletteApplications.matching("notes", in: apps).map(\.name), ["Notes"])
+        XCTAssertEqual(SwitcherFilter.filtered(names, query: "ㅜㅐㅅㄷㄴ", appName: { $0 }, title: { _ in "" }), ["Notes"])
+        XCTAssertEqual(SwitcherFilter.filtered(names, query: "", appName: { $0 }, title: { _ in "" }), names)
+    }
+}

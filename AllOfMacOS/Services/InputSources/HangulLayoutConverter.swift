@@ -89,6 +89,23 @@ enum HangulLayoutConverter {
         return !converted.contains(where: isJamo)
     }
 
+    /// 9.16: a search typed with the other input source on ("skfTl" for
+    /// "날씨", "ㅊ메" for "cap"): what the same keys would have written.
+    /// Nil for one letter, or when no letter would change.
+    static func otherLayout(_ text: String) -> String? {
+        guard text.filter(\.isLetter).count >= 2 || text.contains(where: isHangulSyllable) else { return nil }
+        let other = convert(text)
+        return other == text ? nil : other
+    }
+
+    /// What `find` returns for `query`; only when that is nothing, what it
+    /// returns for the same keys on the other layout.
+    static func found<Found: Collection>(_ query: String, _ find: (String) -> Found) -> Found {
+        let first = find(query)
+        guard first.isEmpty, let other = otherLayout(query) else { return first }
+        return find(other)
+    }
+
     // MARK: Latin → Hangul
 
     static func toHangul(_ text: String) -> String {

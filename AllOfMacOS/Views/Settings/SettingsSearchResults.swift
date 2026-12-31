@@ -159,7 +159,7 @@ extension SettingsSearch {
                 current = plan
             } else {
                 rankingPasses += 1
-                let all = index.rankedOffsets(for: query)
+                let all = HangulLayoutConverter.found(query, index.rankedOffsets(for:))
                 let byPane = Dictionary(grouping: all, by: index.category(at:))
                 current = Plan(query: query, all: all, byPane: byPane, counts: byPane.mapValues(\.count))
                 plan = current

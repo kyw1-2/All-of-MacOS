@@ -305,7 +305,11 @@ enum PaletteApplications {
     /// Name prefix first, then any word that starts with the query, then
     /// anywhere in the name; at most eight, so commands are not crowded out.
     static func matching(_ query: String, in apps: [App]? = nil) -> [App] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let apps = apps ?? all()
+        return HangulLayoutConverter.found(query.trimmingCharacters(in: .whitespacesAndNewlines)) { named($0, in: apps) }
+    }
+
+    private static func named(_ needle: String, in apps: [App]) -> [App] {
         guard let fuzzyQuery = PaletteFuzzy.Query(needle) else { return [] }
         func rank(_ app: App) -> Int? {
             let name = app.name
@@ -320,7 +324,7 @@ enum PaletteApplications {
             guard let score, score >= PaletteFuzzy.subsequenceFloor + 40 else { return nil }
             return 3 + PaletteFuzzy.exactScore - score
         }
-        let ranked: [(app: App, rank: Int)] = (apps ?? all()).compactMap { app in
+        let ranked: [(app: App, rank: Int)] = apps.compactMap { app in
             guard let value = rank(app) else { return nil }
             return (app, value)
         }

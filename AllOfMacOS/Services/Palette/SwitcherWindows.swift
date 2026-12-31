@@ -194,7 +194,12 @@ enum SwitcherFilter {
     /// ("chr git" → Chrome's GitHub window), best first; ties keep the
     /// switcher's order (most recently used first).
     static func filtered<Item>(_ items: [Item], query: String, appName: (Item) -> String, title: (Item) -> String) -> [Item] {
-        guard let prepared = PaletteFuzzy.Query(query) else { return items }
+        guard PaletteFuzzy.Query(query) != nil else { return items }
+        return HangulLayoutConverter.found(query) { matching(items, query: $0, appName: appName, title: title) }
+    }
+
+    private static func matching<Item>(_ items: [Item], query: String, appName: (Item) -> String, title: (Item) -> String) -> [Item] {
+        guard let prepared = PaletteFuzzy.Query(query) else { return [] }
         let scored: [(item: Item, score: Int, order: Int)] = items.enumerated().compactMap { order, item in
             let name = appName(item), window = title(item)
             guard let score = PaletteFuzzy.bestScore(prepared, fields: [(window, 0), (name, 10), ("\(name) \(window)", 20)])
