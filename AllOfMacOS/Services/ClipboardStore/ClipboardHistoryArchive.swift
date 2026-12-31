@@ -91,7 +91,10 @@ enum ClipboardHistoryArchive {
                         let name = data.sha256Hex
                         referenced.insert(name)
                         let file = blobs.appendingPathComponent(name)
-                        if !FileManager.default.fileExists(atPath: file.path) {
+                        guard !(try isSymlink(file)) else { throw StoreError.storageUnavailable }
+                        let expected = data.count + (encrypt ? ClipboardArchiveEncryption.overhead : 0)
+                        let existing = try? FileManager.default.attributesOfItem(atPath: file.path)
+                        if existing?[.size] as? Int != expected {
                             try autoreleasepool {
                                 let stored = try encrypt ? ClipboardArchiveEncryption.encrypt(data) : data
                                 try stored.write(to: file, options: .atomic)
@@ -114,7 +117,11 @@ enum ClipboardHistoryArchive {
             if sweeps {
                 referenced.formUnion(retained)
                 for name in (try? FileManager.default.contentsOfDirectory(atPath: blobs.path)) ?? [] where !referenced.contains(name) {
-                    try? FileManager.default.removeItem(at: blobs.appendingPathComponent(name))
+                    let file = blobs.appendingPathComponent(name)
+                    guard name.utf8.count == 64, name.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+                          let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
+                          attributes[.type] as? FileAttributeType == .typeRegular else { continue }
+                    try? FileManager.default.removeItem(at: file)
                 }
             }
             return written
