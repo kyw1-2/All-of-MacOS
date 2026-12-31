@@ -55,6 +55,33 @@ final class AOM931Read07Tests: XCTestCase {
         try check("내일 3시반 회의", "회의", [11, 27, 15, 30])
     }
 
+    /// 9.16: the end of a meeting was left in its title ("5시까지 회의").
+    func testAnEndIsTheLength() throws {
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 26, hour: 10)))
+        for (text, start, minutes) in [("내일 3시~5시 회의", 15, 120), ("내일 3시부터 5시까지 회의", 15, 120), ("내일 오전 9시~6시 회의", 9, 540),
+                                       ("내일 오전 9시부터 오후 6시 30분까지 회의", 9, 570), ("내일 14:00-15:30 회의", 14, 90), ("내일 밤 11시~새벽 1시 회의", 23, 120),
+                                       ("회의 tomorrow 3-5pm", 15, 120), ("회의 tomorrow 11-1pm", 11, 120), ("회의 tomorrow 9:00 to 9:45", 9, 45),
+                                       ("내일 3시 회의", 15, 60), ("내일 5시까지 회의", 17, 60)] {
+            let sentence = try XCTUnwrap(QuickEntryParser.parse(text, now: now, calendar: calendar), text)
+            XCTAssertEqual(sentence.title, "회의", text)
+            XCTAssertEqual(calendar.component(.hour, from: sentence.date), start, text)
+            XCTAssertEqual(sentence.duration, TimeInterval(minutes * 60), text)
+        }
+    }
+
+    func testDaysOfTheMonthAndDaysFromNow() throws {
+        try check("25일 치과", "치과", [12, 25])
+        try check("30일 3시 치과", "치과", [11, 30, 15, 0])
+        try check("31일 월세", "월세", [12, 31])
+        try check("12월 4일(금) 14:00 회의", "회의", [12, 4, 14, 0])
+        try check("4일 금요일 회의", "회의", [12, 4])
+        try check("2주 뒤 점검", "점검", [12, 10])
+        try check("3일 후에 반납", "반납", [11, 29])
+        try check("일주일 뒤 3시 통화", "통화", [12, 3, 15, 0])
+        try check("한 달 뒤 갱신", "갱신", [12, 26])
+        for text in ["1박 2일 여행", "3일 동안 운동", "3일차 기록"] { XCTAssertNil(try read(text), text) }
+    }
+
     func testTonight() throws {
         try check("call mom tonight", "call mom", [11, 26, 20, 0])
         try check("dinner tonight 21:30", "dinner", [11, 26, 21, 30])

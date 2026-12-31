@@ -54,6 +54,10 @@ public enum QuickEntryParser {
         /// 7.27: "밤 12시" and "자정" are midnight, at the end of the day.
         var midnightWord = false
         var tonight = false
+        /// 9.16: "3시~5시", "3시부터 5시까지", "14:00-15:30": the end as it was said.
+        var end: (hour: Int, minute: Int, meridiem: Meridiem?)?
+        var dayOfMonth: Int?
+        var monthOffset: Int?
 
         if let g = take(#"(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:에|날)?"#) {
             monthDay = (Int(g[0]) ?? 0, Int(g[1]) ?? 0)
@@ -67,9 +71,28 @@ public enum QuickEntryParser {
             } else if let g = take(#"\b(today|tonight|tomorrow)\b"#) {
                 dayOffset = g[0].lowercased() == "tomorrow" ? 1 : 0
                 if g[0].lowercased() == "tonight" { tonight = true; meridiem = .pm; midnightWord = true; hour = 20 }
+            } else if let g = take(#"(?<![가-힣\d])(?:(\d{1,3})\s*(일|주일|주|달|개월)|(이틀|사흘|나흘|일주일|열흘|보름|한\s*달|두\s*달))\s*(?:뒤|후)(?:에)?(?=\s)"#) {
+                // 9.16: "2주 뒤 점검", "사흘 뒤에 반납".
+                let count = Int(g[0]) ?? 0
+                switch g[1] {
+                case "일": dayOffset = count
+                case "주", "주일": dayOffset = 7 * count
+                case "달", "개월": monthOffset = count
+                default:
+                    let word = g[2].filter { !$0.isWhitespace }
+                    dayOffset = ["이틀": 2, "사흘": 3, "나흘": 4, "일주일": 7, "열흘": 10, "보름": 15][word]
+                    if dayOffset == nil { monthOffset = word == "두달" ? 2 : 1 }
+                }
+            } else if let g = take(#"(?<![가-힣\d/.])(?<!박\s)(\d{1,2})\s*일(?:에|날)?(?=\s|\()(?!\s*(?:동안|간|연속|차|치|뒤|후|전|정도|만에)(?:\s|에))"#) {
+                // 9.16: "25일 치과": the next 25th.
+                dayOfMonth = Int(g[0])
             }
         }
-        if monthDay == nil, dayOffset == nil {
+        // "1월 15일(금)", "25일 금요일": the date is said twice.
+        if monthDay != nil || dayOfMonth != nil {
+            _ = take(#"\((?:월|화|수|목|금|토|일)(?:요일)?\)|(?<=\s)(?:월|화|수|목|금|토|일)요일(?:에)?(?=\s)"#)
+        }
+        if monthDay == nil, dayOffset == nil, monthOffset == nil, dayOfMonth == nil {
             let korean = ["일": 1, "월": 2, "화": 3, "수": 4, "목": 5, "금": 6, "토": 7]
             if let g = take(#"(다다음\s*주|다음\s*주|담주|이번\s*주)?\s*(월|화|수|목|금|토|일)(?:요일|욜)(?:에|날)?"#) {
                 weekday = (korean[g[1]] ?? 2, g[0].hasPrefix("다다") ? 2 : (g[0].hasPrefix("다") || g[0].hasPrefix("담") ? 1 : 0))
@@ -86,9 +109,19 @@ public enum QuickEntryParser {
             midnightWord = g[0] == "밤"
         }
         if take(#"자정"#) != nil { hour = 12; meridiem = .pm; midnightWord = true }
+        if let g = take(#"(?<![\d:/.])(\d{1,2})\s*[-–~]\s*(\d{1,2})\s*(am|pm)(?=\s)"#) {
+            // "3-5pm": both are afternoon unless only the end can be ("11-1pm").
+            let last: Meridiem = g[2].lowercased() == "am" ? .am : .pm
+            let from = Int(g[0]) ?? 0, to = Int(g[1]) ?? 0
+            hour = from
+            meridiem = from % 12 < to % 12 ? last : (last == .pm ? .am : .pm)
+            end = (to, 0, last)
+        }
         // 9.3.1: "3시간 공부" is three hours, not three o'clock (nor are a season
         // or a series), and in "3시 반납" the 반 belongs to the title.
-        if let g = take(#"(\d{1,2})\s*시(?!간|즌|리즈)(?:\s*(\d{1,2})\s*분|(반|\s+반(?=(?:에|부터|까지|쯤|경)?(?:\s|$))))?(?:에|부터|까지)?"#) {
+        if end != nil {
+            // Read above.
+        } else if let g = take(#"(\d{1,2})\s*시(?!간|즌|리즈)(?:\s*(\d{1,2})\s*분|(반|\s+반(?=(?:에|부터|까지|쯤|경)?(?:\s|$))))?(?:에|부터|까지)?"#) {
             hour = Int(g[0]); minute = g[2].isEmpty ? (Int(g[1]) ?? 0) : 30; koreanHour = true
         } else if let g = take(#"(?<![\d:])(\d{1,2}):(\d{2})\s*(am|pm|a\.m\.|p\.m\.)?(?![\d:])"#) {
             hour = Int(g[0]); minute = Int(g[1]) ?? 0
@@ -101,12 +134,22 @@ public enum QuickEntryParser {
             hour = Int(g[0]); koreanHour = true
         }
 
+        if hour != nil, end == nil {
+            func half(_ word: String) -> Meridiem? { word.isEmpty ? nil : ["오전", "아침", "새벽", "am"].contains(word.lowercased()) ? .am : .pm }
+            if let g = take(#"(?:[-–~]\s*(오전|오후|저녁|밤|새벽)?\s*(\d{1,2})\s*시(?!간|즌|리즈)(?:\s*(\d{1,2})\s*분|\s*(반)(?=\s|까지))?(?:까지)?)(?=\s)"#)
+                ?? take(#"(?:(오전|오후|저녁|밤|새벽)\s*)?(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분|\s*(반))?\s*까지(?=\s)"#) {
+                end = (Int(g[1]) ?? -1, g[3].isEmpty ? (Int(g[2]) ?? 0) : 30, half(g[0]))
+            } else if let g = take(#"(?:[-–~]|\bto\b|\buntil\b)\s*(\d{1,2}):(\d{2})\s*(am|pm)?(?=\s)"#) {
+                end = (Int(g[0]) ?? -1, Int(g[1]) ?? 0, half(g[2]))
+            }
+        }
+
         // 9.3.1: "tonight" alone is 8 PM and "tonight 21:00" is on the 24-hour
         // clock; the check for "3 pm" below refused both.
         if tonight, let h = hour, h > 12 { meridiem = nil }
 
         // A time of day on its own ("저녁 장보기") is not a date or a time.
-        guard monthDay != nil || dayOffset != nil || weekday != nil || hour != nil else { return nil }
+        guard monthDay != nil || dayOffset != nil || monthOffset != nil || dayOfMonth != nil || weekday != nil || hour != nil else { return nil }
         if let h = hour, !(0...23).contains(h) || !(0...59).contains(minute) { return nil }
         // 7.27: "오전 15시" or "3 pm" past 12 is not a time ("오후" only
         // takes 1–12); it used to pass as 15:00.
@@ -141,6 +184,22 @@ public enum QuickEntryParser {
                 guard exists(thisYear) else { return nil }
                 day = thisYear
             }
+        } else if let dayOfMonth {
+            // The next month that has it, this one until the day is over.
+            var found: Date?
+            for ahead in 0...2 where found == nil {
+                guard let month = calendar.date(byAdding: .month, value: ahead, to: today) else { break }
+                var parts = calendar.dateComponents([.year, .month], from: month)
+                parts.day = dayOfMonth
+                if (1...31).contains(dayOfMonth), let date = calendar.date(from: parts), calendar.component(.day, from: date) == dayOfMonth, date >= today {
+                    found = date
+                }
+            }
+            guard let found else { return nil }
+            day = found
+        } else if let monthOffset {
+            guard let found = calendar.date(byAdding: .month, value: monthOffset, to: today) else { return nil }
+            day = found
         } else if let weekday {
             let current = calendar.component(.weekday, from: today)
             if weekday.weeks > 0 {
@@ -177,11 +236,28 @@ public enum QuickEntryParser {
         }
         guard var date = calendar.date(bySettingHour: resolved, minute: minute, second: 0, of: day) else { return nil }
         // Only a time, already past today: the next one.
-        if monthDay == nil, weekday == nil, dayOffset == nil, date <= now {
+        if monthDay == nil, weekday == nil, dayOffset == nil, monthOffset == nil, dayOfMonth == nil, date <= now {
             guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { return nil }
             date = next
         }
-        return QuickEntrySentence(title: title, date: date, hasTime: true)
+        var sentence = QuickEntrySentence(title: title, date: date, hasTime: true)
+        if let end, let seconds = length(from: resolved * 60 + minute, to: end.hour, end.minute, end.meridiem) { sentence.duration = seconds }
+        return sentence
+    }
+
+    /// From a start in minutes of the day to an end as it was said. Unmarked,
+    /// the end is the first such time after the start: "9시~6시" ends at 18:00,
+    /// "밤 11시~1시" the next day.
+    private static func length(from start: Int, to hour: Int, _ minute: Int, _ meridiem: Meridiem?) -> TimeInterval? {
+        guard (0...24).contains(hour), (0...59).contains(minute) else { return nil }
+        let said: [Int]
+        switch meridiem {
+        case .am?: said = [hour % 12]
+        case .pm?: said = [hour > 12 ? hour : hour % 12 + 12]
+        case nil: said = hour <= 12 ? [hour, hour + 12] : [hour]
+        }
+        let ends = (said + said.map { $0 + 24 }).map { $0 * 60 + minute }
+        return ends.filter { $0 > start }.min().map { TimeInterval(($0 - start) * 60) }
     }
 
     /// "Tomorrow 15:00", "Fri 28 Nov" — the preview line.
@@ -190,6 +266,9 @@ public enum QuickEntryParser {
         if calendar.isDate(sentence.date, inSameDayAs: now) { dayText = "Today" }
         else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(sentence.date, inSameDayAs: tomorrow) { dayText = "Tomorrow" }
         else { dayText = sentence.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) }
-        return sentence.hasTime ? "\(dayText) \(sentence.date.aomTime)" : "\(dayText) · all day"
+        guard sentence.hasTime else { return "\(dayText) · all day" }
+        // The end shows when it was said; an hour is what an event gets by itself.
+        let end = sentence.duration == 3_600 ? "" : "–" + sentence.date.addingTimeInterval(sentence.duration).aomTime
+        return "\(dayText) \(sentence.date.aomTime)\(end)"
     }
 }
