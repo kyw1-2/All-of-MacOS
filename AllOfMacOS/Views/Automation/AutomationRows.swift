@@ -227,7 +227,10 @@ struct AutomationListRow: View, Equatable {
                 if case .keyboardShortcut(let shortcut) = trigger.input {
                     AOMShortcutKeys(shortcut: shortcut)
                 } else if let input = trigger.aomFlowInput {
+                    // 9.15: a usual input is read whole and the action gives way;
+                    // "4 Finge…inch Out → Maximi…dow" was neither.
                     Text(input).lineLimit(1).truncationMode(.middle)
+                        .layoutPriority(input.count <= 24 ? 1 : 0)
                 }
             }
             Image(systemName: "arrow.right").font(AOMFont.caption)
