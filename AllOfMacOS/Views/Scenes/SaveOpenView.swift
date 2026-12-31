@@ -199,7 +199,6 @@ struct SaveOpenView: View {
                     AOMNotice(.warning, problems.count == 1 ? "One thing couldn’t be read" : "\(problems.count) things couldn’t be read",
                               detail: problems.joined(separator: "\n")) {
                         Button("Open System Settings") { NSWorkspace.shared.open(FilesFinder.automationSettingsURL) }
-                        Button("Read Again") { model.read() }
                     }
                 }
                 ForEach(groups, id: \.title) { group in
