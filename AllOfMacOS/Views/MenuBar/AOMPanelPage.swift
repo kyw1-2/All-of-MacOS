@@ -637,7 +637,7 @@ struct AOMToolsPage: View {
                                 run: { close(after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureArea() } })
         case "copyText":
             return AOMTileState(title: "Copy Text", subtitle: model.screenAllowed ? "From the screen" : Self.needsScreen, symbol: "text.viewfinder", isOn: nil,
-                                value: Self.keys(.captureText) ?? "Capture", needsStep: !model.screenAllowed, reason: model.screenAllowed ? nil : "No access",
+                                value: Self.keys(.ocr) ?? "Capture", needsStep: !model.screenAllowed, reason: model.screenAllowed ? nil : "No access",
                                 run: { close(after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureText() } })
         case "wifi", "bluetooth", "darkMode":
             // Their names in Edit Controls; the tiles ask macOS themselves.
