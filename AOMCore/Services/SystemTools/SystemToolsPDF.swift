@@ -144,20 +144,21 @@ public enum PDFTools {
         func put(_ place: URL) -> Bool {
             (options.isEmpty ? document.write(to: place) : document.write(to: place, withOptions: options)) && check(place)
         }
-        guard files.fileExists(atPath: url.path) else {
-            guard put(url) else {
-                try? files.removeItem(at: url)
-                throw Failure.notWritten(url.lastPathComponent)
-            }
-            return
-        }
-        guard let staging = try? files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true) else {
+        let slot = AOMFileSlot(url)
+        guard let staging = try? files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url.deletingLastPathComponent(), create: true) else {
             throw Failure.notWritten(url.lastPathComponent)
         }
         defer { try? files.removeItem(at: staging) }
         let beside = staging.appendingPathComponent(url.lastPathComponent)
         guard put(beside) else { throw Failure.notWritten(url.lastPathComponent) }
-        do { _ = try files.replaceItemAt(url, withItemAt: beside) } catch { throw Failure.notWritten(url.lastPathComponent) }
+        do {
+            if slot.stamp == nil {
+                try AOMFileSlot.nameNew(beside.path, url.path)
+            } else {
+                guard AOMFileSlot(url) == slot else { throw AOMFileSlot.Failure.changed(url.lastPathComponent) }
+                _ = try files.replaceItemAt(url, withItemAt: beside)
+            }
+        } catch { throw Failure.notWritten(url.lastPathComponent) }
     }
 
     /// A name next to `url` that isn't taken: "Report (pages 1-3).pdf",
