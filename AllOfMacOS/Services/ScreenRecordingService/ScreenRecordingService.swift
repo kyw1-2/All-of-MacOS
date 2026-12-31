@@ -82,7 +82,11 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     static func uniqueRecordingURL(in directory: URL, at date: Date = Date()) -> URL {
         let formatter = AOMFormatters.date("yyyy-MM-dd 'at' HH.mm.ss")
         let stem = "Screen Recording \(formatter.string(from: date))"
-        return AOMPathPolicy.uniqueURL(directory.appendingPathComponent(stem).appendingPathExtension("mp4"), separator: "-")
+        return AOMPathPolicy.uniqueURL(directory.appendingPathComponent(stem).appendingPathExtension("mp4"), separator: "-") { movie in
+            (files(of: movie) + [AOMCursorJournal.url(for: movie)]).contains {
+                FileManager.default.fileExists(atPath: $0.path) || AOMPathPolicy.isSymlink($0)
+            }
+        }
     }
 
     func toggleRecording() {
@@ -339,8 +343,12 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         } catch {
             for stream in streams { try? await stream.stopCapture() }
             await pipeline?.finish() // 7.27.1: no append racing the cancel
-            writer.cancelWriting(); cameraMovie?.writer.cancelWriting(); try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url)); try? FileManager.default.removeItem(at: AOMCursorTrack.sidecarURL(for: url)); try? FileManager.default.removeItem(at: url)
-            AOMCursorJournal.remove(for: url)
+            writer.cancelWriting()
+            if let cameraMovie {
+                cameraMovie.writer.cancelWriting()
+                try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url))
+            }
+            try? FileManager.default.removeItem(at: url)
             RecordingRecovery.remove(url); clearSession()
             throw error
         }

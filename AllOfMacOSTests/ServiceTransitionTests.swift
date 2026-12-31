@@ -1,3 +1,4 @@
+import AOMCore
 import ApplicationServices
 import CoreAudio
 import Darwin
@@ -5,6 +6,21 @@ import XCTest
 @testable import AllOfMacOS
 
 final class ServiceTransitionTests: XCTestCase {
+    @MainActor
+    func testRecordingNameAvoidsOrphanedSidecars() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let date = Date(timeIntervalSince1970: 10)
+        let movie = ScreenRecordingService.uniqueRecordingURL(in: folder, at: date)
+        for file in [AOMCursorJournal.url(for: movie), AOMCursorTrack.sidecarURL(for: movie), AOMStudioCameraFrames.url(for: movie)] {
+            try Data([42]).write(to: file, options: .withoutOverwriting)
+            XCTAssertNotEqual(ScreenRecordingService.uniqueRecordingURL(in: folder, at: date), movie)
+            try FileManager.default.removeItem(at: file)
+        }
+        XCTAssertEqual(ScreenRecordingService.uniqueRecordingURL(in: folder, at: date), movie)
+    }
+
     func testGrabTapLossCancelsCarryAndIgnoresLateLookup() {
         var grab = WindowGrabMachine()
         _ = grab.pressed(.left, at: .zero, verb: .move)
