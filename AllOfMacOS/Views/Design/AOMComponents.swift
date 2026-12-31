@@ -553,8 +553,13 @@ struct AOMSettingRow<Control: View>: View {
     }
 
     private var hasDetail: Bool { !(detail ?? "").isEmpty }
+    /// 9.16: what belongs to a row stands under that row's title. One with no
+    /// symbol was indented to a little before it.
+    private var indentation: CGFloat {
+        !indent ? 0 : symbol == nil ? AOMSpace.rowSymbolInset - AOMSpace.rowInset : AOMSpace.x5
+    }
     private var leadingInset: CGFloat {
-        (symbol == nil ? AOMSpace.rowInset : AOMSpace.rowSymbolInset) + (indent ? AOMSpace.x5 : 0)
+        (symbol == nil ? AOMSpace.rowInset : AOMSpace.rowSymbolInset) + indentation
     }
 
     var body: some View {
@@ -595,7 +600,7 @@ struct AOMSettingRow<Control: View>: View {
                 .controlSize(.regular)
                 .fixedSize()
         }
-        .padding(.leading, AOMSpace.rowInset + (indent ? AOMSpace.x5 : 0))
+        .padding(.leading, AOMSpace.rowInset + indentation)
         .padding(.trailing, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.rowPadding)
         .frame(minHeight: hasDetail ? AOMSize.rowDetail : AOMSize.rowStandard)

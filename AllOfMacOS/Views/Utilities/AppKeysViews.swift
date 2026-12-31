@@ -60,6 +60,8 @@ struct AppKeysListView: View {
             Text(row.apps.map(\.name).joined(separator: ", ")).aomText(AOMFont.callout, AOMColor.text).lineLimit(1)
                 .frame(maxWidth: AOMFeatureSize.switcherThumbnail.width, alignment: .leading)
         }
+        // An app without a picture keeps the rows on both sides level.
+        .frame(minHeight: AOMIcon.listBadge + AOMSpace.x1)
         .accessibilityElement(children: .combine)
     }
 }

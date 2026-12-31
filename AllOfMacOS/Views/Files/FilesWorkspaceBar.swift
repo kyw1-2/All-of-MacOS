@@ -44,7 +44,8 @@ struct FilesWorkspaceBar: View {
             } label: {
                 Label(current.map { $0.name + (changed ? " ·" : "") } ?? "Workspace", systemImage: "rectangle.split.2x1")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.aomSoft)
+            .controlSize(.small)
             .fixedSize()
             .help(changed ? "The panes changed since this workspace was saved; Update keeps the change"
                   : "Save the two panes' folders under a name, and open them again in one step")

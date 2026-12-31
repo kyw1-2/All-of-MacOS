@@ -253,9 +253,9 @@ struct TimeReportView: View {
                 Divider()
                 Button(isExcluded ? "Track This App Again" : "Don't Track This App") { tracker.setExcluded(row.id, !isExcluded) }
             } label: {
-                Text(isExcluded ? "Not tracked" : (tracker.categories[row.id] ?? .neutral).title).font(AOMFont.caption)
+                Text(isExcluded ? "Not tracked" : (tracker.categories[row.id] ?? .neutral).title)
             }
-            .menuStyle(.borderlessButton).fixedSize()
+            .menuStyle(.aomSoft).controlSize(.small).fixedSize()
             .help(isExcluded ? "\(row.name) isn't tracked any more; its earlier time stays" : "Rate \(row.name), or leave it out")
             Text(TimeReport.duration(row.seconds)).monospacedDigit().frame(minWidth: 80, alignment: .trailing)
             Text((row.seconds / max(total, 1)).formatted(.percent.precision(.fractionLength(0))))
