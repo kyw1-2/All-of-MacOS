@@ -351,24 +351,32 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
     }
 
     nonisolated static func parseForecast(_ data: Data, city: WeatherCity, unit: Unit, now: Date) throws -> WeatherReading {
+        // Provider numbers are later rounded to Int, including after unit
+        // conversion. Treat out-of-scale values like missing measurements.
+        func measurement(_ raw: Any?) -> Double? {
+            guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  abs(number.doubleValue) <= 1_000_000 else { return nil }
+            return number.doubleValue
+        }
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let current = object["current"] as? [String: Any],
-              let temperature = (current["temperature_2m"] as? NSNumber)?.doubleValue else { throw WeatherError.failed("The forecast had no temperature") }
+              let temperature = measurement(current["temperature_2m"]) else { throw WeatherError.failed("The forecast had no temperature") }
         let daily = object["daily"] as? [String: Any]
-        func first(_ key: String) -> Double? { ((daily?[key] as? [Any])?.first as? NSNumber)?.doubleValue }
+        func first(_ key: String) -> Double? { measurement((daily?[key] as? [Any])?.first) }
         let hourly = object["hourly"] as? [String: Any]
         // 9.0: the answer starts yesterday; what comes next starts at the hour
         // the reading was taken in ("2026-12-22T14:15" → "2026-12-22T14").
-        let hourTimes = (hourly?["time"] as? [Any])?.compactMap { $0 as? String } ?? []
-        let from = (current["time"] as? String).flatMap { now in hourTimes.firstIndex { $0.prefix(13) >= now.prefix(13) } } ?? 0
-        let firstHour = hourTimes.indices.contains(from) ? hourTimes[from] : ""
+        func strings(_ source: [String: Any]?, _ key: String) -> [String?] { (source?[key] as? [Any])?.map { $0 as? String } ?? [] }
+        let times = strings(hourly, "time")
+        let firstHour = String((current["time"] as? String ?? "").prefix(13))
+        let from = firstHour.isEmpty ? 0 : (times.firstIndex { ($0 ?? "") >= firstHour } ?? times.count)
         func upcoming(_ key: String) -> [Double]? {
-            (hourly?[key] as? [Any]).map { Array($0.dropFirst(from).prefix(Self.hoursAhead)).compactMap { ($0 as? NSNumber)?.doubleValue } }
+            (hourly?[key] as? [Any]).map { $0.dropFirst(from).prefix(Self.hoursAhead).compactMap { measurement($0) } }
         }
         let hours = upcoming("temperature_2m")
         let rain = upcoming("precipitation_probability")?.map { Int($0) }
         var reading = WeatherReading(cityID: city.id, temperature: temperature,
-                              feelsLike: (current["apparent_temperature"] as? NSNumber)?.doubleValue,
+                              feelsLike: measurement(current["apparent_temperature"]),
                               code: (current["weather_code"] as? NSNumber)?.intValue ?? 0,
                               isDay: ((current["is_day"] as? NSNumber)?.intValue ?? 1) == 1,
                               low: first("temperature_2m_min"), high: first("temperature_2m_max"),
@@ -376,20 +384,19 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
                               fetchedAt: now, unit: unit, nextHours: hours?.isEmpty == false ? hours : nil, nextRain: rain?.isEmpty == false ? rain : nil)
         // 7.9: the rest of the card. Every part is optional; a missing one
         // just isn't drawn.
-        func number(_ key: String) -> Double? { (current[key] as? NSNumber)?.doubleValue }
+        func number(_ key: String) -> Double? { measurement(current[key]) }
         reading.humidity = number("relative_humidity_2m").map { Int($0.rounded()) }
         reading.windSpeed = number("wind_speed_10m")
         reading.windDirection = number("wind_direction_10m").map { Int($0.rounded()) }
         reading.uvIndex = number("uv_index")
-        func strings(_ source: [String: Any]?, _ key: String) -> [String] { (source?[key] as? [Any])?.compactMap { $0 as? String } ?? [] }
-        func numbers(_ source: [String: Any]?, _ key: String) -> [Double?] { (source?[key] as? [Any])?.map { ($0 as? NSNumber)?.doubleValue } ?? [] }
-        reading.sunrise = strings(daily, "sunrise").first
-        reading.sunset = strings(daily, "sunset").first
-        let times = strings(hourly, "time"), temps = numbers(hourly, "temperature_2m")
+        func numbers(_ source: [String: Any]?, _ key: String) -> [Double?] { (source?[key] as? [Any])?.map { measurement($0) } ?? [] }
+        reading.sunrise = strings(daily, "sunrise").first ?? nil
+        reading.sunset = strings(daily, "sunset").first ?? nil
+        let temps = numbers(hourly, "temperature_2m")
         let rains = numbers(hourly, "precipitation_probability"), codes = numbers(hourly, "weather_code"), days = numbers(hourly, "is_day")
         let hourRows: [WeatherHour] = times.indices.compactMap { index in
-            guard temps.indices.contains(index), let temp = temps[index] else { return nil }
-            return WeatherHour(time: times[index], temperature: temp,
+            guard let time = times[index], temps.indices.contains(index), let temp = temps[index] else { return nil }
+            return WeatherHour(time: time, temperature: temp,
                                rain: rains.indices.contains(index) ? rains[index].map { Int($0.rounded()) } : nil,
                                // -1: not told, which isn't a clear sky (9.6.2).
                                code: codes.indices.contains(index) ? Int(codes[index] ?? -1) : -1,
@@ -403,8 +410,8 @@ final class MenuBarWeather: NSObject, ObservableObject, NSMenuDelegate {
         let dates = strings(daily, "time"), highs = numbers(daily, "temperature_2m_max"), lows = numbers(daily, "temperature_2m_min")
         let dayCodes = numbers(daily, "weather_code"), dayRain = numbers(daily, "precipitation_probability_max")
         let dayRows: [WeatherDay] = dates.indices.compactMap { index in
-            guard highs.indices.contains(index), lows.indices.contains(index), let high = highs[index], let low = lows[index] else { return nil }
-            return WeatherDay(date: dates[index], code: dayCodes.indices.contains(index) ? Int(dayCodes[index] ?? -1) : -1,
+            guard let date = dates[index], highs.indices.contains(index), lows.indices.contains(index), let high = highs[index], let low = lows[index] else { return nil }
+            return WeatherDay(date: date, code: dayCodes.indices.contains(index) ? Int(dayCodes[index] ?? -1) : -1,
                               high: high, low: low, rain: dayRain.indices.contains(index) ? dayRain[index].map { Int($0.rounded()) } : nil)
         }
         reading.days = dayRows.isEmpty ? nil : dayRows

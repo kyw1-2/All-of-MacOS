@@ -6,6 +6,18 @@ import XCTest
 /// 9.2 (re-review 05-3, 05-4): the menu bar's automatic presets and pictures.
 @MainActor
 final class AOM92MenuBarTests: XCTestCase {
+    func testForecastSkipsUnrenderableMeasurementsWithoutShiftingHours() throws {
+        let city = WeatherCity(id: 1, name: "A", admin: nil, country: nil, timezone: "UTC", latitude: 1, longitude: 1)
+        func parse(_ json: String) throws -> WeatherReading {
+            try MenuBarWeather.parseForecast(Data(json.utf8), city: city, unit: .celsius, now: Date())
+        }
+        XCTAssertThrowsError(try parse(#"{"current":{"temperature_2m":1e100}}"#))
+        let reading = try parse(#"{"current":{"temperature_2m":10,"relative_humidity_2m":1e90},"hourly":{"time":[null,"01:00"],"temperature_2m":[30,12],"weather_code":[3,1e100]}}"#)
+        XCTAssertNil(reading.humidity)
+        XCTAssertEqual(reading.hours?.first?.temperature, 12)
+        XCTAssertEqual(reading.hours?.first?.code, -1)
+    }
+
     func testStatusDraftProtectsNewerUnreadableAndReplacedMenus() throws {
         let suite = "menu.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
