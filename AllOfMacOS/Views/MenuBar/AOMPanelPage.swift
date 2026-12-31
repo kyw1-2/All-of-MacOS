@@ -633,11 +633,11 @@ struct AOMToolsPage: View {
                                 })
         case "captureArea":
             return AOMTileState(title: "Area", subtitle: model.screenAllowed ? "Capture" : Self.needsScreen, symbol: "viewfinder", isOn: nil,
-                                needsStep: !model.screenAllowed, reason: model.screenAllowed ? nil : "No access",
+                                value: Self.keys(.captureArea) ?? "Capture", needsStep: !model.screenAllowed, reason: model.screenAllowed ? nil : "No access",
                                 run: { close(after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureArea() } })
         case "copyText":
             return AOMTileState(title: "Copy Text", subtitle: model.screenAllowed ? "From the screen" : Self.needsScreen, symbol: "text.viewfinder", isOn: nil,
-                                needsStep: !model.screenAllowed, reason: model.screenAllowed ? nil : "No access",
+                                value: Self.keys(.captureText) ?? "Capture", needsStep: !model.screenAllowed, reason: model.screenAllowed ? nil : "No access",
                                 run: { close(after: AOMMenuBarPanelStyle.captureDelay) { CaptureCoordinator.shared.captureText() } })
         case "wifi", "bluetooth", "darkMode":
             // Their names in Edit Controls; the tiles ask macOS themselves.
@@ -711,6 +711,12 @@ struct AOMToolsPage: View {
         default:
             return AOMTileState(title: id, subtitle: "", symbol: "questionmark", isOn: nil, run: {})
         }
+    }
+
+    /// 9.15: the keys that do the same, where the others say their state: two
+    /// tiles without a second line stood lower than their neighbours.
+    private static func keys(_ kind: CaptureShortcutAction) -> String? {
+        CaptureShortcuts.shared.shortcut(for: kind)?.displayString
     }
 
     /// A press asks macOS for it, as the capture itself does.
