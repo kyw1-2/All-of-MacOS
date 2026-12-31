@@ -145,7 +145,7 @@ struct PanelCalendarCard: View {
 
     private func said(_ day: Date) -> String {
         guard PaletteSchedule.shared.access == .granted else { return "Turn on calendar access to see this day" }
-        return PanelCalendar.summary(of: day, events) { $0.formatted(date: .omitted, time: .shortened) }
+        return PanelCalendar.summary(of: day, events) { $0.aomTime }
     }
 
     private func pickedLine(_ day: Date) -> some View {
