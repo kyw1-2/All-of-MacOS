@@ -90,11 +90,17 @@ final class SoundOutputOrderService: ObservableObject {
         guard order != nil else { return }
         AudioOutputService.invalidateDeviceCache()
         let outputs = Self.outputs()
-        // One of AOM's own devices has the sound: the app mixer's business.
-        guard let now = AudioOutputService.currentDevice()?.uid else { return }
         learn(outputs)
         let here = Set(outputs.map(\.device.uid))
         if connected != here { connected = here }
+        // Don't route over the mixer or across a gap in the default. Keep
+        // the last complete plan until HAL can tell us both sides again.
+        guard let now = AudioOutputService.currentDevice()?.uid, here.contains(now) else {
+            current = nil
+            asked = nil
+            decision?.cancel(); decision = nil
+            return
+        }
         if current != now { current = now }
         let service = AudioOutputService.shared
         order?.changed(outputs: outputs.map(\.plan), current: now, order: rows.map(\.uid), byAOM: asked == now,
@@ -118,8 +124,15 @@ final class SoundOutputOrderService: ObservableObject {
 
     private func move() {
         guard let uid = wanted, let row = rows.first(where: { $0.uid == uid }) else { return }
+        guard let current, !AudioOutputService.shared.isSelectingOutput else { return }
+        AudioOutputService.invalidateDeviceCache()
+        guard connected == Set(AudioOutputService.devices().map(\.uid)),
+              AudioOutputService.currentDevice()?.uid == current else { heard(); return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard throttle.allows(now: now) else { return }
+        guard throttle.allows(now: now) else {
+            decide(after: throttle.restingUntil - now + 1)
+            return
+        }
         let from = rows.first { $0.uid == current }?.name
         asked = uid
         let epoch = epoch
