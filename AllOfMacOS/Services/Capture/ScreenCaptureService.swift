@@ -846,6 +846,7 @@ final class ScreenCaptureService {
         guard pasteboard.writeObjects([item]) else {
             throw CaptureError.captureFailed("The image could not be copied to the clipboard.")
         }
+        CaptureClipboardRevision.wrote()
     }
 
     @MainActor
@@ -872,6 +873,11 @@ final class ScreenCaptureService {
 struct CaptureClipboardRevision {
     private let board: NSPasteboard
     private let count: Int
+    /// What the capture before put there. The next one replaces it: with two
+    /// captures in a row the first was still being written when the second began.
+    private static var own: (board: NSPasteboard.Name, count: Int)?
+
+    static func wrote(_ board: NSPasteboard = .general) { own = (board.name, board.changeCount) }
 
     init(_ board: NSPasteboard = .general) {
         self.board = board
@@ -879,7 +885,7 @@ struct CaptureClipboardRevision {
     }
 
     func check() throws {
-        guard board.changeCount == count else {
+        guard board.changeCount == count || Self.own.map({ $0 == (board.name, board.changeCount) }) == true else {
             throw CaptureError.captureFailed("The clipboard changed. Copy again to replace it.")
         }
     }

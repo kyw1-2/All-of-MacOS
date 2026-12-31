@@ -16,6 +16,7 @@
 - **Automation**: stopping a run drops the step it was waiting for, and quitting waits until the run history is written.
 - **Windows**: a workspace keeps its windows when a display comes or goes during a move, and puts back those of an earlier start as well. A window drag that macOS broke off lets the window go.
 - **Recording**: a new take never uses the name of a camera or pointer file that is there already. When a restarted take couldn't be finished it is kept for recovery, and the notice says so. A display that goes away while recording begins stops it with the reason.
+- **Captures**: when you copy something else while a capture is still being encoded or read, what you copied stays.
 - **App Rest, quieter music, built-in display**: an answer that comes late, after sleep, a call or switching the feature off, changes nothing any more.
 
 ## [9.14.1] - 2026-12-30 — Words that fit

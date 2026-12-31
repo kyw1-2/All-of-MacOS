@@ -20,6 +20,19 @@ final class ServiceTransitionTests: XCTestCase {
         XCTAssertEqual(board.string(forType: .string), "newer")
     }
 
+    /// Two captures in a row: the first copy lands while the second is encoded.
+    @MainActor
+    func testASecondCaptureReplacesTheCopyOfTheFirst() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let second = CaptureClipboardRevision(board)
+        board.clearContents()
+        CaptureClipboardRevision.wrote(board)
+        XCTAssertNoThrow(try second.check())
+        board.clearContents()
+        XCTAssertThrowsError(try second.check())
+    }
+
     func testRecordingRestartNeverDiscardsFailedTakeWithPictures() {
         XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: true, hasPictures: true, status: .failed), .keep)
         XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: true, hasPictures: true, status: .writing), .finish)
