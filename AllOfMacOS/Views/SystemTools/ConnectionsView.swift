@@ -123,16 +123,23 @@ struct BluetoothBatteriesView: View {
     @AppStorage(MicrophonePin.uidKey) private var pinned = ""
     @State private var inputs: [AudioOutputDevice]?
 
+    private var found: String {
+        let count = batteries.devices.count
+        if count == 0 { return batteries.lastRead == nil ? "Reading…" : "No Devices" }
+        return count == 1 ? "1 Device" : "\(count) Devices"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Bluetooth Batteries").font(AOMFont.section)
+                // The window says its own name; this says what it found.
+                Text(found).font(AOMFont.section).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if batteries.reading { ProgressView().controlSize(.small) }
                 Button("Refresh") { batteries.refresh() }.disabled(batteries.reading)
             }
-            if batteries.devices.isEmpty {
-                Text(batteries.lastRead == nil ? "Reading…" : "No Bluetooth devices report a battery level.")
+            if batteries.devices.isEmpty, batteries.lastRead != nil {
+                Text("No Bluetooth devices report a battery level.")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
             }
             ForEach(batteries.devices) { device in
