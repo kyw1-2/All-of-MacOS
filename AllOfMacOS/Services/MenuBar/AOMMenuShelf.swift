@@ -382,7 +382,7 @@ enum AOMMenuShelfProbe {
     /// Reads the app's items again and opens the one item that matches —
     /// its menu with AXShowMenu where it offers that, else one AXPress
     /// (Codex MB-01). A target that isn't one item for sure is never pressed.
-    static func activate(_ item: AOMMenuShelfItem, requireMenuID: Bool = false) -> Bool {
+    static func activate(_ item: AOMMenuShelfItem, requireMenuID: Bool = false, ticket: MenuBarInputTicket? = nil) -> Bool {
         guard !requireMenuID || item.canOpenIdentifiedMenu,
               item.pid > 0, AXIsProcessTrusted(),
               NSRunningApplication(processIdentifier: item.pid)?.bundleIdentifier.map({ $0 == item.ownerBundleID }) ?? item.ownerBundleID.hasPrefix("pid:") else { return false }
@@ -393,7 +393,7 @@ enum AOMMenuShelfProbe {
         let target = scan.items[index]
         AXUIElementSetMessagingTimeout(target.element, 0.2)
         guard let action = activationAction(expectedMenu: item.canShowMenu, liveActions: target.node.actions),
-              !ScreenLock.isLocked else { return false }
+              ticket?.current != false, !ScreenLock.isLocked else { return false }
         // 9.3.1: an app that answers when its menu is closed again opened it; the
         // notice "Not Opened" came up over the open menu.
         return PaletteMenuBarItems.opened(AXUIElementPerformAction(target.element, action as CFString))
@@ -537,9 +537,11 @@ final class AOMMenuShelfController: ObservableObject {
 
     func activate(_ item: AOMMenuShelfItem, retry: String = "Open the shelf and pick it again.", requireMenuID: Bool = false) {
         dismiss()
+        let ticket = MenuBarInputTicket()
         worker.async { [weak self] in
-            let success = AOMMenuShelfProbe.activate(item, requireMenuID: requireMenuID)
-            if !success {
+            guard ticket.current else { return }
+            let success = AOMMenuShelfProbe.activate(item, requireMenuID: requireMenuID, ticket: ticket)
+            if !success, ticket.current {
                 DispatchQueue.main.async {
                     self?.message = "Could not activate \(item.title); its menu-bar item may have moved or closed."
                     GestureHUD.shared.show(title: "Menu Bar Item Not Opened",

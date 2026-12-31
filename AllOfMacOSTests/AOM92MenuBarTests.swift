@@ -6,6 +6,17 @@ import XCTest
 /// 9.2 (re-review 05-3, 05-4): the menu bar's automatic presets and pictures.
 @MainActor
 final class AOM92MenuBarTests: XCTestCase {
+    func testMenuClickDoesNotFallBackToReusedOrdinal() {
+        func icon(_ key: String) -> AOMMenuShelfItem {
+            .init(pid: 123, ownerBundleID: "example", ownerName: "Example", title: "A", axIdentifier: key, ordinal: 0)
+        }
+        let item = icon("old")
+        XCTAssertNil(MenuBarClick.match(item, in: .init(items: [icon("new")])))
+        XCTAssertNil(MenuBarClick.match(item, in: .init(items: [item, item])))
+        XCTAssertNil(MenuBarClick.match(item, in: .init(items: [item], partialApps: 1)))
+        XCTAssertEqual(MenuBarClick.match(item, in: .init(items: [item])), item)
+    }
+
     func testMenuPicturesStayWithinEachDisplaysOwnTopBand() {
         let display = CGRect(x: -1200, y: -500, width: 1200, height: 800)
         let icon = CGRect(x: -100, y: -500, width: 24, height: 32)
