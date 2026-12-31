@@ -108,7 +108,7 @@ struct ScenesSheet: View {
             }
         }
         .padding(AOMSpace.x3)
-        .aomContentCard(radius: AOMRadius.card, padding: 0)
+        .aomCard(padding: 0)
     }
 
     private func stepList(_ steps: [SceneStepResult], preview: Bool) -> some View {

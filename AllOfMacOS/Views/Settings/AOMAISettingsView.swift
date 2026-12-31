@@ -63,7 +63,7 @@ struct AOMAISettingsView: View {
                             if provider != AOMAIProvider.allCases.last { Divider().padding(.leading, 52) }
                         }
                     }
-                    .aomContentCard(radius: AOMRadius.card, padding: 0)
+                    .aomCard(padding: 0)
                 }
                 .aiSection(.providers, visit: visit)
                 VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
@@ -73,7 +73,7 @@ struct AOMAISettingsView: View {
                         .frame(minHeight: 70)
                         .scrollContentBackground(.hidden)
                         .padding(8)
-                        .aomContentCard(radius: AOMRadius.card, padding: 0)
+                        .aomCard(padding: 0)
                         .onChange(of: instructions) { _, _ in saveInstructionsSoon() }
                 }
                 .aiSection(.instructions, visit: visit)
@@ -102,7 +102,7 @@ struct AOMAISettingsView: View {
                         .onChange(of: onDeviceReadsMac) { _, value in AOMAIRecordsMode.onDeviceReadsMac = value }
                     }
                     .padding(AOMSpace.x3)
-                    .aomContentCard(radius: AOMRadius.card, padding: 0)
+                    .aomCard(padding: 0)
                 }
                 .aiSection(.records, visit: visit)
                 AOMFootnote("Agents use your own subscription, read-only here", detail: "Agents (Claude Code, Codex) use your own subscription through their CLI and stay read-only in the launcher; ⌘J continues the conversation in Terminal, where they can edit and run with your permission. AOM never reads their sign-in.")
@@ -158,7 +158,7 @@ struct AOMAISettingsView: View {
                     .onChange(of: effort) { _, value in AOMAIConfig.effort = value }
                 }
             }
-            .aomContentCard(radius: AOMRadius.card, padding: 14)
+            .aomCard(padding: 14)
         }
     }
 }

@@ -186,7 +186,7 @@ private struct AOMAIChatComposer: View {
             }
         }
         .padding(12)
-        .aomContentCard(radius: AOMRadius.card, padding: 0)
+        .aomCard(padding: 0)
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
         .onReceive(chat.$isRunning.removeDuplicates()) { isRunning = $0 }

@@ -67,13 +67,16 @@ struct PermissionsSettingsView: View {
     /// making the person read past them to find what is still missing.
     private var requiredSection: some View {
         let state = progress
-        return AOMSection("Core Permissions", detail: state.summary, footer: Self.precheckNote) {
+        return AOMSection("Core Permissions", detail: state.summary, footer: state.complete ? nil : Self.precheckNote) {
             if !state.isChecking {
-                ProgressView(value: Double(state.allowed.count), total: Double(state.required.count))
-                    .accessibilityLabel("Required permissions")
-                    .accessibilityValue(state.summary)
-                    .padding(.horizontal, AOMSpace.rowInset)
-                    .padding(.vertical, AOMSpace.x2)
+                // A full bar under "3 of 3 allowed" says nothing more.
+                if !state.complete {
+                    ProgressView(value: Double(state.allowed.count), total: Double(state.required.count))
+                        .accessibilityLabel("Required permissions")
+                        .accessibilityValue(state.summary)
+                        .padding(.horizontal, AOMSpace.rowInset)
+                        .padding(.vertical, AOMSpace.x2)
+                }
                 ForEach(state.unresolved) { permission in permissionRow(permission) }
                 if !state.allowed.isEmpty {
                     DisclosureGroup(isExpanded: $showsAllowed) {

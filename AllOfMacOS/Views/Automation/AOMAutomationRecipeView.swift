@@ -67,7 +67,7 @@ struct AOMAutomationRecipeCanvas: View {
                     .disabled(!canRun)
                     .help(runProblem ?? (canRun ? "Runs these steps now, for real" : "Can't run now. Point at Run above for the reason."))
             }
-            .aomContentCard(radius: AOMRadius.card, padding: AOMSpace.x3)
+            .aomCard(padding: AOMSpace.x3)
 
             if !conditionChips.isEmpty {
                 spineConnector
@@ -112,7 +112,7 @@ struct AOMRecipeStepCard: View {
     let step: AOMRecipeStepViewModel
     var body: some View {
         AOMRecipeStepRows(step: step)
-            .aomContentCard(radius: AOMRadius.card, padding: AOMSpace.x3)
+            .aomCard(padding: AOMSpace.x3)
     }
 }
 

@@ -105,7 +105,7 @@ struct BackupSheet: View {
                 }
             }
         }
-        .aomContentCard(radius: AOMRadius.card, padding: AOMSpace.x3)
+        .aomCard(padding: AOMSpace.x3)
     }
 
     /// 9.3.1: with the disk unplugged nothing happened.

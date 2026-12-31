@@ -740,7 +740,8 @@ struct SettingsHubView: View {
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.x4)
                 .frame(maxWidth: .infinity, alignment: .center)
-                if !isSearching || hits.contains(where: { !$0.navigationOnly }) {
+                // About has nothing to save.
+                if isSearching ? hits.contains(where: { !$0.navigationOnly }) : sections.contains(where: { $0.category != .about }) {
                     footer
                         .frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
                         .padding(.horizontal, AOMSpace.pageMargin)

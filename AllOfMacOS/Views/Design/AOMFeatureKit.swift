@@ -531,26 +531,6 @@ extension EnvironmentValues {
     }
 }
 
-/// 본문 불투명 카드 (유리 광택 및 호버 확대 금지)
-struct AOMContentSurfaceModifier: ViewModifier {
-    let radius: CGFloat
-    let padding: CGFloat
-    @Environment(\.aomContrast) private var contrast
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        content
-            .padding(padding)
-            .background(AOMColor.surface, in: shape)
-            .overlay(
-                shape.strokeBorder(
-                    contrast == .increased ? Color(nsColor: .separatorColor) : AOMCraftColor.hairline,
-                    lineWidth: contrast == .increased ? 1 : 0.5
-                )
-            )
-    }
-}
-
 /// 호버 시 80ms 배경 필만 전환 (확대/이동 절대 금지)
 struct AOMCalmHoverModifier: ViewModifier {
     let radius: CGFloat
@@ -600,10 +580,6 @@ struct AOMProgressiveHydration<Placeholder: View, Content: View>: View {
 extension View {
     func aomFloatingGlass(radius: CGFloat = AOMRadius.panel, systemGlass: Bool = false) -> some View {
         modifier(AOMFloatingGlassModifier(radius: radius, systemGlass: systemGlass))
-    }
-
-    func aomContentCard(radius: CGFloat = AOMRadius.card, padding: CGFloat = 12) -> some View {
-        modifier(AOMContentSurfaceModifier(radius: radius, padding: padding))
     }
 
     func aomCalmHover(radius: CGFloat = AOMRadius.well) -> some View {
