@@ -567,6 +567,8 @@ struct SettingsHubView: View {
                     searchSelection = nil
                     searchScope = scope
                 }
+                // The strip stands over the results, as the panes' own line does.
+                .modifier(AOMBareToolbar())
             }
             if rest.isResting {
                 Color.clear
