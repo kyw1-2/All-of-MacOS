@@ -72,6 +72,24 @@ final class BackupLeafGuardTests: XCTestCase {
         }
     }
 
+    func testSourceCannotOverwriteReservedSafetyNetCopies() throws {
+        try withFolders { source, destination in
+            let relative = BackupEngine.safetyNetFolder + "/2001-01-01 0101/note"
+            for root in [source, destination] {
+                try FileManager.default.createDirectory(at: root.appendingPathComponent(relative).deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+            }
+            try Data([1]).write(to: source.appendingPathComponent(relative))
+            try Data([2, 3]).write(to: destination.appendingPathComponent(relative))
+            try Data([4]).write(to: source.appendingPathComponent("ordinary"))
+            let set = BackupSet(name: "Fixture", source: source.path, destination: destination.path, mode: .mirror)
+            let result = try BackupEngine.run(set)
+            XCTAssertTrue(result.failed)
+            XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent(relative)), Data([2, 3]))
+            XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("ordinary")), Data([4]))
+        }
+    }
+
     func testSafetyNetDoesNotPruneThroughALink() throws {
         try withFolders { source, destination in
             let expired = source.appendingPathComponent("2001-01-01 0101")

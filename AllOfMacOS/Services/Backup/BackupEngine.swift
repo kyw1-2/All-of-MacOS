@@ -453,6 +453,11 @@ enum BackupEngine {
             say("Copying", number, of: plan.copies.count, path)
             let from = source.appendingPathComponent(path), to = destination.appendingPathComponent(path)
             do {
+                if path.hasPrefix("."), let first = path.split(separator: "/", maxSplits: 1).first,
+                   first.lowercased() == safetyNetFolder,
+                   first == safetyNetFolder || (try? destination.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames) != true {
+                    throw Failure.unsafe("This name is reserved for SafetyNet. Rename the source folder or file and try again.")
+                }
                 try checkParents(of: path, in: destination)
                 try copy(from, to: to, isCancelled: isCancelled) { bytes in
                     tally.add(bytes)
