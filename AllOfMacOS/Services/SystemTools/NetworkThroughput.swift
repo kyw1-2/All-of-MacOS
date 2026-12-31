@@ -1,4 +1,5 @@
 import AOMCore
+import Combine
 import Darwin
 import Foundation
 
@@ -16,6 +17,8 @@ final class NetworkThroughput: ObservableObject {
 
     @Published private(set) var samples: [Sample] = []
     private var timer: Timer?
+    private var screenUse: AnyCancellable?
+    var isReading: Bool { timer != nil }
     private var last: (time: TimeInterval, received: UInt64, sent: UInt64)?
     private var stoppedAt: TimeInterval?
     /// 7.27: `if_data`'s byte counters are 32-bit and wrap every 4 GiB, so
@@ -30,7 +33,16 @@ final class NetworkThroughput: ObservableObject {
 
     var current: Sample { samples.last ?? Sample(received: 0, sent: 0) }
 
-    func start() {
+    func start() { start(following: .shared) }
+
+    func start(following screen: AOMScreenUse) {
+        guard screenUse == nil else { return }
+        screenUse = screen.$isInUse.sink { [weak self] active in
+            if active { self?.resume() } else { self?.pause() }
+        }
+    }
+
+    private func resume() {
         guard timer == nil else { return }
         // 9.3.1: "Last 60 s" went on from readings of before the window was hidden.
         if let stoppedAt, ProcessInfo.processInfo.systemUptime - stoppedAt > 5 { samples = [] }
@@ -45,6 +57,11 @@ final class NetworkThroughput: ObservableObject {
     }
 
     func stop() {
+        screenUse = nil
+        pause()
+    }
+
+    private func pause() {
         guard timer != nil else { return }
         timer?.invalidate(); timer = nil
         last = nil; lastRaw = [:]
@@ -147,7 +164,9 @@ final class AppTraffic: ObservableObject {
     /// 9.3.1: before the first answer "No app is using the network" was a guess.
     @Published private(set) var hasRead = false
     private var timer: Timer?
-    private var reading = false
+    private var screenUse: AnyCancellable?
+    private var reading: Task<Void, Never>?
+    var isReading: Bool { timer != nil }
 
     /// Each process's bytes so far, by PID.
     typealias Counters = [Int: (name: String, received: Double, sent: Double)]
@@ -157,36 +176,55 @@ final class AppTraffic: ObservableObject {
     }
     private var last: Reading?
 
-    func start() {
+    func start() { start(following: .shared) }
+
+    func start(following screen: AOMScreenUse) {
+        guard screenUse == nil else { return }
+        screenUse = screen.$isInUse.sink { [weak self] active in
+            if active { self?.resume() } else { self?.pause() }
+        }
+    }
+
+    private func resume() {
         guard timer == nil else { return }
-        refresh()
         let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
         timer.tolerance = 0.5
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        refresh()
     }
 
-    func stop() { timer?.invalidate(); timer = nil }
-    deinit { timer?.invalidate() } // 7.27
+    func stop() {
+        screenUse = nil
+        pause()
+    }
+
+    private func pause() {
+        timer?.invalidate(); timer = nil
+        reading?.cancel(); reading = nil
+        last = nil
+    }
+    deinit { timer?.invalidate(); reading?.cancel() }
 
     func refresh() {
-        guard !reading, !PresetManager.isRunningTests else { return }
-        reading = true
+        guard timer != nil, reading == nil, !PresetManager.isRunningTests else { return }
         // One from before the window was hidden says nothing about now.
         let now = ProcessInfo.processInfo.systemUptime
         let recent = last.flatMap { now - $0.time < 15 ? $0 : nil }
         // 7.27: weak, so a closed sheet's model is not kept by the read.
-        Task.detached(priority: .utility) { [weak self] in
+        reading = Task.detached(priority: .utility) { [weak self] in
+            guard !Task.isCancelled else { return }
             var before = recent
             if before == nil {
                 before = Self.read()
-                try? await Task.sleep(for: .seconds(1))
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
+            guard !Task.isCancelled else { return }
             let after = before == nil ? nil : Self.read()
             let rows = before.flatMap { before in after.map { Self.rows(from: before, to: $0) } }
             await MainActor.run {
-                guard let self else { return }
-                self.reading = false
+                guard let self, !Task.isCancelled else { return }
+                self.reading = nil
                 self.last = after
                 if let rows {
                     self.rows = Array(rows.filter { $0.total >= 1 }.prefix(12))
