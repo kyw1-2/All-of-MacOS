@@ -19,9 +19,18 @@ final class FinderCut: AOMExtraService {
         func isStillThere(change now: Int, holdsFiles: Bool) -> Bool { now == change && holdsFiles }
     }
 
-    private var cut: Cut?
-    /// For the input thread: ⌘V is asked about only then.
-    private let hasCut = AOMLocked(false)
+    enum Transfer: Equatable {
+        case idle, waiting(UUID), ready(Cut)
+
+        mutating func accept(_ cut: Cut, for request: UUID) -> Bool {
+            guard self == .waiting(request) else { return false }
+            self = .ready(cut)
+            return true
+        }
+    }
+
+    // Cancellation on the input thread must also win against a late copy.
+    private let transfer = AOMLocked(Transfer.idle)
     private var looks: Timer?
 
     func start() { settingsChanged() }
@@ -34,11 +43,15 @@ final class FinderCut: AOMExtraService {
         AOMFrontAppKeys.shared.set(Self.claim, AOMFrontAppKeys.Claim(
             chords: chords,
             wants: { $0.bundleIdentifier == FinderInFront.bundleID },
-            judge: { [hasCut] key in
+            judge: { [transfer] key in
                 switch key.keyCode {
                 // Esc, or another copy: what was cut stays where it is.
-                case KeyTapPlan.escape, codes.c: hasCut.value = false; return .theirs
-                case codes.v: return hasCut.value ? .ask : .theirs
+                case KeyTapPlan.escape, codes.c: transfer.value = .idle; return .theirs
+                case codes.v: return transfer.withValue { state in
+                    if case .ready = state { return .ask }
+                    state = .idle
+                    return .theirs
+                }
                 default: return .ask
                 }
             },
@@ -52,7 +65,9 @@ final class FinderCut: AOMExtraService {
                 }
             },
             // Another app in front changes nothing: the files are still cut.
-            letGo: {}))
+            letGo: { [weak self] in
+                if let self, self.looks != nil { self.forget() }
+            }))
     }
 
     func stop() {
@@ -63,13 +78,12 @@ final class FinderCut: AOMExtraService {
     private func forget() {
         looks?.invalidate()
         looks = nil
-        cut = nil
-        hasCut.value = false
+        transfer.value = .idle
     }
 
     /// Finder's process, unless a name or a search is being typed there.
     private func finderAtFiles() -> pid_t? {
-        guard let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == FinderInFront.bundleID else { return nil }
+        guard AOMScreenUse.shared.isInUse, let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == FinderInFront.bundleID else { return nil }
         return FinderInFront.isTyping(front.processIdentifier) ? nil : front.processIdentifier
     }
 
@@ -80,23 +94,27 @@ final class FinderCut: AOMExtraService {
         forget()
         let before = NSPasteboard.general.changeCount
         guard AOMFrontAppKeys.send(copy, .maskCommand, to: finder) else { return false }
+        let request = UUID()
+        transfer.value = .waiting(request)
         // With nothing chosen Finder copies nothing, and nothing is cut.
         let deadline = ProcessInfo.processInfo.systemUptime + 1
         let timer = Timer(timeInterval: 0.03, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
-                guard let self else { timer.invalidate(); return }
+                guard let self, self.looks === timer else { timer.invalidate(); return }
+                guard self.transfer.value == .waiting(request), ProcessInfo.processInfo.systemUptime <= deadline,
+                      AOMScreenUse.shared.isInUse, NSWorkspace.shared.frontmostApplication?.processIdentifier == finder else {
+                    self.forget(); return
+                }
                 let board = NSPasteboard.general
-                if board.changeCount != before {
+                let change = board.changeCount
+                if change != before {
                     timer.invalidate()
                     self.looks = nil
-                    guard Self.holdsFiles(board) else { return }
+                    guard Self.holdsFiles(board) else { self.forget(); return }
                     let items = max(1, board.pasteboardItems?.count ?? 1)
-                    self.cut = Cut(change: board.changeCount, items: items)
-                    self.hasCut.value = true
+                    guard board.changeCount == change else { self.forget(); return }
+                    guard self.transfer.withValue({ $0.accept(Cut(change: change, items: items), for: request) }) else { return }
                     AOMExtraNotice.say(items == 1 ? "Ready to move" : "\(items) items to move", "⌘V moves", symbol: "scissors", key: "finderCut")
-                } else if ProcessInfo.processInfo.systemUptime > deadline {
-                    timer.invalidate()
-                    self.looks = nil
                 }
             }
         }
@@ -107,9 +125,10 @@ final class FinderCut: AOMExtraService {
 
     private func moves(paste: UInt16) -> Bool {
         let board = NSPasteboard.general
-        guard hasCut.value, let cut, cut.isStillThere(change: board.changeCount, holdsFiles: Self.holdsFiles(board)) else { forget(); return false }
+        guard case .ready(let cut) = transfer.value, cut.isStillThere(change: board.changeCount, holdsFiles: Self.holdsFiles(board)) else { forget(); return false }
         // Typing a name: ⌘V is about the text, and the files stay cut.
         guard let finder = finderAtFiles() else { return false }
+        guard board.changeCount == cut.change, transfer.value == .ready(cut) else { forget(); return false }
         guard AOMFrontAppKeys.send(paste, [.maskCommand, .maskAlternate], to: finder) else { return false }
         forget()
         return true

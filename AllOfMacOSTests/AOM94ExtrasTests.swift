@@ -158,6 +158,17 @@ final class AOM94ExtrasTests: XCTestCase {
 
     // MARK: Cut and paste in Finder
 
+    func testCancelledFinderCopyCannotArmALaterMove() {
+        let first = UUID(), second = UUID(), cut = FinderCut.Cut(change: 1, items: 1)
+        var state = FinderCut.Transfer.waiting(first)
+        state = .idle
+        XCTAssertFalse(state.accept(cut, for: first))
+        state = .waiting(second)
+        XCTAssertFalse(state.accept(cut, for: first))
+        XCTAssertTrue(state.accept(cut, for: second))
+        XCTAssertEqual(state, .ready(cut))
+    }
+
     func testWhatWasCutIsForgottenWithTheNextCopy() {
         let cut = FinderCut.Cut(change: 12, items: 3)
         XCTAssertTrue(cut.isStillThere(change: 12, holdsFiles: true))
