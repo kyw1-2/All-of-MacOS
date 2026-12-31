@@ -850,7 +850,10 @@ final class ScreenCaptureService {
 
     @MainActor
     func copyToClipboardAsync(_ result: CaptureResult, format: CaptureFormat = CaptureSettings.format) async throws {
+        let revision = CaptureClipboardRevision()
         let item = try await clipboardImageItem(result, format: format)
+        try Task.checkCancellation()
+        try revision.check()
         try replaceClipboardImage(with: item)
     }
 
@@ -862,6 +865,23 @@ final class ScreenCaptureService {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         return pasteboard.writeObjects([url as NSURL])
+    }
+}
+
+@MainActor
+struct CaptureClipboardRevision {
+    private let board: NSPasteboard
+    private let count: Int
+
+    init(_ board: NSPasteboard = .general) {
+        self.board = board
+        count = board.changeCount
+    }
+
+    func check() throws {
+        guard board.changeCount == count else {
+            throw CaptureError.captureFailed("The clipboard changed. Copy again to replace it.")
+        }
     }
 }
 

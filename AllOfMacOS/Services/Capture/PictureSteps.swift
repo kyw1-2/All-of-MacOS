@@ -53,6 +53,7 @@ enum PictureSteps {
         guard count <= limit else {
             return AOMExtraNotice.say("Nothing Copied", "Choose \(limit) pictures at most", symbol: "list.number", key: "pictureSteps")
         }
+        let revision = CaptureClipboardRevision()
         let job = AOMJobs.shared.start(.convert, "Copy \(count) Pictures as Steps", AOMJobProgress("Drawing"), isOnItsOwn: true)
         let work = Task { @MainActor in
             do {
@@ -61,6 +62,7 @@ enum PictureSteps {
                 try Task.checkCancellation()
                 let item = NSPasteboardItem(), board = NSPasteboard.general
                 guard item.setData(data, forType: .png) else { throw CaptureError.encodeFailed }
+                try revision.check()
                 board.clearContents()
                 guard board.writeObjects([item]) else { throw CaptureError.captureFailed("The clipboard did not accept the picture.") }
                 job.end(end(steps: count - sheet.skipped, skipped: sheet.skipped))

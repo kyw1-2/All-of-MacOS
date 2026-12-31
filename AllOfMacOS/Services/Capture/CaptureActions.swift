@@ -61,9 +61,12 @@ enum CaptureActions {
         // F-04A: encode off the main thread so copying a full-resolution
         // capture cannot block the UI; show the HUD only once the pasteboard
         // actually holds the pixels.
+        let revision = CaptureClipboardRevision()
         Task { @MainActor in
             do {
-                try await output.copyImage(await result(for: entry))
+                let image = try await result(for: entry)
+                try revision.check()
+                try await output.copyImage(image)
                 output.notify("Copied", "Image on the clipboard")
                 completion?(true)
             } catch {
@@ -135,6 +138,7 @@ enum CaptureActions {
     static func copyTextFromLastCapture(keepsLineBreaks override: Bool? = nil, completion: ((Bool) -> Void)? = nil) {
         guard let entry = latest() else { completion?(false); return }
         let keepsLineBreaks = override ?? CaptureSettings.ocrKeepsLineBreaks
+        let revision = CaptureClipboardRevision()
         Task { @MainActor in
             do {
                 let read = try await output.recognize(entry.readImage(), keepsLineBreaks)
@@ -143,6 +147,7 @@ enum CaptureActions {
                     completion?(false)
                     return
                 }
+                try revision.check()
                 guard output.copyText(text) else {
                     completion?(false)
                     output.notify("Copy Failed", "The clipboard could not be updated.")

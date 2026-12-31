@@ -1,4 +1,5 @@
 import AOMCore
+import AppKit
 import ApplicationServices
 import AVFoundation
 import CoreAudio
@@ -7,6 +8,18 @@ import XCTest
 @testable import AllOfMacOS
 
 final class ServiceTransitionTests: XCTestCase {
+    @MainActor
+    func testDelayedCaptureCopyRejectsNewerClipboard() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let revision = CaptureClipboardRevision(board)
+        try revision.check()
+        board.clearContents()
+        XCTAssertTrue(board.setString("newer", forType: .string))
+        XCTAssertThrowsError(try revision.check())
+        XCTAssertEqual(board.string(forType: .string), "newer")
+    }
+
     func testRecordingRestartNeverDiscardsFailedTakeWithPictures() {
         XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: true, hasPictures: true, status: .failed), .keep)
         XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: true, hasPictures: true, status: .writing), .finish)
