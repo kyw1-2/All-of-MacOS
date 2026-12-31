@@ -124,7 +124,7 @@ private struct MenuBarReadings: View {
             AOMSettingRow("Show the AOM icon",
                           detail: visible ? "Click for the panel or right-click for the menu" : nil,
                           symbol: "menubar.rectangle", showsDivider: false, onLabelTap: { visible.toggle() }) {
-                Toggle("Show the AOM icon", isOn: $visible).labelsHidden().toggleStyle(.switch)
+                Toggle("Show the AOM icon", isOn: $visible)
             }
             AOMSystemStatsSettings(embedded: true)
         }

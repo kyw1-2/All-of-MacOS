@@ -245,12 +245,17 @@ private struct SettingsSearchStrip: View {
 @MainActor
 final class SettingsPageRest: ObservableObject {
     @Published private(set) var isResting = false
+    /// 9.16: the window gives its first text field the keys as it opens, so a
+    /// letter pressed there went into "Names and terms". Nothing has them until
+    /// it is clicked, unless a link opened the window at one row.
+    var dropsFirstFocus = true
     private var timer: Task<Void, Never>?
     private let delay: Duration
 
     init(after delay: Duration = .seconds(60)) { self.delay = delay }
 
     func windowClosed() {
+        dropsFirstFocus = true
         timer?.cancel()
         timer = Task { [weak self, delay] in
             do { try await Task.sleep(for: delay) } catch { return }
@@ -293,7 +298,13 @@ private struct SettingsWindowWatch: NSViewRepresentable {
 
         @objc private func closed() { rest?.windowClosed() }
         /// Closing changes the occlusion too; the window isn't there then.
-        @objc private func shown() { if window?.isVisible == true { rest?.windowShown() } }
+        @objc private func shown() {
+            guard let window, window.isVisible, let rest else { return }
+            rest.windowShown()
+            guard window.isKeyWindow, rest.dropsFirstFocus else { return }
+            rest.dropsFirstFocus = false
+            if (window.firstResponder as? NSText)?.isFieldEditor == true { window.makeFirstResponder(nil) }
+        }
     }
 
     func makeNSView(context: Context) -> Probe { Probe(frame: .zero) }
@@ -813,6 +824,7 @@ struct SettingsHubView: View {
     private func go(to row: SettingItem) {
         guard let target = SettingsSearchReveal.target(category: row.category, rowID: row.id, sheetOpen: false) else { return }
         revealTask?.cancel()
+        rest.dropsFirstFocus = false
         query = ""
         revealedRowID = target.rowID
         category = target.category
