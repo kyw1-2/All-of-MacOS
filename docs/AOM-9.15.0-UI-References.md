@@ -31,9 +31,9 @@ Looked at and left: the empty lower part of Window Tiling is where saved layouts
 
 # Checks
 
-- The suite ran once whole (`9a7f9c98`): 3,571 tests, 17 skipped, one failed. `SetupRouteTests` still wanted the guide's old names
-  ("Menu Bar › Weather"); the test was corrected and only it and `AOM915Tests` ran again. The release configuration compiled.
-- An earlier start of the suite stopped before any test: the new archive test could not be compiled.
+- After the service fixes were merged the suite ran whole on `f3a005a3`: 3,597 tests, 17 skipped, none failed. The release configuration compiled.
+- An earlier whole run (`9a7f9c98`) had one failure: `SetupRouteTests` still wanted the guide's old names; the test was corrected.
+- 28 more states were seen in light and dark (`f3a005a3`). Two picture checks, `recap-table` and `today-lists`, look for parts that earlier versions moved; the pages themselves were right.
 - The changed pages were seen again in light and dark after the changes. The names changed in notices were compared with the pages in the source, not each shown.
 - Not tried by hand on a Mac.
 
