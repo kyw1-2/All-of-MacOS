@@ -1,11 +1,20 @@
 import AOMCore
 import ApplicationServices
+import AVFoundation
 import CoreAudio
 import Darwin
 import XCTest
 @testable import AllOfMacOS
 
 final class ServiceTransitionTests: XCTestCase {
+    func testRecordingRestartNeverDiscardsFailedTakeWithPictures() {
+        XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: true, hasPictures: true, status: .failed), .keep)
+        XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: true, hasPictures: true, status: .writing), .finish)
+        XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: true, hasPictures: true, status: .completed), .trash)
+        XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: false, hasPictures: true, status: .writing), .discard)
+        XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: true, hasPictures: false, status: .writing), .discard)
+    }
+
     @MainActor
     func testRecordingNameAvoidsOrphanedSidecars() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
