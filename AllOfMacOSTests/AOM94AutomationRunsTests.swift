@@ -144,6 +144,20 @@ final class AOM94AutomationRunsTests: XCTestCase {
         XCTAssertEqual(runs.runs(of: id).count, AutomationRuns.kept)
     }
 
+    func testQuitWaitsForAlreadyQueuedWritesAndClears() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("runs.jsonl")
+        let runs = AutomationRuns(file: file), id = UUID()
+        runs.add(AutomationRun(trigger: id, app: "Fixture", outcome: .ran))
+        runs.flush()
+        runs.flush(waits: true)
+        XCTAssertEqual(try AutomationRuns.read(Data(contentsOf: file)).runs[id]?.count, 1)
+        runs.clear()
+        runs.flush(waits: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
     func testFirstRunAfterACutLineSurvivesRestart() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

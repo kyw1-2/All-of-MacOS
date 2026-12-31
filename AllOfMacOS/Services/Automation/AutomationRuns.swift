@@ -354,7 +354,11 @@ final class AutomationRuns {
     func flush(waits: Bool = false) {
         saving?.cancel()
         saving = nil
-        guard let file, !unsaved.isEmpty else { return }
+        guard let file else { return }
+        guard !unsaved.isEmpty else {
+            if waits { Self.queue.sync {} }
+            return
+        }
         let new = runs.values.flatMap { $0 }.filter { unsaved.contains($0.id) }.sorted { $0.at < $1.at }
         unsaved = []
         let epoch = epoch
