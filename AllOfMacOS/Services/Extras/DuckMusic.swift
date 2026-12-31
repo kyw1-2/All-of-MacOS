@@ -32,7 +32,8 @@ final class DuckMusic: AOMExtraService {
         static let audible: Float = 0.005
 
         enum Act: Equatable { case nothing, lower, bringBack }
-        private(set) var isLowered = false
+        private(set) var lowering: UUID?
+        var isLowered: Bool { lowering != nil }
         private var since: TimeInterval?
         private var last: TimeInterval?
 
@@ -48,7 +49,7 @@ final class DuckMusic: AOMExtraService {
                 return .nothing
             }
             guard let since, let last, now - last <= Self.gap, last - since >= Self.least else { return .nothing }
-            isLowered = true
+            lowering = UUID()
             return .lower
         }
 
@@ -181,7 +182,9 @@ final class DuckMusic: AOMExtraService {
         guard #available(macOS 14.2, *) else { return }
         switch rule.hears((loudness as? AppLoudness)?.level ?? 0, inCall: inCall, at: ProcessInfo.processInfo.systemUptime) {
         case .nothing: break
-        case .lower: Self.lower(music)
+        case .lower:
+            guard let ticket = rule.lowering else { return }
+            Self.lower(music) { [weak self] in self?.rule.lowering == ticket }
         case .bringBack: Self.bringBack()
         }
     }
@@ -199,7 +202,7 @@ final class DuckMusic: AOMExtraService {
     private static let scripts = DispatchQueue(label: "com.kyw.allofmacos.duck", qos: .userInitiated)
 
     @available(macOS 14.2, *)
-    private static func lower(_ apps: Set<String>) {
+    private static func lower(_ apps: Set<String>, stillWanted: @escaping @MainActor () -> Bool) {
         let part = (UserDefaults.standard.object(forKey: levelKey) as? Double ?? usualLevel) / 100
         let pauses = UserDefaults.standard.bool(forKey: pausesKey)
         for id in apps where owed()[id] == nil {
@@ -213,7 +216,15 @@ final class DuckMusic: AOMExtraService {
             scripts.async {
                 guard let before = run(readScript(id)) else { return }
                 let owed = Owed(before: before, lowered: pauses ? before : (before * part).rounded(), paused: pauses)
-                DispatchQueue.main.sync { MainActor.assumeIsolated { set(owed, for: id) } }
+                // Stop may already have restored everything while the player was answering.
+                let committed = DispatchQueue.main.sync {
+                    MainActor.assumeIsolated {
+                        guard stillWanted(), Self.owed()[id] == nil else { return false }
+                        set(owed, for: id)
+                        return true
+                    }
+                }
+                guard committed else { return }
                 _ = run(pauses ? "tell application id \"\(id)\" to pause" : rampScript(id, from: before, to: owed.lowered))
             }
         }

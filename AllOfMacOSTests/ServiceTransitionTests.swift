@@ -2,6 +2,16 @@ import XCTest
 @testable import AllOfMacOS
 
 final class ServiceTransitionTests: XCTestCase {
+    func testLateMusicVolumeReadBelongsOnlyToItsDuck() throws {
+        var rule = DuckMusic.Rule()
+        for n in 0...4 { _ = rule.hears(1, inCall: false, at: Double(n) * 0.3) }
+        let ticket = try XCTUnwrap(rule.lowering)
+        XCTAssertEqual(rule.over(), .bringBack)
+        XCTAssertNil(rule.lowering)
+        for n in 5...9 { _ = rule.hears(1, inCall: false, at: Double(n) * 0.3) }
+        XCTAssertNotEqual(try XCTUnwrap(rule.lowering), ticket)
+    }
+
     func testDisplayWakeCannotOutliveStopOrAnotherSleep() {
         var wake = BuiltInDisplayOff.WakeDelay()
         wake.sleep()
