@@ -201,7 +201,8 @@ struct RecordingExportEditor: View {
         // change is seen where it is made (3.3 scrolled the picture away).
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                AOMPageHeader("Edit Recording", subtitle: source.lastPathComponent,
+                // The window's title says what it does; a sheet has none.
+                AOMPageHeader(onClose == nil ? "Edit Recording" : source.lastPathComponent, subtitle: onClose == nil ? source.lastPathComponent : nil,
                               help: "Studio saves edits separately from the movie. If the project can’t be opened, save your edits to a new copy. Ranges, zooms and layers stay anchored to the recording's own time, so reordering never moves them.", identity: false) {
                     Button("Close") { if let onClose { onClose() } else { dismiss() } }
                         .keyboardShortcut(.cancelAction)
@@ -1268,11 +1269,14 @@ final class RecordingExportEditorController: NSObject, NSWindowDelegate, AOMUnsa
         window.minSize = NSSize(width: AOMFeatureSize.recordingEditorWidth - AOMSpace.x10,
                                 height: AOMFeatureSize.recordingEditorHeight.lowerBound)
         window.title = "Edit Recording — \(source.lastPathComponent)"
+        // One ground from the title down, and the app's buttons, as in the tool windows.
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = AOMThemePalette.dynamic(.canvas)
         window.applyCaptureVisibilityPreference()
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.contentView = NSHostingView(rootView: RecordingExportEditor(source: source,
-            onClose: { [weak window] in window?.close() }))
+            onClose: { [weak window] in window?.close() }).aomButtonDefaults().background(AOMColor.canvas))
         windows[source] = window
         // 9.3.1: on the display it was asked for on, not always the first.
         if let visible = NSScreen.underPointer?.visibleFrame {

@@ -94,6 +94,8 @@ struct PhoneScanButton: NSViewRepresentable {
             self.title = title
             bezelStyle = .push
             controlSize = .large
+            // The shape of the buttons beside it.
+            if #available(macOS 26, *) { borderShape = .capsule }
             target = self
             action = #selector(open)
             setAccessibilityHelp("Opens a menu with the devices nearby")

@@ -29,6 +29,7 @@ struct RepositoriesView: View {
                         help: "The git repositories in the folders you add, and those Claude Code and Codex worked in during the last 30 days. AOM only reads them, and only while this window is open.",
                         helpTopic: "Repositories", showsStatus: false) {
             AOMToolbarSearchField(text: $query, prompt: "Repository or branch", focusRequest: $focusSearch)
+            Spacer(minLength: AOMSpace.x2)
             Menu("Folders") { AOMActionLines(actions: folderActions) }
                 .fixedSize()
                 .disabled(folderActions.isEmpty)

@@ -43,7 +43,7 @@ struct AppUpdatesView: View {
                     if model.updates.isEmpty {
                         AOMNotice(info: "Everything That Could Be Checked Is Up to Date", detail: "\(model.current.count) apps answered.")
                     } else {
-                        AOMSection("Updates") { rows(model.updates) }
+                        AOMSection("New Versions") { rows(model.updates) }
                     }
                     if brew.brew != nil {
                         AOMSection("Homebrew") {

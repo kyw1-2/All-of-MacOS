@@ -14,6 +14,7 @@ Sources: `docs/AOM-9.15.0-UI-References.md`.
 - **What edits a tile stands over its corner, not on its name.**
 - **Tiles in a row all have a second line or none has**; an action's is its keys.
 - **A tool window's big line says what it found, never the window's name again**: "2 Updates" under a title bar that reads App Updates. One small button stands on that line (`barOnFocus`), not on a row of its own.
+- **A window built by hand gets what a tool window gets**: a clear title bar over the canvas and `aomButtonDefaults()` on its root. The recording editor had the system's square buttons under a white strip.
 - **A list of files is in Finder's order**, whatever order the source had.
 - **In a line of two parts the one that tells rows apart is whole**; the other is cut.
 
