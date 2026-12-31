@@ -36,6 +36,7 @@ final class WindowPinningService: NSObject, ObservableObject {
     private var pendingIDs = Set<CGWindowID>()
     private var epoch = 0
     private var sleeping = false
+    private var trustedWhileWaiting: Bool?
     private var screenUse: AnyCancellable?
     private var spaceTransitionUntil: TimeInterval = 0
     private var selection: SelectionOverlayController?
@@ -373,11 +374,15 @@ final class WindowPinningService: NSObject, ObservableObject {
     /// there was a pin. Now each window's app tells of its changes and the
     /// pin's own panel of the pointer; the pointer leaving a window that is
     /// worked in is all that needs a quick look.
-    nonisolated static func pace(isWorkedIn: Bool, appsTell: Bool) -> TimeInterval { isWorkedIn ? 0.15 : appsTell ? 1 : 0.4 }
+    nonisolated static func pace(isWorkedIn: Bool, appsTell: Bool, waitingForPermission: Bool = false) -> TimeInterval {
+        if waitingForPermission { return 2 }
+        return isWorkedIn ? 0.15 : appsTell ? 1 : 0.4
+    }
 
     private func setPace() {
         guard !pins.isEmpty, !sleeping else { return }
-        let pace = Self.pace(isWorkedIn: activePinID != nil, appsTell: pins.allSatisfy { $0.news?.tellsOfMoves == true })
+        let pace = Self.pace(isWorkedIn: activePinID != nil, appsTell: pins.allSatisfy { $0.news?.tellsOfMoves == true },
+                             waitingForPermission: trustedWhileWaiting != nil)
         guard timer?.timeInterval != pace else { return }
         timer?.invalidate()
         let timer = Timer(timeInterval: pace, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.beat() } }
@@ -441,24 +446,32 @@ final class WindowPinningService: NSObject, ObservableObject {
                 }
             })
         }
-        observers.append(center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.activePinID = nil
-                self.spaceTransitionUntil = ProcessInfo.processInfo.systemUptime + 0.5
-                self.tick()
-                self.look(after: 0.52)
-            }
-        })
+        for (source, name) in [(center, NSWorkspace.activeSpaceDidChangeNotification),
+                               (NotificationCenter.default, NSApplication.didChangeScreenParametersNotification)] {
+            observers.append(source.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.activePinID = nil
+                    self.hoverReturn = nil
+                    self.spaceTransitionUntil = ProcessInfo.processInfo.systemUptime + 0.5
+                    self.tick()
+                    self.look(after: 0.52)
+                }
+            })
+        }
     }
 
     private func stopMonitoring() {
         screenUse = nil
         snapshotPoller.invalidate()
         timer?.invalidate(); timer = nil
-        observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        observers.forEach {
+            NSWorkspace.shared.notificationCenter.removeObserver($0)
+            NotificationCenter.default.removeObserver($0)
+        }
         observers.removeAll()
         sleeping = false
+        trustedWhileWaiting = nil
     }
 
     private func tick() {
@@ -490,8 +503,9 @@ final class WindowPinningService: NSObject, ObservableObject {
     }
 
     private func hidePins() {
+        let trusted = AXIsProcessTrusted()
         for pin in pins {
-            _ = pin.restoreSource(defaults: defaults)
+            if trusted { _ = pin.restoreSource(defaults: defaults) }
             pin.update(frame: pin.frame, options: options, visible: false, interacting: false, ducked: false)
         }
     }
@@ -499,7 +513,18 @@ final class WindowPinningService: NSObject, ObservableObject {
     private func apply(_ snapshot: WindowPinSnapshot) {
         lastLook = ProcessInfo.processInfo.systemUptime
         defer { setPace() }
-        guard snapshot.available, AXIsProcessTrusted() else { hidePins(); return }
+        let trusted = AXIsProcessTrusted()
+        guard !snapshot.denied, trusted else {
+            if trustedWhileWaiting != trusted {
+                trustedWhileWaiting = trusted
+                activePinID = nil
+                hoverReturn = nil
+                hidePins()
+            }
+            return
+        }
+        trustedWhileWaiting = nil
+        guard snapshot.available else { hidePins(); return }
         let byID = snapshot.windows
         let mouse = NSEvent.mouseLocation
         if let active = pins.first(where: { $0.id == activePinID }) {
@@ -660,13 +685,17 @@ private struct WindowPinSnapshot: @unchecked Sendable {
     }
     let available: Bool
     let windows: [CGWindowID: Window]
+    var denied = false
     /// The window with the keys in the app asked about; nil when the app didn't say.
     var focused: AXUIElement?
 
     static func read(_ ids: Set<CGWindowID>, elements: [CGWindowID: AXUIElement] = [:], focusIn app: pid_t? = nil) -> Self {
         let interval = AOMPerformance.begin("WindowPin.snapshot")
         defer { AOMPerformance.end("WindowPin.snapshot", interval) }
-        guard !ScreenLock.isLockedForPolling, CGPreflightScreenCaptureAccess(),
+        guard AXIsProcessTrusted(), CGPreflightScreenCaptureAccess() else {
+            return Self(available: false, windows: [:], denied: true)
+        }
+        guard !ScreenLock.isLockedForPolling,
               let info = WindowInfoQuery.descriptions(for: ids)
         else { return Self(available: false, windows: [:]) }
         var windows: [CGWindowID: Window] = [:]

@@ -3,6 +3,11 @@ import XCTest
 
 @MainActor
 final class AOM916ServiceRecoveryTests: XCTestCase {
+    func testPinPermissionWaitOverridesInteractivePolling() {
+        XCTAssertEqual(WindowPinningService.pace(isWorkedIn: true, appsTell: false, waitingForPermission: true), 2)
+        XCTAssertEqual(WindowPinningService.pace(isWorkedIn: true, appsTell: false), 0.15)
+    }
+
     func testScriptNumbersStayFiniteAfterUnitConversion() {
         XCTAssertNil(MenuBarScripts.interval("1e308d"))
         XCTAssertEqual(MenuBarScripts.interval("500ms"), 1)
