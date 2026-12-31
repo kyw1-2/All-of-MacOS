@@ -35,6 +35,8 @@ final class SoundOutputOrderService: ObservableObject {
 
     private var order: SoundOutputOrder?
     private var listeners: [AOMPropertyListener] = []
+    private var followsAudioService = false
+    private var epoch = 0
     private var decision: DispatchWorkItem?
     private var throttle = MicrophonePinThrottle()
     /// AOM asked for this one: the sound arriving there is no one's pick.
@@ -46,6 +48,15 @@ final class SoundOutputOrderService: ObservableObject {
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         guard EverydaySettings.soundOrder else { stop(); return }
         guard listeners.isEmpty else { return }
+        if !followsAudioService {
+            followsAudioService = true
+            AudioServiceRestart.onRestart { [weak self] in
+                guard let self, self.order != nil else { return }
+                self.stop()
+                AudioOutputService.invalidateDeviceCache()
+                self.apply()
+            }
+        }
         rows = Self.load()
         let outputs = Self.outputs()
         learn(outputs)
@@ -60,6 +71,8 @@ final class SoundOutputOrderService: ObservableObject {
     }
 
     func stop() {
+        epoch &+= 1
+        asked = nil
         listeners.forEach { $0.remove() }
         listeners = []
         decision?.cancel()
@@ -105,9 +118,10 @@ final class SoundOutputOrderService: ObservableObject {
         guard throttle.allows(now: now) else { return }
         let from = rows.first { $0.uid == current }?.name
         asked = uid
+        let epoch = epoch
         AudioOutputService.shared.select(name: row.name, uid: uid) { [weak self] moved in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.epoch == epoch else { return }
                 guard moved else { self.asked = nil; return }
                 // Something else keeps taking the sound: AOM lets it, for a minute.
                 if self.throttle.record(now: now) {

@@ -44,6 +44,7 @@ final class QuickInputSwitcher: ObservableObject {
     @Published private(set) var trouble: QuickInputSwitchPolicy.Trouble?
 
     private var tap: QuickInputSwitchTap?
+    private let activeTap = AOMLocked<UUID?>(nil)
     private var hotKey: EventHotKeyRef?
     private var hotKeyHandler: EventHandlerRef?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -109,7 +110,6 @@ final class QuickInputSwitcher: ObservableObject {
         closeTap()
         unregisterHotKey()
         if let sourceNews { InputSourceChangeHub.shared.unsubscribe(sourceNews); self.sourceNews = nil }
-        endWatch()
     }
 
     private func give(_ key: UInt32?) {
@@ -121,17 +121,28 @@ final class QuickInputSwitcher: ObservableObject {
     }
 
     private func openTap() {
+        let ticket = UUID(), active = activeTap
+        active.value = ticket
         let next = QuickInputSwitchTap(holds: QuickInputSwitchSettings.holds, start: { number in
+            guard active.value == ticket else { return }
             let pressed = QuickInputSwitcher.pressShortcut()
-            DispatchQueue.main.async { MainActor.assumeIsolated { QuickInputSwitcher.shared.change(number, pressed: pressed) } }
+            DispatchQueue.main.async {
+                guard active.value == ticket else { return }
+                MainActor.assumeIsolated { QuickInputSwitcher.shared.change(number, pressed: pressed) }
+            }
         }, capsLock: { on in
-            DispatchQueue.main.async { MainActor.assumeIsolated { QuickInputSwitcher.shared.setCapsLock(on) } }
+            DispatchQueue.main.async {
+                guard active.value == ticket else { return }
+                MainActor.assumeIsolated { QuickInputSwitcher.shared.setCapsLock(on) }
+            }
         })
-        guard next.open() else { return }
+        guard next.open() else { active.value = nil; return }
         tap = next
     }
 
     private func closeTap() {
+        activeTap.value = nil
+        endWatch()
         tap?.close()
         tap = nil
     }

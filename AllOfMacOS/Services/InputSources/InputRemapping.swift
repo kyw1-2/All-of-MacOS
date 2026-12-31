@@ -374,9 +374,15 @@ final class HyperKeyTap {
     func setEnabled(_ enabled: Bool, tapEscape: Bool) {
         self.tapEscape = tapEscape
         wantsEnabled = enabled
+        guard enabled else {
+            recoveryObservers.forEach { center, token in center.removeObserver(token) }
+            recoveryObservers.removeAll()
+            stop()
+            return
+        }
         tap?.follow(sendsEscape: tapEscape)
-        if enabled { installRecovery() }
-        enabled ? start() : stop()
+        installRecovery()
+        start()
     }
 
     /// 7.1: like the wheel reverser and the thumb-wheel interceptor. Before,

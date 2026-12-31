@@ -8,6 +8,30 @@ import XCTest
 @testable import AllOfMacOS
 
 final class ServiceTransitionTests: XCTestCase {
+    func testAudioReformatFailureReportsPartialTake() {
+        let url = URL(fileURLWithPath: "/take.m4a")
+        for silent in [true, false] {
+            XCTAssertEqual(SoundFileEnd.recorded(url, problem: "format", silent: silent), .cut(url, "format"))
+        }
+        XCTAssertEqual(SoundFileEnd.recorded(url, problem: nil, silent: false), .made(url))
+    }
+
+    func testEmptyAudioTakeNeverDeletesAnUnownedOrReplacedFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("take.m4a")
+        try Data([1]).write(to: url)
+        SoundRecordingInput.removeEmptyTake(at: url, createdIdentity: nil)
+        let original = try XCTUnwrap(CaptureHistoryEntry.facts(url.path))
+        try FileManager.default.moveItem(at: url, to: folder.appendingPathComponent("moved.m4a"))
+        try Data([2]).write(to: url)
+        SoundRecordingInput.removeEmptyTake(at: url, createdIdentity: original.identity)
+        XCTAssertEqual(try Data(contentsOf: url), Data([2]))
+        SoundRecordingInput.removeEmptyTake(at: url, createdIdentity: CaptureHistoryEntry.facts(url.path)?.identity)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
     @MainActor
     func testDelayedCaptureCopyRejectsNewerClipboard() throws {
         let board = NSPasteboard.withUniqueName()
