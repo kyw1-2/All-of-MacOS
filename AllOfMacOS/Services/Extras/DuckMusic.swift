@@ -90,9 +90,14 @@ final class DuckMusic: AOMExtraService {
     private var saidPlaying: [String: Bool] = [:]
     private var generation = 0
 
+    @available(macOS 14.2, *)
+    nonisolated static var playbackChanges: [AudioObjectPropertySelector] {
+        [kAudioProcessPropertyIsRunningOutput, kAudioProcessPropertyIsRunningInput]
+    }
+
     func start() {
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview, #available(macOS 14.2, *) else { return }
-        watch = AOMSoundWatch([kAudioProcessPropertyIsRunningOutput]) { [weak self] in self?.look() }
+        watch = AOMSoundWatch(Self.playbackChanges) { [weak self] in self?.look() }
         for (name, id) in [("com.apple.Music.playerInfo", Self.scripted[0]), ("com.spotify.client.PlaybackStateChanged", Self.scripted[1])] {
             notes.append(DistributedNotificationCenter.default().addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] note in
                 let isPlaying = note.userInfo?["Player State"] as? String == "Playing"

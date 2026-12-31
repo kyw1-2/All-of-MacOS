@@ -1,7 +1,17 @@
+import CoreAudio
 import XCTest
 @testable import AllOfMacOS
 
 final class ServiceTransitionTests: XCTestCase {
+    func testDuckTracksMicrophoneStopWithOutputStillOpen() throws {
+        guard #available(macOS 14.2, *) else { throw XCTSkip("Process audio requires macOS 14.2") }
+        XCTAssertTrue(DuckMusic.playbackChanges.contains(kAudioProcessPropertyIsRunningInput))
+        XCTAssertTrue(DuckMusic.playbackChanges.contains(kAudioProcessPropertyIsRunningOutput))
+        var rule = DuckMusic.Rule()
+        for n in 0...4 { _ = rule.hears(0, inCall: true, at: Double(n) * 0.3) }
+        XCTAssertEqual(rule.hears(0, inCall: false, at: 3.3), .bringBack)
+    }
+
     func testLateMusicVolumeReadBelongsOnlyToItsDuck() throws {
         var rule = DuckMusic.Rule()
         for n in 0...4 { _ = rule.hears(1, inCall: false, at: Double(n) * 0.3) }
