@@ -17,6 +17,11 @@ light and dark, at 1320 × 860 and 980 × 652. No text, code or picture is copie
 | Setup Guide, HUDs | They sent people to “Menu Bar › Weather”, “Menu Bar Items”, “AOM Menu” and “App Audio”, none of which is on the page | The names the pages show: Settings › Weather, Layout, Panel and Menu, App mixing |
 | Menu Bar, tab row | A blue arrow after Settings meant “back to Layout”, beside the Layout tab | Only Esc does it now |
 | Setting rows with ⓘ | The button's 24 pt made the title's line taller, so title and detail stood further apart than in the rows around it | The button keeps its 24 pt and takes no height from the line |
+| Tool windows (App Updates, Local Servers, Repositories, Copy Table, Save What's Open, Scan, Bluetooth Batteries) | The big line repeated the title bar above it; App Updates had a row for one button | The big line says what was found: “2 Updates”, “4 servers for your projects”. Check Again stands on it |
+| Recording editor | Square system buttons under a white title strip, and “Edit Recording” twice | The ground and buttons of the other windows; the name of the movie once more, not the window's |
+| Scan with iPhone | Two of five buttons were square | Capsules, as beside them |
+| Menu Bar, System Stats | One name on the header, the tab and the section | The section is “CPU, Memory and Network” |
+| Words | Behaviour, favourite, centres and greys beside Color and Favorites | One spelling |
 | Window Tiling | In a wide window the displays kept to 960 pt | Up to 1,040 pt |
 
 Looked at and left: the empty lower part of Window Tiling is where saved layouts are listed; the picture's sample has none.
