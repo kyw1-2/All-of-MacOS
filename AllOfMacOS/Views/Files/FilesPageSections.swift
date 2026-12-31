@@ -976,7 +976,7 @@ struct FilesActivitySection: View {
                         if entry.undo != nil { Button("Undo") { log.run(entry.id, retry: false) } }
                         if entry.retry != nil { Button("Retry Failed") { log.run(entry.id, retry: true) } }
                         if let file = (entry.failures.map(\.url) + entry.files).first {
-                            Button { NSWorkspace.shared.activateFileViewerSelecting(entry.failures.isEmpty ? entry.files : entry.failures.map(\.url)) } label: {
+                            Button { AOMFileOpening.show(entry.failures.isEmpty ? entry.files : entry.failures.map(\.url)) } label: {
                                 Image(systemName: "folder")
                             }
                             .buttonStyle(.borderless)

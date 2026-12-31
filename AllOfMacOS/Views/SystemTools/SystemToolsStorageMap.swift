@@ -243,7 +243,7 @@ struct StorageMapView: View {
             .accessibilityLabel("Map or rings")
             Text(SystemStatus.size(current.size)).font(AOMFont.headline).monospacedDigit()
             Button("Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([model.selected?.url ?? current.url])
+                AOMFileOpening.show([model.selected?.url ?? current.url])
             }
             Button("Done", action: onClose)
         }
@@ -261,7 +261,7 @@ struct StorageMapView: View {
         .contextMenu(forSelectionType: StorageNode.ID.self) { ids in
             if let node = current.children.first(where: { ids.contains($0.id) }) {
                 if node.canOpen { Button("Open") { model.open(node) } }
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([node.url]) }
+                Button("Show in Finder") { AOMFileOpening.show([node.url]) }
                 Button("Copy Path") {
                     AOMPlainText.write(node.url.path)
                 }

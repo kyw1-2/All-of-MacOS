@@ -171,7 +171,7 @@ extension QuickCommandPalette {
             ]
             if let path {
                 secondaries.append(PaletteAction(title: "Show in Finder", symbol: "folder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                    AOMFileOpening.show([URL(fileURLWithPath: path)])
                 })
             }
             var item = screenRow(entry.id, entry.name, folder(of: path), icon: "app",

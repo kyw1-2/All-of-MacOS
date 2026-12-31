@@ -294,7 +294,7 @@ extension QuickCommandPalette {
             ? PaletteAction(title: "Browse Folder", symbol: "folder", effect: .push(.folder(hit.url))) {}
             : PaletteAction(title: "Open", symbol: "arrow.up.forward.app") { AOMFileOpening.open([hit.url]) }
         var secondaries = [PaletteAction(title: hit.isFolder ? "Open in Finder" : "Show in Finder", symbol: "folder") {
-            if hit.isFolder { NSWorkspace.shared.open(hit.url) } else { NSWorkspace.shared.activateFileViewerSelecting([hit.url]) }
+            if hit.isFolder { NSWorkspace.shared.open(hit.url) } else { AOMFileOpening.show([hit.url]) }
         }]
         secondaries.append(PaletteAction(title: "Copy Path", symbol: "doc.on.doc", effect: .stay) {
             copyToClipboard(hit.url.path, announce: hit.url.path); screens.show("Copied the path")

@@ -246,7 +246,7 @@ struct RecordingExportEditor: View {
                     } else if loadFailed {
                         AOMNotice(.error, "Couldn't open this recording.", detail: status.isEmpty ? nil : status) {
                             Button("Try Again") { Task { await open() } }
-                            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([source]) }
+                            Button("Show in Finder") { AOMFileOpening.show([source]) }
                         }
                     } else {
                         ProgressView("Reading recording…")
@@ -352,7 +352,7 @@ struct RecordingExportEditor: View {
                 }
                 Spacer(minLength: AOMSpace.x2)
                 if !isExporting, let resultURL {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([resultURL]) }
+                    Button("Show in Finder") { AOMFileOpening.show([resultURL]) }
                 }
             }
             .frame(minHeight: AOMSize.rowSingle)

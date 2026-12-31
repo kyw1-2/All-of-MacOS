@@ -210,7 +210,7 @@ struct ClipActionList {
             return one(verb, clips.kind == .link ? nil : AOMVerb.open.title) { page.open($0) }
         case .showInFinder:
             return clips.haveFiles ? all(verb) { entries in
-                if !PresetManager.isUIPreview { NSWorkspace.shared.activateFileViewerSelecting(entries.flatMap(\.fileURLs)) }
+                if !PresetManager.isUIPreview { AOMFileOpening.show(entries.flatMap(\.fileURLs)) }
             } : nil
         case .pinboards:
             return choices(verb, pinboards)

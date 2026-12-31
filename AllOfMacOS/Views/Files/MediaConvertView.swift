@@ -388,7 +388,7 @@ private struct MediaConvertRow: View {
             Spacer(minLength: AOMSpace.x2)
             if let output = job.output {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(AOMColor.success).accessibilityLabel("Converted")
-                Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([output]) }
+                Button("Show") { AOMFileOpening.show([output]) }
             } else if job.failed {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(AOMColor.warning).accessibilityLabel("Failed")
             } else if !running {

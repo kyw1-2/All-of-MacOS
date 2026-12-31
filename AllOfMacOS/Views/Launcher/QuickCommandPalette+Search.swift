@@ -1019,7 +1019,7 @@ extension QuickCommandPalette {
     private func activateFile(_ file: PaletteFile, owner: PaletteRecentFiles?, revealing: Bool) {
         func run() {
             if host == .window { close() }
-            if revealing { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
+            if revealing { AOMFileOpening.show([file.url]) }
             else { AOMFileOpening.open([file.url]) }
         }
         guard let target = file.latest else { run(); return }

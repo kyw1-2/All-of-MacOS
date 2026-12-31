@@ -271,7 +271,7 @@ final class PinnedWindow: NSPanel {
         case .saveAs: return act { $0.saveAs() }
         case .share: return act { pin in if let view = pin.contentView { CapturePreviewActions.share(pin.entry, from: view) } }
         case .showInFinder:
-            return url == nil ? nil : act { pin in if let url = pin.url { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
+            return url == nil ? nil : act { pin in if let url = pin.url { AOMFileOpening.show([url]) } }
         case .extractText: return act { $0.extractText() }
         case .pinTextAsCard: return act { $0.extractText(asCard: true) }
         case .opacity:

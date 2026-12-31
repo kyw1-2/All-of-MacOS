@@ -249,7 +249,7 @@ private struct FolderRulesActivityMenu: View {
     var body: some View {
         if activity.canUndo { Button("Undo") { model.undo(activity) } }
         if let path = activity.finalPath, FolderRulesSafety.exists(path) {
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+            Button("Show in Finder") { AOMFileOpening.show([URL(fileURLWithPath: path)]) }
         }
         Button("Copy") {
             AOMPlainText.write([activity.fileName, activity.ruleName, activity.detail].filter { !$0.isEmpty }
@@ -272,7 +272,7 @@ struct FolderRulesActivityActions: View {
             }
             if let path = activity.finalPath, log.present.contains(path) {
                 AOMIconButton("magnifyingglass", label: "Show in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                    AOMFileOpening.show([URL(fileURLWithPath: path)])
                 }
             }
         }

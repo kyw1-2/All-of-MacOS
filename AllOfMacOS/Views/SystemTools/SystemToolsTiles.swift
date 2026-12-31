@@ -267,12 +267,12 @@ struct CleanupReviewContent: View {
             Spacer(minLength: AOMSpace.x2)
             Text(SystemStatus.size(item.size)).font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
             AOMIconButton("magnifyingglass", label: "Show \(item.url.lastPathComponent) in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([item.url])
+                AOMFileOpening.show([item.url])
             }
         }
         .help(item.url.path)
         .contextMenu {
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+            Button("Show in Finder") { AOMFileOpening.show([item.url]) }
             Button("Copy Path") {
                 AOMPlainText.write(item.url.path)
             }
