@@ -21,6 +21,14 @@ light and dark, at 1320 × 860 and 980 × 652. No text, code or picture is copie
 
 Looked at and left: the empty lower part of Window Tiling is where saved layouts are listed; the picture's sample has none.
 
+# Checks
+
+- The suite ran once whole (`9a7f9c98`): 3,571 tests, 17 skipped, one failed. `SetupRouteTests` still wanted the guide's old names
+  ("Menu Bar › Weather"); the test was corrected and only it and `AOM915Tests` ran again. The release configuration compiled.
+- An earlier start of the suite stopped before any test: the new archive test could not be compiled.
+- The changed pages were seen again in light and dark after the changes. The names changed in notices were compared with the pages in the source, not each shown.
+- Not tried by hand on a Mac.
+
 # Pages gathered
 
 ### Mac utilities and finding a feature (25)
