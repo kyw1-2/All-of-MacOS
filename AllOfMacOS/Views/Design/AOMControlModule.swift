@@ -71,7 +71,8 @@ struct AOMModuleFace<End: View>: View {
         HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
             AOMModuleDisc(symbol: symbol, lit: lit, tint: tint, isBusy: isBusy)
             VStack(alignment: .leading, spacing: 1) {
-                Text(guide: title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
+                // A hyphenated name breaks at its space: "Dock / Auto-Hide".
+                Text(guide: title.replacingOccurrences(of: "-", with: "\u{2011}")).aomText(AOMFont.headline.weight(.semibold), AOMColor.text)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 if let detail, !detail.isEmpty {
                     Text(guide: detail).aomText(AOMFont.callout, detailInk ?? (lit ? AOMColor.text : AOMColor.textGuide))
