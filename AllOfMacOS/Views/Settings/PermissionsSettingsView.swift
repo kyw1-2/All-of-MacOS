@@ -127,7 +127,7 @@ struct PermissionsSettingsView: View {
     private var header: some View {
         let state = progress
         let title = state.isChecking ? "Checking permissions…" : state.complete
-            ? "All required permissions are allowed"
+            ? "Everything needed is allowed"
             : "\(state.unresolved.count) required permission\(state.unresolved.count == 1 ? " needs" : "s need") setup"
         return AOMPageHeader(title,
                              subtitle: "Updates by itself while it is open",

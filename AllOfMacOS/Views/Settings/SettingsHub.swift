@@ -642,29 +642,12 @@ struct SettingsHubView: View {
         }
     }
 
-    // Navigation owns the title and the sidebar owns the icon. Keep a
-    // single line of orientation at the top of the scrolling content.
-    private var paneHero: some View {
-        Text(category.purpose)
-            .aomText(AOMFont.body, AOMColor.textGuide)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, AOMSpace.rowInset)
-            .accessibilityLabel(category.title + ". " + category.purpose)
-            .accessibilityAddTraits(.isHeader)
-    }
-
     @ViewBuilder
     private func content(_ results: SettingsSearch.Results, from displayed: SettingsSearchNavigation.Context) -> some View {
         let sections = results.sections
         if !isSearching && category.isDashboard {
             // The panes bring their own 16 pt margins and column, like the rest.
             VStack(spacing: 0) {
-                paneHero
-                    .frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
-                    .padding(.horizontal, AOMSpace.pageMargin)
-                    .padding(.top, AOMSpace.x4)
-                    .frame(maxWidth: .infinity, alignment: .center)
                 switch category {
                 case .shortcuts:
                     ShortcutsSettingsView(showsBanner: false,
@@ -722,7 +705,6 @@ struct SettingsHubView: View {
             ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    if !isSearching { paneHero }
                     ForEach(sections) { section in
                         if isSearching {
                             // 7.36 (§14): each result group names its way there.
@@ -742,14 +724,7 @@ struct SettingsHubView: View {
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.top, AOMSpace.x4)
                 .frame(maxWidth: .infinity, alignment: .center)
-                // About has nothing to save.
-                if isSearching ? hits.contains(where: { !$0.navigationOnly }) : sections.contains(where: { $0.category != .about }) {
-                    footer
-                        .frame(maxWidth: AOMSize.settingsColumn, alignment: .leading)
-                        .padding(.horizontal, AOMSpace.pageMargin)
-                        .padding(.bottom, AOMSpace.x6)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
+                .padding(.bottom, AOMSpace.x6)
             }
             .scrollIndicators(.aomQuiet)
             .background {
@@ -953,9 +928,10 @@ struct SettingsHubView: View {
                         }
                     }
                     .id(row.id)
-                    if index < rows.count - 1 {
-                        // Inset to the title text, as `AOMSettingRow` draws it.
-                        AOMRowDivider(inset: AOMSpace.rowSymbolInset)
+                    // 9.16: from where the row's own title starts. A row
+                    // without a picture had its line start further in than its words.
+                    .overlayPreferenceValue(AOMRowTitleInset.self, alignment: .bottom) { inset in
+                        if index < rows.count - 1 { AOMRowDivider(inset: inset ?? AOMSpace.rowInset) }
                     }
                 }
             }
@@ -970,13 +946,6 @@ struct SettingsHubView: View {
         return shape.fill(AOMColor.selectionFill(active: controlActiveState != .inactive).opacity(AOMDim.wash))
             .overlay { shape.strokeBorder(AOMColor.strongLine, lineWidth: 1) }
             .allowsHitTesting(false)
-    }
-
-    private var footer: some View {
-        Label("Changes are applied and saved automatically.", systemImage: "checkmark.circle")
-            .aomText(AOMFont.caption, AOMColor.textGuide)
-            .padding(.leading, AOMSpace.x1)
-            .padding(.top, AOMSpace.x2)
     }
 
     private func startTutorial() {

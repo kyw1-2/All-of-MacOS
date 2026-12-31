@@ -471,6 +471,12 @@ struct AOMWayBackTaken: PreferenceKey {
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
+/// Where a row's title starts, for the line its card draws under it.
+struct AOMRowTitleInset: PreferenceKey {
+    static let defaultValue: CGFloat? = nil
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) { value = value ?? nextValue() }
+}
+
 private struct AOMSettingWayBackKey: EnvironmentKey { static let defaultValue: AOMSettingWayBack? = nil }
 
 extension EnvironmentValues {
@@ -555,6 +561,7 @@ struct AOMSettingRow<Control: View>: View {
         Group { if modules { module } else { row } }
             .accessibilityElement(children: .contain)
             .preference(key: AOMWayBackTaken.self, value: wayBack?.title == title)
+            .preference(key: AOMRowTitleInset.self, value: leadingInset)
     }
 
     /// 9.10: on a capsule of its own among the others of its section.

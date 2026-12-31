@@ -83,12 +83,14 @@ extension QuickCommandPalette {
 enum AOMLauncherThemeSwatch {
     @MainActor private static var cache: [String: NSImage] = [:]
 
-    @MainActor static func image(_ theme: AOMLauncherTheme, side: CGFloat = 28) -> NSImage {
-        let key = "\(theme.id)@\(Int(side))"
+    /// `gap`: clear space after the picture, for a pop-up, which sets its words against it.
+    @MainActor static func image(_ theme: AOMLauncherTheme, side: CGFloat = 28, gap: CGFloat = 0) -> NSImage {
+        let key = "\(theme.id)@\(Int(side))+\(Int(gap))"
         if let cached = cache[key] { return cached }
-        let size = NSSize(width: side, height: side)
+        let size = NSSize(width: side + gap, height: side)
         let dot = side * 0.36
-        let image = NSImage(size: size, flipped: false) { rect in
+        let image = NSImage(size: size, flipped: false) { whole in
+            let rect = NSRect(x: whole.minX, y: whole.minY, width: whole.width - gap, height: whole.height)
             let outer = NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: side / 4, yRadius: side / 4)
             if theme.scheme == .system {
                 // Half light, half dark.

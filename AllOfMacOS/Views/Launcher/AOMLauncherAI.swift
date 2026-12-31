@@ -423,10 +423,10 @@ struct AOMAIModelMenu: View {
                 Image(systemName: "chevron.up.chevron.down")
                     .aomText(AOMFont.badge.weight(.semibold), AOMCraftColor.inkSecondary)
             }
-            .padding(.horizontal, 8)
-            .frame(height: 26)
-            .background(AOMCraftColor.well, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous).strokeBorder(AOMCraftColor.hairline, lineWidth: 0.5))
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(AOMCraftColor.well, in: Capsule())
+            .contentShape(Capsule())
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

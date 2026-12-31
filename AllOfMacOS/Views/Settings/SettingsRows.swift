@@ -455,7 +455,7 @@ struct LauncherThemeRow: View {
                 AOMPopUp("", selection: Binding(get: { look.theme.id },
                                               set: { look.setTheme(AOMLauncherTheme.named($0)) })) {
                     ForEach(AOMLauncherTheme.all) { theme in
-                        Label { Text(theme.name) } icon: { Image(nsImage: AOMLauncherThemeSwatch.image(theme, side: 14)) }
+                        Label { Text(theme.name) } icon: { Image(nsImage: AOMLauncherThemeSwatch.image(theme, side: 14, gap: 5)) }
                             .tag(theme.id)
                     }
                 }
