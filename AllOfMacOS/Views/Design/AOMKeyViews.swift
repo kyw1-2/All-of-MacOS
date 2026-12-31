@@ -59,7 +59,7 @@ struct AOMKeyRecorder: View {
                 .accessibilityLabel(isRecording ? "Stop recording" : "Shortcut for \(key.title)")
                 .accessibilityValue(shortcut?.displayString ?? "None")
                 if !isRecording, shortcut != nil {
-                    AOMIconButton("xmark.circle.fill", label: "Clear the \(key.title) shortcut") { try? key.set(nil) }
+                    AOMIconButton("xmark.circle.fill", label: "Clear the \(key.title) shortcut") { clear() }
                 }
             }
             if let refusal {
@@ -107,10 +107,15 @@ struct AOMKeyRecorder: View {
 
     @MainActor private static var stopOther: (() -> Void)?
 
+    private func clear() {
+        refusal = nil
+        do { try key.set(nil) } catch { refusal = "Not cleared: \(error.localizedDescription)" }
+    }
+
     private func take(_ shortcut: KeyboardShortcut) {
         switch Self.answer(to: shortcut, owners: { AOMKey.owners(of: $0, except: key) }) {
         case .cancel: stop()
-        case .clear: try? key.set(nil); stop()
+        case .clear: stop(); clear()
         case .wait: break
         case .refuse(let reason): refusal = reason
         case .take:
