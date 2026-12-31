@@ -1,8 +1,16 @@
+import CoreBluetooth
 import XCTest
 @testable import AllOfMacOS
 
 @MainActor
 final class AOM916ServiceRecoveryTests: XCTestCase {
+    func testBluetoothDenialStopsMonitoringButNotInitialAuthorization() {
+        XCTAssertTrue(BluetoothBatteries.mayMonitor(.notDetermined))
+        XCTAssertFalse(BluetoothBatteries.mayMonitor(.restricted))
+        XCTAssertFalse(BluetoothBatteries.mayMonitor(.denied))
+        XCTAssertTrue(BluetoothBatteries.mayMonitor(.allowedAlways))
+    }
+
     func testPinPermissionWaitOverridesInteractivePolling() {
         XCTAssertEqual(WindowPinningService.pace(isWorkedIn: true, appsTell: false, waitingForPermission: true), 2)
         XCTAssertEqual(WindowPinningService.pace(isWorkedIn: true, appsTell: false), 0.15)
