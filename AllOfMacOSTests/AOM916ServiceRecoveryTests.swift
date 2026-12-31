@@ -1,0 +1,37 @@
+import XCTest
+@testable import AllOfMacOS
+
+@MainActor
+final class AOM916ServiceRecoveryTests: XCTestCase {
+    func testUnreadableMenuListsAreNotEmptyDrafts() throws {
+        let suite = "menu.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = MenuBarSceneMonitor.defaultsKey
+        let invalid = Data("[{".utf8)
+        let scene = MenuBarScene(presetName: "Work", trigger: .externalDisplay)
+        defaults.set(invalid, forKey: key)
+        defaults.set("Work", forKey: MenuBarSceneMonitor.appliedKey)
+        let monitor = MenuBarSceneMonitor(defaults: defaults)
+        monitor.start()
+        monitor.setScenes([scene])
+        XCTAssertEqual(defaults.data(forKey: key), invalid)
+        XCTAssertEqual(defaults.string(forKey: MenuBarSceneMonitor.appliedKey), "Work")
+        XCTAssertTrue(monitor.scenes.isEmpty)
+        defaults.removeObject(forKey: key)
+        monitor.setScenes([scene])
+        let stale = MenuBarSceneMonitor(defaults: defaults)
+        XCTAssertEqual(stale.scenes, [scene])
+        monitor.setScenes([])
+        stale.setScenes([scene])
+        XCTAssertTrue(MenuBarSceneMonitor(defaults: defaults).scenes.isEmpty)
+
+        let preset = MenuBarPresets.Preset(name: "Work", sections: [:])
+        defaults.set(invalid, forKey: MenuBarPresets.listKey)
+        XCTAssertFalse(MenuBarPresets.update(in: defaults) { $0 + [preset] })
+        XCTAssertEqual(defaults.data(forKey: MenuBarPresets.listKey), invalid)
+        defaults.removeObject(forKey: MenuBarPresets.listKey)
+        XCTAssertTrue(MenuBarPresets.update(in: defaults) { $0 + [preset] })
+        XCTAssertEqual(MenuBarPresets.read(defaults), [preset])
+    }
+}

@@ -565,18 +565,24 @@ enum MenuBarPresets {
 
     /// Read again only when the stored list is another one (9.2): the rules
     /// ask for the names with every change of the app in front.
-    static var all: [Preset] {
-        guard let data = UserDefaults.standard.data(forKey: listKey) else { return [] }
+    static var all: [Preset] { read(.standard) ?? [] }
+
+    static func read(_ defaults: UserDefaults) -> [Preset]? {
+        guard let object = defaults.object(forKey: listKey) else { return [] }
+        guard let data = object as? Data else { return nil }
         if let known = known.value, known.data == data { return known.list }
-        let list = (try? JSONDecoder().decode([Preset].self, from: data)) ?? []
+        guard let list = try? JSONDecoder().decode([Preset].self, from: data) else { return nil }
         known.value = (data, list)
         return list
     }
 
     private static let known = AOMLocked<(data: Data, list: [Preset])?>(nil)
 
-    private static func save(_ list: [Preset]) {
-        UserDefaults.standard.set(try? JSONEncoder().encode(list), forKey: listKey)
+    @discardableResult
+    static func update(in defaults: UserDefaults = .standard, _ change: ([Preset]) -> [Preset]) -> Bool {
+        guard let list = read(defaults), let data = try? JSONEncoder().encode(change(list)) else { return false }
+        defaults.set(data, forKey: listKey)
+        return true
     }
 
     static var applied: String? { UserDefaults.standard.string(forKey: appliedKey) }
@@ -591,12 +597,12 @@ enum MenuBarPresets {
     static func saveCurrent(as name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        save(upserting(Preset(name: trimmed, sections: MenuBarSectionStore.all), into: all))
+        update { upserting(Preset(name: trimmed, sections: MenuBarSectionStore.all), into: $0) }
     }
 
     @MainActor
     static func delete(_ name: String) {
-        save(all.filter { $0.name != name })
+        guard update({ list in list.filter { $0.name != name } }) else { return }
         if applied == name { removeApplied() }
     }
 
@@ -604,7 +610,7 @@ enum MenuBarPresets {
     /// when it was the applied one.
     @MainActor
     static func restore(_ preset: Preset, wasApplied: Bool) {
-        save(upserting(preset, into: all))
+        guard update({ upserting(preset, into: $0) }) else { return }
         if wasApplied { apply(preset.name) }
     }
 
@@ -623,8 +629,9 @@ enum MenuBarPresets {
     @MainActor
     static func removeApplied() {
         guard applied != nil else { return }
-        if let data = UserDefaults.standard.data(forKey: baseKey),
-           let base = try? JSONDecoder().decode([String: MenuBarSection].self, from: data) {
+        if let object = UserDefaults.standard.object(forKey: baseKey) {
+            guard let data = object as? Data,
+                  let base = try? JSONDecoder().decode([String: MenuBarSection].self, from: data) else { return }
             MenuBarSectionStore.replaceAll(base)
         }
         UserDefaults.standard.removeObject(forKey: appliedKey)
