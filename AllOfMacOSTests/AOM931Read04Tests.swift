@@ -223,6 +223,19 @@ final class AOM931Read04Tests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: fresh.path))
     }
 
+    func testPDFCannotRemoveOrOverwriteAFileChangedDuringValidation() throws {
+        let source = try pdf(pages: 2)
+        let one = try PDFTools.document(with: [1], from: try PDFTools.open(source))
+        let target = folder.appendingPathComponent("New.pdf")
+        for accepted in [false, true] {
+            XCTAssertThrowsError(try PDFTools.write(one, to: target) { _ in
+                try? Data("newer-\(accepted)".utf8).write(to: target, options: .atomic)
+                return accepted
+            })
+            XCTAssertEqual(try Data(contentsOf: target), Data("newer-\(accepted)".utf8))
+        }
+    }
+
     // MARK: This Mac
 
     /// Folded, the chart draws nothing again; opened, it has the minute before.

@@ -408,16 +408,20 @@ final class RemoteFilesModel: ObservableObject {
     }
 
     func download(_ pinned: PinnedItem, to url: URL, replaces: Bool, inPlaceOf old: AOMJob? = nil) {
+        download(pinned, to: url, replacing: replaces ? AOMFileSlot(url) : nil, inPlaceOf: old)
+    }
+
+    private func download(_ pinned: PinnedItem, to url: URL, replacing slot: AOMFileSlot?, inPlaceOf old: AOMJob?) {
         let item = pinned.item
         task("Download \(item.name)", AOMJobProgress("Downloading", done: item.size, unit: .bytes, detail: item.name),
              with: pinned.location.connection, inPlaceOf: old, stopped: "Stopped before it was downloaded",
-             again: { [weak self] in self?.download(pinned, to: url, replaces: replaces, inPlaceOf: $0) }) { [self] job, client in
+             again: { [weak self] in self?.download(pinned, to: url, replacing: slot, inPlaceOf: $0) }) { [self] job, client in
             try await turns.come(job)
             let meter = RemoteMeter("Downloading", [item.size], job.line)
             meter.next(item.name, item.size)
             var made = url
             try await RemoteTransfer.retrying {
-                made = try await RemoteTransfer.download(item.path, to: url, replaces: replaces, client: client) { meter.moved($0) }
+                made = try await RemoteTransfer.download(item.path, to: url, replacing: slot, client: client) { meter.moved($0) }
             }
             log("Downloaded \(made.lastPathComponent) from \(pinned.location.connection.name)", [made])
             job.showInFinder([made], in: made.deletingLastPathComponent())

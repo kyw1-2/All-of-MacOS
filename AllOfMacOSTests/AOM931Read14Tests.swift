@@ -42,6 +42,46 @@ final class AOM931Read14Tests: XCTestCase {
         XCTAssertEqual(vault.resolve(capitals), capitals)
     }
 
+    func testClipboardSaveRepairsShortBlobAndLeavesUnrelatedFiles() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let blobs = folder.appendingPathComponent("blobs")
+        let fm = FileManager.default
+        try fm.createDirectory(at: blobs, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        let bytes = Data(repeating: 42, count: ClipboardHistoryArchive.blobThreshold + 1)
+        let payload = blobs.appendingPathComponent(bytes.sha256Hex)
+        try Data([1]).write(to: payload)
+        let note = blobs.appendingPathComponent("notes")
+        try Data([2]).write(to: note)
+        let other = blobs.appendingPathComponent(String(repeating: "a", count: 64))
+        try fm.createDirectory(at: other, withIntermediateDirectories: false)
+        let entry = ClipboardEntry(title: "Fixture", kind: .image, items: [["public.png": bytes]])
+        let document = ClipboardHistoryArchive.Document(entries: [entry], boards: [])
+        XCTAssertNotNil(ClipboardHistoryArchive.writeIndex(document, directory: folder, encrypt: false))
+        XCTAssertEqual(try Data(contentsOf: payload), bytes)
+        XCTAssertEqual(try Data(contentsOf: note), Data([2]))
+        XCTAssertTrue(fm.fileExists(atPath: other.path))
+    }
+
+    func testClipboardRestoreRejectsLinkedFoldersAndNonFilePayloads() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let other = root.appendingPathComponent("other")
+        let blobs = root.appendingPathComponent("blobs")
+        let fm = FileManager.default
+        try fm.createDirectory(at: other, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let data = Data("fixture".utf8), name = data.sha256Hex
+        try data.write(to: other.appendingPathComponent(name))
+        try fm.createSymbolicLink(at: blobs, withDestinationURL: other)
+        let ref = ClipboardHistoryArchive.indexValue(for: data, blobName: name)
+        let entry = ClipboardEntry(title: "Fixture", kind: .image, items: [["public.png": ref]])
+        var doc = ClipboardHistoryArchive.Document(entries: [entry], boards: [])
+        XCTAssertThrowsError(try ClipboardHistoryArchive.restoreBlobs(&doc, from: root, encrypted: false))
+        try fm.removeItem(at: blobs)
+        try fm.createDirectory(at: blobs.appendingPathComponent(name), withIntermediateDirectories: true)
+        XCTAssertThrowsError(try ClipboardHistoryArchive.restoreBlobs(&doc, from: root, encrypted: false))
+    }
+
     func testAReferenceIsReadStrictly() {
         let name = String(repeating: "0f", count: 32)
         func parsed(_ text: String) -> Int? { ClipboardBlobVault.parse(Data(text.utf8))?.size }
@@ -57,6 +97,16 @@ final class AOM931Read14Tests: XCTestCase {
         let slice = Data("xx AOMLAZY1:\(name):42".utf8).dropFirst(3)
         XCTAssertEqual(ClipboardBlobVault.parse(slice)?.name, name)
         XCTAssertEqual(ClipboardBlobVault.size(of: slice), 42)
+    }
+
+    func testOversizedReferenceTextCountsAsOrdinaryBytes() {
+        let name = String(repeating: "01", count: 32)
+        for size in [ClipboardStore.maximumEntryBytes + 1, Int.max] {
+            let marker = ClipboardBlobVault.reference(name: name, size: size)
+            let entry = ClipboardEntry(title: "Fixture", kind: .image, items: [["a": marker, "b": Data([1])]])
+            XCTAssertNil(ClipboardBlobVault.parse(marker))
+            XCTAssertEqual(entry.byteCount, marker.count + 1)
+        }
     }
 
     func testAnIdleCacheIsEmptiedOnce() async {

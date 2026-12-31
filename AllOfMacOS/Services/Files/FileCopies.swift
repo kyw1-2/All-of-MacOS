@@ -62,13 +62,14 @@ enum SearchablePDF {
         let result = PDFDocument()
         var pages = 0, silent = 0
         for index in 0..<count {
-            if line?.isStopped == true { throw CancellationError() }
+            if line?.isStopped == true || Task.isCancelled { throw CancellationError() }
             line?.report(AOMJobProgress("Reading page \(index + 1)", done: Int64(index), total: Int64(count), unit: .items))
             // One that can't be read was left out of the copy without a word.
             guard let page = source.page(at: index) else { throw Failure.unreadable(index + 1) }
             var made: PDFPage?
             if !PDFTools.hasWords(page), let image = PDFTools.render(page, dpi: dpi) {
                 let lines = try await read(image)
+                if line?.isStopped == true || Task.isCancelled { throw CancellationError() }
                 if lines.isEmpty { silent += 1 } else { made = PDFTools.page(page, with: lines) }
             }
             if made != nil { pages += 1 }
@@ -82,6 +83,7 @@ enum SearchablePDF {
             folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? folder
         }
         let place = AOMPathPolicy.uniqueURL(folder.appendingPathComponent(file.deletingPathExtension().lastPathComponent + " searchable.pdf"))
+        if line?.isStopped == true || Task.isCancelled { throw CancellationError() }
         try PDFTools.write(result, to: place) { PDFDocument(url: $0)?.pageCount == count }
         return (place, pages)
     }

@@ -109,6 +109,48 @@ final class AOM931Read26Tests: XCTestCase {
         XCTAssertEqual(try names(in: inbox), ["probe 1.txt", "probe 2.txt"])
     }
 
+    func testArchiveRaceKeepsBothTheSourceAndSomebodyElsesFile() throws {
+        for status: Int32 in [0, 1] {
+            let inbox = try folder("Inbox-\(status)"), watched = FolderRuleFolder(path: inbox.path)
+            let source = try file("probe.txt", in: inbox, "original")
+            let other = inbox.appendingPathComponent("probe.txt.zip")
+            var environment = environment()
+            environment.run = { request in
+                FileManager.default.createFile(atPath: request.arguments.last ?? "", contents: Data("zip".utf8))
+                try? Data("other".utf8).write(to: other)
+                return .init(status: status, stdout: Data(), stderr: "")
+            }
+            environment.trash = { _ in XCTFail("The new archive wasn't published"); throw FolderRuleFailure("Unexpected Trash") }
+            let runner = FolderRulesRunner(environment: environment)
+            let output = pass(runner, watched, [rule(watched, [.init(kind: .compress)])])
+            XCTAssertTrue(try XCTUnwrap(output.runs.first).outcome.failed)
+            XCTAssertEqual(try Data(contentsOf: source), Data("original".utf8))
+            XCTAssertEqual(try Data(contentsOf: other), Data("other".utf8))
+            XCTAssertEqual(try names(in: inbox), ["probe.txt", "probe.txt.zip"])
+        }
+    }
+
+    func testArchiveStopsWhenTheSourceChangesDuringDitto() throws {
+        for extracting in [false, true] {
+            let inbox = try folder("Work-\(extracting)"), watched = FolderRuleFolder(path: inbox.path)
+            let source = try file(extracting ? "probe.zip" : "probe.txt", in: inbox)
+            var environment = environment()
+            environment.run = { request in
+                let output = URL(fileURLWithPath: request.arguments.last!)
+                let made = extracting ? output.appendingPathComponent("out.txt") : output
+                try? Data("output".utf8).write(to: made)
+                try? Data("replacement".utf8).write(to: source, options: .atomic)
+                return .init(status: 0, stdout: Data(), stderr: "")
+            }
+            environment.trash = { _ in XCTFail("New source must stay"); throw FolderRuleFailure("Unexpected Trash") }
+            let rule = rule(watched, [.init(kind: extracting ? .extract : .compress)])
+            let output = pass(FolderRulesRunner(environment: environment), watched, [rule])
+            XCTAssertTrue(try XCTUnwrap(output.runs.first).outcome.failed)
+            XCTAssertEqual(try names(in: inbox), [source.lastPathComponent])
+            XCTAssertEqual(try Data(contentsOf: source), Data("replacement".utf8))
+        }
+    }
+
     func testAnArchiveIsMadeOnceWhereThereIsNoTrash() throws {
         let inbox = try folder("Inbox"), watched = FolderRuleFolder(path: inbox.path)
         try file("probe.txt", in: inbox)

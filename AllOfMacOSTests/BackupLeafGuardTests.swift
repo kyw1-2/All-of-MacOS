@@ -55,6 +55,52 @@ final class BackupLeafGuardTests: XCTestCase {
         }
     }
 
+    func testLinkedDestinationSubfolderCannotRedirectCopies() throws {
+        try withFolders { source, destination in
+            let fm = FileManager.default
+            let outside = destination.deletingLastPathComponent().appendingPathComponent("outside", isDirectory: true)
+            try fm.createDirectory(at: outside, withIntermediateDirectories: false)
+            try fm.createDirectory(at: source.appendingPathComponent("reports"), withIntermediateDirectories: false)
+            try Data([1]).write(to: source.appendingPathComponent("reports/note"))
+            try Data([2, 3]).write(to: outside.appendingPathComponent("note"))
+            try fm.createSymbolicLink(at: destination.appendingPathComponent("reports"), withDestinationURL: outside)
+            let set = BackupSet(name: "Fixture", source: source.path, destination: destination.path, mode: .mirror)
+            let result = try BackupEngine.run(set)
+            XCTAssertTrue(result.failed)
+            XCTAssertEqual(result.movedToSafetyNet, 0)
+            XCTAssertEqual(try Data(contentsOf: outside.appendingPathComponent("note")), Data([2, 3]))
+        }
+    }
+
+    func testSourceCannotOverwriteReservedSafetyNetCopies() throws {
+        try withFolders { source, destination in
+            let relative = BackupEngine.safetyNetFolder + "/2001-01-01 0101/note"
+            for root in [source, destination] {
+                try FileManager.default.createDirectory(at: root.appendingPathComponent(relative).deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+            }
+            try Data([1]).write(to: source.appendingPathComponent(relative))
+            try Data([2, 3]).write(to: destination.appendingPathComponent(relative))
+            try Data([4]).write(to: source.appendingPathComponent("ordinary"))
+            let set = BackupSet(name: "Fixture", source: source.path, destination: destination.path, mode: .mirror)
+            let result = try BackupEngine.run(set)
+            XCTAssertTrue(result.failed)
+            XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent(relative)), Data([2, 3]))
+            XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("ordinary")), Data([4]))
+        }
+    }
+
+    func testSafetyNetDoesNotPruneThroughALink() throws {
+        try withFolders { source, destination in
+            let expired = source.appendingPathComponent("2001-01-01 0101")
+            try Data([7]).write(to: expired)
+            try FileManager.default.createSymbolicLink(at: destination.appendingPathComponent(BackupEngine.safetyNetFolder),
+                                                       withDestinationURL: source)
+            BackupEngine.pruneSafetyNet(destination, now: Date(), days: 7)
+            XCTAssertEqual(try Data(contentsOf: expired), Data([7]))
+        }
+    }
+
     func testOrdinaryFileUpdateKeepsSourceBytesAndNoStagingFiles() throws {
         try withFolders { source, destination in
             let file = source.appendingPathComponent("note")
