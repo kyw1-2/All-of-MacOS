@@ -570,6 +570,22 @@ final class AOM93ServerTests: XCTestCase {
         XCTAssertEqual(job.state.end?.failures.map(\.item), ["a.txt"])
     }
 
+    @MainActor func testSyncKeepsLocalFilesIfRemoteReturnsOrChangesAfterComparison() async throws {
+        let server = Server(["/edit.txt": "first"])
+        let local = try folder("Local")
+        let files = try papers(["back.txt", "edit.txt"], in: local)
+        let context = RemoteSync.Context(connection: connection("NAS"), remoteFolder: "/", localFolder: local,
+                                         direction: .download, policy: .remote)
+        let line = AOMJobLine()
+        let review = try await RemoteSync.compare(context, client: server, line: line)
+        await server.put("/back.txt", "restored", Date())
+        await server.put("/edit.txt", "later", Date())
+        let result = await RemoteSync.run([.deleteLocal("back.txt"), .download("edit.txt")], of: review, client: server, line: line)
+        XCTAssertTrue(result.outcome.done.isEmpty)
+        XCTAssertEqual(result.outcome.failures.map { $0.item.path }.sorted(), ["back.txt", "edit.txt"])
+        for file in files { XCTAssertEqual(text(file), file.lastPathComponent) }
+    }
+
     @MainActor func testChangedDownloadDoesNotReplaceTheReviewedCopyOrStopTheNextFile() async throws {
         let server = Server(["/가📄.txt": "complete", "/second.txt": "still here"])
         let local = try folder("Local")
