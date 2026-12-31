@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import ScreenCaptureKit
 
 /// Live pinning inspired by Topit's public behavior, implemented for AOM's
@@ -35,6 +36,7 @@ final class WindowPinningService: NSObject, ObservableObject {
     private var pendingIDs = Set<CGWindowID>()
     private var epoch = 0
     private var sleeping = false
+    private var screenUse: AnyCancellable?
     private var spaceTransitionUntil: TimeInterval = 0
     private var selection: SelectionOverlayController?
 
@@ -176,6 +178,7 @@ final class WindowPinningService: NSObject, ObservableObject {
               target.pid != ProcessInfo.processInfo.processIdentifier else {
             throw PinError.message("This window does not expose an unambiguous Accessibility window for interaction.")
         }
+        guard AOMScreenUse.shared.isInUse, !ScreenLock.isLocked else { return false }
         AXUIElementSetMessagingTimeout(target.window, 0.05)
         let pin = LivePinnedWindow(window: window, target: target)
         pin.capture.onFailure = { [weak self, weak pin] error in
@@ -396,7 +399,7 @@ final class WindowPinningService: NSObject, ObservableObject {
 
     /// Something was said to have changed: much of it at once is one look.
     private func look(after delay: TimeInterval = 0.05) {
-        guard !lookIsDue, !pins.isEmpty else { return }
+        guard !sleeping, !lookIsDue, !pins.isEmpty else { return }
         lookIsDue = true
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             MainActor.assumeIsolated {
@@ -418,21 +421,15 @@ final class WindowPinningService: NSObject, ObservableObject {
         look()
         guard observers.isEmpty else { return }
         let center = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.sleeping = true
-                    self.timer?.invalidate()
-                    self.timer = nil
-                    self.tick()
-                }
-            })
-        }
-        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.sleeping = false; self?.setPace(); self?.tick() }
-            })
+        screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+            guard let self, self.sleeping == inUse else { return }
+            self.sleeping = !inUse
+            if inUse { self.setPace(); self.tick(); return }
+            self.activePinID = nil
+            self.hoverReturn = nil
+            self.timer?.invalidate(); self.timer = nil
+            self.snapshotPoller.invalidate()
+            self.hidePins()
         }
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didHideApplicationNotification,
                      NSWorkspace.didUnhideApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
@@ -456,6 +453,7 @@ final class WindowPinningService: NSObject, ObservableObject {
     }
 
     private func stopMonitoring() {
+        screenUse = nil
         snapshotPoller.invalidate()
         timer?.invalidate(); timer = nil
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
@@ -466,8 +464,8 @@ final class WindowPinningService: NSObject, ObservableObject {
     private func tick() {
         let trace = AOMPerformance.begin("WindowPin.tick")
         defer { AOMPerformance.end("WindowPin.tick", trace) }
-        guard !pins.isEmpty else { return }
-        guard !sleeping, ProcessInfo.processInfo.systemUptime >= spaceTransitionUntil else {
+        guard !pins.isEmpty, !sleeping else { return }
+        guard ProcessInfo.processInfo.systemUptime >= spaceTransitionUntil else {
             snapshotPoller.invalidate()
             hidePins()
             return
