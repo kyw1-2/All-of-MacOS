@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 
 /// 7.28 (DeepSeek roadmap-16 §2.7, HazeOver): everything behind the front
 /// window is dimmed. One click-through overlay per display, just above
@@ -26,6 +27,7 @@ final class WindowDimmer {
 
     private var overlays: [(window: NSWindow, dark: DarkScreen)] = []
     private var timer: Timer?
+    private var screenUse: AnyCancellable?
     private var observers: [NSObjectProtocol] = []
     private var front: (id: CGWindowID, pid: pid_t)?
     private var news: WindowNews?
@@ -47,7 +49,14 @@ final class WindowDimmer {
     }
 
     func start() {
-        guard isEnabled, timer == nil, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        guard isEnabled, screenUse == nil, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+            if inUse { self?.resume() } else { self?.pause() }
+        }
+    }
+
+    private func resume() {
+        guard isEnabled, timer == nil else { return }
         let center = NSWorkspace.shared.notificationCenter
         observers = [
             center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
@@ -58,20 +67,6 @@ final class WindowDimmer {
             },
             NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { WindowDimmer.shared.rebuild() }
-            },
-            // 7.28.1 (check 7): no window-list reads while the Mac or its
-            // displays sleep; one fresh read on wake.
-            center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { WindowDimmer.shared.paused = true }
-            },
-            center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { WindowDimmer.shared.paused = true }
-            },
-            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { WindowDimmer.shared.resume() }
-            },
-            center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { WindowDimmer.shared.resume() }
             },
         ]
         look(every: Self.interval)
@@ -90,10 +85,15 @@ final class WindowDimmer {
     }
 
     func stop() {
+        screenUse = nil
+        pause()
+    }
+
+    private func pause() {
         timer?.invalidate(); timer = nil
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
-        paused = false
+        looking?.cancel(); looking = nil
         follow(nil)
         overlays.forEach { $0.window.orderOut(nil) }
         overlays.removeAll()
@@ -117,6 +117,7 @@ final class WindowDimmer {
     func intensityChanged() { update(force: true) }
 
     private func rebuild() {
+        guard timer != nil else { return }
         overlays.forEach { $0.window.orderOut(nil) }
         overlays = NSScreen.screens.map(Self.makeOverlay)
         lastHole = nil
@@ -144,16 +145,8 @@ final class WindowDimmer {
         return (window, dark)
     }
 
-    /// Set while the Mac or its displays sleep (7.28.1).
-    private var paused = false
-
-    private func resume() {
-        paused = false
-        update(force: true)
-    }
-
     private func update(force: Bool) {
-        guard isEnabled, timer != nil, !paused else { return }
+        guard isEnabled, timer != nil else { return }
         guard let app = NSWorkspace.shared.frontmostApplication,
               !(app.bundleIdentifier.map(excluded.contains) ?? false) else {
             follow(nil)
@@ -194,7 +187,7 @@ final class WindowDimmer {
     }
 
     private func heard() {
-        guard isEnabled, !paused, let front else { return }
+        guard isEnabled, timer != nil, let front else { return }
         if let info = WindowInfoQuery.descriptions(for: [front.id])?.first,
            (info[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue == true, let frame = Self.frame(info) {
             dim(around: frame, force: false)
