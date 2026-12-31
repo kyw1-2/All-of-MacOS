@@ -426,8 +426,13 @@ enum BackupEngine {
         }
         // Part of a folder is no plan: a file that wasn't reached would count as removed.
         guard !sourceScan.stopped, !destinationScan.stopped else { return BackupResult(cancelled: true) }
-        let sensitive = try? destination.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames
-        try checkSourceNames(sourceScan.entries.keys, caseSensitive: sensitive)
+        func tellsCaseApart(_ folder: URL) -> Bool? {
+            try? folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames
+        }
+        // A disk that takes "Doc" and "doc" for one name can't hold both.
+        if tellsCaseApart(source) != false {
+            try checkSourceNames(sourceScan.entries.keys, caseSensitive: tellsCaseApart(destination))
+        }
         respell(&destinationScan.entries, like: sourceScan.entries, in: destination)
         // Taken for missing, so they are copied again and read back.
         for path in set.suspects ?? [] where sourceScan.entries[path] != nil { destinationScan.entries[path]?.modified = .distantPast }

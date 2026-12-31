@@ -27,14 +27,17 @@ final class AOM92MenuBarTests: XCTestCase {
         for bytes in [try JSONEncoder().encode(menu), Data([0])] {
             defaults.set(bytes, forKey: AOMStatusMenuStore.key)
             let store = AOMStatusMenuStore(defaults: defaults)
-            XCTAssertEqual(store.save(.init(), basedOn: 0), .failed)
-            store.restoreDefaults()
-            XCTAssertEqual(defaults.data(forKey: AOMStatusMenuStore.key), bytes)
+            XCTAssertEqual(store.save(.init(panel: ["bar.shelf"]), basedOn: 0), .saved)
+            XCTAssertEqual(defaults.data(forKey: AOMStatusMenuStore.unreadableKey), bytes)
+            XCTAssertEqual(AOMStatusMenuStore(defaults: defaults).layout.panel, ["bar.shelf"])
         }
         defaults.removeObject(forKey: AOMStatusMenuStore.key)
         let first = AOMStatusMenuStore(defaults: defaults), second = AOMStatusMenuStore(defaults: defaults)
         XCTAssertEqual(first.save(.init(panel: ["bar.strip"]), basedOn: 0), .saved)
         XCTAssertEqual(second.save(.init(), basedOn: 0), .conflict)
+        // What the other one saved is there after a reload, and can be changed.
+        XCTAssertEqual(second.layout, first.layout)
+        XCTAssertEqual(second.save(second.layout, basedOn: second.layout.revision), .saved)
         XCTAssertEqual(AOMStatusMenuStore(defaults: defaults).layout.panel, ["bar.strip"])
     }
 

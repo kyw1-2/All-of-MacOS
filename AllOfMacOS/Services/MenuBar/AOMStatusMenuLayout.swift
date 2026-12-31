@@ -259,19 +259,21 @@ struct AOMStatusMenuLayout: Codable, Equatable {
 final class AOMStatusMenuStore: ObservableObject {
     static let shared = AOMStatusMenuStore()
     nonisolated static let key = "AOMStatusMenuLayout"
+    nonisolated static let unreadableKey = "AOMStatusMenuLayout.unreadable"
 
     @Published private(set) var layout: AOMStatusMenuLayout
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.key),
-           let decoded = try? JSONDecoder().decode(AOMStatusMenuLayout.self, from: data),
-           decoded.version <= AOMStatusMenuLayout.currentVersion {
-            layout = decoded
-        } else {
-            layout = AOMStatusMenuLayout()
-        }
+        layout = Self.decode(defaults.data(forKey: Self.key)) ?? AOMStatusMenuLayout()
+    }
+
+    /// Nil when it is damaged or a newer AOM wrote it.
+    private static func decode(_ data: Data?) -> AOMStatusMenuLayout? {
+        guard let data, let saved = try? JSONDecoder().decode(AOMStatusMenuLayout.self, from: data),
+              saved.version <= AOMStatusMenuLayout.currentVersion else { return nil }
+        return saved
     }
 
     enum SaveResult: Equatable { case saved, conflict, failed }
@@ -281,14 +283,19 @@ final class AOMStatusMenuStore: ObservableObject {
     @discardableResult
     func save(_ draft: AOMStatusMenuLayout, basedOn revision: Int) -> SaveResult {
         guard revision == layout.revision else { return .conflict }
-        // A blank fallback is not an empty saved menu. A restore or a
-        // second editor can also have changed the persisted draft.
-        if defaults.object(forKey: Self.key) != nil {
-            guard let data = defaults.data(forKey: Self.key),
-                  let saved = try? JSONDecoder().decode(AOMStatusMenuLayout.self, from: data),
-                  saved.version <= AOMStatusMenuLayout.currentVersion else { return .failed }
-            guard saved == layout else { return .conflict }
-        } else if layout != AOMStatusMenuLayout() { return .conflict }
+        // A restore or a second editor can have changed the saved menu. It is
+        // taken over here, so Reload in the editor shows it.
+        if let stored = defaults.object(forKey: Self.key) {
+            if let saved = Self.decode(stored as? Data) {
+                guard saved == layout else { layout = saved; return .conflict }
+            } else {
+                // Damaged, or from a newer AOM: kept aside, or the menu could never be changed again.
+                defaults.set(stored, forKey: Self.unreadableKey)
+            }
+        } else if layout != AOMStatusMenuLayout() {
+            layout = AOMStatusMenuLayout()
+            return .conflict
+        }
         guard revision < Int.max else { return .failed }
         var next = draft
         next.version = AOMStatusMenuLayout.currentVersion
