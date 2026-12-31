@@ -52,6 +52,8 @@ final class HardwareCareModel: ObservableObject {
     private var helperBattery: BatteryCareMode = .off
     private var connection: NSXPCConnection?
     private var sampling: Timer?
+    private var screenUse: AnyCancellable?
+    private var screenInUse = true
     private var lease: Timer?
     private var demand = 0
     private var samplingInFlight = false
@@ -70,9 +72,21 @@ final class HardwareCareModel: ObservableObject {
     private var powerSource: UUID?
     private var backgroundTimer: Timer?
 
-    func appear() {
+    @MainActor func appear() {
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
         demand += 1
+        guard screenUse == nil else { return }
+        screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+            self?.updateSampling(inUse)
+        }
+    }
+
+    private func updateSampling(_ inUse: Bool) {
+        screenInUse = inUse
+        guard demand > 0, inUse, !terminating else {
+            sampling?.invalidate(); sampling = nil
+            return
+        }
         refreshHelper()
         sampleNow()
         if sampling == nil {
@@ -85,7 +99,7 @@ final class HardwareCareModel: ObservableObject {
 
     func disappear() {
         demand = max(0, demand - 1)
-        if demand == 0 { sampling?.invalidate(); sampling = nil }
+        if demand == 0 { screenUse = nil; sampling?.invalidate(); sampling = nil }
     }
 
     /// What a reading is for. 9.2 (re-review 12-15): the percentage in the
@@ -104,7 +118,9 @@ final class HardwareCareModel: ObservableObject {
     private func sampleNow(_ wished: Part = .all) {
         guard !terminating else { return }
         // An open card shows all of it.
-        let parts = demand > 0 ? .all : wished
+        // A charge restoration or thermal alert still runs while locked,
+        // but doesn't need every sensor just because a card was left open.
+        let parts = demand > 0 && screenInUse ? .all : wished
         // What a reading under way doesn't bring is read right after it.
         guard !samplingInFlight else { asked.formUnion(parts.subtracting(reading)); return }
         samplingInFlight = true
@@ -662,6 +678,7 @@ final class HardwareCareModel: ObservableObject {
 
     func stop() {
         terminating = true
+        screenUse = nil
         updateBackgroundWatch()
         sampling?.invalidate(); sampling = nil
         lease?.invalidate(); lease = nil
