@@ -217,7 +217,7 @@ struct AnnotationBackgroundPanel: View {
             }
             if all.count > 8 {
                 Button(showsAllGradients ? "Show Less" : "Show More") { showsAllGradients.toggle() }
-                    .buttonStyle(.link).font(AOMFont.caption)
+                    .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
             }
             if on(.gradient) && background.gradientPreset == .custom {
                 Text("From").font(AOMFont.caption).foregroundStyle(.aomGuide)
@@ -247,7 +247,7 @@ struct AnnotationBackgroundPanel: View {
                     Button(showsAllWallpapers ? "Show Less" : "Show All \(wallpapers.count)") {
                         showsAllWallpapers.toggle()
                     }
-                    .buttonStyle(.link).font(AOMFont.caption)
+                    .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
                 }
             }
         }

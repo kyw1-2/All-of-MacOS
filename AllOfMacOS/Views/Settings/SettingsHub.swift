@@ -711,7 +711,7 @@ struct SettingsHubView: View {
                 }
                 .fixedSize()
                 Button("Clear Search") { if displayed == searchContext, sheet == nil { query = "" } }
-                    .buttonStyle(.link)
+                    .buttonStyle(AOMSoftButtonStyle())
             }
             .frame(maxHeight: .infinity)
         } else {

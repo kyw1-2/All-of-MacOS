@@ -580,7 +580,7 @@ struct ModernGesturesWorkspace: View {
                         if activeScope { selectScope(.all) }
                         selectedDeviceCategory = .all
                     }
-                    .buttonStyle(.link)
+                    .buttonStyle(AOMSoftButtonStyle())
                     .fixedSize()
                     .accessibilityLabel("Clear scope and input filters")
                     .help("Clear scope and input filters. Keep the current search.")

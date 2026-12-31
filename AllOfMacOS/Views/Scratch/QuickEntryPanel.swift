@@ -204,7 +204,7 @@ struct QuickEntryView: View {
                     if let fix {
                         if QuickEntryController.opensPrivacy(fix, destination: controller.destination) {
                             Button(fix) { QuickEntryStore.openPrivacy(for: controller.destination) }
-                                .buttonStyle(.link).font(AOMFont.caption)
+                                .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
                         } else {
                             Text(fix).font(AOMFont.caption)
                         }

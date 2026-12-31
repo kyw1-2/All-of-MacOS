@@ -102,7 +102,7 @@ struct SettingsChangedPane<Rows: View>: View {
                     if log.changes.count > Self.short {
                         AOMRowDivider()
                         Button(showsAll ? "Show Fewer" : "Show All \(log.changes.count)") { showsAll.toggle() }
-                            .buttonStyle(.link)
+                            .buttonStyle(AOMSoftButtonStyle())
                             .padding(.horizontal, AOMSpace.rowInset)
                             .frame(minHeight: AOMSize.rowStandard)
                     }

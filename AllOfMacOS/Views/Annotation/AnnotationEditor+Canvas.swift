@@ -222,8 +222,8 @@ extension AnnotationEditorView {
                 .lineLimit(2)
             if !isWriting, let url = lastSavedURL, message.hasPrefix("Saved ") {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                    .buttonStyle(.link)
-                    .font(AOMFont.callout.weight(.medium))
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .controlSize(.small)
             }
         }
         .padding(.horizontal, AOMSpace.x3).padding(.vertical, AOMSpace.x1 + 1)

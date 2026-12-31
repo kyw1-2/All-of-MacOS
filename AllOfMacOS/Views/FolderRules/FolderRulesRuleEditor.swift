@@ -304,7 +304,7 @@ struct FolderRulesTurnOnPreview: View {
                 }
                 if ready.count > 8 {
                     Button(expanded ? "Show Fewer" : "Show All \(ready.count) Items") { expanded.toggle() }
-                        .buttonStyle(.link)
+                        .buttonStyle(AOMSoftButtonStyle())
                         .padding(.horizontal, AOMSpace.rowInset)
                         .padding(.vertical, AOMSpace.x2)
                 }
@@ -1052,7 +1052,7 @@ struct FolderRulesResultTable: View {
             // while every eligible target is outside the current filter.
             if tally.pickedReady > 0 {
                 Button("Show \(tally.pickedReady) Selected") { show(.picked) }
-                    .buttonStyle(.link)
+                    .buttonStyle(AOMSoftButtonStyle())
                     .padding(.horizontal, AOMSpace.rowInset)
                     .padding(.top, AOMSpace.x2)
             }
@@ -1064,7 +1064,7 @@ struct FolderRulesResultTable: View {
                     Label("\(other) selected on other pages", systemImage: "checklist")
                         .aomText(AOMFont.callout, AOMColor.textGuide)
                     if scope != .picked {
-                        Button("Show Selected") { show(.picked) }.buttonStyle(.link)
+                        Button("Show Selected") { show(.picked) }.buttonStyle(AOMSoftButtonStyle())
                     }
                 }
                 .padding(.horizontal, AOMSpace.rowInset)
@@ -1083,10 +1083,10 @@ struct FolderRulesResultTable: View {
         let guidance = reviewGuidance(count: count, available: available, gateOpen: gateOpen)
         HStack(spacing: AOMSpace.x2) {
             if scope == .picked {
-                Button("Show All Results") { show(.all) }.buttonStyle(.link)
+                Button("Show All Results") { show(.all) }.buttonStyle(AOMSoftButtonStyle())
             } else {
                 Button(all ? "Deselect All" : "Select All (\(readyCount))") { model.pickAll(!all) }
-                    .buttonStyle(.link)
+                    .buttonStyle(AOMSoftButtonStyle())
                     .disabled(FolderRulesPageSamples.enabled)
                     .monospacedDigit()
                     .accessibilityLabel(all ? "Deselect all eligible items" :
