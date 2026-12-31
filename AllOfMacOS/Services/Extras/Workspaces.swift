@@ -105,7 +105,7 @@ final class Workspaces: ObservableObject, AOMExtraService {
         // After a move under way.
         queue.sync(flags: .barrier) {}
         // 9.6.2: one that doesn't go back stays written down for the next start.
-        owed = away.values.joined().filter { !Self.write(Self.home(of: $0).origin, to: $0.target.window, within: 0.3) }.map(Saved.init)
+        owed += away.values.joined().filter { !Self.write(Self.home(of: $0).origin, to: $0.target.window, within: 0.3) }.map(Saved.init)
         (current, away, last, next, isMoving, refusedKeys) = (1, [:], [:], nil, false, 0)
         save()
     }
@@ -180,7 +180,9 @@ final class Workspaces: ObservableObject, AOMExtraService {
         guard isOn, !isMoving, number != current, (1...WorkspacePlan.count).contains(number),
               let front = WindowManager.shared.captureTarget() else { return false }
         isMoving = true
+        let epoch = epoch
         WindowManager.shared.readWindows(holdsPlacing: false) { [self] windows in
+            guard epoch == self.epoch else { return }
             let item = parkable((windows ?? []).filter { Self.same($0.target, front) })
             guard isOn, let one = item.first else {
                 isMoving = false
@@ -188,7 +190,6 @@ final class Workspaces: ObservableObject, AOMExtraService {
                 return
             }
             deaf = Date().addingTimeInterval(0.6)
-            let epoch = epoch
             away[number, default: []].append(one)
             save()
             move([(one, one.parked)]) { [self] landed in
@@ -400,9 +401,10 @@ final class Workspaces: ObservableObject, AOMExtraService {
         }
         owed = saved
         guard !saved.isEmpty else { save(); return }
+        let epoch = epoch
         WindowManager.shared.readWindows(holdsPlacing: false) { [self] windows in
             // Nothing was read: they stay written down.
-            guard let windows else { return }
+            guard epoch == self.epoch, let windows else { return }
             owed = saved.filter { one in
                 guard let window = windows.first(where: { $0.target.pid == one.pid && SwitcherWindowList.close($0.frame, one.parked, tolerance: 12) }) else { return false }
                 return !Self.write(one.home.origin, to: window.target.window, within: 0.3)
