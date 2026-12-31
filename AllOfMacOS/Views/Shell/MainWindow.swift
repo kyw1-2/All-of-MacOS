@@ -35,7 +35,8 @@ struct MainWindow: View {
         shell
             .overlay {
                 if showTutorial {
-                    TutorialOverlayView(isPresented: $showTutorial)
+                    // Over the page, not in it: it takes the page's buttons by hand.
+                    TutorialOverlayView(isPresented: $showTutorial).aomButtonDefaults()
                 }
             }
             // Only an isolated preview shows it here; else the launcher opens.

@@ -1104,7 +1104,7 @@ struct FolderRulesResultTable: View {
             .monospacedDigit()
             .help(guidance ?? "Shows the changes once more, then makes them")
             .accessibilityHint(guidance ?? "Confirm the changes before this one-time run")
-            .sheet(isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } })) {
+            .aomSheet(isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } })) {
                 if let review = confirmation {
                     AOMFolderReview(name: review.rule.name, offPage: offPage,
                                     summary: Self.runReview(review.items, approves: !review.rule.actionsNeedingApproval.isEmpty),

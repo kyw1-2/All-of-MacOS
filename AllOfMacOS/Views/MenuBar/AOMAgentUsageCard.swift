@@ -140,7 +140,7 @@ struct AOMAgentUsageButton<Style: ButtonStyle, Content: View>: View {
             .accessibilityValue(cell.accessibleValue)
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(cell.signsIn ? "Opens its sign-in in your browser" : "Show usage details and refresh options")
-            .popover(isPresented: $showing) {
+            .aomPopover(isPresented: $showing) {
                 AOMUsageDetails(cell: cell, close: { showing = false }, open: open)
                     .padding(AOMSpace.x4)
                     .frame(width: AOMSize.menuPanelWidth)

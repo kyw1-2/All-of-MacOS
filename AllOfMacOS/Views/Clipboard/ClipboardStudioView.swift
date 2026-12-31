@@ -524,7 +524,7 @@ struct ClipboardStudioView: View {
         let active = clipboardLifecycle(page, pending: snapshot == nil)
         let sheets = clipboardSheets(active)
         return clipboardDialogs(sheets)
-            .sheet(item: $copyReview) { review in copyPreview(review) }
+            .aomSheet(item: $copyReview) { review in copyPreview(review) }
             .onChange(of: showsInspector) { _, open in
                 if !open && pageActivity.isActive && selection.cursor != nil { focusCollection() }
             }
@@ -1033,7 +1033,8 @@ struct ClipboardStudioView: View {
     private func listLayout(_ snapshot: ClipboardResultSnapshot) -> some View {
         let entries = snapshot.entries
         let sections = ageSections(snapshot)
-        let fallback = sections.isEmpty ? (isNarrowed ? nil : snapshot.ids.first) : sections.first?.rows.first?.id
+        // 9.16: a search shows its first match too, so one result is read without a click.
+        let fallback = sections.first?.rows.first?.id ?? snapshot.ids.first
         // Displaying an automatic preview is not selection for a command.
         let several = selection.isPicking || selection.chosen.count > 1
         let preview = several ? nil : snapshot.preview(selected: selection.single, fallback: fallback)

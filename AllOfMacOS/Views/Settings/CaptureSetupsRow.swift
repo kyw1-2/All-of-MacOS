@@ -42,7 +42,7 @@ struct CaptureSetupsRow: View {
         .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
         .accessibilityLabel(setup.title)
         .accessibilityHint("Shows which settings change")
-        .popover(isPresented: Binding(get: { asked == setup }, set: { if !$0, asked == setup { asked = nil } }), arrowEdge: .bottom) {
+        .aomPopover(isPresented: Binding(get: { asked == setup }, set: { if !$0, asked == setup { asked = nil } }), arrowEdge: .bottom) {
             CaptureSetupPreview(setup: setup) {
                 SettingsChangeLog.shared.by(.you)
                 applied = (setup, setup.apply())

@@ -511,7 +511,7 @@ struct AOMDeskLayouts: View {
         .onReceive(WindowManager.shared.$layouts) { layouts = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Kept layouts")
-        .sheet(item: $review) { item in
+        .aomSheet(item: $review) { item in
             AOMLayoutReview(layout: item.layout, plan: item.plan, cancel: { review = nil }) {
                 review = nil
                 apply(item.layout, plan: item.plan)
