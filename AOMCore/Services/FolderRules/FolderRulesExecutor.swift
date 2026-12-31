@@ -13,6 +13,12 @@ public struct FolderRuleFailure: Error, Equatable {
         let text = (error as NSError).localizedDescription
         return FolderRuleFailure(text.isEmpty ? fallback : text)
     }
+
+    /// The same, and where the original is when it could not be put back.
+    static func wrapping(_ error: Error, _ fallback: String, leftInTrash item: String?) -> FolderRuleFailure {
+        let failure = wrapping(error, fallback)
+        return item.map { FolderRuleFailure("\(failure.message) “\($0)” is still in the Trash.") } ?? failure
+    }
 }
 
 /// How to reverse one step. Moves, renames and the Trash keep where the item

@@ -72,3 +72,14 @@ final class FileOpeningTests: XCTestCase {
                        "“a.pdf” and 1 more did not open. They may have been moved or deleted.")
     }
 }
+
+/// 9.16: a rule that failed and could not put the original back says where it is.
+final class LeftInTrashTests: XCTestCase {
+    func testTheOriginalIsNamedOnlyWhenItStayedInTheTrash() {
+        let full = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+        let plain = FolderRuleFailure.wrapping(full, "Couldn't save the optimized image.")
+        XCTAssertEqual(FolderRuleFailure.wrapping(full, "Couldn't save the optimized image.", leftInTrash: nil), plain)
+        XCTAssertEqual(FolderRuleFailure.wrapping(full, "Couldn't save the optimized image.", leftInTrash: "photo.png").message,
+                       plain.message + " “photo.png” is still in the Trash.")
+    }
+}

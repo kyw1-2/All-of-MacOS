@@ -242,7 +242,7 @@ public enum FolderRulesImageOptimizer {
         } catch {
             // Put the original back where it was before reporting.
             let isBack = (try? fileManager.moveItem(at: trashed, to: item)) != nil
-            throw FolderRuleFailure.wrapping(error, "Couldn't save the optimized image.\(isBack ? "" : " The original is still in the Trash.")")
+            throw FolderRuleFailure.wrapping(error, "Couldn't save the optimized image.", leftInTrash: isBack ? nil : trashed.lastPathComponent)
         }
         let formatNote = plan.changesFormat ? " as \(plan.output.title)" : ""
         let summary = "Optimized\(formatNote): \(details.joined(separator: ", ")); the original is in the Trash"
