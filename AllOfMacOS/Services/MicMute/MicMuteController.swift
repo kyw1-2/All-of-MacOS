@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import CoreAudio
 
 /// The default microphone as the mute helper sees it. The real one goes
@@ -100,8 +101,11 @@ final class MicMuteController: ObservableObject {
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var holdWatchdog: Timer?
+    private var keyScreen: AnyCancellable?
+    private var screenInUse = true
     private let appCenter: NotificationCenter
     private let workspaceCenter: NotificationCenter
+    private let sessionCenter: NotificationCenter
     private var holdObservers: [(NotificationCenter, NSObjectProtocol)] = []
     private var launchObserver: NSObjectProtocol?
     private var systemListener: AOMPropertyListener?
@@ -112,7 +116,9 @@ final class MicMuteController: ObservableObject {
     private var statusItem: NSStatusItem?
 
     init(hardware: MicMuteHardware, defaults: UserDefaults, hud: MicMuteHUDPresenting?, usesSystemHUD: Bool = false,
-         appCenter: NotificationCenter = .default, workspaceCenter: NotificationCenter = NSWorkspace.shared.notificationCenter) {
+         appCenter: NotificationCenter = .default, workspaceCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
+         sessionCenter: NotificationCenter = DistributedNotificationCenter.default()) {
+        self.sessionCenter = sessionCenter
         self.appCenter = appCenter
         self.workspaceCenter = workspaceCenter
         self.hardware = hardware
@@ -246,7 +252,8 @@ final class MicMuteController: ObservableObject {
         case .pressed:
             // Pause AOM stops push-to-talk from opening the microphone; a
             // release is always honoured so the microphone never stays open.
-            guard AutomationGate.isOn else { return }
+            guard moduleOn, pushToTalkEnabled, screenInUse, AutomationGate.isOn,
+                  !started || !ScreenLock.isLocked else { return }
             reconcile()
             perform(machine.keyDown())
             if machine.talking { startHoldWatchdog() }
@@ -261,6 +268,8 @@ final class MicMuteController: ObservableObject {
         // Neither the release nor another watchdog tick is guaranteed before
         // this process stops receiving input. End only a hold we opened.
         for (center, name) in [(appCenter, NSApplication.willTerminateNotification),
+                               (sessionCenter, Notification.Name("com.apple.screenIsLocked")),
+                               (workspaceCenter, NSWorkspace.screensDidSleepNotification),
                                (workspaceCenter, NSWorkspace.willSleepNotification),
                                (workspaceCenter, NSWorkspace.sessionDidResignActiveNotification)] {
             let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -336,7 +345,18 @@ final class MicMuteController: ObservableObject {
             if let release = tracker.reset() { handle(release) }
             tracker = PushToTalkTracker(key: pushToTalkKey)
         }
-        if moduleOn && pushToTalkEnabled { installKeyMonitors() } else { removeKeyMonitors() }
+        if moduleOn && pushToTalkEnabled {
+            if keyScreen == nil {
+                keyScreen = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+                    guard let self else { return }
+                    self.screenInUse = inUse
+                    if inUse { self.installKeyMonitors() } else { self.removeKeyMonitors() }
+                }
+            }
+        } else {
+            keyScreen = nil
+            removeKeyMonitors()
+        }
         if moduleOn && autoMuteEnabled && !autoMuteApps.isEmpty { installLaunchObserver() } else { removeLaunchObserver() }
         if moduleOn && (showsMenuBarIndicator || pushToTalkEnabled || autoMuteEnabled) { installAudioListeners() } else { removeAudioListeners() }
         updateIndicator()
@@ -463,7 +483,7 @@ final class MicMuteController: ObservableObject {
     var showsIndicator: Bool { statusItem != nil }
 
     private func updateIndicator() {
-        let shouldShow = started && showsMenuBarIndicator && isMuted && hardware.deviceID() != nil
+        let shouldShow = started && moduleOn && showsMenuBarIndicator && isMuted && hardware.deviceID() != nil
         if shouldShow {
             if statusItem == nil { statusItem = makeStatusItem() }
             statusItem?.button?.toolTip = "Microphone muted" + (deviceName.map { " (\($0))" } ?? "")

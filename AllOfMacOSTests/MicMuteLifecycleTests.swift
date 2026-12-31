@@ -27,9 +27,10 @@ final class MicMuteLifecycleTests: XCTestCase {
         defaults.set(true, forKey: MicMuteController.Keys.pushToTalk)
         let mic = Mic(), center = NotificationCenter()
         let controller = MicMuteController(hardware: mic, defaults: defaults, hud: nil,
-                                           appCenter: center, workspaceCenter: center)
+                                           appCenter: center, workspaceCenter: center, sessionCenter: center)
         let key = controller.pushToTalkKey
         for event in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification,
+                      NSWorkspace.screensDidSleepNotification, Notification.Name("com.apple.screenIsLocked"),
                       NSApplication.willTerminateNotification] {
             mic.writes = []
             controller.handleFlagsChanged(keyCode: key.keyCode, flags: key.deviceMask)
