@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// 7.4 (Ice, Hidden Bar): two menu bar items, a chevron and a divider left
 /// of it. Items you ⌘-drag left of the divider are hidden: collapsing widens
@@ -35,7 +36,10 @@ final class MenuBarHider: NSObject {
     /// 7.8 (Codex HB-01): the countdown to hiding again, checked every
     /// second; it starts over while the menu bar is in use.
     private var rehideTimer: Timer?
-    private var rehideDeadline: TimeInterval = 0
+    private var rehideDeadline: TimeInterval?
+    private var screenUse: AnyCancellable?
+    private var screenInUse = true
+    private var needsInitialRead = false
     /// 7.6 (Codex MB04): the delayed collapse after a start, cancelled by stop.
     private var startCollapse: DispatchWorkItem?
 
@@ -61,7 +65,23 @@ final class MenuBarHider: NSObject {
         native = MenuBarNativeHiding.isAvailable
         // 7.10: Bartender's click / scroll / hover on empty menu bar space —
         // started once the hide arrow exists (Gemini 7.10: before it, nothing was installed).
-        defer { MenuBarTriggers.shared.start() }
+        defer {
+            screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+                guard let self else { return }
+                self.screenInUse = inUse
+                if inUse {
+                    self.endArranging()
+                    MenuBarTriggers.shared.start()
+                    self.scheduleRehide()
+                    if self.needsInitialRead { self.readInitialIcons() }
+                } else {
+                    MenuBarTriggers.shared.stop(pausing: true)
+                    self.hoverWork?.cancel(); self.hoverWork = nil
+                    self.rehideTimer?.invalidate(); self.rehideTimer = nil
+                    if self.native { MenuBarNativeHiding.shared.cancelTemporaryReveal() }
+                }
+            }
+        }
         if native { startNative(); return }
         // Items are added right to left, so the chevron comes first and the
         // divider lands on its left.
@@ -93,9 +113,9 @@ final class MenuBarHider: NSObject {
         toggle = makeToggle(tip: "Hidden menu bar icons · click to show or hide · ⌥-click shows all · right-click for options")
         // Know where the clock and every icon are without opening Settings
         // (the clock hand-off and item hotkeys need them; Gemini 7.10).
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            let model = MenuBarLayoutModel.shared
-            if AXIsProcessTrusted(), model.items.isEmpty { model.refresh(quietly: true, reveal: false, onlyMissingPictures: true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak toggle] in
+            guard let self, let toggle, self.toggle === toggle else { return }
+            self.readInitialIcons()
         }
         isCollapsed = false
         updateAppearance()
@@ -107,6 +127,13 @@ final class MenuBarHider: NSObject {
             startCollapse = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
         }
+    }
+
+    private func readInitialIcons() {
+        needsInitialRead = !screenInUse
+        guard screenInUse else { return }
+        let model = MenuBarLayoutModel.shared
+        if AXIsProcessTrusted(), model.items.isEmpty { model.refresh(quietly: true, reveal: false, onlyMissingPictures: true) }
     }
 
     /// The chevron both hiding methods share.
@@ -183,6 +210,8 @@ final class MenuBarHider: NSObject {
     }
 
     func stop() {
+        screenUse = nil
+        needsInitialRead = false
         MenuBarTriggers.shared.stop()
         arrangingBefore = nil
         startCollapse?.cancel()
@@ -294,7 +323,7 @@ final class MenuBarHider: NSObject {
     }
 
     func endArranging() {
-        guard let before = arrangingBefore else { return }
+        guard screenInUse, let before = arrangingBefore else { return }
         // Still dragging, or a menu is open: try again shortly.
         if NSEvent.pressedMouseButtons != 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { MenuBarHider.shared.endArranging() }
@@ -616,6 +645,11 @@ final class MenuBarHider: NSObject {
         let seconds = Self.rehideSeconds
         guard seconds > 0 else { return }
         rehideDeadline = ProcessInfo.processInfo.systemUptime + seconds
+        scheduleRehide()
+    }
+
+    private func scheduleRehide() {
+        guard screenInUse, rehideDeadline != nil, rehideTimer == nil else { return }
         let timer = Timer(timeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated { MenuBarHider.shared.tickRehide() }
         }
@@ -625,6 +659,7 @@ final class MenuBarHider: NSObject {
     }
 
     private func cancelRehide() {
+        rehideDeadline = nil
         rehideTimer?.invalidate()
         rehideTimer = nil
     }
@@ -633,15 +668,16 @@ final class MenuBarHider: NSObject {
     /// the pointer on it, a menu open (theirs or another app's) or a mouse
     /// button held (a ⌘-drag) restart it from the full time.
     private func tickRehide() {
-        guard !isCollapsed, toggle != nil, !MenuBarTriggers.shared.wideHold else { cancelRehide(); return }
+        guard let deadline = rehideDeadline, !isCollapsed, toggle != nil, !MenuBarTriggers.shared.wideHold else { cancelRehide(); return }
         let now = ProcessInfo.processInfo.systemUptime
         // 9.2: whether a menu is open takes the list of every window, so it is
         // asked when the time is up, not twice a second until then.
         let busy = MenuBarRehidePolicy.isBusy(pointerInMenuBar: Self.pointerInMenuBar(),
-                                               menuOpen: now >= rehideDeadline && Self.menuIsOpen(),
+                                               menuOpen: now >= deadline && Self.menuIsOpen(),
                                                buttonsDown: NSEvent.pressedMouseButtons != 0)
-        rehideDeadline = MenuBarRehidePolicy.deadline(now: now, current: rehideDeadline, busy: busy, seconds: Self.rehideSeconds)
-        if MenuBarRehidePolicy.shouldCollapse(now: now, deadline: rehideDeadline, busy: busy) {
+        let next = MenuBarRehidePolicy.deadline(now: now, current: deadline, busy: busy, seconds: Self.rehideSeconds)
+        rehideDeadline = next
+        if MenuBarRehidePolicy.shouldCollapse(now: now, deadline: next, busy: busy) {
             cancelRehide()
             collapse()
         }

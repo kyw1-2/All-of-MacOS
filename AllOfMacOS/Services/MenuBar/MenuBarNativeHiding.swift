@@ -233,6 +233,7 @@ final class MenuBarNativeHiding: ObservableObject {
     /// Lets one hidden app show (its icons come back where they were) until
     /// its menu closes and the pointer leaves the menu bar.
     func showTemporarily(_ bundle: String, then: @escaping () -> Void) {
+        guard AOMScreenUse.shared.isInUse else { return }
         guard isHolding, let current = allowed else { then(); return }
         // Already let back: start its time over (Gemini 7.10: it could vanish
         // just before the click).
@@ -268,7 +269,7 @@ final class MenuBarNativeHiding: ObservableObject {
         var quietTicks = 0
         // Bartender's "Delay before hiding temporarily shown menu bar items"
         // (15 s); the clock's lift ends as soon as its panel closes.
-        let needed = bundle == nil ? 3 : max(3, Int(MenuBarPrefs.temporaryShowSeconds * 2))
+        let needed = bundle == nil ? 3 : max(3, Int(min(120, max(1, MenuBarPrefs.temporaryShowSeconds)) * 2))
         let timer = Timer(timeInterval: 0.5, repeats: true) { _ in
             MainActor.assumeIsolated {
                 let native = MenuBarNativeHiding.shared
@@ -285,6 +286,12 @@ final class MenuBarNativeHiding: ObservableObject {
     private func endLift() {
         lift?.timer?.invalidate()
         lift = nil
+    }
+
+    func cancelTemporaryReveal() {
+        guard lift != nil else { return }
+        endLift()
+        hide(hiding)
     }
 
     // MARK: The clock
@@ -319,13 +326,14 @@ final class MenuBarNativeHiding: ObservableObject {
         let clock = clocks[index]
         // A request still on its way must not put the restriction back (Gemini 7.10).
         generation &+= 1
-        let keep = hiding
+        let ticket = generation
+        lift = (nil, nil)
         if let assertion { AOMMenuBarNativeInvalidate(assertion) }
         assertion = nil
-        hiding = keep
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self, self.generation == ticket else { return }
             AOMMenuShelfController.shared.activate(clock, retry: "Click the clock again.")
-            MenuBarNativeHiding.shared.startLift(bundle: nil)
+            self.startLift(bundle: nil)
         }
         return true
     }

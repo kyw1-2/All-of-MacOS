@@ -322,7 +322,7 @@ final class MenuBarTriggers {
     private(set) var wideHold = false
 
     func start() {
-        stop()
+        guard screenObserver == nil else { return }
         readBands()
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                                 object: nil, queue: .main) { _ in
@@ -331,16 +331,11 @@ final class MenuBarTriggers {
                 MenuBarTriggers.shared.applyWideRule()
             }
         }
-        // "Active screen": the one in use changes as you move between apps.
-        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { MenuBarTriggers.shared.applyWideRule() }
-        }
         reconfigure()
         applyWideRule()
     }
 
-    func stop() {
+    func stop(pausing: Bool = false) {
         for item in [monitor, localMonitor].compactMap({ $0 }) { NSEvent.removeMonitor(item) }
         monitor = nil
         localMonitor = nil
@@ -353,11 +348,13 @@ final class MenuBarTriggers {
         arrangeEnd = nil
         hoverWork?.cancel()
         hoverHideWork?.cancel()
+        hoverWork = nil
+        hoverHideWork = nil
         revealedByHover = false
         arranging = false
         settleUntil = 0
         arrangementRevision &+= 1
-        wideHold = false
+        if !pausing { wideHold = false }
     }
 
     /// Pure: the events the current settings need. Clicks are always
@@ -373,7 +370,13 @@ final class MenuBarTriggers {
 
     /// Re-installs the monitor when a setting changed what it must watch.
     func reconfigure() {
-        guard MenuBarHider.shared.isRunning else { return }
+        guard screenObserver != nil, MenuBarHider.shared.isRunning else { return }
+        if !MenuBarPrefs.showOnHover {
+            hoverWork?.cancel(); hoverWork = nil
+            hoverHideWork?.cancel(); hoverHideWork = nil
+            revealedByHover = false
+        }
+        if arranging, !MenuBarPrefs.commandDragShowsAll { endArranging() }
         let wanted = Self.mask(click: MenuBarPrefs.showOnEmptyClick, scroll: MenuBarPrefs.showOnScroll,
                                hover: MenuBarPrefs.showOnHover, commandDrag: MenuBarPrefs.commandDragShowsAll)
         guard wanted != mask || monitor == nil else { return }
@@ -433,7 +436,11 @@ final class MenuBarTriggers {
             // macOS 27 ignores the clock while anything is hidden: hand it over.
             if MenuBarNativeHiding.shared.handleClockClick(at: point) { return }
             guard MenuBarPrefs.showOnEmptyClick else { return }
-            MenuBarHitTest.whenEmpty(at: point) { MenuBarHider.shared.toggleFromTrigger(on: Self.screen(at: point)) }
+            let revision = arrangementRevision
+            MenuBarHitTest.whenEmpty(at: point) { [weak self] in
+                guard self?.arrangementRevision == revision, MenuBarPrefs.showOnEmptyClick else { return }
+                MenuBarHider.shared.toggleFromTrigger(on: Self.screen(at: point))
+            }
         case .leftMouseUp:
             if arranging { endArranging() }
         case .scrollWheel:
@@ -459,10 +466,12 @@ final class MenuBarTriggers {
             self.hoverWork = nil
             let now = NSEvent.mouseLocation
             guard self.inBar(now), MenuBarHider.shared.isCollapsed, NSEvent.pressedMouseButtons == 0 else { return }
+            let revision = self.arrangementRevision
             MenuBarHitTest.whenEmpty(at: now) {
                 // The answer can come late: only if the pointer is still there.
                 let triggers = MenuBarTriggers.shared
-                guard triggers.inBar(NSEvent.mouseLocation), MenuBarHider.shared.isCollapsed else { return }
+                guard triggers.arrangementRevision == revision, triggers.inBar(NSEvent.mouseLocation),
+                      MenuBarHider.shared.isCollapsed else { return }
                 triggers.revealByHover()
             }
         }
@@ -473,6 +482,7 @@ final class MenuBarTriggers {
     /// Shown by resting the pointer (on empty space or on the hide arrow): hidden again
     /// when it leaves the menu bar for the hover-hide delay.
     func revealByHover() {
+        guard screenObserver != nil, MenuBarPrefs.showOnHover else { return }
         revealedByHover = true
         MenuBarHider.shared.revealFromTrigger(on: Self.screen(at: NSEvent.mouseLocation))
     }
@@ -518,9 +528,21 @@ final class MenuBarTriggers {
 
     /// "Show all menu bar items when active screen is bigger than …".
     func applyWideRule() {
+        guard screenObserver != nil else { return }
+        let threshold = MenuBarPrefs.showAllWiderThan
+        if threshold > 0, activationObserver == nil {
+            activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { MenuBarTriggers.shared.applyWideRule() }
+            }
+        } else if threshold <= 0, let activationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
+            self.activationObserver = nil
+        }
+        guard threshold > 0 || wideHold else { return }
         let mouse = NSEvent.mouseLocation
         let width = NSScreen.containing(mouse)?.frame.width ?? 0
-        let wide = MenuBarTriggerPolicy.showsAll(screenWidth: width, threshold: MenuBarPrefs.showAllWiderThan)
+        let wide = MenuBarTriggerPolicy.showsAll(screenWidth: width, threshold: threshold)
         guard wide != wideHold else { return }
         wideHold = wide
         if wide { MenuBarHider.shared.expand(all: true, holdOpen: true) } else { MenuBarHider.shared.collapse(quiet: true) }
