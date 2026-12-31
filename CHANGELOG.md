@@ -1,3 +1,7 @@
+## [9.15.1] - 2026-12-31 — A HomePod that comes back
+
+- **Audio over AirPlay**: when a HomePod dropped out for a moment and the Mac slept or it reconnected right then, the next short gap no longer ends its sound at once. It gets the full 1.5 seconds again.
+
 ## [9.15.0] - 2026-12-31 — One clock, one edge
 
 - **Time** is written one way in the whole app, 18:30. Today and the panel had a 24-hour clock while Focus, Recap, Files, the launcher and backups said 6:30 PM of the same evening.
