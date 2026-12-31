@@ -153,6 +153,34 @@ final class AOM931Read28Tests: XCTestCase {
         }
     }
 
+    func testIdleQuitsWaitForUnlockAndSessionGraceAfterWake() {
+        let bench = Bench("away")
+        defer { bench.close() }
+        bench.settings.settings.idleAppsEnabled = true
+        var now = t0
+        let idle = FocusIdleAppsController(system: bench.desk, settings: bench.settings, lists: bench.lists,
+                                          activity: bench.activity, clock: { now }, schedules: false)
+        let workspace = NotificationCenter(), session = NotificationCenter()
+        let screen = AOMScreenUse(workspace: workspace, session: session)
+        idle.refresh()
+        idle.followScreen(screen)
+        session.post(name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+        workspace.post(name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
+        workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+        now = t0.addingTimeInterval(7200)
+        idle.evaluate()
+        workspace.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        now = now.addingTimeInterval(300)
+        idle.evaluate()
+        session.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        idle.evaluate()
+        XCTAssertTrue(bench.desk.asked.isEmpty)
+        now = now.addingTimeInterval(FocusIdleAppsController.wakeGrace + 1)
+        idle.evaluate()
+        XCTAssertEqual(bench.desk.asked, [7])
+    }
+
     func testAnAppThatDoesNotHideIsAskedOnce() {
         let bench = Bench("hide")
         defer { bench.close() }

@@ -61,6 +61,7 @@ final class FocusIdleAppsController: ObservableObject {
     private(set) var tracker: FocusIdleTracker
     private var observers: [NSObjectProtocol] = []
     private var pauses: AnyCancellable?
+    private var screenUse: AnyCancellable?
     private var masterSwitch: NSKeyValueObservation?
     private var evaluationTimer: Timer?
     private var pressureSource: DispatchSourceMemoryPressure?
@@ -152,15 +153,15 @@ final class FocusIdleAppsController: ObservableObject {
             MainActor.assumeIsolated { self?.scheduleEvaluation(after: 1) }
         }
         masterSwitch = AutomationGate.observe { [weak self] in self?.scheduleEvaluation(after: 1) }
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
-                     NSWorkspace.sessionDidResignActiveNotification] {
-            observe(name) { [weak self] _ in self?.wentAway() }
-        }
-        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
-                     NSWorkspace.sessionDidBecomeActiveNotification] {
-            observe(name) { [weak self] _ in self?.cameBack() }
-        }
+        followScreen(.shared)
         evaluate()
+    }
+
+    func followScreen(_ screen: AOMScreenUse) {
+        screenUse = screen.$isInUse.sink { [weak self] inUse in
+            guard let self, self.away == inUse else { return }
+            if inUse { self.cameBack() } else { self.wentAway() }
+        }
     }
 
     private func deactivate() {
@@ -169,6 +170,8 @@ final class FocusIdleAppsController: ObservableObject {
         for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         observers.removeAll()
         pauses = nil
+        screenUse = nil
+        away = false
         masterSwitch = nil
         evaluationTimer?.invalidate()
         evaluationTimer = nil
@@ -208,11 +211,13 @@ final class FocusIdleAppsController: ObservableObject {
         away = true
         evaluationTimer?.invalidate()
         evaluationTimer = nil
+        updatePressureSource()
     }
 
     func cameBack() {
         away = false
         actionsAllowedAfter = clock().addingTimeInterval(Self.wakeGrace)
+        updatePressureSource()
         scheduleEvaluation(after: Self.wakeGrace + 1)
     }
 
@@ -232,7 +237,7 @@ final class FocusIdleAppsController: ObservableObject {
     /// Decides for every running app with a rule, acts on what is due and
     /// waits for the next threshold.
     func evaluate() {
-        guard isActive else { return }
+        guard isActive, !away else { return }
         let now = clock()
         checkPendingQuits(now: now)
         let rulesByID = Dictionary(rules.map { ($0.bundleID, $0) }, uniquingKeysWith: { first, _ in first })
@@ -435,7 +440,7 @@ final class FocusIdleAppsController: ObservableObject {
     // MARK: Memory pressure
 
     private func updatePressureSource() {
-        let wanted = schedules && isActive && settings.settings.memoryPressureEnabled
+        let wanted = schedules && isActive && !away && settings.settings.memoryPressureEnabled
         if wanted, pressureSource == nil {
             let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
             source.setEventHandler { [weak self, weak source] in
@@ -493,7 +498,7 @@ final class FocusIdleAppsController: ObservableObject {
             guard let self else { return }
             // Memory comes back over a few seconds; tests drive this inline.
             let next = { [weak self] in
-                guard let self else { return }
+                guard let self, self.relieving, !self.away else { return }
                 self.pressure = self.system.memoryPressure()
                 self.reliefStep()
             }
