@@ -1,5 +1,5 @@
 @testable import AllOfMacOS
-import AOMCore
+@testable import AOMCore
 import XCTest
 
 /// 9.15: one clock for the app, and rows that say what they are.
