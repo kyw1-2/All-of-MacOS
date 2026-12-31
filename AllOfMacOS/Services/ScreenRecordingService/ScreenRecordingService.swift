@@ -82,7 +82,11 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     static func uniqueRecordingURL(in directory: URL, at date: Date = Date()) -> URL {
         let formatter = AOMFormatters.date("yyyy-MM-dd 'at' HH.mm.ss")
         let stem = "Screen Recording \(formatter.string(from: date))"
-        return AOMPathPolicy.uniqueURL(directory.appendingPathComponent(stem).appendingPathExtension("mp4"), separator: "-")
+        return AOMPathPolicy.uniqueURL(directory.appendingPathComponent(stem).appendingPathExtension("mp4"), separator: "-") { movie in
+            (files(of: movie) + [AOMCursorJournal.url(for: movie)]).contains {
+                FileManager.default.fileExists(atPath: $0.path) || AOMPathPolicy.isSymlink($0)
+            }
+        }
     }
 
     func toggleRecording() {
@@ -324,6 +328,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                     : CGRect(x: (piece.minX - globalRect.minX) * effectiveScale, y: (globalRect.maxY - piece.maxY) * effectiveScale,
                              width: piece.width * effectiveScale, height: piece.height * effectiveScale))
                 try await stream.startCapture()
+                // A previously started display can disappear while this one starts.
+                if let interruption { throw CaptureError.captureFailed(interruption) }
             }
             isRecording = true
             stayAwake()
@@ -339,8 +345,12 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         } catch {
             for stream in streams { try? await stream.stopCapture() }
             await pipeline?.finish() // 7.27.1: no append racing the cancel
-            writer.cancelWriting(); cameraMovie?.writer.cancelWriting(); try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url)); try? FileManager.default.removeItem(at: AOMCursorTrack.sidecarURL(for: url)); try? FileManager.default.removeItem(at: url)
-            AOMCursorJournal.remove(for: url)
+            writer.cancelWriting()
+            if let cameraMovie {
+                cameraMovie.writer.cancelWriting()
+                try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url))
+            }
+            try? FileManager.default.removeItem(at: url)
             RecordingRecovery.remove(url); clearSession()
             throw error
         }
@@ -513,15 +523,18 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         guard isRecording, !isStopping else { return }
         let rect = recordingRect
         // Focus and hidden desktop icons carry over into the new take.
-        cancelRecording(announce: false, releasesFocus: false, restoresDesktopIcons: false, toTrash: true)
+        var previous = ""
+        cancelRecording(announce: false, releasesFocus: false, restoresDesktopIcons: false, toTrash: true) {
+            previous = $0 ? "The take before is in the Trash." : "The previous recording was kept for recovery."
+        }
         Task { @MainActor in
             for _ in 0..<80 where isStopping { try? await Task.sleep(for: .milliseconds(50)) }
             do {
                 guard !isStopping else { throw CaptureError.captureFailed("macOS is still closing the last take. Record again in a moment.") }
                 try await startRecording(globalRect: rect)
-                if isRecording { GestureHUD.shared.show(title: "Recording Restarted", detail: "The take before is in the Trash.") }
+                if isRecording { GestureHUD.shared.show(title: "Recording Restarted", detail: previous) }
             } catch {
-                GestureHUD.shared.show(title: "Recording could not restart", detail: "\(error.localizedDescription) The take before is in the Trash.", kind: .failure)
+                GestureHUD.shared.show(title: "Recording could not restart", detail: "\(error.localizedDescription) \(previous)", kind: .failure)
             }
             // No new take: give back what the first one changed.
             if !isRecording {
@@ -531,7 +544,16 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         }
     }
 
-    func cancelRecording(announce: Bool = true, releasesFocus: Bool = true, restoresDesktopIcons: Bool = true, toTrash: Bool = false) {
+    enum Cancellation { case discard, finish, keep, trash }
+
+    nonisolated static func cancellation(toTrash: Bool, hasPictures: Bool, status: AVAssetWriter.Status?) -> Cancellation {
+        guard toTrash, hasPictures else { return .discard }
+        if status == .writing { return .finish }
+        return status == .completed ? .trash : .keep
+    }
+
+    func cancelRecording(announce: Bool = true, releasesFocus: Bool = true, restoresDesktopIcons: Bool = true,
+                         toTrash: Bool = false, onTrash: ((Bool) -> Void)? = nil) {
         guard isRecording, !isStopping else { return }
         isStopping = true; isRecording = false
         if releasesFocus { RecordingFocus.release() }
@@ -551,17 +573,25 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             // 7.27.1: frames already on the render queue finish before the
             // writers are cancelled (they were appended to a cancelled writer).
             await pipeline?.finish()
-            if toTrash, let url, pipeline?.hasPictures == true, writer?.status == .writing {
-                old?.video.markAsFinished(); old?.sound?.markAsFinished(); old?.microphone?.markAsFinished(); oldCamera?.video.markAsFinished()
-                await writer?.finishWriting()
-                if cameraWriter?.status == .writing { await cameraWriter?.finishWriting() }
+            let action = Self.cancellation(toTrash: toTrash, hasPictures: pipeline?.hasPictures == true, status: writer?.status)
+            if action != .discard {
+                if action == .finish {
+                    old?.video.markAsFinished(); old?.sound?.markAsFinished(); old?.microphone?.markAsFinished()
+                    await writer?.finishWriting()
+                }
+                if cameraWriter?.status == .writing {
+                    oldCamera?.video.markAsFinished()
+                    await cameraWriter?.finishWriting()
+                }
                 await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in sidecarQueue.async { done.resume() } }
+                guard let url, writer?.status == .completed else { onTrash?(false); return }
                 // A disk without a Trash keeps it where it is, and in the list of takes to recover.
                 if (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil {
                     for file in Self.files(of: url).dropFirst() { try? FileManager.default.trashItem(at: file, resultingItemURL: nil) }
                     sidecarQueue.async { AOMCursorJournal.remove(for: url) }
                     RecordingRecovery.remove(url)
-                }
+                    onTrash?(true)
+                } else { onTrash?(false) }
                 return
             }
             writer?.cancelWriting(); cameraWriter?.cancelWriting()
@@ -632,10 +662,12 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
         let reason = error.localizedDescription
         Task { @MainActor [weak self] in
-            guard let self, self.streams.contains(where: { $0 === stream }), self.isRecording, !self.isStopping else { return }
+            guard let self, self.streams.contains(where: { $0 === stream }), !self.isStopping,
+                  self.isStarting || self.isRecording else { return }
             // Permission revoked, display gone…: the take is saved but must
             // not be announced as a normal stop.
             self.interruption = "macOS stopped the screen capture: \(reason)."
+            guard self.isRecording else { return }
             do { _ = try await self.stopRecording() }
             catch { GestureHUD.shared.show(title: "Recording Interrupted", detail: error.localizedDescription, kind: .failure) }
         }

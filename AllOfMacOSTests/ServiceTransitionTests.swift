@@ -1,0 +1,107 @@
+import AOMCore
+import ApplicationServices
+import AVFoundation
+import CoreAudio
+import Darwin
+import XCTest
+@testable import AllOfMacOS
+
+final class ServiceTransitionTests: XCTestCase {
+    func testRecordingRestartNeverDiscardsFailedTakeWithPictures() {
+        XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: true, hasPictures: true, status: .failed), .keep)
+        XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: true, hasPictures: true, status: .writing), .finish)
+        XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: true, hasPictures: true, status: .completed), .trash)
+        XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: false, hasPictures: true, status: .writing), .discard)
+        XCTAssertEqual(ScreenRecordingService.cancellation(toTrash: true, hasPictures: false, status: .writing), .discard)
+    }
+
+    @MainActor
+    func testRecordingNameAvoidsOrphanedSidecars() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let date = Date(timeIntervalSince1970: 10)
+        let movie = ScreenRecordingService.uniqueRecordingURL(in: folder, at: date)
+        for file in [AOMCursorJournal.url(for: movie), AOMCursorTrack.sidecarURL(for: movie), AOMStudioCameraFrames.url(for: movie)] {
+            try Data([42]).write(to: file, options: .withoutOverwriting)
+            XCTAssertNotEqual(ScreenRecordingService.uniqueRecordingURL(in: folder, at: date), movie)
+            try FileManager.default.removeItem(at: file)
+        }
+        XCTAssertEqual(ScreenRecordingService.uniqueRecordingURL(in: folder, at: date), movie)
+    }
+
+    func testGrabTapLossCancelsCarryAndIgnoresLateLookup() {
+        var grab = WindowGrabMachine()
+        _ = grab.pressed(.left, at: .zero, verb: .move)
+        _ = grab.looked(found: true)
+        _ = grab.dragged(.left, to: CGPoint(x: 20, y: 10))
+        XCTAssertTrue(grab.isCarrying)
+        XCTAssertEqual(grab.lost(), .cancel)
+        XCTAssertTrue(grab.isIdle)
+        XCTAssertTrue(grab.looked(found: true).isEmpty)
+        XCTAssertTrue(grab.released(.left, at: .zero).passes)
+    }
+
+    func testAppRestWaitsForBothWakeAndActiveSession() {
+        var state = AppRest.Availability()
+        XCTAssertTrue(state.ready)
+        state.inactive = true
+        state.asleep = true
+        state.inactive = false
+        XCTAssertFalse(state.ready)
+        state.inactive = true
+        state.asleep = false
+        XCTAssertFalse(state.ready)
+        state.inactive = false
+        XCTAssertTrue(state.ready)
+        state.shuttingDown = true
+        XCTAssertFalse(state.ready)
+    }
+
+    func testWorkspaceReparkKeepsUnmovedWindowsAndActualLanding() {
+        let target = WindowManager.Target(window: AXUIElementCreateApplication(getpid()), pid: getpid())
+        let old = CGRect(x: 999, y: 799, width: 400, height: 300)
+        let first = Workspaces.Item(target: target, bundleID: "a", appName: "A", home: .zero, parked: old)
+        let second = Workspaces.Item(target: target, bundleID: "a", appName: "A", home: .zero, parked: old)
+        let landed = old.offsetBy(dx: 200, dy: 100)
+        let result = Workspaces.reparked([2: [first], 3: [second]], frames: [first.id: landed])
+        XCTAssertEqual(result[2]?.first?.parked, landed)
+        XCTAssertEqual(result[3]?.first?.parked, old)
+    }
+
+    func testDuckTracksMicrophoneStopWithOutputStillOpen() throws {
+        guard #available(macOS 14.2, *) else { throw XCTSkip("Process audio requires macOS 14.2") }
+        XCTAssertTrue(DuckMusic.playbackChanges.contains(kAudioProcessPropertyIsRunningInput))
+        XCTAssertTrue(DuckMusic.playbackChanges.contains(kAudioProcessPropertyIsRunningOutput))
+        var rule = DuckMusic.Rule()
+        for n in 0...4 { _ = rule.hears(0, inCall: true, at: Double(n) * 0.3) }
+        XCTAssertEqual(rule.hears(0, inCall: false, at: 3.3), .bringBack)
+    }
+
+    func testLateMusicVolumeReadBelongsOnlyToItsDuck() throws {
+        var rule = DuckMusic.Rule()
+        for n in 0...4 { _ = rule.hears(1, inCall: false, at: Double(n) * 0.3) }
+        let ticket = try XCTUnwrap(rule.lowering)
+        XCTAssertEqual(rule.over(), .bringBack)
+        XCTAssertNil(rule.lowering)
+        for n in 5...9 { _ = rule.hears(1, inCall: false, at: Double(n) * 0.3) }
+        XCTAssertNotEqual(try XCTUnwrap(rule.lowering), ticket)
+    }
+
+    func testDisplayWakeCannotOutliveStopOrAnotherSleep() {
+        var wake = BuiltInDisplayOff.WakeDelay()
+        wake.sleep()
+        let first = wake.begin()
+        wake.sleep()
+        XCTAssertFalse(wake.finish(first))
+        XCTAssertTrue(wake.isAsleep)
+        let second = wake.begin()
+        wake = .init()
+        XCTAssertFalse(wake.finish(second))
+        XCTAssertFalse(wake.isAsleep)
+        wake.sleep()
+        let last = wake.begin()
+        XCTAssertTrue(wake.finish(last))
+        XCTAssertFalse(wake.isAsleep)
+    }
+}

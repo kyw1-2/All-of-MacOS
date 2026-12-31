@@ -93,8 +93,11 @@ final class WindowGrab: AOMExtraService {
     private func modifiersChanged(_ flags: NSEvent.ModifierFlags) {
         if options.keys.held(flags), AutomationGate.isOn {
             guard tap == nil, AXIsProcessTrusted() else { return }
-            tap = WindowGrabTap(resizes: options.resizes) { [weak self] effect, press in
-                AOMMain.async { self?.follow(effect, press) }
+            tap = WindowGrabTap(keys: options.keys, resizes: options.resizes) { [weak self] source, effect, press in
+                AOMMain.async {
+                    guard let self, self.tap === source else { return }
+                    self.follow(effect, press)
+                }
             }
         } else {
             // A drag that began goes on without the keys; the tap ends with it.
@@ -109,9 +112,9 @@ final class WindowGrab: AOMExtraService {
 
     private func endTapWhenIdle() {
         guard let tap else { return }
-        tap.whenIdle { [weak self] in
+        tap.whenIdle { [weak self, weak tap] in
             AOMMain.async {
-                guard let self, self.tap === tap, !self.options.keys.held(NSEvent.modifierFlags) else { return }
+                guard let self, let tap, self.tap === tap, !self.options.keys.held(NSEvent.modifierFlags) else { return }
                 self.endTap()
             }
         }
@@ -125,6 +128,7 @@ final class WindowGrab: AOMExtraService {
         case .begin(let verb, let point): begin(verb, at: point)
         case .follow(let point): carry(to: point)
         case .drop(let point): drop(at: point)
+        case .cancel: letGo(); endTapWhenIdle()
         case .giveBackPress, .giveBackClick: found = nil
         }
     }
@@ -203,8 +207,9 @@ final class WindowGrab: AOMExtraService {
 /// machine and what waits for it are used there only.
 final class WindowGrabTap: @unchecked Sendable {
     private var machine = WindowGrabMachine()
+    private let keys: WindowGrab.Keys
     private let resizes: Bool
-    private let told: (WindowGrabMachine.Effect, Int) -> Void
+    private let told: (WindowGrabTap, WindowGrabMachine.Effect, Int) -> Void
     private var port: CFMachPort?
     private var source: CFRunLoopSource?
     private var idle: (() -> Void)?
@@ -213,7 +218,8 @@ final class WindowGrabTap: @unchecked Sendable {
     /// How long an app and a busy AOM may keep a click waiting.
     private static let patience: TimeInterval = 0.4
 
-    init?(resizes: Bool, told: @escaping (WindowGrabMachine.Effect, Int) -> Void) {
+    init?(keys: WindowGrab.Keys, resizes: Bool, told: @escaping (WindowGrabTap, WindowGrabMachine.Effect, Int) -> Void) {
+        self.keys = keys
         self.resizes = resizes
         self.told = told
         let types: [CGEventType] = [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown, .rightMouseDragged, .rightMouseUp]
@@ -233,6 +239,8 @@ final class WindowGrabTap: @unchecked Sendable {
         CGEvent.tapEnable(tap: port, enable: false)
         AOMInputThread.shared.perform { [self] in
             withExtendedLifetime(self) {
+                idle = nil
+                look += 1
                 CFMachPortInvalidate(port)
                 AOMInputThread.shared.remove(source)
             }
@@ -258,7 +266,9 @@ final class WindowGrabTap: @unchecked Sendable {
 
     private func receive(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         if type.disablesEventTap {
-            machine.lost()
+            look += 1
+            idle = nil
+            told(self, machine.lost(), look)
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return .passUnretained(event)
         }
@@ -267,6 +277,7 @@ final class WindowGrabTap: @unchecked Sendable {
         let result: (passes: Bool, effects: [WindowGrabMachine.Effect])
         switch type {
         case .leftMouseDown, .rightMouseDown:
+            guard keys.held(NSEvent.ModifierFlags(rawValue: UInt(event.flags.rawValue))) else { return .passUnretained(event) }
             let button: WindowGrabMachine.Button = type == .leftMouseDown ? .left : .right
             guard let verb = WindowGrabMachine.verb(button, shift: event.flags.contains(.maskShift), resizes: resizes) else { return .passUnretained(event) }
             result = machine.pressed(button, at: point, verb: verb)
@@ -301,9 +312,9 @@ final class WindowGrabTap: @unchecked Sendable {
                 look += 1
                 post(button, point, down: true)
                 post(button, point, down: false)
-            case .begin, .follow, .drop: break
+            case .begin, .follow, .drop, .cancel: break
             }
-            told(effect, look)
+            told(self, effect, look)
         }
     }
 

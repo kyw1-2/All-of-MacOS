@@ -60,6 +60,14 @@ final class AppRest: ObservableObject, AOMExtraService {
     private var sound: AOMSoundWatch?
     private let clicks = EventMonitorBag()
     private var isRunning = false
+    struct Availability {
+        var asleep = false
+        var inactive = false
+        var shuttingDown = false
+        var ready: Bool { !asleep && !inactive && !shuttingDown }
+    }
+    private var availability = Availability()
+    private var epoch = 0
     private var isListening = false
     private var isPlanning = false
     private var lastDragLook: TimeInterval = 0
@@ -90,10 +98,11 @@ final class AppRest: ObservableObject, AOMExtraService {
         hear(NSWorkspace.didLaunchApplicationNotification) { rest, _ in rest.planSoon() }
         hear(NSWorkspace.didTerminateApplicationNotification) { rest, pid in if let pid { rest.wake(pid) } }
         // An app that stands still can't say that it is ready for sleep.
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.willPowerOffNotification, NSWorkspace.sessionDidResignActiveNotification] {
-            hear(name) { rest, _ in rest.wakeAll() }
-        }
-        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] { hear(name) { rest, _ in rest.planAll() } }
+        hear(NSWorkspace.willSleepNotification) { rest, _ in rest.availability.asleep = true; rest.wakeAll() }
+        hear(NSWorkspace.willPowerOffNotification) { rest, _ in rest.availability.shuttingDown = true; rest.wakeAll() }
+        hear(NSWorkspace.sessionDidResignActiveNotification) { rest, _ in rest.availability.inactive = true; rest.wakeAll() }
+        hear(NSWorkspace.didWakeNotification) { rest, _ in rest.availability.asleep = false; rest.planAll() }
+        hear(NSWorkspace.sessionDidBecomeActiveNotification) { rest, _ in rest.availability.inactive = false; rest.planAll() }
         gate = AutomationGate.observe { [weak self] in
             guard let self else { return }
             if AutomationGate.isOn { self.planAll() } else { self.wakeAll() }
@@ -104,6 +113,7 @@ final class AppRest: ObservableObject, AOMExtraService {
 
     func stop() {
         isRunning = false
+        availability = Availability()
         AOMAX.willAsk = { _ in }
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
         observers = []
@@ -174,7 +184,7 @@ final class AppRest: ObservableObject, AOMExtraService {
     }
 
     private func isChosen(_ pid: pid_t) -> Bool {
-        guard isRunning, let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return false }
+        guard isRunning, availability.ready, let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return false }
         return Self.mayRest(app.bundleIdentifier, chosen: Self.apps.ids(), isFront: app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                             isHeard: heard.contains(pid), isPaused: !AutomationGate.isOn)
     }
@@ -192,6 +202,7 @@ final class AppRest: ObservableObject, AOMExtraService {
     }
 
     private func planAll() {
+        guard isRunning, availability.ready else { return }
         let known = Self.resting.value
         if !Self.apps.ids().isEmpty {
             for app in NSWorkspace.shared.runningApplications where Self.apps.contains(app.bundleIdentifier) {
@@ -218,6 +229,7 @@ final class AppRest: ObservableObject, AOMExtraService {
         let others = Set(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
             .union([getpid()]).subtracting([pid])
         let stops = way == .stop
+        let epoch = epoch
         queue.async {
             // 9.6.2: when nobody can say whether it plays or records, it isn't
             // stopped, only slowed down.
@@ -225,7 +237,7 @@ final class AppRest: ObservableObject, AOMExtraService {
             let stops = stops && sound != nil
             let family = heard.contains(pid) ? nil : Self.members(of: root, others: others)
             AOMMain.async { [weak self] in
-                guard let self, AppRestMember.current(pid) == root else { return }
+                guard let self, self.epoch == epoch, AppRestMember.current(pid) == root else { return }
                 if heard.contains(pid) { self.heard.insert(pid); return }
                 guard let family else { return }
                 self.layDown(pid, Rest(members: family, isStopped: stops && self.way == .stop))
@@ -300,6 +312,8 @@ final class AppRest: ObservableObject, AOMExtraService {
     }
 
     private func wakeAll() {
+        epoch &+= 1
+        heard = []
         waits.values.forEach { $0.cancel() }
         waits = [:]
         for pid in Self.resting.value.keys { wake(pid) }
@@ -388,10 +402,11 @@ final class AppRest: ObservableObject, AOMExtraService {
     /// Some app began or stopped making sound.
     private func listen() {
         guard !heard.isEmpty || !Self.resting.value.isEmpty else { return }
+        let epoch = epoch
         queue.async {
             guard let now = AOMInUse.sound().map({ $0.playing.union($0.recording) }) else { return }
             AOMMain.async { [weak self] in
-                guard let self else { return }
+                guard let self, self.epoch == epoch else { return }
                 for pid in Self.resting.value.keys where now.contains(pid) {
                     self.wake(pid)
                     self.heard.insert(pid)

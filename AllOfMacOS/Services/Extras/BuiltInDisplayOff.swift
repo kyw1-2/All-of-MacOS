@@ -62,7 +62,29 @@ final class BuiltInDisplayOff: AOMExtraService, ObservableObject {
     // MARK: Running
 
     @Published private(set) var isDark = false
-    private var isAsleep = false
+    private var wake = WakeDelay()
+
+    struct WakeDelay {
+        private(set) var isAsleep = false
+        private var pending: UUID?
+
+        mutating func sleep() {
+            isAsleep = true
+            pending = nil
+        }
+
+        mutating func begin() -> UUID {
+            let ticket = UUID()
+            pending = ticket
+            return ticket
+        }
+
+        mutating func finish(_ ticket: UUID) -> Bool {
+            guard pending == ticket else { return false }
+            self = WakeDelay()
+            return true
+        }
+    }
     private var isPaused = false
     private var hadBuiltIn = false
     private var monitors = Set<String>()
@@ -83,14 +105,15 @@ final class BuiltInDisplayOff: AOMExtraService, ObservableObject {
         // At once and again: a cable that is pulled out is noticed in steps.
         on(.default, NSApplication.didChangeScreenParametersNotification) { [weak self] in self?.look(after: [0, 0.6, 1.8]) }
         on(workspace, NSWorkspace.willSleepNotification) { [weak self] in
-            self?.isAsleep = true
+            self?.wake.sleep()
             self?.light()
         }
         on(workspace, NSWorkspace.didWakeNotification) { [weak self] in
             // The monitor has to be back, and to stay.
+            guard let ticket = self?.wake.begin() else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 MainActor.assumeIsolated {
-                    self?.isAsleep = false
+                    guard self?.wake.finish(ticket) == true else { return }
                     self?.look()
                 }
             }
@@ -122,6 +145,7 @@ final class BuiltInDisplayOff: AOMExtraService, ObservableObject {
     func chosen() { isAsked = true }
 
     func stop() {
+        wake = WakeDelay()
         pending.forEach { $0.cancel() }
         pending = []
         observers.forEach { $0.0.removeObserver($0.1) }
@@ -148,7 +172,7 @@ final class BuiltInDisplayOff: AOMExtraService, ObservableObject {
         if !now.subtracting(monitors).isEmpty, hadBuiltIn { isPaused = false }
         hadBuiltIn = present
         monitors = now
-        switch Self.step(Facts(hasBuiltIn: present, monitors: now.count, isAsleep: isAsleep, isPaused: isPaused), isDark: isDark) {
+        switch Self.step(Facts(hasBuiltIn: present, monitors: now.count, isAsleep: wake.isAsleep, isPaused: isPaused), isDark: isDark) {
         // 9.6.2: a screen that came back to macOS after its light was owed.
         case .nothing: if !isDark, isOwed, builtIn != nil { giveLightBack() }
         case .darken: darken()

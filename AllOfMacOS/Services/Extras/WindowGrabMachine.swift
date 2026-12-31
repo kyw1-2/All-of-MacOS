@@ -17,6 +17,7 @@ struct WindowGrabMachine: Equatable {
         case begin(Verb, from: CGPoint)
         case follow(CGPoint)
         case drop(CGPoint)
+        case cancel
         /// The app gets the press it hasn't seen, and what follows directly.
         case giveBackPress(Button, CGPoint)
         /// Press and release both.
@@ -97,7 +98,7 @@ struct WindowGrabMachine: Equatable {
     }
 
     /// The tap was off, or AOM was paused: whatever was held isn't any more.
-    mutating func lost() { state = .idle }
+    @discardableResult mutating func lost() -> Effect { state = .idle; return .cancel }
 
     private mutating func begun(_ button: Button, _ verb: Verb, _ start: CGPoint, _ now: CGPoint) -> [Effect] {
         guard hypot(now.x - start.x, now.y - start.y) > Self.slack else { return [] }
