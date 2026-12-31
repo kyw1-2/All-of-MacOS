@@ -218,8 +218,7 @@ struct StorageMapView: View {
 
     private func pathBar(_ current: StorageNode) -> some View {
         HStack(spacing: AOMSpace.x1) {
-            Button { model.up() } label: { Image(systemName: "chevron.left") }
-                .buttonStyle(.borderless)
+            AOMIconButton("chevron.left", label: "Up One Folder") { model.up() }
                 .keyboardShortcut(.upArrow, modifiers: .command)
                 .disabled(current.parent == nil)
                 .help("Up one folder (⌘↑)")

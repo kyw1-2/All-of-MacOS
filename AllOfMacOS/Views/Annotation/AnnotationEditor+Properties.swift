@@ -126,8 +126,8 @@ extension AnnotationEditorView {
                                 Text(object.displayName).lineLimit(1).font(AOMFont.caption)
                                 Spacer()
                                 Button { document.remove(object.id); if selectedID == object.id { selectedID = nil } }
-                                    label: { Image(systemName: "trash") }
-                                    .buttonStyle(.plain).help("Delete")
+                                    label: { Image(systemName: "trash").frame(width: 24, height: 24).contentShape(Rectangle()) }
+                                    .buttonStyle(.plain).help("Delete").accessibilityLabel("Delete \(object.displayName)")
                             }
                             .padding(.vertical, 2)
                             .padding(.horizontal, 4)

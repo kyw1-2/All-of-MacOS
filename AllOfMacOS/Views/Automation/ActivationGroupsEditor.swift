@@ -53,9 +53,9 @@ struct ActivationGroupsEditor: View {
                     .onDeleteCommand { pendingDeletion = deletion(of: selectedID) }
                     AOMDivider()
                     HStack(spacing: AOMSpace.x1) {
-                        Button { add() } label: { Image(systemName: "plus") }.help("New Group")
-                        Button { pendingDeletion = deletion(of: selectedID) } label: { Image(systemName: "minus") }
-                            .disabled(selectedID == nil).help("Delete Group")
+                        AOMIconButton("plus", label: "New Group") { add() }
+                        AOMIconButton("minus", label: "Delete Group") { pendingDeletion = deletion(of: selectedID) }
+                            .disabled(selectedID == nil)
                         Spacer()
                     }
                     .buttonStyle(.borderless)
@@ -295,8 +295,7 @@ private struct AppListEditor: View {
                         }
                         let name = AOMAppDisplayName.name(bundleID)
                         Text(name).lineLimit(1)
-                        Button { bundleIDs.removeAll { $0 == bundleID } } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless).help("Remove \(name)")
+                        AOMIconButton("minus.circle", label: "Remove \(name)") { bundleIDs.removeAll { $0 == bundleID } }
                     }
                 }
                 AOMAddAppButton(excluded: Set(bundleIDs)) { bundleIDs = AOMAppsField.adding($0, to: bundleIDs) }

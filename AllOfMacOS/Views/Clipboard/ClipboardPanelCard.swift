@@ -253,7 +253,7 @@ struct ClipboardCardView: View, Equatable {
                     // 8.4: the selected card keeps Rename visible, not only on hover.
                     if (isHovered || isSelected) && entry.kind != .image {
                         Button { beginTitleEdit() } label: { Image(systemName: "pencil").font(AOMFont.badge) }
-                            .buttonStyle(.plain).help("Rename Item")
+                            .buttonStyle(.plain).help("Rename Item").accessibilityLabel("Rename Item")
                     }
                 }
                 .padding(.horizontal, AOMSpace.x3 - AOMSpace.x0_5).padding(.bottom, AOMSpace.x2).padding(.top, AOMSpace.x4)

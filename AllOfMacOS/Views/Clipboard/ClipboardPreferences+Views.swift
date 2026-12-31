@@ -268,7 +268,7 @@ struct ClipboardSearchTokenChip: View {
                     }.padding(14).frame(width: 270)
                 }
                 .help("Edit filter")
-            Button(action: remove) { Image(systemName: "xmark.circle.fill") }.help("Remove filter")
+            Button(action: remove) { Image(systemName: "xmark.circle.fill") }.help("Remove filter").accessibilityLabel("Remove filter")
         }.buttonStyle(.plain).font(AOMFont.caption).padding(.horizontal, 7).padding(.vertical, 4)
             .foregroundStyle(Color.accentColor).background(Color.accentColor.opacity(0.14), in: Capsule())
     }

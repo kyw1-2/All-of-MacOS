@@ -208,16 +208,16 @@ struct ClipboardFilesPreview: View {
             if let url = current {
                 if urls.count > 1 {
                     HStack(spacing: AOMSpace.x3) {
-                        Button { selected = max(0, selected - 1) } label: { Image(systemName: "chevron.left") }
-                            .disabled(selected == 0).help("Previous File")
+                        AOMIconButton("chevron.left", label: "Previous File") { selected = max(0, selected - 1) }
+                            .disabled(selected == 0)
                         AOMPopUp("File", selection: $selected) {
                             ForEach(Array(urls.enumerated()), id: \.offset) { index, item in
                                 Text("\(index + 1). \(item.lastPathComponent)").tag(index)
                             }
                         }.labelsHidden()
                         Text("\(selected + 1) / \(urls.count)").font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textGuide)
-                        Button { selected = min(urls.count - 1, selected + 1) } label: { Image(systemName: "chevron.right") }
-                            .disabled(selected >= urls.count - 1).help("Next File")
+                        AOMIconButton("chevron.right", label: "Next File") { selected = min(urls.count - 1, selected + 1) }
+                            .disabled(selected >= urls.count - 1)
                     }.padding(AOMSpace.x3)
                     Divider()
                 }
