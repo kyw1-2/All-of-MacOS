@@ -736,7 +736,7 @@ class PresetManager {
         // 9.2: reading is reading. The trackpad database was written anew from
         // the preset just read, and launch waited for it on the main thread;
         // the save that follows a launch does that, in the background.
-        if let data = try? Data(contentsOf: masterPresetURL), let preset = try? PresetCodec.decode(data, isOwn: true) { return preset }
+        if let preset = try? Self.decodePresetFile(masterPresetURL, isOwn: true) { return preset }
         // 3.4.0 audit: a master preset that exists but cannot be read (a newer
         // AOM's file, or damage) is copied aside before anything else is
         // tried. Until then it was kept only when the database had a copy;
