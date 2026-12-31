@@ -409,6 +409,9 @@ public extension Date {
     var aomTime: String { AOMDayRibbon.clock(of: self) }
     /// "Dec 30, 2026, 18:30", the day in the Mac's own order.
     var aomStamp: String { formatted(date: .abbreviated, time: .omitted) + ", " + aomTime }
+    /// "18:30:05", where two of one minute have to be told apart.
+    var aomTimeSeconds: String { aomTime + String(format: ":%02d", Calendar.current.component(.second, from: self)) }
+    var aomStampSeconds: String { formatted(date: .abbreviated, time: .omitted) + ", " + aomTimeSeconds }
 }
 
 public extension Locale {

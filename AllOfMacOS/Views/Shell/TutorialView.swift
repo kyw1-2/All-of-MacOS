@@ -190,9 +190,9 @@ struct TutorialOverlayView: View {
                     Text(state.summary).font(AOMFont.headline).foregroundStyle(AOMColor.text)
                     Spacer(minLength: AOMSpace.x2)
                     if let lastManualCheck {
-                        Text(lastManualCheck.formatted(date: .omitted, time: .standard))
+                        Text(lastManualCheck.aomTimeSeconds)
                             .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                            .accessibilityLabel("Last manual check at \(lastManualCheck.formatted(date: .omitted, time: .standard))")
+                            .accessibilityLabel("Last manual check at \(lastManualCheck.aomTimeSeconds)")
                     }
                     Button("Check Again") {
                         refresh()

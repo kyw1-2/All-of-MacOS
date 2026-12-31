@@ -89,7 +89,7 @@ public enum AOMWorldClock {
     /// "time in tokyo", "tokyo time", "도쿄 시간", "3pm pst in seoul",
     /// "9am in london", "seoul 3pm to new york", "뉴욕 오후 3시 서울".
     public static func answer(_ text: String, now: Date = Date(), here: TimeZone = .current,
-                              locale: Locale = .current) -> AOMWorldAnswer? {
+                              locale: Locale = .aomClock) -> AOMWorldAnswer? {
         let query = text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
         guard query.count <= 64 else { return nil }
         for prefix in ["time in ", "what time is it in ", "current time in "] where query.hasPrefix(prefix) {

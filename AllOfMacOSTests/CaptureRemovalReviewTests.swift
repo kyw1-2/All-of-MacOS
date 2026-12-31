@@ -19,7 +19,7 @@ final class CaptureRemovalReviewTests: XCTestCase {
         let later = CaptureHistoryEntry(image: first.image, kind: .area, capturedAt: first.capturedAt.addingTimeInterval(1),
                                         windowTitle: nil, fileURL: nil)
         XCTAssertNotEqual(first.filmstripName, later.filmstripName)
-        XCTAssertTrue(first.filmstripName.contains(first.capturedAt.formatted(date: .abbreviated, time: .standard)))
+        XCTAssertTrue(first.filmstripName.contains(first.capturedAt.aomStampSeconds))
     }
 
     func testSingleReviewFollowsTheExactCaptureRatherThanItsPosition() throws {

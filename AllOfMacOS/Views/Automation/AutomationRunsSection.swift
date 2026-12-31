@@ -62,7 +62,7 @@ struct AutomationRunsSection: View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             ForEach(running) { run in
                 HStack {
-                    let time = run.started.formatted(date: .omitted, time: .standard)
+                    let time = run.started.aomTimeSeconds
                     Text("Started at \(time)").monospacedDigit()
                     Spacer()
                     Button("Stop This Run") { ActionExecutor.stopRun(run.id, of: trigger.id) }
@@ -79,7 +79,7 @@ struct AutomationRunsSection: View {
                             line(shown)
                             Menu("Choose a Run") {
                                 ForEach(runs, id: \.id) { run in
-                                    Button("\(run.at.formatted(date: .abbreviated, time: .standard)) · \(run.outcome.title)") { chosen = run.id }
+                                    Button("\(run.at.aomStampSeconds) · \(run.outcome.title)") { chosen = run.id }
                                 }
                             }
                             .fixedSize()

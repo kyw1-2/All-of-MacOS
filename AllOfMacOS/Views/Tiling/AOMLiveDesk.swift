@@ -298,7 +298,8 @@ struct AOMLiveDesk: View {
     }
 
     private func keep() {
-        let name = "Layout \(Date().formatted(.dateTime.month(.abbreviated).day().hour().minute()))"
+        let now = Date()
+        let name = "Layout \(now.formatted(.dateTime.month(.abbreviated).day())), \(now.aomTime)"
         // 9.5.9: two in one minute are two layouts; the second took the first one's place.
         WindowManager.shared.saveLayout(name: name, asNew: true) { done in
             let manager = WindowManager.shared

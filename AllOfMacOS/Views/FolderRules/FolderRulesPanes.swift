@@ -226,7 +226,7 @@ struct FolderRulesActivityRow: View {
                     .aomText(AOMFont.timestamp, AOMColor.textGuide)
                     .lineLimit(1)
                     .fixedSize()
-                    .help(activity.date.formatted(date: .abbreviated, time: .standard))
+                    .help(activity.date.aomStampSeconds)
             }
             FolderRulesActivityActions(model: model, log: model.log, activity: activity)
                 .controlSize(.small)

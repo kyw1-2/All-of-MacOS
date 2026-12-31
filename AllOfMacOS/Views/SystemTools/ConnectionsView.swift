@@ -49,7 +49,7 @@ struct ConnectionsView: View {
                     Section {
                         ForEach(map.events.prefix(20)) { event in
                             HStack {
-                                Text(event.date, style: .time).font(AOMFont.timestamp).foregroundStyle(AOMColor.textGuide)
+                                Text(event.date.aomTime).font(AOMFont.timestamp).foregroundStyle(AOMColor.textGuide)
                                 Text(event.process).font(AOMFont.callout.weight(.medium))
                                 Image(systemName: "arrow.right").font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary).accessibilityLabel("to")
                                 Text(event.remote).font(AOMFont.mono)

@@ -959,7 +959,7 @@ struct AOMLogRow<Trailing: View>: View {
             Text(AOMRelativeTime.string(entry.date, now: now))
                 .aomText(AOMFont.timestamp, AOMColor.textGuide)
                 .lineLimit(1)
-                .help(entry.date.formatted(date: .abbreviated, time: .standard))
+                .help(entry.date.aomStampSeconds)
             trailing
                 .controlSize(.small)
         }

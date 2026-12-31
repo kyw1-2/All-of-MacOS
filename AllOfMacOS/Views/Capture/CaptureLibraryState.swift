@@ -310,7 +310,7 @@ struct CaptureRemovalReview: Identifiable {
         selectionIDs = nil
         action = "Remove from History"
         targets = [Target(entry)]
-        let time = entry.capturedAt.formatted(date: .abbreviated, time: .standard)
+        let time = entry.capturedAt.aomStampSeconds
         let description = "“\(entry.displayName)” (\(time))"
         if entry.kind == .videoRecording && entry.savedCopy != .external {
             title = "Remove this recording from history?"

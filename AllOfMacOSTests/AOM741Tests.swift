@@ -13,7 +13,7 @@ final class AOM741Tests: XCTestCase {
 
     func testCapturesOfOneKindAreToldApartByTimeAndSize() {
         let date = Date(timeIntervalSince1970: 1_796_000_000)
-        let when = date.formatted(date: .abbreviated, time: .shortened)
+        let when = date.aomStamp
         XCTAssertEqual(CaptureHistoryEntry.spokenName(name: "Area", kind: "Area", capturedAt: date, width: 816, height: 1170),
                        "Area capture, \(when), 816 × 1170")
         XCTAssertEqual(CaptureHistoryEntry.spokenName(name: "Safari", kind: "Window", capturedAt: date, width: 1440, height: 900),

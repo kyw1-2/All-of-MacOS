@@ -1,3 +1,4 @@
+import AOMCore
 import AppKit
 import SwiftUI
 
@@ -26,7 +27,7 @@ struct FloatingMenuView: View {
                     case "clock": TimelineView(.everyMinute) { context in
                         VStack(spacing: AOMSpace.x0_5) {
                             Text(item.title).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                            Text(context.date, style: .time).font(AOMFont.metric)
+                            Text(context.date.aomTime).font(AOMFont.metric)
                         }
                         .frame(maxWidth: .infinity, minHeight: AOMSize.rowDetail)
                         .padding(AOMSpace.x2)

@@ -179,7 +179,7 @@ struct ApplicationAudioRow: View {
         .accessibilityValue(display.effectMode == .applied ? (app.muted ? "Muted" : "Unmuted")
                             : (app.muted ? "Saved as muted" : "Saved as unmuted"))
         .disabled(!display.canEdit)
-        .help(display.effectMode != .applied ? "Saved mute preference" : until.map { "Muted until \($0.formatted(date: .omitted, time: .standard))" }
+        .help(display.effectMode != .applied ? "Saved mute preference" : until.map { "Muted until \($0.aomTimeSeconds)" }
               ?? (app.muted ? "Unmute" : "Mute"))
         // The single 0–400% track names the boost range instead of coloring it.
         AOMOverdriveSlider(value: Binding(get: { volume }, set: { setCombinedVolume($0) }),
