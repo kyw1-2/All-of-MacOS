@@ -410,3 +410,12 @@ public extension Date {
     /// "Dec 30, 2026, 18:30", the day in the Mac's own order.
     var aomStamp: String { formatted(date: .abbreviated, time: .omitted) + ", " + aomTime }
 }
+
+public extension Locale {
+    /// The Mac's own locale on that clock, for the fields a time is typed in.
+    static var aomClock: Locale {
+        var parts = Locale.Components(locale: .current)
+        parts.hourCycle = .zeroToTwentyThree
+        return Locale(components: parts)
+    }
+}

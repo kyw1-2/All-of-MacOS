@@ -149,10 +149,12 @@ struct MenuBarScenesSheet: View {
                 DatePicker("From", selection: Self.time(start) { scene.wrappedValue.trigger = .schedule(days: days, start: $0, end: end) },
                            displayedComponents: .hourAndMinute)
                     .labelsHidden()
+                    .environment(\.locale, .aomClock)
                 Text("to").aomText(AOMFont.body, AOMColor.textGuide)
                 DatePicker("To", selection: Self.time(end) { scene.wrappedValue.trigger = .schedule(days: days, start: start, end: $0) },
                            displayedComponents: .hourAndMinute)
                     .labelsHidden()
+                    .environment(\.locale, .aomClock)
             }
         default:
             Text(MenuBarSceneEngine.describe(scene.wrappedValue.trigger))

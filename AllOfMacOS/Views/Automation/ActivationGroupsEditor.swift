@@ -226,6 +226,7 @@ private struct ConditionsForm: View {
                 DatePicker("From", selection: minuteBinding(\.startMinute), displayedComponents: .hourAndMinute)
                 DatePicker("To", selection: minuteBinding(\.endMinute), displayedComponents: .hourAndMinute)
             }
+            .environment(\.locale, .aomClock)
         }
         Picker("Power", selection: Binding(get: { conditions.powerSource ?? "" },
                                           set: { conditions.powerSource = $0.isEmpty ? nil : $0 })) {

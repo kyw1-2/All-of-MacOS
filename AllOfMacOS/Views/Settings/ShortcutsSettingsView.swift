@@ -525,6 +525,7 @@ struct FreeTimesHoursSettings: View {
                     DatePicker("", selection: Self.time($end), displayedComponents: .hourAndMinute)
                         .labelsHidden().accessibilityLabel("Working hours end")
                 }
+                .environment(\.locale, .aomClock)
             }
         }
         // At least half an hour between them, as the launcher needs.

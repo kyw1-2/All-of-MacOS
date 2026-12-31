@@ -121,6 +121,7 @@ struct ReminderTimeView: View {
                 Text("Time").aomText(AOMFont.body, AOMColor.text)
                 Spacer()
                 DatePicker("Time", selection: $date, displayedComponents: .hourAndMinute).datePickerStyle(.field).labelsHidden()
+                    .environment(\.locale, .aomClock)
             }
             Spacer(minLength: 0)
             HStack(spacing: AOMSpace.x2) {
