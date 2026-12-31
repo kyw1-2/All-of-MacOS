@@ -137,8 +137,7 @@ struct MenuBarSetupIllustration: View {
         .padding(.horizontal, AOMSpace.x3)
         .frame(height: AOMSpace.x8)
         .background(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-            .fill(LinearGradient(colors: [Color(red: 0.16, green: 0.38, blue: 0.68), Color(red: 0.12, green: 0.30, blue: 0.56)],
-                                 startPoint: .leading, endPoint: .trailing)))
+            .fill(Color(red: 0.14, green: 0.34, blue: 0.62)))
         // 7.30: the demo loops, so Reduce Motion stops its movement.
         .animation(AOMMotion.systemReduceMotion ? nil : AOMMotion.panelCurve, value: expanded)
         // 7.30: the demo loops only without Reduce Motion (Primer: stop motion that runs on).

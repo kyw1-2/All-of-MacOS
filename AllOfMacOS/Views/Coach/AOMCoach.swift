@@ -518,6 +518,7 @@ struct AOMCoachNote: View {
                     Button(step.index + 1 < step.count ? "Next" : "Done") { controller.next() }
                         .aomPrimaryButton()
                 }
+                .aomButtonDefaults()
             }
             .padding(AOMSpace.x4)
             .frame(width: 300)

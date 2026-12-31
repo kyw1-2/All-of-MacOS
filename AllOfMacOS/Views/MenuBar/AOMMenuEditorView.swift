@@ -199,6 +199,7 @@ enum AOMMenuEditorNavigation {
             return
         }
         let host = NSHostingController(rootView: AOMMenuEditorView(inWindow: true, target: target)
+            .aomButtonDefaults()
             .padding(16)
             .frame(minWidth: 900, minHeight: 560))
         let window = NSWindow(contentViewController: host)

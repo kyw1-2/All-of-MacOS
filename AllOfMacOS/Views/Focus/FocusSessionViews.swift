@@ -360,6 +360,7 @@ struct FocusNoteCard: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .aomButtonDefaults()
         }
         .padding(AOMSpace.x4)
         .frame(width: 360)

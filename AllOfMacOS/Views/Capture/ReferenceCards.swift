@@ -324,6 +324,7 @@ struct ReferenceCardChip: View {
             }
             Button("Close All") { ReferenceCardController.shared.closeAll() }
         }
+        .aomButtonDefaults()
         .padding(.horizontal, AOMSpace.x3).padding(.vertical, AOMSpace.x2)
         .aomFloatingSurface(.panel, radius: AOMRadius.panel)
         .accessibilityElement(children: .contain)
@@ -467,7 +468,7 @@ struct ReferenceCardView: View {
                 HStack {
                     Text("The page is not loaded until you open it.").aomText(AOMFont.caption, AOMColor.textGuide)
                     Spacer()
-                    Button("Open") { NSWorkspace.shared.open(url) }
+                    Button("Open") { NSWorkspace.shared.open(url) }.buttonStyle(AOMSoftButtonStyle())
                 }
             }
         case .color(let color):

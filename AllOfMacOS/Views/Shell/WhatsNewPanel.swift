@@ -918,6 +918,7 @@ private struct WhatsNewView: View {
                     .keyboardShortcut(.defaultAction)
                     .aomPrimaryButton()
             }
+            .aomButtonDefaults()
         }
         .padding(AOMSpace.x5)
         .frame(width: Self.width)

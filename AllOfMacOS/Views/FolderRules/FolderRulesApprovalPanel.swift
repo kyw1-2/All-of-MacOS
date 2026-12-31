@@ -149,6 +149,7 @@ struct FolderRulesApprovalCard: View {
                 }
                     .aomPrimaryButton()
             }
+            .aomButtonDefaults()
         }
         .padding(AOMSpace.x4)
         .frame(width: 360)

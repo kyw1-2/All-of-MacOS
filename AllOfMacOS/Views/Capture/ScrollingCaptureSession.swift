@@ -258,7 +258,7 @@ private struct ScrollSessionView: View {
                     .help(session.paused ? "Resume (Space)" : "Pause (Space)")
                 Button("Finish", action: session.finish).aomPrimaryButton()
                     .help(ScrollingCaptureSession.escapeSaves(frames: session.frameCount) ? "Save what is captured (Return or Esc)" : "Save what is captured (Return)")
-            }.controlSize(.regular)
+            }.controlSize(.regular).aomButtonDefaults()
         }.padding(16).aomFloatingSurface(.bar, radius: AOMRadius.card)
     }
 }

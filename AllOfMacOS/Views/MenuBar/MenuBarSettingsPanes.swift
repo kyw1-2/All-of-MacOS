@@ -216,8 +216,7 @@ struct MenuBarBarPane: View {
                     Spacer()
                 }
                 .padding(.vertical, 18)
-                .background(LinearGradient(colors: [Color(red: 0.16, green: 0.38, blue: 0.68).opacity(0.35), .clear],
-                                           startPoint: .top, endPoint: .bottom),
+                .background(AOMColor.sunken,
                             in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                 Text("Click an icon in the Bar to open its menu: AOM brings that icon back into the menu bar for a moment, clicks it, and hides it again when you're done. ← → choose, ↩ opens, 1–9 open the first nine.")
                     .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)

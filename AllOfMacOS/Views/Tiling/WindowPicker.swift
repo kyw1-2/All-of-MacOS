@@ -139,7 +139,7 @@ private struct WindowPickerView: View {
                 Text("\(visible.count) window\(visible.count == 1 ? "" : "s")")
                     .font(AOMFont.caption).monospacedDigit().foregroundStyle(AOMColor.textGuide)
                 Spacer()
-                Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction).buttonStyle(AOMSoftButtonStyle())
             }
             .padding(AOMSpace.x3)
         }

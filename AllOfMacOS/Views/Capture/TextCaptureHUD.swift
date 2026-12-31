@@ -450,6 +450,7 @@ struct TextCaptureEditorView: View {
                 Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
                 Button("Copy") { onCopy(model.text) }.keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
+            .aomButtonDefaults()
         }
         .padding(AOMSpace.x4)
     }

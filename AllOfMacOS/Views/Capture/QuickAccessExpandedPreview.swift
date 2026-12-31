@@ -212,6 +212,7 @@ struct CaptureReviewFolderButton: View {
                 guard entry.fileURL == url else { return }
                 NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: url.deletingLastPathComponent().path)
             }
+            .buttonStyle(AOMSoftButtonStyle())
             .help("Check the original folder for \(url.lastPathComponent). No file will be opened.")
         }
     }

@@ -114,6 +114,7 @@ struct AOMKeepCard: View {
             }
             .controlSize(.small)
         }
+        .aomButtonDefaults()
         .padding(AOMSpace.x3)
         .frame(width: 380)
         .aomFloatingGlass()

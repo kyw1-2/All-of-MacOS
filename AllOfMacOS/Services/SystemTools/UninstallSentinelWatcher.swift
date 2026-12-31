@@ -270,6 +270,7 @@ struct UninstallSentinelCard: View {
                 Button("Review…") { choose(.review) }
                     .aomPrimaryButton()
             }
+            .aomButtonDefaults()
         }
         .padding(AOMSpace.x4)
         .frame(width: 360)
