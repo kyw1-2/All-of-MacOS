@@ -428,11 +428,13 @@ public struct FolderRuleExecutor {
     private func compress(_ item: URL, trashOriginal: Bool) throws -> Step {
         let zip = FolderRulePatterns.uniqueURL(item.deletingLastPathComponent()
             .appendingPathComponent(item.lastPathComponent + ".zip")) { FolderRulesSafety.exists($0.path) }
+        let original = AOMFileSlot(item)
         try publishNew(zip) { staged in
             let request = FolderRulesProcess.Request("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", item.path, staged.path],
                                                      timeout: 900)
             let result = environment.run(request)
             guard result.succeeded, FolderRulesSafety.exists(staged.path) else { throw FolderRuleFailure(result.failure(request)) }
+            try FolderRulesSafety.requireUnchanged(original)
         }
         var undo: FolderRuleUndo?
         var summary = "Compressed to “\(zip.lastPathComponent)”"
@@ -453,12 +455,14 @@ public struct FolderRuleExecutor {
         let isZip = info.contentType.flatMap(UTType.init)?.conforms(to: .zip) == true || info.fileExtension.lowercased() == "zip"
         guard isZip, !info.isDirectory else { throw FolderRuleFailure("“\(item.lastPathComponent)” isn't a ZIP archive.") }
         let parent = item.deletingLastPathComponent()
+        let original = AOMFileSlot(item)
         let staging = parent.appendingPathComponent(".aom-extract-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: false)
         defer { if FolderRulesSafety.exists(staging.path) { try? fileManager.removeItem(at: staging) } }
         let request = FolderRulesProcess.Request("/usr/bin/ditto", ["-x", "-k", item.path, staging.path], timeout: 900)
         let result = environment.run(request)
         guard result.succeeded else { throw FolderRuleFailure(result.failure(request)) }
+        try FolderRulesSafety.requireUnchanged(original)
         let contents = try fileManager.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)
             .filter { $0.lastPathComponent != "__MACOSX" && $0.lastPathComponent != ".DS_Store" }
         let extracted: URL
@@ -589,6 +593,12 @@ public enum FolderRulesSafety {
         var status = stat()
         guard lstat(url.path, &status) == 0 else { return nil }
         return "\(status.st_dev):\(status.st_ino)"
+    }
+
+    static func requireUnchanged(_ original: AOMFileSlot) throws {
+        guard original.stamp != nil, original == AOMFileSlot(original.url) else {
+            throw FolderRuleFailure("“\(original.url.lastPathComponent)” changed while it was being read. Try again.")
+        }
     }
 
     /// Exists without following a final symbolic link.

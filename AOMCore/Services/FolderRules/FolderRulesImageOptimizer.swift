@@ -176,6 +176,7 @@ public enum FolderRulesImageOptimizer {
         }
         // 9.6.2: a photo done while its location was kept still has it, and was
         // left alone when the rule was told to take it out.
+        let original = AOMFileSlot(item)
         let isDone = FolderRuleMetadata.attribute(FolderRuleMetadata.optimizedAttribute, at: item.path) != nil
         if isDone, !options.stripLocation { return skipped("Already optimized") }
         guard !info.isDirectory,
@@ -227,6 +228,7 @@ public enum FolderRulesImageOptimizer {
         if plan.resizes { details.append("\(plan.width)×\(plan.height) → \(plan.targetWidth)×\(plan.targetHeight)") }
         if stripping { details.append("location removed") }
 
+        try FolderRulesSafety.requireUnchanged(original)
         if options.original == .overwrite, !plan.changesFormat {
             _ = try fileManager.replaceItemAt(item, withItemAt: temporary)
             let summary = "Optimized: \(details.joined(separator: ", "))"
