@@ -8,6 +8,14 @@ import XCTest
 @testable import AllOfMacOS
 
 final class ServiceTransitionTests: XCTestCase {
+    func testAudioReformatFailureReportsPartialTake() {
+        let url = URL(fileURLWithPath: "/take.m4a")
+        for silent in [true, false] {
+            XCTAssertEqual(SoundFileEnd.recorded(url, problem: "format", silent: silent), .cut(url, "format"))
+        }
+        XCTAssertEqual(SoundFileEnd.recorded(url, problem: nil, silent: false), .made(url))
+    }
+
     func testEmptyAudioTakeNeverDeletesAnUnownedOrReplacedFile() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

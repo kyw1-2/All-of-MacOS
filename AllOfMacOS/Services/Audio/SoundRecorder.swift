@@ -59,8 +59,13 @@ final class SoundRecorder: ObservableObject {
             AOMExtraNotice.warn("Sound Can’t Be Recorded", error.localizedDescription, key: "soundRecorder")
             return
         }
-        let file = SoundFile(source, at: AOMPathPolicy.uniqueURL(folder.appendingPathComponent(Self.fileName(source, at: Date())))) { [weak self] in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.stop() } }
+        let file = SoundFile(source, at: AOMPathPolicy.uniqueURL(folder.appendingPathComponent(Self.fileName(source, at: Date())))) { [weak self] failed in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.file === failed else { return }
+                    self.stop()
+                }
+            }
         }
         self.file = file
         self.source = source
@@ -164,6 +169,11 @@ enum SoundFileEnd: Equatable {
     case nothing, failed(String), silent(URL), made(URL)
     /// 9.6.2: a full disk, say: what came before it is in the file.
     case cut(URL, String)
+
+    static func recorded(_ url: URL, problem: String?, silent: Bool) -> Self {
+        if let problem { return .cut(url, problem) }
+        return silent ? .silent(url) : .made(url)
+    }
 }
 
 /// The tap on what is played and the file it goes to. All of it on
@@ -172,7 +182,7 @@ enum SoundFileEnd: Equatable {
 private final class SoundFile: @unchecked Sendable {
     private let source: SoundRecorder.Source
     private let url: URL
-    private let gaveUp: @Sendable () -> Void
+    private let gaveUp: @Sendable (SoundFile) -> Void
     private let frames = AudioAtomicCounter()
     private let loudest = AudioAtomicCounter()
     /// Not 0 once a piece couldn’t be written.
@@ -191,7 +201,7 @@ private final class SoundFile: @unchecked Sendable {
     private var isOver = false
     private var problem: String?
 
-    init(_ source: SoundRecorder.Source, at url: URL, gaveUp: @escaping @Sendable () -> Void) {
+    init(_ source: SoundRecorder.Source, at url: URL, gaveUp: @escaping @Sendable (SoundFile) -> Void) {
         (self.source, self.url, self.gaveUp) = (source, url, gaveUp)
     }
 
@@ -314,7 +324,7 @@ private final class SoundFile: @unchecked Sendable {
     private func fail(_ why: String) {
         problem = why
         takeApart()
-        gaveUp()
+        gaveUp(self)
     }
 
     private func takeApart() {
@@ -338,7 +348,7 @@ private final class SoundFile: @unchecked Sendable {
                 return told(problem.map(SoundFileEnd.failed) ?? .nothing)
             }
             if broken.load() != 0 { return told(.cut(url, "The file couldn’t be written to the end. Check the space on the disk.")) }
-            told(loudest.load() == 0 ? .silent(url) : .made(url))
+            told(.recorded(url, problem: problem, silent: loudest.load() == 0))
         }
     }
 }
