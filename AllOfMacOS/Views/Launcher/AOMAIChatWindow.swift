@@ -170,7 +170,7 @@ private struct AOMAIChatComposer: View {
                 Button { chat.cancel() } label: {
                     Image(systemName: "stop.circle.fill").font(AOMFont.hero.weight(.regular))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LauncherChipPressStyle())
                 .help("Stop (⌘.)")
                 .accessibilityLabel("Stop")
                 .keyboardShortcut(".", modifiers: .command)
@@ -179,7 +179,7 @@ private struct AOMAIChatComposer: View {
                     Image(systemName: "arrow.up.circle.fill").font(AOMFont.hero.weight(.regular))
                         .foregroundStyle(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AOMColor.textSecondary : Color.accentColor)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LauncherChipPressStyle())
                 .keyboardShortcut(.return, modifiers: .command)
                 .help("Send (↩, ⌘↩)")
                 .accessibilityLabel("Send")

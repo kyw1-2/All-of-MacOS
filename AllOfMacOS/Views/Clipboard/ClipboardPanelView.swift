@@ -69,7 +69,8 @@ struct ClipboardPanelView: View {
                         .accessibilityIdentifier("ClipboardStatus")
                     Button { state.status = "" } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textSecondary)
-                    }.buttonStyle(.plain).help("Dismiss Message").accessibilityLabel("Dismiss Message")
+                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea).contentShape(Rectangle())
+                    }.buttonStyle(LauncherChipPressStyle()).help("Dismiss Message").accessibilityLabel("Dismiss Message")
                 }
                 .padding(.leading, AOMSpace.x4).padding(.trailing, AOMSpace.x2).frame(minHeight: AOMSize.rowSingle)
                 // The shelf is already glass: the message is an opaque capsule (c.4).
@@ -385,7 +386,7 @@ struct ClipboardPanelView: View {
                             .frame(width: AOMIcon.hitArea - AOMSpace.x0_5, height: AOMIcon.hitArea)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(LauncherChipPressStyle())
                     .help(ClipboardPanelState.asksForMeaning(state.query) ? "Searching by meaning; click to match words"
                                                                          : "Search by meaning")
                     .accessibilityLabel("Search by meaning")
@@ -408,8 +409,11 @@ struct ClipboardPanelView: View {
                         state.query = ""
                         state.searchExpanded = false
                         searchFocused = false
-                    } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textSecondary) }
-                    .buttonStyle(.plain)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textSecondary)
+                            .frame(width: AOMIcon.hitArea - AOMSpace.x0_5, height: AOMIcon.hitArea).contentShape(Rectangle())
+                    }
+                    .buttonStyle(LauncherChipPressStyle())
                     .help("Close Search")
                     .accessibilityLabel("Close Search")
                     Button { state.filtersExpanded.toggle() } label: {
@@ -418,7 +422,7 @@ struct ClipboardPanelView: View {
                             .frame(width: AOMIcon.hitArea - AOMSpace.x0_5, height: AOMIcon.hitArea)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(LauncherChipPressStyle())
                     .help("Filters")
                     .accessibilityLabel("Filters")
                     .aomPopover(isPresented: $state.filtersExpanded, arrowEdge: .top) { filterPopover }
@@ -477,7 +481,7 @@ struct ClipboardPanelView: View {
                                 Label("Pinboards locked", systemImage: "lock.fill")
                                     .aomText(AOMFont.callout.weight(.medium), AOMColor.warningText)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(LauncherChipPressStyle())
                             .help("Try again to unlock your saved history and pinboards")
                             .accessibilityLabel("Unlock saved history and pinboards")
                         }
@@ -488,7 +492,7 @@ struct ClipboardPanelView: View {
                                 .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(LauncherChipPressStyle())
                         .help("Add Pinboard (⇧⌘N)")
                         .accessibilityLabel("Add Pinboard")
                     }
@@ -610,7 +614,7 @@ struct ClipboardPanelView: View {
         } label: {
             boardLabel(name, color: color, icon: icon, id: id)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LauncherChipPressStyle())
         .help(name)
         // The name stays readable to VoiceOver while search hides it.
         .accessibilityLabel(name)

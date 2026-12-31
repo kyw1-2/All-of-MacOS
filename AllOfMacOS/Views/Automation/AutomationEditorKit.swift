@@ -99,7 +99,7 @@ struct AOMEditorGroup<Content: View, Accessory: View>: View {
                         .frame(width: AOMIcon.row, height: AOMIcon.row)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LauncherChipPressStyle())
                 .help(expanded ? "Hide \(title)" : "Show \(title)")
                 .accessibilityLabel(title)
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
@@ -293,7 +293,7 @@ struct AOMShortcutRecorderField: View {
             Button(action: recording ? stop : start) {
                 label
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LauncherChipPressStyle())
             .onHover { hovering = $0 }
             .help(recording ? "Stop recording (Esc)" : "Record the shortcut this step sends")
             .accessibilityLabel(recording ? "Stop recording" : "Record shortcut")
@@ -313,7 +313,7 @@ struct AOMShortcutRecorderField: View {
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LauncherChipPressStyle())
                 .help("Clear the shortcut")
                 .accessibilityLabel("Clear shortcut")
             }

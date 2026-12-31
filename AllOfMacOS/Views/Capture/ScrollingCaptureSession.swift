@@ -208,9 +208,7 @@ private struct ScrollSessionView: View {
             HStack {
                 Label("Scrolling Capture", systemImage: "scroll").font(AOMFont.section)
                 Spacer()
-                Button(action: session.cancel) { Image(systemName: "xmark") }.buttonStyle(.plain)
-                    .help("Cancel scrolling capture")
-                    .accessibilityLabel("Cancel scrolling capture")
+                AOMIconButton("xmark", label: "Cancel scrolling capture", action: session.cancel)
             }
             HStack {
                 AOMSegmented("Direction", selection: $session.direction) {
@@ -229,11 +227,7 @@ private struct ScrollSessionView: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(session.message).font(.system(.callout)).frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
-                Button { showsLimits.toggle() } label: { Image(systemName: "info.circle") }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help("What can break a scrolling capture")
-                    .accessibilityLabel("What can break a scrolling capture")
+                AOMIconButton("info.circle", label: "What can break a scrolling capture") { showsLimits.toggle() }
                     .aomPopover(isPresented: $showsLimits, arrowEdge: .trailing) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("These can break a scrolling capture").font(AOMFont.section)

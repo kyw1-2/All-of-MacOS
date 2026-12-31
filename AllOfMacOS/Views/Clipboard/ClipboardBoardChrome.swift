@@ -179,7 +179,7 @@ struct ClipboardSearchBar: View {
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LauncherChipPressStyle())
                 .help("Clear the search")
                 .accessibilityLabel("Clear search")
             }
@@ -249,7 +249,7 @@ struct ClipboardPinboardTabs: View {
                     .background(AOMColor.group, in: Circle())
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LauncherChipPressStyle())
             .help("New Pinboard")
             .accessibilityLabel("New Pinboard")
         }
@@ -400,7 +400,7 @@ struct ClipboardBoardTab: View {
             }
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LauncherChipPressStyle())
         .onHover { hovering = $0 }
         .aomAnimation(.quick, value: hovering)
         .help(title)

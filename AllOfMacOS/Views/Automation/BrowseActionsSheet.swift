@@ -144,12 +144,7 @@ struct BrowseActionsSheet: View {
                     .onKeyPress(.upArrow) { step(-1) }
                     .accessibilityLabel("Search actions")
                 if !query.isEmpty {
-                    Button { query = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textSecondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Clear search")
-                    .accessibilityLabel("Clear search")
+                    AOMIconButton("xmark.circle.fill", label: "Clear search") { query = "" }
                 }
             }
             .padding(.horizontal, AOMSpace.x3)

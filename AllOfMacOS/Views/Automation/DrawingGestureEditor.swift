@@ -202,10 +202,7 @@ struct DrawingPatternComposer: View {
                     DrawingStrokePreview(sample: sample)
                         .frame(width: 80, height: 55)
                         .overlay(alignment: .topTrailing) {
-                            Button { samples.remove(at: i) } label: { Image(systemName: "xmark.circle.fill") }
-                                .buttonStyle(.plain).foregroundStyle(AOMColor.textSecondary)
-                                .help("Remove this sample")
-                                .accessibilityLabel("Remove sample \(i + 1)")
+                            AOMIconButton("xmark.circle.fill", label: "Remove sample \(i + 1)") { samples.remove(at: i) }
                         }
                 }
                 Spacer()

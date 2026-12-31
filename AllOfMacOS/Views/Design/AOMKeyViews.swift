@@ -59,12 +59,7 @@ struct AOMKeyRecorder: View {
                 .accessibilityLabel(isRecording ? "Stop recording" : "Shortcut for \(key.title)")
                 .accessibilityValue(shortcut?.displayString ?? "None")
                 if !isRecording, shortcut != nil {
-                    Button { try? key.set(nil) } label: {
-                        Image(systemName: "xmark.circle.fill").aomText(AOMFont.callout, AOMColor.textSecondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Clear Shortcut")
-                    .accessibilityLabel("Clear the \(key.title) shortcut")
+                    AOMIconButton("xmark.circle.fill", label: "Clear the \(key.title) shortcut") { try? key.set(nil) }
                 }
             }
             if let refusal {

@@ -158,14 +158,10 @@ struct AudioMasterLine: View {
     }
 
     private func stepVolume(_ step: Double, device: AudioOutputDevice) -> some View {
-        Button {
+        AOMIconButton(step < 0 ? "speaker.minus" : "speaker.plus", label: step < 0 ? "Volume down 5%" : "Volume up 5%") {
             adjust(min(100, max(0, volume + step)), device: device)
-        } label: {
-            Image(systemName: step < 0 ? "speaker.minus" : "speaker.plus")
         }
-        .buttonStyle(.plain)
         .disabled(switching != nil || muting || interaction.busy)
-        .accessibilityLabel(step < 0 ? "Volume down 5%" : "Volume up 5%")
     }
 
     /// The current output, with the others to switch the Mac's default to.

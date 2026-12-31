@@ -296,7 +296,7 @@ private struct AOMCodeBlock: View {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .aomText(AOMFont.caption.weight(.medium), copied ? AOMColor.successText : AOMCraftColor.inkSecondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LauncherChipPressStyle())
                 .help("Copy the code")
             }
             .padding(.horizontal, 10)
@@ -621,7 +621,7 @@ private struct AOMAnswerCopyButton: View {
                 .foregroundStyle(copied ? AOMColor.successText : AOMColor.textSecondary)
                 .frame(width: 22, height: 20)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LauncherChipPressStyle())
         .aomCalmHover(radius: AOMRadius.control)
         .help(copied ? "Copied" : "Copy this answer")
         .accessibilityLabel(copied ? "Copied" : "Copy this answer")

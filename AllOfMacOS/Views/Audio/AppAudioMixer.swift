@@ -1010,10 +1010,7 @@ private struct AppAudioMixerView: View {
                         .help(service.soundEnabled ? "Turn off app audio processing" : "Turn on app audio processing")
                         .accessibilityLabel("App mixing")
                 }
-                Button { service.hide() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(AOMColor.textSecondary) }
-                    .buttonStyle(.plain)
-                    .help("Close the mixer")
-                    .accessibilityLabel("Close mixer")
+                AOMIconButton("xmark.circle.fill", label: "Close mixer") { service.hide() }
             }
             .padding(AOMSpace.x3)
             ScrollView {

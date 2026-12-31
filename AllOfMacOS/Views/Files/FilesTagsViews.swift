@@ -41,8 +41,13 @@ struct FinderTagChip: View {
             Text(tag).font(AOMFont.callout).foregroundStyle(partial ? AOMColor.textGuide : AOMColor.text)
             if let count { Text("\(count)").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide) }
             if let remove {
-                Button(action: remove) { Image(systemName: "xmark").font(AOMFont.caption) }
-                    .buttonStyle(.plain)
+                Button(action: remove) {
+                    // The whole end of the chip answers, not just the mark.
+                    Image(systemName: "xmark").font(AOMFont.caption)
+                        .frame(width: AOMIcon.row, height: AOMIcon.row).contentShape(Rectangle())
+                        .padding(.vertical, -AOMSpace.x1).padding(.trailing, -AOMSpace.x1)
+                }
+                    .buttonStyle(LauncherChipPressStyle())
                     .accessibilityLabel("Remove tag \(tag)")
             }
         }
@@ -70,7 +75,7 @@ struct FilesTagFilterBar: View {
                 HStack(spacing: AOMSpace.x1) {
                     ForEach(gone, id: \.self) { tag in
                         Button { model.toggleTagFilter(tag) } label: { FinderTagChip(tag: tag, count: 0, selected: true) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(LauncherChipPressStyle())
                             .accessibilityAddTraits(.isSelected)
                             .help("Nothing here is tagged “\(tag)” now. Click to show the other items again")
                     }
@@ -79,7 +84,7 @@ struct FilesTagFilterBar: View {
                         Button { model.toggleTagFilter(entry.tag) } label: {
                             FinderTagChip(tag: entry.tag, count: entry.count, selected: on)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(LauncherChipPressStyle())
                         .accessibilityAddTraits(on ? .isSelected : [])
                         .help(on ? "Show every item again" : "Show only items tagged “\(entry.tag)”")
                     }
@@ -122,7 +127,7 @@ struct FilesTagsEditor: View {
                 }
                 ForEach(split.some, id: \.self) { tag in
                     Button { run(FinderTags.Edit(add: [tag]), verb: "Tagged") } label: { FinderTagChip(tag: tag, partial: true) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(LauncherChipPressStyle())
                         .help("On some of the files. Click to add it to all of them.")
                 }
                 if split.common.isEmpty && split.some.isEmpty {
@@ -143,7 +148,7 @@ struct FilesTagsEditor: View {
                 AOMFlowLayout(spacing: AOMSpace.x1, lineSpacing: AOMSpace.x1) {
                     ForEach(suggestions, id: \.self) { tag in
                         Button { run(FinderTags.Edit(add: [tag]), verb: "Tagged") } label: { FinderTagChip(tag: tag) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(LauncherChipPressStyle())
                             .help("Add “\(tag)”")
                     }
                 }
