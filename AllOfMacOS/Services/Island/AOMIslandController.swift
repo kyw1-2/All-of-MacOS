@@ -61,10 +61,20 @@ final class AOMIslandController: ObservableObject {
     private var dropWork: DispatchWorkItem?
     private var announced = Set<String>()
     private var started = false
+    private var screenUse: AnyCancellable?
+    private var inUse = false
 
     func start() {
         guard !started, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         started = true
+        screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+            self?.inUse = inUse
+            self?.placed = nil
+            self?.refresh()
+        }
+    }
+
+    private func watchSources() {
         let center = NotificationCenter.default
         observers.append(center.publisher(for: NSApplication.didChangeScreenParametersNotification).receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.placed = nil; self?.refresh() })
@@ -82,13 +92,18 @@ final class AOMIslandController: ObservableObject {
         let clipboard = ClipboardPanelController.shared.state
         observers.append(clipboard.$stackRunbook.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.refresh() })
         observers.append(clipboard.$stackCompleted.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.refresh() })
-        refresh()
     }
 
     /// Reads every source again and shows, reshapes or hides the island.
     func refresh() {
         guard started else { return }
-        let next = Self.isEnabled ? gather(now: Date()) : []
+        let visible = inUse && Self.isEnabled
+        if !visible {
+            observers.removeAll()
+            transientWork?.cancel(); transientWork = nil
+            if transient != nil { transient = nil }
+        } else if observers.isEmpty { watchSources() }
+        let next = visible ? gather(now: Date()) : []
         if next != activities {
             // AgentAlerts says "waiting for approval" once; the island only
             // pulses its rim, so VoiceOver hears it a single time.
@@ -111,6 +126,7 @@ final class AOMIslandController: ObservableObject {
     @discardableResult
     func show(_ change: AOMIslandTransient) -> Bool {
         guard started, Self.isEnabled, !Self.separateHUD else { return false }
+        guard inUse else { return true }
         let sameBurst = transient?.key == change.key
         transient = change
         // 9.3.1: VoiceOver hears where a held volume key ended, as from the
@@ -253,7 +269,7 @@ final class AOMIslandController: ObservableObject {
     /// One second while a clock runs; otherwise the sources' own notifications
     /// are enough.
     private func updateTimer() {
-        let needsSeconds = clockRuns
+        let needsSeconds = !activities.isEmpty && clockRuns
         if needsSeconds, secondTimer == nil {
             let timer = Timer(timeInterval: 1, repeats: true) { _ in
                 MainActor.assumeIsolated { AOMIslandController.shared.refresh() }

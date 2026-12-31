@@ -158,6 +158,17 @@ final class AOM94ExtrasTests: XCTestCase {
 
     // MARK: Cut and paste in Finder
 
+    func testCancelledFinderCopyCannotArmALaterMove() {
+        let first = UUID(), second = UUID(), cut = FinderCut.Cut(change: 1, items: 1)
+        var state = FinderCut.Transfer.waiting(first)
+        state = .idle
+        XCTAssertFalse(state.accept(cut, for: first))
+        state = .waiting(second)
+        XCTAssertFalse(state.accept(cut, for: first))
+        XCTAssertTrue(state.accept(cut, for: second))
+        XCTAssertEqual(state, .ready(cut))
+    }
+
     func testWhatWasCutIsForgottenWithTheNextCopy() {
         let cut = FinderCut.Cut(change: 12, items: 3)
         XCTAssertTrue(cut.isStillThere(change: 12, holdsFiles: true))
@@ -384,6 +395,13 @@ final class AOM94ExtrasTests: XCTestCase {
         for n in 0..<7 { _ = taps.pressed(isDown: true, alone: true, at: Double(n) * 0.3) }
         XCTAssertFalse(taps.pressed(isDown: true, alone: false, at: 2.1))
         XCTAssertFalse(taps.pressed(isDown: true, alone: true, at: 2.4))
+    }
+
+    func testFollowingBrightnessDoesNotReplaceUnreadableMonitorCurves() {
+        let defaults = freshDefaults(), data = Data([0xff])
+        defaults.set(data, forKey: MatchBrightness.curvesKey)
+        MatchBrightness.set(.init(), for: "new", defaults)
+        XCTAssertEqual(defaults.data(forKey: MatchBrightness.curvesKey), data)
     }
 
     func testMonitorFollowsBetweenItsTwoLevels() {

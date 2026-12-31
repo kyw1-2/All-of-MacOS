@@ -108,6 +108,7 @@ final class AOM931Read13Tests: XCTestCase {
         XCTAssertEqual(monitor.diagnosticSnapshot()["peakPressure"] as? Double, 0.5)
         monitor.processTouchFrame([], count: 0, timestamp: 1.02, pressedButtons: 0, deviceID: 2)
         XCTAssertEqual(monitor.diagnosticSnapshot()["livePressure"] as? Double, 0.5)
+        XCTAssertGreaterThanOrEqual(monitor.diagnosticSnapshot()["frameAgeSeconds"] as? Double ?? -1, 0)
         monitor.registerTriggers([])
         XCTAssertEqual(monitor.diagnosticSnapshot()["peakPressure"] as? Double, 0)
         XCTAssertEqual(monitor.diagnosticSnapshot()["livePressure"] as? Double, 0)

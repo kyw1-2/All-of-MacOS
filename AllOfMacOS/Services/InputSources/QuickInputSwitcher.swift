@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import Carbon
+import Combine
 
 enum QuickInputSwitchSettings {
     static let enabledKey = "AOMQuickInputSwitch"
@@ -51,6 +52,7 @@ final class QuickInputSwitcher: ObservableObject {
     private var sourceNews: UUID?
     /// The screen is locked or another account is in front: the key is macOS's there.
     private var away = false
+    private var screen: AnyCancellable?
 
     /// The source in use, and the one before it.
     private var current: String?
@@ -72,8 +74,7 @@ final class QuickInputSwitcher: ObservableObject {
         guard settings.isOn else {
             trouble = nil
             stop()
-            observers.forEach { $0.removeObserver($1) }
-            observers = []
+            stopObserving()
             return
         }
         observe()
@@ -101,8 +102,9 @@ final class QuickInputSwitcher: ObservableObject {
 
     /// Quit: `InputRemapService` gives the keys back itself.
     func stopForQuit() {
+        stopObserving()
         Self.mappedKey.value = nil
-        closeTap()
+        stop()
     }
 
     private func stop() {
@@ -147,27 +149,28 @@ final class QuickInputSwitcher: ObservableObject {
         tap = nil
     }
 
+    private func stopObserving() {
+        screen = nil
+        observers.forEach { $0.removeObserver($1) }
+        observers = []
+    }
+
     /// Like the Hyper key's: a tap that macOS ended is made again, and while
     /// there is none the key goes back.
     private func observe() {
         guard observers.isEmpty else { return }
-        let workspace = NSWorkspace.shared.notificationCenter, session = DistributedNotificationCenter.default()
-        func on(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping @MainActor (QuickInputSwitcher) -> Void) {
+        away = !AOMScreenUse.shared.isInUse
+        screen = AOMScreenUse.shared.$isInUse.dropFirst().sink { [weak self] inUse in
+            self?.away = !inUse
+            self?.apply()
+        }
+        for (center, name) in [(NotificationCenter.default, PermissionWatchdog.accessibilityLost),
+                               (.default, PermissionWatchdog.accessibilityRecovered),
+                               (NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification)] {
             observers.append((center, center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    change(self)
-                    self.apply()
-                }
+                MainActor.assumeIsolated { self?.apply() }
             }))
         }
-        on(.default, PermissionWatchdog.accessibilityLost) { _ in }
-        on(.default, PermissionWatchdog.accessibilityRecovered) { _ in }
-        on(workspace, NSWorkspace.didWakeNotification) { _ in }
-        on(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.away = true }
-        on(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.away = false }
-        on(session, Notification.Name("com.apple.screenIsLocked")) { $0.away = true }
-        on(session, Notification.Name("com.apple.screenIsUnlocked")) { $0.away = false }
     }
 
     // MARK: Changing the source

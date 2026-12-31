@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import ScreenCaptureKit
 
 /// 7.28 (DeepSeek roadmap-16 §2.6, Presentify): draw on the live screen,
@@ -42,6 +43,8 @@ final class PresenterOverlay {
     private var views: [PresenterCanvasView] { panels.compactMap { $0.contentView as? PresenterCanvasView } }
     private var escapeMonitor: Any?
     private var screens: NSObjectProtocol?
+    private var screenUse: AnyCancellable?
+    private var inUse = true
     /// While an effect is on: the pointer's moves, and a slow look for those
     /// nobody tells of, over AOM's own windows.
     private var moves: [Any] = []
@@ -147,6 +150,13 @@ final class PresenterOverlay {
 
     private func ensurePanels() {
         guard panels.isEmpty else { return }
+        if screenUse == nil {
+            inUse = AOMScreenUse.shared.isInUse
+            screenUse = AOMScreenUse.shared.$isInUse.dropFirst().sink { [weak self] active in
+                self?.inUse = active
+                self?.settle()
+            }
+        }
         fitPanels()
         // A recording that shows the keys puts them into the movie itself.
         if UserDefaults.standard.bool(forKey: Self.keysTooKey), !KeystrokeOverlay.shared.isActive, !PresetManager.isUIPreview, !PresetManager.isRunningTests,
@@ -164,6 +174,7 @@ final class PresenterOverlay {
                                                              object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated {
                     guard !PresenterOverlay.shared.panels.isEmpty else { return }
+                    PresenterOverlay.shared.stopLens()
                     PresenterOverlay.shared.fitPanels()
                     PresenterOverlay.shared.settle()
                 }
@@ -217,12 +228,13 @@ final class PresenterOverlay {
     private func settle() {
         runLens()
         guard isActive || whiteboard else { tearDown(); return }
-        followPointer(pointer != .none)
-        placeEffect()
+        followPointer(inUse && pointer != .none)
+        if inUse { placeEffect() }
         planFades()
     }
 
     private func tearDown() {
+        screenUse = nil
         if broughtKeys { showKeys(nil) }
         followPointer(false)
         fades?.invalidate(); fades = nil
@@ -237,7 +249,7 @@ final class PresenterOverlay {
     // MARK: The effect around the pointer
 
     private func followPointer(_ on: Bool) {
-        if on, moves.isEmpty {
+        if on, look == nil {
             let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
             let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: mask) { _ in
                 MainActor.assumeIsolated { PresenterOverlay.shared.placeEffect() }
@@ -253,7 +265,7 @@ final class PresenterOverlay {
             look.tolerance = 0.03
             RunLoop.main.add(look, forMode: .common)
             self.look = look
-        } else if !on, !moves.isEmpty {
+        } else if !on {
             moves.forEach(NSEvent.removeMonitor)
             moves.removeAll()
             look?.invalidate(); look = nil
@@ -302,13 +314,15 @@ final class PresenterOverlay {
 
     // MARK: The lens
 
+    private func stopLens() {
+        lensTask?.cancel(); lensTask = nil
+        lensNap?.cancel(); lensNap = nil
+        views.forEach { $0.showInLens(nil) }
+    }
+
     /// Starts or stops reading the screen for the magnifier.
     private func runLens() {
-        guard pointer == .magnifier else {
-            lensTask?.cancel(); lensTask = nil
-            lensNap?.cancel()
-            return
-        }
+        guard inUse, pointer == .magnifier else { stopLens(); return }
         guard lensTask == nil else { return }
         guard ScreenCaptureService.hasPermission else {
             pointer = .none
@@ -324,6 +338,7 @@ final class PresenterOverlay {
             while !Task.isCancelled, pointer == .magnifier {
                 let started = ContinuousClock.now
                 if content == nil { content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
+                guard !Task.isCancelled else { break }
                 var image: CGImage?
                 if let current = content { image = try? await lensPicture(current) }
                 guard !Task.isCancelled else { break }
@@ -421,7 +436,7 @@ final class PresenterCanvasView: NSView {
     }
 
     @MainActor
-    func showInLens(_ image: CGImage) { effect?.show(image) }
+    func showInLens(_ image: CGImage?) { effect?.show(image) }
 
     // MARK: Strokes
 
@@ -596,7 +611,7 @@ final class PresenterEffect {
         }
     }
 
-    func show(_ image: CGImage) {
+    func show(_ image: CGImage?) {
         guard kind == .magnifier else { return }
         DarkScreen.atOnce { mark.contents = image }
     }

@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import EventKit
 import SwiftUI
 
@@ -76,15 +77,29 @@ final class MeetingAlerts: NSObject {
     /// started before can't bring old events back.
     private var feedGeneration = 0
     private var storeObserver: NSObjectProtocol?
+    private var screen: AnyCancellable?
+    private var checkedAccess = false
 
     func start() {
-        guard timer == nil else { return }
+        guard screen == nil else { return }
+        screen = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+            guard let self else { return }
+            if inUse { self.resume(); return }
+            // An open reminder wasn't dismissed. Restore it only if a
+            // fresh calendar read still has that occurrence running.
+            if let shown = self.shownEvent { self.snoozed[Self.key(shown)] = Date() }
+            self.suspend()
+        }
+    }
+
+    private func resume() {
         let schedule = PaletteSchedule.shared
-        if schedule.access == .notDetermined {
+        if !checkedAccess, schedule.access == .notDetermined {
             Task { _ = await schedule.requestAccess(); self.tick() }
-        } else if schedule.access == .denied {
+        } else if !checkedAccess, schedule.access == .denied {
             GestureHUD.shared.show(title: "Meeting Alerts", detail: "Needs Calendar access: System Settings › Privacy & Security › Calendars.")
         }
+        checkedAccess = true
         let timer = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -98,6 +113,12 @@ final class MeetingAlerts: NSObject {
     }
 
     func stop() {
+        screen = nil
+        checkedAccess = false
+        suspend()
+    }
+
+    private func suspend() {
         timer?.invalidate()
         timer = nil
         if let storeObserver { NotificationCenter.default.removeObserver(storeObserver) }
@@ -179,7 +200,8 @@ final class MeetingAlerts: NSObject {
             let events = await PaletteSchedule.shared.events(from: range.start, to: range.end)
             guard let self else { return }
             self.feedLoading = false
-            guard self.timer != nil, generation == self.feedGeneration, PaletteSchedule.shared.access == .granted else { return }
+            guard self.timer != nil, PaletteSchedule.shared.access == .granted else { return }
+            guard generation == self.feedGeneration else { self.tick(); return }
             self.feed = events ?? []
             // A change that came in during this read is read now, not in five minutes.
             self.feedLoadedAt = self.feedStale ? nil : Date()
@@ -188,6 +210,7 @@ final class MeetingAlerts: NSObject {
     }
 
     private func tick() {
+        guard timer != nil else { return }
         let schedule = PaletteSchedule.shared
         guard schedule.access == .granted else {
             // Access withdrawn: the countdown, an open alert and the events read go.
@@ -361,4 +384,3 @@ final class MeetingAlerts: NSObject {
 final class MeetingAlertPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
-

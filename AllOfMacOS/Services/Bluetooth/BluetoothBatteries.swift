@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import CoreAudio
 import IOBluetooth
 
@@ -40,6 +41,10 @@ final class BluetoothBatteries: ObservableObject {
     @Published private(set) var lastRead: Date?
 
     private var connectToken: IOBluetoothUserNotification?
+    private var disconnects: [String: IOBluetoothUserNotification] = [:]
+    private var screenUse: AnyCancellable?
+    private var watching = false
+    private var generation = 0
     private var timer: Timer?
     private var warned: Set<String> = []
 
@@ -50,11 +55,37 @@ final class BluetoothBatteries: ObservableObject {
     /// setting needs them.
     func start() {
         guard showsHUD || alertsLow, LiveSystemSignalProvider.bluetoothAvailable else { stop(); return }
+        if screenUse == nil {
+            screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+                guard let self else { return }
+                if inUse { self.resume() } else { self.suspend() }
+            }
+        } else if watching { refresh(reason: .periodic) }
+    }
+
+    private func resume() {
+        watching = true
         if connectToken == nil {
             connectToken = IOBluetoothDevice.register(forConnectNotifications: BluetoothConnectSink.shared,
                                                       selector: #selector(BluetoothConnectSink.connected(_:device:)))
         }
-        if timer == nil {
+        refresh(reason: .periodic)
+    }
+
+    private func followConnections() -> Bool {
+        let connected = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []).filter { $0.isConnected() }
+        let addresses: Set<String> = Set(connected.compactMap { $0.addressString })
+        for id in Set(disconnects.keys).subtracting(addresses) { disconnects.removeValue(forKey: id)?.unregister() }
+        for device in connected {
+            guard let id = device.addressString, disconnects[id] == nil else { continue }
+            disconnects[id] = device.register(forDisconnectNotification: BluetoothConnectSink.shared,
+                                               selector: #selector(BluetoothConnectSink.disconnected(_:device:)))
+        }
+        // No periodic wakeups with no devices. Keep a fallback if the
+        // connect registration failed and there is no other wakeup source.
+        if connected.isEmpty, connectToken != nil {
+            timer?.invalidate(); timer = nil
+        } else if timer == nil {
             let timer = Timer(timeInterval: 600, repeats: true) { _ in
                 MainActor.assumeIsolated { BluetoothBatteries.shared.refresh(reason: .periodic) }
             }
@@ -62,12 +93,34 @@ final class BluetoothBatteries: ObservableObject {
             RunLoop.main.add(timer, forMode: .common)
             self.timer = timer
         }
-        refresh(reason: .periodic)
+        return !connected.isEmpty
     }
 
     func stop() {
+        screenUse = nil
+        suspend()
+    }
+
+    private func suspend() {
+        generation &+= 1
+        watching = false
+        waiting = nil
         connectToken?.unregister(); connectToken = nil
+        disconnects.values.forEach { $0.unregister() }
+        disconnects.removeAll()
         timer?.invalidate(); timer = nil
+    }
+
+    fileprivate func connection(_ token: IOBluetoothUserNotification, name: String, address: String) {
+        guard token === connectToken else { return }
+        refresh(reason: .connected(name: name, address: address))
+    }
+
+    fileprivate func disconnection(_ token: IOBluetoothUserNotification, address: String) {
+        guard token === disconnects[address] else { return }
+        disconnects.removeValue(forKey: address)?.unregister()
+        generation &+= 1
+        refresh(reason: .periodic)
     }
 
     enum Reason { case manual, connected(name: String, address: String), periodic }
@@ -76,17 +129,26 @@ final class BluetoothBatteries: ObservableObject {
 
     func refresh(reason: Reason = .manual) {
         guard !PresetManager.isRunningTests else { return }
-        guard !reading else {
-            if case .connected = reason { waiting = reason }
-            return
+        switch reason {
+        case .manual: break
+        case .periodic, .connected:
+            guard watching else { return }
+            let connected = followConnections()
+            if case .periodic = reason, !connected {
+                if devices.contains(where: \.connected) { devices = [] }
+                return
+            }
         }
-        // 9.2: with nothing connected there is no battery to read; the tool
-        // was started every ten minutes all the same.
-        if case .periodic = reason, !Self.isAnyConnected {
-            if devices.contains(where: \.connected) { devices = [] }
+        guard !reading else {
+            switch reason {
+            case .connected: waiting = reason
+            case .periodic: if waiting == nil { waiting = reason }
+            case .manual: break
+            }
             return
         }
         reading = true
+        let ticket = generation
         Task.detached(priority: .utility) {
             let result = await AOMProcessRunner.run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"],
                                               timeout: 20, outputLimit: 4 << 20)
@@ -95,10 +157,10 @@ final class BluetoothBatteries: ObservableObject {
                 let shared = BluetoothBatteries.shared
                 shared.reading = false
                 // One that failed says nothing about the devices.
-                if let parsed {
+                if let parsed, shared.generation == ticket {
                     shared.lastRead = Date()
                     shared.devices = parsed
-                    shared.react(to: reason)
+                    if shared.watching { shared.react(to: reason) }
                 }
                 if let next = shared.waiting {
                     shared.waiting = nil
@@ -106,10 +168,6 @@ final class BluetoothBatteries: ObservableObject {
                 }
             }
         }
-    }
-
-    private static var isAnyConnected: Bool {
-        (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []).contains { $0.isConnected() }
     }
 
     private func react(to reason: Reason) {
@@ -137,8 +195,9 @@ final class BluetoothBatteries: ObservableObject {
     nonisolated static func connected(name: String, address: String, in devices: [Device]) -> Device? {
         func plain(_ address: String) -> String { address.lowercased().filter(\.isHexDigit) }
         let here = devices.filter(\.connected), wanted = plain(address)
-        if !wanted.isEmpty, let device = here.first(where: { plain($0.address) == wanted }) { return device }
-        return name.isEmpty ? nil : here.first { $0.name == name }
+        let matches = wanted.isEmpty ? here.filter { !name.isEmpty && $0.name == name }
+                                     : here.filter { plain($0.address) == wanted }
+        return matches.count == 1 ? matches.first : nil
     }
 
     /// Never read, or read over `maxAge` ago (7.29, D8).
@@ -222,8 +281,13 @@ final class BluetoothConnectSink: NSObject {
         let name = device.name ?? "", address = device.addressString ?? ""
         // The levels show up a few seconds after the link comes up.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-            MainActor.assumeIsolated { BluetoothBatteries.shared.refresh(reason: .connected(name: name, address: address)) }
+            MainActor.assumeIsolated { BluetoothBatteries.shared.connection(note, name: name, address: address) }
         }
+    }
+
+    @objc func disconnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        let address = device.addressString ?? ""
+        AOMMain.async { BluetoothBatteries.shared.disconnection(note, address: address) }
     }
 }
 
@@ -236,6 +300,8 @@ final class MicrophonePin {
     static let uidKey = "AOMMicrophonePinUID"
 
     private var listener: AOMPropertyListener?
+    private var devices: AOMPropertyListener?
+    private var wake: NSObjectProtocol?
 
     var pinnedUID: String? {
         let value = UserDefaults.standard.string(forKey: Self.uidKey)
@@ -246,16 +312,37 @@ final class MicrophonePin {
         if pinnedUID == nil || PresetManager.isRunningTests || PresetManager.isUIPreview {
             listener?.remove()
             listener = nil
+            devices?.remove(); devices = nil
+            if let wake { NSWorkspace.shared.notificationCenter.removeObserver(wake) }
+            wake = nil
             return
         }
-        guard listener == nil else { enforce(); return }
+        // The chosen input may reconnect without becoming the default:
+        // there is then no default-input change to trigger enforcement.
+        if devices == nil {
+            devices = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject), AOMCoreAudio.address(kAudioHardwarePropertyDevices)) {
+                MainActor.assumeIsolated { MicrophonePin.shared.devicesChanged() }
+            }
+        }
+        if wake == nil {
+            wake = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { MicrophonePin.shared.devicesChanged() }
+            }
+        }
+        guard listener == nil else { devicesChanged(); return }
         if !hearsRestarts {
             hearsRestarts = true
             AudioServiceRestart.onRestart { MicrophonePin.shared.listenAgain() }
         }
         listener = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject), AOMCoreAudio.address(kAudioHardwarePropertyDefaultInputDevice)) {
-            MainActor.assumeIsolated { MicrophonePin.shared.enforce() }
+            MainActor.assumeIsolated { MicrophonePin.shared.devicesChanged() }
         }
+        devicesChanged()
+    }
+
+    private func devicesChanged() {
+        guard pinnedUID != nil else { return }
+        AudioOutputService.invalidateDeviceCache()
         enforce()
     }
 
@@ -265,6 +352,7 @@ final class MicrophonePin {
     private func listenAgain() {
         listener?.remove()
         listener = nil
+        devices?.remove(); devices = nil
         refresh()
     }
 

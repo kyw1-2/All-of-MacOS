@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 
 /// 9.2 (re-review 04-8, 04-9, 04-25): the places at a screen's edge that open
 /// something when the pointer rests there: the Bar at the top center, the
@@ -24,6 +25,7 @@ final class AOMRestZones {
     private var areas: [(id: String, rect: CGRect)] = []
     private var monitors: [Any] = []
     private var displays: NSObjectProtocol?
+    private var screen: AnyCancellable?
     /// Where the pointer is. After it opened something it has to leave first.
     private var inside: String?
     private var rest: DispatchWorkItem?
@@ -32,8 +34,14 @@ final class AOMRestZones {
     func set(_ zone: Zone?, for id: String) {
         zones[id] = zone
         if inside == id { leave() }
-        measure()
-        if zones.isEmpty { stop() } else if monitors.isEmpty { start() }
+        if zones.isEmpty {
+            screen = nil
+            stop()
+        } else if screen == nil {
+            screen = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+                if inUse { self?.measure(); self?.start() } else { self?.stop() }
+            }
+        } else if displays != nil { measure() }
     }
 
     private func start() {
@@ -55,6 +63,7 @@ final class AOMRestZones {
         monitors = []
         if let displays { NotificationCenter.default.removeObserver(displays) }
         displays = nil
+        areas = []
         leave()
     }
 

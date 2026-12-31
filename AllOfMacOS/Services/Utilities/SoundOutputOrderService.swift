@@ -57,7 +57,11 @@ final class SoundOutputOrderService: ObservableObject {
                 self.apply()
             }
         }
-        rows = Self.load()
+        guard let saved = Self.load(UserDefaults.standard.object(forKey: Self.listKey)) else {
+            GestureLog.shared.logFromAnyThread("Unreadable sound output order; automatic switching paused", level: .error)
+            return
+        }
+        rows = saved
         let outputs = Self.outputs()
         learn(outputs)
         current = AudioOutputService.currentDevice()?.uid
@@ -86,11 +90,17 @@ final class SoundOutputOrderService: ObservableObject {
         guard order != nil else { return }
         AudioOutputService.invalidateDeviceCache()
         let outputs = Self.outputs()
-        // One of AOM's own devices has the sound: the app mixer's business.
-        guard let now = AudioOutputService.currentDevice()?.uid else { return }
         learn(outputs)
         let here = Set(outputs.map(\.device.uid))
         if connected != here { connected = here }
+        // Don't route over the mixer or across a gap in the default. Keep
+        // the last complete plan until HAL can tell us both sides again.
+        guard let now = AudioOutputService.currentDevice()?.uid, here.contains(now) else {
+            current = nil
+            asked = nil
+            decision?.cancel(); decision = nil
+            return
+        }
         if current != now { current = now }
         let service = AudioOutputService.shared
         order?.changed(outputs: outputs.map(\.plan), current: now, order: rows.map(\.uid), byAOM: asked == now,
@@ -114,8 +124,15 @@ final class SoundOutputOrderService: ObservableObject {
 
     private func move() {
         guard let uid = wanted, let row = rows.first(where: { $0.uid == uid }) else { return }
+        guard let current, !AudioOutputService.shared.isSelectingOutput else { return }
+        AudioOutputService.invalidateDeviceCache()
+        guard connected == Set(AudioOutputService.devices().map(\.uid)),
+              AudioOutputService.currentDevice()?.uid == current else { heard(); return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard throttle.allows(now: now) else { return }
+        guard throttle.allows(now: now) else {
+            decide(after: throttle.restingUntil - now + 1)
+            return
+        }
         let from = rows.first { $0.uid == current }?.name
         asked = uid
         let epoch = epoch
@@ -157,11 +174,18 @@ final class SoundOutputOrderService: ObservableObject {
 
     func play(on row: Row) { AudioOutputService.shared.select(name: row.name, uid: row.uid) { _ in } }
 
-    private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(rows), forKey: Self.listKey) }
+    private func save() {
+        guard Self.load(UserDefaults.standard.object(forKey: Self.listKey)) != nil,
+              let data = try? JSONEncoder().encode(rows) else { return }
+        UserDefaults.standard.set(data, forKey: Self.listKey)
+    }
 
-    private static func load() -> [Row] {
-        guard let data = UserDefaults.standard.data(forKey: listKey) else { return [] }
-        return (try? JSONDecoder().decode([Row].self, from: data)) ?? []
+    // Only a missing setting may be seeded from the current devices.
+    nonisolated static func load(_ stored: Any?) -> [Row]? {
+        guard let stored else { return [] }
+        guard let data = stored as? Data, let rows = try? JSONDecoder().decode([Row].self, from: data),
+              !rows.contains(where: { $0.uid.isEmpty }), Set(rows.map(\.uid)).count == rows.count else { return nil }
+        return rows
     }
 
     private func learn(_ outputs: [Found]) {
@@ -171,8 +195,8 @@ final class SoundOutputOrderService: ObservableObject {
         for index in next.indices {
             if let name = real.first(where: { $0.device.uid == next[index].uid })?.device.name, !name.isEmpty { next[index].name = name }
         }
-        let known = Set(next.map(\.uid))
-        let new = real.filter { !known.contains($0.device.uid) }
+        var known = Set(next.map(\.uid))
+        let new = real.filter { !$0.device.uid.isEmpty && known.insert($0.device.uid).inserted }
         let uids = next.isEmpty ? SoundOutputOrder.firstOrder(new.map { ($0.device.uid, $0.kind) }) : new.map(\.device.uid)
         next += uids.compactMap { uid in
             new.first { $0.device.uid == uid }.map { Row(uid: uid, name: $0.device.name, kind: $0.kind.rawValue) }

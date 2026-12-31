@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 
 /// 9.5 (A3): windows go back to a monitor that is plugged in again, or that
 /// comes back after sleep. While two displays are connected the places are
@@ -14,6 +15,8 @@ final class WindowReturn: AOMExtraService {
     private var displays: [String] = []
     private var isChanging = false
     private var isAsleep = false
+    private var screen: AnyCancellable?
+    private var epoch = 0
     private var writing: DispatchWorkItem?
     private var settling: DispatchWorkItem?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -32,23 +35,26 @@ final class WindowReturn: AOMExtraService {
         on(.default, NSApplication.didChangeScreenParametersNotification) { [weak self] in self?.displaysChange() }
         on(workspace, NSWorkspace.didActivateApplicationNotification) { [weak self] in self?.writeSoon() }
         on(workspace, NSWorkspace.activeSpaceDidChangeNotification) { [weak self] in self?.writeSoon() }
-        on(workspace, NSWorkspace.screensDidSleepNotification) { [weak self] in
-            self?.isAsleep = true
-            self?.writing?.cancel()
+        on(workspace, NSWorkspace.screensDidWakeNotification) { [weak self] in self?.displaysChange() }
+        screen = AOMScreenUse.shared.$isInUse.sink { [weak self] active in
+            guard let self else { return }
+            self.isAsleep = !active
+            if !active {
+                self.epoch &+= 1
+                self.writing?.cancel(); self.settling?.cancel()
+                self.monitor.map(NSEvent.removeMonitor); self.monitor = nil
+            } else if self.isChanging || DisplayTopology.currentIDs != self.displays {
+                self.displaysChange()
+            } else {
+                self.watchClicks()
+                self.writeSoon()
+            }
         }
-        on(workspace, NSWorkspace.screensDidWakeNotification) { [weak self] in
-            self?.isAsleep = false
-            // The displays come one after the other, and some a little later.
-            self?.displaysChange()
-        }
-        on(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsUnlocked")) { [weak self] in
-            if self?.isChanging == true { self?.displaysChange() }
-        }
-        watchClicks()
-        writeSoon()
     }
 
     func stop() {
+        screen = nil
+        epoch &+= 1
         observers.forEach { $0.0.removeObserver($0.1) }
         observers = []
         monitor.map(NSEvent.removeMonitor)
@@ -105,9 +111,11 @@ final class WindowReturn: AOMExtraService {
     // MARK: Putting back
 
     private func displaysChange() {
+        epoch &+= 1
         isChanging = true
         writing?.cancel()
         settling?.cancel()
+        guard !isAsleep, !observers.isEmpty else { return }
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.displaysSettled() } }
         settling = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.settled, execute: work)
@@ -136,7 +144,10 @@ final class WindowReturn: AOMExtraService {
         guard !moves.isEmpty else { return }
         let frames = Dictionary(SwitcherWindowReader.serverWindows().map { ($0.windowID, $0.frame) }, uniquingKeysWith: { first, _ in first })
         let screens = WindowManager.shared.screens(), ids = NSScreen.screens.map { DisplayTopology.identifier($0) ?? "" }
-        WindowManager.shared.readWindows(holdsPlacing: false) { windows in
+        let request = epoch
+        WindowManager.shared.readWindows(holdsPlacing: false) { [weak self] windows in
+            guard let self, self.epoch == request, !self.isAsleep, !ScreenLock.isLocked,
+                  self.displays == DisplayTopology.currentIDs else { return }
             var left = windows ?? []
             let placements = moves.compactMap { move -> (WindowManager.Target, CGRect)? in
                 guard let frame = frames[move.window], let screen = ids.firstIndex(of: move.display), screens.indices.contains(screen),
