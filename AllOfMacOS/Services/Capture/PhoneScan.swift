@@ -50,6 +50,7 @@ final class PhoneScanModel: ObservableObject {
     func copyText() {
         guard !isReading, !pages.isEmpty else { return }
         isReading = true
+        let revision = CaptureClipboardRevision()
         let pages = pages, options = TextRecognitionOptions.fromSettings(keepsLineBreaks: nil)
         Task { [weak self] in
             var texts: [String] = []
@@ -60,8 +61,13 @@ final class PhoneScanModel: ObservableObject {
                 }
                 if texts.isEmpty {
                     GestureHUD.shared.show(title: "No Text Detected", detail: TextCaptureController.nothingFound)
-                } else if AOMPlainText.write(texts.joined(separator: "\n\n")) {
-                    GestureHUD.shared.show(title: "Text Copied", detail: Self.source(texts.count, of: pages.count))
+                } else {
+                    try revision.check()
+                    if AOMPlainText.write(texts.joined(separator: "\n\n")) {
+                        GestureHUD.shared.show(title: "Text Copied", detail: Self.source(texts.count, of: pages.count))
+                    } else {
+                        GestureHUD.shared.show(title: "Copy Failed", detail: "The clipboard could not be updated.", kind: .failure)
+                    }
                 }
             } catch {
                 GestureHUD.shared.show(title: "Text Recognition Failed", detail: error.localizedDescription, kind: .failure)
