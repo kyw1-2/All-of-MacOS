@@ -9,7 +9,9 @@ struct MainWindow: View {
     @ObservedObject private var shellModel: AOMShellModel
     @AppStorage("AOMShowLog") private var showLog = false
     @AppStorage("AOMShowTouchVisualizer") private var showTouchVisualizer = false
-    @State private var showTutorial = !UserDefaults.hasSeenTutorial
+    /// A preview opens Welcome only when asked: over a page it hid what was
+    /// to be looked at and checked.
+    @State private var showTutorial = !UserDefaults.hasSeenTutorial && !PresetManager.isUIPreview
     @AppStorage("AOMAppearance") private var appearance: String = "system"
     @Environment(\.openSettings) private var openSettings
     /// Not observed: the page change itself is recorded by `AOMNavigation`.

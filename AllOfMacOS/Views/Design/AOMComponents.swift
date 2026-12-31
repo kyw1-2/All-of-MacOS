@@ -949,7 +949,7 @@ struct AOMStatusPill: View {
         .frame(minHeight: AOMIcon.row + AOMSpace.x0_5)
         .background(filled ? AnyShapeStyle(fill) : AnyShapeStyle(fill.opacity(wash)), in: Capsule())
         .overlay {
-            if increased { Capsule().strokeBorder(fill.opacity(0.9), lineWidth: 1) }
+            if increased { Capsule().aomInnerLine(fill.opacity(0.9)) }
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)

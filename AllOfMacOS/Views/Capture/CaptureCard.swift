@@ -261,7 +261,7 @@ struct CaptureCard: View {
         .padding(.horizontal, compact ? 0 : AOMSpace.x2)
         .frame(minWidth: AOMFeatureSize.thumbnailBadge, minHeight: AOMFeatureSize.thumbnailBadge)
         .background(AOMColor.object, in: Capsule())
-        .overlay(Capsule().strokeBorder(AOMColor.hairline, lineWidth: 1))
+        .overlay(Capsule().aomInnerLine(AOMColor.hairline))
         .help(title == "Kept" ? "Kept in history" : title)
         .accessibilityHidden(true)
     }

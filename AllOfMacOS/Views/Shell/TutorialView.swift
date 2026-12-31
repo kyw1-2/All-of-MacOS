@@ -169,13 +169,18 @@ struct TutorialOverlayView: View {
         }
     }
 
-    /// A group's pages as their module squircles, two to a row, in the badge's place.
+    /// A group's pages as their squircles, two to a row, in the badge's place.
+    /// Today and Recap are no modules; left out, "Now" had no icon at all.
     private func groupBadge(_ group: AOMFeatureGroup) -> some View {
-        let modules = group.tabs.compactMap { AOMModule(tab: $0) }
+        let tabs = group.tabs
         let side = (AOMIcon.tileBadge - AOMSpace.x0_5) / 2
         return Grid(alignment: .leading, horizontalSpacing: AOMSpace.x0_5, verticalSpacing: AOMSpace.x0_5) {
-            ForEach(Array(stride(from: 0, to: modules.count, by: 2)), id: \.self) { start in
-                GridRow { ForEach(modules[start..<min(start + 2, modules.count)], id: \.self) { AOMModuleBadge($0, size: side) } }
+            ForEach(Array(stride(from: 0, to: tabs.count, by: 2)), id: \.self) { start in
+                GridRow {
+                    ForEach(tabs[start..<min(start + 2, tabs.count)], id: \.self) { tab in
+                        AOMIconTile(identity: tab.identity, size: side)
+                    }
+                }
             }
         }
         .frame(width: AOMIcon.tileBadge, height: AOMIcon.tileBadge, alignment: .topLeading)

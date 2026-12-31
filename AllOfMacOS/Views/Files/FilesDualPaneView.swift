@@ -517,7 +517,7 @@ struct FilesPaneColumn: View {
                     .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                     .padding(.horizontal, AOMSpace.x3).padding(.vertical, AOMSpace.x1)
                     .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(AOMColor.accent, lineWidth: 1))
+                    .overlay(Capsule().aomInnerLine(AOMColor.accent))
                     .padding(.top, AOMSize.rowSingle + AOMSpace.x4)
                     .allowsHitTesting(false)
             }

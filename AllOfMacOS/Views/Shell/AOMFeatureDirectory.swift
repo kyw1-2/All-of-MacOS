@@ -137,7 +137,7 @@ struct AOMFeatureDirectory: View {
             .padding(.horizontal, AOMSpace.x4)
             .frame(height: ClipboardSearchBar.height)
             .aomCardBackground(radius: ClipboardSearchBar.height / 2)
-            .overlay { if searchFocused { Capsule().strokeBorder(AOMColor.accent, lineWidth: 2) } }
+            .overlay { if searchFocused { Capsule().aomInnerLine(AOMColor.accent, width: 2) } }
             AOMScopeBar(items: Self.scopes, selection: $scope, accessibilityLabel: "Group", wrapsLabels: true)
                 .onChange(of: scope) { _, value in if value == .setup { searchFocused = true } }
             let results = pages

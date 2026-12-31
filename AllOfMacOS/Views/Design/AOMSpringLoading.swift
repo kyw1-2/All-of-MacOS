@@ -145,7 +145,7 @@ struct AOMSpringFeedback: ViewModifier {
                         .aomText(AOMFont.callout.weight(.medium), AOMColor.text)
                         .padding(.horizontal, AOMSpace.x2).padding(.vertical, AOMSpace.x1)
                         .background(.regularMaterial, in: Capsule())
-                        .overlay(Capsule().strokeBorder(AOMColor.accent, lineWidth: 1))
+                        .overlay(Capsule().aomInnerLine(AOMColor.accent))
                         .fixedSize()
                         .offset(y: sentenceBelow ? AOMSpace.x8 : -AOMSpace.x8)
                         .allowsHitTesting(false)

@@ -697,7 +697,6 @@ extension QuickCommandPalette {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AOMCraftColor.well, in: Rectangle())
-        .overlay(alignment: .leading) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Actions for \(item.title)")
 #if DEBUG || AOM_INTERNAL_PREVIEWS

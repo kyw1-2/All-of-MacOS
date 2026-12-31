@@ -133,7 +133,7 @@ private struct AOMButtonBody: View {
             .background(fill, in: shape)
             .overlay {
                 if contrast == .increased {
-                    shape.strokeBorder(prominent ? Color.clear : AOMColor.strongLine, lineWidth: 1)
+                    shape.aomInnerLine(prominent ? Color.clear : AOMColor.strongLine)
                 }
             }
             .contentShape(shape)

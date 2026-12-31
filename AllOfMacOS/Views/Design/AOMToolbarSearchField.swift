@@ -41,7 +41,7 @@ struct AOMPageSearchField: View {
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: AOMButtonMetrics.height(.regular))
             .background(AOMColor.controlFill(scheme), in: Capsule())
-            .overlay { if focused { Capsule().strokeBorder(focusVisibility.keyboardDriven ? AOMColor.focusRing : AOMColor.strongLine, lineWidth: 1.5) } }
+            .overlay { if focused { Capsule().aomInnerLine(focusVisibility.keyboardDriven ? AOMColor.focusRing : AOMColor.strongLine, width: 1.5) } }
     }
 }
 

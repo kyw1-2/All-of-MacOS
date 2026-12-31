@@ -429,7 +429,7 @@ struct ClipboardPanelView: View {
                 .background(state.searchExpanded ? AOMColor.object : AOMColor.sunken, in: Capsule())
                 .overlay {
                     if searchFocused {
-                        Capsule().strokeBorder(AOMColor.focusRing, lineWidth: 2).allowsHitTesting(false)
+                        Capsule().aomInnerLine(AOMColor.focusRing, width: 2).allowsHitTesting(false)
                     }
                 }
                 ScrollView(.horizontal) {

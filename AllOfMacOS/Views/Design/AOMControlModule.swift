@@ -22,7 +22,7 @@ struct AOMModuleFill: View {
         Self.shape.fill(AOMColor.module(scheme, lit: lit, active: active, solid: solid))
             .overlay {
                 if contrast == .increased {
-                    Self.shape.strokeBorder(AOMColor.strongLine, lineWidth: 1)
+                    Self.shape.aomInnerLine(AOMColor.strongLine)
                 }
             }
     }

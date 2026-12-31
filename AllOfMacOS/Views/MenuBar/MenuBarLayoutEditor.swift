@@ -653,7 +653,7 @@ struct MenuBarLayoutEditor: View {
                 }
             }
             .padding(.horizontal, AOMSpace.x3)
-            .padding(.vertical, AOMSpace.x1)
+            .padding(.vertical, AOMSpace.x2)
             .aomCardBackground()
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Selected icon")

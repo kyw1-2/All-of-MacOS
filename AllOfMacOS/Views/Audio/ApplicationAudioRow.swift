@@ -126,7 +126,9 @@ struct ApplicationAudioRow: View {
 
             if expanded && !inspectorShown {
                 ApplicationAudioEffects(app: app, stacked: compact, showsRoute: false)
-                    .padding(compact ? AOMSpace.x2 : 0)
+                    // Under the app's name, past its icon.
+                    .padding(.leading, compact ? AOMSpace.rowInset + AOMIcon.launcherTile + AOMSpace.x2 : 0)
+                    .padding([.trailing, .vertical], compact ? AOMSpace.x2 : 0)
                     .saturation(service.soundEnabled ? 1 : 0)
                     .transition(.opacity)
             }

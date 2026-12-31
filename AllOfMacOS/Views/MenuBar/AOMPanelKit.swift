@@ -133,7 +133,8 @@ struct AOMPanelCommandKey: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, AOMSpace.x1)
-        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.commandHeight)
+        // From the top, so a two-line name doesn't lift its icon above the row.
+        .frame(maxWidth: .infinity, minHeight: AOMMenuBarPanelStyle.commandHeight, maxHeight: .infinity, alignment: .top)
         .contentShape(Rectangle())
     }
 }

@@ -1069,6 +1069,7 @@ struct ClipboardStudioView: View {
                 Label("Select an item to preview it.", systemImage: "doc.on.clipboard")
                     .font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     .padding(AOMSpace.pageMargin)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
@@ -1160,11 +1161,9 @@ struct ClipboardStudioView: View {
 
     private func clipboardAgeSection(_ section: ClipboardLibraryAge.Section, entries: [ClipboardEntry],
                                      terms: [String], previewID: UUID?) -> some View {
-        Section {
-            ForEach(section.rows) { row in
-                presentedRow(entries[row.offset], matching: terms, previewID: previewID, showsPin: section.id != .pinned)
-            }
-        } header: {
+        // A row, not the list's own header: at the top that one lies on a
+        // white bar with a line under it.
+        Group {
             HStack(spacing: AOMSpace.x2) {
                 Text(section.id.rawValue)
                     .aomText(AOMFont.callout.weight(.semibold), AOMColor.text)
@@ -1177,6 +1176,12 @@ struct ClipboardStudioView: View {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                 .aomPreviewSection("clipboard.age.\(section.id.rawValue.lowercased())", ["count": section.rows.count])
 #endif
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .selectionDisabled()
+                .listRowSeparator(.hidden)
+            ForEach(section.rows) { row in
+                presentedRow(entries[row.offset], matching: terms, previewID: previewID, showsPin: section.id != .pinned)
+            }
         }
     }
 

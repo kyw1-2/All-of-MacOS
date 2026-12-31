@@ -753,7 +753,7 @@ struct AOMTokenPill: View {
         .padding(.trailing, onRemove == nil ? AOMSpace.x2 : AOMSpace.x1)
         .frame(height: AOMSize.tokenHeight)
         .background(fill.opacity(contrast == .increased ? 0.28 : 0.16), in: Capsule())
-        .overlay { if contrast == .increased { Capsule().strokeBorder(fill, lineWidth: 1) } }
+        .overlay { if contrast == .increased { Capsule().aomInnerLine(fill) } }
         .fixedSize()
         .contextMenu {
             Button("Copy") {

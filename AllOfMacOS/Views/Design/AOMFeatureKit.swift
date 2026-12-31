@@ -264,7 +264,7 @@ struct AOMFilterChip: View {
                 }
             }
             .overlay {
-                if outlined { Capsule().strokeBorder(Color.primary, lineWidth: 1.2) }
+                if outlined { Capsule().aomInnerLine(Color.primary, width: 1.2) }
             }
             .contentShape(Capsule())
         }
@@ -446,8 +446,8 @@ private struct AOMInPanelCapsule: ViewModifier {
         content
             .background(AOMColor.raised, in: Capsule())
             .overlay {
-                Capsule().strokeBorder(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline,
-                                       lineWidth: contrast == .increased ? 1 : 0.5)
+                Capsule().aomInnerLine(contrast == .increased ? AOMColor.strongLine : AOMColor.hairline,
+                                       width: contrast == .increased ? 1 : 0.5)
                     .allowsHitTesting(false)
             }
             .aomElevation(.raised)

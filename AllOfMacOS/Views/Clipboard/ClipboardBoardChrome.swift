@@ -395,7 +395,7 @@ struct ClipboardBoardTab: View {
             .background(selected ? AOMColor.labelFill(scheme) : (hovering ? AOMColor.track : Color.clear), in: Capsule())
             .overlay {
                 if dropTarget {
-                    Capsule().strokeBorder(AOMColor.accent, lineWidth: 2).allowsHitTesting(false)
+                    Capsule().aomInnerLine(AOMColor.accent, width: 2).allowsHitTesting(false)
                 }
             }
             .contentShape(Capsule())

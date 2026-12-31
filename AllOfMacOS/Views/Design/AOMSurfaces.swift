@@ -12,6 +12,15 @@ import SwiftUI
 /// (sidebar, toolbar, palette, HUDs) are Liquid Glass drawn by the system or
 /// by `aomChrome`. Colour is reserved for interaction (the accent), status
 /// (semantic colours with a glyph and text) and module identity badges.
+extension Shape {
+    /// The line inside a round shape's own edge. `strokeBorder` on a shape as
+    /// round as it is high also drew a short upright line beside each end,
+    /// plain to see with Increase Contrast.
+    func aomInnerLine<S: ShapeStyle>(_ style: S, width: CGFloat = 1) -> some View {
+        stroke(style, lineWidth: width * 2).clipShape(self)
+    }
+}
+
 extension AOMColor {
     /// Row and section separators. 7.32 (Linear 2026 "structure should be
     /// felt, not seen"; Oracle design-overhaul-20261024): half the system

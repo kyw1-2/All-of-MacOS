@@ -48,9 +48,18 @@ struct WorkspaceClipboardSummary: Equatable {
 
         @MainActor init(_ entry: ClipboardEntry) {
             intent = ClipboardLibraryIntent(entry)
-            title = String(entry.title.prefix(48))
+            title = Self.label(entry.title)
             sourceName = entry.sourceName
             lastCopiedAt = entry.lastCopiedAt
+        }
+
+        /// Longer than any row, so the row itself ends it with "…"; cut at 48
+        /// letters it looked whole. A bare address goes without "https://".
+        static func label(_ title: String) -> String {
+            guard title.hasPrefix("http"), !title.contains(where: \.isWhitespace), let site = AOMClipWords.site(title) else {
+                return String(title.prefix(160))
+            }
+            return String((AOMClipWords.way(title).map { "\(site)/\($0)" } ?? site).prefix(160))
         }
 
         func candidate(in entries: [ClipboardEntry], limit: Int) -> ClipboardEntry? {

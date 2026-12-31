@@ -346,7 +346,7 @@ class TrackpadMonitor {
          "frames": hardwareFrames, "rejectedFrames": source.rejectedFrames,
          "hardwareFourFingerFrames": hardwareFourFingerFrames, "hardwareDetections": hardwareDetections,
          "rawStates": latestRawStates, "activeContacts": currentFingers,
-         "frameAgeSeconds": lastHardwareFrame.map { ProcessInfo.processInfo.systemUptime - $0 } ?? -1,
+         "frameAgeSeconds": lastHardwareFrame.map { ProcessInfo.processInfo.systemUptime - $0 } ?? -1.0,
          "recoveries": recoveries, "registeredTriggers": registeredTriggers.count,
          "globalEnabled": AutomationGate.isOn,
          "lastDetections": recentDetections, "suppressedTipTapClicks": suppressedTipTapClicks,
