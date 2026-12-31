@@ -3,6 +3,14 @@ import XCTest
 
 @MainActor
 final class AOM916ServiceRecoveryTests: XCTestCase {
+    func testScriptNumbersStayFiniteAfterUnitConversion() {
+        XCTAssertNil(MenuBarScripts.interval("1e308d"))
+        XCTAssertEqual(MenuBarScripts.interval("500ms"), 1)
+        XCTAssertNil(MenuBarScripts.fontSize("nan"))
+        XCTAssertNil(MenuBarScripts.fontSize("inf"))
+        XCTAssertEqual(MenuBarScripts.fontSize("13.5"), 13.5)
+    }
+
     func testUnreadableMenuListsAreNotEmptyDrafts() throws {
         let suite = "menu.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

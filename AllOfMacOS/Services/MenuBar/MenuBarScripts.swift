@@ -597,7 +597,8 @@ final class MenuBarScripts: NSObject, ObservableObject {
         let units: [(String, Double)] = [("ms", 0.001), ("s", 1), ("m", 60), ("h", 3_600), ("d", 86_400)]
         for (unit, seconds) in units where text.hasSuffix(unit) {
             guard let count = Double(text.dropLast(unit.count)), count > 0, count.isFinite else { return nil }
-            return max(1, count * seconds)
+            let duration = count * seconds
+            return duration.isFinite ? max(1, duration) : nil
         }
         return nil
     }
@@ -884,13 +885,18 @@ final class MenuBarScripts: NSObject, ObservableObject {
         done?()
     }
 
+    nonisolated static func fontSize(_ value: String) -> CGFloat? {
+        guard let size = Double(value), size.isFinite, size > 0 else { return nil }
+        return CGFloat(size)
+    }
+
     /// The text after `length=`, and the font and colour a line asks for
     /// (nil: the standard ones, which follow the appearance).
     private static func style(_ line: MenuBarScriptOutput.Line, base: NSFont) -> (text: String, font: NSFont?, color: NSColor?) {
         let p = line.params
         var text = line.text
         if let length = p["length"].flatMap(Int.init), length > 0, text.count > length { text = String(text.prefix(length)) + "…" }
-        let size = p["size"].flatMap(Double.init).map { CGFloat($0) }
+        let size = p["size"].flatMap(Self.fontSize)
         let font = p["font"].flatMap { NSFont(name: $0, size: size ?? base.pointSize) } ?? size.map { base.withSize($0) }
         return (text, font, p["color"].flatMap(Self.color))
     }
