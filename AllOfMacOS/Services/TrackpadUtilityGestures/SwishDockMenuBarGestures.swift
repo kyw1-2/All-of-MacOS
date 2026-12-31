@@ -318,15 +318,20 @@ enum DockItemMatcher {
     static func match(_ item: Item, in candidates: [Candidate], bundleID: () -> String?) -> pid_t? {
         guard item.representsApplication else { return nil }
         let apps = candidates.filter(\.isRegular)
+        // A pinch can quit the match. Never break a tie by launch order,
+        // or let a shared display name override a known bundle identifier.
+        func unique(_ matches: [Candidate]) -> pid_t? { matches.count == 1 ? matches.first?.pid : nil }
         if let url = item.url.map(path) {
-            if let hit = apps.first(where: { $0.bundleURL.map(path) == url }) { return hit.pid }
+            let hits = apps.filter { $0.bundleURL.map(path) == url }
+            if !hits.isEmpty { return unique(hits) }
             // A bundle seen through a different path (Safari's cryptex, a
             // translocated download) still has the same identifier.
-            if let identifier = bundleID()?.lowercased(), !identifier.isEmpty,
-               let hit = apps.first(where: { $0.bundleID?.lowercased() == identifier }) { return hit.pid }
+            if let identifier = bundleID()?.lowercased(), !identifier.isEmpty {
+                return unique(apps.filter { $0.bundleID?.lowercased() == identifier })
+            }
         }
         guard let title = item.title, !title.isEmpty else { return nil }
-        return apps.first { $0.name == title }?.pid
+        return unique(apps.filter { $0.name == title })
     }
 
     /// A comparable form of a bundle path: standardised, without a trailing

@@ -218,6 +218,17 @@ final class AOM931Read13Tests: XCTestCase {
 
     // MARK: Gestures on windows
 
+    func testDockQuitNeverGuessesBetweenNamesOrOverridesBundleIdentity() {
+        let a = DockItemMatcher.Candidate(pid: 1, name: "Editor", bundleID: "example.a", bundleURL: nil, isRegular: true)
+        let b = DockItemMatcher.Candidate(pid: 2, name: "Editor", bundleID: "example.b", bundleURL: nil, isRegular: true)
+        var item = DockItemMatcher.Item(title: "Editor", url: nil, subrole: "AXApplicationDockItem")
+        XCTAssertEqual(DockItemMatcher.match(item, in: [a]) { nil }, 1)
+        XCTAssertNil(DockItemMatcher.match(item, in: [a, b]) { nil })
+        item.url = URL(fileURLWithPath: "/Applications/Editor.app")
+        XCTAssertNil(DockItemMatcher.match(item, in: [a]) { "example.b" })
+        XCTAssertEqual(DockItemMatcher.match(item, in: [a, b]) { "example.b" }, 2)
+    }
+
     func testAWindowThatRefusesToBeMinimizedIsSaid() {
         let defaults = UserDefaults.standard, key = TrackpadUtilityGestures.missionControlGesturesKey
         let before = defaults.object(forKey: key)
