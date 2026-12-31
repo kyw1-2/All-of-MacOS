@@ -300,6 +300,8 @@ final class MicrophonePin {
     static let uidKey = "AOMMicrophonePinUID"
 
     private var listener: AOMPropertyListener?
+    private var devices: AOMPropertyListener?
+    private var wake: NSObjectProtocol?
 
     var pinnedUID: String? {
         let value = UserDefaults.standard.string(forKey: Self.uidKey)
@@ -310,16 +312,37 @@ final class MicrophonePin {
         if pinnedUID == nil || PresetManager.isRunningTests || PresetManager.isUIPreview {
             listener?.remove()
             listener = nil
+            devices?.remove(); devices = nil
+            if let wake { NSWorkspace.shared.notificationCenter.removeObserver(wake) }
+            wake = nil
             return
         }
-        guard listener == nil else { enforce(); return }
+        // The chosen input may reconnect without becoming the default:
+        // there is then no default-input change to trigger enforcement.
+        if devices == nil {
+            devices = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject), AOMCoreAudio.address(kAudioHardwarePropertyDevices)) {
+                MainActor.assumeIsolated { MicrophonePin.shared.devicesChanged() }
+            }
+        }
+        if wake == nil {
+            wake = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { MicrophonePin.shared.devicesChanged() }
+            }
+        }
+        guard listener == nil else { devicesChanged(); return }
         if !hearsRestarts {
             hearsRestarts = true
             AudioServiceRestart.onRestart { MicrophonePin.shared.listenAgain() }
         }
         listener = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject), AOMCoreAudio.address(kAudioHardwarePropertyDefaultInputDevice)) {
-            MainActor.assumeIsolated { MicrophonePin.shared.enforce() }
+            MainActor.assumeIsolated { MicrophonePin.shared.devicesChanged() }
         }
+        devicesChanged()
+    }
+
+    private func devicesChanged() {
+        guard pinnedUID != nil else { return }
+        AudioOutputService.invalidateDeviceCache()
         enforce()
     }
 
@@ -329,6 +352,7 @@ final class MicrophonePin {
     private func listenAgain() {
         listener?.remove()
         listener = nil
+        devices?.remove(); devices = nil
         refresh()
     }
 
