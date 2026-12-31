@@ -5,6 +5,18 @@ import XCTest
 @testable import AllOfMacOS
 
 final class ServiceTransitionTests: XCTestCase {
+    func testGrabTapLossCancelsCarryAndIgnoresLateLookup() {
+        var grab = WindowGrabMachine()
+        _ = grab.pressed(.left, at: .zero, verb: .move)
+        _ = grab.looked(found: true)
+        _ = grab.dragged(.left, to: CGPoint(x: 20, y: 10))
+        XCTAssertTrue(grab.isCarrying)
+        XCTAssertEqual(grab.lost(), .cancel)
+        XCTAssertTrue(grab.isIdle)
+        XCTAssertTrue(grab.looked(found: true).isEmpty)
+        XCTAssertTrue(grab.released(.left, at: .zero).passes)
+    }
+
     func testAppRestWaitsForBothWakeAndActiveSession() {
         var state = AppRest.Availability()
         XCTAssertTrue(state.ready)
