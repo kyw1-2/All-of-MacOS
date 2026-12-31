@@ -243,6 +243,22 @@ final class AOM931Read13Tests: XCTestCase {
 
     // MARK: Gestures on windows
 
+    func testOptionSwipeThenPinchCannotBecomeAForceQuit() {
+        func repeated(_ first: Bool, _ next: Bool, pid: pid_t = 42) -> SwishSnap.WindowAction? {
+            SwishSnap.repeatingAction(pending: .close, pendingPid: 42, capturePid: pid,
+                                      pendingPinch: first, currentPinch: next)
+        }
+        XCTAssertNil(repeated(false, true))
+        XCTAssertNil(repeated(true, false))
+        XCTAssertNil(repeated(true, true, pid: 43))
+        XCTAssertEqual(repeated(false, false), .close)
+        for first in [false, true] {
+            let decision = SwishSnap.pinchAction(.in, second: repeated(first, true) == .close, held: false,
+                                                modifiers: [], displays: 1, mayForceQuit: true)
+            XCTAssertEqual(decision.action, first ? .forceQuitApp : .close)
+        }
+    }
+
     func testDockQuitNeverGuessesBetweenNamesOrOverridesBundleIdentity() {
         let a = DockItemMatcher.Candidate(pid: 1, name: "Editor", bundleID: "example.a", bundleURL: nil, isRegular: true)
         let b = DockItemMatcher.Candidate(pid: 2, name: "Editor", bundleID: "example.b", bundleURL: nil, isRegular: true)

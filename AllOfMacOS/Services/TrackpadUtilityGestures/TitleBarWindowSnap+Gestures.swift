@@ -27,7 +27,7 @@ extension TitleBarWindowSnap {
             return
         }
         if target == nil {
-            guard kind != nil, allowedNow, !touchSpent, let capture = gestureCapture(), adopt(capture) else { return }
+            guard kind != nil, allowedNow, !touchSpent, let capture = gestureCapture(), adopt(capture, fromPinch: true) else { return }
             pinching = true
         }
         guard pinching else { return }

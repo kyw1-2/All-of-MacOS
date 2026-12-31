@@ -98,6 +98,8 @@ final class TitleBarWindowSnap {
         let action: SwishSnap.WindowAction
         let target: WindowManager.Target
         let start: CGRect
+        let fromPinch: Bool
+        let verified: Bool
         var extended = false
     }
 
@@ -514,7 +516,7 @@ final class TitleBarWindowSnap {
     /// completes an action waiting on the same app. False when no display
     /// holds it.
     @MainActor
-    func adopt(_ capture: Capture, roles: Set<SwishSnap.ModifierRole>? = nil) -> Bool {
+    func adopt(_ capture: Capture, roles: Set<SwishSnap.ModifierRole>? = nil, fromPinch: Bool = false) -> Bool {
         // AOM paused for the window's app: no gesture acts on it, even while
         // another app is in front (3.3.2 review: the pause is keyed to the
         // frontmost app).
@@ -543,9 +545,10 @@ final class TitleBarWindowSnap {
         // 3.4.12: the waiting close or full-screen toggle of this app, which
         // this gesture completes as the second half of a "twice" gesture.
         repeating = pending.flatMap {
-            SwishSnap.repeatingAction(pending: $0.action, pendingPid: $0.target.pid, capturePid: capture.window.pid)
+            SwishSnap.repeatingAction(pending: $0.action, pendingPid: $0.target.pid, capturePid: capture.window.pid,
+                                      pendingPinch: $0.fromPinch, currentPinch: fromPinch)
         }
-        captureVerified = capture.verified
+        captureVerified = capture.verified && (repeating == nil || pending?.verified == true)
         shownAction = nil
         targetTab = capture.tab
         return true
@@ -1097,7 +1100,7 @@ final class TitleBarWindowSnap {
         // force quits; everything else acts as before.
         let capture = Capture(mouse: NSEvent.mouseLocation, window: target, frame: frame,
                               at: ProcessInfo.processInfo.systemUptime, verified: false)
-        guard adopt(capture) else { reset(); return }
+        guard adopt(capture, fromPinch: queued.isPinch) else { reset(); return }
         GestureLog.shared.logFromAnyThread("Title-bar snap: chained swipe applied after the last snap landed", level: .detect)
         scheduleTimeout()
         if queued.isPinch {
@@ -1183,7 +1186,7 @@ final class TitleBarWindowSnap {
         if hapticsOn { _ = GestureHaptics.shared.feedback(enabled: true) }
         hideOwnPreview()
         if plan.waits {
-            schedulePending(Pending(action: action, target: target, start: start))
+            schedulePending(Pending(action: action, target: target, start: start, fromPinch: pinching, verified: captureVerified))
         } else {
             perform(action, target: target, start: start, destination: plan.rect)
         }

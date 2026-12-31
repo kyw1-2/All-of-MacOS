@@ -543,8 +543,10 @@ enum SwishSnap {
     /// still waiting on that app. Nil when nothing waits, when the gesture
     /// starts on another app, or when the waiting action is not one that waits
     /// (only those have a second half).
-    static func repeatingAction(pending: WindowAction, pendingPid: pid_t, capturePid: pid_t) -> WindowAction? {
-        guard pendingPid > 0, pendingPid == capturePid else { return nil }
+    static func repeatingAction(pending: WindowAction, pendingPid: pid_t, capturePid: pid_t,
+                                pendingPinch: Bool, currentPinch: Bool) -> WindowAction? {
+        // Both ⌥↓ and pinch-in wait on .close. Only two pinches may force quit.
+        guard pendingPid > 0, pendingPid == capturePid, pendingPinch == currentPinch else { return nil }
         switch pending {
         case .close, .toggleFullscreen: return pending
         default: return nil
