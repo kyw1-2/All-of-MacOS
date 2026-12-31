@@ -434,13 +434,15 @@ extension QuickCommandPalette {
         let target = host == .launcher ? AOMLauncherController.shared.frontApp : PaletteSession.previousApp()
         let canPaste = clipboardStore.settings.pasteDirectly && AXIsProcessTrusted() && target?.isTerminated == false
         let pasteTitle = canPaste ? "Paste to \(target?.localizedName ?? "App")" : "Copy"
-        let search = isSearching ? ClipboardSearchQuery(trimmed) : nil
         let boards = clipboardStore.boards
         // 8.9 (R-242): items in a locked pinboard never show in the launcher.
         let visible = clipboardStore.visibleEntries()
         // For the first letter already: this search runs on the main thread.
         ClipboardTextIndex.shared.prepare(visible, revision: clipboardStore.revision)
-        let entries = Self.historyPage(visible, search: search, boards: boards, kind: clipboardFilter)
+        func page(_ query: String) -> [ClipboardEntry] {
+            Self.historyPage(visible, search: query.isEmpty ? nil : ClipboardSearchQuery(query), boards: boards, kind: clipboardFilter)
+        }
+        let entries = trimmed.contains(":") ? page(trimmed) : HangulLayoutConverter.found(trimmed, page)
         let key = PaletteResultsCache.ClipKey(revision: clipboardStore.revision,
                                               minute: Int(Date().timeIntervalSinceReferenceDate / 60), pasteTitle: pasteTitle,
                                               target: target?.processIdentifier)

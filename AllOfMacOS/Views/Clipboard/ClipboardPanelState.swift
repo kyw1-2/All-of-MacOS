@@ -421,12 +421,17 @@ final class ClipboardPanelState: ObservableObject {
                 return nil
             }
             searchTask = Task.detached(priority: .userInitiated) { [weak self, weak store] in
-                let search = ClipboardSearchQuery(key.query, boards: boards)
+                // 9.16: what finds nothing is looked for as typed with the
+                // other input source on, unless it names a filter ("from:").
+                let other = key.query.contains(":") ? nil : HangulLayoutConverter.otherLayout(key.query)
                 var matches: [ClipboardEntry] = []
-                for entry in snapshot {
-                    guard !Task.isCancelled else { return }
-                    if inFilters(entry) && search.matches(entry, boards: boards) {
-                        matches.append(entry)
+                for query in [key.query, other].compactMap({ $0 }) where matches.isEmpty {
+                    let search = ClipboardSearchQuery(query, boards: boards)
+                    for entry in snapshot {
+                        guard !Task.isCancelled else { return }
+                        if inFilters(entry) && search.matches(entry, boards: boards) {
+                            matches.append(entry)
+                        }
                     }
                 }
                 guard !Task.isCancelled else { return }
