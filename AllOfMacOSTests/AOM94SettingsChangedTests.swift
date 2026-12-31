@@ -139,6 +139,27 @@ final class AOM94SettingsChangedTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "AOMCaptureFormat"))
     }
 
+    func testChangeHistoryReportsFailedSaveAndClearUntilRecovery() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data().write(to: root)
+        let log = SettingsChangeLog(file: root.appendingPathComponent("changes.json"))
+        var notices: [String] = []
+        log.reportFailure = { notices.append($0) }
+        log.note([change("a", 1, 2, 0)])
+        for _ in 0..<200 where notices.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertEqual(log.changes.count, 1)
+        log.clear()
+        for _ in 0..<200 where notices.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(notices.last?.contains("clear") == true)
+        try FileManager.default.removeItem(at: root)
+        log.note([change("b", 0, 1, 1)])
+        for _ in 0..<200 where log.saveProblem != nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNil(log.saveProblem)
+        XCTAssertEqual(notices.count, 2)
+    }
+
     func testAChangeIsKeptAsAFileAndALongValueIsnt() throws {
         let one = change("a", true, ["x": 1], 0, .automation(nil))
         XCTAssertEqual(try JSONDecoder().decode(SettingsChange.self, from: JSONEncoder().encode(one)), one)

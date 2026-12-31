@@ -59,6 +59,11 @@ final class SettingsChangeLog: ObservableObject {
     /// The newest first.
     @Published private(set) var changes: [SettingsChange] = []
 
+    @Published private(set) var saveProblem: String?
+    var reportFailure: (String) -> Void = { detail in
+        GestureHUD.shared.show(title: "Settings History Not Saved", detail: detail, kind: .failure)
+    }
+
     private let file: URL?
     private var known: [String: Any] = [:]
     private var watching: [AnyCancellable] = []
@@ -165,14 +170,26 @@ final class SettingsChangeLog: ObservableObject {
     private static let writing = DispatchQueue(label: "com.kyw.allofmacos.settings-changes", qos: .utility)
 
     private func save() {
-        guard let file else { return }
-        let changes = changes
+        let changes = changes, file = file
         // 9.6.2: in their order; a slow one came back over a cleared list.
-        Self.writing.async {
-            guard let data = try? JSONEncoder().encode(changes) else { return }
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: file, options: .atomic)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        Self.writing.async { [weak self] in
+            let problem: String?
+            do {
+                guard let file else { throw CocoaError(.fileWriteUnknown) }
+                let data = try JSONEncoder().encode(changes)
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+                problem = nil
+            } catch {
+                problem = changes.isEmpty ? "The history couldn't be cleared on disk. Check storage and try again."
+                    : "Recent changes may be missing from history after you quit. Check available space and permissions."
+            }
+            AOMMain.async { [weak self] in
+                guard let self, self.saveProblem != problem else { return }
+                self.saveProblem = problem
+                if let problem { self.reportFailure(problem) }
+            }
         }
     }
 
