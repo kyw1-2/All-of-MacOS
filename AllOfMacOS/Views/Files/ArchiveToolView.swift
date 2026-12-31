@@ -103,7 +103,11 @@ final class ArchiveToolModel: ObservableObject {
         let cancel = AOMCancelFlag()
         self.cancel = cancel
         Task.detached(priority: .userInitiated) {
-            let result = Result { try lister(archive, password, cancel) }.map { ($0, Totals($0.entries)) }
+            let result = Result { try lister(archive, password, cancel) }.map { read in
+                var read = read
+                read.entries = Self.ordered(read.entries)
+                return (read, Totals(read.entries))
+            }
             await MainActor.run {
                 guard request == self.listingRequest, self.archive == archive else { return }
                 self.busy = false
@@ -133,6 +137,29 @@ final class ArchiveToolModel: ObservableObject {
                                        prompt: "Extract Here")
         guard AOMOverlayActivation.runModal(panel) == .OK, let folder = panel.url else { return }
         extract(archive, only: selectedOnly && !selection.isEmpty ? Self.picked(selection, in: entries) : nil, into: folder)
+    }
+
+    /// Pure (9.15): as Finder has them, each folder before what is in it and 9
+    /// before 10. The order they were packed in told nobody anything. A list too
+    /// long to be read through keeps its own.
+    nonisolated static func ordered(_ entries: [AOMArchive.Entry]) -> [AOMArchive.Entry] {
+        guard entries.count <= 20_000 else { return entries }
+        return entries.map { (entry: $0, parts: $0.path.split(separator: "/").map(String.init)) }
+            .sorted { left, right in
+                for (one, other) in zip(left.parts, right.parts) where one != other {
+                    let order = one.localizedStandardCompare(other)
+                    return order == .orderedSame ? one < other : order == .orderedAscending
+                }
+                return left.parts.count < right.parts.count
+            }
+            .map(\.entry)
+    }
+
+    /// Pure (9.15): the folder an entry is in, with its slash, and its own name.
+    nonisolated static func split(_ path: String) -> (folder: String, name: String) {
+        let whole = path.hasSuffix("/") ? path.dropLast() : path[...]
+        guard let slash = whole.lastIndex(of: "/") else { return ("", String(whole)) }
+        return (String(whole[...slash]), String(whole[whole.index(after: slash)...]))
     }
 
     /// Pure (9.3.1): what Extract Selected takes. A folder in the list comes with
@@ -324,7 +351,10 @@ struct ArchiveToolView: View {
                         Image(systemName: entry.isDirectory ? "folder" : entry.isLink ? "link" : entry.encrypted ? "lock.doc" : "doc")
                             .foregroundStyle(AOMColor.textSecondary)
                             .frame(width: AOMIcon.row)
-                        Text(entry.path).font(AOMFont.body).lineLimit(1).truncationMode(.middle)
+                        let words = ArchiveToolModel.split(entry.path)
+                        Text("\(Text(words.folder).foregroundStyle(AOMColor.textGuide))\(Text(words.name).foregroundStyle(AOMColor.text))")
+                            .font(AOMFont.body).lineLimit(1).truncationMode(.middle)
+                            .help(entry.path)
                         Spacer(minLength: AOMSpace.x2)
                         if !entry.isDirectory {
                             Text(entry.isLink ? "Link" : ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))

@@ -17,4 +17,14 @@ final class AOM915Tests: XCTestCase {
         XCTAssertEqual(AOMDayRibbon.clock(of: try date(9, 10)..<(try date(10, 25))), "09:10–10:25")
         XCTAssertEqual(AOMRecapHeatmap.hourLabel(15), "15:00")
     }
+
+    func testAnArchiveIsListedAsFinderWould() {
+        let packed = ["work/docs/note-10.txt", "work/docs/note-9.txt", "work/docs-old/a.txt", "work/docs/", "work/", "readme.md"]
+        let entries = packed.map { AOMArchive.Entry(path: $0, size: 1, isDirectory: $0.hasSuffix("/"), encrypted: false) }
+        XCTAssertEqual(ArchiveToolModel.ordered(entries).map(\.path),
+                       ["readme.md", "work/", "work/docs/", "work/docs/note-9.txt", "work/docs/note-10.txt", "work/docs-old/a.txt"])
+        XCTAssertEqual(ArchiveToolModel.split("work/docs/").folder, "work/")
+        XCTAssertEqual(ArchiveToolModel.split("work/docs/").name, "docs")
+        XCTAssertEqual(ArchiveToolModel.split("readme.md").name, "readme.md")
+    }
 }

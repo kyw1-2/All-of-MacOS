@@ -148,10 +148,8 @@ struct AOMSidebar: View, Equatable {
         // At rest the first group clears the bar over it; touching it, macOS
         // draws the line of a list that is scrolled under. (Inside the bar:
         // set after it, the margin has no effect.)
-        // 9.15: the bar keeps the room itself. With the margin alone the first
-        // heading stood on the search field's line on every page.
         .contentMargins(.top, AOMSpace.x1, for: .scrollContent)
-        .aomSidebarBar(edge: .top, spacing: AOMSpace.x2) {
+        .aomSidebarBar(edge: .top) {
             Group {
                 if rail {
                     VStack(spacing: AOMSpace.x1) {
@@ -418,7 +416,10 @@ private extension View {
     func aomSidebarBar<Bar: View>(edge: VerticalEdge, spacing: CGFloat = 0,
                                   @ViewBuilder _ bar: () -> Bar) -> some View {
         if #available(macOS 26.0, *) {
+            // 9.15: what scrolls fades under the bar. The hard edge drew its line
+            // at rest too, and the first heading stood on it on every page.
             safeAreaBar(edge: edge, spacing: spacing, content: bar)
+                .scrollEdgeEffectStyle(.soft, for: edge == .top ? .top : .bottom)
         } else {
             safeAreaInset(edge: edge, spacing: spacing, content: bar)
         }
