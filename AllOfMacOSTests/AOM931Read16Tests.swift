@@ -141,7 +141,7 @@ final class AOM931Read16Tests: XCTestCase {
         // 3 PM in New York in winter is 5 AM the next day in Seoul.
         for question in ["new york 3pm to seoul", "3pm new york in seoul", "뉴욕 오후 3시 서울"] {
             let found = answer(question)
-            XCTAssertEqual(found?.title.hasPrefix("5:00"), true, question)
+            XCTAssertEqual(found?.title, "05:00", question)
             XCTAssertEqual(found?.subtitle.contains("New York → Seoul"), true, question)
         }
         XCTAssertNil(answer("notes new york in seoul"))

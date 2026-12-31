@@ -39,7 +39,7 @@ final class AOM87Tests: XCTestCase {
         // Seoul and Tokyo share an offset: 3 PM here is 3 PM there.
         let converted = AOMWorldClock.answer("3pm in tokyo", now: noon, here: seoul, locale: posix)
         XCTAssertEqual(converted?.kind, .time)
-        XCTAssertTrue(converted?.title.hasPrefix("3:00") == true, converted?.title ?? "nil")
+        XCTAssertEqual(converted?.title, "15:00")
         XCTAssertNil(AOMWorldClock.answer("notes in est", now: noon, here: seoul, locale: posix))
         XCTAssertNil(AOMWorldClock.answer("safari", now: noon, here: seoul, locale: posix))
     }

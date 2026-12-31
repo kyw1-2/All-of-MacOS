@@ -90,7 +90,9 @@ public enum FileReturnPlan {
             let pattern = calendar.isDate(date, equalTo: now, toGranularity: .year) ? "MMMd" : "yMMMd"
             day = formatter(pattern, calendar, locale).string(from: date)
         }
-        let time = calendar.timeZone.identifier == TimeZone.current.identifier ? "jm" : "jmz"
-        return day + ", " + formatter(time, calendar, locale).string(from: date)
+        // 9.16: the app's one clock. This still said "7:51 PM" (9.15).
+        let zone = calendar.timeZone
+        let place = zone.identifier == TimeZone.current.identifier ? "" : " " + (zone.abbreviation(for: date) ?? zone.identifier)
+        return day + ", " + AOMDayRibbon.clock(of: date, calendar: calendar) + place
     }
 }

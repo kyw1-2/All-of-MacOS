@@ -275,12 +275,12 @@ struct WeatherMenuCard: View {
 
     private func clock(_ text: String) -> String? {
         guard let date = parse(text, format: "yyyy-MM-dd'T'HH:mm") else { return nil }
-        return AOMFormatters.template("jmm", timeZone: timeZone).string(from: date)
+        return AOMFormatters.date("HH:mm", timeZone: timeZone).string(from: date)
     }
 
     private func hourLabel(_ text: String) -> String {
         guard let date = parse(text, format: "yyyy-MM-dd'T'HH:mm") else { return String(text.suffix(5).prefix(2)) }
-        return AOMFormatters.template("j", timeZone: timeZone).string(from: date)
+        return AOMFormatters.date("HH", timeZone: timeZone).string(from: date)
     }
 
     private func dayLabel(_ text: String) -> String {

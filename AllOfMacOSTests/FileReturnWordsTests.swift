@@ -17,8 +17,18 @@ final class FileReturnWordsTests: XCTestCase {
             f.setLocalizedDateFormatFromTemplate(calendar.isDate(date, equalTo: now, toGranularity: .year) ? "MMMd" : "yMMMd")
             day = f.string(from: date)
         }
-        f.setLocalizedDateFormatFromTemplate(calendar.timeZone.identifier == TimeZone.current.identifier ? "jm" : "jmz")
-        return day + ", " + f.string(from: date)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "HH:mm"
+        let zone = calendar.timeZone
+        return day + ", " + f.string(from: date) + (zone.identifier == TimeZone.current.identifier ? "" : " " + (zone.abbreviation(for: date) ?? zone.identifier))
+    }
+
+    func testTheTimeIsTheAppsOneClock() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 9)))
+        let evening = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 19, minute: 51)))
+        XCTAssertEqual(FileReturnPlan.words(evening, now: now, calendar: calendar, locale: Locale(identifier: "en_US")), "Today, 19:51")
     }
 
     func testDifferentZonesLocalesAndDates() throws {

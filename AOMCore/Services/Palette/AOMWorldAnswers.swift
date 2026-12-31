@@ -143,11 +143,11 @@ public enum AOMWorldClock {
     }
 
     static func format(_ date: Date, in zone: TimeZone, locale: Locale, withDay: Bool) -> (time: String, day: String) {
-        var time = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale)
-        time.timeZone = zone
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
         var day = Date.FormatStyle(locale: locale).weekday(.abbreviated).month(.abbreviated).day()
         day.timeZone = zone
-        return (date.formatted(time), date.formatted(day))
+        return (AOMDayRibbon.clock(of: date, calendar: calendar), date.formatted(day))
     }
 }
 
