@@ -89,6 +89,22 @@ final class AOM953SpeedTests: XCTestCase {
 
     /// Most clips are told apart without a comparison of their text, and a
     /// clip that was changed since is compared as it is now.
+    func testTenThousandClipTagSearch() {
+        let prototype = clip("text")
+        let entries = (0..<10_000).map { i -> ClipboardEntry in
+            var entry = prototype
+            entry.id = UUID()
+            entry.tags = ["Office", i % 7 == 0 ? "Card Receipt" : "other"]
+            return entry
+        }
+        let raw = "#Ｃard  receipt"
+        let query = ClipboardSearchQuery("tag:\"\(raw)\"")
+        let before = { entries.filter { item in item.tagList.contains { ClipboardTags.same($0, raw) } }.map(\.id) }
+        let after = { entries.filter { query.matches($0, boards: []) }.map(\.id) }
+        XCTAssertEqual(after().count, 1429)
+        Speed99.compare("services916-clip-tags-10000", before: before, after: after)
+    }
+
     func testAChangedClipIsNotAnsweredFromBefore() throws {
         defer { ClipboardTextIndex.shared.forget() }
         var entry = clip("an old draft")

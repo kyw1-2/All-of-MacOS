@@ -14,6 +14,7 @@ struct ClipboardSearchQuery {
         var field: String?
         var value: String
         var excluded: Bool
+        var tagTerm: String
         var date: Date?
         var dayEnd: Date?
         var boardIDs: Set<UUID>?
@@ -46,7 +47,9 @@ struct ClipboardSearchQuery {
             let boardIDs = field == "board" ? boards.map { boards in
                 Set(boards.filter { $0.name.localizedStandardContains(value) }.map(\.id))
             } : nil
-            terms.append(Term(field: field, value: value, excluded: excluded, date: date, dayEnd: dayEnd,
+            terms.append(Term(field: field, value: value, excluded: excluded,
+                              tagTerm: field == "tag" ? ClipboardTags.key(value) : field == nil ? ClipboardTags.normalize(value) : "",
+                              date: date, dayEnd: dayEnd,
                               boardIDs: boardIDs, kind: field == "type" ? Self.kind(named: value) : nil,
                               needles: field == nil ? ClipboardTextIndex.needles(for: value) : nil))
         }
@@ -103,7 +106,7 @@ struct ClipboardSearchQuery {
 
     /// Cheap fields first; the full text and file paths are only searched
     /// when nothing shorter matched (typing searches every clip per key).
-    private static func contains(_ entry: ClipboardEntry, _ value: String) -> Bool {
+    private static func contains(_ entry: ClipboardEntry, _ value: String, tagTerm: String) -> Bool {
         if entry.title.localizedStandardContains(value) { return true }
         // App names only: bundle IDs like com.apple.* would make "apple"
         // match every clip from an Apple app.
@@ -113,7 +116,7 @@ struct ClipboardSearchQuery {
         if entry.kind == .file, entry.fileURLs.contains(where: { $0.path.localizedStandardContains(value) }) { return true }
         // 8.17 (U02): the person's own words come last — a note or a tag.
         if let note = entry.note, note.localizedStandardContains(value) { return true }
-        if entry.tagList.contains(where: { $0.localizedStandardContains(ClipboardTags.normalize(value)) }) { return true }
+        if entry.tagList.contains(where: { $0.localizedStandardContains(tagTerm) }) { return true }
         return false
     }
 
@@ -153,7 +156,7 @@ struct ClipboardSearchQuery {
                 }
             // 8.17 (U02): tag:receipt (same tag, any case; "#" optional), note:refund, has:note, has:tag.
             case "tag":
-                matched = entry.tagList.contains { ClipboardTags.same($0, term.value) }
+                matched = entry.tagList.contains { ClipboardTags.key($0) == term.tagTerm }
             case "note":
                 // The note is hidden with it.
                 matched = entry.note?.localizedStandardContains(term.value) == true && !isHidden()
@@ -175,7 +178,7 @@ struct ClipboardSearchQuery {
                 if let needles = term.needles, ClipboardTextIndex.shared.lacks(needles, entry) {
                     matched = false
                 } else {
-                    matched = Self.contains(entry, term.value) && !isHidden()
+                    matched = Self.contains(entry, term.value, tagTerm: term.tagTerm) && !isHidden()
                 }
             }
             return term.excluded ? !matched : matched
