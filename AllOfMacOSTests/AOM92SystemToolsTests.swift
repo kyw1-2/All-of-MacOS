@@ -124,6 +124,13 @@ final class AOM92SystemToolsTests: XCTestCase {
         XCTAssertEqual(SensorHistory.parts(metric: .off, alerts: false), [])
     }
 
+    func testLockedSensorMenuLeavesOnlySafetyProbesRunning() {
+        for metric in SensorMenuMetric.allCases {
+            XCTAssertEqual(SensorHistory.parts(metric: metric, alerts: false, screenInUse: false), [])
+            XCTAssertEqual(SensorHistory.parts(metric: metric, alerts: true, screenInUse: false), .sensors)
+        }
+    }
+
     /// 12-21: a file too small to stay in the map is summed without an entry, and the folder reads the same.
     func testSmallFilesAreSummedWithoutAnEntry() {
         let folder = URL(fileURLWithPath: "/tmp/map", isDirectory: true)

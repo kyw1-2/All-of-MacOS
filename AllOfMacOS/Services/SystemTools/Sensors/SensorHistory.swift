@@ -85,10 +85,10 @@ final class SensorHistory: ObservableObject {
     private var lastSnapshotWrite = Date.distantPast
 
     /// What the menu bar's sensor and the alerts read.
-    nonisolated static func parts(metric: SensorMenuMetric, alerts: Bool) -> HardwareCareModel.Part {
+    nonisolated static func parts(metric: SensorMenuMetric, alerts: Bool, screenInUse: Bool = true) -> HardwareCareModel.Part {
         var parts: HardwareCareModel.Part = []
-        if alerts || metric == .temperature || metric == .fan { parts.insert(.sensors) }
-        if metric == .charging { parts.insert(.battery) }
+        if alerts || screenInUse && (metric == .temperature || metric == .fan) { parts.insert(.sensors) }
+        if screenInUse && metric == .charging { parts.insert(.battery) }
         return parts
     }
 
@@ -118,7 +118,10 @@ final class SensorHistory: ObservableObject {
         RunLoop.main.add(next, forMode: .common)
     }
 
-    private func look() { HardwareCareModel.shared.read(Self.parts(metric: metric, alerts: alerts)) }
+    private func look() {
+        let parts = Self.parts(metric: metric, alerts: alerts, screenInUse: screenInUse)
+        if !parts.isEmpty { HardwareCareModel.shared.read(parts) }
+    }
 
     private func screen(isInUse: Bool) {
         screenInUse = isInUse
@@ -146,6 +149,7 @@ final class SensorHistory: ObservableObject {
             screenUse = nil
             screenInUse = true
         } else if screenUse == nil {
+            screenInUse = AOMScreenUse.shared.isInUse
             screenUse = AOMScreenUse.shared.$isInUse.removeDuplicates().dropFirst().sink { [weak self] isInUse in
                 MainActor.assumeIsolated { self?.screen(isInUse: isInUse) }
             }
@@ -189,7 +193,7 @@ final class SensorHistory: ObservableObject {
             current.append(Reading(id: "adapterRating", title: "Negotiated adapter rating", value: Double(value), unit: "W"))
         }
         let entry = Entry(time: time, readings: current)
-        let wanted = Self.parts(metric: metric, alerts: alerts)
+        let wanted = Self.parts(metric: metric, alerts: alerts, screenInUse: screenInUse)
         let isWanted = !wanted.isEmpty && parts.isSuperset(of: wanted), isWhole = parts.contains([.sensors, .battery])
         if isWanted || isWhole {
             let channels = Set(current.map(\.id))
@@ -207,7 +211,7 @@ final class SensorHistory: ObservableObject {
         guard isWanted else { return }
         latest = entry
         schedule()
-        if menuItem != nil, time.timeIntervalSince(lastMenuUpdate) >= 29 {
+        if screenInUse, menuItem != nil, time.timeIntervalSince(lastMenuUpdate) >= 29 {
             lastMenuUpdate = time
             // 7.27: the reading kept for the next launch is written every five
             // minutes, not every 30 s (each write rewrites the whole defaults plist).
