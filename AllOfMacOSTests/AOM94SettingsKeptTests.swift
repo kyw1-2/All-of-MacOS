@@ -20,6 +20,13 @@ final class AOM94SettingsKeptTests: XCTestCase {
         }
     }
 
+    /// 9.16: these were set in Settings or on a page, and no backup had them.
+    func testChoicesOnThePagesAreKept() {
+        for key in ["AOMKeyboardDoublePressMs", "AOMFreeTimesStart", "AOMFreeTimesEnd", "AOMAnnotationSmartGuides", "AOMTodayHidePreviews"] {
+            XCTAssertTrue(PresetManager.isBackedUpSetting(key), key)
+        }
+    }
+
     func testRemovedHelpersStayDormantAcrossResetAndRestore() {
         let retired = [
             "serverWatch",

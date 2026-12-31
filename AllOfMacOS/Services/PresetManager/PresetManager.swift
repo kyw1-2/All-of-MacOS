@@ -249,7 +249,10 @@ class PresetManager {
             TextCaptureSettings.Key.usesLanguageCorrection, TextCaptureSettings.Key.customWords,
             TextCaptureSettings.Key.engine, TextCaptureSettings.Key.fastRecognition,
             // Capture extras kept next to their views.
-            "AOMPrintOverlap", "AOMPrintPageNumbers", "AOMHistoryDeleteWithoutConfirmation"
+            "AOMPrintOverlap", "AOMPrintPageNumbers", "AOMHistoryDeleteWithoutConfirmation",
+            // 9.16: choices that a new Mac had lost.
+            TriggerTimingSettings.keyboardDoublePressKey, "AOMFreeTimesStart", "AOMFreeTimesEnd",
+            "AOMAnnotationSmartGuides", "AOMTodayHidePreviews"
         ]
         // Capture and recording preferences (audit 2026-10-28 F07).
         keys += CaptureSettings.backedUpKeys
@@ -659,7 +662,7 @@ class PresetManager {
             || TrackpadUtilityGestures.settingsKeys333.contains(key)
             || key.hasPrefix("AOMSwipeMinVelocity_") || key.hasPrefix("AOMTipTap") || key == "AOMPressDragThreshold"
             || key == "AOMSuppressMouseDuringDrawing" { return "Trackpad gestures" }
-        if ["AOMGlobalSwipeMinVelocity", "AOMKeyboardLongPressMs", "AOMKeyboardQuickReleaseMaxMs", "AOMMouseLongPressMs",
+        if ["AOMGlobalSwipeMinVelocity", "AOMKeyboardLongPressMs", "AOMKeyboardQuickReleaseMaxMs", "AOMKeyboardDoublePressMs", "AOMMouseLongPressMs",
             "AOMMouseQuickReleaseMaxMs", "AOMMouseMultiClickIntervalMs", "AOMMouseDragThresholdPx", "AOMForcePressEnabled",
             "AOMForcePressThreshold", PressureStageTracker.hysteresisKey, "AOMReverseMouseWheel", "AOMUGREENThumbWheel", "AOMUGREENThumbWheelVolume"].contains(key) {
             return "Gesture timing"
