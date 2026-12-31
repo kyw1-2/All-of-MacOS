@@ -1,4 +1,5 @@
 import AOMCore
+import Combine
 import CoreWLAN
 import Foundation
 import IOKit
@@ -360,6 +361,7 @@ final class SystemStatusMonitor: ObservableObject {
     private var lastTicksAt: Date?
     private var sampleCount = 0
     private var timer: Timer?
+    private var screenUse: AnyCancellable?
     private var generation: UInt64 = 0
     private var samplingTask: Task<Void, Never>?
     struct Metrics: OptionSet, Sendable {
@@ -419,10 +421,19 @@ final class SystemStatusMonitor: ObservableObject {
     /// Whether the readings repeat.
     var isReading: Bool { timer != nil }
 
-    func start() {
-        guard timer == nil else { return }
-        sample()
-        setTimer()
+    func start() { start(following: .shared) }
+
+    func start(following screen: AOMScreenUse) {
+        guard screenUse == nil else { return }
+        screenUse = screen.$isInUse.sink { [weak self] active in
+            guard let self else { return }
+            if active {
+                self.sample()
+                self.setTimer()
+            } else {
+                self.pause()
+            }
+        }
     }
 
     private func setTimer() {
@@ -442,6 +453,11 @@ final class SystemStatusMonitor: ObservableObject {
     deinit { timer?.invalidate() }
 
     func stop() {
+        screenUse = nil
+        pause()
+    }
+
+    private func pause() {
         timer?.invalidate()
         timer = nil
         generation &+= 1
