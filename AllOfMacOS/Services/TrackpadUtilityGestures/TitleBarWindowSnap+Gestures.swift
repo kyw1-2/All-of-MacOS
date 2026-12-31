@@ -420,7 +420,7 @@ extension TitleBarWindowSnap {
     /// Global monitors never see AOM's own windows.
     @MainActor
     func updateMouseMonitor() {
-        let wanted = active && !PresetManager.isRunningTests && !PresetManager.isUIPreview
+        let wanted = active && screenInUse && !PresetManager.isRunningTests && !PresetManager.isUIPreview
             && !history.entries.isEmpty && (Self.dragUnsnapOn() || Self.resizeAdjacentOn())
         if wanted, mouseMonitor == nil {
             mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { event in
@@ -853,10 +853,10 @@ extension TitleBarWindowSnap {
     /// The pause rules for the other inputs: hotkeys answer to keyboard
     /// pauses, the mouse handlers to pointer ones, re-snapping to a paused AOM.
     @MainActor var hotkeyAllowedNow: Bool {
-        Self.mayMoveWindow(active: active, gateAllows: AutomationGate.allows(.keyboard))
+        screenInUse && Self.mayMoveWindow(active: active, gateAllows: AutomationGate.allows(.keyboard))
     }
     @MainActor private var mouseAllowedNow: Bool {
-        Self.mayMoveWindow(active: active, gateAllows: AutomationGate.allows(.mouse))
+        screenInUse && Self.mayMoveWindow(active: active, gateAllows: AutomationGate.allows(.mouse))
     }
     @MainActor private var resnapAllowedNow: Bool {
         Self.mayMoveWindow(active: active, gateAllows: AutomationGate.allows(.system))

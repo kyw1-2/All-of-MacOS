@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 
 // Swish-style window snapping: rest the pointer over a window's title bar and
 // swipe with two fingers on the trackpad; a translucent preview shows where the
@@ -176,6 +177,8 @@ final class TitleBarWindowSnap {
     /// The left-button monitor for drag to unsnap and resizing adjacent
     /// windows; it exists only while the history has windows in it.
     @MainActor var mouseMonitor: Any?
+    @MainActor private var screenUse: AnyCancellable?
+    @MainActor private(set) var screenInUse = true
     /// Drags, heard only between a press that can use them and its release.
     @MainActor var dragMonitor: Any?
     @MainActor var drag: DragState?
@@ -267,13 +270,8 @@ final class TitleBarWindowSnap {
                 MainActor.assumeIsolated { TitleBarWindowSnap.shared.refreshEnabled() }
             }
         }
-        // A gesture never survives sleep: the trackpad stream stops without a
-        // lift, and the window may be elsewhere on wake.
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification] {
-            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { TitleBarWindowSnap.shared.abandonGesture() }
-            }
-        }
+        // TrackpadMonitor cancels the gesture when its stream stops, including
+        // sleep, lock, session changes and device replacement.
         // Re-snapping (3.3.2): which snapped windows were still in place is
         // read as the reconfiguration begins (macOS moves windows off a
         // display that goes away), the re-snap runs once it has settled.
@@ -327,6 +325,9 @@ final class TitleBarWindowSnap {
         if !active {
             // Switched off or paused: nothing waiting may still act, and the
             // trigger engine gets every touch back.
+            screenUse = nil
+            recognizer.reset()
+            prefetched = nil
             Self.ownsTouch = false
             cancelPending()
             lastTap = nil
@@ -342,6 +343,12 @@ final class TitleBarWindowSnap {
             // N333-05, N333-06: a tab detach or a landing commit from before never acts after this.
             detachRequest &+= 1
             landingGeneration &+= 1
+        } else if screenUse == nil {
+            screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] activeScreen in
+                guard let self else { return }
+                self.screenInUse = activeScreen
+                self.updateMouseMonitor()
+            }
         }
         updateMouseMonitor()
     }
@@ -432,7 +439,7 @@ final class TitleBarWindowSnap {
 
     /// The common pause check, consulted where the snap would act: when it
     /// captures a window and again when it moves it.
-    @MainActor var allowedNow: Bool { Self.mayMoveWindow(active: active, gateAllows: AutomationGate.allows(.trackpad)) }
+    @MainActor var allowedNow: Bool { screenInUse && Self.mayMoveWindow(active: active, gateAllows: AutomationGate.allows(.trackpad)) }
 
     // MARK: Transitions (main actor)
 
@@ -771,6 +778,20 @@ final class TitleBarWindowSnap {
         return true
     }
 
+    @MainActor
+    func streamInterrupted() {
+        guard active else { return }
+        abandonGesture()
+        Self.ownsTouch = false
+        prefetched = nil
+        heldTab = nil
+        touchLive = false
+        touchSpent = false
+        endChain("trackpad stream ended")
+        queuedSpaceMove = nil
+        fullscreenTasks.cancelAll()
+    }
+
     /// The service gives up on its own (no frames, sleep): hide the preview,
     /// drop anything waiting, and make the recognizer drop the gesture too.
     @MainActor
@@ -982,11 +1003,12 @@ final class TitleBarWindowSnap {
         let generation = landingGeneration
         let request = WindowManager.shared.beginNativeSnap()
         NativeTiling.tile(target, key: key, mayContinue: {
-            TitleBarWindowSnap.shared.allowedNow && !Self.appPaused(target.pid)
+            let service = TitleBarWindowSnap.shared
+            return service.landingGeneration == generation && service.allowedNow && !Self.appPaused(target.pid)
         }) { pressed in
             let service = TitleBarWindowSnap.shared
             guard pressed else {
-                guard service.allowedNow, !Self.appPaused(target.pid) else {
+                guard service.landingGeneration == generation, service.allowedNow, !Self.appPaused(target.pid) else {
                     WindowManager.shared.endNativeSnap(request)
                     service.finishCommit(nil, target: target, key: windowKey, start: start, restoring: false, place: place,
                                          generation: generation)

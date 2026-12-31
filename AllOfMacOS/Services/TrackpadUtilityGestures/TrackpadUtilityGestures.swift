@@ -163,6 +163,7 @@ final class TrackpadUtilityGestures: ObservableObject {
     /// A menu-bar tap waiting to see whether it is a double tap (scroll to top).
     private var pendingScrollToken: Int?
     private var workToken = 0
+    private var streamGeneration = 0
 
     /// 7.27: the switches read once per UserDefaults change, not per touch
     /// frame (observe() read them from UserDefaults a dozen times at 120 Hz).
@@ -434,6 +435,16 @@ final class TrackpadUtilityGestures: ObservableObject {
         pendingPinch = nil
         pendingScrollToken = nil
         releaseClaim()
+    }
+
+    /// A lost stream is not a lift: never commit a pending pinch, Space
+    /// switch or switcher selection on behalf of the returning session.
+    func streamInterrupted() {
+        streamGeneration &+= 1
+        cancelPending()
+        reset()
+        lastMenuBarMinimize = nil
+        lastMenuBarRestore = nil
     }
 
     // MARK: Touch ownership (3.3.3, N333-08)
@@ -1168,8 +1179,9 @@ final class TrackpadUtilityGestures: ObservableObject {
         let pid = app.processIdentifier
         log("Dock gesture: new window in \(desktop.appName(pid) ?? "app")")
         guard desktop.activate(pid) else { return }
+        let generation = streamGeneration
         schedule(Self.newWindowDelay) { [weak self] in
-            guard let self, self.dockGesturesEnabled, self.allowedNow(), self.mayAct(on: app) else { return }
+            guard let self, self.streamGeneration == generation, self.dockGesturesEnabled, self.allowedNow(), self.mayAct(on: app) else { return }
             if desktop.postNewWindow(to: pid) {
                 self.haptic()
             } else {
@@ -1325,9 +1337,10 @@ final class TrackpadUtilityGestures: ObservableObject {
     /// stays put) and so is the window's own app (3.3.3, S05).
     private func run(_ moves: [WindowMove], completion: @escaping (Int) -> Void) {
         moving = true
+        let generation = streamGeneration
         var failed = 0
         func step(_ index: Int) {
-            guard index < moves.count, allowedNow() else {
+            guard generation == streamGeneration, index < moves.count, allowedNow() else {
                 moving = false
                 completion(failed)
                 return

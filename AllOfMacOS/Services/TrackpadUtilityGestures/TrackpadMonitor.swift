@@ -1,6 +1,7 @@
 import AOMCore
 import Foundation
 import AppKit
+import Combine
 import os
 
 class TrackpadMonitor {
@@ -13,14 +14,9 @@ class TrackpadMonitor {
     private var activeDevice: UInt64?
     private var lastContactDevice: UInt64 = 0
     private var rawOwnedUntil: TimeInterval = 0
-    private var lifecycleObservers: [Any] = []
+    private var screenUse: AnyCancellable?
     private var healthTimer: Timer?
-    /// Why the stream rests. 9.3.1: two reasons, each ended by its own notice.
-    /// A wake while another person's session was on the screen started this one's
-    /// stream again, and AOM acted on their fingers.
-    private var restingFor = Set<Rest>()
-    private enum Rest { case sleep, anotherSession }
-    private var suspended: Bool { !restingFor.isEmpty }
+    private var suspended = false
     private var deviceWatch: AOMDeviceWatch?
     private var hardwareFourFingerFrames = 0
     private var hardwareDetections: [String] = []
@@ -48,7 +44,10 @@ class TrackpadMonitor {
          frontmostBundleID: (() -> String?)? = nil) {
         self.systemMonitoringEnabled = systemMonitoringEnabled
         self.customFrontmostBundleID = frontmostBundleID
-        if frontmostBundleID == nil {
+    }
+
+    private func observeFrontmostApp() {
+        if customFrontmostBundleID == nil, appActivationObserver == nil {
             self.cachedFrontmostBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             self.appActivationObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didActivateApplicationNotification,
@@ -242,8 +241,27 @@ class TrackpadMonitor {
         // stream used to shut down — every ported gesture went dead.
         let layersNeedHardware = MainActor.assumeIsolated { TrackpadUtilityGestures.shared.anyLayerEnabled }
         if registeredTriggers.isEmpty && !layersNeedHardware { stopHardware(); return }
+        if screenUse == nil {
+            MainActor.assumeIsolated {
+                screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+                    guard let self else { return }
+                    self.suspended = !inUse
+                    if inUse {
+                        self.setupLifecycle()
+                        self.refreshHardware()
+                    } else {
+                        self.invalidateRecognition()
+                        self.pauseHardware()
+                    }
+                }
+            }
+        } else if !suspended {
+            refreshHardware()
+        }
+    }
+
+    private func refreshHardware() {
         updateOneFingerInterest()
-        if healthTimer == nil { setupLifecycle() }
         if !source.running { startHardware(reason: "registration") }
         updateEventMonitors()
         tearDownClickSuppressionTap()
@@ -253,9 +271,10 @@ class TrackpadMonitor {
     private func startHardware(reason: String) {
         let layersNeedHardware = MainActor.assumeIsolated { TrackpadUtilityGestures.shared.anyLayerEnabled }
         guard !suspended, !registeredTriggers.isEmpty || layersNeedHardware else { return }
+        if source.onFrame != nil { interruptLayers() }
         invalidateRecognition()
         source.onFrame = { [weak self] device, frame, timestamp in
-            guard let self else { return }
+            guard let self, !self.suspended else { return }
             self.hardwareFrames += 1
             self.latestRawStates = frame.states
             if frame.contacts.count == 4 { self.hardwareFourFingerFrames += 1 }
@@ -285,25 +304,7 @@ class TrackpadMonitor {
     }
 
     private func setupLifecycle() {
-        let center = NSWorkspace.shared.notificationCenter
-        let starts: [(Notification.Name, Rest)] = [(NSWorkspace.willSleepNotification, .sleep),
-                                                   (NSWorkspace.sessionDidResignActiveNotification, .anotherSession)]
-        for (name, reason) in starts {
-            lifecycleObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                guard let self else { return }
-                self.restingFor.insert(reason); self.source.stop(); self.invalidateRecognition()
-            })
-        }
-        // A session only comes back on a Mac that is awake.
-        let ends: [(Notification.Name, [Rest])] = [(NSWorkspace.didWakeNotification, [.sleep]),
-                                                   (NSWorkspace.sessionDidBecomeActiveNotification, [.sleep, .anotherSession])]
-        for (name, ended) in ends {
-            lifecycleObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                guard let self else { return }
-                self.restingFor.subtract(ended)
-                self.startHardware(reason: "wake/session active")
-            })
-        }
+        observeFrontmostApp()
         MainActor.assumeIsolated {
             LiveTouchState.shared.onVisibleChange = { [weak self] in self?.updateOneFingerInterest() }
         }
@@ -323,6 +324,7 @@ class TrackpadMonitor {
     }
 
     func checkHardwareHealth() {
+        guard healthTimer != nil else { return } // late IOKit recheck after stop
         let layersNeedHardware = MainActor.assumeIsolated { TrackpadUtilityGestures.shared.anyLayerEnabled }
         guard systemMonitoringEnabled, !suspended, !registeredTriggers.isEmpty || layersNeedHardware else { return }
         let present = source.availableDeviceIDs()
@@ -957,6 +959,7 @@ class TrackpadMonitor {
     /// Global and local scopes are disjoint. Route each event exactly once;
     /// local events still pass through unchanged to AppKit.
     func receiveMonitoredEvent(_ event: NSEvent) {
+        guard !suspended, !systemMonitoringEnabled || !monitoredMask.isEmpty else { return }
         switch event.type {
         case .scrollWheel: handleScroll(event)
         case .magnify: handleMagnify(event)
@@ -1444,24 +1447,37 @@ class TrackpadMonitor {
         magnification = 0; rotation = 0
         stopSuppressingMouse(); resetCircleState(); resetTriangleState(); resetEdgeDragState()
     }
-    private func stopHardware() {
+    private func interruptLayers() {
+        MainActor.assumeIsolated {
+            TrackpadUtilityGestures.shared.streamInterrupted()
+            if aomTitleBarSnapFeed != nil { TitleBarWindowSnap.shared.streamInterrupted() }
+            LiveTouchState.shared.present([], pressed: false, visible: false)
+        }
+    }
+    private func pauseHardware() {
+        if source.onFrame != nil {
+            MainActor.assumeIsolated { LiveTouchState.shared.onVisibleChange = nil }
+            interruptLayers()
+        }
         source.stop(); source.onFrame = nil
         tearDownClickSuppressionTap()
         removeEventMonitors()
         healthTimer?.invalidate(); healthTimer = nil
         deviceWatch = nil
-        lifecycleObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
-        lifecycleObservers.removeAll()
-        // 9.3.1: nothing is left to hear the wake. AOM turned off as the Mac went to
-        // sleep (an automation can do that) and on again had no gestures until
-        // the next sleep.
-        restingFor.removeAll()
+        if let observer = appActivationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            appActivationObserver = nil
+            frontmostIsKnown = false
+            cachedFrontmostBundleID = nil
+        }
+    }
+    private func stopHardware() {
+        screenUse = nil
+        pauseHardware()
+        suspended = false
     }
     func unregisterAll() {
         invalidateRecognition(); stopHardware(); registeredTriggers.removeAll()
     }
-    deinit {
-        unregisterAll()
-        if let observer = appActivationObserver { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
-    }
+    deinit { unregisterAll() }
 }

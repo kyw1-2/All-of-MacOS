@@ -243,6 +243,36 @@ final class AOM931Read13Tests: XCTestCase {
 
     // MARK: Gestures on windows
 
+    func testStreamInterruptionReleasesCommandWithoutChoosingAnApp() {
+        let defaults = UserDefaults.standard
+        let menu = TrackpadUtilityGestures.menuBarGesturesKey, mode = TrackpadUtilityGestures.menuBarSwitcherKey
+        let wasOn = defaults.object(forKey: menu), wasMode = defaults.object(forKey: mode)
+        defer { defaults.set(wasOn, forKey: menu); defaults.set(wasMode, forKey: mode) }
+        defaults.set(true, forKey: menu)
+        defaults.set("apps", forKey: mode)
+        let layer = TrackpadUtilityGestures(), desktop = StubbornDesktop()
+        layer.desktop = desktop
+        layer.holdCancelSeconds = { 2 }
+        layer.isScreenLocked = { false }
+        layer.isAllowed = { true }
+        layer.cursorLocation = { .zero }
+        layer.cursorInTopBand = { _ in true }
+        layer.windowUnderPointer = { _ in nil }
+        layer.menuBarSpot = { _ in .empty }
+        layer.prefetchMenuBarSpot = { _ in }
+        layer.modifierFlags = { [] }
+        layer.haptic = {}
+        layer.schedule = { _, _ in }
+        layer.observe(points: fingers(2), timestamp: 1)
+        layer.observe(points: fingers(2), timestamp: 1.5)
+        layer.observe(points: fingers(2, y: 0.3), timestamp: 1.6)
+        XCTAssertTrue(desktop.switcherEnds.isEmpty)
+        layer.streamInterrupted()
+        XCTAssertEqual(desktop.switcherEnds, [false])
+        layer.observe(points: [], timestamp: 1.7)
+        XCTAssertEqual(desktop.switcherEnds, [false])
+    }
+
     func testOptionSwipeThenPinchCannotBecomeAForceQuit() {
         func repeated(_ first: Bool, _ next: Bool, pid: pid_t = 42) -> SwishSnap.WindowAction? {
             SwishSnap.repeatingAction(pending: .close, pendingPid: 42, capturePid: pid,
@@ -306,6 +336,9 @@ final class AOM931Read13Tests: XCTestCase {
 @MainActor
 private final class StubbornDesktop: GestureDesktop {
     var asked = 0
+    var switcherEnds: [Bool] = []
+    func beginAppSwitcher() -> Bool { true }
+    func endAppSwitcher(commit: Bool) { switcherEnds.append(commit) }
     func isFrontmost(_ pid: pid_t) -> Bool { false }
     func appName(_ pid: pid_t) -> String? { nil }
     func activate(_ pid: pid_t) -> Bool { false }
