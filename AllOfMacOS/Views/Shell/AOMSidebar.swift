@@ -148,8 +148,10 @@ struct AOMSidebar: View, Equatable {
         // At rest the first group clears the bar over it; touching it, macOS
         // draws the line of a list that is scrolled under. (Inside the bar:
         // set after it, the margin has no effect.)
+        // 9.15: the bar keeps the room itself. With the margin alone the first
+        // heading stood on the search field's line on every page.
         .contentMargins(.top, AOMSpace.x1, for: .scrollContent)
-        .aomSidebarBar(edge: .top) {
+        .aomSidebarBar(edge: .top, spacing: AOMSpace.x2) {
             Group {
                 if rail {
                     VStack(spacing: AOMSpace.x1) {
