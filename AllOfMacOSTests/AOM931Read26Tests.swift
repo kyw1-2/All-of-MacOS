@@ -109,6 +109,27 @@ final class AOM931Read26Tests: XCTestCase {
         XCTAssertEqual(try names(in: inbox), ["probe 1.txt", "probe 2.txt"])
     }
 
+    func testArchiveRaceKeepsBothTheSourceAndSomebodyElsesFile() throws {
+        for status: Int32 in [0, 1] {
+            let inbox = try folder("Inbox-\(status)"), watched = FolderRuleFolder(path: inbox.path)
+            let source = try file("probe.txt", in: inbox, "original")
+            let other = inbox.appendingPathComponent("probe.txt.zip")
+            var environment = environment()
+            environment.run = { request in
+                FileManager.default.createFile(atPath: request.arguments.last ?? "", contents: Data("zip".utf8))
+                try? Data("other".utf8).write(to: other)
+                return .init(status: status, stdout: Data(), stderr: "")
+            }
+            environment.trash = { _ in XCTFail("The new archive wasn't published"); throw FolderRuleFailure("Unexpected Trash") }
+            let runner = FolderRulesRunner(environment: environment)
+            let output = pass(runner, watched, [rule(watched, [.init(kind: .compress)])])
+            XCTAssertTrue(try XCTUnwrap(output.runs.first).outcome.failed)
+            XCTAssertEqual(try Data(contentsOf: source), Data("original".utf8))
+            XCTAssertEqual(try Data(contentsOf: other), Data("other".utf8))
+            XCTAssertEqual(try names(in: inbox), ["probe.txt", "probe.txt.zip"])
+        }
+    }
+
     func testAnArchiveIsMadeOnceWhereThereIsNoTrash() throws {
         let inbox = try folder("Inbox"), watched = FolderRuleFolder(path: inbox.path)
         try file("probe.txt", in: inbox)

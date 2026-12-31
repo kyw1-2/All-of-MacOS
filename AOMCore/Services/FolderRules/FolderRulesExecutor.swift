@@ -353,7 +353,9 @@ public struct FolderRuleExecutor {
         let target = FolderRulePatterns.uniqueURL(destination.appendingPathComponent(item.lastPathComponent)) {
             FolderRulesSafety.exists($0.path)
         }
-        if copies { try copy(item, to: target) } else { try fileManager.moveItem(at: item, to: target) }
+        if copies {
+            try publishNew(target) { try fileManager.copyItem(at: item, to: $0) }
+        } else { try fileManager.moveItem(at: item, to: target) }
         let renamed = target.lastPathComponent == item.lastPathComponent ? "" : " as “\(target.lastPathComponent)”"
         let summary = "\(copies ? "Copied" : "Moved") to \(FolderRulesSafety.display(destination))\(renamed)"
         return Step(record: FolderRuleStepRecord(action: kind, result: .done, summary: summary,
@@ -365,12 +367,13 @@ public struct FolderRuleExecutor {
     /// 9.3.1: takes away the part of a copy that was cut off, by a full disk or
     /// a drive that was pulled out. It stayed under the file's own name, and each
     /// try left another.
-    private func copy(_ item: URL, to target: URL) throws {
-        do { try fileManager.copyItem(at: item, to: target) } catch {
-            // Something else took the free name in between: that isn't ours.
-            if (error as? CocoaError)?.code != .fileWriteFileExists { try? fileManager.removeItem(at: target) }
-            throw error
-        }
+    private func publishNew(_ target: URL, make: (URL) throws -> Void) throws {
+        let directory = target.deletingLastPathComponent().appendingPathComponent(".aom-rule-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fileManager.removeItem(at: directory) }
+        let staged = directory.appendingPathComponent(target.lastPathComponent)
+        try make(staged)
+        try AOMFileSlot.nameNew(staged.path, target.path)
     }
 
     private func rename(_ item: URL, action: FolderRuleAction, context: FolderRulePatterns.Context) throws -> Step {
@@ -425,13 +428,11 @@ public struct FolderRuleExecutor {
     private func compress(_ item: URL, trashOriginal: Bool) throws -> Step {
         let zip = FolderRulePatterns.uniqueURL(item.deletingLastPathComponent()
             .appendingPathComponent(item.lastPathComponent + ".zip")) { FolderRulesSafety.exists($0.path) }
-        let request = FolderRulesProcess.Request("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", item.path, zip.path],
-                                                 timeout: 900)
-        let result = environment.run(request)
-        guard result.succeeded, FolderRulesSafety.exists(zip.path) else {
-            // Only the unfinished archive this step started is removed.
-            if FolderRulesSafety.exists(zip.path) { try? fileManager.removeItem(at: zip) }
-            throw FolderRuleFailure(result.failure(request))
+        try publishNew(zip) { staged in
+            let request = FolderRulesProcess.Request("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", item.path, staged.path],
+                                                     timeout: 900)
+            let result = environment.run(request)
+            guard result.succeeded, FolderRulesSafety.exists(staged.path) else { throw FolderRuleFailure(result.failure(request)) }
         }
         var undo: FolderRuleUndo?
         var summary = "Compressed to “\(zip.lastPathComponent)”"
