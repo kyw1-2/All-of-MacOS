@@ -278,6 +278,12 @@ final class DictationController: ObservableObject {
                 }
                 guard self.id == id, !Task.isCancelled else { return }
                 let input = engine.inputNode
+                // An input can disappear during authorization or model preparation,
+                // long before the tap using this format is installed.
+                configurationObserver = NotificationCenter.default.addObserver(
+                    forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.failed(DictationError.inputChanged, id: id) }
+                }
                 let update: (String, Bool) -> Void = { [weak self] in self?.update($0, final: $1, id: id) }
                 let failed: (Error) -> Void = { [weak self] in self?.failed($0, id: id) }
                 let locale = DictationSettings.locale
@@ -293,17 +299,17 @@ final class DictationController: ObservableObject {
                 }
                 guard self.id == id, !Task.isCancelled else { speech.cancel(); return }
                 self.session = speech
+                let stillCurrent = try await Self.onEngineQueue { input.outputFormat(forBus: 0).isEqual(format) }
+                guard self.id == id, !Task.isCancelled else { return }
+                guard stillCurrent else { throw DictationError.inputChanged }
                 try await speech.start(input: input, format: format)
                 guard self.id == id, !Task.isCancelled else {
                     input.removeTap(onBus: 0)
                     speech.cancel()
                     return
                 }
-                configurationObserver = NotificationCenter.default.addObserver(
-                    forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-                        MainActor.assumeIsolated { self?.failed(DictationError.inputChanged, id: id) }
-                }
-                try await Self.onEngineQueue { try engine.start() }
+                do { try await Self.onEngineQueue { try engine.start() } }
+                catch { Self.stop(engine); throw error }
                 guard self.id == id, !Task.isCancelled else { Self.stop(engine); return }
                 self.engine = engine
                 if !stopping { showHUD(latest.isEmpty ? "Listening…" : latest) }
