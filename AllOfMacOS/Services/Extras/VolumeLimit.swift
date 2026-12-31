@@ -32,6 +32,7 @@ final class VolumeLimit: AOMExtraService {
     private var output: AudioDeviceID?
     private var watch: AOMAudioWatch?
     private var wakes: NSObjectProtocol?
+    private var restart: NSObjectProtocol?
     private var pending: DispatchWorkItem?
 
     private static func percent(_ key: String, _ usual: Double) -> Double {
@@ -40,16 +41,27 @@ final class VolumeLimit: AOMExtraService {
     private static func isOn(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
     func start() {
-        output = AudioOutputService.rawDefaultOutputID()
-        watch = AOMAudioWatch(kAudioHardwarePropertyDefaultOutputDevice) { [weak self] in self?.outputChanged() }
+        listen()
+        AudioServiceRestart.watch()
+        restart = NotificationCenter.default.addObserver(forName: AudioServiceRestart.didRestart, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.listen() }
+        }
         wakes = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.woke() }
         }
     }
 
+    private func listen() {
+        pending?.cancel()
+        output = AudioOutputService.rawDefaultOutputID()
+        watch = AOMAudioWatch(kAudioHardwarePropertyDefaultOutputDevice) { [weak self] in self?.outputChanged() }
+    }
+
     func stop() {
         pending?.cancel()
         watch = nil
+        if let restart { NotificationCenter.default.removeObserver(restart) }
+        restart = nil
         if let wakes { NSWorkspace.shared.notificationCenter.removeObserver(wakes) }
         wakes = nil
     }
