@@ -1,3 +1,15 @@
+## [9.15.0] - 2026-12-31 — One clock, one edge
+
+- **Time** is written one way in the whole app, 18:30. Today and the panel had a 24-hour clock while Focus, Recap, Files, the launcher and backups said 6:30 PM of the same evening.
+- **Menu bar panel**: press a day in the month to see when you are busy on it; today opens Today. Titles stay out of the panel. The controls and the commands under them share one right edge, the capture tiles say their keys, and the badges in Edit Controls no longer cover names.
+- **Settings**: Dictation, the mouse and trackpad, clipboard images and the world clocks are rows like every other setting, under a title of their own. “Global shortcut” didn't say of what, and the sentence about passwords was cut. Uploading a screenshot stands with what follows a capture.
+- **Automation**: what sets an automation off is read whole in the list. It was “4 Finge…inch Out”.
+- **Files**: what is in an archive is listed in Finder's order, and the folder part of a path is dim.
+- **Tool windows** (App Updates, Local Servers, Repositories, Copy Table, Scan, Bluetooth Batteries): the big line says what was found, such as “2 Updates”, instead of the window's name again.
+- **Recording editor**: the buttons and the ground of the app's other windows, and the name of the movie.
+- **Audio**: while app mixing is off, an app's saved effects are said once.
+- **Setup Guide and notices** send you to pages by the names they have now.
+
 ## [9.14.1] - 2026-12-30 — Words that fit
 
 - **Notch island**: an agent that waits for you says “Approval” in the closed island. In 9.14.0 “Needs approval” was wider than its side and was cut off. The open island and VoiceOver keep “Needs approval”, and VoiceOver no longer says it twice.

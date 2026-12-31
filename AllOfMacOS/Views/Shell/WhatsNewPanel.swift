@@ -29,6 +29,18 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.15
+        Item(version: "9.15.0", symbol: "calendar", title: "Press a Day",
+             detail: "In the menu bar panel’s month, a day says when you are busy on it. Titles stay out."),
+        Item(version: "9.15.0", symbol: "clock", title: "One Clock",
+             detail: "Every page writes a time the same way, 18:30.",
+             note: "Changed"),
+        Item(version: "9.15.0", symbol: "gearshape", title: "Settings That Say Their Name",
+             detail: "Dictation, the mouse, clipboard images and world clocks are rows like the rest, under their own titles.",
+             note: "Changed"),
+        Item(version: "9.15.0", symbol: "macwindow", title: "What Was Found",
+             detail: "App Updates, Repositories and the other tool windows open with the answer: “2 Updates”.",
+             note: "Changed"),
         // 9.14.1
         Item(version: "9.14.1", symbol: "checkmark.circle", title: "Words That Fit",
              detail: "The closed notch island says “Approval” whole when an agent waits. Open it for the rest.",

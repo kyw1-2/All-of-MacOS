@@ -20,6 +20,9 @@ light and dark, at 1320 × 860 and 980 × 652. No text, code or picture is copie
 | Tool windows (App Updates, Local Servers, Repositories, Copy Table, Save What's Open, Scan, Bluetooth Batteries) | The big line repeated the title bar above it; App Updates had a row for one button | The big line says what was found: “2 Updates”, “4 servers for your projects”. Check Again stands on it |
 | Recording editor | Square system buttons under a white title strip, and “Edit Recording” twice | The ground and buttons of the other windows; the name of the movie once more, not the window's |
 | Scan with iPhone | Two of five buttons were square | Capsules, as beside them |
+| Panel, month | A day could only be looked at | A press says its busy times under the month, without titles; today opens Today |
+| Settings: Dictation, mouse, clipboard images, world clocks | Bare controls in a stack, two of them without a title; “Global shortcut” of nothing named; a sentence cut before “password fields” | Rows and section titles as on the other pages and in System Settings; the rest of the sentence is behind ⓘ |
+| Settings: Shortcuts, Privacy, AI | A white strip behind the title, on three pages of fifteen | None: nothing scrolls under it there |
 | Menu Bar, System Stats | One name on the header, the tab and the section | The section is “CPU, Memory and Network” |
 | Words | Behaviour, favourite, centres and greys beside Color and Favorites | One spelling |
 | Window Tiling | In a wide window the displays kept to 960 pt | Up to 1,040 pt |
