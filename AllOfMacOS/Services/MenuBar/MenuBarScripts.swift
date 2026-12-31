@@ -834,6 +834,21 @@ final class MenuBarScripts: NSObject, ObservableObject {
         return item
     }
 
+    /// Arguments can be private. Never expose them before chmod or replace
+    /// an existing file, and discard partial commands even on write failure.
+    nonisolated static func writeTerminalCommand(_ data: Data, to file: URL) throws {
+        let fd = open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, mode_t(0o700))
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: data)
+            try handle.close()
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+    }
+
     /// A line's `bash=` command: in a Terminal window as both apps do by
     /// default, or in the background with the HUD only when it fails.
     private static func launch(_ executable: URL, arguments: [String], inTerminal: Bool, then done: (() -> Void)?) {
@@ -850,10 +865,10 @@ final class MenuBarScripts: NSObject, ObservableObject {
             return
         }
         let quoted = ([executable.path] + arguments).map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("AOM Menu Bar Script \(UUID().uuidString.prefix(8)).command")
-        guard (try? Data(("#!/bin/zsh\n" + quoted.joined(separator: " ") + "\n").utf8).write(to: file)) != nil,
-              (try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)) != nil,
-              let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("AOM Menu Bar Script \(UUID().uuidString).command")
+        let data = Data(("#!/bin/zsh\n" + quoted.joined(separator: " ") + "\n").utf8)
+        guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal"),
+              (try? writeTerminalCommand(data, to: file)) != nil else {
             // 9.3.1: said, as a command in the background says it; the line
             // looked as if it had been missed.
             GestureHUD.shared.show(title: executable.lastPathComponent, detail: "Couldn't open Terminal for it", kind: .failure)
@@ -862,6 +877,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
         let name = executable.lastPathComponent
         NSWorkspace.shared.open([file], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration()) { _, error in
             guard let error else { return }
+            try? FileManager.default.removeItem(at: file)
             GestureHUD.shared.show(title: name, detail: "Couldn't open Terminal: \(error.localizedDescription)", kind: .failure)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { try? FileManager.default.removeItem(at: file) }

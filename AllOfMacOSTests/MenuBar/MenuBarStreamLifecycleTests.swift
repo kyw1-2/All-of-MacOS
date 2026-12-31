@@ -3,6 +3,17 @@ import XCTest
 @testable import AllOfMacOS
 
 final class MenuBarStreamLifecycleTests: XCTestCase {
+    func testTerminalCommandIsPrivateAndNeverOverwritesAnExistingFile() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let original = Data("first".utf8)
+        try MenuBarScripts.writeTerminalCommand(original, to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o700)
+        XCTAssertThrowsError(try MenuBarScripts.writeTerminalCommand(Data(), to: file))
+        XCTAssertEqual(try Data(contentsOf: file), original)
+    }
+
     func testLockedStreamCoalescesUntilUnlockWithoutSchedulingMoreDraws() {
         let inbox = MenuBarStreamInbox()
         XCTAssertFalse(inbox.receive("A"))
