@@ -138,6 +138,7 @@ enum ClipboardHistoryArchive {
     /// Puts the payloads an index refers to back into its entries.
     static func restoreBlobs(_ document: inout Document, from directory: URL, encrypted: Bool) throws {
         let blobs = directory.appendingPathComponent("blobs", isDirectory: true)
+        guard !(try isSymlink(blobs)) else { throw StoreError.invalidArchive }
         let format = document.blobFormat
         for entryIndex in document.entries.indices {
             for itemIndex in document.entries[entryIndex].items.indices {
@@ -157,10 +158,12 @@ enum ClipboardHistoryArchive {
                         guard !(try isSymlink(file)) else { throw StoreError.invalidArchive }
                         // 7.29 (audit §2.1): left in its blob; read, decrypted
                         // and checked against its hash when it is needed.
-                        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
-                        ClipboardBlobVault.shared.register(name: name, file: file, encrypted: encrypted)
+                        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+                        guard attributes[.type] as? FileAttributeType == .typeRegular,
+                              let size = attributes[.size] as? Int else { throw StoreError.invalidArchive }
                         let plainSize = encrypted ? max(0, size - ClipboardArchiveEncryption.overhead) : size
                         guard plainSize <= ClipboardBlobVault.maximumPayloadBytes else { throw StoreError.invalidArchive }
+                        ClipboardBlobVault.shared.register(name: name, file: file, encrypted: encrypted)
                         document.entries[entryIndex].items[itemIndex][type] = ClipboardBlobVault.reference(name: name, size: plainSize)
                     }
                 }

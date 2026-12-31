@@ -63,6 +63,25 @@ final class AOM931Read14Tests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: other.path))
     }
 
+    func testClipboardRestoreRejectsLinkedFoldersAndNonFilePayloads() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let other = root.appendingPathComponent("other")
+        let blobs = root.appendingPathComponent("blobs")
+        let fm = FileManager.default
+        try fm.createDirectory(at: other, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let data = Data("fixture".utf8), name = data.sha256Hex
+        try data.write(to: other.appendingPathComponent(name))
+        try fm.createSymbolicLink(at: blobs, withDestinationURL: other)
+        let ref = ClipboardHistoryArchive.indexValue(for: data, blobName: name)
+        let entry = ClipboardEntry(title: "Fixture", kind: .image, items: [["public.png": ref]])
+        var doc = ClipboardHistoryArchive.Document(entries: [entry], boards: [])
+        XCTAssertThrowsError(try ClipboardHistoryArchive.restoreBlobs(&doc, from: root, encrypted: false))
+        try fm.removeItem(at: blobs)
+        try fm.createDirectory(at: blobs.appendingPathComponent(name), withIntermediateDirectories: true)
+        XCTAssertThrowsError(try ClipboardHistoryArchive.restoreBlobs(&doc, from: root, encrypted: false))
+    }
+
     func testAReferenceIsReadStrictly() {
         let name = String(repeating: "0f", count: 32)
         func parsed(_ text: String) -> Int? { ClipboardBlobVault.parse(Data(text.utf8))?.size }
