@@ -99,7 +99,18 @@ final class AppRest: ObservableObject, AOMExtraService {
         hear(NSWorkspace.didTerminateApplicationNotification) { rest, pid in if let pid { rest.wake(pid) } }
         // An app that stands still can't say that it is ready for sleep.
         hear(NSWorkspace.willSleepNotification) { rest, _ in rest.availability.asleep = true; rest.wakeAll() }
-        hear(NSWorkspace.willPowerOffNotification) { rest, _ in rest.availability.shuttingDown = true; rest.wakeAll() }
+        hear(NSWorkspace.willPowerOffNotification) { rest, _ in
+            rest.availability.shuttingDown = true
+            rest.wakeAll()
+            // Nobody says that a shutdown was cancelled.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak rest] in
+                MainActor.assumeIsolated {
+                    guard let rest, rest.isRunning, rest.availability.shuttingDown else { return }
+                    rest.availability.shuttingDown = false
+                    rest.planAll()
+                }
+            }
+        }
         hear(NSWorkspace.sessionDidResignActiveNotification) { rest, _ in rest.availability.inactive = true; rest.wakeAll() }
         hear(NSWorkspace.didWakeNotification) { rest, _ in rest.availability.asleep = false; rest.planAll() }
         hear(NSWorkspace.sessionDidBecomeActiveNotification) { rest, _ in rest.availability.inactive = false; rest.planAll() }
