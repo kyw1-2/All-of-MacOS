@@ -192,6 +192,23 @@ final class AOM95FilesTests: XCTestCase {
 
     // MARK: Words on a scan
 
+    func testStoppingDuringLastPageRecognitionLeavesNoCopy() async throws {
+        let size = CGSize(width: 160, height: 200)
+        let scan = PDFDocument(), file = folder.appendingPathComponent("scan.pdf")
+        let image = NSImage(cgImage: picture(1, size: size), size: size)
+        scan.insert(try XCTUnwrap(PDFPage(image: image)), at: 0)
+        XCTAssertTrue(scan.write(to: file))
+        let line = AOMJobLine()
+        do {
+            _ = try await SearchablePDF.write(file, line) { _ in
+                line.stop()
+                return [PDFTools.Line(text: "Fixture", box: CGRect(x: 0.2, y: 0.5, width: 0.3, height: 0.1))]
+            }
+            XCTFail("A stopped scan must not publish a PDF")
+        } catch is CancellationError {}
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["scan.pdf"])
+    }
+
     func testAScanCanBeSearched() async throws {
         let size = CGSize(width: 1000, height: 1400)
         let context = CGContext(data: nil, width: 1000, height: 1400, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
