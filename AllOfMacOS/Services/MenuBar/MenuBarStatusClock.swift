@@ -19,22 +19,33 @@ final class MenuBarStatusClock {
     }
 
     private let tick: @MainActor (_ stats: Bool) -> Void
-    private var needs = Needs()
+    private let screen: AOMScreenUse
+    private var requested = Needs()
+    private(set) var needs = Needs()
     private var timer: Timer?
     private var volume: AudioLevelListener?
     private var power: UUID?
     private var screenUse: AnyCancellable?
     private var screenInUse = true
 
-    init(tick: @escaping @MainActor (_ stats: Bool) -> Void) { self.tick = tick }
+    init(screen: AOMScreenUse? = nil, tick: @escaping @MainActor (_ stats: Bool) -> Void) {
+        self.screen = screen ?? .shared
+        self.tick = tick
+    }
 
     func follow(_ next: Needs) {
-        guard next != needs else { return }
+        requested = next
         if next == Needs() {
             screenUse = nil
         } else if screenUse == nil {
-            screenUse = AOMScreenUse.shared.$isInUse.removeDuplicates().sink { [weak self] in self?.screen(isInUse: $0) }
+            screenInUse = screen.isInUse
+            screenUse = screen.$isInUse.dropFirst().sink { [weak self] in self?.screenChanged($0) }
         }
+        apply(screenInUse ? next : Needs())
+    }
+
+    private func apply(_ next: Needs) {
+        guard next != needs else { return }
         if next.stats != needs.stats || next.next != needs.next { schedule(next) }
         if next.volume != needs.volume {
             volume?.stop()
@@ -53,11 +64,11 @@ final class MenuBarStatusClock {
 
     /// Back at the screen: a reading at once. A count of minutes that moved
     /// meanwhile has its moment behind it, so its timer fires by itself.
-    private func screen(isInUse: Bool) {
+    private func screenChanged(_ isInUse: Bool) {
         guard isInUse != screenInUse else { return }
         screenInUse = isInUse
-        schedule(needs)
-        if isInUse, needs.stats { tick(true) }
+        apply(isInUse ? requested : Needs())
+        if needs.stats || needs.volume { tick(needs.stats) }
     }
 
     private func schedule(_ next: Needs) {
@@ -71,6 +82,8 @@ final class MenuBarStatusClock {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.needs.next = nil
+                    self.requested.next = nil
+                    if self.requested == Needs() { self.screenUse = nil }
                     self.tick(false)
                 }
             }, tolerance: 1)

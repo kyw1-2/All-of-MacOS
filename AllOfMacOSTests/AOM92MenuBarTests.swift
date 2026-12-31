@@ -6,6 +6,23 @@ import XCTest
 /// 9.2 (re-review 05-3, 05-4): the menu bar's automatic presets and pictures.
 @MainActor
 final class AOM92MenuBarTests: XCTestCase {
+    func testStatusClockRestoresOnlyCurrentDemandAfterScreenSleep() {
+        let workspace = NotificationCenter()
+        let screen = AOMScreenUse(workspace: workspace, session: NotificationCenter())
+        var ticks: [Bool] = []
+        let clock = MenuBarStatusClock(screen: screen) { ticks.append($0) }
+        clock.follow(.init(stats: true))
+        workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        clock.follow(.init(volume: true, battery: true))
+        XCTAssertEqual(clock.needs, .init())
+        clock.follow(.init(stats: true))
+        workspace.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        XCTAssertEqual(ticks, [true])
+        XCTAssertEqual(clock.needs, .init(stats: true))
+        clock.stop()
+        XCTAssertEqual(clock.needs, .init())
+    }
+
     /// Re-review 05-5: a right-click on AOM's icon asks the displays nothing.
     func testTheDisplaysMenuIsFilledWhenItOpens() throws {
         guard let menu = DisplayMenu.build()?.submenu else { throw XCTSkip("no display here") }
