@@ -110,6 +110,27 @@ final class TrackpadStabilityTests: XCTestCase {
         var triggers = raw["triggers"] as! [[String: Any]]; triggers[0]["input"] = ["unrecognizedGesture": [:]]; raw["triggers"] = triggers
         XCTAssertThrowsError(try PresetCodec.decode(JSONSerialization.data(withJSONObject: raw)))
     }
+    func testOversizedMasterPreservesBytesAndRecoversCommittedPreset() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let manager = PresetManager(directory: dir)
+        defer { manager.flushPendingWrites() }
+        let preset = fixture()
+        manager.save(preset, createBackup: false)
+        manager.flushPendingWrites()
+        let file = dir.appendingPathComponent("master_preset.json")
+        let handle = try FileHandle(forWritingTo: file)
+        let size = (8 << 20) + 1
+        try handle.truncate(atOffset: UInt64(size))
+        try handle.close()
+        XCTAssertEqual(manager.loadPreset()?.triggers, preset.triggers)
+        let originals = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("unreadable-preset-") }
+        let saved = try XCTUnwrap(originals.first)
+        XCTAssertEqual(try saved.resourceValues(forKeys: [.fileSizeKey]).fileSize, size)
+    }
+
     func testCorruptJSONRecoversCommittedGraphAndPreservesOriginalFile() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

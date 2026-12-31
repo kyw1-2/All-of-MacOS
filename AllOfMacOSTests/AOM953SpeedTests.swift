@@ -89,6 +89,16 @@ final class AOM953SpeedTests: XCTestCase {
 
     /// Most clips are told apart without a comparison of their text, and a
     /// clip that was changed since is compared as it is now.
+    func testStaleClipboardBuildCannotReplaceNewerWords() throws {
+        let index = ClipboardTextIndex()
+        let entry = clip("new")
+        let needles = try XCTUnwrap(ClipboardTextIndex.needles(for: "Invoice"))
+        index.make([entry])
+        XCTAssertTrue(index.lacks(needles, entry))
+        index.make([], revision: 1)
+        XCTAssertTrue(index.lacks(needles, entry))
+    }
+
     func testTenThousandClipTagSearch() {
         let prototype = clip("text")
         let entries = (0..<10_000).map { i -> ClipboardEntry in

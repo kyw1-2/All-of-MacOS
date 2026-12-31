@@ -79,6 +79,7 @@ final class ClipboardTextIndex: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         // Only what is in the history now: a deleted clip's words go too.
+        if let revision, asked != revision { return }
         ready = made
         used = ProcessInfo.processInfo.systemUptime
         watch()

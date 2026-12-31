@@ -94,12 +94,13 @@ enum ParityActions {
                 completion(WorkflowVariables.set(name, value: TextActionSupport.variableValue(text)))
             }
         case .transformSelectedText:
+            let target = NSWorkspace.shared.frontmostApplication
             guard let transform = TextTransform(rawValue: p.textTransform ?? "") else { log("Choose a text transform"); completion(false); return }
             SelectedTextReader.read(isCancelled: isCancelled) { text in
                 guard let text, !text.isEmpty, !isCancelled() else { log("No selected text"); completion(false); return }
                 let result = transform.apply(text)
                 guard result != text else { completion(true); return }
-                ExtendedActions.pasteString(result, completion)
+                ExtendedActions.pasteString(result, into: target, isCancelled: isCancelled, completion)
             }
         case .searchSelectedText:
             let template = nonEmpty(p.url) ?? TextActionSupport.defaultSearchURL

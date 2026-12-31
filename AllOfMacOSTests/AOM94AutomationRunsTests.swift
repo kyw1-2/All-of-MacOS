@@ -144,6 +144,33 @@ final class AOM94AutomationRunsTests: XCTestCase {
         XCTAssertEqual(runs.runs(of: id).count, AutomationRuns.kept)
     }
 
+    func testLongRunKeepsFirstStepOrderAndOutcomes() {
+        let actions = (0..<1_000).map { _ in step(.showHUD) }
+        let trigger = UUID()
+        let before = { () -> [AutomationRun.Step] in
+            var steps: [AutomationRun.Step] = []
+            for action in actions where !steps.contains(where: { $0.id == action.id }) {
+                steps.append(.init(id: action.id, outcome: .ran))
+            }
+            return steps
+        }
+        let after = { () -> [AutomationRun.Step] in
+            let recorder = AutomationRunRecorder(trigger: trigger, app: nil)
+            for action in actions { recorder.step(action, .ran) }
+            return recorder.finished(ok: true, cancelled: false, power: nil)?.steps ?? []
+        }
+        Speed99.compare("services916-steps-1000", before: before, after: after)
+        let runs = AutomationRuns(file: nil)
+        var run = AutomationRun(trigger: trigger, app: nil, outcome: .ran)
+        run.steps = after()
+        runs.add(run, steps: actions)
+        let until = actions[999].id
+        XCTAssertEqual(runs.stepsToKeep(before: until, in: actions, of: trigger), actions.prefix(999).map(\.id))
+        var edited = actions
+        edited[3].parameters.text = "different"
+        XCTAssertEqual(runs.stepsToRepeat(before: until, in: edited, of: trigger), [actions[3].id])
+    }
+
     func testFlushSelectionInTenThousandRunLines() {
         let triggers = (0..<400).map { _ in UUID() }
         let lines = (0..<10_000).map { i -> AutomationRun in
@@ -159,6 +186,22 @@ final class AOM94AutomationRunsTests: XCTestCase {
         let after = { AutomationRuns.pending(in: decoded.runs, ids: dirty, triggers: changed) }
         XCTAssertEqual(after(), Array(lines.suffix(3)))
         Speed99.compare("services916-runs-flush-10000", before: before, after: after)
+    }
+
+    func testClearHistoryNeverDeletesADirectory() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let child = folder.appendingPathComponent("keep")
+        try Data([1]).write(to: child)
+        let runs = AutomationRuns(file: folder)
+        var failed = false
+        runs.reportClearFailure = { failed = true }
+        runs.clear()
+        runs.flush(waits: true)
+        for _ in 0..<100 where !failed { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(failed)
+        XCTAssertEqual(try Data(contentsOf: child), Data([1]))
     }
 
     func testQuitWaitsForAlreadyQueuedWritesAndClears() throws {

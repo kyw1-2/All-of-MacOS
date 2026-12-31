@@ -142,22 +142,7 @@ enum ExtendedActions {
 
         // MARK: Keyboard
         case .pasteString:
-            let target = NSWorkspace.shared.frontmostApplication
-            pasteString(p.text ?? "", press: {
-                guard !isCancelled(), let target, !target.isTerminated,
-                      NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier else { return false }
-                let source = CGEventSource(stateID: .privateState)
-                guard let down = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
-                      let up = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) else { return false }
-                for event in [down, up] {
-                    event.flags = .maskCommand
-                    event.setIntegerValueField(.eventSourceUserData, value: SyntheticInput.selfTag)
-                    event.postToPid(target.processIdentifier)
-                }
-                // ⌘V is dropped silently without the post-event permission.
-                guard ActionPermissions.canPostEvents else { log(ActionPermissions.postEventsDenied); return false }
-                return true
-            }, completion)
+            pasteString(p.text ?? "", into: NSWorkspace.shared.frontmostApplication, isCancelled: isCancelled, completion)
         case .pressFunctionKey:
             guard let code = KeyCodes.functionKey(p.functionKeyNumber ?? 1) else { completion(false); return }
             completion(SyntheticInput.key(code, flags: .maskSecondaryFn))
@@ -376,25 +361,53 @@ enum ExtendedActions {
 
     // MARK: - Keyboard
 
+    static func pasteString(_ text: String, into app: NSRunningApplication?, isCancelled: @escaping () -> Bool,
+                            _ completion: @escaping (Bool) -> Void) {
+        guard let target = app else { completion(text.isEmpty); return }
+        pasteString(text, target: target, isCancelled: isCancelled, press: {
+            let source = CGEventSource(stateID: .privateState)
+            guard let down = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
+                  let up = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) else { return false }
+            for event in [down, up] {
+                event.flags = .maskCommand
+                event.setIntegerValueField(.eventSourceUserData, value: SyntheticInput.selfTag)
+                event.postToPid(target.processIdentifier)
+            }
+            // ⌘V is dropped silently without the post-event permission.
+            guard ActionPermissions.canPostEvents else { log(ActionPermissions.postEventsDenied); return false }
+            return true
+        }, completion)
+    }
+
     /// Puts `text` on the clipboard, presses ⌘V, then restores whatever was there.
     /// The temporary item carries the pasteboard "transient" marker so clipboard
     /// managers (including AOM's) do not record it.
-    static func pasteString(_ text: String, pasteboard: NSPasteboard = .general, press: @escaping () -> Bool = { SyntheticInput.key(9, flags: .maskCommand) },
+    static func pasteString(_ text: String, pasteboard: NSPasteboard = .general,
+                            target: NSRunningApplication? = nil, isCancelled: @escaping () -> Bool = { false },
+                            press: @escaping () -> Bool = { SyntheticInput.key(9, flags: .maskCommand) },
                             restoreDelay: TimeInterval = 0.4, _ completion: @escaping (Bool) -> Void) {
         guard !text.isEmpty, text.utf8.count <= 1_048_576 else { completion(text.isEmpty); return }
         // 7.59 (line audit W06): a paste that starts while another one's
         // temporary text is still there restores the clipboard from before
         // the first, not that temporary text.
+        func allowed() -> Bool {
+            guard !isCancelled() else { return false }
+            guard let target else { return true }
+            return !target.isTerminated && NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier
+        }
+        guard allowed() else { completion(false); return }
+        let change = pasteboard.changeCount
         let board = ObjectIdentifier(pasteboard)
         let original = transientOriginal.flatMap { $0.board == board && $0.change == pasteboard.changeCount ? $0.snapshot : nil }
             ?? PasteboardSnapshot.bounded(pasteboard)
         // 9.2: a short text is typed over a clipboard too large to put aside
         // quickly. A long one still pastes: typing it would take longer.
         if original == nil, pasteboard == .general, text.utf8.count <= 2_000 {
-            ActionExecutor.typeReplacementText(text) { typed in DispatchQueue.main.async { completion(typed) } }
+            ActionExecutor.typeReplacementText(text, into: target, isCancelled: isCancelled) { typed in DispatchQueue.main.async { completion(typed) } }
             return
         }
         let snapshot = original ?? PasteboardSnapshot.capture(pasteboard)
+        guard allowed(), pasteboard.changeCount == change else { completion(false); return }
         pasteboard.clearContents()
         let item = NSPasteboardItem()
         item.setString(text, forType: .string)
@@ -410,7 +423,7 @@ enum ExtendedActions {
         func forget() { if transientOriginal?.change == ours { transientOriginal = nil } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             guard pasteboard.changeCount == ours else { forget(); completion(false); return }
-            let ok = press()
+            let ok = allowed() && press()
             DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) {
                 // Leave the clipboard alone if something else wrote to it meanwhile.
                 if pasteboard.changeCount == ours { snapshot.restore(to: pasteboard) }
