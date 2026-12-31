@@ -313,4 +313,10 @@ final class AOM90TodayTests: XCTestCase {
         XCTAssertTrue(events.contains { $0.title == "English class" })
         XCTAssertEqual(AOMTodaySource.samplePins(now: now).first?.name, "Final video")
     }
+
+    /// The card offers three lengths beside the plan's own, never that one again.
+    func testTheFocusCardOffersOtherLengths() {
+        XCTAssertEqual(AOMTodayFocusCard.lengths(besides: 25), [15, 30, 45])
+        XCTAssertEqual(AOMTodayFocusCard.lengths(besides: 30), [15, 45, 60])
+    }
 }

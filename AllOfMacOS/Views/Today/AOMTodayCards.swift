@@ -31,18 +31,43 @@ struct AOMTodayFocusCard: View {
     }
 
     private func idle(_ plan: FocusSessionPlan) -> some View {
-        HStack(spacing: AOMSpace.x4) {
-            ring(0, value: "\(plan.focusMinutes)", unit: "min", isBreak: false, spoken: "\(plan.focusMinutes) minutes of focus")
-            VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                Text(plan.rounds > 1 ? "\(plan.rounds) rounds\n\(plan.breakMinutes) min breaks" : "One round")
-                    .aomText(AOMFont.callout, AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
-                start("Start") { FocusSession.shared.startPlan() }
+        VStack(spacing: AOMSpace.x3) {
+            HStack(spacing: AOMSpace.x4) {
+                ring(0, value: "\(plan.focusMinutes)", unit: "min", isBreak: false, spoken: "\(plan.focusMinutes) minutes of focus")
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    Text(plan.rounds > 1 ? "\(plan.rounds) rounds\n\(plan.breakMinutes) min breaks" : "One round")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                        .fixedSize(horizontal: false, vertical: true)
+                    start("Start") { FocusSession.shared.startPlan() }
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .frame(maxHeight: .infinity)
+            once(Self.lengths(besides: plan.focusMinutes))
         }
-        .frame(maxHeight: .infinity)
     }
+
+    /// One round of another length, started by one press. The plan stays as it is.
+    private func once(_ lengths: [Int]) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            ForEach(lengths, id: \.self) { minutes in
+                Button { FocusSession.shared.start(minutes: minutes) } label: {
+                    Text("\(minutes) min")
+                        .aomText(AOMFont.metric, AOMColor.text)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard)
+                        .background(AOMColor.sunken, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(LauncherChipPressStyle())
+                .help("Starts one round of \(minutes) minutes")
+                .accessibilityLabel("Start one round of \(minutes) minutes")
+            }
+        }
+    }
+
+    /// Three lengths that aren't the plan's own.
+    nonisolated static func lengths(besides planned: Int) -> [Int] { Array([15, 30, 45, 60].filter { $0 != planned }.prefix(3)) }
 
     private func running(_ run: FocusRun, now: Date, awaits: Bool) -> some View {
         let session = FocusSession.shared
