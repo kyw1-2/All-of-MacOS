@@ -328,6 +328,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                     : CGRect(x: (piece.minX - globalRect.minX) * effectiveScale, y: (globalRect.maxY - piece.maxY) * effectiveScale,
                              width: piece.width * effectiveScale, height: piece.height * effectiveScale))
                 try await stream.startCapture()
+                // A previously started display can disappear while this one starts.
+                if let interruption { throw CaptureError.captureFailed(interruption) }
             }
             isRecording = true
             stayAwake()
@@ -660,10 +662,12 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
         let reason = error.localizedDescription
         Task { @MainActor [weak self] in
-            guard let self, self.streams.contains(where: { $0 === stream }), self.isRecording, !self.isStopping else { return }
+            guard let self, self.streams.contains(where: { $0 === stream }), !self.isStopping,
+                  self.isStarting || self.isRecording else { return }
             // Permission revoked, display gone…: the take is saved but must
             // not be announced as a normal stop.
             self.interruption = "macOS stopped the screen capture: \(reason)."
+            guard self.isRecording else { return }
             do { _ = try await self.stopRecording() }
             catch { GestureHUD.shared.show(title: "Recording Interrupted", detail: error.localizedDescription, kind: .failure) }
         }
