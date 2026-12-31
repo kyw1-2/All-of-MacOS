@@ -231,7 +231,6 @@ enum AOMSize {
     static let dayAppLane: CGFloat = 18
     static let dayThumb = CGSize(width: 28, height: 18)
     static let madeTile = CGSize(width: 148, height: 96)
-    static let ringSmall: CGFloat = 52
     static let ringCard: CGFloat = 108
     /// An agent's ring in the menu bar panel, its app's icon inside.
     static let usageRing: CGFloat = 36

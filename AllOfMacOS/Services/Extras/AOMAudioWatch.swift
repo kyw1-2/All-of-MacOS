@@ -25,10 +25,6 @@ enum AOMOutputKind {
         AOMCoreAudio.get(id, kAudioDevicePropertyTransportType, as: UInt32.self) ?? 0
     }
 
-    static func isBluetooth(_ id: AudioDeviceID) -> Bool {
-        [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(transport(id))
-    }
-
     /// The Mac's own speakers. Earphones in its jack are built in as well, and
     /// say what they are in their data source.
     static func isBuiltInSpeaker(_ id: AudioDeviceID) -> Bool {
