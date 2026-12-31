@@ -38,12 +38,7 @@ struct SmartConditionRow: View {
                 Toggle("Subdomains", isOn: $condition.option).fixedSize()
                     .help("Also match www.example.com and docs.example.com")
             }
-            Button(action: remove) {
-                Image(systemName: "minus.circle")
-            }
-            .buttonStyle(.borderless)
-            .help("Remove Condition")
-            .accessibilityLabel("Remove Condition")
+            AOMIconButton("minus.circle", label: "Remove Condition", action: remove)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x0_5)

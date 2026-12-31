@@ -55,12 +55,10 @@ struct AOMMenuShelfView: View {
                                             .foregroundStyle(.tertiary)
                                     }
                                 }.buttonStyle(.plain)
-                                Button { controller.togglePinned(item) } label: {
-                                    Image(systemName: controller.pinned.contains(item.pinKey) ? "star.fill" : "star")
-                                }
-                                .buttonStyle(.borderless)
-                                .help(controller.pinned.contains(item.pinKey) ? "Unpin item" : "Pin in shelf")
-                                .accessibilityLabel(controller.pinned.contains(item.pinKey) ? "Unpin \(item.displayName)" : "Pin \(item.displayName) in shelf")
+                                let pinned = controller.pinned.contains(item.pinKey)
+                                AOMIconButton(pinned ? "star.fill" : "star",
+                                              label: pinned ? "Unpin \(item.displayName)" : "Pin \(item.displayName) in shelf",
+                                              help: pinned ? "Unpin item" : "Pin in shelf") { controller.togglePinned(item) }
                             }
                             .padding(.horizontal, 8).padding(.vertical, 5)
                             .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))

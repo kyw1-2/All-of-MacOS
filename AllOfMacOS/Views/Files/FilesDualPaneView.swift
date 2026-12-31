@@ -453,9 +453,7 @@ struct FilesPaneColumn: View {
             // The path bar (Finder): the folder's name, its full path under it in
             // guide ink, and the folder's own actions at the trailing end.
             HStack(spacing: AOMSpace.x2) {
-                Button { model.up() } label: { Image(systemName: "chevron.up") }
-                    .buttonStyle(.borderless).help("Enclosing Folder")
-                    .accessibilityLabel("Enclosing folder for \(model.side) pane")
+                AOMIconButton("chevron.up", label: "Enclosing folder for \(model.side) pane", help: "Enclosing Folder") { model.up() }
                     .disabled(model.folder.deletingLastPathComponent().path == model.folder.path)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(model.folder.lastPathComponent.isEmpty ? "/" : model.folder.lastPathComponent)
@@ -473,8 +471,7 @@ struct FilesPaneColumn: View {
                     Button("Retry") { model.reload() }.controlSize(.small)
                         .accessibilityLabel("Retry reading \(model.side) pane")
                 } else {
-                    Button { model.reload() } label: { Image(systemName: "arrow.clockwise") }
-                        .buttonStyle(.borderless).help("Reload").accessibilityLabel("Reload \(model.side) pane")
+                    AOMIconButton("arrow.clockwise", label: "Reload \(model.side) pane", help: "Reload") { model.reload() }
                         .disabled(model.loading)
                 }
                 Button("Choose Folder…") { model.choose() }.controlSize(.small)

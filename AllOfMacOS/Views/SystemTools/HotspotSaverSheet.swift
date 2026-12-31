@@ -52,8 +52,7 @@ struct HotspotSaverSheet: View {
                                 Text("Quit for now").font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
                             }
                             Spacer()
-                            Button { model.apps.removeAll { $0 == row.id } } label: { Image(systemName: "minus.circle") }
-                                .buttonStyle(.borderless).accessibilityLabel("Remove \(row.name)")
+                            AOMIconButton("minus.circle", label: "Remove \(row.name)") { model.apps.removeAll { $0 == row.id } }
                         }
                     }
                     Button("Add App…", action: addApp)

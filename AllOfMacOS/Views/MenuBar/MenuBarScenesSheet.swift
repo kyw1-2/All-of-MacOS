@@ -118,12 +118,9 @@ struct MenuBarScenesSheet: View {
             }
             .labelsHidden()
             .frame(width: 150)
-            Button {
+            AOMIconButton("minus.circle", label: "Remove Rule") {
                 draft.removeAll { $0.id == current.id }
-            } label: { Image(systemName: "minus.circle") }
-                .buttonStyle(.borderless)
-                .help("Remove Rule")
-                .accessibilityLabel("Remove Rule")
+            }
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x1)

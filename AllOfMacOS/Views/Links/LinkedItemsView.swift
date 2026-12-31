@@ -50,8 +50,7 @@ struct LinkedItemsView: View {
                             Image(systemName: "arrow.left.arrow.right").font(AOMFont.caption).foregroundStyle(AOMColor.textSecondary)
                             Button(b.title) { links.open(b) }.buttonStyle(.link).lineLimit(1).help("Open \(b.title)")
                             Spacer(minLength: AOMSpace.x2)
-                            Button { links.unlink(link.a, link.b) } label: { Image(systemName: "link.badge.minus") }
-                                .buttonStyle(.borderless).help("Remove this link").accessibilityLabel("Remove link")
+                            AOMIconButton("link.badge.minus", label: "Remove link") { links.unlink(link.a, link.b) }
                         }
                         .frame(minHeight: AOMSize.rowStandard)
                     }

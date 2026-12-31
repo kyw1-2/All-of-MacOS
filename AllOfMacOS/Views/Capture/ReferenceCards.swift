@@ -491,10 +491,7 @@ struct ReferenceCardView: View {
             Text(name).aomText(AOMFont.caption, AOMColor.textGuide).frame(width: 34, alignment: .leading)
             Text(value).aomText(AOMFont.mono, AOMColor.text).textSelection(.enabled)
             Spacer(minLength: 0)
-            Button { copy(value) } label: { Image(systemName: "doc.on.doc") }
-                .buttonStyle(.borderless)
-                .help("Copy \(name)")
-                .accessibilityLabel("Copy \(name) \(value)")
+            AOMIconButton("doc.on.doc", label: "Copy \(name) \(value)", help: "Copy \(name)") { copy(value) }
         }
     }
 

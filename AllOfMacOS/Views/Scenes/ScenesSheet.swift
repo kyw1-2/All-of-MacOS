@@ -247,9 +247,9 @@ struct SceneEditor: View {
                             Label(TriggerInput.systemEvent(kind).displayName, systemImage: "bolt")
                             Spacer()
                             Text("Added on Save").aomText(AOMFont.callout, AOMColor.textGuide)
-                            Button { newTriggers.removeAll { $0 == kind } } label: { Image(systemName: "minus.circle") }
-                                .buttonStyle(.borderless)
-                                .accessibilityLabel("Remove \(TriggerInput.systemEvent(kind).displayName)")
+                            AOMIconButton("minus.circle", label: "Remove \(TriggerInput.systemEvent(kind).displayName)") {
+                                newTriggers.removeAll { $0 == kind }
+                            }
                         }
                     }
                     Menu("Add a Trigger") {
@@ -332,9 +332,9 @@ struct SceneEditor: View {
                         .toggleStyle(.checkbox)
                         .help("Off for apps that have no windows (menu bar apps)")
                     }
-                    Button { apps.wrappedValue.removeAll { $0.bundleID == app.bundleID } } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Remove \(app.name)")
+                    AOMIconButton("minus.circle", label: "Remove \(app.name)") {
+                        apps.wrappedValue.removeAll { $0.bundleID == app.bundleID }
+                    }
                 }
             }
             Menu("Add App") {
@@ -425,13 +425,11 @@ struct SceneContentsSection: View {
                     Text(line.title).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Text(line.detail).foregroundStyle(AOMColor.textGuide).lineLimit(1).truncationMode(.middle)
-                    Button {
+                    AOMIconButton("minus.circle", label: "Remove \(line.title)") {
                         var contents = contents
                         line.remove(&contents)
                         change(contents)
-                    } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Remove \(line.title)")
+                    }
                 }
             }
         }

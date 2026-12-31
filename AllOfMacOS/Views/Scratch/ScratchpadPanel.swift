@@ -172,15 +172,12 @@ struct ScratchpadView: View {
             Image(systemName: "note.text").foregroundStyle(AOMColor.textSecondary)
             Text("Scratchpad").font(AOMFont.section)
             Spacer()
-            Button { store.add(); editorFocused = true } label: { Image(systemName: "square.and.pencil") }
-                .buttonStyle(.borderless).help("New note (⌘N)").accessibilityLabel("New note")
-            Button { _ = store.addFromClipboard(); editorFocused = true } label: { Image(systemName: "doc.on.clipboard") }
-                .buttonStyle(.borderless).help("New note from the clipboard").accessibilityLabel("New note from the clipboard")
+            AOMIconButton("square.and.pencil", label: "New note", help: "New note (⌘N)") { store.add(); editorFocused = true }
+            AOMIconButton("doc.on.clipboard", label: "New note from the clipboard") { _ = store.addFromClipboard(); editorFocused = true }
             Toggle(isOn: $keepOpen) { Image(systemName: "pin") }
                 .toggleStyle(.button).buttonStyle(.borderless)
                 .help("Keep open when another app is used").accessibilityLabel("Keep the scratchpad open")
-            Button(action: close) { Image(systemName: "xmark") }
-                .buttonStyle(.borderless).help("Hide (Esc)").accessibilityLabel("Hide the scratchpad")
+            AOMIconButton("xmark", label: "Hide the scratchpad", help: "Hide (Esc)", action: close)
         }
         .padding(.horizontal, 12)
         .padding(.top, 10)

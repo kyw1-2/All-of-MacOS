@@ -151,9 +151,7 @@ struct TimeReportView: View {
                         Spacer()
                         Text(figure.map { TimeReport.duration($0.seconds) } ?? "—").monospacedDigit()
                         if let figure, figure.amount > 0 { Text(amountText(figure.amount)).monospacedDigit().foregroundStyle(AOMColor.textGuide) }
-                        Button { remove(project) } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless).accessibilityLabel("Remove \(project.name)")
-                            .help("Remove \(project.name)")
+                        AOMIconButton("minus.circle", label: "Remove \(project.name)") { remove(project) }
                     }
                 }
                 TimeProjectAddRow { tracker.projects.append($0) }

@@ -300,12 +300,7 @@ struct TextCaptureHUDView: View {
                     Text(model.subtitle).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 }
                 Spacer(minLength: AOMSpace.x1)
-                Button(action: onClose) {
-                    Image(systemName: "xmark.circle.fill").font(AOMFont.section.weight(.regular)).foregroundStyle(AOMColor.textSecondary)
-                }
-                .buttonStyle(.plain)
-                .help("Close")
-                .accessibilityLabel("Close")
+                AOMIconButton("xmark", label: "Close", action: onClose)
             }
 
             Text(model.previewText)

@@ -1133,10 +1133,7 @@ private struct AppAudioMixerView: View {
                     .onAppear { DispatchQueue.main.async { filterFocused = false } }
                     .accessibilityLabel("Filter applications")
                 AudioMixerScopePicker(scope: updates.binding(\.appScope))
-                Button { addApp() } label: { Image(systemName: "plus") }
-                    .buttonStyle(.borderless)
-                    .help("Add an app that isn't open, to set it up before it plays")
-                    .accessibilityLabel("Add App")
+                AOMIconButton("plus", label: "Add App", help: "Add an app that isn't open, to set it up before it plays") { addApp() }
             }
             .padding(.horizontal, AOMSpace.x3)
             .padding(.vertical, AOMSpace.x2)

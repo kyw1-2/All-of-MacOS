@@ -69,12 +69,15 @@ extension View {
 struct AOMIconButton: View {
     let symbol: String
     let label: String
+    /// Said under the pointer when the name alone does not say enough.
+    let hint: String?
     var role: ButtonRole?
     let action: () -> Void
 
-    init(_ symbol: String, label: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
+    init(_ symbol: String, label: String, help: String? = nil, role: ButtonRole? = nil, action: @escaping () -> Void) {
         self.symbol = symbol
         self.label = label
+        hint = help
         self.role = role
         self.action = action
     }
@@ -86,7 +89,7 @@ struct AOMIconButton: View {
                 .symbolRenderingMode(.hierarchical)
         }
         .buttonStyle(AOMIconButtonStyle(destructive: role == .destructive))
-        .help(label)
+        .help(hint ?? label)
         .accessibilityLabel(label)
     }
 }

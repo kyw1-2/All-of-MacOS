@@ -12,9 +12,7 @@ struct WindowPinningCard: View {
                    help: "Pin a window above other apps. Move, resize and use its original window while it stays pinned. A Window Management action in an automation can pin windows too.",
                    footer: "Set shortcuts in Settings › Shortcuts.",
                    padding: AOMSpace.cardPadding) {
-            Button { showsOptions = true } label: { Image(systemName: "slider.horizontal.3") }
-                .buttonStyle(.borderless).help("Always on Top options")
-                .accessibilityLabel("Always on Top options")
+            AOMIconButton("slider.horizontal.3", label: "Always on Top options") { showsOptions = true }
         } content: {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 // Two equal secondary buttons: pinning is not this page's
