@@ -107,3 +107,34 @@ final class KoreanSumTests: XCTestCase {
         for text in ["3만 5억 + 1", "3만원", "5만개", "만원", "10만원 to usd", "3의 배수", "천 + 만"] { XCTAssertNil(answer(text), text) }
     }
 }
+
+/// 9.16: days named in Korean, from Friday, January 1, 2027.
+final class KoreanDayTests: XCTestCase {
+    private var calendar: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Asia/Seoul")!; return c }
+    private func day(_ text: String, past: Bool = false) -> String? {
+        let today = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!
+        return AOMKoreanDays.day(text, today: today, calendar: calendar, past: past).map { AOMDateMath.isoDay($0, calendar: calendar) }
+    }
+
+    func testDays() {
+        for (text, expected) in [("오늘", "2027-01-01"), ("모레", "2027-01-03"), ("금요일", "2027-01-01"), ("월요일", "2027-01-04"),
+                                 ("다음 주 금요일", "2027-01-08"), ("이번 주 월요일", "2026-12-28"), ("다다음주 수", "2027-01-13"), ("지난주 일요일", "2026-12-27"),
+                                 ("설날", "2027-02-07"), ("추석", "2027-09-15"), ("부처님 오신 날", "2027-05-13"), ("신정", "2027-01-01"), ("크리스마스", "2027-12-25")] {
+            XCTAssertEqual(day(text), expected, text)
+        }
+        XCTAssertEqual(day("추석", past: true), "2026-09-25")
+        XCTAssertEqual(day("크리스마스", past: true), "2026-12-25")
+        XCTAssertEqual(day("월요일", past: true), "2026-12-28")
+        for text in ["", "금", "월", "주말", "다음 주", "추석 선물"] { XCTAssertNil(day(text), text) }
+    }
+
+    func testTheLauncherAnswers() {
+        let now = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 9))!
+        func answer(_ text: String) -> AOMWorldAnswer? { AOMDateMath.answer(text, now: now, calendar: calendar, locale: Locale(identifier: "en_US")) }
+        XCTAssertEqual(answer("설날까지")?.title, "37 days")
+        XCTAssertEqual(answer("다음 주 금요일까지 며칠")?.copy, "7")
+        XCTAssertEqual(answer("다음 주 금요일")?.copy, "2027-01-08")
+        XCTAssertEqual(answer("크리스마스까지")?.copy, "358")
+        XCTAssertEqual(AOMDateMath.pinnableDay("추석까지", now: now, calendar: calendar)?.name, "추석")
+    }
+}

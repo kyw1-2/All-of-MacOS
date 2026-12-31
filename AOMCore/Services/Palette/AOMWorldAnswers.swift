@@ -171,6 +171,14 @@ public enum AOMDateMath {
                                   subtitle: "\(abs(count)) \(unitName)\(abs(count) == 1 ? "" : "s") \(count < 0 ? "before" : "from") today",
                                   copy: isoDay(date, calendar: calendar), kind: .date)
         }
+        // 9.16: "다음 주 금요일", "모레", "추석": the day itself, counted from
+        // today. "오늘" alone looks for the Today page.
+        if query != "오늘", let date = AOMKoreanDays.day(query, today: today, calendar: calendar) {
+            let days = calendar.dateComponents([.day], from: today, to: date).day ?? 0
+            let distance = days == 0 ? "Today" : "\(abs(days)) day\(abs(days) == 1 ? "" : "s") \(days < 0 ? "ago" : "from today")"
+            return AOMWorldAnswer(title: date.formatted(Date.FormatStyle(date: .complete, time: .omitted, locale: locale)),
+                                  subtitle: distance, copy: isoDay(date, calendar: calendar), kind: .date)
+        }
         var target: String?
         // 9.3.1: "since 12/20" is the last one, not the next.
         var past = false
@@ -274,10 +282,11 @@ public enum AOMDateMath {
             first > 12 && second <= 12 ? (second, first) : (first, second)
         }
         switch text {
-        case "christmas", "크리스마스", "성탄절": return nearest(12, 25)
-        case "new year", "new year's day", "새해", "신정": return nearest(1, 1)
+        case "christmas": return nearest(12, 25)
+        case "new year", "new year's day": return nearest(1, 1)
         default: break
         }
+        if let date = AOMKoreanDays.day(text, today: today, calendar: calendar, past: past) { return date }
         let numbers = text.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         let korean = text.contains("월")
         if korean || text.allSatisfy({ $0.isNumber || "/.-년월일 ".contains($0) }) {
