@@ -45,6 +45,12 @@ enum AOMPreviewWindowFrame {
             keepFrames(of: candidate)
             var frame = candidate.frame
             frame.size.width = CGFloat(width)
+            // A whole page in one picture, as far as the screen goes.
+            if args.contains("--aom-preview-settings-tall") {
+                let top = frame.maxY
+                frame.size.height = min(1_400, top - (candidate.screen?.visibleFrame.minY ?? 0))
+                frame.origin.y = top - frame.size.height
+            }
             candidate.setFrame(frame, display: true)
             return
         }

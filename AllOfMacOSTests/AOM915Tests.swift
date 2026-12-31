@@ -40,4 +40,20 @@ final class AOM915Tests: XCTestCase {
         XCTAssertEqual(boost(true, 150), "Magic Boost, 150%")
         XCTAssertEqual(boost(false, 150), "150%")
     }
+
+    /// A day pressed in the panel's month says its busy times, never a title.
+    func testAPickedDaySaysItsTimes() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        func at(_ day: Int, _ hour: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 5, day: day, hour: hour))! }
+        func busy(_ start: Date, _ end: Date, allDay: Bool = false) -> PaletteFreeSlots.Busy { .init(start: start, end: end, isAllDay: allDay, isFree: false) }
+        let events = [busy(at(14, 15), at(14, 16)), busy(at(14, 9), at(14, 10)), busy(at(14, 22), at(15, 2)), busy(at(20, 0), at(20, 23), allDay: true)]
+        func said(_ day: Int) -> String {
+            PanelCalendar.summary(of: at(day, 12), events, calendar: calendar) { "\(calendar.component(.hour, from: $0))" }
+        }
+        XCTAssertEqual(said(14), "9–10, 15–16, From 22")
+        XCTAssertEqual(said(15), "Until 2")
+        XCTAssertEqual(said(20), "All day")
+        XCTAssertEqual(said(21), "Nothing planned")
+    }
 }

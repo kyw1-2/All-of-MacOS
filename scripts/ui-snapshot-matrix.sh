@@ -522,6 +522,15 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
     done
     MIN_WINDOWS=2 shot "new-tables-estimate-${mode}" --aom-preview-tables --aom-preview-table-estimate --aom-preview-activate
   fi
+  # 9.15: every page of Settings, as tall as the screen; and the panel with its month.
+  if wants settings-pages; then
+    for name in general appearance menuBar windows input capture clipboard automation ai shortcuts contexts modules permissions data about; do
+      MIN_WINDOWS=2 shot "settings-page-${name}-${mode}" --aom-preview-settings --aom-preview-settings-width 780 --aom-preview-settings-tall --aom-preview-settings-pane "$name" --aom-preview-journey --aom-preview-activate
+    done
+  fi
+  if wants panel-calendar; then
+    MIN_WINDOWS=2 shot "panel-calendar-${mode}" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-journey --aom-preview-activate -AOMPanelCalendarEnabled YES -AOMWorldClocks '("America/New_York","Europe/London")'
+  fi
   if wants recording-editor; then
     MIN_WINDOWS=2 shot "recording-editor-${mode}" --aom-preview-recording --aom-preview-activate
   fi

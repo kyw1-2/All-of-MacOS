@@ -64,6 +64,21 @@ enum PanelCalendar {
         return parts.count > 1 ? parts.dropFirst().reversed().joined(separator: ", ") : identifier
     }
 
+    /// Pure (9.15): what a picked day says under the month: its busy times in
+    /// their order, an all-day event first. Titles are never read.
+    static func summary(of day: Date, _ busy: [PaletteFreeSlots.Busy], calendar: Calendar = .current,
+                        time: (Date) -> String) -> String {
+        guard let whole = calendar.dateInterval(of: .day, for: day) else { return "" }
+        let here = busy.filter { $0.start < whole.end && max($0.end, $0.start.addingTimeInterval(1)) > whole.start }
+        guard !here.isEmpty else { return "Nothing planned" }
+        let allDay = here.contains { $0.isAllDay || ($0.start <= whole.start && $0.end >= whole.end) }
+        let times = here.filter { !$0.isAllDay && !($0.start <= whole.start && $0.end >= whole.end) }.sorted { $0.start < $1.start }.map { item in
+            item.start < whole.start ? "Until \(time(item.end))" : item.end > whole.end ? "From \(time(item.start))"
+                : item.end <= item.start ? time(item.start) : "\(time(item.start))–\(time(item.end))"
+        }
+        return ((allDay ? ["All day"] : []) + times).joined(separator: ", ")
+    }
+
     /// The days (start of day) that hold any part of an event.
     static func busyDays(_ busy: [PaletteFreeSlots.Busy], within month: DateInterval? = nil, calendar: Calendar = .current) -> Set<Date> {
         var days = Set<Date>()
@@ -87,6 +102,10 @@ enum PanelCalendar {
 struct PanelCalendarCard: View {
     @State private var month = Date()
     @State private var busy: Set<Date> = []
+    @State private var events: [PaletteFreeSlots.Busy] = []
+    /// 9.15: the day pressed, as in Calendar's small month. A dot said a day
+    /// had something, and pressing it said nothing.
+    @State private var picked: Date?
     var resized: () -> Void = {}
     let onOpenSchedule: () -> Void
 
@@ -98,11 +117,11 @@ struct PanelCalendarCard: View {
                 Text(month, format: .dateTime.month(.wide).year())
                     .font(AOMFont.callout.weight(.semibold))
                 Spacer()
-                Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-                    .buttonStyle(.borderless).help("Previous month").accessibilityLabel("Previous month")
-                Button("Today") { month = Date(); load() }.buttonStyle(.borderless).font(AOMFont.caption)
-                Button { shift(1) } label: { Image(systemName: "chevron.right") }
-                    .buttonStyle(.borderless).help("Next month").accessibilityLabel("Next month")
+                AOMIconButton("chevron.left", label: "Previous Month") { shift(-1) }
+                Button("Today") { month = Date(); picked = nil; load() }
+                    .controlSize(.small)
+                    .disabled(calendar.isDate(month, equalTo: Date(), toGranularity: .month) && picked == nil)
+                AOMIconButton("chevron.right", label: "Next Month") { shift(1) }
             }
             let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
             LazyVGrid(columns: columns, spacing: 2) {
@@ -113,6 +132,7 @@ struct PanelCalendarCard: View {
                     dayCell(day)
                 }
             }
+            if let picked { pickedLine(picked) }
             clocks
         }
         .padding(AOMSpace.x3)
@@ -120,26 +140,47 @@ struct PanelCalendarCard: View {
         .onAppear(perform: load)
         // A month of six weeks is a row taller; the panel cut it off.
         .onChange(of: PanelCalendar.cells(for: month).count) { _, _ in resized() }
+        .onChange(of: picked.map { said($0).count } ?? -1) { _, _ in resized() }
+    }
+
+    private func said(_ day: Date) -> String {
+        guard PaletteSchedule.shared.access == .granted else { return "Turn on calendar access to see this day" }
+        return PanelCalendar.summary(of: day, events) { $0.formatted(date: .omitted, time: .shortened) }
+    }
+
+    private func pickedLine(_ day: Date) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+            Text(day, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                .aomText(AOMFont.callout.weight(.semibold), AOMColor.text).fixedSize()
+            Text(said(day)).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private func dayCell(_ day: Date?) -> some View {
         if let day {
             let isToday = calendar.isDateInToday(day)
+            let isPicked = picked.map { calendar.isDate($0, inSameDayAs: day) } == true
             let hasEvents = busy.contains(calendar.startOfDay(for: day))
             let cell = VStack(spacing: 1) {
                 Text("\(calendar.component(.day, from: day))")
                     .aomText(AOMFont.callout.monospacedDigit().weight(isToday ? .bold : .regular), isToday ? Color.white : AOMColor.text)
                     .frame(width: AOMSpace.x6, height: AOMSpace.x6)
-                    .background(isToday ? AnyShapeStyle(AOMTint.red.tile) : AnyShapeStyle(.clear), in: Circle())
+                    .background(isToday ? AnyShapeStyle(AOMTint.red.tile) : AnyShapeStyle(isPicked ? AOMColor.rowHover : .clear), in: Circle())
+                    .overlay { if isPicked { Circle().strokeBorder(AOMColor.text, lineWidth: 1.5)} }
                 Circle().fill(hasEvents ? Color.accentColor : Color.clear).frame(width: 4, height: 4)
             }
             let name = Text(day, format: .dateTime.month(.wide).day()) + Text(hasEvents ? ", has events" : "")
-            // 9.6.2: only this day has a page to open; every one of them did it.
-            if isToday {
-                Button(action: onOpenSchedule) { cell }.buttonStyle(.plain).help("Open Today").accessibilityLabel(name)
-            } else {
-                cell.accessibilityElement(children: .ignore).accessibilityLabel(name)
+            // Today has a page of its own to open; another day says its times here.
+            Button { if isToday { onOpenSchedule() } else { picked = isPicked ? nil : day } } label: {
+                cell.frame(maxWidth: .infinity).contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help(isToday ? "Open Today" : "")
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(isPicked ? .isSelected : [])
         } else {
             Color.clear.frame(height: AOMSpace.x6 + AOMSpace.x1)
         }
@@ -197,6 +238,7 @@ struct PanelCalendarCard: View {
 
     private func shift(_ months: Int) {
         month = calendar.date(byAdding: .month, value: months, to: month) ?? month
+        picked = nil
         load()
     }
 
@@ -211,7 +253,14 @@ struct PanelCalendarCard: View {
             // 9.3.1: also a month that couldn't be read says nothing about
             // the one on screen now.
             guard calendar.isDate(shown, equalTo: month, toGranularity: .month) else { return }
-            busy = items.map { PanelCalendar.busyDays($0, within: interval) } ?? []
+            events = items ?? []
+            if PresetManager.isUIPreview {
+                // Its made-up day once more, on the day the pictures press.
+                let step: TimeInterval = calendar.isDate(shown + 86_400, equalTo: shown, toGranularity: .month) ? 86_400 : -86_400
+                events += events.map { .init(start: $0.start + step, end: $0.end + step, isAllDay: $0.isAllDay, isFree: $0.isFree) }
+                picked = shown + step
+            }
+            busy = PanelCalendar.busyDays(events, within: interval)
         }
     }
 }
