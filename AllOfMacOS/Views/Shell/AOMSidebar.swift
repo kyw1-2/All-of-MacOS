@@ -145,11 +145,8 @@ struct AOMSidebar: View, Equatable {
         // minimum row height alone is ignored below the system's row.)
         .environment(\.defaultMinListRowHeight, short ? AOMSize.sidebarRowShort : AOMSize.sidebarRow)
         .transformEnvironment(\.sidebarRowSize) { if short { $0 = .small } }
-        // At rest the first group clears the bar over it; touching it, macOS
-        // draws the line of a list that is scrolled under. (Inside the bar:
-        // set after it, the margin has no effect.)
         .contentMargins(.top, AOMSpace.x1, for: .scrollContent)
-        .aomSidebarBar(edge: .top) {
+        .aomSidebarTop {
             Group {
                 if rail {
                     VStack(spacing: AOMSpace.x1) {
@@ -412,14 +409,21 @@ private struct AOMSidebarRailLabels: ViewModifier {
 }
 
 private extension View {
+    /// 9.15: the search stands over the list, not on it. As a bar on the list
+    /// macOS drew its scrolled-under line at rest, and the first heading stood
+    /// on that line on every page.
+    func aomSidebarTop<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        VStack(spacing: 0) {
+            bar()
+            self
+        }
+    }
+
     @ViewBuilder
     func aomSidebarBar<Bar: View>(edge: VerticalEdge, spacing: CGFloat = 0,
                                   @ViewBuilder _ bar: () -> Bar) -> some View {
         if #available(macOS 26.0, *) {
-            // 9.15: what scrolls fades under the bar. The hard edge drew its line
-            // at rest too, and the first heading stood on it on every page.
             safeAreaBar(edge: edge, spacing: spacing, content: bar)
-                .scrollEdgeEffectStyle(.soft, for: edge == .top ? .top : .bottom)
         } else {
             safeAreaInset(edge: edge, spacing: spacing, content: bar)
         }

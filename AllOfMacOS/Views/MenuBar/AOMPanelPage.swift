@@ -32,8 +32,12 @@ struct AOMPanelPagesView: View {
                         AOMToolsPage(model: model, actions: actions, commands: quickActions, sessionIDs: Set(sessions.map(\.id)))
                     }
                 }
+                // 9.15: room inside the clip for what stands over a tile's
+                // corner; taken back outside, so nothing moves.
+                .padding(AOMSpace.x2)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .padding(-AOMSpace.x2)
             footer
         }
         .padding(AOMSpace.x3)

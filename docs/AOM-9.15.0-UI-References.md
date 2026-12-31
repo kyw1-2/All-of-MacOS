@@ -7,9 +7,9 @@ light and dark, at 1320 × 860 and 980 × 652. No text, code or picture is copie
 | Change | Why | Decision |
 |---|---|---|
 | One clock | Today and the panel said 18:30; Focus, Recap, Files, tools, the launcher and backups said 6:30 PM of the same evening | `Date.aomTime` and `aomStamp`, 24-hour, as 9.9 chose for the limits. World-clock answers and VoiceOver names of captures keep the Mac's own form |
-| Sidebar's first heading | The bar's hard scroll edge drew its line at rest, and “Now” stood on it on every page | The soft edge: what scrolls fades under the search field |
+| Sidebar's first heading | The search was a bar on the list, macOS drew its scrolled-under line at rest, and “Now” stood on it on every page | The search stands over the list, which starts below it. The soft edge style was tried first and changed nothing |
 | Panel, Tools | Controls were 328 pt wide over commands of 336 | A unit is 78 pt, so all share both edges |
-| Panel, Edit Controls | The resize and remove badges covered names (“Bluetooth”, “App Audio”) | Both stand over the corner, half in the gap |
+| Panel, Edit Controls | The resize and remove badges covered names (“Bluetooth”, “App Audio”) | Both stand over the corner, half in the gap; the page's clip leaves them room |
 | Panel, capture tiles | Two tiles without a second line stood lower than the others in their row | They say their keys, or “Capture” |
 | Archives | Entries were listed in the order they were packed: 18, 8, 9, 11 | Finder's order, folders before what is in them; the folder part of a path is dim |
 | Automation list | “4 Finge…inch Out → Maximi…dow” | A usual input is read whole, the action gives way |
