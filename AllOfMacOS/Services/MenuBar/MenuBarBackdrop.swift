@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 
 /// 9.2.1: the background behind the macOS menu bar, on every display that has
 /// one. A window of its own directly under the bar's level: the words and icons
@@ -31,16 +32,26 @@ final class MenuBarBackdrop: NSObject {
     private var tokens: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     private var settling: DispatchWorkItem?
     private var watchesOptions = false
+    private var screenUse: AnyCancellable?
 
     /// Starts or stops with the setting.
     func apply() {
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
         guard Self.isOn else { return stop() }
-        if tokens.isEmpty { listen() }
-        refresh()
+        if screenUse == nil {
+            screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+                guard let self else { return }
+                if inUse { self.listen(); self.changed() } else { self.suspend() }
+            }
+        } else if watchesOptions { refresh() }
     }
 
     func stop() {
+        screenUse = nil
+        suspend()
+    }
+
+    private func suspend() {
         settling?.cancel(); settling = nil
         tokens.forEach { $0.center.removeObserver($0.token) }
         tokens = []
@@ -82,7 +93,7 @@ final class MenuBarBackdrop: NSObject {
     /// Now, and once more when the bar has settled: its look and its height
     /// follow a new desktop picture or display a moment later.
     private func changed() {
-        guard Self.isOn else { return }
+        guard watchesOptions, Self.isOn else { return }
         refresh()
         settling?.cancel()
         let work = DispatchWorkItem { MainActor.assumeIsolated { MenuBarBackdrop.shared.refresh() } }

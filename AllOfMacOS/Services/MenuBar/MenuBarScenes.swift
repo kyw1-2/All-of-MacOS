@@ -1,5 +1,6 @@
 import AppKit
 import AOMCore
+import Combine
 
 /// 8.15 (feature spec E18, Bartender's triggers): apply a saved menu bar
 /// preset when the Mac's situation changes — on battery, low battery, an
@@ -105,6 +106,7 @@ final class MenuBarSceneMonitor: ObservableObject {
     private let defaults: UserDefaults
     private var powerToken: UUID?
     private var watched: Set<Need> = []
+    private var screenUse: AnyCancellable?
     private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
     private var pending: DispatchWorkItem?
@@ -140,6 +142,17 @@ final class MenuBarSceneMonitor: ObservableObject {
     func start() {
         let wanted = scenes.contains { $0.isEnabled }
         guard wanted else { stop(); takeBack(); return }
+        if screenUse == nil {
+            screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
+                self?.screenChanged(inUse)
+            }
+        } else { screenChanged(AOMScreenUse.shared.isInUse) }
+    }
+
+    private func screenChanged(_ inUse: Bool) {
+        // Keep lastWinner while away: a manual choice still overrides the
+        // same rule on return. Never apply a preset for the login window.
+        guard inUse else { stopWatching(); return }
         let needs = Self.needs(of: scenes)
         if needs != watched {
             stopWatching()
@@ -212,13 +225,14 @@ final class MenuBarSceneMonitor: ObservableObject {
     }
 
     func stop() {
+        screenUse = nil
         stopWatching()
-        pending?.cancel(); pending = nil
         activeSceneID = nil
         lastWinner = nil
     }
 
     private func stopWatching() {
+        pending?.cancel(); pending = nil
         watched = []
         AOMPowerSourceMonitor.shared.remove(powerToken)
         powerToken = nil
@@ -238,6 +252,7 @@ final class MenuBarSceneMonitor: ObservableObject {
 
     /// Bursts (a dock with two displays, app switching) settle first.
     private func schedule() {
+        guard !watched.isEmpty else { return }
         pending?.cancel()
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.evaluate() } }
         pending = work

@@ -1,5 +1,36 @@
 import AppKit
 import ApplicationServices
+import AOMCore
+import Combine
+
+/// An AX lookup or a temporary reveal can outlive the session and the
+/// display coordinates of the initiating key. A wake doesn't revive it.
+final class MenuBarInputTicket: @unchecked Sendable {
+    private let valid = AOMLocked(true)
+    private var subscriptions = Set<AnyCancellable>()
+    let displays: [MenuBarPositionReview.Screen]
+    let height: CGFloat
+
+    @MainActor init() {
+        displays = MenuBarPositionReview.currentScreens()
+        height = max(24, NSStatusBar.system.thickness)
+        AOMScreenUse.shared.$isInUse.sink { [valid] inUse in
+            if !inUse { valid.value = false }
+        }.store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .sink { [valid] _ in valid.value = false }.store(in: &subscriptions)
+    }
+
+    var current: Bool { valid.value }
+
+    func contains(_ rect: CGRect) -> Bool {
+        displays.contains { screen in
+            let display = screen.geometry
+            return MenuBarLayoutPolicy.inMenuBar(rect, bounds: display.frame, height: max(height, display.notch?.height ?? 0))
+                && display.notch?.intersects(rect) != true && CGDisplayBounds(screen.id) == display.frame
+        }
+    }
+}
 
 // AOM 7.10 — Bartender's Hotkeys pane (HotKeysPreferences.nib): keys to show
 // hidden items, show all, Quick Search, navigate with the keyboard, and a
@@ -100,53 +131,58 @@ enum MenuBarHotkeys {
 
     @MainActor
     private static func layoutItem(_ key: String) -> MenuBarLayoutItem? {
-        MenuBarLayoutModel.shared.items.first { $0.item.stableKey == key || $0.imageKey == key }
+        let matches = MenuBarLayoutModel.shared.items.filter { $0.item.stableKey == key || $0.imageKey == key }
+        return matches.count == 1 ? matches.first : nil
     }
 
     /// Shows the item if it is hidden, then clicks it the chosen way.
     @MainActor
     static func activate(key: String, activation: Activation, title: String) {
+        let ticket = MenuBarInputTicket()
+        guard ticket.current, !ScreenLock.isLocked else { return }
         let model = MenuBarLayoutModel.shared
         guard let entry = layoutItem(key) else {
             // Not read yet (after a restart, or its app is hidden, so macOS
             // leaves it out): let its app back first — the key starts with
             // its bundle id — then read the menu bar and try once more.
             let bundle = String(key.prefix { $0 != "|" })
-            let read = { if !model.busy { model.refresh(quietly: true, reveal: false, onlyMissingPictures: true) } }
+            let read = { if ticket.current, !model.busy { model.refresh(quietly: true, reveal: false, onlyMissingPictures: true) } }
             if MenuBarHider.shared.native, MenuBarNativeHiding.shared.isHolding, !bundle.isEmpty {
                 MenuBarNativeHiding.shared.showTemporarily(bundle) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { read() } }
             } else {
                 read()
             }
-            performOnceRead(key, activation: activation, title: title)
+            performOnceRead(key, activation: activation, title: title, ticket: ticket)
             return
         }
-        perform(entry, activation: activation)
+        perform(entry, activation: activation, ticket: ticket)
     }
 
     /// 9.3.1: as soon as the menu bar has been read. The click came three
     /// seconds after the key however soon that was, and not at all when it
     /// took longer.
     @MainActor
-    private static func performOnceRead(_ key: String, activation: Activation, title: String, looks: Int = 16) {
+    private static func performOnceRead(_ key: String, activation: Activation, title: String, ticket: MenuBarInputTicket, looks: Int = 16) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            guard ticket.current else { return }
             if let found = layoutItem(key), looks <= 1 || !MenuBarLayoutModel.shared.busy {
-                perform(found, activation: activation)
+                perform(found, activation: activation, ticket: ticket)
             } else if looks <= 1 {
                 GestureHUD.shared.show(title: title, detail: "Isn't in the menu bar right now.", kind: .unsupported)
             } else {
-                performOnceRead(key, activation: activation, title: title, looks: looks - 1)
+                performOnceRead(key, activation: activation, title: title, ticket: ticket, looks: looks - 1)
             }
         }
     }
 
     @MainActor
-    private static func perform(_ entry: MenuBarLayoutItem, activation: Activation) {
+    private static func perform(_ entry: MenuBarLayoutItem, activation: Activation, ticket: MenuBarInputTicket) {
         MenuBarHider.shared.reveal(entry.item, section: entry.section) {
+            guard ticket.current, !ScreenLock.isLocked else { return }
             switch activation {
             case .justShow: break
             case .leftClick: AOMMenuShelfController.shared.activate(entry.item, retry: "Press the key again.")
-            default: MenuBarClick.post(entry.item, activation: activation)
+            default: MenuBarClick.post(entry.item, activation: activation, ticket: ticket)
             }
         }
     }
@@ -155,15 +191,24 @@ enum MenuBarHotkeys {
 /// A real click on an item where it is now (right click, ⌥-click): its
 /// place is read again first, since showing it may have moved it.
 enum MenuBarClick {
+    static func match(_ item: AOMMenuShelfItem, in snapshot: AOMMenuShelfProbe.Snapshot) -> AOMMenuShelfItem? {
+        guard snapshot.appsLeft == 0 else { return nil }
+        let live = snapshot.items.filter { $0.pid == item.pid && $0.ownerBundleID == item.ownerBundleID }
+        if let key = item.stableKey {
+            let matches = live.filter { $0.stableKey == key }
+            return matches.count == 1 ? matches.first : nil
+        }
+        return live.first { $0.ordinal == item.ordinal && $0.siblings == item.siblings && $0.axIdentifier == item.axIdentifier }
+    }
+
     @MainActor
-    static func post(_ item: AOMMenuShelfItem, activation: MenuBarHotkeys.Activation) {
+    static func post(_ item: AOMMenuShelfItem, activation: MenuBarHotkeys.Activation, ticket: MenuBarInputTicket) {
         let apps = AOMMenuShelfPolicy.orderedApps(NSWorkspace.shared.runningApplications.filter { $0.processIdentifier == item.pid })
         DispatchQueue.global(qos: .userInitiated).async {
-            let live = AOMMenuShelfProbe.snapshot(apps: apps, deadline: 1.0).items.filter { $0.pid == item.pid }
-            let fresh = item.stableKey.flatMap { key in live.first { $0.stableKey == key } }
-                ?? live.first { $0.ordinal == item.ordinal && $0.siblings == item.siblings }
+            let fresh = match(item, in: AOMMenuShelfProbe.snapshot(apps: apps, deadline: 1.0))
+            guard ticket.current, !ScreenLock.isLocked else { return }
             // Only where it is now: an old position may be another app's icon.
-            guard let frame = fresh?.frame, frame.width > 0 else {
+            guard let frame = fresh?.frame, ticket.contains(frame) else {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated { GestureHUD.shared.show(title: item.displayName, detail: "Isn't on screen right now; press the key again.", kind: .unsupported) }
                 }
@@ -183,7 +228,7 @@ enum MenuBarClick {
                 SyntheticInput.post(event, tap: .cghidEventTap)
                 usleep(40_000)
             }
-            if let original { CGWarpMouseCursorPosition(original) }
+            if let original, ticket.current { CGWarpMouseCursorPosition(original) }
         }
     }
 }
