@@ -17,7 +17,7 @@ private struct SystemToolFavoriteButton: View {
                 .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LauncherChipPressStyle())
         .help(selected ? "Remove from Favorites" : "Add to Favorites")
         .accessibilityLabel(selected ? "Remove \(title) from Favorites" : "Add \(title) to Favorites")
     }

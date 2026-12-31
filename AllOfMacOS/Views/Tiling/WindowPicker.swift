@@ -216,7 +216,7 @@ private struct WindowCell: View {
                         in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LauncherChipPressStyle())
         .onHover { isHovering = $0 }
         .help(title)
         .accessibilityLabel("\(actionLabel) window \(title) from \(appName)")

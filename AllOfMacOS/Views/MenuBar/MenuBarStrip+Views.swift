@@ -66,7 +66,7 @@ struct MenuBarStripView: View {
             Image(systemName: symbol).font(AOMFont.callout.weight(.medium)).frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LauncherChipPressStyle())
         .foregroundStyle(.secondary)
         .help(help)
         .accessibilityLabel(help)

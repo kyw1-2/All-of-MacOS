@@ -92,11 +92,9 @@ struct KeyRemapRow: View {
                         ForEach(HIDKey.catalog) { Text($0.title).tag($0.usage) }
                     }.labelsHidden().frame(width: AOMFeatureSize.keyPicker)
                     Spacer()
-                    Button {
+                    AOMIconButton("minus.circle.fill", label: "Remove \(HIDKey.title(remap.from)) remap") {
                         remaps.removeAll { $0.id == remap.id }
-                    } label: { Image(systemName: "minus.circle.fill").foregroundStyle(AOMColor.textSecondary) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Remove \(HIDKey.title(remap.from)) remap")
+                    }
                 }
                 // From where the "Remap keys" title starts.
                 .padding(.horizontal, AOMSpace.rowInset)

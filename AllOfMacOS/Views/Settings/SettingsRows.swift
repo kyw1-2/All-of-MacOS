@@ -561,7 +561,7 @@ struct AccentColorRow: View {
                                                       lineWidth: selected ? AOMFeatureSize.swatchRing : 1)
                             }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(LauncherChipPressStyle())
                     .help(choice.rawValue.capitalized)
                     .accessibilityLabel(choice.rawValue.capitalized)
                     .accessibilityAddTraits(.aomSelected(selected))

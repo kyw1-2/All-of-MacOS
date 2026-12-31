@@ -59,7 +59,7 @@ struct PhoneScanView: View {
                                 .background(isSelected ? AOMColor.sunken : .clear, in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(LauncherChipPressStyle())
                             .accessibilityLabel("Page \(index + 1)")
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }

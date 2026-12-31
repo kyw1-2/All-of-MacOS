@@ -129,8 +129,7 @@ struct AOMFeatureDirectory: View {
                         else if results.isEmpty, let category = settings.first { AOMSettingsLink.open(category) }
                     }
                 if !query.isEmpty {
-                    Button { query = ""; searchFocused = true } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).accessibilityLabel("Clear tool search")
+                    AOMIconButton("xmark.circle.fill", label: "Clear tool search") { query = ""; searchFocused = true }
                 } else { AOMKeycap(text: "⌘F") }
             }
             .font(AOMFont.entry)

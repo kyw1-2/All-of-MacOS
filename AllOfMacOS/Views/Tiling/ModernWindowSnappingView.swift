@@ -384,7 +384,7 @@ struct ModernWindowSnappingView: View {
                         }
                         .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(LauncherChipPressStyle())
                     .accessibilityLabel("\(collection.rawValue), \(collection.layouts.count) zones")
                     .accessibilityAddTraits(.aomSelected(current, base: .isButton))
                     .disabled(target.selectedID == nil || current)
