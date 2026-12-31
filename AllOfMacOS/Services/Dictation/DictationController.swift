@@ -2,6 +2,7 @@ import AOMCore
 import AppKit
 import AVFoundation
 import Carbon
+import Combine
 import os
 import Speech
 import SwiftUI
@@ -90,6 +91,8 @@ final class DictationController: ObservableObject {
     private var hotkey: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private var activationObserver: NSObjectProtocol?
+    private var screenUse: AnyCancellable?
+    private var inUse = true
     /// The input device changed (AirPods, a dock, sleep): AVAudioEngine stops and the recognizer hears silence.
     private var configurationObserver: NSObjectProtocol?
 
@@ -119,7 +122,7 @@ final class DictationController: ObservableObject {
                 let controller = Unmanaged<DictationController>.fromOpaque(context).takeUnretainedValue()
                 let pressed = GetEventKind(event) == kEventHotKeyPressed
                 DispatchQueue.main.async {
-                    guard DictationSettings.shortcut == .hold else { return }
+                    guard controller.registered == .hold, DictationSettings.shortcut == .hold else { return }
                     if pressed { _ = controller.start() } else { _ = controller.finish() }
                 }
                 return noErr
@@ -134,6 +137,7 @@ final class DictationController: ObservableObject {
     }
 
     private func unregisterShortcut() {
+        fnWait?.cancel(); fnWait = nil
         if let hotkey { UnregisterEventHotKey(hotkey); self.hotkey = nil }
         if let handler { RemoveEventHandler(handler); self.handler = nil }
         registered = nil
@@ -144,7 +148,23 @@ final class DictationController: ObservableObject {
     private func refreshMonitors() {
         if let localMonitor { NSEvent.removeMonitor(localMonitor); self.localMonitor = nil }
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor); self.globalMonitor = nil }
-        let watchesFn = DictationSettings.shortcut == .function
+        let watchesFn = registered == .function
+        if watchesFn || id != nil {
+            if screenUse == nil {
+                inUse = AOMScreenUse.shared.isInUse
+                screenUse = AOMScreenUse.shared.$isInUse.dropFirst().sink { [weak self] active in
+                    guard let self else { return }
+                    self.inUse = active
+                    if !active {
+                        self.fnHeld = false
+                        self.fnWait?.cancel(); self.fnWait = nil; self.lastFn = nil
+                        if self.id != nil { self.stopUndelivered(); return }
+                    }
+                    self.refreshMonitors()
+                }
+            }
+        } else { screenUse = nil }
+        guard inUse else { return }
         // 9.2: keys while dictating, for Escape, and for a moment after an fn,
         // which another key makes no double press of. Each key pressed in any
         // app came to the main thread all day.
@@ -165,11 +185,12 @@ final class DictationController: ObservableObject {
     }
 
     private func handle(type: NSEvent.EventType, code: UInt16, down: Bool, at time: TimeInterval) -> Bool {
+        guard inUse else { return false }
         if type == .keyDown {
             if lastFn != nil { endFnPress() }
             if code == 53, id != nil { cancel(); return true }
         }
-        guard type == .flagsChanged, code == 63,
+        guard type == .flagsChanged, code == 63, registered == .function,
               DictationSettings.shortcut == .function, DictationSettings.systemDictationIsOff else { return false }
         defer { fnHeld = down }
         guard down, !fnHeld else { return false }
@@ -219,7 +240,7 @@ final class DictationController: ObservableObject {
     @discardableResult
     func start() -> Bool {
         guard id == nil, !PresetManager.isRunningTests, !PresetManager.isUIPreview,
-              AutomationGate.isOn, !IsSecureEventInputEnabled(), !InputSourceBadge.screenIsLocked,
+              AutomationGate.isOn, AOMScreenUse.shared.isInUse, !IsSecureEventInputEnabled(), !InputSourceBadge.screenIsLocked,
               let app = NSWorkspace.shared.frontmostApplication,
               !TriggerSuppression.shared.isPaused, !TriggerSuppression.shared.isPaused(forApp: app.bundleIdentifier) else { return false }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
@@ -315,7 +336,7 @@ final class DictationController: ObservableObject {
     }
 
     private var targetIsCurrent: Bool {
-        guard let app, !app.isTerminated, !IsSecureEventInputEnabled(), !InputSourceBadge.screenIsLocked else { return false }
+        guard inUse, let app, !app.isTerminated, !IsSecureEventInputEnabled(), !InputSourceBadge.screenIsLocked else { return false }
         return NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
     }
 
@@ -448,8 +469,8 @@ final class DictationController: ObservableObject {
     }
 
     func stop() {
-        cancel()
         unregisterShortcut()
+        cancel()
         if let localMonitor { NSEvent.removeMonitor(localMonitor); self.localMonitor = nil }
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor); self.globalMonitor = nil }
     }
