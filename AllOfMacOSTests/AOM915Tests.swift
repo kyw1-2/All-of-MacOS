@@ -103,7 +103,18 @@ final class KoreanSumTests: XCTestCase {
         }
     }
 
+    func testKoreanUnitsAndQuestions() {
+        for (text, expected) in [("10킬로를 파운드로", "22.0462 lb"), ("10킬로 파운드로", "22.0462 lb"), ("30평은 몇 제곱미터", "99.1736 m²"), ("100제곱미터는 몇 평이야?", "30.25 평"),
+                                 ("섭씨 30도", "86 °F"), ("30도", "86 °F"), ("30도를 화씨로", "86 °F"), ("30도는 화씨로 몇 도", "86 °F"), ("화씨 100도를 섭씨로", "37.7778 °C"),
+                                 ("시속 100킬로", "62.1371 mph"), ("시속 60마일", "96.5606 km/h"), ("초속 10미터", "36 km/h"), ("2시간 30분은 몇 분", "150 min"),
+                                 ("30평의 10%", "3 평"), ("sin(30도)", "0.5"), ("되 2", nil), ("2되", "3.60781 L"), ("5기가바이트를 메가로", "5000 MB"), ("3만 킬로미터는 몇 마일", "18641.1 mi")] {
+            XCTAssertEqual(answer(text), expected, text)
+        }
+    }
+
     func testWordsAreNotSums() {
+        for text in ["섭씨", "3층 회의실로", "몇 시", "5분 뒤로", "2일 여행", "회의는 3시", "시속 100", "서울로 3", "3도 화상", "10킬로를 분으로"] { XCTAssertNil(answer(text), text) }
+
         for text in ["3만 5억 + 1", "3만원", "5만개", "만원", "10만원 to usd", "3의 배수", "천 + 만"] { XCTAssertNil(answer(text), text) }
     }
 }

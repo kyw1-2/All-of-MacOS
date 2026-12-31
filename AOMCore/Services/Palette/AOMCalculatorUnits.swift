@@ -57,25 +57,27 @@ public enum AOMCalculatorUnits {
         entry("km", "km", .length, 1000, folded: ["kilometer", "kilometers", "kilometre", "kilometres", "킬로미터"], target: "mi"),
         entry("in", "in", .length, 0.0254, exact: ["in", "\"", "″"], folded: ["inch", "inches", "인치"], target: "cm"),
         entry("ft", "ft", .length, 0.3048, exact: ["ft", "'", "′"], folded: ["foot", "feet", "피트"], target: "m"),
-        entry("yd", "yd", .length, 0.9144, folded: ["yard", "yards"], target: "m"),
+        entry("yd", "yd", .length, 0.9144, folded: ["yard", "yards", "야드"], target: "m"),
         entry("mi", "mi", .length, 1609.344, folded: ["mile", "miles", "마일"], target: "km"),
     ]
 
     private static let others: [Entry] = [
-        entry("nmi", "nmi", .length, 1852, target: "km"),
+        entry("nmi", "nmi", .length, 1852, folded: ["해리"], target: "km"),
 
         // Mass (base kilogram). 돈 (3.75 g) and 근 (600 g) are the Korean
         // gold and meat units.
-        entry("mg", "mg", .mass, 1e-6, folded: ["milligram", "milligrams"]),
+        entry("mg", "mg", .mass, 1e-6, folded: ["milligram", "milligrams", "밀리그램"]),
         entry("g", "g", .mass, 0.001, folded: ["gram", "grams", "gramme", "grammes", "그램"], target: "oz"),
         entry("kg", "kg", .mass, 1, folded: ["kilogram", "kilograms", "kilo", "kilos", "킬로그램", "킬로"], target: "lb"),
         entry("t", "t", .mass, 1000, folded: ["tonne", "tonnes", "ton", "tons", "톤"], target: "lb"),
         entry("oz", "oz", .mass, 0.028349523125, folded: ["ounce", "ounces", "온스"], target: "g"),
-        entry("lb", "lb", .mass, 0.45359237, exact: ["lb", "lbs"], folded: ["pound", "pounds"], target: "kg"),
+        entry("lb", "lb", .mass, 0.45359237, exact: ["lb", "lbs"], folded: ["pound", "pounds", "파운드"], target: "kg"),
         entry("st", "st", .mass, 6.35029318, folded: ["stone", "stones"], target: "kg"),
-        entry("ct", "ct", .mass, 0.0002, folded: ["carat", "carats"], target: "g"),
+        entry("ct", "ct", .mass, 0.0002, folded: ["carat", "carats", "캐럿"], target: "g"),
         entry("돈", "돈", .mass, 0.00375, target: "g"),
         entry("근", "근", .mass, 0.6, target: "kg"),
+        entry("냥", "냥", .mass, 0.0375, target: "g"),
+        entry("관", "관", .mass, 3.75, target: "kg"),
 
         // Temperature (base kelvin).
         entry("°C", "°C", .temperature, 1, offset: 273.15, exact: ["°C", "°c", "C", "c", "degC"],
@@ -85,17 +87,21 @@ public enum AOMCalculatorUnits {
         entry("K", "K", .temperature, 1, folded: ["kelvin", "kelvins"], foldSymbol: false, target: "°C"),
 
         // Area (base square metre); squares of lengths are added below.
-        entry("ha", "ha", .area, 1e4, folded: ["hectare", "hectares"], target: "acre"),
-        entry("acre", "acre", .area, 4046.8564224, exact: ["acre", "acres", "ac"], target: "m²"),
+        entry("ha", "ha", .area, 1e4, folded: ["hectare", "hectares", "헥타르"], target: "acre"),
+        entry("acre", "acre", .area, 4046.8564224, exact: ["acre", "acres", "ac", "에이커"], target: "m²"),
         entry("평", "평", .area, 400.0 / 121.0, folded: ["pyeong", "pyong"], target: "m²"),
 
         // Volume (base cubic metre); cubes of lengths are added below.
         entry("mL", "mL", .volume, 1e-6, exact: ["mL", "ml"],
-              folded: ["milliliter", "milliliters", "millilitre", "millilitres", "cc"], target: "fl oz"),
+              folded: ["milliliter", "milliliters", "millilitre", "millilitres", "cc", "밀리리터", "시시"], target: "fl oz"),
         entry("cL", "cL", .volume, 1e-5, exact: ["cL", "cl"], folded: ["centiliter", "centiliters"]),
         entry("dL", "dL", .volume, 1e-4, exact: ["dL", "dl"], folded: ["deciliter", "deciliters"]),
         entry("L", "L", .volume, 1e-3, exact: ["L", "l", "ℓ"], folded: ["liter", "liters", "litre", "litres", "리터"], target: "gal"),
-        entry("gal", "gal", .volume, 0.003785411784, folded: ["gallon", "gallons"], target: "L"),
+        entry("gal", "gal", .volume, 0.003785411784, folded: ["gallon", "gallons", "갤런"], target: "L"),
+        // 되: 2401/1331 L, the volume of the old 4.9 × 4.9 × 2.7 치 box; ten 홉, a tenth of a 말.
+        entry("홉", "홉", .volume, 2.401 / 13310, target: "mL"),
+        entry("되", "되", .volume, 2.401 / 1331, target: "L"),
+        entry("말", "말", .volume, 24.01 / 1331, target: "L"),
         entry("qt", "qt", .volume, 0.000946352946, folded: ["quart", "quarts"], target: "L"),
         entry("pint", "pint", .volume, 0.000473176473, exact: ["pint", "pints"], target: "mL"),
         entry("cup", "cup", .volume, 0.0002365882365, exact: ["cup", "cups"], target: "mL"),
@@ -108,17 +114,17 @@ public enum AOMCalculatorUnits {
         entry("m/s", "m/s", .speed, 1, exact: ["m/s", "mps"], target: "km/h"),
         entry("km/h", "km/h", .speed, 1 / 3.6, exact: ["km/h", "kph", "kmh", "kmph", "km/hr"], target: "mph"),
         entry("mph", "mph", .speed, 0.44704, exact: ["mph", "mi/h", "mi/hr"], target: "km/h"),
-        entry("kn", "kn", .speed, 1852.0 / 3600.0, exact: ["kn", "kt", "kts"], folded: ["knot", "knots"], target: "km/h"),
+        entry("kn", "kn", .speed, 1852.0 / 3600.0, exact: ["kn", "kt", "kts"], folded: ["knot", "knots", "노트"], target: "km/h"),
         entry("ft/s", "ft/s", .speed, 0.3048, exact: ["ft/s", "fps"], target: "m/s"),
 
         // Data (base byte). Upper-case prefixes and lower-case "mb" are bytes;
         // "Mb", "Mbit" are bits. KiB, MiB … are powers of 1024.
         entry("bit", "bit", .data, 0.125, exact: ["bit", "bits", "b"], foldSymbol: false, target: "B"),
-        entry("B", "B", .data, 1, exact: ["B", "byte", "bytes"], foldSymbol: false),
-        entry("kB", "KB", .data, 1e3, exact: ["KB", "kB", "kb"], folded: ["kilobyte", "kilobytes"], foldSymbol: false, target: "KiB"),
-        entry("MB", "MB", .data, 1e6, exact: ["MB", "mb"], folded: ["megabyte", "megabytes"], foldSymbol: false, target: "MiB"),
-        entry("GB", "GB", .data, 1e9, exact: ["GB", "gb"], folded: ["gigabyte", "gigabytes"], foldSymbol: false, target: "GiB"),
-        entry("TB", "TB", .data, 1e12, exact: ["TB", "tb"], folded: ["terabyte", "terabytes"], foldSymbol: false, target: "TiB"),
+        entry("B", "B", .data, 1, exact: ["B", "byte", "bytes", "바이트"], foldSymbol: false),
+        entry("kB", "KB", .data, 1e3, exact: ["KB", "kB", "kb"], folded: ["kilobyte", "kilobytes", "킬로바이트"], foldSymbol: false, target: "KiB"),
+        entry("MB", "MB", .data, 1e6, exact: ["MB", "mb"], folded: ["megabyte", "megabytes", "메가바이트", "메가"], foldSymbol: false, target: "MiB"),
+        entry("GB", "GB", .data, 1e9, exact: ["GB", "gb"], folded: ["gigabyte", "gigabytes", "기가바이트", "기가"], foldSymbol: false, target: "GiB"),
+        entry("TB", "TB", .data, 1e12, exact: ["TB", "tb"], folded: ["terabyte", "terabytes", "테라바이트", "테라"], foldSymbol: false, target: "TiB"),
         entry("PB", "PB", .data, 1e15, exact: ["PB", "pb"], folded: ["petabyte", "petabytes"], foldSymbol: false, target: "PiB"),
         entry("KiB", "KiB", .data, 1024, exact: ["KiB", "kiB", "kib", "KIB"], folded: ["kibibyte", "kibibytes"], foldSymbol: false, target: "kB"),
         entry("MiB", "MiB", .data, 1_048_576, exact: ["MiB", "mib", "MIB"], folded: ["mebibyte", "mebibytes"], foldSymbol: false, target: "MB"),
@@ -169,11 +175,13 @@ public enum AOMCalculatorUnits {
         let unit = length.unit
         let squareTargets = ["m": "평", "km": "mi²", "mi": "km²", "ft": "m²", "in": "cm²", "cm": "in²", "yd": "m²"]
         let cubeTargets = ["m": "L", "cm": "mL", "ft": "L", "in": "mL"]
+        let korean = ["cm": ["센티미터", "센티"], "m": ["미터"], "km": ["킬로미터"]][unit.id] ?? []
         let square = entry(unit.id + "²", unit.symbol + "²", .area, unit.factor * unit.factor,
-                           exact: [unit.symbol + "²", "sq" + unit.symbol], foldSymbol: unit.id != "nm" && unit.id != "µm",
+                           exact: [unit.symbol + "²", "sq" + unit.symbol],
+                           folded: korean.flatMap { ["제곱" + $0, "평방" + $0] }, foldSymbol: unit.id != "nm" && unit.id != "µm",
                            target: squareTargets[unit.id])
         let cube = entry(unit.id + "³", unit.symbol + "³", .volume, unit.factor * unit.factor * unit.factor,
-                         exact: [unit.symbol + "³"], foldSymbol: unit.id != "nm" && unit.id != "µm",
+                         exact: [unit.symbol + "³"], folded: korean.flatMap { ["세제곱" + $0, "입방" + $0] }, foldSymbol: unit.id != "nm" && unit.id != "µm",
                          target: cubeTargets[unit.id])
         return [square, cube]
     }

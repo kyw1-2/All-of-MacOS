@@ -3,6 +3,7 @@ import Foundation
 /// The safe calculator shared by the ⌘K palette and Text Actions. A
 /// recursive-descent parser over a closed grammar (AOMCalculatorParser.swift):
 /// numbers with "." or "," decimals or Korean steps ("3만 5천", "2억 5000만"),
+/// Korean units and questions ("10킬로를 파운드로", "30평은 몇 제곱미터"),
 /// + − × ÷ * / ^ % !, parentheses, a fixed
 /// list of functions and constants, percentages ("20% of 150", "150 + 10%"),
 /// unit conversions (AOMCalculatorUnits.swift) and 0x / 0b / 0o numbers.

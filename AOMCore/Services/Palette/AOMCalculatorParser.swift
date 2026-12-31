@@ -45,6 +45,8 @@ public enum AOMCalcLexer {
         var index = 0
         var tokens: [AOMCalcToken] = []
         var space = false
+        /// 섭씨, 화씨, 시속 or 초속, waiting for its number's unit.
+        var scale: String?
 
         func at(_ offset: Int) -> Character? {
             let position = index + offset
@@ -169,7 +171,11 @@ public enum AOMCalcLexer {
                     if word.hasSuffix("의") { push(.symbol("*")) }
                     continue
                 }
-                push(.word(word))
+                switch korean(word, after: tokens, scale: &scale) {
+                case .words(let words): words.forEach(push)
+                case .whole: index = chars.count
+                case .other: push(.word(word))
+                }
                 continue
             }
             // Anything else (; $ ` @ quotes, control characters …) is not a sum.
@@ -177,6 +183,60 @@ public enum AOMCalcLexer {
         }
         tokens.append(AOMCalcToken(kind: .end, spaceBefore: space))
         return tokens
+    }
+
+    /// Said before the number: "섭씨 30도", "시속 100킬로".
+    private static let scales = ["섭씨": "°C", "화씨": "°F", "시속": "km/h", "초속": "m/s"]
+    private static let speeds = ["km/h": ["킬로": "km/h", "킬로미터": "km/h", "km": "km/h", "마일": "mph", "mi": "mph"],
+                                 "m/s": ["미터": "m/s", "m": "m/s"]]
+    /// What may follow a unit, longest first.
+    private static let endings = ["이에요", "인가요", "인가", "일까", "이야", "으로", "예요", "로", "의", "을", "를", "은", "는", "이", "가", "야"]
+
+    private enum KoreanWord {
+        /// The calculator's own words for it.
+        case words([AOMCalcToken.Kind])
+        /// The question was already whole: "30도는 화씨로" 몇 도.
+        case whole
+        case other
+    }
+
+    /// "10킬로를 파운드로", "30평은 몇 제곱미터", "화씨 100도": units with
+    /// their particles, and the words that ask for another unit.
+    private static func korean(_ word: String, after tokens: [AOMCalcToken], scale: inout String?) -> KoreanWord {
+        let hangul = word.unicodeScalars.first.map { (0xAC00...0xD7A3).contains($0.value) } ?? false
+        guard hangul || scale != nil else { return .other }
+        if let name = scales[word] { scale = name; return .words([]) }
+        let asked = tokens.contains { $0.kind == .word("to") }
+        if asked, word.hasPrefix("몇") || word.hasPrefix("얼마") { return .whole }
+        if word == "몇" { return .words([.word("to")]) }
+
+        let before = scale
+        func unit(_ name: Substring) -> String? {
+            let name = String(name)
+            if name == "도" {
+                if let before, before.hasPrefix("°") { return before }
+                let trigonometry = tokens.contains { ["sin", "cos", "tan"].map(AOMCalcToken.Kind.word).contains($0.kind) }
+                return trigonometry ? "°" : "°C"
+            }
+            if let before, let speed = speeds[before] { return speed[name] }
+            if let degrees = scales[name], degrees.hasPrefix("°") { return degrees }
+            return AOMCalculatorUnits.lookup(name) == nil ? nil : name
+        }
+        var body = Substring(word)
+        var pieces: [AOMCalcToken.Kind] = []
+        if body.hasPrefix("몇") { pieces.append(.word("to")); body.removeFirst() }
+        if let name = unit(body) {
+            pieces.append(.word(name))
+        } else if let ending = endings.first(where: { body.hasSuffix($0) && unit(body.dropLast($0.count)) != nil }),
+                  let name = unit(body.dropLast(ending.count)) {
+            if ending == "로" || ending == "으로" { pieces.append(.word("to")) }
+            pieces.append(.word(name))
+            if ending == "의" { pieces.append(.symbol("*")) }
+        } else {
+            return .other
+        }
+        scale = nil
+        return .words(pieces)
     }
 
     private static let koreanSmall: [Character: Double] = ["십": 10, "백": 100, "천": 1000]
