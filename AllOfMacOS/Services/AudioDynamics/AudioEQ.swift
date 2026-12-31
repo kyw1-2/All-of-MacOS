@@ -409,10 +409,12 @@ enum AutoEQImport {
     enum ImportError: LocalizedError, Equatable {
         case noFilters
         case unreadable
+        case invalidPresets
         var errorDescription: String? {
             switch self {
             case .noFilters: return "The file has no usable filters (expected AutoEQ's ParametricEQ.txt)."
             case .unreadable: return "The file could not be read as text."
+            case .invalidPresets: return "The saved EQ presets could not be read. No presets were changed."
             }
         }
     }
@@ -594,7 +596,22 @@ enum AutoEQImport {
             throw ImportError.unreadable
         }
         let result = fit(try parse(text))
-        guard let name = AudioDeviceEQ.savePreset(name: presetName(for: url), gains: result.gains, defaults: defaults) else {
+        // Files for different headphones often have the same name. An import
+        // must not replace a curve already in use on another output.
+        if let raw = defaults.object(forKey: AudioDeviceEQ.presetsKey), !(raw is [String: [Double]]) {
+            throw ImportError.invalidPresets
+        }
+        let saved = AudioDeviceEQ.userPresets(defaults: defaults)
+        let base = presetName(for: url)
+        var candidate = base
+        var index = 2
+        while let existing = saved[candidate] ?? AudioEQ.presets[candidate] {
+            if saved[candidate] != nil, existing == result.gains { return (candidate, result) }
+            let suffix = " (\(index))"
+            candidate = String(base.prefix(120 - suffix.count)) + suffix
+            index += 1
+        }
+        guard let name = AudioDeviceEQ.savePreset(name: candidate, gains: result.gains, defaults: defaults) else {
             throw ImportError.unreadable
         }
         return (name, result)
