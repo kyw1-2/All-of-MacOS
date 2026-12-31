@@ -31,7 +31,18 @@ final class ActionSequenceRunner {
         let regexMatches = regex.isEmpty || WorkflowBranchCondition.regexMatches(windowTitle, pattern: regex)
         return (app.isEmpty || app == bundleID) && (title.isEmpty || windowTitle.localizedCaseInsensitiveContains(title)) && regexMatches && SystemConditions.matches(action.parameters, snapshot: system)
     }
-    func cancel() { cancelled = true; wasCancelled = finish != nil; complete(false) }
+    private var delayedStep: (() -> Void)?
+    private var delay: DispatchWorkItem?
+
+    func cancel() {
+        guard !cancelled else { return }
+        cancelled = true
+        delay?.cancel()
+        delay = nil
+        delayedStep = nil
+        wasCancelled = finish != nil
+        complete(false)
+    }
     private func complete(_ ok: Bool) { let callback = finish; finish = nil; callback?(ok) }
     /// `isChecked`: the caller looked for a problem in the steps already.
     func run(_ actions: [TriggerAction], isChecked: Bool = false, completion: @escaping (Bool) -> Void) {
@@ -40,10 +51,18 @@ final class ActionSequenceRunner {
         sequence(actions, index: 0) { [weak self] ok in self?.complete(ok) }
     }
     private func later(_ ms: Int, _ body: @escaping () -> Void) {
-        if ms == 0 { if !cancelled { body() }; return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Double(ms) / 1000) { [weak self] in
-            if self?.cancelled == false { body() }
+        guard !cancelled else { return }
+        if ms == 0 { body(); return }
+        delayedStep = body
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.cancelled else { return }
+            let step = self.delayedStep
+            self.delayedStep = nil
+            self.delay = nil
+            step?()
         }
+        delay = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(ms) / 1000, execute: work)
     }
     /// `retries`: the group they are in is to be tried again.
     private func sequence(_ actions: [TriggerAction], index: Int, retries: Bool = false, completion: @escaping (Bool) -> Void) {

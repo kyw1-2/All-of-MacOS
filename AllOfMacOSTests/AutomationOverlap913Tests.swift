@@ -4,6 +4,21 @@ import XCTest
 
 @MainActor
 final class AutomationOverlap913Tests: XCTestCase {
+    func testCancellingLongWaitReleasesRunnerImmediately() {
+        var wait = TriggerAction(actionType: .wait)
+        wait.parameters.waitMs = 60_000
+        var results: [Bool] = []
+        weak var retained: ActionSequenceRunner?
+        do {
+            let runner = ActionSequenceRunner(perform: { _, _ in XCTFail("Unexpected step") })
+            retained = runner
+            runner.run([wait], isChecked: true) { results.append($0) }
+            runner.cancel()
+        }
+        XCTAssertEqual(results, [false])
+        XCTAssertNil(retained)
+    }
+
     func testSupersededDebounceCannotContinueThroughAGroupOrRepeat() async {
         var wait = TriggerAction(actionType: .debounce)
         wait.parameters.waitMs = 25
