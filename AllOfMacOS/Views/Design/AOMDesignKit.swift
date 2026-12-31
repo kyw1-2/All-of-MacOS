@@ -245,6 +245,9 @@ struct AOMScopeBar<ID: Hashable>: View {
     var accessibilityLabel: String = "Filter"
     /// Pages with room for a second line can keep every choice legible.
     var wrapsLabels = false
+    /// A row that shares its line can offer the glyph chips as the next choice,
+    /// before anything beside them has to shrink.
+    var startsCompact = false
 
     var body: some View {
         Group {
@@ -267,7 +270,7 @@ struct AOMScopeBar<ID: Hashable>: View {
     /// a menu at the end lists every choice by name.
     private var singleLine: some View {
         ViewThatFits(in: .horizontal) {
-            row(compact: false)
+            if !startsCompact { row(compact: false) }
             HStack(spacing: AOMSpace.x1) {
                 row(compact: true)
                 namesMenu

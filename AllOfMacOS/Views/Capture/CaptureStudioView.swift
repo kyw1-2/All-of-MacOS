@@ -771,39 +771,50 @@ struct CaptureStudioView: View {
         .help("All-In-One, QR Code, Measure Screen and more")
     }
 
-    /// One click per size or List, even at the minimum. Abbreviate the
-    /// sizes before the scopes; choosing a layout never changes the query.
+    /// One click per size or List, even at the minimum. Abbreviate the sizes,
+    /// then Quick Look's name, before any scope is cut off; choosing a layout
+    /// never changes the query.
     private func filterBar(_ frame: CaptureGallerySearch.Library) -> some View {
         let items = CaptureFilter.allCases.map { filter in
             AOMScopeItem(id: filter, title: filter.rawValue, symbol: filter.symbol, count: frame.results.count(filter))
         }
         let preview = CaptureLibraryPreview(in: frame.entries, selection: selection)
-        return HStack(spacing: AOMSpace.x3) {
-            AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Show")
+        return ViewThatFits(in: .horizontal) {
+            filterLine(items, preview, names: true, compact: false)
+            filterLine(items, preview, names: false, compact: false)
+            filterLine(items, preview, names: false, compact: true)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(minHeight: AOMSize.rowSingle)
+    }
+
+    private func filterLine(_ items: [AOMScopeItem<CaptureFilter>], _ preview: CaptureLibraryPreview?,
+                            names: Bool, compact: Bool) -> some View {
+        HStack(spacing: AOMSpace.x3) {
+            AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Show", startsCompact: !names)
                 .layoutPriority(1)
             if selection.chosen.count > 1 {
                 Button("Save \(selection.chosen.count)…") { save(chosenEntries) }
                     .disabled(savingSelection || chosenEntries.count != selection.chosen.count)
                     .help("Save the selected captures")
             } else if selection.single != nil {
-                previewButton(preview)
+                previewButton(preview, compact: compact)
             }
-            ViewThatFits(in: .horizontal) {
-                layoutPicker(compact: false)
-                layoutPicker(compact: true)
-            }
+            layoutPicker(compact: !names)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(minHeight: AOMSize.rowSingle)
     }
 
-    private func previewButton(_ preview: CaptureLibraryPreview?) -> some View {
+    private func previewButton(_ preview: CaptureLibraryPreview?, compact: Bool) -> some View {
         let hint = preview == nil ? (selection.chosen.count > 1 ? "Select just one capture to look at it" : "No capture to look at")
             : selection.single == nil ? "Show the first capture large (⌘Y)" : "Show the selected capture large (⌘Y)"
         return Button { look(preview) } label: {
             HStack(spacing: AOMSpace.x1) {
-                Label(AOMVerb.quickLook.title, systemImage: AOMVerb.quickLook.symbol)
-                AOMKeycap(text: "⌘Y").accessibilityHidden(true)
+                if compact {
+                    Image(systemName: AOMVerb.quickLook.symbol)
+                } else {
+                    Label(AOMVerb.quickLook.title, systemImage: AOMVerb.quickLook.symbol)
+                    AOMKeycap(text: "⌘Y").accessibilityHidden(true)
+                }
             }
         }
         .buttonStyle(AOMSoftButtonStyle())
