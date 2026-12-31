@@ -28,7 +28,7 @@ enum AOMPasteboardPrivacy {
 final class ClipboardStore: ObservableObject {
     static let shared = ClipboardStore()
     // Read by the background snapshot/recipe paths: these values hold no store state.
-    nonisolated static let maximumEntryBytes = 20 * 1_024 * 1_024
+    nonisolated static let maximumEntryBytes = ClipboardBlobVault.maximumPayloadBytes
     private static let settingsKey = "AOMClipboardSettings.v1"
     nonisolated private static let excludedTypes: Set<String> = AOMPasteboardPrivacy.markerTypes
     nonisolated private static let supportedTypes: Set<String> = [

@@ -15,6 +15,7 @@ public final class ClipboardBlobVault: @unchecked Sendable {
     public static let lazyPrefix = Data("AOMLAZY1:".utf8)
     /// Decrypted payloads kept for reuse (a few full-size images).
     public static let cacheLimit = 24 << 20
+    public static let maximumPayloadBytes = 20 * 1_024 * 1_024
 
     /// 9.3.1: a blob's hash as its 32 bytes, and the folder it is in. For each
     /// of a thousand blobs its name was kept as text beside a `URL` of its own.
@@ -108,7 +109,7 @@ public final class ClipboardBlobVault: @unchecked Sendable {
                 guard !over, !past else { return nil }
                 size = sum
             }
-            return size
+            return size <= maximumPayloadBytes ? size : nil
         }
     }
 

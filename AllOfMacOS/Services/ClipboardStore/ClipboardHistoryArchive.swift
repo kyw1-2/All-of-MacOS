@@ -153,6 +153,7 @@ enum ClipboardHistoryArchive {
                         let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
                         ClipboardBlobVault.shared.register(name: name, file: file, encrypted: encrypted)
                         let plainSize = encrypted ? max(0, size - ClipboardArchiveEncryption.overhead) : size
+                        guard plainSize <= ClipboardBlobVault.maximumPayloadBytes else { throw StoreError.invalidArchive }
                         document.entries[entryIndex].items[itemIndex][type] = ClipboardBlobVault.reference(name: name, size: plainSize)
                     }
                 }

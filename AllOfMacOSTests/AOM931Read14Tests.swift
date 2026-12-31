@@ -59,6 +59,16 @@ final class AOM931Read14Tests: XCTestCase {
         XCTAssertEqual(ClipboardBlobVault.size(of: slice), 42)
     }
 
+    func testOversizedReferenceTextCountsAsOrdinaryBytes() {
+        let name = String(repeating: "01", count: 32)
+        for size in [ClipboardStore.maximumEntryBytes + 1, Int.max] {
+            let marker = ClipboardBlobVault.reference(name: name, size: size)
+            let entry = ClipboardEntry(title: "Fixture", kind: .image, items: [["a": marker, "b": Data([1])]])
+            XCTAssertNil(ClipboardBlobVault.parse(marker))
+            XCTAssertEqual(entry.byteCount, marker.count + 1)
+        }
+    }
+
     func testAnIdleCacheIsEmptiedOnce() async {
         let emptied = expectation(description: "emptied")
         let idle = ClipboardIdleClear(after: 0) { emptied.fulfill() }
