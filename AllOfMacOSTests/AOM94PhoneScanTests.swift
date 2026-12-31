@@ -52,7 +52,8 @@ final class AOM94PhoneScanTests: XCTestCase {
 
     func testTheButtonTakesPicturesAndOffersTheDevices() {
         var taken = 0
-        let button = PhoneScanButton.Face(title: "Choose") { _ in taken += 1; return true }
+        let button = PhoneScanButton.Face()
+        button.take = { _ in taken += 1; return true }
         XCTAssertTrue(button.validRequestor(forSendType: nil, returnType: .pdf) as? NSObject === button)
         XCTAssertTrue(button.validRequestor(forSendType: nil, returnType: .tiff) as? NSObject === button)
         XCTAssertNil(button.validRequestor(forSendType: nil, returnType: .string))

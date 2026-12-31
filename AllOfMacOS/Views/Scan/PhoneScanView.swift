@@ -74,34 +74,29 @@ struct PhoneScanView: View {
 
 /// The button whose menu macOS fills with the devices nearby. It takes the
 /// answer itself, as the one that has the keys in this window.
-struct PhoneScanButton: NSViewRepresentable {
+struct PhoneScanButton: View {
     let title: String
     let take: @MainActor (NSPasteboard) -> Bool
+    @State private var face = Face()
 
-    func makeNSView(context: Context) -> Face { Face(title: title, take: take) }
-
-    func updateNSView(_ button: Face, context: Context) {
-        button.take = take
-        if button.title != title { button.title = title }
+    // 9.15: the page's own button. AppKit's was shorter than the ones beside it.
+    var body: some View {
+        Button(title) { face.open() }
+            .background { Host(face: face, take: take) }
+            .accessibilityHint("Opens a menu with the devices nearby")
     }
 
-    final class Face: NSButton, NSServicesMenuRequestor {
-        var take: @MainActor (NSPasteboard) -> Bool
+    private struct Host: NSViewRepresentable {
+        let face: Face
+        let take: @MainActor (NSPasteboard) -> Bool
+        func makeNSView(context: Context) -> Face { face }
+        func updateNSView(_ view: Face, context: Context) { view.take = take }
+    }
 
-        init(title: String, take: @escaping @MainActor (NSPasteboard) -> Bool) {
-            self.take = take
-            super.init(frame: .zero)
-            self.title = title
-            bezelStyle = .push
-            controlSize = .large
-            // The shape of the buttons beside it.
-            if #available(macOS 26, *) { borderShape = .capsule }
-            target = self
-            action = #selector(open)
-            setAccessibilityHelp("Opens a menu with the devices nearby")
-        }
+    /// Behind the button: what macOS asks for a picture and hands it to.
+    final class Face: NSView, NSServicesMenuRequestor {
+        var take: @MainActor (NSPasteboard) -> Bool = { _ in false }
 
-        required init?(coder: NSCoder) { nil }
         override var acceptsFirstResponder: Bool { true }
 
         /// macOS asks who can use a picture, and fills the menu if there is one.
@@ -113,7 +108,7 @@ struct PhoneScanButton: NSViewRepresentable {
         func readSelection(from pasteboard: NSPasteboard) -> Bool { take(pasteboard) }
 
         func devices() -> NSMenu {
-            let menu = NSMenu(title: title)
+            let menu = NSMenu(title: "Scan")
             let device = NSMenuItem(title: "Import from iPhone or iPad", action: nil, keyEquivalent: "")
             device.identifier = NSMenuItem.importFromDeviceIdentifier
             menu.addItem(device)
@@ -124,7 +119,7 @@ struct PhoneScanButton: NSViewRepresentable {
             return menu
         }
 
-        @objc private func open() {
+        func open() {
             window?.makeFirstResponder(self)
             let place = convert(NSPoint(x: bounds.minX, y: isFlipped ? bounds.maxY + 4 : bounds.minY - 4), to: nil)
             // As a context menu of this view: AppKit fills in what the view can take.
