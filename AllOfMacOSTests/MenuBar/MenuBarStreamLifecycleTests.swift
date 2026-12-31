@@ -3,6 +3,17 @@ import XCTest
 @testable import AllOfMacOS
 
 final class MenuBarStreamLifecycleTests: XCTestCase {
+    func testLockedStreamCoalescesUntilUnlockWithoutSchedulingMoreDraws() {
+        let inbox = MenuBarStreamInbox()
+        XCTAssertFalse(inbox.receive("A"))
+        XCTAssertTrue(inbox.receive("~~~"))
+        XCTAssertNil(inbox.drain(screenInUse: false))
+        for line in ["B", "~~~", "C", "~~~", "partial"] { XCTAssertFalse(inbox.receive(line)) }
+        XCTAssertEqual(inbox.drain(screenInUse: true)?.content, "C")
+        XCTAssertTrue(inbox.receive("~~~"))
+        XCTAssertEqual(inbox.drain()?.content, "partial")
+    }
+
     func testOnlyCompleteFramesCanRequestDrawAndTheNewestReplacesQueuedFrames() {
         let inbox = MenuBarStreamInbox()
         XCTAssertFalse(inbox.receive("A"))

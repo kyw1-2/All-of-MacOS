@@ -174,9 +174,12 @@ final class MenuBarStreamInbox: @unchecked Sendable {
         return max(0.05, drawnAt + Self.pace - ProcessInfo.processInfo.systemUptime)
     }
 
-    func drain() -> MenuBarStreamBuffer? {
+    func drain(screenInUse: Bool = true) -> MenuBarStreamBuffer? {
         lock.lock()
         defer { lock.unlock() }
+        // Leave scheduled set while away. The pipe keeps draining, but
+        // replaces the pending frame without waking main for every update.
+        guard screenInUse else { return nil }
         scheduled = false
         drawnAt = ProcessInfo.processInfo.systemUptime
         let next = latest
@@ -266,6 +269,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
     private var lastRun: [String: Date] = [:]
     private var screenUse: AnyCancellable?
     private var screenInUse = true
+    private var deferredRuns = Set<String>()
     private var inFlight: Set<String> = []
     /// The runs under way, ended when their script is switched off (9.6.2).
     private var runs: [String: StreamingCommand] = [:]
@@ -311,12 +315,13 @@ final class MenuBarScripts: NSObject, ObservableObject {
         guard isEnabled, !AOMSupportDirectory.isRunningTests else { stop(); return }
         watch()
         if screenUse == nil {
-            screenUse = AOMScreenUse.shared.$isInUse.removeDuplicates().sink { [weak self] in self?.screen(isInUse: $0) }
+            screenInUse = AOMScreenUse.shared.isInUse
+            screenUse = AOMScreenUse.shared.$isInUse.dropFirst().sink { [weak self] in self?.screen(isInUse: $0) }
         }
         let found = Self.scan(Self.folder)
         if found != scripts { scripts = found }
         let recognized = Dictionary(grouping: found, by: \.id)
-        for path in Set(shown.keys).union(timers.keys).union(streams.keys).union(attemptedStreams.keys) {
+        for path in Set(shown.keys).union(timers.keys).union(streams.keys).union(attemptedStreams.keys).union(runs.keys).union(deferredRuns) {
             if let candidates = recognized[path], candidates.count == 1, let script = candidates.first, trusted(script) { continue }
             if let previous = streams[path]?.script, !trusted(previous) { revokeChanged(previous) }
             else { remove(path) }
@@ -330,14 +335,18 @@ final class MenuBarScripts: NSObject, ObservableObject {
                 if statuses[script.id] != .changed { setStatus(trustStatus(script), script) }
                 continue
             }
+            guard screenInUse else { continue }
+            let deferred = deferredRuns.remove(script.id) != nil
             if script.isStreamable {
-                if let approved = trustTable[script.approvalKey], attemptedStreams[script.id] != approved {
+                if let approved = trustTable[script.approvalKey], deferred || attemptedStreams[script.id] != approved {
                     run(script)
                 }
                 continue
             }
-            if screenInUse, let interval = script.interval, timers[script.id] == nil {
-                let now = Date(), due = lastRun[script.id, default: now].addingTimeInterval(interval)
+            let runNow = deferred || shown[script.id] == nil
+            if let interval = script.interval, timers[script.id] == nil {
+                let now = Date(), last = runNow ? now : lastRun[script.id, default: now]
+                let due = last.addingTimeInterval(interval)
                 let timer = Timer(fire: max(due, now), interval: interval, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.run(script) }
                 }
@@ -345,7 +354,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
                 RunLoop.main.add(timer, forMode: .common)
                 timers[script.id] = timer
             }
-            if shown[script.id] == nil { run(script) }
+            if runNow { run(script) }
         }
     }
 
@@ -356,7 +365,10 @@ final class MenuBarScripts: NSObject, ObservableObject {
         screenInUse = isInUse
         timers.values.forEach { $0.invalidate() }
         timers = [:]
-        if isInUse { refresh() }
+        if isInUse {
+            refresh()
+            for session in streams.values { drawStream(session) }
+        }
     }
 
     func approval(for script: Script) -> Approval? {
@@ -388,6 +400,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
     /// Runs `script` now unless a run is under way; its output replaces the item's.
     func run(_ script: Script) {
         guard isEnabled, script.isStreamable || !inFlight.contains(script.id) || ending.contains(script.id) else { return }
+        guard screenInUse else { deferredRuns.insert(script.id); return }
         // Do not use a UI fingerprint cache as execution authorization.
         guard let contents = approved(script) else { revokeChanged(script); return }
         if let previous = streams[script.id] {
@@ -480,8 +493,8 @@ final class MenuBarScripts: NSObject, ObservableObject {
     private func drawStream(_ session: LiveScript) {
         let script = session.script
         guard streams[script.id] === session, !session.retirement.isRetiring, isEnabled else { return }
+        guard let next = session.inbox.drain(screenInUse: screenInUse) else { return }
         guard trusted(script) else { revokeChanged(script); return }
-        guard let next = session.inbox.drain() else { return }
         showStreamBlock(next, script)
     }
 
@@ -898,6 +911,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
     // MARK: Lifecycle
 
     private func remove(_ path: String) {
+        deferredRuns.remove(path)
         timers.removeValue(forKey: path)?.invalidate()
         attemptedStreams[path] = nil
         afterIntervalRun[path] = nil
@@ -918,6 +932,7 @@ final class MenuBarScripts: NSObject, ObservableObject {
     private func stop() {
         for path in Set(shown.keys).union(timers.keys).union(streams.keys).union(afterIntervalRun.keys).union(runs.keys) { remove(path) }
         attemptedStreams.removeAll()
+        deferredRuns.removeAll()
         screenUse = nil
         if !scripts.isEmpty { scripts = [] }
         if !statuses.isEmpty { statuses = [:] }
