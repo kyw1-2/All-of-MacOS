@@ -9,6 +9,11 @@
 - **Recording editor**: the buttons and the ground of the app's other windows, and the name of the movie.
 - **Audio**: while app mixing is off, an app's saved effects are said once.
 - **Setup Guide and notices** send you to pages by the names they have now.
+- **Folder Rules**: a copy or an archive gets its name only when it is whole, and never over a file that came there meanwhile. A file that changes while it is being compressed, unpacked or optimized is left alone.
+- **Backup**: nothing is copied, moved or pruned through a link that leads out of the destination folder, and a source folder can't take SafetyNet's own name.
+- **PDF and downloads**: a new PDF is checked before it gets its name. A download you allowed to replace a file replaces that file only, also after a wait or another try.
+- **Clipboard history**: a picture whose stored copy was cut short is written again. Clearing up touches only AOM's own payload files.
+- **Automation**: stopping a run drops the step it was waiting for, and quitting waits until the run history is written.
 
 ## [9.14.1] - 2026-12-30 — Words that fit
 
