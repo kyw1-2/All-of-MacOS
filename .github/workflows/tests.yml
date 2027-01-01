@@ -42,7 +42,7 @@ jobs:
     outputs:
       kind: ${{ steps.kind.outputs.kind }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Shared release static checks
@@ -80,7 +80,7 @@ jobs:
       AOM_CI_COVERAGE: ${{ (inputs.coverage || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'coverage'))) && '1' || '0' }}
     steps:
       # Full history: the mtime restore below needs each file's last commit.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Environment
@@ -99,7 +99,7 @@ jobs:
       # commit's time so the cached build only recompiles what changed.
       - name: Cache the debug build
         if: env.AOM_CI_COVERAGE != '1'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
           key: spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
@@ -135,7 +135,7 @@ jobs:
             python3 -I -B scripts/ci_changed_coverage.py --base "$COVERAGE_BASE" --output "$RUNNER_TEMP/coverage-changes.json" >> "$GITHUB_STEP_SUMMARY"
 
           python3 -I -c 'import json,sys; print("### Whole-package line coverage:", json.load(open(sys.argv[1]))["data"][0]["totals"]["lines"])' "$RUNNER_TEMP/coverage.json" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.AOM_CI_COVERAGE == '1'
         with:
           name: coverage-${{ github.sha }}
@@ -173,7 +173,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -187,7 +187,7 @@ jobs:
           aom_select_release_mode
           echo "mode=$compile_mode" >> "$GITHUB_OUTPUT"
       - name: Cache the release build
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build-release
           key: spm-release-compile-v2-${{ steps.compiler.outputs.mode }}-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
@@ -216,13 +216,13 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 55
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Select build concurrency
         run: echo "JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
       - name: Cache checksum-verified WebP source (not binaries)
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/aom-webp-source
           key: aom-webp-source-v1-${{ hashFiles('scripts/build-webp.sh') }}
@@ -256,7 +256,7 @@ jobs:
         run: |
           hdiutil create -quiet -volname 'All of MacOS CI' -srcfolder 'build/All of MacOS.app' -format UDZO 'All-of-MacOS-CI.dmg'
           hdiutil verify 'All-of-MacOS-CI.dmg'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: All-of-MacOS-ci-testing-only
           path: All-of-MacOS-CI.dmg
@@ -272,7 +272,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 15
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: All-of-MacOS-ci-testing-only
           path: dmg
