@@ -379,7 +379,10 @@ enum BackupEngine {
                     let parent = url.deletingLastPathComponent()
                     if folder?.url != parent {
                         let path = parent.standardizedFileURL.path
-                        let inside: String? = path == base ? "" : path.utf8.starts(with: prefix.utf8) ? String(decoding: path.utf8.dropFirst(prefix.utf8.count), as: UTF8.self) + "/" : nil
+                        // The same Korean name may come back spelled in other bytes.
+                        let inside: String? = path == base ? ""
+                            : path.utf8.starts(with: prefix.utf8) ? String(decoding: path.utf8.dropFirst(prefix.utf8.count), as: UTF8.self) + "/"
+                            : path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) + "/" : nil
                         folder = (parent, inside)
                     }
                     guard let inside = folder?.inside else {
