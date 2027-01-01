@@ -1,0 +1,37 @@
+# Lives only on a throwaway ci/commits* branch: the same measurements on two versions, on one machine.
+name: Commit builds
+on:
+  push:
+    branches: ['ci/commits**']
+permissions:
+  contents: read
+concurrency:
+  group: commit-builds-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: after, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: before, ref: a7a598225aaf4ab97d5c45d58ab55ca2e1d361cb, persist-credentials: false }
+      - name: build before
+        run: |
+          set -o pipefail
+          cp after/AllOfMacOSTests/AOM916Benchmarks.swift before/AllOfMacOSTests/
+          cd before && swift build --build-tests 2>&1 | grep -E "error:|Build" | tail -20
+      - name: build after
+        run: |
+          set -o pipefail
+          cd after && swift build --build-tests 2>&1 | grep -E "error:|Build" | tail -20
+      - name: measure
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.memsize; sw_vers -productVersion; system_profiler SPDisplaysDataType | grep -E "Resolution|Online" || true
+          for round in 1 2 3; do
+            for side in before after after before; do
+              load="$(sysctl -n vm.loadavg)"
+              (cd "$side" && AOM_BENCH=1 swift test --skip-build --filter AOM916Benchmarks 2>&1 | grep -E "BENCH|error:|Fatal" | sed "s/^/$side $round load=$load /")
+            done
+          done
