@@ -289,3 +289,19 @@ final class RemoteSyncLocalRootTests: XCTestCase {
     private enum TestTrashFailure: Error { case unavailable }
 
 }
+
+extension RemoteSyncLocalRootTests {
+    func testCombiningMarkCannotHideALocalSyncParent() throws {
+        try withFolders { folder, sibling in
+            let root = try RemoteSyncLocalRoot(folder)
+            let file = sibling.appendingPathComponent("stage")
+            try Data([5]).write(to: file)
+            let path = "nested/\u{301}note"
+            try root.commitDownload(file, relativePath: path, expected: nil, reviewedVersion: nil)
+            XCTAssertEqual(try Data(contentsOf: root.file(path)), Data([5]))
+            let link = folder.appendingPathComponent("alias")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.appendingPathComponent("nested"))
+            XCTAssertThrowsError(try root.file("alias/\u{301}note"))
+        }
+    }
+}

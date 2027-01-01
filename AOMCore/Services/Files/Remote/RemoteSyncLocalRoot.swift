@@ -119,7 +119,7 @@ public struct RemoteSyncLocalRoot: Sendable {
     public func file(_ relativePath: String, mayBeMissing: Bool = false) throws -> URL {
         try checkSelection()
         guard let relativePath = RemotePath.syncRelativePath(relativePath) else { throw Failure.unsafePath }
-        let parts = relativePath.split(separator: "/")
+        let parts = RemotePath.pieces(relativePath.utf8)
         var url = folder
         for (index, part) in parts.enumerated() {
             let isParent = index < parts.count - 1
@@ -135,7 +135,7 @@ public struct RemoteSyncLocalRoot: Sendable {
         }
         let resolved = url.resolvingSymlinksInPath().standardizedFileURL
         let prefix = folder.path.hasSuffix("/") ? folder.path : folder.path + "/"
-        guard resolved.path == url.standardizedFileURL.path, resolved.path.hasPrefix(prefix),
+        guard resolved.path == url.standardizedFileURL.path, resolved.path.utf8.starts(with: prefix.utf8),
               resolved.path != folder.path else { throw Failure.unsafePath }
         return resolved
     }
@@ -191,7 +191,7 @@ public struct RemoteSyncLocalRoot: Sendable {
                                reviewedVersion: FileVersion?) throws -> FileSyncPlanner.Entry {
         try checkDownloadDestination(relativePath, expected: expected, reviewedVersion: reviewedVersion)
         guard let relative = RemotePath.syncRelativePath(relativePath) else { throw Failure.unsafePath }
-        let parts = relative.split(separator: "/").map(String.init)
+        let parts = RemotePath.pieces(relative.utf8)
         guard let leaf = parts.last else { throw Failure.unsafePath }
 
         let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
@@ -341,7 +341,7 @@ extension RemoteSyncLocalRoot {
 
         init(_ path: String) throws {
             guard let relative = RemotePath.syncRelativePath(path), includesInPreview(relative) else { throw Failure.unsafePath }
-            let parts = relative.split(separator: "/").map(String.init)
+            let parts = RemotePath.pieces(relative.utf8)
             guard let last = parts.last else { throw Failure.unsafePath }
             directories = Array(parts.dropLast())
             leaf = last
