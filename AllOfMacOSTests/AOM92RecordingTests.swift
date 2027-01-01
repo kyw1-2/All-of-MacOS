@@ -11,6 +11,28 @@ final class AOM92RecordingTests: XCTestCase {
         return url
     }
 
+    func testRecordingCleanupFollowsTheOpenMovieNotItsName() throws {
+        let url = movie(), manager = FileManager.default
+        defer { try? manager.removeItem(at: url) }
+        try Data().write(to: url)
+        let original = try XCTUnwrap(RecordingOutput(url))
+        let writer = try FileHandle(forWritingTo: url)
+        try writer.write(contentsOf: Data([1, 2]))
+        try writer.close()
+        XCTAssertTrue(original.isCurrent)
+        try Data([3]).write(to: url, options: .atomic)
+        XCTAssertFalse(original.isCurrent)
+        original.discard()
+        XCTAssertEqual(try Data(contentsOf: url), Data([3]))
+        let replacement = try XCTUnwrap(RecordingOutput(url))
+        replacement.discard()
+        XCTAssertFalse(manager.fileExists(atPath: url.path))
+        try manager.createDirectory(at: url, withIntermediateDirectories: false)
+        XCTAssertNil(RecordingOutput(url))
+        replacement.discard()
+        XCTAssertTrue(manager.fileExists(atPath: url.path))
+    }
+
     func testLateCursorFilesAreNeitherOverwrittenNorRemoved() throws {
         let movie = movie(), journal = AOMCursorJournal(movie: movie)
         let log = AOMCursorJournal.url(for: movie), final = AOMCursorTrack.sidecarURL(for: movie)

@@ -5,9 +5,43 @@ import CoreMedia
 import CoreGraphics
 import CoreImage
 import Carbon
+import Darwin
 import Foundation
 @preconcurrency import ScreenCaptureKit
 import SwiftUI
+
+/// The movie grows during a take. Keep its inode live until cleanup, even
+/// if another file replaces its name while the streams are stopping.
+struct RecordingOutput {
+    private let url: URL
+    private let handle: FileHandle
+
+    init?(_ url: URL) {
+        let fd = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            Darwin.close(fd)
+            return nil
+        }
+        self.url = url
+        handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
+    var isCurrent: Bool {
+        var original = stat(), current = stat()
+        return fstat(handle.fileDescriptor, &original) == 0 && lstat(url.path, &current) == 0
+            && original.st_dev == current.st_dev && original.st_ino == current.st_ino
+    }
+
+    func discard() {
+        if isCurrent { _ = unlink(url.path) }
+    }
+
+    func moveToTrash() -> Bool {
+        isCurrent && (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil
+    }
+}
 
 /// Captures each intersecting display into a shared, pause-aware movie timeline.
 @MainActor
@@ -23,6 +57,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     /// The same for the capture's queues, which hand over what comes.
     private nonisolated let feed = AOMLocked<RecordingPipeline?>(nil)
     private var outputURL: URL?
+    private var screenOutput: RecordingOutput?
+    private var cameraOutput: RecordingOutput?
     private var recordingRect = CGRect.zero
     private var isStarting = false
     private var isStopping = false
@@ -246,6 +282,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         if wantsMic { micTrack = try audioTrack() }
         guard writer.startWriting() else { throw writer.error ?? CaptureError.captureFailed("Couldn't start recording.") }
         let movie = RecordingPipeline.Movie(writer: writer, video: video, pictures: adaptor, sound: systemTrack, microphone: micTrack)
+        screenOutput = RecordingOutput(url)
         self.movie = movie
         outputURL = url; recordingRect = globalRect; recordedScale = effectiveScale
         isPaused = false; elapsedSeconds = 0
@@ -265,6 +302,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 cameraWriter.add(cameraInput)
                 let cameraAdaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: cameraInput, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 640, kCVPixelBufferHeightKey as String: 640, kCVPixelBufferIOSurfacePropertiesKey as String: [:]])
                 guard cameraWriter.startWriting() else { throw cameraWriter.error ?? CaptureError.captureFailed("Can't start camera track.") }
+                cameraOutput = RecordingOutput(cameraURL)
                 cameraMovie = RecordingPipeline.Camera(writer: cameraWriter, video: cameraInput, pictures: cameraAdaptor)
             }
             let pipeline = RecordingPipeline(movie: movie, camera: cameraMovie, size: CGSize(width: width, height: height)) { [weak self] in self?.heard($0) }
@@ -348,9 +386,9 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             writer.cancelWriting()
             if let cameraMovie {
                 cameraMovie.writer.cancelWriting()
-                try? FileManager.default.removeItem(at: AOMStudioCameraFrames.url(for: url))
+                cameraOutput?.discard()
             }
-            try? FileManager.default.removeItem(at: url)
+            screenOutput?.discard()
             RecordingRecovery.remove(url); clearSession()
             throw error
         }
@@ -403,6 +441,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         let rect = recordingRect; let scale = recordedScale; let points = cursorSamples.points
         let telemetry = currentTrack(points: points)
         let takeJournal = journal
+        let screenFile = screenOutput, cameraFile = cameraOutput
         let overflowed = inputEventsOverflowed
         let interruption = self.interruption
         let cameraWriter = cameraMovie?.writer
@@ -417,8 +456,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             // 9.3.1: it ended before the first picture. The empty file was kept
             // and offered for recovery at each launch, which could never work.
             let reason = interruption ?? "It ended before the screen gave a picture."
-            _ = unlink(url.path)
-            if cameraWriter != nil { _ = unlink(AOMStudioCameraFrames.url(for: url).path) }
+            screenFile?.discard()
+            cameraFile?.discard()
             sidecarQueue.async { takeJournal?.removeOwnedFile() }
             RecordingRecovery.remove(url)
             RecordingEventLog.record("empty", file: url, detail: reason)
@@ -579,6 +618,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         let activeStreams = streams; let old = movie, oldCamera = cameraMovie; let writer = movie?.writer; let cameraWriter = cameraMovie?.writer; let url = outputURL
         let pipeline = pipeline
         let takeJournal = journal
+        let screenFile = screenOutput, cameraFile = cameraOutput
         clearSession()
         let sidecarQueue = sidecarQueue
         Task {
@@ -603,8 +643,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in sidecarQueue.async { done.resume() } }
                 guard let url, writer?.status == .completed else { onTrash?(false); return }
                 // A disk without a Trash keeps it where it is, and in the list of takes to recover.
-                if (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil {
-                    if cameraWriter != nil { try? FileManager.default.trashItem(at: AOMStudioCameraFrames.url(for: url), resultingItemURL: nil) }
+                if screenFile?.moveToTrash() == true {
+                    _ = cameraFile?.moveToTrash()
                     sidecarQueue.async { takeJournal?.removeOwnedFile() }
                     RecordingRecovery.remove(url)
                     onTrash?(true)
@@ -613,8 +653,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             }
             writer?.cancelWriting(); cameraWriter?.cancelWriting()
             if let url {
-                _ = unlink(url.path)
-                if cameraWriter != nil { _ = unlink(AOMStudioCameraFrames.url(for: url).path) }
+                screenFile?.discard()
+                cameraFile?.discard()
                 // Behind any periodic sidecar write still running, so a
                 // discarded take cannot leave its pointer/keystroke track.
                 sidecarQueue.async { takeJournal?.removeOwnedFile() }
@@ -666,6 +706,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         stopOverlays(); stopCursorSampling()
         streams.removeAll()
         feed.value = nil; pipeline = nil; movie = nil; cameraMovie = nil
+        screenOutput = nil; cameraOutput = nil
         outputURL = nil; isPaused = false
         cursorSamples.removeAll()
         // 7.27: up to 120,000 input events stayed until the next recording.
