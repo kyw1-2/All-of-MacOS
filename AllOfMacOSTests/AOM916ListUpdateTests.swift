@@ -27,11 +27,49 @@ final class AOM916ListUpdateTests: XCTestCase {
         }
     }
 
+    private struct Choices: View {
+        @ObservedObject var model: Model
+
+        var body: some View {
+            AOMSegmented("List", selection: $model.selection) { ForEach(0..<4) { Text("Tab \($0)").tag(Optional($0)) } }.labelsHidden()
+        }
+    }
+
     /// What macOS itself logs of this process since then.
     private func warnings(since: Date) throws -> Int {
         let store = try OSLogStore(scope: .currentProcessIdentifier)
         return try store.getEntries(at: store.position(date: since), matching: NSPredicate(format: "subsystem == 'com.apple.runtime-issues'"))
             .filter { $0.composedMessage.contains("Publishing changes from within view updates") }.count
+    }
+
+    private func segments(in view: NSView?) -> NSSegmentedControl? {
+        guard let view else { return nil }
+        return view as? NSSegmentedControl ?? view.subviews.lazy.compactMap { self.segments(in: $0) }.first
+    }
+
+    func testAPressedSegmentIsWrittenDownAfterTheUpdate() async throws {
+        let model = Model(), before = Date()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        window.contentView = NSHostingView(rootView: Choices(model: model))
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        let control = try XCTUnwrap(segments(in: window.contentView))
+        XCTAssertEqual(control.selectedSegment, 3)
+        for index in [1, 2, 0] {
+            control.selectedSegment = index
+            control.sendAction(control.action, to: control.target)
+            try await Task.sleep(nanoseconds: 80_000_000)
+            XCTAssertEqual(model.selection, index)
+            XCTAssertEqual(control.selectedSegment, index)
+        }
+        model.selection = 3
+        try await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertEqual(control.selectedSegment, 3, "a choice made elsewhere shows")
+        let count = try warnings(since: before)
+        print("PROBE segment-warnings \(count)")
+        XCTAssertEqual(count, 0)
     }
 
     private func table(in view: NSView?) -> NSTableView? {

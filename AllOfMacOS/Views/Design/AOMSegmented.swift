@@ -26,7 +26,16 @@ struct AOMSegmented<Value: Hashable, Options: View>: View {
         }
     }
 
-    private var picker: some View { Picker(title, selection: $selection) { options }.pickerStyle(.segmented).aomCapsuleControl() }
+    private var picker: some View { Picker(title, selection: afterwards) { options }.pickerStyle(.segmented).aomCapsuleControl() }
+
+    /// 9.16: macOS hands a pressed segment over in the middle of a view update.
+    /// A choice kept in a model was published there ("Publishing changes from
+    /// within view updates", the Homebrew window's lists). It is written down
+    /// on the next turn.
+    private var afterwards: Binding<Value> {
+        let selection = $selection
+        return Binding(get: { selection.wrappedValue }, set: { new in DispatchQueue.main.async { selection.wrappedValue = new } })
+    }
 }
 
 extension AOMSegmented {

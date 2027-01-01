@@ -113,8 +113,10 @@ final class AOM951AgentRingsTests: XCTestCase {
             NSHostingView(rootView: AOMAgentUsageLine(cells: Array(cells.prefix(count)), open: {}, refresh: {})
                 .frame(width: AOMSize.menuPanelWidth - 2 * AOMSpace.x3)).fittingSize.height
         }
-        XCTAssertEqual(height(3), height(1), accuracy: 0.5, "another agent stands beside the first, not under it")
-        XCTAssertLessThan(height(4), height(3) + 45, "a fourth stands beside them too, with the figures under the rings")
+        // 9.16: from three agents on the figures stand under the rings.
+        XCTAssertEqual(height(2), height(1), accuracy: 0.5, "another agent stands beside the first, not under it")
+        XCTAssertLessThan(height(3), height(1) + 45, "a third stands beside them too, with the figures under the rings")
+        XCTAssertEqual(height(4), height(3), accuracy: 0.5, "and so does a fourth")
         for cell in cells {
             let width = NSHostingView(rootView: AOMAgentRingCell(cell: cell, isNarrow: true)).fittingSize.width
             XCTAssertLessThanOrEqual(width, (AOMSize.menuPanelWidth - 2 * AOMSpace.x3 - 2 * AOMSpace.x1) / 4, cell.agent.name)
