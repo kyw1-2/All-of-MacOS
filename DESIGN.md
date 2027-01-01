@@ -11,7 +11,7 @@ Sources: `docs/AOM-9.16.0-UI-References.md`.
 
 - **On and working are two states** (`AOMWorkState`): off, working, waiting for something named, not known. The line says what it waits for; the button beside it is the step that helps.
 - **A number says what it counts and when it was read.** What couldn't be read is counted apart, never added in as nothing.
-- **A run over many things shows its list first and its outcome after**: done, skipped and failed, each with its reason. It can be stopped.
+- **A run over many things shows its list first and its outcome after**: done, skipped and failed, each with its reason. Canceling the list changes nothing.
 - **Usage opens where it is seen.** The panel's rings stay one line, one ring for each agent and one "+2" for the added accounts; a press opens the list under them. Refresh, signing in and adding an account are in that list. Settings has the names and the switch, and every link to it goes to that row (`AOMSettingsLink.agentAccounts`).
 - **The list stands with the least left first**, the table on Today keeps the agents' order. An account without a reading says why, never 0 %.
 - **A sign-in that came to nothing says what to do next** in its own row: not finished, called off, nobody there in time, the same account twice.

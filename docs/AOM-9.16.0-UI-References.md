@@ -7,7 +7,7 @@ What 9.16.0 took from them:
 - **A prompt in a search field says what it covers** (HIG Search fields): “Search Everything” in the sidebar, “Search System Tools”, “Search these windows” and “Search Settings” on a page.
 - **A toggle’s state is never colour alone, and a mini switch fits a single row** (HIG Toggles): system tools that turn on and off show a small switch, and a line in words says whether the feature works.
 - **A button that opens a window ends in “…”, and a short label beats an icon** (HIG Buttons): Run All Rules…, Open Details…, and Open and Remove on favorite folders.
-- **Work that can be stopped has a Cancel, and what was done is said** (HIG Progress indicators): Run All Rules stops between files and reports what moved, failed and was left.
+- **Work that can be stopped has a Cancel, and what was done is said** (HIG Progress indicators): Run All Rules can be canceled while it reads and before it runs, and reports what was done, failed and was left.
 - **What many things will go through is listed first** (Hazel’s preview, the bulk-action pages): one row per rule with its folder, count and exceptions, read again right before it runs.
 - **Dragging always has another way** (WCAG 2.5.7): a window is placed from a list and a menu bar icon with Move to or ⌥← and ⌥→.
 - **One input, two automations: say which wins** (Keyboard Maestro’s Conflict Palette, BetterTouchTool’s app before global): New Automation says it before the automation is added.
