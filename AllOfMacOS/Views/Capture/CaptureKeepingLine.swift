@@ -80,7 +80,7 @@ struct CaptureKeepingLine: View {
         let words = words
         return VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
             Text(words.title).aomText(AOMFont.callout.weight(.medium), AOMColor.text)
-            Text(words.detail).aomText(AOMFont.caption, AOMColor.textSecondary)
+            Text(words.detail).aomText(AOMFont.caption, AOMColor.textGuide)
         }
         .lineLimit(2)
         .fixedSize(horizontal: false, vertical: true)
