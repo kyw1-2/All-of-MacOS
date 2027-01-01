@@ -37,8 +37,8 @@ Debug builds with one thing changed at a time, medians of 24 presses. Only numbe
 | Run | What | shows | works |
 | --- | --- | --- | --- |
 | 1 | 9.17.0's page host | 470, 512 | 670, 688 |
-| 1 | pages compared by which one they are (`AOMKeptPage`) | 545 | 670, 512 |
-| 1 | without the pages' toolbars | 208 | 180, 159 |
+| 1 | pages compared by which one they are (`AOMKeptPage`) | 545, 362 | 670, 512 |
+| 1 | without the pages' toolbars | 208, 156 | 180, 159 |
 | 2 | `AOMKeptPage`, seven kept | 148, 103 | 272, 202 |
 | 2 | and the toolbar a turn of the run loop later | 173, 100 | 293, 187 |
 | 2 | and the toolbar a frame later (released) | 70, 90 | 298, 323 |
