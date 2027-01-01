@@ -1,0 +1,39 @@
+# Lives only on a throwaway ci/commits* branch: how far the before and after pictures of a snapshot run differ, in numbers.
+name: Commit builds
+on:
+  push:
+    branches: ['ci/commits**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install -q --break-system-packages pillow || python3 -m pip install -q pillow
+          gh run download "$(cat .github/diff-run)" -D /tmp/in
+          python3 - <<'P'
+          import json,os
+          from PIL import Image,ImageChops
+          files=[os.path.join(d,f) for d,_,fs in os.walk('/tmp/in') for f in fs]
+          print('DIFF',len(files),'files',sorted({os.path.relpath(os.path.dirname(f),'/tmp/in') for f in files}),[os.path.basename(f) for f in sorted(files)][:12])
+          new=sorted(f for f in files if f.endswith('.png') and '/after/' in f)
+          pairs=[]
+          for f in new:
+              old=[g for g in files if g==f.replace('/after/','/before/')]
+              if old: pairs.append((old[0],f))
+          print('DIFF',len(new),'new',len(pairs),'pairs')
+          for o,f in pairs:
+              a,b=Image.open(o).convert('RGB'),Image.open(f).convert('RGB'); name=os.path.relpath(f,'/tmp/in')
+              if a.size!=b.size: print('DIFF size',name,a.size,b.size); continue
+              m=ImageChops.difference(a,b).convert('L').point(lambda v:255 if v>16 else 0)
+              n=m.histogram()[255]; print('DIFF',name,a.size,'%.3f%%'%(100*n/(a.width*a.height)),m.getbbox())
+          P
