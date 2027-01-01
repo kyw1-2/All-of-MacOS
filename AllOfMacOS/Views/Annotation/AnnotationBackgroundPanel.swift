@@ -19,6 +19,7 @@ struct AnnotationBackgroundPanel: View {
     /// Read when the panel shows (9.2: with each drawing of the editor, to be
     /// thrown away but for the first).
     @State private var store = AnnotationBackgroundPresetStore()
+    @StateObject private var toast = AOMToastModel()
     @State private var selectedPresetID: UUID?
     @State private var wallpapers: [AnnotationWallpaperLibrary.Wallpaper] = []
     @State private var showsAllWallpapers = false
@@ -60,6 +61,7 @@ struct AnnotationBackgroundPanel: View {
         }
         .frame(width: 264)
         .background(.bar)
+        .aomToast(toast)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Background tool")
         .task {
@@ -131,10 +133,7 @@ struct AnnotationBackgroundPanel: View {
                             changeStore { $0.update(preset.id, with: background) }
                         }
                         Button("Rename “\(preset.name)”…") { presetName = preset.name; namingPreset = .rename(preset.id) }
-                        Button("Delete “\(preset.name)”", role: .destructive) {
-                            changeStore { $0.delete(preset.id) }
-                            selectedPresetID = nil
-                        }
+                        Button("Delete “\(preset.name)”", role: .destructive) { delete(preset) }
                     }
                 } label: {
                     Text(selectedPreset?.name ?? "Choose Preset")
@@ -361,6 +360,20 @@ struct AnnotationBackgroundPanel: View {
     /// the list it read when it showed, and the second one to save a preset
     /// put its own older list over the first one's.
     @discardableResult
+    /// 9.16: with Undo, as every other delete. ⌘Z stays the drawing's.
+    private func delete(_ preset: AnnotationBackgroundPreset) {
+        let now = AnnotationBackgroundPresetStore.load()
+        guard let index = now.presets.firstIndex(where: { $0.id == preset.id }) else { return }
+        let autoApplied = now.autoApplyID == preset.id
+        AOMDelete.now("Delete Preset", said: "Preset deleted", undoManager: nil, toast: toast, perform: {
+            changeStore { $0.delete(preset.id) }
+            selectedPresetID = nil
+        }, revert: {
+            changeStore { $0.restore(preset, at: index, autoApplied: autoApplied) }
+            selectedPresetID = preset.id
+        })
+    }
+
     private func changeStore<Result>(_ change: (inout AnnotationBackgroundPresetStore) -> Result) -> Result {
         var fresh = AnnotationBackgroundPresetStore.load()
         let result = change(&fresh)

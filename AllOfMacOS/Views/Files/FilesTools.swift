@@ -501,7 +501,7 @@ final class FileToolsModel: ObservableObject {
               let png = bitmap.representation(using: .png, properties: [:]) else {
             fail("QR Code Not Saved", "The image could not be encoded as PNG."); return
         }
-        do { try png.write(to: url); succeed("QR saved") } catch { fail("QR Code Not Saved", error.localizedDescription) }
+        do { try png.write(to: url, options: .atomic); succeed("QR saved") } catch { fail("QR Code Not Saved", error.localizedDescription) }
     }
 
     // MARK: - File info

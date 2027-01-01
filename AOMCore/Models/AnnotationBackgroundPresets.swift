@@ -67,6 +67,14 @@ public struct AnnotationBackgroundPresetStore: Equatable {
         if autoApplyID == id { autoApplyID = nil }
     }
 
+    /// 9.16: a deleted preset again, in its place; applied to new screenshots
+    /// as before, unless another is now.
+    public mutating func restore(_ preset: AnnotationBackgroundPreset, at index: Int, autoApplied: Bool) {
+        guard !presets.contains(where: { $0.id == preset.id }) else { return }
+        presets.insert(preset, at: min(max(0, index), presets.count))
+        if autoApplied, autoApplyID == nil { autoApplyID = preset.id }
+    }
+
     // MARK: - Persistence
 
     public static func load(_ defaults: UserDefaults = .standard) -> AnnotationBackgroundPresetStore {

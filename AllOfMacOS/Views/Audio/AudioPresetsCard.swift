@@ -109,6 +109,8 @@ struct HeadphoneEQCard: View {
     @State private var playingUID = ""
     @State private var message: String?
     @Environment(\.aomPageActivity) private var pageActivity
+    @Environment(\.undoManager) private var undoManager
+    @EnvironmentObject private var toast: AOMToastModel
 
     init(style: Style = .section) {
         self.style = style
@@ -203,12 +205,27 @@ struct HeadphoneEQCard: View {
     }
 
     private var deleteButton: some View {
-        Button("Delete Curve", role: .destructive) {
-            AudioDeviceEQ.deletePreset(name: assigned)
+        Button("Delete Curve", role: .destructive) { delete(assigned) }
+            .aomDestructive()
+    }
+
+    /// 9.16: with Undo, as every other delete; an imported curve was gone.
+    private func delete(_ name: String) {
+        var removed: AudioDeviceEQ.RemovedPreset?
+        func show() {
             if #available(macOS 14.2, *) { AppAudioEngine.shared.updateEffects() }
             reload()
         }
-        .aomDestructive()
+        AOMDelete.now("Delete Curve", said: "Deleted “\(name)”", undoManager: undoManager, toast: toast, perform: {
+            removed = AudioDeviceEQ.deletePreset(name: name)
+            show()
+        }, revert: {
+            guard let removed else { return }
+            guard AudioDeviceEQ.restorePreset(removed) else {
+                toast.show("Another curve has its name now.", tone: .warning); return
+            }
+            show()
+        })
     }
 
     /// 7.40.1: whether the chosen curve is what you hear now. The picker

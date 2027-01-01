@@ -330,14 +330,38 @@ enum AudioDeviceEQ {
         return trimmed
     }
 
+    /// A curve taken off the list, with the outputs that used it.
+    struct RemovedPreset {
+        let name: String
+        let gains: [Double]
+        let uids: [String]
+    }
+
     /// Removes a user curve and every assignment to it.
-    static func deletePreset(name: String, defaults: UserDefaults = .standard) {
+    @discardableResult
+    static func deletePreset(name: String, defaults: UserDefaults = .standard) -> RemovedPreset? {
         var stored = defaults.dictionary(forKey: presetsKey) as? [String: [Double]] ?? [:]
-        stored.removeValue(forKey: name)
+        let gains = stored.removeValue(forKey: name)
         defaults.set(stored, forKey: presetsKey)
-        let assignments = (defaults.dictionary(forKey: assignmentsKey) as? [String: String] ?? [:]).filter { $0.value != name }
-        defaults.set(assignments, forKey: assignmentsKey)
+        let all = defaults.dictionary(forKey: assignmentsKey) as? [String: String] ?? [:]
+        defaults.set(all.filter { $0.value != name }, forKey: assignmentsKey)
         NotificationCenter.default.post(name: didChange, object: nil)
+        return gains.map { RemovedPreset(name: name, gains: $0, uids: all.filter { $0.value == name }.map(\.key)) }
+    }
+
+    /// 9.16: the curve again, for the outputs that used it and have no other
+    /// now. False when a curve saved since has its name.
+    @discardableResult
+    static func restorePreset(_ removed: RemovedPreset, defaults: UserDefaults = .standard) -> Bool {
+        var stored = defaults.dictionary(forKey: presetsKey) as? [String: [Double]] ?? [:]
+        guard stored[removed.name] == nil else { return false }
+        stored[removed.name] = removed.gains
+        defaults.set(stored, forKey: presetsKey)
+        var all = defaults.dictionary(forKey: assignmentsKey) as? [String: String] ?? [:]
+        for uid in removed.uids where all[uid] == nil { all[uid] = removed.name }
+        defaults.set(all, forKey: assignmentsKey)
+        NotificationCenter.default.post(name: didChange, object: nil)
+        return true
     }
 
     static func assignment(uid: String, defaults: UserDefaults = .standard) -> String? {
