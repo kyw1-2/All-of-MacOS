@@ -53,4 +53,20 @@ final class AOM916PersistenceTests: XCTestCase {
         XCTAssertEqual(jumps.count, 2)
         XCTAssertEqual(jumps.last?.path, "/previous")
     }
+
+    func testFolderRulesDistinguishLegacyMissingListsFromUnreadableLists() throws {
+        let store = FolderRulesStore(directory: try folder())
+        func load(_ json: String) throws -> FolderRulesStore.LoadedConfig {
+            try Data(json.utf8).write(to: store.configURL)
+            return store.loadConfig { FolderRulesConfig() }
+        }
+        XCTAssertEqual(try load("{}").config.decodeLosses, 0)
+        let json = #"{"folders":null,"rules":{"unexpected":true}}"#
+        let damaged = try load(json)
+        XCTAssertEqual(damaged.config.decodeLosses, 2)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(damaged.setAside)), Data(json.utf8))
+        XCTAssertNotNil(try load(#"{"version":999,"rules":[]}"#).savesBlocked)
+        try FileManager.default.createSymbolicLink(atPath: store.stateURL.path, withDestinationPath: "unavailable")
+        XCTAssertNotNil(store.loadMemoryReport().problem)
+    }
 }
