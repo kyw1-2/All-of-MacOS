@@ -5,9 +5,9 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
-## 9.17 — one account in use
+## 9.18 — one account in use
 
-Sources: `docs/AOM-9.17-Codex-Accounts.md`.
+Sources: `docs/AOM-9.18-Codex-Accounts.md`.
 
 - **Of several, the one in use has a check mark and the others the press that changes it** ("Use in Codex"), on the same line of their rows. No alert before it: the one that leaves is one press away.
 - **A change that has to close another app waits for that app's work** and says what it waits for, with Cancel beside it. It says why when it came to nothing, in its row, and never ends a program itself.

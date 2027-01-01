@@ -368,7 +368,7 @@ enum AOMAgentUsage {
         let agent: CodingAgent
         /// 9.16: nil is the one the agent works with on this Mac.
         var account: AgentAccount? = nil
-        /// 9.17: what the account Codex works with is called, once there was another.
+        /// 9.18: what the account Codex works with is called, once there was another.
         var ownTitle: String? = nil
         /// Of the limit with the least left, as in the menu bar. nil: nobody
         /// told it lately, and the ring is dotted.

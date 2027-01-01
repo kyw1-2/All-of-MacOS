@@ -6,7 +6,7 @@ import AppKit
 /// in the browser, and the figures appear once somebody signed in there. The
 /// command keeps each sign-in in a folder of AOM's own, so the account the
 /// agent works with on this Mac stays as it is, and so does `~/.codex` and
-/// `~/.claude`. 9.17: until somebody has Codex work with another one
+/// `~/.claude`. 9.18: until somebody has Codex work with another one
 /// (`CodexSwitch`); then the two sign-ins change places.
 @MainActor
 final class AgentAccounts: ObservableObject {

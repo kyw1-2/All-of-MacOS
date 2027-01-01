@@ -1,4 +1,4 @@
-# 9.17 · Codex works with another account
+# 9.18 · Codex works with another account
 
 ## What a press does
 

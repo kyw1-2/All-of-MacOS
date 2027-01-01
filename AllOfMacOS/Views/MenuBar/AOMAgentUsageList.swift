@@ -148,7 +148,7 @@ struct AOMUsageMeter: View {
     }
 }
 
-/// 9.17: which of its accounts Codex works with, and the press that changes
+/// 9.18: which of its accounts Codex works with, and the press that changes
 /// it: a check mark at the one in use, as macOS has it in its own lists, and a
 /// button at each of the others. Nothing for the other agents, or while Codex
 /// has one account only.

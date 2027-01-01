@@ -3,7 +3,7 @@ import Foundation
 /// 9.16: one more account of an agent, beside the one its command is signed in
 /// to on this Mac. Each has a folder of its own that the agent's command keeps
 /// the sign-in in, as both makers describe it (`CLAUDE_CONFIG_DIR`,
-/// `CODEX_HOME`). AOM knows its name and its folder. 9.17: one of Codex's can
+/// `CODEX_HOME`). AOM knows its name and its folder. 9.18: one of Codex's can
 /// change places with the account Codex itself works with (`CodexExchange`).
 public struct AgentAccount: Codable, Equatable, Identifiable, Sendable {
     /// Eight letters of the time it was added, which is the name of its folder
@@ -13,7 +13,7 @@ public struct AgentAccount: Codable, Equatable, Identifiable, Sendable {
     public var name: String
     /// Who is signed in, as the command itself says it.
     public var email: String?
-    /// 9.17: since when Codex itself works with this one. Its folder is empty
+    /// 9.18: since when Codex itself works with this one. Its folder is empty
     /// then: the sign-in is in `~/.codex`, and there is no second copy of it.
     public var inCodexSince: Date?
 

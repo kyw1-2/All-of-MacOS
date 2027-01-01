@@ -3,10 +3,10 @@ import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
 
-/// 9.17: Codex works with another account after one press. Every sign-in here
+/// 9.18: Codex works with another account after one press. Every sign-in here
 /// is made up and lies in a test folder; no Codex is closed or opened.
 @MainActor
-final class AOM917CodexSwitchTests: XCTestCase {
+final class AOM918CodexSwitchTests: XCTestCase {
     private var folder = URL(fileURLWithPath: "/")
     private let manager = FileManager.default
     private var home: URL { folder.appendingPathComponent("home/.codex", isDirectory: true) }

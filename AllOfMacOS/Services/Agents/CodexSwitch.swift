@@ -1,7 +1,7 @@
 import AOMCore
 import AppKit
 
-/// 9.17: Codex works with another account after one press. Codex's app has no
+/// 9.18: Codex works with another account after one press. Codex's app has no
 /// way to do that yet, so it is closed, the two sign-ins change places
 /// (`CodexExchange`) and it opens again. What Codex has under way is never cut
 /// off: the change waits for it. Nothing here happens by itself, least of all
