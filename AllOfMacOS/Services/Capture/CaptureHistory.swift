@@ -173,6 +173,7 @@ final class CaptureHistoryEntry: Identifiable {
     private var managedCacheURL: URL?
     /// Set only for removed entries. The gate owns paths, never pixel buffers.
     private var retirement: CaptureCacheRetirements?
+    var isRetired: Bool { retirement != nil }
     /// Called after a lazy rehydration so the owning history can re-apply its
     /// byte budget. Set by `CaptureHistory`; nil for detached entries.
     var onResidencyChange: (() -> Void)?

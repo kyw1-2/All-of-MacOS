@@ -215,6 +215,20 @@ final class CapturePartialIndexTests: XCTestCase {
         }
     }
 
+    func testRetiredPreviewCannotRestartDragPreparation() throws {
+        try withFixture { f in
+            let id = UUID()
+            try f.seed([id])
+            try f.png.write(to: f.image(id))
+            let history = CaptureHistory(directory: f.folder)
+            let preview = try XCTUnwrap(history.entries.first)
+            XCTAssertTrue(CaptureDragFiles.needsDragFile(preview))
+            history.remove(preview)
+            XCTAssertFalse(CaptureDragFiles.needsDragFile(preview))
+            XCTAssertEqual(preview.image.width, 2)
+        }
+    }
+
     func testCommittedClearWaitsForTheLastPreview() throws {
         try withFixture { f in
             let id = UUID()
