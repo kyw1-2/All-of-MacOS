@@ -964,7 +964,12 @@ final class AppAudioEngine {
                 let ready = session.sourceToken.map { token in
                     MainActor.assumeIsolated { SharedOutputRenderer.shared.isReady(token) }
                 } ?? false
-                if session.sourceToken == nil || session.outputUID != uid || session.sourceToken?.deviceID != device.id {
+                // A graph removed during a device-list gap has lost all its
+                // sources, even when the same UID and HAL object come back.
+                let attached = ready || (session.sourceToken.map { token in
+                    MainActor.assumeIsolated { SharedOutputRenderer.shared.isAttached(token) }
+                } ?? false)
+                if !attached || session.outputUID != uid || session.sourceToken?.deviceID != device.id {
                     guard moveOutput(session, device: device, isAirPlay: snapshot.isAirPlay(device)) else {
                         errors[app.pid] = "Couldn't move audio to \(device.name). Previous output retained; use Reconnect to retry."
                         // If the previous object vanished, retaining its mute

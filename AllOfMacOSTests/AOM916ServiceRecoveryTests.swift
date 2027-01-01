@@ -4,6 +4,15 @@ import XCTest
 
 @MainActor
 final class AOM916ServiceRecoveryTests: XCTestCase {
+    func testReturningDeviceNeedsANewSourceOnANewBus() {
+        var bus: AppAudioRenderBus? = AppAudioRenderBus()
+        let token = SharedOutputRenderer.SourceToken(id: UUID(), uid: "desk", deviceID: 1, bus: bus!)
+        XCTAssertTrue(token.belongs(to: bus))
+        XCTAssertFalse(token.belongs(to: AppAudioRenderBus()))
+        bus = nil
+        XCTAssertFalse(token.belongs(to: nil))
+    }
+
     func testWorkspaceReturnNeedsEvidenceOfLeavingTheCorner() {
         let parked = CGRect(x: 1439, y: 899, width: 800, height: 500)
         XCTAssertTrue(Workspaces.stillParked(nil, at: parked))
