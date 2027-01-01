@@ -205,8 +205,8 @@ struct AOMPanelSystemMore: View {
             AOMPanelFacts { open(.battery) }
             if !devices.isEmpty { devicesTile(devices) }
         }
-        .onChange(of: busy.count) { _, _ in DispatchQueue.main.async(execute: resized) }
-        .onChange(of: devices.count) { _, _ in DispatchQueue.main.async(execute: resized) }
+        .onChange(of: busy.count) { _, _ in resized() }
+        .onChange(of: devices.count) { _, _ in resized() }
         .aomTileReads("Panel system") { AOMPanelSystemReader.shared.follow($0, true) } end: { AOMPanelSystemReader.shared.follow($0, false) }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("menu.system", ["busy": busy.count, "devices": devices.count])

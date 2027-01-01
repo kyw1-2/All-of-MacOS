@@ -1042,11 +1042,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             },
             quit: { NSApp.terminate(nil) },
             close: { controller.close() },
-            resized: { controller.fitToContent() })
+            resized: { controller.contentMayHaveChanged() })
         GestureHUD.shared.dismiss()
         controller.show(AOMMenuBarPanel(model: model, actions: actions, startPage: page)
                             .tint(appState?.accentColorChoice.color ?? .accentColor),
-                        under: button)
+                        under: button, page: page)
     }
 
     // MARK: - 9.0-c: the System and Tools pages' own icons

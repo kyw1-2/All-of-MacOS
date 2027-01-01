@@ -42,7 +42,10 @@ struct AOMPanelPagesView: View {
         }
         .padding(AOMSpace.x3)
         .frame(width: AOMSize.menuPanelWidth, alignment: .topLeading)
-        .onChange(of: page) { _, _ in DispatchQueue.main.async { actions.resized() } }
+        .onChange(of: page) { _, _ in
+            AOMStatusPanelController.shared.page = nil
+            actions.resized()
+        }
         // The tile of the agents' limits opens their list, which is on Now.
         .onReceive(NotificationCenter.default.publisher(for: AOMAgentUsageList.wished)) { _ in page = .now }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -228,10 +231,8 @@ struct AOMNowPage: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(showsHours ? "Hourly Forecast" : board.rows.isEmpty ? AOMTodayBoard.nothingLeft(day) : "Next")
             // The rain row and the ribbon can change height without a change in event count.
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in
-                DispatchQueue.main.async { actions.resized() }
-            }
-            AOMAgentUsageCard(close: actions.close) { DispatchQueue.main.async { actions.resized() } }
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in actions.resized() }
+            AOMAgentUsageCard(close: actions.close, resized: actions.resized)
             AOMGlanceLine(showSystem: showSystem, close: actions.close)
             HStack(spacing: AOMSpace.x2) {
                 focusButton
@@ -242,7 +243,7 @@ struct AOMNowPage: View {
             .aomPanelTile()
             AOMPanelClipsCard(model: model, actions: actions)
             if showsMonth {
-                PanelCalendarCard(resized: { DispatchQueue.main.async { actions.resized() } }) { open(.home) }
+                PanelCalendarCard(resized: actions.resized) { open(.home) }
             }
         }
         .onAppear {
@@ -421,12 +422,12 @@ struct AOMToolsPage: View {
         .onChange(of: layout) { _, value in
             value.save()
             // The panel stays as high as it is while a tile is in the hand.
-            if held == nil { DispatchQueue.main.async { actions.resized() } }
+            if held == nil { actions.resized() }
         }
-        .onChange(of: held == nil) { _, released in if released { DispatchQueue.main.async { actions.resized() } } }
+        .onChange(of: held == nil) { _, released in if released { actions.resized() } }
         .onChange(of: editing) { _, _ in
             past = []
-            DispatchQueue.main.async { actions.resized() }
+            actions.resized()
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("menubar.tools", ["tiles": layout.tiles.count, "editing": editing])

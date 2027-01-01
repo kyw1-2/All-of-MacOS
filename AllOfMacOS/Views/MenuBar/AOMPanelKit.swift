@@ -65,6 +65,13 @@ struct AOMPanelColumn: Layout {
         min(ideal, max(0, limit - others))
     }
 
+    /// 9.18: the height to fill: its own, or that of a window which is taller
+    /// for the moment. Then the foot stands at the window's.
+    static func height(_ own: CGFloat, offered: CGFloat?, limit: CGFloat) -> CGFloat {
+        guard let offered, offered.isFinite, offered > own else { return own }
+        return max(own, min(offered, limit))
+    }
+
     private func measure(_ subviews: Subviews, width: CGFloat?) -> [CGFloat] {
         var heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
         guard heights.count == 3 else { return heights }
@@ -74,12 +81,14 @@ struct AOMPanelColumn: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let heights = measure(subviews, width: proposal.width)
-        return CGSize(width: proposal.width ?? 0, height: heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1)))
+        let own = heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1))
+        return CGSize(width: proposal.width ?? 0, height: Self.height(own, offered: proposal.height, limit: limit))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for (view, height) in zip(subviews, measure(subviews, width: bounds.width)) {
+        var y = bounds.minY, heights = measure(subviews, width: bounds.width)
+        if heights.count == 3 { heights[1] += max(0, bounds.height - heights.reduce(0, +) - spacing * 2) }
+        for (view, height) in zip(subviews, heights) {
             view.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: height))
             y += height + spacing
         }

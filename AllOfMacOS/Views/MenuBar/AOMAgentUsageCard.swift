@@ -34,7 +34,7 @@ struct AOMAgentUsageCard: View {
             resized()
             if !isPreview { monitor.askAll() }
         }
-        .onChange(of: cells.map { [$0.id] + $0.lines.map { String($0.id) } }) { _, _ in DispatchQueue.main.async(execute: resized) }
+        .onChange(of: cells.map { [$0.id] + $0.lines.map { String($0.id) } }) { _, _ in resized() }
     }
 
     private func open() {
@@ -102,7 +102,7 @@ struct AOMAgentUsageLine: View {
                 AOMAgentUsageList(cells: cells, selected: $selected, refresh: refresh, close: dismiss, open: open)
                     .padding(.horizontal, AOMSpace.x2)
                     // "Refreshing…", a problem or a further limit makes it taller while it is open.
-                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in DispatchQueue.main.async(execute: resized) }
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in resized() }
             }
         }
         #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -119,9 +119,9 @@ struct AOMAgentUsageLine: View {
         }
         .onChange(of: isListed) { _, _ in
             holdEscape()
-            DispatchQueue.main.async(execute: resized)
+            resized()
         }
-        .onChange(of: selected) { _, _ in DispatchQueue.main.async(execute: resized) }
+        .onChange(of: selected) { _, _ in resized() }
         .onChange(of: cells.map(\.id)) { _, ids in
             if let selected, !ids.contains(selected) { self.selected = nil }
         }

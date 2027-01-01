@@ -385,7 +385,7 @@ struct AOMPanelJobs: View {
         }
     }
 
-    private func resize() { DispatchQueue.main.async(execute: resized) }
+    private func resize() { resized() }
 }
 
 /// View › Show Tasks.
