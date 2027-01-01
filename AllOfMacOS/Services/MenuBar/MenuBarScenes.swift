@@ -131,13 +131,16 @@ final class MenuBarSceneMonitor: ObservableObject {
         return try? JSONDecoder().decode([MenuBarScene].self, from: data)
     }
 
-    func setScenes(_ next: [MenuBarScene]) {
-        guard Self.read(defaults) == scenes, let data = try? JSONEncoder().encode(next) else { return }
+    /// False when what is stored can't be read: it is left as it is.
+    @discardableResult
+    func setScenes(_ next: [MenuBarScene]) -> Bool {
+        guard Self.read(defaults) == scenes, let data = try? JSONEncoder().encode(next) else { return false }
         defaults.set(data, forKey: Self.defaultsKey)
         scenes = next
         lastWinner = nil
-        guard !PresetManager.isRunningTests, AOMModuleSwitches.shared.isOn(.menuBarHider) else { return }
+        guard !PresetManager.isRunningTests, AOMModuleSwitches.shared.isOn(.menuBarHider) else { return true }
         start()
+        return true
     }
 
     /// Called at launch and after every edit: listens only while a rule is on.

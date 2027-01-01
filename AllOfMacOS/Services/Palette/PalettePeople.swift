@@ -64,8 +64,9 @@ final class PaletteSchedule: ObservableObject {
     /// with `events(from:to:)`, so its reads never replace this week.
     func load(days: Int = 7, now: Date = Date()) {
         if PresetManager.isUIPreview { events = Self.samples(now: now); return }
-        guard access == .granted else { events = nil; return }
+        // A read still under way from before access was taken is dropped too.
         ticket &+= 1
+        guard access == .granted else { events = nil; return }
         let current = ticket
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: now)
@@ -75,6 +76,7 @@ final class PaletteSchedule: ObservableObject {
             let all = Self.read(store, from: start, to: end)
             await MainActor.run { [weak self] in
                 guard let self, self.ticket == current else { return }
+                guard self.access == .granted else { self.events = nil; return }
                 self.events = Array(all.prefix(Self.listLimit))
                 self.totalCount = all.count
                 self.loadedAt = Date()

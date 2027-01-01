@@ -501,7 +501,10 @@ struct MenuBarLayoutEditor: View {
                 Spacer()
                 Button("Cancel") { naming = false }.keyboardShortcut(.cancelAction)
                 AOMSaveButton("Save Preset", missing: presetName.aomIsBlank ? [.init(message: "Type a name.") { presetNameFocused = true }] : []) {
-                    MenuBarPresets.saveCurrent(as: presetName)
+                    guard MenuBarPresets.saveCurrent(as: presetName) else {
+                        GestureHUD.shared.show(title: "Couldn’t Save", detail: "The saved presets couldn’t be read, so they were left as they are.", kind: .failure)
+                        return
+                    }
                     naming = false
                     reloadPresets()
                 }

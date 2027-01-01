@@ -74,8 +74,9 @@ struct MenuBarScenesSheet: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    monitor.setScenes(draft)
-                    dismiss()
+                    if monitor.setScenes(draft) { dismiss() } else {
+                        GestureHUD.shared.show(title: "Couldn’t Save", detail: "The saved rules couldn’t be read, so they were left as they are.", kind: .failure)
+                    }
                 }
                 .keyboardShortcut(.defaultAction)
                 .aomPrimaryButton()

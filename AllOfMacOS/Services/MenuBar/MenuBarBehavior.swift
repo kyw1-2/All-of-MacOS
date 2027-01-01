@@ -594,10 +594,11 @@ enum MenuBarPresets {
         return out.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    static func saveCurrent(as name: String) {
+    @discardableResult
+    static func saveCurrent(as name: String) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        update { upserting(Preset(name: trimmed, sections: MenuBarSectionStore.all), into: $0) }
+        guard !trimmed.isEmpty else { return false }
+        return update { upserting(Preset(name: trimmed, sections: MenuBarSectionStore.all), into: $0) }
     }
 
     @MainActor
