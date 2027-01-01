@@ -82,7 +82,7 @@ public enum AOMWorldClock {
               var hour = Int(parts[0]) else { return nil }
         if parts.count == 2 { guard parts[1].count == 2, let value = Int(parts[1]) else { return nil }; minute = value }
         else if offset == 0, minute == 0, !raw.contains("시") { return nil }   // a bare number is not a time
-        guard offset == 0 || (1...12).contains(hour) else { return nil }
+        guard offset == 0 || (offset == -1 ? 0...12 : 1...12).contains(hour) else { return nil }   // "오전 0시" is midnight
         if offset == 12, hour < 12 { hour += 12 } else if offset == -1, hour == 12 { hour = 0 }
         guard (0...23).contains(hour), (0...59).contains(minute) else { return nil }
         return (hour, minute)

@@ -37,6 +37,7 @@ final class AOM90UtilitiesTests: XCTestCase {
         }
         XCTAssertEqual(AOMTimerQuery.parse("타이머 2분 반 반죽"), .init(seconds: 150, label: "반죽"))
         XCTAssertEqual(AOMTimerQuery.parse("타이머 2분 반죽"), .init(seconds: 120, label: "반죽"))
+        XCTAssertNil(AOMTimerQuery.parse("타이머 -3분 20초"))
     }
 
     func testOtherLinesStaySearches() {

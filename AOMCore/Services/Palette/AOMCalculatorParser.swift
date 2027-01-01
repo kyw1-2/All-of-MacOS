@@ -176,7 +176,7 @@ public enum AOMCalcLexer {
                 case .whole:
                     let tail = (word + String(chars[index...])).filter { !$0.isWhitespace }
                     guard case .word(let target)? = tokens.last?.kind else { throw AOMCalcError.syntax }
-                    let question = tail.replacing(#/(?:이야|야|이지|지|죠|이에요|예요|에요|인가요?|일까)$/#, with: "")
+                    let question = tail.replacing(#/(?:이야|야|이지|지|죠|이에요|예요|에요|인가요?|일까|이나 ?돼요?|나 ?돼요?|나 ?되나요?|나 ?될까요?|나)$/#, with: "")
                     let degrees = target == "°F" || target == "°C"
                     let unit = AOMCalculatorUnits.lookup(target)
                     guard question == "얼마" || degrees && question == "몇도"

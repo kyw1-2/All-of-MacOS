@@ -78,6 +78,13 @@ final class AOM931Read07Tests: XCTestCase {
             XCTAssertEqual(calendar.component(.hour, from: found.date), start, text)
             XCTAssertEqual(found.duration, TimeInterval(minutes * 60), text)
         }
+        // A dash or 부터 that no time stands before leaves the time its half of the day.
+        for (text, title, start) in [("회의 - 오전 3시", "회의", 3), ("내일부터 오전 5시 수영", "수영", 5), ("내일까지 보고서 오전 2시", "보고서", 2)] {
+            let found = try XCTUnwrap(QuickEntryParser.parse(text, now: now, calendar: calendar), text)
+            XCTAssertEqual(found.title, title, text)
+            XCTAssertEqual(calendar.component(.hour, from: found.date), start, text)
+        }
+        XCTAssertEqual(QuickEntryParser.parse("밤 11시부터 오전 0시까지 회의", now: now, calendar: calendar)?.duration, 3_600)
         for text in ["9시~25시 회의", "10:00-12:65 회의", "9시부터 오전 15시까지 회의", "9시~24시 30분 회의"] {
             XCTAssertNil(QuickEntryParser.parse(text, now: now, calendar: calendar), text)
         }

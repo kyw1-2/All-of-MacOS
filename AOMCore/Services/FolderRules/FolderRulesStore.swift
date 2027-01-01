@@ -185,9 +185,11 @@ public final class FolderRulesStore: Sendable {
     }
 
     func loadActivity() -> [FolderRuleActivity] {
-        guard let data = try? Data(contentsOf: activityURL),
-              let activity = try? Self.decoder().decode([FolderRuleActivity].self, from: data) else { return [] }
-        return activity
+        guard let data = try? Data(contentsOf: activityURL) else { return [] }
+        if let activity = try? Self.decoder().decode([FolderRuleActivity].self, from: data) { return activity }
+        // 9.16: the next run writes over it.
+        _ = keepCopy(of: data, "activity.damaged")
+        return []
     }
 
     public func save(activity: [FolderRuleActivity]) throws {

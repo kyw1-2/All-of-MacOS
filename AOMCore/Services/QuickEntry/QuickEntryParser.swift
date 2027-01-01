@@ -35,8 +35,11 @@ public enum QuickEntryParser {
             let range = NSRange(text.startIndex..., in: text)
             guard let match = regex.firstMatch(in: text, range: range), let whole = Range(match.range, in: text) else { return nil }
             if beforeEnd {
-                let prefix = text[..<whole.lowerBound].trimmingCharacters(in: .whitespaces)
-                if prefix.hasSuffix("부터") || prefix.last.map({ "-–~".contains($0) }) == true { return nil }
+                // Only after a time: "내일부터 오후 3시" and "회의 - 오전 3시" say when it starts.
+                var prefix = text[..<whole.lowerBound].trimmingCharacters(in: .whitespaces)
+                let marks = prefix.hasSuffix("부터") ? 2 : prefix.last.map { "-–~".contains($0) } == true ? 1 : 0
+                prefix = prefix.dropLast(marks).trimmingCharacters(in: .whitespaces)
+                if marks > 0, prefix.range(of: #"(?:\d|\d\s*[시분]|시\s*반|정오|자정)$"#, options: .regularExpression) != nil { return nil }
             }
             var groups: [String] = []
             for index in 1..<max(1, match.numberOfRanges) {
@@ -87,8 +90,9 @@ public enum QuickEntryParser {
 
         if let g = take(#"(?<![\d−-])(?:(\d+)\s*년\s*)?(\d+)\s*월\s*(\d+)\s*일(?:에|날)?"#) {
             if !g[0].isEmpty {
-                guard g[0].count == 4, let stated = Int(g[0]), stated > 0 else { return nil }
-                year = stated
+                // "27년 3월 5일" is 2027.
+                guard g[0].count == 4 || g[0].count == 2, let stated = Int(g[0]), stated > 0 else { return nil }
+                year = g[0].count == 2 ? 2000 + stated : stated
             }
             monthDay = (Int(g[1]) ?? 0, Int(g[2]) ?? 0)
         } else if let g = take(#"(?<![\d/.])(\d{1,2})/(\d{1,2})(?![\d/.])"#) {
@@ -101,7 +105,7 @@ public enum QuickEntryParser {
         }
         if monthDay == nil, inMonth == nil {
             // 9.3.1: "내일모레" is one word for the day after tomorrow; it was read as tomorrow.
-            if let g = take(#"(내일\s*모레|오늘|내일|모레|글피)(?:은|에)?(?=\s|$|[가-힣])"#) {
+            if let g = take(#"(내일\s*모레|오늘|내일|모레|글피)(?:은|에|부터|까지)?(?=\s|$|[가-힣])"#) {
                 dayOffset = g[0].hasSuffix("모레") ? 2 : ["오늘": 0, "내일": 1, "글피": 3][g[0]]
             } else if let g = take(#"\b(today|tonight|tomorrow)\b"#) {
                 dayOffset = g[0].lowercased() == "tomorrow" ? 1 : 0
@@ -311,7 +315,7 @@ public enum QuickEntryParser {
     /// "밤 11시~1시" the next day.
     private static func finishMinute(from start: Int, to hour: Int, _ minute: Int, _ meridiem: Meridiem?, explicitClock: Bool) -> Int? {
         guard (0...24).contains(hour), (0...59).contains(minute), hour != 24 || minute == 0,
-              meridiem == nil || (1...12).contains(hour) else { return nil }
+              meridiem == nil || (meridiem == .am ? 0...12 : 1...12).contains(hour) else { return nil }
         let said: [Int]
         switch meridiem {
         case .am?: said = [hour % 12]
