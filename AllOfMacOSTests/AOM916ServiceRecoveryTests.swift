@@ -4,6 +4,17 @@ import XCTest
 
 @MainActor
 final class AOM916ServiceRecoveryTests: XCTestCase {
+    func testLateFocusNoteBelongsToTheRoundThatAsked() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let notes = FocusNotes(directory: folder)
+        let now = Date()
+        notes.recordRound(ended: now, minutes: 25, asksForNote: true)
+        notes.recordRound(ended: now.addingTimeInterval(300), minutes: 5, asksForNote: false)
+        notes.note("first")
+        XCTAssertEqual(notes.rounds.first(where: { $0.minutes == 25 })?.text, "first")
+        XCTAssertEqual(notes.rounds.first(where: { $0.minutes == 5 })?.text, "")
+    }
+
     func testReturningDeviceNeedsANewSourceOnANewBus() {
         var bus: AppAudioRenderBus? = AppAudioRenderBus()
         let token = SharedOutputRenderer.SourceToken(id: UUID(), uid: "desk", deviceID: 1, bus: bus!)
