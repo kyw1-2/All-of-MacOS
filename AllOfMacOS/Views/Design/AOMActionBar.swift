@@ -457,8 +457,9 @@ struct AOMBarButton: View {
     @State private var hovering = false
 
     private var ink: Color {
-        if role == .destructive { return AOMColor.dangerText }
-        return primary || hovering ? AOMColor.text : AOMColor.textGuide
+        // 9.16: macOS paints this bar, in Dark a grey on which the quiet ink was under 3:1.
+        // The first action still leads by its weight and its fill.
+        role == .destructive ? AOMColor.dangerText : AOMColor.text
     }
 
     private var label: some View {

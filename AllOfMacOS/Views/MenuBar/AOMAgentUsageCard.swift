@@ -64,8 +64,8 @@ struct AOMAgentUsageLine: View {
                                         open: open, disclose: {
                         if expanded == cell.agent { dismiss() } else { expanded = cell.agent }
                     }) {
-                        AOMAgentRingCell(cell: cell, isNarrow: cells.count > 3)
-                            .padding(.vertical, cells.count > 3 ? AOMSpace.x1 : 0)
+                        AOMAgentRingCell(cell: cell, isNarrow: cells.count > 2)
+                            .padding(.vertical, cells.count > 2 ? AOMSpace.x1 : 0)
                             .frame(maxWidth: .infinity, minHeight: AOMSize.actionRow)
                             .background(expanded == cell.agent ? AOMColor.chromeSelection : Color.clear,
                                         in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
@@ -415,8 +415,8 @@ enum AOMAgentUsage {
     }
 }
 
-/// The panel's: a ring and small figures beside it, or under it where a fourth
-/// agent leaves no room for them there.
+/// The panel's: a ring and small figures beside it, or under it from three
+/// agents on. 9.16: beside three rings "Used up" touched the next ring.
 struct AOMAgentRingCell: View {
     let cell: AOMAgentUsage.Cell
     var isNarrow = false

@@ -682,7 +682,7 @@ struct AOMSelectionBar: View {
                 ViewThatFits(in: .horizontal) {
                     ForEach((1...context.details.count).reversed(), id: \.self) { count in
                         Text(Array(context.details.prefix(count)).aomMetaLine())
-                            .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide).lineLimit(1).fixedSize()
+                            .aomText(AOMFont.callout.monospacedDigit(), AOMColor.text).lineLimit(1).fixedSize()
                     }
                     Color.clear.frame(width: 0, height: 0)
                 }
