@@ -69,6 +69,14 @@ struct FilesFavoriteRow: View {
             AOMBarAction(id: "remove", title: "Remove from Favorites", identity: .neutral("minus.circle"), run: remove, role: .destructive, startsGroup: true)]
     }
 
+    private static let removal = "Take it off this list. The folder and its files stay where they are."
+
+    private func open() {
+        guard !FilesPageSamples.enabled, let folder = FilesPath.jumpFolder(for: path),
+              folder.path == FilesPath.key(path) else { return }
+        NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder.path)
+    }
+
     /// The folder button, missing state, shortcut and Remove.
     private var rowContent: some View {
         HStack(spacing: AOMSpace.x2) {
@@ -115,15 +123,20 @@ struct FilesFavoriteRow: View {
                 AOMKeycap(text: shortcut)
                     .accessibilityHidden(true)
             }
-            if exists {
-                AOMIconButton("arrow.up.forward.square", label: "Open \(name) in Finder") {
-                    guard !FilesPageSamples.enabled, let folder = FilesPath.jumpFolder(for: path),
-                          folder.path == FilesPath.key(path) else { return }
-                    NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder.path)
+            // 9.16.0: by name where there is room; an arrow and a minus had to be tried.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AOMSpace.x1) {
+                    if exists { Button("Open", action: open).help("Open \(name) in Finder").accessibilityLabel("Open \(name) in Finder") }
+                    Button("Remove", action: remove).help(Self.removal).accessibilityLabel("Remove \(name) from favorites")
                 }
-                .disabled(FilesPageSamples.enabled)
+                .buttonStyle(AOMSoftButtonStyle())
+                .controlSize(.small)
+                .fixedSize()
+                HStack(spacing: AOMSpace.x1) {
+                    if exists { AOMIconButton("arrow.up.forward.square", label: "Open \(name) in Finder", action: open) }
+                    AOMIconButton("minus.circle", label: "Remove \(name) from favorites", help: Self.removal, action: remove)
+                }
             }
-            AOMIconButton("minus.circle", label: "Remove \(name) from favorites", action: remove)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x0_5)
@@ -399,7 +412,7 @@ private struct FilesShelfDropZone: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 Text(targeted ? "Release to Add to Shelf" : "Drop Files Here").aomText(AOMFont.cardTitle, AOMColor.text)
-                Text("Originals stay in place.").aomText(AOMFont.callout, AOMColor.textGuide)
+                Text("Originals stay in place. Taking one off the shelf deletes nothing.").aomText(AOMFont.callout, AOMColor.textGuide)
             }
             .layoutPriority(1)
             Spacer(minLength: 0)

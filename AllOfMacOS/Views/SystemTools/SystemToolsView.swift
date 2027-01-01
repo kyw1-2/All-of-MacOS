@@ -122,7 +122,7 @@ struct SystemToolsView: View {
                 AOMPageHeader(searching ? "Search Results" : "This Mac",
                               subtitle: searching ? nil : "macOS \(SystemInfo.versionText(ProcessInfo.processInfo.operatingSystemVersion)), \(SystemToolCatalog.available.count) tools",
                               status: searching ? AOMStatus(projection.count == 1 ? "1 tool" : "\(projection.count) tools", tone: .neutral) : nil,
-                              help: "Search all categories. Star a tool to keep it at the top.") {
+                              help: "A switch turns something on or off. ▶ runs at once. › opens a window first, where nothing has happened yet. Search looks through all categories; a star keeps a tool at the top.") {
                     Button { AOMSetupRoute.stats.open() } label: {
                         Label("Menu Bar Stats", systemImage: "cpu")
                     }

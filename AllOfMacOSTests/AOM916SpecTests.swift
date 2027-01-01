@@ -354,3 +354,19 @@ final class MenuBarReadSummaryTests: XCTestCase {
         XCTAssertEqual(summary(18, 2, reading: true).outcome, .reading)
     }
 }
+
+// MARK: - Part 11: what a press of a system tool does
+
+final class SystemToolPressTests: XCTestCase {
+    func testTheThreeKindsSayWhatAPressDoes() {
+        XCTAssertEqual(SystemToolPress(.toggle, picks: false, isOn: true).words, "Turns off")
+        XCTAssertEqual(SystemToolPress(.toggle, picks: false, isOn: false).words, "Turns on")
+        XCTAssertEqual(SystemToolPress(.command, picks: false, isOn: nil).words, "Runs at once")
+        XCTAssertEqual(SystemToolPress(.sheet, picks: false, isOn: nil).words, "Opens a window first")
+    }
+
+    func testASwitchWhoseStateIsNotKnownIsNotDrawnAsOne() {
+        XCTAssertEqual(SystemToolPress(.toggle, picks: false, isOn: nil), .runs)
+        XCTAssertEqual(SystemToolPress(.command, picks: true, isOn: nil), .opens)
+    }
+}

@@ -23,6 +23,51 @@ private struct SystemToolFavoriteButton: View {
     }
 }
 
+/// 9.16.0: what a press does, told before it: a switch turns on or off, ▶ does
+/// it at once, and an arrow opens a window in which nothing has happened yet.
+enum SystemToolPress: Equatable {
+    case toggles(Bool), runs, opens
+
+    /// `isOn`: nil where it isn't known, so no switch says that it is.
+    init(_ kind: SystemToolKind, picks: Bool, isOn: Bool?) {
+        if picks { self = .opens; return }
+        switch kind {
+        case .sheet: self = .opens
+        case .toggle: self = isOn.map(SystemToolPress.toggles) ?? .runs
+        case .command: self = .runs
+        }
+    }
+
+    var words: String {
+        switch self {
+        case .toggles(true): return "Turns off"
+        case .toggles(false): return "Turns on"
+        case .runs: return "Runs at once"
+        case .opens: return "Opens a window first"
+        }
+    }
+}
+
+/// Drawn only: the whole tile is the button.
+private struct SystemToolPressMark: View {
+    let press: SystemToolPress
+
+    var body: some View {
+        Group {
+            switch press {
+            case .toggles(let isOn):
+                Toggle("", isOn: .constant(isOn)).labelsHidden().toggleStyle(.switch).controlSize(.mini)
+            case .runs:
+                Image(systemName: "play.fill").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            case .opens:
+                Image(systemName: "chevron.right").font(AOMFont.callout.weight(.semibold)).foregroundStyle(AOMColor.textGuide)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// 7.46 (Paste's and CleanShot's objects): a tool as a tile of its own — a
 /// monochrome glyph, the name, its live reading in words, and one action at
 /// the foot ("Run", "Show", "Choose App…"). Favourites show a star at the top.
@@ -42,9 +87,9 @@ struct SystemToolTile: View {
         if dropApp != nil { return "Choose App…" }
         if info.id == .bluetooth { return "Choose Device…" }
         switch info.kind {
-        case .sheet: return "Show"
+        case .sheet: return "Open Details"
         case .toggle: return "Toggle"
-        case .command: return "Run"
+        case .command: return "Run Now"
         }
     }
 
@@ -59,15 +104,17 @@ struct SystemToolTile: View {
 
     /// 9.10: the whole module is the button; what a press does stands under the name.
     var body: some View {
+        let press = SystemToolPress(info.kind, picks: dropApp != nil || info.id == .bluetooth, isOn: nil)
         Button(action: run) {
             AOMModuleFace(title: info.title, detail: reading ?? actionTitle, symbol: info.symbol, isBusy: isRunning,
                           detailInk: state?.tone == .success && !isRunning ? AOMColor.successText : nil) {
+                SystemToolPressMark(press: press)
                 Color.clear.frame(width: AOMIcon.hitArea, height: 1)
             }
         }
         .buttonStyle(AOMModuleButtonStyle())
         .disabled(isRunning)
-        .help(reading.map { "\(info.help)\n\($0)" } ?? info.help)
+        .help([info.help, reading, press.words + "."].compactMap { $0 }.joined(separator: "\n"))
         .accessibilityLabel("\(actionTitle) \(info.title)")
         .accessibilityValue(reading ?? "")
         .accessibilityHint(info.help)
@@ -118,16 +165,18 @@ struct SystemToggleTile: View {
     /// 9.10: Control Center's module: pressed anywhere, lit while it is on.
     var body: some View {
         let toggles = Self.exposesToggle(info.id, state: state), lit = toggles && isOn
+        let press = SystemToolPress(.toggle, picks: info.id == .bluetooth, isOn: toggles ? isOn : nil)
         Button(action: run) {
             AOMModuleFace(title: info.title, detail: stateLine, symbol: info.symbol, lit: lit, isBusy: isRunning) {
+                SystemToolPressMark(press: press)
                 Color.clear.frame(width: AOMIcon.hitArea, height: 1)
             }
         }
         .buttonStyle(AOMModuleButtonStyle(lit: lit))
         .disabled(isRunning)
-        .help(info.help)
+        .help("\(info.help)\n\(press.words).")
         .contextMenu {
-            Button("Run") { run() }.disabled(isRunning)
+            Button("Run Now") { run() }.disabled(isRunning)
             Button(isFavorite ? "Remove from Favorites" : "Add to Favorites", action: toggleFavorite)
         }
         .accessibilityLabel(info.title)

@@ -30,3 +30,20 @@ struct FilesToolDirectory: View {
         .accessibilityHint(entry.summary)
     }
 }
+
+/// 9.16.0: the name of one of the page's four parts.
+struct FilesPart: View {
+    let title: String
+    let detail: String
+
+    init(_ title: String, detail: String) {
+        self.title = title
+        self.detail = detail
+    }
+
+    var body: some View {
+        AOMSectionTitle(title, detail: detail)
+            // Closer to what it names than to what stands over it.
+            .padding(.bottom, AOMSpace.titleGap - AOMSpace.sectionGap)
+    }
+}

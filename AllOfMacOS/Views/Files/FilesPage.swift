@@ -129,6 +129,8 @@ struct FilesPage: View {
             // Stage a file, or open the folder where the work already is.
             FilesShelfSection(settings: settings, shelf: shelf, toast: toast, openShortcutSettings: openShortcutSettings,
                               quickLook: quickLook)
+            // 9.16.0: keep, open, work on, and set up, each under its own name.
+            FilesPart("Open", detail: "The newest files, and folders one click away")
             // The tiles' own gap, so their edges line up.
             FilesAdaptiveColumns(minimumColumnWidth: 316, spacing: AOMSpace.x3) {
                 FilesRecentSection(recent: recent, scope: recentBinding, files: recentFiles,
@@ -136,7 +138,9 @@ struct FilesPage: View {
                                    selection: selection, onSelect: { selection = $0 })
                 favoritesSection
             }
+            FilesPart("Work on Files", detail: "Each opens its own window and says what becomes of the original")
             FilesToolDirectory(model: tools)
+            FilesPart("Set Up", detail: "What AOM adds to Finder and to Open and Save dialogs")
             InFinderSection()
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
@@ -449,7 +453,7 @@ struct FilesPage: View {
 
     private var favoritesSection: some View {
         AOMSection("Favorites", detail: favorites.isEmpty ? nil : "\(favorites.count)",
-                   help: "The dialog panel lists these folders in this order. With the shortcut option on, ⌘⌥1 goes to the first, ⌘⌥2 to the second and so on.") {
+                   help: "Removing one takes it off this list; the folder and its files stay. The dialog panel lists these folders in this order. With the shortcut option on, ⌘⌥1 goes to the first, ⌘⌥2 to the second and so on.") {
             if favorites.isEmpty {
                 AOMInlineEmpty(symbol: "star", message: "No favorites yet. Drag a folder here.")
             }
