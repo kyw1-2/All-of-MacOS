@@ -200,6 +200,20 @@ final class KoreanDayTests: XCTestCase {
         XCTAssertEqual(AOMWeekdayAnswer.answer("5영업일 뒤", now: now, calendar: calendar)?.copy, "2027-01-08")
     }
 
+    func testWorldClockDoesNotNormalizeImpossibleTimes() throws {
+        let seoul = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 15)))
+        func answer(_ text: String) -> String? { AOMWorldClock.answer(text, now: now, here: seoul)?.copy }
+        XCTAssertEqual(answer("서울 오전 12시 뉴욕"), "10:00")
+        XCTAssertEqual(answer("서울 오후 12시 뉴욕"), "22:00")
+        XCTAssertEqual(answer("3pm in tokyo"), "15:00")
+        for input in ["서울 오전 15시 뉴욕", "서울 오후 0시 뉴욕", "서울 3시-1분 뉴욕", "서울 3시30분반 뉴욕"] {
+            XCTAssertNil(answer(input), input)
+        }
+        let gap = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 3, day: 14, hour: 20)))
+        XCTAssertNil(AOMWorldClock.answer("뉴욕 02:30 서울", now: gap, here: seoul))
+    }
+
     func testTimesAndMoneyAskedInKorean() {
         let seoul = TimeZone(identifier: "Asia/Seoul")!, now = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 9))!
         for (text, copy) in [("뉴욕 몇 시", "19:00"), ("지금 하와이는 몇 시야?", "14:00"), ("뉴욕 오후 3시는 한국 몇 시", "05:00"), ("한국시간 오후 3시 뉴욕", "01:00")] {

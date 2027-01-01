@@ -69,9 +69,10 @@ public enum AOMWorldClock {
             break
         }
         var minute = 0
-        if text.hasSuffix("반") { minute = 30; text.removeLast() }
+        if text.hasSuffix("반") { guard text.hasSuffix("시반") else { return nil }; minute = 30; text.removeLast() }
         if text.hasSuffix("분"), let at = text.firstIndex(of: "시") {
-            guard let value = Int(text[text.index(after: at)..<text.index(before: text.endIndex)]) else { return nil }
+            let digits = text[text.index(after: at)..<text.index(before: text.endIndex)]
+            guard digits.allSatisfy(\.isNumber), let value = Int(digits) else { return nil }
             minute = value
             text = String(text[..<text.index(after: at)])
         }
@@ -81,6 +82,7 @@ public enum AOMWorldClock {
               var hour = Int(parts[0]) else { return nil }
         if parts.count == 2 { guard parts[1].count == 2, let value = Int(parts[1]) else { return nil }; minute = value }
         else if offset == 0, minute == 0, !raw.contains("시") { return nil }   // a bare number is not a time
+        guard offset == 0 || (1...12).contains(hour) else { return nil }
         if offset == 12, hour < 12 { hour += 12 } else if offset == -1, hour == 12 { hour = 0 }
         guard (0...23).contains(hour), (0...59).contains(minute) else { return nil }
         return (hour, minute)
@@ -123,7 +125,9 @@ public enum AOMWorldClock {
         guard let time else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = source
-        guard let date = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: now) else { return nil }
+        guard let date = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: now),
+              calendar.isDate(date, inSameDayAs: now), calendar.component(.hour, from: date) == time.hour,
+              calendar.component(.minute, from: date) == time.minute else { return nil }
         let shown = format(date, in: target, locale: locale, withDay: true)
         let asked = format(date, in: source, locale: locale, withDay: false)
         return AOMWorldAnswer(title: shown.time, subtitle: "\(asked.time) \(place(source)) → \(place(target)) · \(shown.day)",
