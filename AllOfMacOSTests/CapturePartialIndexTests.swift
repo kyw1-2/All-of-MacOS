@@ -148,6 +148,36 @@ final class CapturePartialIndexTests: XCTestCase {
         }
     }
 
+    func testFailedIndexDoesNotOrphanANewCaptureOrRelinkAnEdit() throws {
+        try withFixture { f in
+            let id = UUID()
+            try f.seed([id])
+            try f.png.write(to: f.image(id))
+            let history = CaptureHistory(directory: f.folder)
+            CaptureHistory.drainPendingWritesForQuit()
+            let original = try Data(contentsOf: f.manifest)
+            try FileManager.default.removeItem(at: f.manifest)
+            try FileManager.default.createDirectory(at: f.manifest, withIntermediateDirectories: false)
+            let edited = try XCTUnwrap(history.entries.first)
+            XCTAssertNotNil(edited.fileURL)
+            let image = edited.image
+            XCTAssertTrue(history.replaceImage(of: edited, with: image, scale: 2))
+            let added = history.add(CaptureResult(image: image, globalRect: CGRect(x: 0, y: 0, width: 2, height: 2), scale: 1, kind: .area), url: nil)
+            CaptureHistory.drainPendingWritesForQuit()
+            try FileManager.default.removeItem(at: f.manifest)
+            try original.write(to: f.manifest)
+            let reopened = CaptureHistory(directory: f.folder)
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertEqual(reopened.entries.map(\.id), [added.id, id])
+            XCTAssertNil(reopened.entries.last?.fileURL)
+            XCTAssertEqual(reopened.entries.last?.scale, 2)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: f.image(added.id).path))
+            reopened.removeAll()
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertTrue(CaptureHistory(directory: f.folder).entries.isEmpty)
+        }
+    }
+
     func testFailedClearKeepsPixelsUntilAnIndexRetryCommits() throws {
         try withFixture { f in
             let id = UUID()
