@@ -138,13 +138,13 @@ final class BluetoothBatteries: ObservableObject {
         timer?.invalidate(); timer = nil
     }
 
-    fileprivate func connection(name: String, address: String, token: IOBluetoothUserNotification) {
-        guard watching, token === connectToken else { return }
+    fileprivate func connection(name: String, address: String) {
+        guard watching else { return }
         refresh(reason: knownConnected.contains(address) ? .periodic : .connected(name: name, address: address))
     }
 
-    fileprivate func disconnection(address: String, token: IOBluetoothUserNotification) {
-        guard watching, token === disconnects[address] else { return }
+    fileprivate func disconnection(address: String) {
+        guard watching else { return }
         knownConnected.remove(address)
         disconnects.removeValue(forKey: address)?.unregister()
         generation &+= 1
@@ -311,13 +311,13 @@ final class BluetoothConnectSink: NSObject {
         let name = device.name ?? "", address = device.addressString ?? ""
         // The levels show up a few seconds after the link comes up.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-            MainActor.assumeIsolated { BluetoothBatteries.shared.connection(name: name, address: address, token: note) }
+            MainActor.assumeIsolated { BluetoothBatteries.shared.connection(name: name, address: address) }
         }
     }
 
     @objc func disconnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         let address = device.addressString ?? ""
-        AOMMain.async { BluetoothBatteries.shared.disconnection(address: address, token: note) }
+        AOMMain.async { BluetoothBatteries.shared.disconnection(address: address) }
     }
 }
 

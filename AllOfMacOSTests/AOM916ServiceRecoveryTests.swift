@@ -33,9 +33,15 @@ final class AOM916ServiceRecoveryTests: XCTestCase {
 
     func testWindowReturnNeverPicksTheFirstOfOverlappingSiblings() {
         let frame = CGRect(x: 40, y: 0, width: 900, height: 700)
-        XCTAssertNil(WindowReturn.uniqueMatch(pid: 17, frame: frame, among: [(17, frame), (17, frame)]))
-        XCTAssertEqual(WindowReturn.uniqueMatch(pid: 17, frame: frame, among: [(3, frame), (17, frame)]), 1)
-        XCTAssertNil(WindowReturn.uniqueMatch(pid: 17, frame: frame, among: [(17, frame.offsetBy(dx: 90, dy: 0))]))
+        XCTAssertEqual(WindowReturn.matches(pid: 17, frame: frame, among: [(17, frame), (17, frame)]), [0, 1])
+        XCTAssertEqual(WindowReturn.matches(pid: 17, frame: frame, among: [(3, frame), (17, frame)]), [1])
+        XCTAssertEqual(WindowReturn.matches(pid: 17, frame: frame, among: [(17, frame.offsetBy(dx: 90, dy: 0))]), [])
+        func place(_ window: UInt32, _ x: CGFloat) -> WindowReturnPlan.Place {
+            .init(window: window, pid: 17, display: "monitor", part: CGRect(x: x, y: 0, width: 0.5, height: 1))
+        }
+        XCTAssertTrue(WindowReturn.goTogether([1, 2], with: place(1, 0), moves: [place(1, 0), place(2, 0)]), "two full windows go back to one place")
+        XCTAssertFalse(WindowReturn.goTogether([1, 2], with: place(1, 0), moves: [place(1, 0), place(2, 0.5)]), "which is which isn't known")
+        XCTAssertFalse(WindowReturn.goTogether([1, 2], with: place(1, 0), moves: [place(1, 0)]), "one of them stays")
     }
 
     func testBluetoothDenialStopsMonitoringButNotInitialAuthorization() {

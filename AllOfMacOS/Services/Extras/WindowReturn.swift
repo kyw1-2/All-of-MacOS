@@ -141,9 +141,16 @@ final class WindowReturn: AOMExtraService {
         if now.count > 1 { writeSoon() }
     }
 
-    nonisolated static func uniqueMatch(pid: pid_t, frame: CGRect, among windows: [(pid_t, CGRect)]) -> Int? {
-        let matches = windows.indices.filter { windows[$0].0 == pid && WindowGeometry.close(windows[$0].1, frame) }
-        return matches.count == 1 ? matches.first : nil
+    nonisolated static func matches(pid: pid_t, frame: CGRect, among windows: [(pid_t, CGRect)]) -> [Int] {
+        windows.indices.filter { windows[$0].0 == pid && WindowGeometry.close(windows[$0].1, frame) }
+    }
+
+    /// Windows of one app that lie on one another can't be told apart. That
+    /// matters only when they don't all go to the same place.
+    nonisolated static func goTogether(_ windows: [CGWindowID], with move: WindowReturnPlan.Place, moves: [WindowReturnPlan.Place]) -> Bool {
+        windows.contains(move.window) && windows.allSatisfy { window in
+            moves.contains { $0.window == window && $0.display == move.display && $0.part == move.part }
+        }
     }
 
     private func putBack(_ before: [WindowReturnPlan.Place]) {
@@ -157,16 +164,16 @@ final class WindowReturn: AOMExtraService {
         WindowManager.shared.readWindows(holdsPlacing: false) { [weak self] windows in
             guard let self, self.epoch == request, !self.isAsleep, !ScreenLock.isLocked, AXIsProcessTrusted(),
                   self.displays == DisplayTopology.currentIDs, let windows else { return }
-            let live = SwitcherWindowReader.serverWindows().filter { $0.layer == 0 }
+            let live = SwitcherWindowReader.serverWindows().filter { $0.layer == 0 && $0.isOnScreen }
             let serverFrames = live.map { ($0.pid, $0.frame) }
             let appFrames = windows.map { ($0.target.pid, $0.frame) }
             var used = Set<Int>()
             let placements = moves.compactMap { move -> (WindowManager.Target, CGRect)? in
                 guard let frame = frames[move.window], let screen = ids.firstIndex(of: move.display), screens.indices.contains(screen),
-                      let row = Self.uniqueMatch(pid: move.pid, frame: frame, among: serverFrames),
-                      live[row].isOnScreen, live[row].windowID == move.window,
-                      let index = Self.uniqueMatch(pid: move.pid, frame: frame, among: appFrames),
-                      used.insert(index).inserted else { return nil }
+                      case let rows = Self.matches(pid: move.pid, frame: frame, among: serverFrames),
+                      Self.goTogether(rows.map { live[$0].windowID }, with: move, moves: moves),
+                      case let same = Self.matches(pid: move.pid, frame: frame, among: appFrames), same.count == rows.count,
+                      let index = same.first(where: { used.insert($0).inserted }) else { return nil }
                 return (windows[index].target, WindowGeometry.snapFrame(normalized: move.part, visible: screens[screen].visible))
             }
             guard !placements.isEmpty else { return }
