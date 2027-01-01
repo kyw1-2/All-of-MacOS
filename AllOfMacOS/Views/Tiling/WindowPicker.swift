@@ -113,16 +113,12 @@ private struct WindowPickerView: View {
     var body: some View {
         let visible = filtered
         VStack(spacing: 0) {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary)
-                TextField("Search windows", text: $search)
-                    .textFieldStyle(.plain).focusEffectDisabled()
-                    .font(AOMFont.body)
-                    .focused($isSearching)
-                    // 9.3.1: typed down to one window, Return takes it.
-                    .onSubmit { if visible.count == 1 { onSelect(visible[0]) } }
-            }
-            .padding(AOMSpace.x3)
+            TextField("Search windows", text: $search)
+                .focused($isSearching)
+                // 9.3.1: typed down to one window, Return takes it.
+                .onSubmit { if visible.count == 1 { onSelect(visible[0]) } }
+                .aomSearchBox($search)
+                .padding(AOMSpace.x3)
             AOMDivider()
 
             ScrollView {

@@ -134,22 +134,13 @@ struct BrowseActionsSheet: View {
                 .help("Close without adding")
                 .accessibilityLabel("Close")
             }
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
-                TextField("Search actions", text: $query)
-                    .textFieldStyle(.plain).focusEffectDisabled()
-                    // 9.3.1: ↑ and ↓ go through the list while the keys are here, as in
-                    // the launcher; Return adds what is chosen.
-                    .onKeyPress(.downArrow) { step(1) }
-                    .onKeyPress(.upArrow) { step(-1) }
-                    .accessibilityLabel("Search actions")
-                if !query.isEmpty {
-                    AOMIconButton("xmark.circle.fill", label: "Clear search") { query = "" }
-                }
-            }
-            .padding(.horizontal, AOMSpace.x3)
-            .frame(height: AOMSize.rowStandard)
-            .background(AOMColor.sunken, in: Capsule())
+            TextField("Search actions", text: $query)
+                // 9.3.1: ↑ and ↓ go through the list while the keys are here, as in
+                // the launcher; Return adds what is chosen.
+                .onKeyPress(.downArrow) { step(1) }
+                .onKeyPress(.upArrow) { step(-1) }
+                .accessibilityLabel("Search actions")
+                .aomSearchBox($query)
         }
         .padding(.horizontal, AOMSpace.x5)
         .padding(.top, AOMSpace.x4)

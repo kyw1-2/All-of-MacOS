@@ -179,30 +179,20 @@ struct MenuBarLayoutEditor: View {
     /// One search field irrespective of the space available. Enter only
     /// selects from the visible scope; it never opens a menu or moves an icon.
     private func finder(first: MenuBarLayoutItem?) -> some View {
-        HStack(spacing: AOMSpace.x1) {
-            Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
-            TextField("Find by app, icon or display", text: $findText)
-                .textFieldStyle(.plain).focusEffectDisabled()
-                .focused($findFocused)
-                .onChange(of: findText) { _, text in
-                    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { matchSection = nil }
-                }
-                .accessibilityLabel("Find a menu bar icon")
-                .help("Search by app, icon, section, display, notch or off screen")
-                .accessibilityHint("Search by app, icon, section, display, notch or off screen")
-                .onExitCommand { findText = ""; findFocused = false }
-                .onSubmit {
-                    guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
-                    if let first { jump(to: first) }
-                }
-            if !findText.isEmpty {
-                AOMIconButton("xmark.circle.fill", label: "Clear") { findText = "" }
+        TextField("Find by app, icon or display", text: $findText)
+            .focused($findFocused)
+            .onChange(of: findText) { _, text in
+                if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { matchSection = nil }
             }
-        }
-        .padding(.horizontal, AOMSpace.x3)
-        .frame(minHeight: AOMSize.rowStandard)
-        .aomCardBackground(radius: AOMSize.rowStandard / 2)
-        .aomFocusRing(findFocused, radius: AOMSize.rowStandard / 2)
+            .accessibilityLabel("Find a menu bar icon")
+            .help("Search by app, icon, section, display, notch or off screen")
+            .accessibilityHint("Search by app, icon, section, display, notch or off screen")
+            .onExitCommand { findText = ""; findFocused = false }
+            .onSubmit {
+                guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
+                if let first { jump(to: first) }
+            }
+            .aomSearchBox($findText)
     }
 
     @ViewBuilder private func searchMatches(_ results: MenuBarIconResults, labels: [String: String]) -> some View {
@@ -990,21 +980,11 @@ struct MenuBarItemSettingsList: View {
     // card over a tertiary caption.
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
-                TextField("Filter apps and icons", text: $filter)
-                    .textFieldStyle(.plain).focusEffectDisabled()
-                    .focused($filterFocused)
-                    .accessibilityLabel("Filter apps and menu bar icons")
-                    .onExitCommand { filter = "" }
-                if !filter.isEmpty {
-                    AOMIconButton("xmark.circle.fill", label: "Clear") { filter = "" }
-                }
-            }
-            .padding(.horizontal, AOMSpace.x3)
-            .frame(minHeight: AOMSize.rowStandard)
-            .background(AOMColor.sunken, in: Capsule())
-            .aomFocusRing(filterFocused, radius: AOMSize.rowStandard / 2)
+            TextField("Filter apps and icons", text: $filter)
+                .focused($filterFocused)
+                .accessibilityLabel("Filter apps and menu bar icons")
+                .onExitCommand { filter = "" }
+                .aomSearchBox($filter)
             let apps = filtered
             if !model.isSample && !trusted {
                 AOMNotice(.warning, "Allow Accessibility to read icons", detail: "Your saved choices stay in place.") {
