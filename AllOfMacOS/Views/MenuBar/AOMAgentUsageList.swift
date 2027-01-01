@@ -116,6 +116,7 @@ struct AOMAgentUsageListRow: View {
             }
             AOMUsageProblem(cell: cell)
             if showsHelp { AOMUsageSetUp(cell: cell) }
+            AOMCodexUseLine(cell: cell)
             if isOpen { details }
         }
     }
@@ -145,6 +146,56 @@ struct AOMUsageMeter: View {
         }
         .frame(maxWidth: .infinity)
     }
+}
+
+/// 9.17: which of its accounts Codex works with, and the press that changes
+/// it: a check mark at the one in use, as macOS has it in its own lists, and a
+/// button at each of the others. Nothing for the other agents, or while Codex
+/// has one account only.
+struct AOMCodexUseLine: View {
+    let cell: AOMAgentUsage.Cell
+    @ObservedObject private var accounts = AgentAccounts.shared
+    @ObservedObject private var codex = CodexSwitch.shared
+
+    var body: some View {
+        if cell.agent == .codex {
+            if let account = cell.account {
+                if !cell.canSetUp, accounts.state(of: account.id).step == nil { AOMCodexUseButton(account: account) }
+            } else if !accounts.accounts(of: .codex).isEmpty, !cell.signsIn {
+                Label("In use in Codex", systemImage: "checkmark").aomText(AOMFont.callout, AOMColor.textGuide)
+                    .help("The account Codex works with on this Mac, in its app and in Terminal")
+            }
+        }
+    }
+}
+
+struct AOMCodexUseButton: View {
+    let account: AgentAccount
+    @ObservedObject private var codex = CodexSwitch.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            if codex.target == account.id, let phase = codex.phase {
+                HStack(spacing: AOMSpace.x2) {
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
+                    Text(phase.words).aomText(AOMFont.callout, AOMColor.text).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.updatesFrequently)
+                    if phase.canCancel { Button("Cancel") { codex.cancel() }.accessibilityLabel("Cancel, \(account.title)") }
+                }
+            } else {
+                Button("Use in Codex") { codex.use(account.id) }
+                    .disabled(codex.target != nil)
+                    .help(Self.help)
+                    .accessibilityLabel("Use \(account.title) in Codex")
+                if let problem = codex.problems[account.id] {
+                    Text(problem).aomText(AOMFont.callout, AOMColor.warningText).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .controlSize(.small)
+    }
+
+    static let help = "Closes Codex, has it work with this account and opens it again. If Codex is at work, AOM waits until it is done. The chats on this Mac stay, and the account in use now stays here, one press away. Codex in Terminal changes with it. Only ever by your press: OpenAI doesn’t allow changing accounts to get around a usage limit."
 }
 
 /// Another account, one press away: its maker's page opens, and the row with
@@ -196,7 +247,8 @@ struct AOMAddAccountMenu: View {
 enum AOMAddAccount {
     static func help(_ agent: CodingAgent, canAdd: Bool) -> String {
         guard canAdd else { return "\(agent.name)’s command isn’t on this Mac yet" }
-        return "Opens the sign-in in your browser; choose the account to add there. \(agent.name) keeps it in a folder of AOM’s own, and the account you work with stays as it is. AOM sees no password and no token."
+        return "Opens the sign-in in your browser; choose the account to add there. \(agent.name) keeps it in a folder of AOM’s own, and the account you work with stays as it is. AOM sees no password."
+            + (agent == .codex ? " OpenAI limits how many paid accounts one Mac can use." : "")
     }
 
     /// The agents that can't have another one, and why.

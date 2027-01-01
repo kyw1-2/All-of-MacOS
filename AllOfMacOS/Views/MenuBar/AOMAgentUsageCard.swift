@@ -204,6 +204,7 @@ struct AOMUsageDetails: View {
             AOMUsageProblem(cell: cell)
             AOMUsageReadings(cell: cell)
             AOMUsageSetUp(cell: cell)
+            AOMCodexUseLine(cell: cell)
             AOMDivider()
             HStack {
                 AOMUsageRefresh(cell: cell)
@@ -367,6 +368,8 @@ enum AOMAgentUsage {
         let agent: CodingAgent
         /// 9.16: nil is the one the agent works with on this Mac.
         var account: AgentAccount? = nil
+        /// 9.17: what the account Codex works with is called, once there was another.
+        var ownTitle: String? = nil
         /// Of the limit with the least left, as in the menu bar. nil: nobody
         /// told it lately, and the ring is dotted.
         let percent: Int?
@@ -384,7 +387,7 @@ enum AOMAgentUsage {
 
         /// Its word is the action: nothing to read first, one press.
         var signsIn: Bool { canSetUp && trouble == .signedOut }
-        var title: String { account?.title ?? agent.name }
+        var title: String { account?.title ?? ownTitle ?? agent.name }
         @MainActor var email: String? { account?.email ?? (account == nil ? AgentAccounts.shared.owners[agent] : nil) }
 
         @MainActor func signIn() {
@@ -425,12 +428,12 @@ enum AOMAgentUsage {
     /// One for each agent. Where it counts its models apart, the fullest
     /// stands for each length; the others are in the help.
     static func cells(_ limits: [AgentLimit], troubles: [CodingAgent: AgentTrouble], present: Set<CodingAgent>,
-                      steps: [CodingAgent: AgentSetUp.Step] = [:], asking: Set<CodingAgent> = [], now: Date) -> [Cell] {
+                      steps: [CodingAgent: AgentSetUp.Step] = [:], asking: Set<CodingAgent> = [], titles: [CodingAgent: String] = [:], now: Date) -> [Cell] {
         CodingAgent.allCases.compactMap { agent in
             let own = limits.filter { $0.agent == agent && $0.account == nil }
             guard !own.isEmpty || present.contains(agent) else { return nil }
             let trouble = troubles[agent], step = steps[agent]
-            return cell(agent, nil, own, trouble: trouble, step: step, busy: asking.contains(agent), problem: nil,
+            return cell(agent, nil, title: titles[agent], own, trouble: trouble, step: step, busy: asking.contains(agent), problem: nil,
                         canSetUp: step == nil && AgentSetUp.title(trouble, of: agent) != nil, now: now)
         }
     }
@@ -446,9 +449,9 @@ enum AOMAgentUsage {
         }
     }
 
-    private static func cell(_ agent: CodingAgent, _ account: AgentAccount?, _ own: [AgentLimit], trouble: AgentTrouble?, step: AgentSetUp.Step?,
+    private static func cell(_ agent: CodingAgent, _ account: AgentAccount?, title ownTitle: String? = nil, _ own: [AgentLimit], trouble: AgentTrouble?, step: AgentSetUp.Step?,
                              busy: Bool, problem: String?, canSetUp: Bool, now: Date) -> Cell {
-        let title = account?.title ?? agent.name
+        let title = account?.title ?? ownTitle ?? agent.name
         let known = own.map { limit in
             let name = [limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst
             return [name + ": " + AgentLimitsMonitor.words(limit, now: now), AgentLimitsMonitor.age(limit, now: now)].compactMap { $0 }.joined(separator: ", ")
@@ -459,7 +462,7 @@ enum AOMAgentUsage {
             let why = step.map(AgentSetUp.words) ?? problem ?? trouble.map { AgentLimitsMonitor.words($0, of: agent) }
                 ?? (busy ? "Checking usage…" : reason(own, now: now))
             let fallback = busy ? "Asking…" : word(own, now: now)
-            return Cell(agent: agent, account: account, percent: nil, lines: [], word: step.map(word) ?? trouble.map(word) ?? fallback,
+            return Cell(agent: agent, account: account, ownTitle: ownTitle, percent: nil, lines: [], word: step.map(word) ?? trouble.map(word) ?? fallback,
                         canSetUp: canSetUp && trouble != nil,
                         help: ([title, why] + known).joined(separator: "\n"), readings: own, trouble: trouble, reason: why, now: now)
         }
@@ -468,7 +471,7 @@ enum AOMAgentUsage {
             guard let shown = AgentLimits.tightest(these, at: now) ?? these.first else { return nil }
             return Line(id: minutes, title: shown.short, percent: shown.isOver(at: now) ? nil : shown.percent, isLead: lead.minutes == minutes)
         }
-        return Cell(agent: agent, account: account, percent: lead.percent, lines: lines, word: nil, canSetUp: false, help: ([title] + known).joined(separator: "\n"),
+        return Cell(agent: agent, account: account, ownTitle: ownTitle, percent: lead.percent, lines: lines, word: nil, canSetUp: false, help: ([title] + known).joined(separator: "\n"),
                     readings: own, trouble: trouble,
                     reason: busy ? "Refreshing…" : problem ?? (trouble == .missing ? "From local activity" : trouble.map { AgentLimitsMonitor.words($0, of: agent) }), now: now)
     }

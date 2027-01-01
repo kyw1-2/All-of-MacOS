@@ -16,7 +16,7 @@ struct AgentLimitsRows: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(agents, id: \.self) { agent in
                     let limits = monitor.limits.filter { $0.agent == agent && $0.account == nil }
-                    AOMSettingRow(agent.name, detail: detail(agent, limits, now: time.date), indent: true) {
+                    AOMSettingRow(accounts.titles[agent] ?? agent.name, detail: detail(agent, limits, now: time.date), indent: true) {
                         VStack(alignment: .trailing, spacing: AOMSpace.x2) {
                             ForEach(limits) { bar($0, now: time.date) }
                             if isOn { AgentSetUpButtons(agent: agent, trouble: hasReading(limits, now: time.date) ? nil : monitor.troubles[agent], step: setUp.steps[agent]) }
@@ -106,6 +106,12 @@ private struct AgentAccountRow<Bars: View>: View {
     @ViewBuilder let bars: () -> Bars
     @State private var name = ""
     @FocusState private var isNaming: Bool
+    @ObservedObject private var accounts = AgentAccounts.shared
+    /// Nobody is signed in to it: then only Sign In helps.
+    private var isOut: Bool {
+        let state = accounts.state(of: account.id)
+        return state.isNew || state.step != nil || state.trouble == .signedOut
+    }
 
     var body: some View {
         AOMSettingRow(account.title, detail: detail, indent: true) {
@@ -117,6 +123,7 @@ private struct AgentAccountRow<Bars: View>: View {
                     .onSubmit(keep)
                     .accessibilityLabel("Name of \(account.title)")
                 bars()
+                if account.agent == .codex, !isOut { AOMCodexUseButton(account: account) }
                 AgentAccountButtons(account: account)
             }
         }

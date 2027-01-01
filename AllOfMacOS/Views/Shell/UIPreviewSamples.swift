@@ -216,6 +216,7 @@ private struct AOMAgentAccountsGallery: View {
     private static let work = AgentAccount(id: "0000000a", agent: .codex, name: "Work", email: "work@example.com")
     private static let second = AgentAccount(id: "0000000b", agent: .claude, name: "Claude 2")
     private static let third = AgentAccount(id: "0000000c", agent: .codex, name: "Research Group for the Long Semester", email: "lab@example.com")
+    private static let waiting = AgentAccount(id: "0000000d", agent: .codex, name: "Codex 1", email: "me@example.com")
     private static let states: [String: AgentAccounts.State] = [second.id: .init(step: .browser(URL(string: "https://claude.ai/")), isNew: true),
                                                                third.id: .init(problem: "The sign-in didn’t finish. Press Sign In to open the page again.", isNew: true)]
 
@@ -245,6 +246,8 @@ private struct AOMAgentAccountsGallery: View {
                 AOMAgentUsageLine(cells: Self.cells(2, [Self.work]), open: {}, refresh: {})
                 AOMAgentUsageLine(cells: Self.cells(1, [Self.work]), open: {}, refresh: {})
                 Panel(cells: Self.cells(2, []), selected: nil)
+                // One waits for Codex, one could be used.
+                Panel(cells: Self.cells(2, [Self.work, Self.waiting]), selected: nil)
             }
             .frame(width: AOMSize.menuPanelWidth - AOMSpace.x3 * 2)
             Panel(cells: Self.cells(4, [Self.work, Self.second, Self.third]), selected: "codex.#0000000a")
@@ -258,7 +261,10 @@ private struct AOMAgentAccountsGallery: View {
         }
         .padding(AOMSpace.x5)
         .background(AOMColor.canvas)
-        .onAppear { AgentAccounts.shared.showSample([Self.work, Self.second, Self.third], Self.states) }
+        .onAppear {
+            AgentAccounts.shared.showSample([Self.work, Self.second, Self.third], Self.states)
+            CodexSwitch.shared.showSample(Self.waiting.id, .waiting(.chats(1)))
+        }
     }
 }
 
