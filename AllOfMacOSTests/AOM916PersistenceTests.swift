@@ -20,6 +20,10 @@ final class AOM916PersistenceTests: XCTestCase {
         let loaded = AOMCheckedFile.load(file, owner: "History") { $0 }
         XCTAssertEqual(loaded.problem("History")?.blocksSaving, true)
         XCTAssertTrue(AOMPathPolicy.isSymlink(file))
+        XCTAssertThrowsError(try DisplayPresetGallery.load(from: file))
+        let display = DisplayPresetStore(url: file)
+        display.load()
+        XCTAssertNotNil(display.loadError)
     }
 
     func testQuitKeepsDamagedRestHistoryAndClosesLegacyRest() throws {
