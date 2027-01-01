@@ -93,9 +93,9 @@ public enum AOMTimerQuery {
         var index = 0
         while index < words.count {
             let word = bare(words[index])
+            let next = index + 1 < words.count ? bare(words[index + 1]) : nil
             // 9.16: "-3분 20초" is no length; the 20 seconds ran with "-3분" as the name.
             if let sign = word.first, "-−".contains(sign), length(String(word.dropFirst()), next: next, first: false) != nil { return nil }
-            let next = index + 1 < words.count ? bare(words[index + 1]) : nil
             if !started || running, let part = length(word, next: next, first: !started) {
                 seconds += part.seconds
                 index += part.words
