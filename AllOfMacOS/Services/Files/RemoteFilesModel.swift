@@ -421,7 +421,7 @@ final class RemoteFilesModel: ObservableObject {
             meter.next(item.name, item.size)
             var made = url
             try await RemoteTransfer.retrying {
-                made = try await RemoteTransfer.download(item.path, to: url, replacing: slot, client: client) { meter.moved($0) }
+                made = try await RemoteTransfer.download(item.path, to: url, replacing: slot, expectedBytes: item.size, client: client) { meter.moved($0) }
             }
             log("Downloaded \(made.lastPathComponent) from \(pinned.location.connection.name)", [made])
             job.showInFinder([made], in: made.deletingLastPathComponent())

@@ -357,6 +357,20 @@ final class AOM93ServerTests: XCTestCase {
         XCTAssertEqual(try names(in: root), ["Report.pdf"])
     }
 
+    @MainActor func testDirectDownloadCannotReplaceAFileWithAShortResponse() async throws {
+        let server = Server(["/note": "complete"]), nas = connection("NAS")
+        let model = RemoteFilesModel([nas]) { _ in server }
+        let target = try papers(["note"], in: folder())[0]
+        model.open(nas.id)
+        try await wait { !model.items.isEmpty }
+        await server.truncate("/note")
+        model.download(try XCTUnwrap(model.pin(model.items[0])), to: target, replaces: true)
+        let job = try XCTUnwrap(model.tasks.last)
+        try await wait { job.state.isEnded }
+        XCTAssertEqual(job.state.end?.kind, .failed)
+        XCTAssertEqual(text(target), "note")
+    }
+
     @MainActor func testADownloadKeepsTheOldFileUntilTheNewOneIsWhole() async throws {
         let server = Server(["/Report.pdf": "the new report"]), nas = connection("NAS"), model = RemoteFilesModel([nas]) { _ in server }
         let root = try folder(), target = root.appendingPathComponent("Report.pdf")
