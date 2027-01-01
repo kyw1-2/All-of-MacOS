@@ -172,7 +172,8 @@ public enum FileSyncPlanner {
                 // dates cannot demonstrate that a same-size file is unchanged.
                 if (base != nil || (l != nil && r != nil)),
                    l?.hasVersion == false || r?.hasVersion == false ||
-                   base?.local.hasVersion == false || base?.remote.hasVersion == false {
+                   base?.local.hasVersion == false || base?.remote.hasVersion == false ||
+                   base?.local.size != base?.remote.size {
                     plan.held.append(path)
                     plan.unverifiedVersionCount += 1
                     continue
@@ -245,7 +246,9 @@ public enum FileSyncPlanner {
                     next[path] = Baseline(local: sent, remote: there)
                 }
             case .download:
-                if let here = exact(path, in: landed), let sent = exact(path, in: remote) { next[path] = Baseline(local: here, remote: sent) }
+                if let here = exact(path, in: landed), let sent = exact(path, in: remote), here.size == sent.size {
+                    next[path] = Baseline(local: here, remote: sent)
+                }
             case .deleteLocal, .deleteRemote:
                 break
             }

@@ -92,11 +92,16 @@ public enum AOMArchive {
 
     // MARK: Pure
 
+    // POSIX separators are bytes, even before a combining character.
+    static func pathParts(_ path: String) -> [String] {
+        path.utf8.split(separator: 47).map { String(decoding: $0, as: UTF8.self) }
+    }
+
     /// A safe relative path for an entry, or nil: no absolute path, no `..`
     /// component, no NUL, nothing empty after cleaning.
     public static func safeRelativePath(_ path: String) -> String? {
-        guard !path.contains("\0"), !path.hasPrefix("/"), !path.hasPrefix("~") else { return nil }
-        let parts = path.split(separator: "/", omittingEmptySubsequences: true).filter { $0 != "." }
+        guard !path.contains("\0"), path.utf8.first != 47, !path.hasPrefix("~") else { return nil }
+        let parts = pathParts(path).filter { $0 != "." }
         guard !parts.isEmpty, !parts.contains("..") else { return nil }
         return parts.joined(separator: "/")
     }
@@ -106,8 +111,8 @@ public enum AOMArchive {
     /// `..` only at its start: after another link's name it would go up from
     /// wherever that link leads, which the names alone don't show.
     public static func linkStaysInside(_ target: String, from parts: [String]) -> Bool {
-        guard !target.isEmpty, !target.contains("\0"), !target.hasPrefix("/") else { return false }
-        let steps = target.split(separator: "/").filter { $0 != "." }
+        guard !target.isEmpty, !target.contains("\0"), target.utf8.first != 47 else { return false }
+        let steps = pathParts(target).filter { $0 != "." }
         let up = steps.prefix { $0 == ".." }.count
         return up <= parts.count && !steps.dropFirst(up).contains("..")
     }
@@ -137,7 +142,6 @@ public enum AOMArchive {
         var folder = root
         for part in parts {
             folder.appendPathComponent(part, isDirectory: true)
-            if known.contains(folder.path) { continue }
             var status = stat()
             if lstat(folder.path, &status) == 0 {
                 guard (status.st_mode & S_IFMT) == S_IFDIR else { return nil }
@@ -295,7 +299,7 @@ public enum AOMArchive {
             guard target.path.hasPrefix(root.path + "/") else {
                 result.skipped.append(AOMJobFailure(path, "outside the folder")); archive_read_data_skip(reader); continue
             }
-            let parts = relative.split(separator: "/").map(String.init)
+            let parts = pathParts(relative)
             // 7.29.2: a tar or cpio hard link carries no data of its own;
             // written as a plain file it came out empty. It becomes a copy of
             // the file it names when that one was unpacked here, else it's
@@ -353,7 +357,15 @@ public enum AOMArchive {
             }
             defer { Darwin.close(descriptor) }
             /// What was written of it goes.
-            func leaving(_ failure: Failure) -> Failure { try? FileManager.default.removeItem(at: unique); return failure }
+            func ownsOutput() -> Bool {
+                var opened = stat(), current = stat()
+                return fstat(descriptor, &opened) == 0 && lstat(unique.path, &current) == 0 &&
+                    opened.st_dev == current.st_dev && opened.st_ino == current.st_ino
+            }
+            func leaving(_ failure: Failure) -> Failure {
+                if ownsOutput() { _ = unlink(unique.path) }
+                return failure
+            }
             while true {
                 if isCancelled() { throw leaving(.cancelled) }
                 let read = archive_read_data(reader, buffer, 256 * 1024)
@@ -375,6 +387,7 @@ public enum AOMArchive {
                 let modified = timespec(tv_sec: archive_entry_mtime(header), tv_nsec: archive_entry_mtime_nsec(header))
                 futimens(descriptor, [timespec(tv_sec: time(nil), tv_nsec: 0), modified])
             }
+            guard ownsOutput() else { throw Failure.write("The extracted file was moved or replaced.") }
             AOMQuarantine.apply(mark, to: unique)
             // cpio (newc) puts a hard-linked file's data on its last name; the
             // names before it came with none and were written empty.
@@ -444,6 +457,9 @@ public enum AOMArchive {
         let slot = slot ?? AOMFileSlot(destination)
         guard slot.url.path.utf8.elementsEqual(destination.path.utf8) else {
             throw AOMFileSlot.Failure.changed(destination.lastPathComponent)
+        }
+        if let destinationStamp = slot.stamp, items.contains(where: { AOMFileSlot($0).stamp == destinationStamp }) {
+            throw Failure.write("The destination is one of the selected items. Choose another name.")
         }
         let names = AOMArchiveNamesBegin()
         defer { AOMArchiveNamesEnd(names) }

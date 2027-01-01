@@ -393,6 +393,7 @@ public final class FilesTransferQueue: ObservableObject {
                                      trash: (URL) throws -> Void = FilesTransferQueue.toTrash)
         -> (outcome: FilesTransferJob.Outcome, made: URL?, leftover: URL?) {
         let exists: (URL) -> Bool = { FolderRulesSafety.exists($0.path) }
+        guard !isCancelled() else { return (.stopped, nil, nil) }
         guard exists(job.source) else { return (.failed("it no longer exists"), nil, nil) }
         // 7.53.7 (A20): the file waiting under this name must still be the
         // one that was chosen.
@@ -437,6 +438,8 @@ public final class FilesTransferQueue: ObservableObject {
         } catch {
             return failed(FilesFileActions.reason(error))
         }
+        if isCancelled() { return (.stopped, nil, unstage(staging, move: isMoved, source: job.source)) }
+        let prepared = job.move && !isMoved ? AOMFileSlot(staging).stamp : nil
         if replaces {
             // 7.53.7 (A19): preparing a large item takes time. The item
             // that goes to the Trash must still be the one reviewed.
@@ -457,7 +460,12 @@ public final class FilesTransferQueue: ObservableObject {
         // Moved to another disk: it was copied, and the original goes now, if it
         // is still what was copied.
         if job.move, !isMoved {
-            guard let original, FolderCompare.treeSignature(job.source) == original else {
+            let current = FolderCompare.treeSignature(job.source, isCancelled: isCancelled)
+            guard let prepared, AOMFileSlot(destination).stamp == prepared else {
+                return (.failed("The copy changed or disappeared. The original was kept."), nil, nil)
+            }
+            if isCancelled() { return (.stopped, destination, nil) }
+            guard let original, current == original else {
                 return (.failed("It changed while it was moved. The copy is there, and the original was kept."), destination, nil)
             }
             do { try FileManager.default.removeItem(at: job.source) } catch {

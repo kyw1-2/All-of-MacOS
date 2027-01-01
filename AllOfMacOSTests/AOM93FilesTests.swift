@@ -584,3 +584,28 @@ final class AOM93FilesTests: XCTestCase {
         XCTAssertEqual(try names(in: to).map(\.precomposedStringWithCanonicalMapping), [name])
     }
 }
+
+extension AOM93FilesTests {
+    func testMoveKeepsSourceIfPublishedCopyDisappears() throws {
+        let (from, to) = try panes(["Report"], [])
+        let file = from.appendingPathComponent("Report")
+        let original = try Data(contentsOf: file)
+        let job = try XCTUnwrap(FilesTransferQueue.batch([file], to: to, move: true, choice: nil).first)
+        let result = FilesTransferQueue.transfer(job, rename: { staged, final in
+            if staged == file { return false }
+            try FileManager.default.moveItem(at: staged, to: final)
+            try FileManager.default.removeItem(at: final)
+            return true
+        })
+        guard case .failed = result.outcome else { return XCTFail("Missing destination") }
+        XCTAssertEqual(try Data(contentsOf: file), original)
+    }
+
+    func testStopBeforeRenameKeepsSource() throws {
+        let (from, to) = try panes(["Report"], [])
+        let file = from.appendingPathComponent("Report")
+        let job = try XCTUnwrap(FilesTransferQueue.batch([file], to: to, move: true, choice: nil).first)
+        XCTAssertEqual(FilesTransferQueue.transfer(job, isCancelled: { true }).outcome, .stopped)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+    }
+}

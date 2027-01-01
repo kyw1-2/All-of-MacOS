@@ -1,0 +1,25 @@
+import XCTest
+@testable import AOMCore
+
+final class AOM920CleanupTests: XCTestCase {
+    func testSharedGroupsAreNeitherOwnedNorOrphaned() throws {
+        let fm = FileManager.default
+        let library = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: library) }
+        let names = ["Preferences/com.vendor.Editor.plist", "Preferences/com.vendor.EditorPro.plist",
+                     "Preferences/com.vendor.Editor.beta.plist", "Preferences/com.vendor.Reader.plist",
+                     "Group Containers/group.com.vendor.Editor", "Group Containers/AB12345678.com.vendor.Editor"]
+        for name in names {
+            let url = library.appendingPathComponent(name)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data([1]).write(to: url)
+        }
+        let installed = Set(["com.vendor.EditorPro", "com.vendor.Editor.beta", "com.vendor.Reader"])
+        let scan = CleanupTools.leftoverScan(bundleID: "com.vendor.Editor", appName: "Editor", library: library,
+                                             installedPath: { installed.contains($0) ? "/Applications/Other.app" : nil })
+        XCTAssertEqual(scan.matches.filter { $0.kind == .bundleID }.map(\.candidate.url.lastPathComponent), ["com.vendor.Editor.plist"])
+        XCTAssertEqual(scan.matches.filter { $0.kind == .name }.count, 2)
+        let old = CleanupTools.orphanedFiles(library: library, now: Date().addingTimeInterval(10 * 86400), installed: installed.contains)
+        XCTAssertEqual(old.map(\.url.lastPathComponent), ["com.vendor.Editor.plist"])
+    }
+}

@@ -84,7 +84,7 @@ public enum ZipArchive {
         // ZIP64: the locator sits just before the end record.
         if eocd >= 20, le32(tail, eocd - 20) == 0x0706_4b50 {
             let recordOffset = try int64(le64(tail, eocd - 20 + 8))
-            guard recordOffset >= 0, recordOffset + 56 <= length else { throw Failure.damaged("the ZIP64 end record points past the end") }
+            guard recordOffset >= 0, recordOffset <= length - 56 else { throw Failure.damaged("the ZIP64 end record points past the end") }
             try handle.seek(toOffset: UInt64(recordOffset))
             let record = [UInt8](try handle.read(upToCount: 56) ?? Data())
             guard record.count >= 56, le32(record, 0) == 0x0606_4b50 else { throw Failure.damaged("the ZIP64 end record is missing") }
@@ -171,7 +171,7 @@ public enum ZipArchive {
     /// Pure: a stored path's parts, or nil when it would climb out ("..")
     /// or is empty. A leading "/" is dropped (the path stays inside).
     public static func safeComponents(_ path: String) -> [String]? {
-        let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init).filter { $0 != "." }
+        let parts = AOMArchive.pathParts(path).filter { $0 != "." }
         guard !parts.isEmpty, !parts.contains(".."), !parts.contains(where: { $0.contains("\0") }) else { return nil }
         return parts
     }
