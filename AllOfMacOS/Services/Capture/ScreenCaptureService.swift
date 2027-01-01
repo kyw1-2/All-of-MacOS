@@ -70,6 +70,17 @@ enum CaptureKind: String, Codable {
         case .videoRecording: return "Screen Recording"
         }
     }
+
+    /// What the library's search finds it by in Korean.
+    var korean: String {
+        switch self {
+        case .fullscreen: return "전체 화면 스크린샷 캡처 캡쳐"
+        case .area, .previousArea, .selection: return "영역 선택 스크린샷 캡처 캡쳐"
+        case .window, .windowUnderCursor: return "창 윈도우 스크린샷 캡처 캡쳐"
+        case .scrolling: return "스크롤 긴 스크린샷 캡처 캡쳐"
+        case .videoRecording: return "화면 녹화 영상 동영상 비디오"
+        }
+    }
 }
 
 enum CaptureError: LocalizedError {

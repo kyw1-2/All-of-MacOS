@@ -12,9 +12,12 @@ struct RepositoriesView: View {
     @State private var focusSearch = false
 
     private func shown(_ rows: [RepositoriesModel.Row]) -> [RepositoriesModel.Row] {
-        let needle = query.trimmingCharacters(in: .whitespaces)
-        return needle.isEmpty ? rows : rows.filter {
-            $0.path.localizedCaseInsensitiveContains(needle) || ($0.status?.branch ?? "").localizedCaseInsensitiveContains(needle)
+        query.aomIsBlank ? rows : HangulLayoutConverter.found(query) { query in
+            let words = query.split(whereSeparator: \.isWhitespace)
+            return rows.filter { row in
+                let text = row.path + " " + (row.status?.branch ?? "")
+                return words.allSatisfy { text.localizedStandardContains($0) }
+            }
         }
     }
 

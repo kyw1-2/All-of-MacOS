@@ -171,6 +171,19 @@ final class CaptureGalleryTests: XCTestCase {
         XCTAssertEqual(selection, AOMListSelection())
     }
 
+    func testSearchGoesWordByWordInKoreanAndWithTheOtherLayout() throws {
+        let search = CaptureGallerySearch()
+        let note = try sample(.window, title: "Budget 2027 Q1"), area = try sample(), movie = try sample(.videoRecording)
+        area.fileURL = URL(fileURLWithPath: "/tmp/영수증 May.png")
+        func found(_ query: String) -> [UUID] { search.results(in: [note, area, movie], query: query).entries(in: .all).map(\.id) }
+        XCTAssertEqual(found("q1 budget"), [note.id])
+        XCTAssertEqual(found("영역 may"), [area.id])
+        XCTAssertEqual(found("녹화"), [movie.id])
+        XCTAssertEqual(found("캡처"), [note.id, area.id])
+        XCTAssertEqual(found("shrghk"), [movie.id], "녹화 with English on")
+        XCTAssertTrue(found("budget 녹화").isEmpty)
+    }
+
     func testSearchSeparatesAnEmptyScopeFromNoMatchAndNoQuery() throws {
         let search = CaptureGallerySearch()
         let movie = try sample(.videoRecording, title: "Demo")

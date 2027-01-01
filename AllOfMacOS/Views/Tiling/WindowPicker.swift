@@ -99,9 +99,13 @@ private struct WindowPickerView: View {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return windows }
         return HangulLayoutConverter.found(query) { query in
-            windows.filter { window in
-                (window.title ?? "").localizedCaseInsensitiveContains(query) ||
-                PaletteApplications.isCalled(window.owningApplication?.applicationName ?? "", query)
+            let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+            return windows.filter { window in
+                let app = window.owningApplication?.applicationName ?? ""
+                // "크롬 뉴스": the app in one word, its page in another.
+                return PaletteApplications.isCalled(app, query) || words.allSatisfy { word in
+                    (window.title ?? "").localizedStandardContains(word) || PaletteApplications.isCalled(app, word)
+                }
             }
         }
     }

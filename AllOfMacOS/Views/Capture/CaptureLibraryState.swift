@@ -184,13 +184,18 @@ final class CaptureGallerySearch {
             needle = term
             sources.removeAll(keepingCapacity: true)
             indices.removeAll(keepingCapacity: true)
+            // 9.16: word by word ("area png"), in Korean, with either input source on.
+            func has(_ entry: CaptureHistoryEntry, _ term: String) -> Bool {
+                let words = term.split(whereSeparator: \.isWhitespace)
+                let text = [entry.displayName, entry.kind.displayName, entry.fileURL?.lastPathComponent ?? "", entry.kind.korean].joined(separator: " ")
+                return words.allSatisfy { text.localizedStandardContains($0) }
+            }
+            var wanted = term
+            if !term.isEmpty, !entries.contains(where: { has($0, term) }), let other = HangulLayoutConverter.otherLayout(term) { wanted = other }
             for (index, entry) in entries.enumerated() {
                 sources.append(Source(entry: entry, kept: entry.isPinned,
                                       copies: CaptureHistoryEntry.copyGeneration, copyRevision: entry.copyRevision))
-                guard term.isEmpty
-                    || entry.displayName.localizedStandardContains(term)
-                    || entry.kind.displayName.localizedStandardContains(term)
-                    || entry.fileURL?.lastPathComponent.localizedStandardContains(term) == true else { continue }
+                guard term.isEmpty || has(entry, wanted) else { continue }
                 indices[.all, default: []].append(index)
                 let kind: Scope = entry.kind == .videoRecording ? .recordings : .screenshots
                 indices[kind, default: []].append(index)
