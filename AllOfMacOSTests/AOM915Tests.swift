@@ -176,6 +176,16 @@ final class KoreanDayTests: XCTestCase {
         XCTAssertNil(answer("999999999999999999999999년 2월 3일까지"))
     }
 
+    func testCurrencyNameEndingInRoIsNotAParticle() {
+        let codes: Set<String> = ["KRW", "USD", "EUR"]
+        for query in ["10만원 유로", "10만원 유로로", "10만원은 몇 유로야", "10만원은 몇 유로", "100000 KRW to EUR"] {
+            XCTAssertEqual(AOMCurrency.parse(query, known: codes), .init(amount: 100000, from: "KRW", to: "EUR"), query)
+        }
+        XCTAssertNil(AOMCurrency.convert(.init(amount: .greatestFiniteMagnitude, from: "USD", to: "KRW"),
+                                         to: "KRW", rates: ["USD": 1, "KRW": 2]))
+        XCTAssertNil(AOMCurrency.parse("-10만원", known: codes))
+    }
+
     func testDaysAskedInKorean() {
         let now = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 9))!
         for (text, copy) in [("두 달 뒤", "2027-03-01"), ("일주일 뒤", "2027-01-08"), ("보름 전", "2026-12-17"), ("5월 5일은 무슨 요일이야?", "2027-05-05"),

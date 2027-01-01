@@ -399,7 +399,7 @@ public enum AOMCurrency {
             query = query.replacing(#/ 돈/#, with: "돈")
                 .replacing(#/(?:은|는|이|가)? ?얼마(?:야|지|죠|예요|에요|인가요?|일까)?$/#, with: "")
                 .replacing(#/(?:은|는|이|가|을|를)? 몇 ?/#, with: " ")
-                .replacing(#/(원|엔|달러|유로|위안|돈)(?:이야|이지|이에요|예요|인가요?)$/#, with: { String($0.1) })
+                .replacing(#/(원|엔|달러|유로|위안|돈)(?:이야|야|이지|이에요|예요|인가요?)$/#, with: { String($0.1) })
         }
         func request(_ left: String, _ target: String?) -> Request? {
             guard let found = money(left, known: known), found.1 != target else { return nil }
@@ -413,7 +413,9 @@ public enum AOMCurrency {
         if let last = query.last, "은는을를".contains(last), let found = request(String(query.dropLast()), nil) { return found }
         if let space = query.lastIndex(of: " ") {
             var tail = String(query[query.index(after: space)...])
-            for particle in ["으로", "로"] where tail.hasSuffix(particle) { tail.removeLast(particle.count); break }
+            if code(tail, known: known) == nil {
+                for particle in ["으로", "로"] where tail.hasSuffix(particle) { tail.removeLast(particle.count); break }
+            }
             if let target = code(tail, known: known), let found = request(String(query[..<space]).replacing(#/(?:은|는|을|를)$/#, with: ""), target) { return found }
         }
         return request(query, nil)
@@ -485,8 +487,9 @@ public enum AOMCurrency {
 
     /// `rates`: units per euro (the ECB's reference rates), EUR included.
     public static func convert(_ request: Request, to code: String, rates: [String: Double]) -> Double? {
-        guard let from = rates[request.from], let to = rates[code], from > 0 else { return nil }
-        return request.amount / from * to
+        guard let from = rates[request.from], let to = rates[code], from.isFinite, from > 0, to.isFinite, to > 0 else { return nil }
+        let result = request.amount / from * to
+        return result.isFinite ? result : nil
     }
 
     /// The ECB's daily reference rates (eurofxref-daily.xml): code → rate, EUR = 1.
