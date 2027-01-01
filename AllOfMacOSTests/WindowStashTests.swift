@@ -5,6 +5,33 @@ import XCTest
 
 /// 9.4: windows behind the edge of the display.
 final class WindowStashTests: XCTestCase {
+    @MainActor
+    func testStashRecoveryKeepsUnreadableRecordsAndOnlyConsumesSuccessfulMatches() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let broken = Data("[{".utf8)
+        defaults.set(broken, forKey: "AOMStashedWindows")
+        WindowStash(defaults: defaults).recover()
+        XCTAssertEqual(defaults.data(forKey: "AOMStashedWindows"), broken)
+
+        let hidden = CGRect(x: -490, y: 0, width: 500, height: 400)
+        let saved = [10, 20, 30].map { x in
+            WindowStash.Saved(pid: getpid(), bundleID: "demo", hidden: hidden, original: hidden.offsetBy(dx: CGFloat(x), dy: 0))
+        }
+        let target = WindowManager.Target(window: AXUIElementCreateApplication(getpid()), pid: getpid())
+        let windows = ["a", "b"].map {
+            WindowManager.OpenWindow(target: target, bundleID: "demo", title: "", identifier: $0, frame: hidden)
+        }
+        var tried: [String] = []
+        let pending = WindowStash.restore(saved, from: windows) { _, window in
+            tried.append(window.identifier)
+            return window.identifier == "b"
+        }
+        XCTAssertEqual(tried, ["a", "b"])
+        XCTAssertEqual(pending.map { $0.original }, [saved[0].original, saved[2].original])
+    }
+
     private let mac = CGRect(x: 0, y: 0, width: 1440, height: 900)
     private let television = CGRect(x: 1440, y: -100, width: 1920, height: 1080)
 

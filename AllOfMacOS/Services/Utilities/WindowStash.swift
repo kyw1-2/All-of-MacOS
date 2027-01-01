@@ -35,6 +35,14 @@ final class WindowStash: ObservableObject {
     /// The arrangement the edges are of.
     private var displays: [CGRect] = []
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.stash", qos: .userInteractive)
+    private let defaults: UserDefaults
+    private var owed: [Saved] = []
+    private var failedReturns: [Saved] = []
+    private var unreadable: Any?
+    private var returning: [UUID: Item] = [:]
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
     private static let savedKey = "AOMStashedWindows"
     private static let slide: TimeInterval = 0.16
 
@@ -50,6 +58,7 @@ final class WindowStash: ObservableObject {
             GestureHUD.shared.show(title: "No window to stash", detail: "Bring one to the front first", icon: "sidebar.squares.right")
             return
         }
+        guard !returning.values.contains(where: { Self.same($0.target, target) }) else { return }
         if let item = items.first(where: { Self.same($0.target, target) }) { takeBack(item.id); return }
         stash(target, frame)
     }
@@ -103,23 +112,43 @@ final class WindowStash: ObservableObject {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         let item = items.remove(at: index)
         if out?.id == id { endOut() }
+        returning[id] = item
         changed()
-        move(item.target, from: nil, to: Self.home(of: item)) { _ in Self.raise(item) }
+        let destination = Self.home(of: item).origin
+        queue.async {
+            AXUIElementSetMessagingTimeout(item.target.window, 0.5)
+            let restored = Self.write(destination, to: item.target.window)
+            AXUIElementSetMessagingTimeout(item.target.window, 0)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.returning.removeValue(forKey: id) != nil else { return }
+                if restored {
+                    self.save()
+                    Self.raise(item)
+                } else {
+                    self.items.append(item)
+                    self.changed()
+                }
+            }
+        }
     }
 
     /// At once and for all: quit, sleep, another arrangement of displays, turned off.
     func takeBackAll() {
-        guard !items.isEmpty else { return }
-        let all = items
+        guard !items.isEmpty || !returning.isEmpty else { return }
+        let all = items + Array(returning.values)
         endOut()
-        items = []
-        changed()
-        // After a slide under way.
+        // Keep the recovery record until all the position writes have returned.
         queue.sync {}
         for item in all {
             AXUIElementSetMessagingTimeout(item.target.window, 0.3)
-            Self.write(Self.home(of: item).origin, to: item.target.window)
+            if !Self.write(Self.home(of: item).origin, to: item.target.window) {
+                failedReturns.append(Self.record(item))
+            }
+            AXUIElementSetMessagingTimeout(item.target.window, 0)
         }
+        returning = [:]
+        items = []
+        changed()
     }
 
     /// Where it was; on a display that is gone, the middle of the first one.
@@ -130,6 +159,10 @@ final class WindowStash: ObservableObject {
     }
 
     private func closed(_ target: WindowManager.Target) {
+        if let id = returning.first(where: { Self.same($0.value.target, target) })?.key {
+            returning[id] = nil
+            save()
+        }
         guard let item = items.first(where: { Self.same($0.target, target) }) else { return }
         if out?.id == item.id { endOut() }
         items.removeAll { $0.id == item.id }
@@ -333,31 +366,66 @@ final class WindowStash: ObservableObject {
 
     // MARK: After a crash
 
-    private struct Saved: Codable {
+    struct Saved: Codable {
         let pid: pid_t
         let bundleID: String
         let hidden: CGRect
         let original: CGRect
     }
 
+    private static func record(_ item: Item) -> Saved {
+        Saved(pid: item.target.pid, bundleID: item.bundleID, hidden: item.hidden, original: item.original)
+    }
+
     private func save() {
-        guard !items.isEmpty else { UserDefaults.standard.removeObject(forKey: Self.savedKey); return }
-        let saved = items.map { Saved(pid: $0.target.pid, bundleID: $0.bundleID, hidden: $0.hidden, original: $0.original) }
-        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey)
+        let saved = (items + Array(returning.values)).map(Self.record) + owed + failedReturns
+        if let unreadable {
+            guard !saved.isEmpty else { return }
+            defaults.set(unreadable, forKey: Self.savedKey + ".unreadable." + UUID().uuidString)
+            self.unreadable = nil
+        }
+        guard !saved.isEmpty else { defaults.removeObject(forKey: Self.savedKey); return }
+        guard let data = try? JSONEncoder().encode(saved) else { return }
+        defaults.set(data, forKey: Self.savedKey)
+    }
+
+    nonisolated static func restore(_ saved: [Saved], from snapshot: [WindowManager.OpenWindow],
+                                    write: (CGPoint, WindowManager.OpenWindow) -> Bool) -> [Saved] {
+        var windows = snapshot
+        return saved.filter { one in
+            guard let index = windows.firstIndex(where: {
+                $0.target.pid == one.pid && $0.bundleID == one.bundleID && SwitcherWindowList.close($0.frame, one.hidden, tolerance: 12)
+            }) else { return true }
+            return !write(one.original.origin, windows.remove(at: index))
+        }
     }
 
     /// At launch: windows that an AOM that crashed left behind the edge.
     func recover() {
-        guard let data = UserDefaults.standard.data(forKey: Self.savedKey) else { return }
-        UserDefaults.standard.removeObject(forKey: Self.savedKey)
-        let saved = ((try? JSONDecoder().decode([Saved].self, from: data)) ?? []).filter {
-            NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier == $0.bundleID
+        guard let object = defaults.object(forKey: Self.savedKey) else { return }
+        guard let data = object as? Data, let saved = try? JSONDecoder().decode([Saved].self, from: data) else {
+            unreadable = object
+            GestureLog.shared.log("Stash: saved window positions could not be read.", level: .error)
+            return
         }
-        guard !saved.isEmpty else { return }
-        WindowManager.shared.readWindows(holdsPlacing: false) { windows in
-            for one in saved {
-                guard let window = windows?.first(where: { $0.target.pid == one.pid && SwitcherWindowList.close($0.frame, one.hidden, tolerance: 12) }) else { continue }
-                Self.write(one.original.origin, to: window.target.window)
+        owed = saved.filter { NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier == $0.bundleID }
+        guard !owed.isEmpty else { save(); return }
+        guard AXIsProcessTrusted() else { return }
+        WindowManager.shared.readWindows(holdsPlacing: false) { [weak self] windows in
+            guard let self, let windows, AXIsProcessTrusted() else { return }
+            let previous = self.owed
+            let available = windows.filter { !self.holds($0.target) }
+            self.queue.async {
+                let pending = Self.restore(previous, from: available) { point, window in
+                    let target = window.target.window
+                    AXUIElementSetMessagingTimeout(target, 0.3)
+                    defer { AXUIElementSetMessagingTimeout(target, 0) }
+                    return Self.write(point, to: target)
+                }
+                DispatchQueue.main.async {
+                    self.owed = pending
+                    self.save()
+                }
             }
         }
     }
