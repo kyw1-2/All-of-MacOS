@@ -38,8 +38,10 @@ struct AOMPageHost<Page: View>: View {
     /// alive, reopening the window stalled the main thread about 230 ms
     /// (debug build) against about 70 ms with one. A page built from
     /// scratch costs 300–450 ms (release), far more than the 10–20 ms each
-    /// live page adds to a reopen, so five stay: Back/Forward and the pages
-    /// you move between stay instant, and the reopen cost is bounded.
+    /// live page adds to a reopen, so some stay: Back/Forward and the pages
+    /// you move between stay instant, and the reopen cost is bounded. 9.18:
+    /// seven, as many as stand first in the sidebar (five until then, and the
+    /// round through the core pages built each of them again).
     nonisolated static var keepAlive: Int { AOMPageRetention.keepAlive }
 
     /// The live pages after selecting `tab`, given the selection order
@@ -59,8 +61,8 @@ struct AOMPageHost<Page: View>: View {
 
     /// 9.3.1: a window that has been out of sight for a while keeps the page it
     /// is on, with what was typed and searched there. The others are built
-    /// again when they are chosen, as those beyond `keepAlive` are; all five
-    /// stayed in memory until AOM quit, the window closed or not.
+    /// again when they are chosen, as those beyond `keepAlive` are; all of
+    /// them stayed in memory until AOM quit, the window closed or not.
     @MainActor private func letGoOfOtherPages() async {
         try? await Task.sleep(for: AOMPageRetention.outOfSight)
         guard !Task.isCancelled, !navigation.windowVisible else { return }
@@ -83,7 +85,8 @@ struct AOMPageHost<Page: View>: View {
                     let active = tab == selected
                     let size = active ? live : (memory.sizes[tab] ?? live)
                     // The same chain for every page; only the values differ.
-                    page(tab)
+                    AOMKeptPage(tab: tab, page: page)
+                        .equatable()
                         .frame(width: size.width, height: size.height)
                         .environment(\.aomPageActivity, navigation.activity(for: tab))
                         .environment(\.aomPageTab, tab)
@@ -123,6 +126,19 @@ struct AOMPageHost<Page: View>: View {
     }
 }
 
+/// A page depends on which one it is and on nothing else of the window. 9.18
+/// (AOM-PERF-02): every press in the sidebar made each kept page anew to compare
+/// it, and one that starts with an object or a date of its own is never the same
+/// again, so all of them were drawn up once more, seen or not.
+private struct AOMKeptPage<Page: View>: View, Equatable {
+    let tab: AOMMainTab
+    let page: (AOMMainTab) -> Page
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.tab == rhs.tab }
+
+    var body: some View { page(tab) }
+}
+
 /// How many main-window pages stay built (see `AOMPageHost.live`).
 enum AOMPageRetention {
     /// 7.37 (B1): an isolated preview may keep fewer (`--aom-preview-keep-alive 1`
@@ -131,11 +147,11 @@ enum AOMPageRetention {
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         let args = ProcessInfo.processInfo.arguments
         if PresetManager.isUIPreview, let index = args.firstIndex(of: "--aom-preview-keep-alive"), args.indices.contains(index + 1),
-           let value = Int(args[index + 1]), (1...5).contains(value) {
+           let value = Int(args[index + 1]), (1...7).contains(value) {
             return value
         }
         #endif
-        return 5
+        return 7
     }()
 
     /// How long the window is out of sight before the other pages go.
