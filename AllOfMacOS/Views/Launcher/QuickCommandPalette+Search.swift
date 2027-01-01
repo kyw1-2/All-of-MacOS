@@ -270,9 +270,9 @@ extension QuickCommandPalette {
     /// macOS's own settings pages, after AOM's commands and the apps.
     private func systemSettingsRows() -> [PaletteItem] {
         guard isSearching else { return [] }
-        let words = trimmed.contains(" ")
-        return fixedRows(words ? "macos.words" : "macos") {
-            PaletteSystemSettings.all.map { page in
+        let words = trimmed.contains(" "), pages = PaletteSystemSettings.pages(for: trimmed)
+        return fixedRows(words ? "macos.words" : "macos.\(pages.count)") {
+            pages.map { page in
                 var item = PaletteItem(id: page.id, title: page.title, subtitle: "macOS · \(page.korean)", icon: page.symbol, section: .navigation,
                                        primary: PaletteAction(title: "Open", opensOnHangulCommit: true) {
                                            close()

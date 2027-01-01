@@ -248,7 +248,7 @@ final class OtherLayoutSearchTests: XCTestCase {
     /// 9.16: macOS's settings pages, and not all of them for "설정".
     func testSystemSettingsPagesAreFound() {
         func found(_ query: String) -> [String] {
-            let items = PaletteSystemSettings.all.map { page in
+            let items = PaletteSystemSettings.pages(for: query).map { page in
                 var item = QuickCommandPalette.PaletteItem(id: page.id, title: page.title, subtitle: "macOS · \(page.korean)", icon: page.symbol,
                                                            section: .navigation, primary: QuickCommandPalette.PaletteAction(title: "Open") {})
                 item.keywords = page.keywords(besideAnother: query.contains(" "))
@@ -258,6 +258,7 @@ final class OtherLayoutSearchTests: XCTestCase {
         }
         XCTAssertEqual(found("블루투스 설정"), ["Bluetooth"])
         XCTAssertEqual(found("해상도"), ["Displays"])
+        XCTAssertEqual(found("재설정"), ["Transfer or Reset"])
         XCTAssertEqual(found("전체 디스크").first, "Full Disk Access")
         XCTAssertEqual(found("설정"), [])
         XCTAssertEqual(found("시스템 설정"), [])

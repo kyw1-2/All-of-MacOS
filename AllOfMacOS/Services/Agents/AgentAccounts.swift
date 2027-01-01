@@ -306,18 +306,11 @@ final class AgentAccounts: ObservableObject {
         }
     }
 
-    static func removeAlert(_ account: AgentAccount) -> NSAlert {
-        let alert = NSAlert()
-        alert.messageText = "Remove “\(account.title)” from AOM?"
-        alert.informativeText = "AOM signs out of this account and stops reading its usage. \(account.agent.name) itself stays signed in on this Mac."
-        alert.addButton(withTitle: "Remove").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
-        return alert
-    }
-
     func confirmRemoval(_ id: String) {
         guard let account = all.first(where: { $0.id == id }), !PresetManager.isUIPreview else { return }
-        guard AOMOverlayActivation.runModal(Self.removeAlert(account)) == .alertFirstButtonReturn else { return }
+        guard AOMDelete.ask(.forGood, "Remove “\(account.title)” from AOM?",
+                            "AOM signs out of this account and stops reading its usage. \(account.agent.name) itself stays signed in on this Mac.",
+                            button: "Remove Account") else { return }
         remove(id)
     }
 }

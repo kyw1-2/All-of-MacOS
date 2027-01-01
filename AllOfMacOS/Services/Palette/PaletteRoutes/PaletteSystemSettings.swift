@@ -30,6 +30,10 @@ struct PaletteSystemSettings: Identifiable {
 
     private static let privacy = "com.apple.settings.PrivacySecurity.extension"
 
+    /// "설정" alone is no page. It is also the end of "재설정" (reset), and
+    /// that page alone would stand there as the answer.
+    static func pages(for query: String) -> [PaletteSystemSettings] { query == "설정" ? all.filter { !$0.korean.contains("재설정") } : all }
+
     static let all: [PaletteSystemSettings] = [
         .init("com.apple.wifi-settings-extension", "Wi-Fi", "와이파이", "wifi", "wifi wireless network 무선 인터넷"),
         .init("com.apple.BluetoothSettings", "Bluetooth", "블루투스", "dot.radiowaves.left.and.right", "headphones airpods pair 에어팟 이어폰 연결 기기"),
