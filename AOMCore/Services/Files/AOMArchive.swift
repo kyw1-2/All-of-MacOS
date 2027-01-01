@@ -445,6 +445,9 @@ public enum AOMArchive {
         guard slot.url.path.utf8.elementsEqual(destination.path.utf8) else {
             throw AOMFileSlot.Failure.changed(destination.lastPathComponent)
         }
+        if let destinationStamp = slot.stamp, items.contains(where: { AOMFileSlot($0).stamp == destinationStamp }) {
+            throw Failure.write("The destination is one of the selected items. Choose another name.")
+        }
         let names = AOMArchiveNamesBegin()
         defer { AOMArchiveNamesEnd(names) }
         guard let writer = archive_write_new() else { throw Failure.write("no memory") }

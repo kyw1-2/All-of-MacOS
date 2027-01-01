@@ -13,3 +13,16 @@ final class AOM920ArchiveTests: XCTestCase {
         XCTAssertThrowsError(try ZipArchive.entries(of: url))
     }
 }
+
+extension AOM920ArchiveTests {
+    func testArchiveCannotReplaceAnExplicitInput() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("Report.zip")
+        let bytes = Data([1, 2, 3])
+        try bytes.write(to: url)
+        XCTAssertThrowsError(try AOMArchive.create([url], format: .zip, to: url, over: AOMFileSlot(url)))
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+}
