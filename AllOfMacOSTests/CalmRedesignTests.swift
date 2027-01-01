@@ -9,7 +9,7 @@ final class CalmRedesignTests: XCTestCase {
     typealias Host = AOMPageHost<EmptyView>
 
     func testLivePagesAreCappedAndKeepTheirOrder() {
-        let order: [AOMMainTab] = [.home, .gestures, .snapping, .capture, .clipboard]
+        let order: [AOMMainTab] = [.home, .gestures, .snapping, .capture, .clipboard, .tools, .files]
         var visited: [AOMMainTab] = []
         var recent: [AOMMainTab] = []
         for tab in order {
@@ -20,18 +20,18 @@ final class CalmRedesignTests: XCTestCase {
         // One more page evicts the least recently selected one (Workspace).
         visited = Host.live(selecting: .audio, after: visited, recent: recent)
         recent.append(.audio)
-        XCTAssertEqual(visited, [.gestures, .snapping, .capture, .clipboard, .audio])
+        XCTAssertEqual(visited, [.gestures, .snapping, .capture, .clipboard, .tools, .files, .audio])
         // Revisiting a live page changes nothing; the selected page is never evicted.
         XCTAssertEqual(Host.live(selecting: .gestures, after: visited, recent: recent), visited)
         XCTAssertEqual(visited.count, AOMPageRetention.keepAlive)
     }
 
     func testRecentlySelectedPagesSurviveEviction() {
-        let visited: [AOMMainTab] = [.home, .gestures, .snapping, .capture, .clipboard]
+        let visited: [AOMMainTab] = [.home, .gestures, .snapping, .capture, .clipboard, .tools, .files]
         // Workspace was selected most recently before Audio: Automation goes.
-        let recent: [AOMMainTab] = [.gestures, .snapping, .capture, .clipboard, .home]
+        let recent: [AOMMainTab] = [.gestures, .snapping, .capture, .clipboard, .tools, .files, .home]
         XCTAssertEqual(Host.live(selecting: .audio, after: visited, recent: recent),
-                       [.home, .snapping, .capture, .clipboard, .audio])
+                       [.home, .snapping, .capture, .clipboard, .tools, .files, .audio])
     }
 
     @MainActor
