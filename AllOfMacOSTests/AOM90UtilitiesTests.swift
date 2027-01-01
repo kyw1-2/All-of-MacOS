@@ -68,6 +68,26 @@ final class AOM90UtilitiesTests: XCTestCase {
     }
 
     @MainActor
+    func testCheckingUnexpiredTimersDoesNotRewriteTheirSavedList() throws {
+        let suite = "timer-check-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let now = Date()
+        let timer = AOMQuickTimer(label: "Tea", length: 60, now: now)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .prettyPrinted
+        let original = try encoder.encode([timer])
+        defaults.set(original, forKey: AOMTimers.storageKey)
+        let center = AOMTimers(defaults: defaults)
+        center.ring(now: now)
+        center.cancel(UUID())
+        XCTAssertEqual(defaults.data(forKey: AOMTimers.storageKey), original)
+        center.ring(now: now.addingTimeInterval(61))
+        XCTAssertEqual(AOMTimers(defaults: defaults).timers, [])
+        XCTAssertEqual(center.done.map(\.id), [timer.id])
+    }
+
+    @MainActor
     func testTimersAreSavedAndRingOnce() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "AOM90UtilitiesTests"))
         defaults.removePersistentDomain(forName: "AOM90UtilitiesTests")

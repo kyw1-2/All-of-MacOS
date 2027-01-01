@@ -47,9 +47,10 @@ final class AOMTimers: ObservableObject {
     func add(_ seconds: TimeInterval, to id: UUID, now: Date = Date()) { edit(id) { $0.add(seconds, at: now) } }
 
     func cancel(_ id: UUID) {
+        let previous = timers
         timers.removeAll { $0.id == id }
         done.removeAll { $0.id == id }
-        changed()
+        changed(from: previous)
     }
 
     /// The same length again, from the row that just rang.
@@ -62,13 +63,14 @@ final class AOMTimers: ObservableObject {
 
     private func edit(_ id: UUID, _ change: (inout AOMQuickTimer) -> Void) {
         guard let index = timers.firstIndex(where: { $0.id == id }) else { return }
+        let previous = timers
         change(&timers[index])
-        changed()
+        changed(from: previous)
     }
 
-    private func changed() {
+    private func changed(from previous: [AOMQuickTimer]? = nil) {
         timers.sort { ($0.end ?? .distantFuture) < ($1.end ?? .distantFuture) }
-        if !PresetManager.isUIPreview { defaults.setEncoded(timers, forKey: Self.storageKey) }
+        if !PresetManager.isUIPreview, previous != timers { defaults.setEncoded(timers, forKey: Self.storageKey) }
         schedule()
         NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
@@ -109,10 +111,11 @@ final class AOMTimers: ObservableObject {
     }
 
     func ring(now: Date = Date()) {
+        let previous = timers
         let ended = timers.filter { $0.isDone(at: now) }
         timers.removeAll { $0.isDone(at: now) }
         done.append(contentsOf: ended)
-        changed()
+        changed(from: previous)
         guard let last = ended.last, !PresetManager.isRunningTests else { return }
         AOMSystemSound.play("Glass")
         GestureHUD.shared.show(title: "Time's Up", detail: ended.count > 1 ? "\(ended.count) timers" : last.title, icon: "bell.fill")
