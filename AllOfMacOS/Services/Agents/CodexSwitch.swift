@@ -49,7 +49,7 @@ final class CodexSwitch: ObservableObject {
     /// Which press is under way; another number calls it off.
     private var turn = 0
 
-    init(accounts: AgentAccounts = .shared, mac: Mac = .this) { (self.accounts, self.mac) = (accounts, mac) }
+    init(accounts: AgentAccounts? = nil, mac: Mac? = nil) { (self.accounts, self.mac) = (accounts ?? .shared, mac ?? .this) }
 
     /// One press. A second one while it waits changes nothing.
     func use(_ id: String) {
