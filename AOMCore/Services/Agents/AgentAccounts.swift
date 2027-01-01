@@ -90,23 +90,34 @@ public struct AgentAccountFolders: Sendable {
     }
 
     private var list: URL { root.appendingPathComponent("accounts.json") }
+    /// A list nobody could read, kept beside the new one.
+    private var unread: URL { root.appendingPathComponent("accounts-unreadable.json") }
+
+    /// Nil when there is a list that says nothing AOM knows.
+    private func stored() -> [AgentAccount]? {
+        guard FileManager.default.fileExists(atPath: list.path) else { return [] }
+        return (try? Data(contentsOf: list)).flatMap { try? JSONDecoder().decode([AgentAccount].self, from: $0) }
+    }
 
     public func read() -> [AgentAccount] {
-        guard let data = try? Data(contentsOf: list), let all = try? JSONDecoder().decode([AgentAccount].self, from: data) else { return [] }
+        guard let all = stored() else { return [] }
         var seen = Set<String>()
         return all.filter { Self.isID($0.id) && $0.agent.takesAccounts && seen.insert($0.id).inserted }.sorted { $0.id < $1.id }
     }
 
     public func write(_ all: [AgentAccount]) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        if stored() == nil { try? FileManager.default.moveItem(at: list, to: unread) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(all).write(to: list, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: list.path)
     }
 
-    /// Folders of sign-ins nobody finished before AOM quit.
+    /// Folders of sign-ins nobody finished before AOM quit. While there is a
+    /// list that couldn't be read, a folder may be an account of it.
     public func unfinished(_ all: [AgentAccount]) -> [String] {
+        guard stored() != nil, !FileManager.default.fileExists(atPath: unread.path) else { return [] }
         let known = Set(all.map(\.id))
         return ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).filter { Self.isID($0) && !known.contains($0) }
     }

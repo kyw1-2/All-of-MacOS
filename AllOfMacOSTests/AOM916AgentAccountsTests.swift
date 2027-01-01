@@ -149,6 +149,15 @@ final class AOM916AgentAccountsTests: XCTestCase {
         try folders.write([AgentAccount(id: "0000000c", agent: .claude, name: "Work")])
         try manager.createDirectory(at: folders.root.appendingPathComponent("notes"), withIntermediateDirectories: true)
         XCTAssertEqual(folders.unfinished(folders.read()), ["0000000b"])
+        // While the list can't be read, every folder may be one of its accounts.
+        let list = folders.root.appendingPathComponent("accounts.json")
+        try Data("{".utf8).write(to: list)
+        XCTAssertEqual(folders.read(), [])
+        XCTAssertEqual(folders.unfinished([]), [])
+        try folders.write([AgentAccount(id: "0000000d", agent: .codex, name: "Home")])
+        XCTAssertEqual(folders.read().map(\.name), ["Home"])
+        XCTAssertEqual(folders.unfinished(folders.read()), [], "the list that couldn’t be read is kept beside the new one")
+        XCTAssertEqual(try Data(contentsOf: folders.root.appendingPathComponent("accounts-unreadable.json")), Data("{".utf8))
     }
 
     // MARK: Names and figures
