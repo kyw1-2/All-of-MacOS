@@ -194,6 +194,27 @@ final class OtherLayoutSearchTests: XCTestCase {
         XCTAssertEqual(SwitcherFilter.filtered(names, query: "", appName: { $0 }, title: { _ in "" }), names)
     }
 
+    /// 9.16: macOS's settings pages, and not all of them for "설정".
+    func testSystemSettingsPagesAreFound() {
+        func found(_ query: String) -> [String] {
+            let items = PaletteSystemSettings.all.map { page in
+                var item = QuickCommandPalette.PaletteItem(id: page.id, title: page.title, subtitle: "macOS · \(page.korean)", icon: page.symbol,
+                                                           section: .navigation, primary: PaletteAction(title: "Open") {})
+                item.keywords = page.keywords(besideAnother: query.contains(" "))
+                return item
+            }
+            return QuickCommandPalette.PaletteSearch.results(for: items, query: query).map(\.title)
+        }
+        XCTAssertEqual(found("블루투스 설정"), ["Bluetooth"])
+        XCTAssertEqual(found("해상도"), ["Displays"])
+        XCTAssertEqual(found("전체 디스크").first, "Full Disk Access")
+        XCTAssertEqual(found("설정"), [])
+        XCTAssertEqual(found("시스템 설정"), [])
+        XCTAssertTrue(PaletteSystemSettings.all.allSatisfy { $0.url != nil && NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil },
+                      "\(PaletteSystemSettings.all.filter { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) == nil }.map(\.symbol))")
+        XCTAssertEqual(Set(PaletteSystemSettings.all.map(\.id)).count, PaletteSystemSettings.all.count)
+    }
+
     /// 9.16: "구글 고양이" is "g 고양이", unless an app is called that.
     func testQuicklinksByTheirKoreanNames() {
         let links = PaletteQuicklinks.defaults

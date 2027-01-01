@@ -227,7 +227,7 @@ extension QuickCommandPalette {
             let related = isSearching ? menuItems() : []
             let typed = timerItems() + makerItems() + keepAwakeDurationItems() + focusDurationItems()
             return typed.map(withHotkey) + commandRows()
-                + fixedRows("places") { navigationItems() + coachItems() } + related.map(withHotkey)
+                + fixedRows("places") { navigationItems() + coachItems() } + related.map(withHotkey) + systemSettingsRows()
         // 9.0-f: Clips and Captures list deeper than the All scope does.
         case .clips:
             return fixedRows("clips.60") { clipboardItems(limit: 60) }
@@ -261,9 +261,29 @@ extension QuickCommandPalette {
         items += fixedRows("places") { navigationItems() + coachItems() }
         guard isSearching else { return items + suggestedApplicationItems().map(withHotkey) }
         items += applicationItems().map(withHotkey)
+        items += systemSettingsRows()
         items += fixedRows("saved") { snippetRootItems() + sceneRootItems() + finderRootItems() + folderFavoriteRows() + scriptRootItems() }
         let found = contactRootItems() + eventSearchItems() + menuItems() + bookmarkItems() + fallbackItems(searchesWeb: quicklink == nil)
         return items + found.map(withHotkey)
+    }
+
+    /// macOS's own settings pages, after AOM's commands and the apps.
+    private func systemSettingsRows() -> [PaletteItem] {
+        guard isSearching else { return [] }
+        let words = trimmed.contains(" ")
+        return fixedRows(words ? "macos.words" : "macos") {
+            PaletteSystemSettings.all.map { page in
+                var item = PaletteItem(id: page.id, title: page.title, subtitle: "macOS · \(page.korean)", icon: page.symbol, section: .navigation,
+                                       primary: PaletteAction(title: "Open", opensOnHangulCommit: true) {
+                                           close()
+                                           if let url = page.url { NSWorkspace.shared.open(url) }
+                                       },
+                                       accessory: "System Settings")
+                item.usesCatalogCaption = true
+                item.keywords = page.keywords(besideAnother: words)
+                return item
+            }
+        }
     }
 
     func copyToClipboard(_ text: String, announce: String) {
