@@ -21,6 +21,14 @@ final class ClosedThingsTests: XCTestCase {
         XCTAssertEqual(watcher.closed.things.first?.documents, [file("new")])
     }
 
+    func testWindowTitleBurstLeavesOnlyOneReadWaiting() {
+        let read = ClosedThingsWatcher.PendingRead()
+        XCTAssertTrue(read.schedule())
+        for _ in 0..<1000 { XCTAssertFalse(read.schedule()) }
+        read.begin()
+        XCTAssertTrue(read.schedule())
+    }
+
     func testTheLastOneComesFirstAndGoesOnce() {
         var closed = ClosedThings()
         closed.closed(file("a"), in: pages, at: start)

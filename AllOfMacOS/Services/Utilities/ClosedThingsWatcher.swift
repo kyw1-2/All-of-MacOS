@@ -11,6 +11,20 @@ final class ClosedThingsWatcher: ObservableObject {
     static let shared = ClosedThingsWatcher()
     @Published private(set) var closed = ClosedThings()
 
+    final class PendingRead {
+        private let waiting = AOMLocked(false)
+
+        func schedule() -> Bool {
+            waiting.withValue { pending in
+                guard !pending else { return false }
+                pending = true
+                return true
+            }
+        }
+
+        func begin() { waiting.value = false }
+    }
+
     /// One app that was in front, and its windows that were.
     private final class Ear {
         let pid: pid_t
@@ -19,7 +33,7 @@ final class ClosedThingsWatcher: ObservableObject {
         let observer: AXObserver
         /// `queue`'s own.
         var windows: [Window] = []
-        var isLooking = false
+        let read = PendingRead()
 
         init?(_ running: NSRunningApplication, app: ClosedThings.App, heard: AXObserverCallback) {
             var made: AXObserver?
@@ -114,11 +128,10 @@ final class ClosedThingsWatcher: ObservableObject {
     /// The window in front, and the file it shows now: a Finder window goes to
     /// another folder, a document is saved under another name.
     private func look(_ ear: Ear) {
-        queue.asyncAfter(deadline: .now() + 0.2) {
-            guard !ear.isLooking else { return }
-            ear.isLooking = true
-            // News that come while it is asked are about what it is asked for.
-            defer { ear.isLooking = false }
+        guard ear.read.schedule() else { return }
+        queue.asyncAfter(deadline: .now() + 0.2) { [weak ear] in
+            guard let ear else { return }
+            ear.read.begin()
             guard let element = AOMAX.element(ear.element, kAXFocusedWindowAttribute) else { return }
             AXUIElementSetMessagingTimeout(element, Self.patience)
             let document = AOMAX.string(element, kAXDocumentAttribute).flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
@@ -129,10 +142,21 @@ final class ClosedThingsWatcher: ObservableObject {
                     AXObserverAddNotification(ear.observer, element, name as CFString, nil)
                 }
                 ear.windows.append(Window(element: element, document: document))
-                if ear.windows.count > 60 { ear.windows.removeFirst() }
+                if ear.windows.count > 60 {
+                    let oldest = ear.windows.removeFirst()
+                    for name in [kAXUIElementDestroyedNotification, kAXTitleChangedNotification] {
+                        AXObserverRemoveNotification(ear.observer, oldest.element, name as CFString)
+                    }
+                }
             }
             guard let document else { return }
-            DispatchQueue.main.async { MainActor.assumeIsolated { ClosedThingsWatcher.shared.isOpen(document) } }
+            DispatchQueue.main.async { [weak ear] in
+                MainActor.assumeIsolated {
+                    let watcher = ClosedThingsWatcher.shared
+                    guard let ear, watcher.ears[ear.pid] === ear else { return }
+                    watcher.isOpen(document)
+                }
+            }
         }
     }
 
