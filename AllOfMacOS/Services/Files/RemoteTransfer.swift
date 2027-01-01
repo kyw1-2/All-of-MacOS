@@ -124,7 +124,7 @@ enum RemoteTransfer {
     /// part of the new one, and nothing of the old. `replaces`: the person said
     /// so when they chose the name; otherwise a file that came there since stays,
     /// and this one is "Report 2.pdf". Returns where it is.
-    static func download(_ path: String, to url: URL, replacing slot: AOMFileSlot?, client: any RemoteClient,
+    static func download(_ path: String, to url: URL, replacing slot: AOMFileSlot?, expectedBytes: Int64, client: any RemoteClient,
                          moved: @escaping @Sendable (Int64) -> Void) async throws -> URL {
         let files = FileManager.default
         let stage = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url.deletingLastPathComponent(), create: true)
@@ -132,6 +132,7 @@ enum RemoteTransfer {
         let temporary = stage.appendingPathComponent(url.lastPathComponent)
         try await client.download(path, to: temporary, moved: moved)
         try Task.checkCancellation()
+        if expectedBytes > 0, size(temporary) != expectedBytes { throw RemoteSync.RemoteChange.changed }
         guard let slot else {
             let target = AOMPathPolicy.uniqueURL(url)
             try files.moveItem(at: temporary, to: target)

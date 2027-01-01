@@ -357,6 +357,20 @@ final class AOM93ServerTests: XCTestCase {
         XCTAssertEqual(try names(in: root), ["Report.pdf"])
     }
 
+    @MainActor func testDirectDownloadCannotReplaceAFileWithAShortResponse() async throws {
+        let server = Server(["/note": "complete"]), nas = connection("NAS")
+        let model = RemoteFilesModel([nas]) { _ in server }
+        let target = try papers(["note"], in: folder())[0]
+        model.open(nas.id)
+        try await wait { !model.items.isEmpty }
+        await server.truncate("/note")
+        model.download(try XCTUnwrap(model.pin(model.items[0])), to: target, replaces: true)
+        let job = try XCTUnwrap(model.tasks.last)
+        try await wait { job.state.isEnded }
+        XCTAssertEqual(job.state.end?.kind, .failed)
+        XCTAssertEqual(text(target), "note")
+    }
+
     @MainActor func testADownloadKeepsTheOldFileUntilTheNewOneIsWhole() async throws {
         let server = Server(["/Report.pdf": "the new report"]), nas = connection("NAS"), model = RemoteFilesModel([nas]) { _ in server }
         let root = try folder(), target = root.appendingPathComponent("Report.pdf")
@@ -402,6 +416,21 @@ final class AOM93ServerTests: XCTestCase {
         XCTAssertEqual(refused.state.end?.kind, .failed)
         var isFolder: ObjCBool = false
         XCTAssertTrue(FileManager.default.fileExists(atPath: taken.path, isDirectory: &isFolder) && isFolder.boolValue)
+    }
+
+    @MainActor func testDeleteChecksTheServerAgainAfterConfirmation() async throws {
+        let server = Server(["/note": "old"]), nas = connection("NAS")
+        let model = RemoteFilesModel([nas]) { _ in server }
+        model.open(nas.id)
+        try await wait { !model.items.isEmpty }
+        let pinned = try XCTUnwrap(model.pin(model.items[0]))
+        await server.put("/note", "new", Date(timeIntervalSince1970: 1_700_000_001))
+        XCTAssertTrue(model.delete(pinned))
+        let job = try XCTUnwrap(model.tasks.last)
+        try await wait { job.state.isEnded }
+        XCTAssertEqual(job.state.end?.kind, .failed)
+        let remaining = await server.texts
+        XCTAssertEqual(remaining, ["/note": "new"])
     }
 
     @MainActor func testADeletionIsATaskOfThePlaceItWasAskedFor() async throws {

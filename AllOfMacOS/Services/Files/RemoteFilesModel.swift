@@ -421,7 +421,7 @@ final class RemoteFilesModel: ObservableObject {
             meter.next(item.name, item.size)
             var made = url
             try await RemoteTransfer.retrying {
-                made = try await RemoteTransfer.download(item.path, to: url, replacing: slot, client: client) { meter.moved($0) }
+                made = try await RemoteTransfer.download(item.path, to: url, replacing: slot, expectedBytes: item.size, client: client) { meter.moved($0) }
             }
             log("Downloaded \(made.lastPathComponent) from \(pinned.location.connection.name)", [made])
             job.showInFinder([made], in: made.deletingLastPathComponent())
@@ -447,6 +447,13 @@ final class RemoteFilesModel: ObservableObject {
         task("Delete \(item.name) from \(location.connection.name)", AOMJobProgress("Deleting"), with: location.connection,
              stopped: item.isFolder ? "Stopped. Some of the folder may be gone already" : "Stopped. The file may be gone already") { [self] job, client in
             defer { changed(location.connection, location.folder) }
+            let listing = try await client.listDirectory(location.folder)
+            let matches = listing.items.filter { $0.path == item.path }
+            guard listing.complete, listing.skippedUnsafeCount == 0, matches.count == 1,
+                  matches[0] == item, matches[0].path.utf8.elementsEqual(item.path.utf8) else {
+                throw RemoteSync.RemoteChange.changed
+            }
+            try Task.checkCancellation()
             if item.isFolder { try await client.deleteFolder(item.path) } else { try await client.delete(item.path) }
             return AOMJobEnd(.done, "Deleted from the server")
         }
