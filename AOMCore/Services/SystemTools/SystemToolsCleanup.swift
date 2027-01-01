@@ -419,7 +419,10 @@ public enum CleanupTools {
                       !belongsToAnotherApp(entry, than: bundleID, installedPath: installedPath) else { continue }
                 let url = folder.appendingPathComponent(entry)
                 guard seen.insert(url.standardizedFileURL.path).inserted else { continue }
-                found.append((CleanupCandidate(url: url, size: allocatedSize(url), note: location.label), kind))
+                // An app group can still be in use by another app from the same team.
+                // Keep it available for manual review without asserting ownership.
+                let match = location.path == "Group Containers" ? LeftoverMatcher.MatchKind.name : kind
+                found.append((CleanupCandidate(url: url, size: allocatedSize(url), note: location.label), match))
             }
         }
         return (found, unreadable)
@@ -610,7 +613,8 @@ extension CleanupTools {
         var found: [CleanupCandidate] = []
         var seen = Set<String>()
         var verdicts: [String: Bool] = [:]
-        for location in LeftoverMatcher.locations {
+        // A group identifier need not be the bundle ID of any of its members.
+        for location in LeftoverMatcher.locations where location.path != "Group Containers" {
             let folder = library.appendingPathComponent(location.path, isDirectory: true)
             guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { continue }
             for entry in names.sorted() where !entry.hasPrefix(".") {
