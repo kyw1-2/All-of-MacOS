@@ -86,6 +86,7 @@ enum SettingKeys {
         "shortcutsUsed": "counts; each key is changed in Shortcuts",
         "launcherFavorites": "your own list, kept by a reset too",
         "moduleSettings": "links to the tools' settings",
+        "ownLoad": "a reading; the switches beside it are the Modules ones",
         "linkRules": "your own list, kept by a reset too",
         "keyRemaps": "your own list, kept by a reset too",
         "captureDetail": "opens Capture Options",
