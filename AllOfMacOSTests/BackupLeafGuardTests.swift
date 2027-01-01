@@ -141,3 +141,25 @@ extension BackupLeafGuardTests {
         }
     }
 }
+
+extension BackupLeafGuardTests {
+    func testBackupKeepsItemsChangedBetweenScanAndAction() throws {
+        for verb in ["Copying", "Moving"] {
+            try withFolders { source, destination in
+                let original = source.appendingPathComponent("note")
+                let target = destination.appendingPathComponent("note")
+                if verb == "Copying" { try Data([1]).write(to: original) }
+                try Data([2, 3]).write(to: target)
+                let set = BackupSet(name: "Fixture", source: source.path, destination: destination.path, mode: .mirror)
+                let result = try BackupEngine.run(set, report: { progress in
+                    if progress.verb == verb {
+                        do { try Data([8, 9]).write(to: target, options: .atomic) } catch { XCTFail(error.localizedDescription) }
+                    }
+                })
+                XCTAssertTrue(result.failed)
+                XCTAssertEqual(try Data(contentsOf: target), Data([8, 9]))
+                XCTAssertEqual(result.movedToSafetyNet, 0)
+            }
+        }
+    }
+}

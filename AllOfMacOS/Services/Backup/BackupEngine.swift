@@ -122,6 +122,7 @@ struct BackupSet: Codable, Identifiable, Equatable {
 struct BackupEntry: Equatable {
     var size: Int64
     var modified: Date
+    var leaf: BackupEngine.CopyLeaf? = nil
 }
 
 struct BackupPlan: Equatable {
@@ -400,7 +401,15 @@ enum BackupEngine {
                         continue
                     }
                     guard values.isRegularFile == true || values.isSymbolicLink == true else { continue }
-                    scan.entries[path] = BackupEntry(size: Int64(values.fileSize ?? 0), modified: values.contentModificationDate ?? .distantPast)
+                    var entry = BackupEntry(size: Int64(values.fileSize ?? 0), modified: values.contentModificationDate ?? .distantPast)
+                    if !rejectingSymlinks {
+                        guard let leaf = try? CopyLeaf(url) else {
+                            problems.paths.append("\(path): could not verify this item")
+                            continue
+                        }
+                        entry.leaf = leaf
+                    }
+                    scan.entries[path] = entry
                 }
             }
             scan.stopped = isCancelled()
@@ -424,6 +433,18 @@ enum BackupEngine {
         guard BackupPlanner.isConnected(set.destination) else { throw Failure.missing(set.destination) }
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
 
+        func rootID(_ url: URL) throws -> (dev_t, ino_t) {
+            var info = stat()
+            guard stat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { throw Failure.missing(url.path) }
+            return (info.st_dev, info.st_ino)
+        }
+        let fromID = try rootID(source), toID = try rootID(destination)
+        func checkRoots() throws {
+            guard try rootID(source) == fromID, try rootID(destination) == toID, fromID != toID else {
+                throw Failure.unsafe("A backup folder changed. Check both folders and try again.")
+            }
+        }
+
         func reading(_ found: Int) { report(AOMJobProgress("Reading", done: Int64(found), unit: .items)) }
         let sourceScan = scanReport(source, isCancelled: isCancelled, found: reading)
         var destinationScan = scanReport(destination, skipping: safetyNetFolder, isCancelled: isCancelled) {
@@ -438,6 +459,7 @@ enum BackupEngine {
         if tellsCaseApart(source) != false {
             try checkSourceNames(sourceScan.entries.keys, caseSensitive: tellsCaseApart(destination))
         }
+        try checkRoots()
         respell(&destinationScan.entries, like: sourceScan.entries, in: destination)
         // Taken for missing, so they are copied again and read back.
         for path in set.suspects ?? [] where sourceScan.entries[path] != nil { destinationScan.entries[path]?.modified = .distantPast }
@@ -470,8 +492,10 @@ enum BackupEngine {
                    first == safetyNetFolder || (try? destination.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames) != true {
                     throw Failure.unsafe("This name is reserved for SafetyNet. Rename the source folder or file and try again.")
                 }
+                try checkRoots()
+                try checkParents(of: path, in: source)
                 try checkParents(of: path, in: destination)
-                try copy(from, to: to, isCancelled: isCancelled) { bytes in
+                try copy(from, to: to, reviewed: (sourceScan.entries[path]?.leaf, destinationScan.entries[path]?.leaf), isCancelled: isCancelled) { bytes in
                     tally.add(bytes)
                     say("Copying", number, of: plan.copies.count, path)
                 }
@@ -496,10 +520,16 @@ enum BackupEngine {
                 say("Moving", number, of: plan.deletions.count, path)
                 let item = destination.appendingPathComponent(path), kept = net.appendingPathComponent(path)
                 do {
+                    if isCancelled() { result.cancelled = true; break }
+                    try checkRoots()
+                    try checkParents(of: path, in: source)
                     try checkParents(of: path, in: destination)
                     try checkParents(of: safetyNetFolder + "/" + net.lastPathComponent + "/" + path, in: destination)
-                    guard try CopyLeaf(item) != nil else { throw Failure.missing(path) }
                     try fm.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    guard let reviewed = destinationScan.entries[path]?.leaf, try CopyLeaf(item) == reviewed,
+                          try CopyLeaf(source.appendingPathComponent(path)) == nil else {
+                        throw Failure.unsafe("A mirror item changed after scanning. Check both folders and try again.")
+                    }
                     try fm.moveItem(at: item, to: kept)
                     result.movedToSafetyNet += 1
                 } catch {
@@ -525,6 +555,7 @@ enum BackupEngine {
         // 7.35 (P0-01): old SafetyNet copies expire only after a run that
         // finished, verified and read both sides in full.
         if BackupPlanner.mayPruneSafetyNet(after: result) {
+            try checkRoots()
             pruneSafetyNet(destination, now: now, days: set.safetyNetDays)
         }
         return result
@@ -559,7 +590,7 @@ enum BackupEngine {
         }
     }
 
-    private struct CopyLeaf: Equatable {
+    struct CopyLeaf: Equatable {
         let device: dev_t
         let inode: ino_t
         let kind: mode_t
@@ -630,7 +661,13 @@ enum BackupEngine {
                 if was != now { _ = rename(folder.appendingPathComponent(String(was)).path, to.path) }
                 folder = to
             }
-            entries[new] = entries.removeValue(forKey: old)
+            var entry = entries.removeValue(forKey: old)
+            // A case-only rename can update ctime on the leaf itself.
+            if entry?.leaf == there, let renamed = try? CopyLeaf(root.appendingPathComponent(new)),
+               renamed.device == there.device, renamed.inode == there.inode, renamed.size == there.size {
+                entry?.leaf = renamed
+            }
+            entries[new] = entry
         }
     }
 
@@ -638,9 +675,17 @@ enum BackupEngine {
     /// rename cannot replace a directory with a non-directory. If a volume
     /// refuses, report the failure; never move a tree aside or remove it.
     static func copy(_ from: URL, to: URL, isCancelled: () -> Bool = { false }, copied: (Int64) -> Void = { _ in }) throws {
+        try copy(from, to: to, reviewed: nil, isCancelled: isCancelled, copied: copied)
+    }
+
+    private static func copy(_ from: URL, to: URL, reviewed: (CopyLeaf?, CopyLeaf?)?, isCancelled: () -> Bool,
+                             copied: (Int64) -> Void) throws {
         let fm = FileManager.default
         guard let source = try CopyLeaf(from) else { throw Failure.missing(from.lastPathComponent) }
         let original = try CopyLeaf(to)
+        if let reviewed, reviewed.0 != source || reviewed.1 != original {
+            throw Failure.unsafe("A backup item changed after scanning. Check both folders and try again.")
+        }
         try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
         let temporary = to.deletingLastPathComponent().appendingPathComponent(".aom-copy-\(UUID().uuidString)")
         do { try AOMFileCopy.item(at: from, to: temporary, isCancelled: isCancelled, copied: copied) } catch {
@@ -653,6 +698,7 @@ enum BackupEngine {
         defer {
             if !committed, (try? CopyLeaf(temporary)) == staged { _ = unlink(temporary.path) }
         }
+        if isCancelled() { throw CancellationError() }
         guard staged.kind == source.kind, try CopyLeaf(from) == source, try CopyLeaf(to) == original else {
             throw Failure.unsafe("A backup item changed during copying. Check both folders and try again.")
         }
