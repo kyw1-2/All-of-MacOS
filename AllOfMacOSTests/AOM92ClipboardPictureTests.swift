@@ -30,6 +30,23 @@ final class AOM92ClipboardPictureTests: XCTestCase {
         XCTAssertEqual(ClipboardMeaningIndex.similarity(ClipboardMeaningIndex.unit([0, 0]), [1, 0]), 0)
     }
 
+    func testCancelledRankingsStillBoundTheVectorCache() {
+        let index = ClipboardMeaningIndex()
+        defer { index.forget() }
+        for _ in 0..<2 {
+            // Single letters take the no-vector path without loading a system model.
+            let clips = (0..<3_201).map { _ in ClipboardEntry(title: "x", text: "x", items: []) }
+            var checks = 0
+            let result = index.rank("query", in: clips, queryVector: { _, _ in [1] }, cancelled: {
+                checks += 1
+                return checks == 51
+            })
+            XCTAssertNil(result)
+            XCTAssertEqual(checks, 51)
+            XCTAssertEqual(index.kept, 3_200)
+        }
+    }
+
     func testTheVectorsGoWhenTheyArentNeeded() {
         let index = ClipboardMeaningIndex()
         let clips = ["The train leaves at nine", "Dinner with Mina on Friday"].map {
