@@ -65,11 +65,14 @@ struct AOMPanelColumn: Layout {
         min(ideal, max(0, limit - others))
     }
 
-    /// 9.18: the height to fill: its own, or that of a window which is taller
-    /// for the moment. Then the foot stands at the window's.
-    static func height(_ own: CGFloat, offered: CGFloat?, limit: CGFloat) -> CGFloat {
-        guard let offered, offered.isFinite, offered > own else { return own }
-        return max(own, min(offered, limit))
+    /// 9.18: the height to fill: its own, or the window's while that is another
+    /// one. A window on its way to a taller page gives the page what it has, so
+    /// that the page bar and the foot stand where they belong all the while:
+    /// the whole panel stuck out over the window's edges until it had grown.
+    /// `least` is what the bar and the foot take. Pure.
+    static func height(_ own: CGFloat, offered: CGFloat?, least: CGFloat, limit: CGFloat) -> CGFloat {
+        guard let offered, offered.isFinite else { return own }
+        return max(least, min(offered, limit))
     }
 
     private func measure(_ subviews: Subviews, width: CGFloat?) -> [CGFloat] {
@@ -82,16 +85,67 @@ struct AOMPanelColumn: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let heights = measure(subviews, width: proposal.width)
         let own = heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1))
-        return CGSize(width: proposal.width ?? 0, height: Self.height(own, offered: proposal.height, limit: limit))
+        let least = heights.count == 3 ? own - heights[1] : own
+        return CGSize(width: proposal.width ?? 0, height: Self.height(own, offered: proposal.height, least: least, limit: limit))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY, heights = measure(subviews, width: bounds.width)
-        if heights.count == 3 { heights[1] += max(0, bounds.height - heights.reduce(0, +) - spacing * 2) }
+        if heights.count == 3 { heights[1] = max(0, bounds.height - heights[0] - heights[2] - spacing * 2) }
         for (view, height) in zip(subviews, heights) {
             view.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: height))
             y += height + spacing
         }
+    }
+}
+
+/// The panel's page, which scrolls where it is taller than the screen leaves
+/// room for. 9.18 (the person's report): a press that unfolded a list made it
+/// taller than the window for the moment the window takes to grow. With a mouse
+/// attached macOS then drew its wide scroll bar beside the page, the page
+/// became narrower, its lines broke anew, and the taller page kept the bar. So
+/// the page has one width whatever stands beside it, no bar comes while the
+/// window grows, and the one of a page that has to scroll lies over it.
+struct AOMPanelScroll<Content: View>: View {
+    /// The tiles' width.
+    var width: CGFloat = AOMSize.menuPanelWidth - AOMSpace.x3 * 2
+    @ViewBuilder var content: Content
+
+    /// Held without drawing the page again with each step of the window.
+    private final class Room {
+        var page: CGFloat = 0
+        var seen: CGFloat = 0
+        var isShort: Bool { page > seen + 1 }
+    }
+    @State private var room = Room()
+    @State private var isShort = false
+    @State private var scrolls = false
+
+    var body: some View {
+        ScrollView {
+            content
+                .frame(width: width, alignment: .topLeading)
+                // 9.15: room inside the clip for what stands over a tile's
+                // corner; taken back outside, so nothing moves.
+                .padding(AOMSpace.x2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { room.page = $0; look() }
+                .background(NativeScrollChrome(.overlay))
+        }
+        .scrollIndicators(scrolls ? .automatic : .never)
+        .scrollBounceBehavior(.basedOnSize)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { room.seen = $0; look() }
+        .padding(-AOMSpace.x2)
+        // Still short once the window has had its time to grow: the screen ends here.
+        .task(id: isShort) {
+            guard isShort else { scrolls = false; return }
+            do { try await Task.sleep(for: .seconds(AOMStatusPanelController.resizeSeconds * 2)) } catch { return }
+            scrolls = true
+        }
+    }
+
+    private func look() {
+        if isShort != room.isShort { isShort = room.isShort }
     }
 }
 

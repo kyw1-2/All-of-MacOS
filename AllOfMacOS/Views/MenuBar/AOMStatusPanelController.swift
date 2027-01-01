@@ -249,6 +249,12 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
 
     static let resizeSeconds: TimeInterval = 0.2
 
+    /// What a press in the panel unfolds or folds goes with the window: the
+    /// tiles under it move as the window's edge does, in one piece (9.18).
+    static func unfold(_ change: () -> Void) {
+        withAnimation(AOMMotion.systemReduceMotion ? nil : .easeOut(duration: resizeSeconds), change)
+    }
+
     /// True once when the panel was just closed by a press on the icon: the
     /// click that follows is that same press, so it closes, not reopens.
     func consumeIconPressClose() -> Bool {

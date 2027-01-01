@@ -571,9 +571,11 @@ struct AOMShellCommandMenus: Commands {
     @AppStorage(AOMSidebarDensity.key) private var compactSidebar = false
     @AppStorage(AOMSidebarDensity.railKey) private var railSidebar = false
     @AppStorage(AOMSidebarContent.key) private var sidebarContent = true
+    @AppStorage(AOMSidebarFirstPages.allKey) private var allPages = false
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
+            Toggle("Show All Pages in Sidebar", isOn: $allPages)
             Toggle("Compact Sidebar", isOn: $compactSidebar)
             Picker("List Rows", selection: $compactRows) {
                 Text("Comfortable").tag(false)
@@ -609,6 +611,7 @@ struct AOMShellCommandMenus: Commands {
             Toggle(AOMDiagnosticsNames.touchVisualizer, isOn: Binding(get: { shell?.showTouchVisualizer ?? false },
                                                                       set: { shell?.setShowTouchVisualizer($0) }))
                 .disabled(shell == nil)
+            Button("What AOM Is Doing…") { AOMSettingsLink.open(AOMSettingsLink.ownLoad) }
         }
     }
 }

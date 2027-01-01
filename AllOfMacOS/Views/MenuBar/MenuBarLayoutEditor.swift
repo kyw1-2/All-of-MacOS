@@ -43,6 +43,9 @@ struct MenuBarLayoutEditor: View {
     let toast: AOMToastModel
     let trusted: Bool
     @State private var presetName = ""
+    /// What a preset couldn't do, and how to ask for it again.
+    @State private var failure: (words: AOMFailureNotice.Failure, again: () -> Void)?
+    @State private var saveFailure: AOMFailureNotice.Failure?
     /// Selecting on the map brings its controls next to the map.
     @State private var selectedID: String?
     @State private var wideBoard = false
@@ -68,6 +71,7 @@ struct MenuBarLayoutEditor: View {
         // together; the map scrolls away above them.
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             if let applied { presetRow(applied).disabled(model.mirrorReadOnly) }
+            if let failure { AOMFailureNotice(failure: failure.words, again: failure.again).disabled(model.mirrorReadOnly) }
             if !trusted && !model.isSample {
                 permissionNotice
             } else {
@@ -424,13 +428,22 @@ struct MenuBarLayoutEditor: View {
 
     // MARK: Presets (Bartender: "Preset:" row and its menu)
 
+    /// 9.18 (AOM-UX-02): a preset that couldn't be applied, removed, deleted or
+    /// brought back looked as if it had been.
+    @discardableResult
+    private func attempt(_ title: String, _ change: @escaping () -> Bool) -> Bool {
+        let done = change()
+        failure = done ? nil : (.init(title: title, detail: "What is saved of your presets couldn’t be read, so it was left as it is."),
+                                { attempt(title, change) })
+        reloadPresets()
+        return done
+    }
+
     private func deletePreset(_ preset: MenuBarPresets.Preset) {
         let wasApplied = applied == preset.name
-        MenuBarPresets.delete(preset.name)
-        reloadPresets()
+        guard attempt("Couldn’t delete “\(preset.name)”", { MenuBarPresets.delete(preset.name) }) else { return }
         toast.show("Deleted “\(preset.name)”", tone: .neutral) {
-            MenuBarPresets.restore(preset, wasApplied: wasApplied)
-            reloadPresets()
+            attempt("Couldn’t bring “\(preset.name)” back") { MenuBarPresets.restore(preset, wasApplied: wasApplied) }
         }
     }
 
@@ -439,10 +452,10 @@ struct MenuBarLayoutEditor: View {
             if presets.isEmpty { Text("No presets yet") }
             ForEach(presets) { preset in
                 Toggle(preset.name, isOn: Binding(get: { applied == preset.name },
-                                                  set: { _ in MenuBarPresets.apply(preset.name); reloadPresets() }))
+                                                  set: { _ in attempt("Couldn’t apply “\(preset.name)”") { MenuBarPresets.apply(preset.name) } }))
             }
             Divider()
-            Button("Save Current Layout as Preset…") { presetName = ""; naming = true }
+            Button("Save Current Layout as Preset…") { presetName = ""; saveFailure = nil; naming = true }
             Button("Switch Automatically…") { showsScenes = true }
             if !presets.isEmpty {
                 Menu("Delete Preset") {
@@ -463,7 +476,7 @@ struct MenuBarLayoutEditor: View {
                 Image(systemName: "square.stack.3d.up.fill").foregroundStyle(AOMColor.accent)
                 Text(name).font(AOMFont.body)
                 Spacer()
-                Button("Remove Applied Preset") { MenuBarPresets.removeApplied(); reloadPresets() }.controlSize(.small)
+                Button("Remove Applied Preset") { attempt("Couldn’t remove “\(name)”") { MenuBarPresets.removeApplied() } }.controlSize(.small)
             }
             Text("Changes here won’t update this preset or your default layout.")
                 .aomText(AOMFont.caption, AOMColor.textGuide)
@@ -484,20 +497,24 @@ struct MenuBarLayoutEditor: View {
             if let same = presets.first(where: { $0.name.caseInsensitiveCompare(presetName.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame }) {
                 Text("Replaces the preset “\(same.name)”.").font(AOMFont.caption).foregroundStyle(AOMColor.warningText)
             }
+            if let saveFailure { AOMFailureNotice(failure: saveFailure, again: savePreset).frame(maxWidth: 440) }
             HStack {
                 Spacer()
                 Button("Cancel") { naming = false }.keyboardShortcut(.cancelAction)
-                AOMSaveButton("Save Preset", missing: presetName.aomIsBlank ? [.init(message: "Type a name.") { presetNameFocused = true }] : []) {
-                    guard MenuBarPresets.saveCurrent(as: presetName) else {
-                        GestureHUD.shared.show(title: "Couldn’t Save", detail: "The saved presets couldn’t be read, so they were left as they are.", kind: .failure)
-                        return
-                    }
-                    naming = false
-                    reloadPresets()
-                }
+                AOMSaveButton("Save Preset", missing: presetName.aomIsBlank ? [.init(message: "Type a name.") { presetNameFocused = true }] : [],
+                              save: savePreset)
             }
         }
         .padding(18)
+    }
+
+    private func savePreset() {
+        guard MenuBarPresets.saveCurrent(as: presetName) else {
+            saveFailure = .init(title: "Couldn’t save the preset", detail: "The saved presets couldn’t be read, so they were left as they are.")
+            return
+        }
+        naming = false
+        reloadPresets()
     }
 
     private func reloadPresets() {

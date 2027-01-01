@@ -370,7 +370,7 @@ class PresetManager {
             // 3.4.0
             "AOMClipboardListWidth": "window layout", "AOMClipboardItemsWidth": "window layout", "AOMFolderRulesListWidth": "window layout",
             "AOMFolderRulesInspector": "window layout", "AOMTextActionsListWidth": "window layout",
-            "AOMSidebarCollapsed": "window layout", "AOMLastPage": "window layout",
+            "AOMSidebarCollapsed": "window layout", "AOMSidebarMoreOpen": "window layout", "AOMLastPage": "window layout",
             "AOMAudioMixerShowsOutputEffects": "window layout",
             "AOMSystemToolsRecent": "usage history",
             AppInputSourcesSettings.memoryKey: "usage history (the input source each app used last)",

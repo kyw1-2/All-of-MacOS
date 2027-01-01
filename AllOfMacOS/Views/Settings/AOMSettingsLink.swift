@@ -15,6 +15,7 @@ enum AOMSettingsLink {
 
     /// The rows links go to, each "pane#row".
     static let modules = "modules#modules"
+    static let ownLoad = "modules#ownLoad"
     static let aiProviders = "ai#ai-providers"
     static let launcherShortcut = "shortcuts#launcherShortcut"
     static let captureShortcuts = "shortcuts#shortcutRecorder"
@@ -26,7 +27,7 @@ enum AOMSettingsLink {
     static let captureFormat = "capture#captureFormat"
     static let recordingFormat = "capture#recordingFormat"
     static var rows: [String] {
-        [modules, aiProviders, launcherShortcut, captureShortcuts, inputSourceRules, agentLimits, agentAccounts, commandKeys, captureFormat, recordingFormat]
+        [modules, ownLoad, aiProviders, launcherShortcut, captureShortcuts, inputSourceRules, agentLimits, agentAccounts, commandKeys, captureFormat, recordingFormat]
     }
 
     /// `place`: a section, one of its rows ("capture#captureFormat", 9.4), or

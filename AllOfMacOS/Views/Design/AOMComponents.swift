@@ -1185,6 +1185,27 @@ extension AOMNotice where Actions == EmptyView {
     }
 }
 
+/// 9.18 (AOM-UX-02): something that wasn't saved or applied says so where it
+/// was asked for, until it goes through; a HUD is gone before it is read, and a
+/// sheet that stays open alone looks like a button that did nothing. VoiceOver
+/// reads it out as it comes.
+struct AOMFailureNotice: View {
+    struct Failure: Equatable {
+        let title: String
+        let detail: String
+    }
+
+    let failure: Failure
+    let again: () -> Void
+
+    var body: some View {
+        AOMNotice(.error, failure.title, detail: failure.detail) { Button("Try Again", action: again) }
+            .onChange(of: failure, initial: true) { _, failure in
+                AccessibilityNotification.Announcement("\(failure.title). \(failure.detail)").post()
+            }
+    }
+}
+
 // MARK: - Run status
 
 /// The outcome of the last manual run, shown next to the button that ran it.
