@@ -27,7 +27,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.sha }}
           # When scanning another tag, the reporter comes from this workflow's
@@ -122,7 +122,7 @@ jobs:
             echo '~~~'
             echo 'Periphery candidates need a dynamic-use review; counts from different tool versions or test scopes are not directly comparable.'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: aom-compile-timing
@@ -131,7 +131,7 @@ jobs:
             compile-timing.txt
             compiler-warnings.json
           retention-days: 30
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: aom-dead-code
@@ -149,7 +149,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.sha }}
           # When scanning another tag, the reporter comes from this workflow's
@@ -173,7 +173,7 @@ jobs:
           { echo '### Strict concurrency (Swift 5 mode, Core only)'; cat strict-identity.txt; } >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" != 0 ]; then tail -80 "$RUNNER_TEMP/strict.log"; fi
           exit "$status"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: strict-core-warnings

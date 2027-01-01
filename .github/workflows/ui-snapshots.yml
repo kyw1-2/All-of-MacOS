@@ -58,7 +58,7 @@ jobs:
       compare: ${{ steps.scope.outputs.compare }}
       step: ${{ steps.scope.outputs.step }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: ${{ inputs.scope == 'changed' && '0' || '1' }}
           persist-credentials: false
@@ -96,7 +96,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       # 7.38: the same debug build as the tests (tests.yml), so a snapshot run
@@ -107,7 +107,7 @@ jobs:
       # so the next test run rebuilt its tests. Only the suite (tests.yml,
       # release.yml) saves the debug build.
       - name: Restore the tests' debug build
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
           key: spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
@@ -149,13 +149,13 @@ jobs:
             SNAPSHOT_MODES="$mode" bash scripts/ui-snapshot-matrix.sh "$BIN" "$RUNNER_TEMP/aom-snapshots-$mode" "$SNAPSHOT_SIZES" "$SNAPSHOT_TABS" || status=1
           done
           exit "$status"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && contains(fromJSON(needs.plan.outputs.modes), 'light')
         with:
           name: aom-ui-snapshots-light
           path: ${{ runner.temp }}/aom-snapshots-light
           retention-days: 14
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && contains(fromJSON(needs.plan.outputs.modes), 'dark')
         with:
           name: aom-ui-snapshots-dark
@@ -168,12 +168,12 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Restore the candidate debug build
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
           key: spm-debug-v2-xcode27-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.ref_name }}-${{ github.sha }}
@@ -219,7 +219,7 @@ jobs:
           else
             bash scripts/ui-snapshot-design.sh "$bin" "$out" "$before_bin"
           fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: aom-design-snapshots
