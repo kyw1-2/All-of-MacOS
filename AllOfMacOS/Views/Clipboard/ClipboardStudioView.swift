@@ -800,14 +800,21 @@ struct ClipboardStudioView: View {
     /// menu can stay open over an edit, a search or a deletion.
     private func actionList(_ entries: [ClipboardEntry]) -> ClipActionList? {
         guard let clips = ClipSelectionSnapshot(entries) else { return nil }
-        let look: @MainActor (ClipboardEntry) -> Void = { preview($0) }
+        // The list shows it beside itself, unless contents are hidden.
+        let look: (@MainActor (ClipboardEntry) -> Void)?
+        if gridLayout {
+            look = { preview($0) }
+        } else if preferences.hidesContents {
+            look = { preferences.show($0.id) }
+        } else {
+            look = nil
+        }
         return ClipActionList(
             store: store, clips: clips,
             isPicked: selection.isPicking && clips.ids.isSubset(of: selection.chosen),
             page: ClipActionList.Page(
                 copy: { copy($0, as: $1) },
-                // The list shows it beside itself, unless contents are hidden.
-                look: gridLayout ? look : preferences.hidesContents ? { preferences.show($0.id) } : nil,
+                look: look,
                 places: entries.count == 1 ? places(of: entries[0]) : [],
                 show: { show($0, in: $1) },
                 edit: { edit($0) },
