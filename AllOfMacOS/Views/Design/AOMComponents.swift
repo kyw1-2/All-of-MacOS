@@ -84,7 +84,8 @@ struct AOMPage<Content: View>: View {
         self.content = content()
     }
 
-    var body: some View {
+    @ViewBuilder var body: some View { if aomOldPages { oldPage } else { newPage } }
+    private var newPage: some View {
         // The page's own width, whether a bar stands beside it or not.
         GeometryReader { room in
             ScrollView {
@@ -111,7 +112,32 @@ struct AOMPage<Content: View>: View {
         }
         .aomPageGround()
     }
+    private var oldPage: some View {
+        ScrollView {
+            // Lazy: a page builds only the sections on screen, so opening it
+            // no longer creates every switch, pop-up and chart below the fold.
+            LazyVStack(alignment: .leading, spacing: spacing) { content }
+                // 8.4 (design-8.4 R1): pages default to regular controls;
+                // inspectors, list rows and logs keep their own small size.
+                .controlSize(.regular)
+                .frame(maxWidth: maxWidth ?? pageTab?.archetype.maxWidth ?? AOMSize.contentMaxWidth, alignment: .leading)
+                .padding(.horizontal, AOMSpace.pageMargin)
+                .padding(.top, AOMSpace.pageTop)
+                .padding(.bottom, AOMSpace.pageMargin)
+                .frame(maxWidth: .infinity)
+        }
+        // Created without scrollers, so AOMScrollChromePolicy has nothing
+        // to change (its change re-laid out the whole page a second later).
+        .scrollIndicators(.automatic)
+        .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .modifier(AOMPreviewSectionInView())
+#endif
+        .aomScrollEdge()
+        .aomPageGround()
+    }
 }
+let aomOldPages = ProcessInfo.processInfo.environment["AOM_X"] == "old"
 
 extension View {
     /// The content of a scroll view `width` wide, in its middle and as wide
@@ -124,9 +150,11 @@ extension View {
     /// "Always" the bar has its room from the start; otherwise it lies over
     /// the margin until `AOMScrollChromePolicy` makes it thin.
     func aomSteadyWidth(in width: CGFloat, alwaysShown: Bool = AOMScrollBars.alwaysShown) -> some View {
+        Group { if aomOldPages { frame(maxWidth: .infinity) } else {
         frame(maxWidth: .infinity)
             .frame(width: max(0, width - (alwaysShown ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0)))
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        } }
     }
 }
 

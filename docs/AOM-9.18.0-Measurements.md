@@ -1,7 +1,7 @@
 # 9.18.0 measured against 9.17.0
 
-`scripts/bench/AOM918Benchmarks.swift` in both versions' tests, on one GitHub runner (macOS 27.0.1, Apple M1 virtual,
-no Accessibility permission). Whole-module release builds, in the order before, after, after, before, twice. A third
+`scripts/bench/AOM918Benchmarks.swift` in both versions' tests, on one GitHub runner (macOS 27.0.1, Apple M1
+virtual). Whole-module release builds, in the order before, after, after, before, twice. A third
 round was planned and cut off by the job's time limit, so there are four runs of each version. 9.17.0 is `edd33200`; the
 9.18 side is the released code but for `AOMMainTab: Sendable`, texts and tests.
 
@@ -27,8 +27,9 @@ middle of the four runs' medians; the slowest presses are the middle of their 95
 
 After the Menu Bar page is opened for the first time, the next presses take 1.3 to 2.6 seconds each until that page is
 let go (seen press by press in debug builds). 9.17.0 has it too. Seven pages stay open instead of five, so it lasts
-about two presses longer in 9.18.0, which fits the slower slowest presses above. The cause isn't found. It was only seen
-on a runner, which has no Accessibility permission; whether it happens on a Mac that gave it is not known.
+about two presses longer in 9.18.0, which fits the slower slowest presses above. 9.19.0 found the cause and fixed it:
+the wide scroll bar, which AOM's windows only keep with "Show scroll bars: Always"
+([9.19.0's measurements](AOM-9.19.0-Measurements.md)).
 
 ## Where a press between two open pages went
 

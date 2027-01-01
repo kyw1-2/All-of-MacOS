@@ -1,0 +1,38 @@
+# Lives only on a throwaway ci/commits* branch: presses in the main window, and where their time goes.
+name: Commit builds
+on:
+  push:
+    branches: ['ci/commits**']
+permissions:
+  contents: read
+concurrency:
+  group: commit-builds-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - uses: actions/cache/restore@v4
+        with:
+          path: .build
+          key: some-tests-${{ github.sha }}
+          restore-keys: |
+            some-tests-
+      - name: build
+        run: |
+          set -o pipefail
+          cp scripts/bench/AOM91[89]Benchmarks.swift AllOfMacOSTests/
+          swift build --build-tests 2>&1 | grep -E "error:|Build" | tail -20
+      - name: measure
+        run: |
+          for key in reduceTransparency reduceMotion; do
+            defaults write com.apple.universalaccess "$key" -bool false || sudo defaults write com.apple.universalaccess "$key" -bool false || true
+          done
+          killall cfprefsd || true
+          for round in 1 2; do for x in old new new old; do for test in $(cat .github/bench-filter); do
+            AOM_X=$x swift test --skip-build --filter "$test" 2>&1 | grep -aE "PRESS|PAGE|BENCH|error:|Fatal|failed" | sed "s/^/$x $round /" | head -260
+          done; done; done
+
