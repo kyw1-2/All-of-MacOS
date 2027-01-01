@@ -197,7 +197,8 @@ enum BackupPlanner {
         if source.isEmpty || destination.isEmpty { return "Choose a source and a destination." }
         // Symlinks resolved, "..", "." and trailing slashes gone, so a link or
         // "/Users/me/" can't slip past the checks below.
-        let src = canonical(source), dst = canonical(destination)
+        let src = canonical(source).precomposedStringWithCanonicalMapping
+        let dst = canonical(destination).precomposedStringWithCanonicalMapping
         if dst == "/" { return "The destination can't be the startup disk itself." }
         // Folders that hold everything else: a mirror there would move all
         // of it into SafetyNet.
@@ -207,12 +208,12 @@ enum BackupPlanner {
         }
         if src == "/" || src == "/Volumes" { return "Choose a folder to back up, not the whole disk." }
         for system in ["/System", "/Library", "/usr", "/bin", "/sbin", "/Applications"]
-        where dst == system || dst.hasPrefix(system + "/") {
+        where dst == system || dst.utf8.starts(with: (system + "/").utf8) {
             return "The destination can't be inside \(system)."
         }
         if src == dst { return "The source and the destination are the same folder." }
-        if dst.hasPrefix(src.hasSuffix("/") ? src : src + "/") { return "The destination is inside the source: each backup would copy itself." }
-        if src.hasPrefix(dst.hasSuffix("/") ? dst : dst + "/") { return "The source is inside the destination." }
+        if dst.utf8.starts(with: (src + "/").utf8) { return "The destination is inside the source: each backup would copy itself." }
+        if src.utf8.starts(with: (dst + "/").utf8) { return "The source is inside the destination." }
         return nil
     }
 
@@ -246,7 +247,7 @@ enum BackupPlanner {
     static func isConnected(_ folder: String, volumes: Set<String>? = mountedVolumes(),
                             exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Bool {
         let path = canonical(folder)
-        let parts = path.split(separator: "/", maxSplits: 2)
+        let parts = path.utf8.split(separator: 47, maxSplits: 2).map { String(decoding: $0, as: UTF8.self) }
         if let volumes, parts.count >= 2, parts[0] == "Volumes" {
             guard volumes.contains("/Volumes/\(parts[1])") else { return false }
             if parts.count == 2 { return true }
@@ -320,6 +321,10 @@ struct BackupResult: Equatable {
 
 /// The file work. Runs off the main thread.
 enum BackupEngine {
+    private static func components(_ path: String) -> [String] {
+        path.utf8.split(separator: 47).map { String(decoding: $0, as: UTF8.self) }
+    }
+
     static let safetyNetFolder = ".aom-safetynet"
     static let safetyNetFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -374,7 +379,7 @@ enum BackupEngine {
                     let parent = url.deletingLastPathComponent()
                     if folder?.url != parent {
                         let path = parent.standardizedFileURL.path
-                        let inside: String? = path == base ? "" : path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) + "/" : nil
+                        let inside: String? = path == base ? "" : path.utf8.starts(with: prefix.utf8) ? String(decoding: path.utf8.dropFirst(prefix.utf8.count), as: UTF8.self) + "/" : nil
                         folder = (parent, inside)
                     }
                     guard let inside = folder?.inside else {
@@ -460,7 +465,7 @@ enum BackupEngine {
             say("Copying", number, of: plan.copies.count, path)
             let from = source.appendingPathComponent(path), to = destination.appendingPathComponent(path)
             do {
-                if path.hasPrefix("."), let first = path.split(separator: "/", maxSplits: 1).first,
+                if path.hasPrefix("."), let first = components(path).first,
                    first.lowercased() == safetyNetFolder,
                    first == safetyNetFolder || (try? destination.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames) != true {
                     throw Failure.unsafe("This name is reserved for SafetyNet. Rename the source folder or file and try again.")
@@ -541,7 +546,7 @@ enum BackupEngine {
     /// in that list is not proof that the destination name is free.
     private static func checkParents(of path: String, in root: URL) throws {
         var current = root
-        for part in path.split(separator: "/").dropLast() {
+        for part in components(path).dropLast() {
             current.appendPathComponent(String(part), isDirectory: true)
             var item = stat()
             guard lstat(current.path, &item) == 0 else {
@@ -587,7 +592,7 @@ enum BackupEngine {
         var spelling: [String: String] = [:]
         for path in paths {
             var prefix = ""
-            for part in path.split(separator: "/") {
+            for part in components(path) {
                 if !prefix.isEmpty { prefix += "/" }
                 prefix += part
                 let key = prefix.folding(options: .caseInsensitive, locale: nil)
@@ -619,7 +624,7 @@ enum BackupEngine {
                   let there = try? CopyLeaf(root.appendingPathComponent(old)),
                   there == (try? CopyLeaf(root.appendingPathComponent(new))) else { continue }
             var folder = root
-            for (was, now) in zip(old.split(separator: "/"), new.split(separator: "/")) {
+            for (was, now) in zip(components(old), components(new)) {
                 let to = folder.appendingPathComponent(String(now))
                 // One that can't be renamed is still the same file.
                 if was != now { _ = rename(folder.appendingPathComponent(String(was)).path, to.path) }
