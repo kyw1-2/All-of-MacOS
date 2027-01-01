@@ -18,3 +18,22 @@ final class AOM920SyncTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: path))
     }
 }
+
+extension AOM920SyncTests {
+    func testUnequalDownloadSizesNeverProveADeletion() {
+        let here = FileSyncPlanner.Entry(size: 8, modified: Date(timeIntervalSince1970: 100))
+        let there = FileSyncPlanner.Entry(size: 0, modified: Date(timeIntervalSince1970: 300))
+        let old = ["x": FileSyncPlanner.Baseline(local: here, remote: there)]
+        for policy in FileSyncPlanner.ConflictPolicy.allCases {
+            for localMissing in [true, false] {
+                let plan = FileSyncPlanner.plan(local: localMissing ? [:] : ["x": here], remote: localMissing ? ["x": there] : [:],
+                                                baseline: old, direction: .twoWay, policy: policy)
+                XCTAssertEqual(plan.held, ["x"])
+                XCTAssertTrue(plan.operations.isEmpty)
+            }
+        }
+        let down = FileSyncPlanner.plan(local: [:], remote: ["x": there], direction: .download, policy: .newer)
+        XCTAssertTrue(FileSyncPlanner.nextBaseline(old: [:], plan: down, local: [:], remote: ["x": there], complete: true,
+                                                   done: ["x"], landed: ["x": here], after: [:]).isEmpty)
+    }
+}
