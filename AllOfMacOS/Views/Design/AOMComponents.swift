@@ -471,10 +471,35 @@ struct AOMWayBackTaken: PreferenceKey {
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
-/// Where a row's title starts, for the line its card draws under it.
-struct AOMRowTitleInset: PreferenceKey {
-    static let defaultValue: CGFloat? = nil
-    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) { value = value ?? nextValue() }
+/// Where a row's title starts and whether it draws the line over itself, for
+/// the line its card draws between what it holds.
+struct AOMRowStart {
+    let top: Anchor<CGPoint>
+    let inset: CGFloat
+    let hasLine: Bool
+}
+
+struct AOMRowStarts: PreferenceKey {
+    static let defaultValue: [AOMRowStart] = []
+    static func reduce(value: inout [AOMRowStart], nextValue: () -> [AOMRowStart]) { value += nextValue() }
+}
+
+/// 9.16: the line over one item of a card. Two stood there, one a point below
+/// the other, where the item's own first row had a line already.
+struct AOMItemLine: ViewModifier {
+    let isFirst: Bool
+
+    func body(content: Content) -> some View {
+        content.overlayPreferenceValue(AOMRowStarts.self, alignment: .top) { rows in
+            if !isFirst {
+                GeometryReader { item in
+                    let first = rows.first { item[$0.top].y < 2 }
+                    if first?.hasLine != true { AOMRowDivider(inset: first?.inset ?? AOMSpace.rowInset) }
+                }
+                .allowsHitTesting(false)
+            }
+        }
+    }
 }
 
 private struct AOMSettingWayBackKey: EnvironmentKey { static let defaultValue: AOMSettingWayBack? = nil }
@@ -576,7 +601,7 @@ struct AOMSettingRow<Control: View>: View {
         Group { if modules { module } else { row } }
             .accessibilityElement(children: .contain)
             .preference(key: AOMWayBackTaken.self, value: wayBack?.title == title)
-            .preference(key: AOMRowTitleInset.self, value: leadingInset)
+            .anchorPreference(key: AOMRowStarts.self, value: .top) { [AOMRowStart(top: $0, inset: leadingInset, hasLine: showsDivider)] }
     }
 
     /// 9.10: on a capsule of its own among the others of its section.

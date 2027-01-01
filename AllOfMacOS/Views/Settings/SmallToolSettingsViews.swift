@@ -90,7 +90,7 @@ struct ScratchpadSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             AOMSettingRow("Scratchpad", detail: store.notes.count == 1 ? "1 note" : "\(store.notes.count) notes",
-                          help: "A line ending in = shows its answer. Drag a note to Finder to save it as a Markdown file.") {
+                          help: "A line ending in = shows its answer. Drag a note to Finder to save it as a Markdown file.", showsDivider: false) {
                 Button("Show Scratchpad") { ScratchpadController.shared.show() }
             }
             AOMToggleRow("Open when the pointer rests at the right edge", isOn: $edge)

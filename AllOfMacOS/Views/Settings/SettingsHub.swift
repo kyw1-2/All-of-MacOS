@@ -941,11 +941,7 @@ struct SettingsHubView: View {
                         }
                     }
                     .id(row.id)
-                    // 9.16: from where the row's own title starts. A row
-                    // without a picture had its line start further in than its words.
-                    .overlayPreferenceValue(AOMRowTitleInset.self, alignment: .bottom) { inset in
-                        if index < rows.count - 1 { AOMRowDivider(inset: inset ?? AOMSpace.rowInset) }
-                    }
+                    .modifier(AOMItemLine(isFirst: index == 0))
                 }
             }
             .aomCard(padding: 0)
