@@ -186,9 +186,8 @@ final class CaptureGallerySearch {
             indices.removeAll(keepingCapacity: true)
             // 9.16: word by word ("area png"), in Korean, with either input source on.
             func has(_ entry: CaptureHistoryEntry, _ term: String) -> Bool {
-                let words = term.split(whereSeparator: \.isWhitespace)
-                let text = [entry.displayName, entry.kind.displayName, entry.fileURL?.lastPathComponent ?? "", entry.kind.korean].joined(separator: " ")
-                return words.allSatisfy { text.localizedStandardContains($0) }
+                [entry.displayName, entry.kind.displayName, entry.fileURL?.lastPathComponent ?? "", entry.kind.korean].joined(separator: " ")
+                    .aomHasWords(of: term)
             }
             var wanted = term
             if !term.isEmpty, !entries.contains(where: { has($0, term) }), let other = HangulLayoutConverter.otherLayout(term) { wanted = other }

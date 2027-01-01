@@ -13,11 +13,7 @@ struct RepositoriesView: View {
 
     private func shown(_ rows: [RepositoriesModel.Row]) -> [RepositoriesModel.Row] {
         query.aomIsBlank ? rows : HangulLayoutConverter.found(query) { query in
-            let words = query.split(whereSeparator: \.isWhitespace)
-            return rows.filter { row in
-                let text = row.path + " " + (row.status?.branch ?? "")
-                return words.allSatisfy { text.localizedStandardContains($0) }
-            }
+            rows.filter { ($0.path + " " + ($0.status?.branch ?? "")).aomHasWords(of: query) }
         }
     }
 

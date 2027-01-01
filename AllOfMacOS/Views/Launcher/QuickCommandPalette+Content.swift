@@ -99,7 +99,7 @@ extension QuickCommandPalette {
         case .choice(let options, let defaultIndex):
             let ordered = [defaultIndex] + options.indices.filter { $0 != defaultIndex }
             let typed = query.trimmingCharacters(in: .whitespaces)
-            let shown = ordered.filter { typed.isEmpty || options[$0].localizedCaseInsensitiveContains(typed) }
+            let shown = ordered.filter { typed.isEmpty || options[$0].aomHasWords(of: typed) }
             guard !shown.isEmpty else {
                 return [screenRow("snippetarg.none", "No option matches “\(typed)”", "\(field.name) has \(options.map { $0.isEmpty ? "(nothing)" : $0 }.joined(separator: ", "))",
                                   icon: "list.bullet", group: group, primary: PaletteAction(title: "Clear", effect: .stay) { query = ""; sourcesChanged() })]

@@ -261,19 +261,22 @@ struct CheatSheetView: View {
     static func filter(_ groups: [(menu: String, items: [PaletteMenuItem])], query: String) -> [(menu: String, items: [PaletteMenuItem])] {
         let text = query.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return groups }
-        return groups.compactMap { group in
-            if group.menu.localizedCaseInsensitiveContains(text) { return group }
-            let items = group.items.filter { $0.title.localizedCaseInsensitiveContains(text) || ($0.shortcut ?? "").localizedCaseInsensitiveContains(text) }
-            return items.isEmpty ? nil : (group.menu, items)
+        return HangulLayoutConverter.found(text) { text in
+            groups.compactMap { group in
+                if group.menu.localizedCaseInsensitiveContains(text) { return group }
+                let items = group.items.filter { [group.menu, $0.title, $0.shortcut ?? ""].joined(separator: " ").aomHasWords(of: text) }
+                return items.isEmpty ? nil : (group.menu, items)
+            }
         }
     }
 
     static func filter(_ triggers: [Trigger], query: String) -> [Trigger] {
         let text = query.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return triggers }
-        return triggers.filter { trigger in
-            trigger.input.displayName.localizedCaseInsensitiveContains(text)
-                || trigger.actions.contains { $0.displayName.localizedCaseInsensitiveContains(text) }
+        return HangulLayoutConverter.found(text) { text in
+            triggers.filter { trigger in
+                ([trigger.input.displayName] + trigger.actions.map(\.displayName)).joined(separator: " ").aomHasWords(of: text)
+            }
         }
     }
 

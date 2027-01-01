@@ -597,8 +597,7 @@ struct HomebrewSheet: View {
     @ViewBuilder private var installedList: some View {
         if let installed = model.installed {
             let shown = installedFilter.aomIsBlank ? installed : HangulLayoutConverter.found(installedFilter) { filter in
-                let words = filter.split(whereSeparator: \.isWhitespace)
-                return installed.filter { package in words.allSatisfy { (package.name + " " + package.summary).localizedStandardContains($0) } }
+                installed.filter { ($0.name + " " + $0.summary).aomHasWords(of: filter) }
             }
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 TextField("Filter installed packages", text: $installedFilter)

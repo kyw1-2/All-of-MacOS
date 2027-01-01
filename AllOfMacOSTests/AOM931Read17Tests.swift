@@ -72,6 +72,7 @@ final class AOM931Read17Tests: XCTestCase {
         let week = [over, on, other, next]
         XCTAssertEqual(PaletteSchedule.matching("standup", in: week, now: now, limit: 3), [on, next, over])
         XCTAssertEqual(PaletteSchedule.matching("standup", in: week, now: now, limit: 1), [on])
+        XCTAssertEqual(PaletteSchedule.matching("up stand", in: week, now: now, limit: 1), [on], "word by word")
     }
 
     /// A trip that began on Monday is listed today while it goes on.

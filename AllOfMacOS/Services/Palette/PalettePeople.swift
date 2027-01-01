@@ -188,7 +188,7 @@ final class PaletteSchedule: ObservableObject {
     /// first. The week starts at midnight, so a meeting that was over led the
     /// ones ahead of it, and ↩ joined it.
     nonisolated static func matching(_ query: String, in events: [Event], now: Date, limit: Int) -> [Event] {
-        let found = events.filter { $0.title.localizedCaseInsensitiveContains(query) }
+        let found = events.filter { $0.title.aomHasWords(of: query) }
         return Array((found.filter { $0.end > now } + found.filter { $0.end <= now }).prefix(limit))
     }
 

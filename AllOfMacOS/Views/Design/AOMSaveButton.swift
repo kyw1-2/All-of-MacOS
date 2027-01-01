@@ -57,4 +57,9 @@ struct AOMSaveButton: View {
 extension String {
     /// Nothing but spaces counts as nothing.
     var aomIsBlank: Bool { allSatisfy { $0.isWhitespace || $0.isNewline } }
+
+    /// Whether every word of a search stands in it, in any order.
+    func aomHasWords(of query: String) -> Bool {
+        query.split(whereSeparator: \.isWhitespace).allSatisfy { localizedStandardContains($0) }
+    }
 }
