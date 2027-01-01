@@ -12,6 +12,7 @@ struct MenuBarScenesSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: [MenuBarScene] = []
     @State private var loaded = false
+    @State private var failure: AOMFailureNotice.Failure?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -69,15 +70,16 @@ struct MenuBarScenesSheet: View {
                 .padding(AOMSpace.x5)
             }
             AOMDivider()
+            if let failure {
+                AOMFailureNotice(failure: failure, again: save)
+                    .padding(.horizontal, AOMSpace.x5)
+                    .padding(.top, AOMSpace.x3)
+            }
             HStack(spacing: AOMSpace.x2) {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Save") {
-                    if monitor.setScenes(draft) { dismiss() } else {
-                        GestureHUD.shared.show(title: "Couldn’t Save", detail: "The saved rules couldn’t be read, so they were left as they are.", kind: .failure)
-                    }
-                }
+                Button("Save", action: save)
                 .keyboardShortcut(.defaultAction)
                 .aomPrimaryButton()
             }
@@ -90,6 +92,12 @@ struct MenuBarScenesSheet: View {
             guard !loaded else { return }
             draft = monitor.scenes
             loaded = true
+        }
+    }
+
+    private func save() {
+        if monitor.setScenes(draft) { dismiss() } else {
+            failure = .init(title: "Couldn’t save the rules", detail: "The saved rules couldn’t be read, so they were left as they are. Your changes are still here.")
         }
     }
 
