@@ -613,6 +613,7 @@ final class CaptureHistory: ObservableObject {
             // wait, and each save first tries to read it again and merge.
             manifestWritesBlocked = true
             manifestUnreadable = true
+            directoryObstructed = AOMCheckedFile.parentIsRegularFile(manifestURL)
             GestureLog.shared.logFromAnyThread("Capture history: the index couldn't be read (\(error.localizedDescription)); saving waits until it can.", level: .error)
             return nil
         }
@@ -622,11 +623,19 @@ final class CaptureHistory: ObservableObject {
     /// 7.35 (P1-05): reads the index that couldn't be read at launch; the
     /// captures made since are kept, after the older ones are back.
     func retryUnreadableIndex() {
-        guard manifestUnreadable, let data = try? Data(contentsOf: manifestURL) else { return }
-        let newer = entries
-        entries = []
+        guard manifestUnreadable else { return }
+        let data: Data?
+        do { data = try AOMCheckedFile.readIfPresent(manifestURL) }
+        catch { return }
+        // A repaired directory can be empty, or contain an index to merge.
+        // Never infer that an originally unreadable index was empty.
+        guard data != nil || directoryObstructed else { return }
+        directoryObstructed = false
         manifestUnreadable = false
         manifestWritesBlocked = false
+        guard let data else { persistIndex(); return }
+        let newer = entries
+        entries = []
         _ = load(from: data, retrying: true)
         // Rebuilding from PNGs also finds the new captures, but cannot recover
         // their kind, external file or pin. Publish only the merged snapshot.
@@ -741,6 +750,7 @@ final class CaptureHistory: ObservableObject {
     private var manifestWritesBlocked = false
     /// 7.35 (P1-05): the index exists but couldn't be read yet.
     private var manifestUnreadable = false
+    private var directoryObstructed = false
     /// Why the last write of the index failed, nil when it didn't. Told when
     /// that changes: each write was told, and drew the page and Today again.
     @Published private(set) var indexError: String?

@@ -68,6 +68,13 @@ public enum AOMCheckedFile {
         }
     }
 
+    /// A regular file in place of the directory prevents even the first save.
+    /// Retry only after checking for an existing history at the repaired path.
+    public static func parentIsRegularFile(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.deletingLastPathComponent().path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFREG
+    }
+
     public static func load<T>(_ url: URL, owner: String, now: Date = Date(), decode: (Data) throws -> T) -> Loaded<T> {
         let files = FileManager.default
         let name = url.lastPathComponent
