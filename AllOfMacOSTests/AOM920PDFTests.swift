@@ -18,3 +18,18 @@ final class AOM920PDFTests: XCTestCase {
         XCTAssertThrowsError(try PDFTools.open(url))
     }
 }
+
+extension AOM920PDFTests {
+    func testSplitAndMergeDoNotReplaceALateArrival() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let slot = AOMFileSlot(url)
+        let document = PDFDocument()
+        document.insert(PDFPage(), at: 0)
+        let existing = Data([4, 2])
+        try existing.write(to: url)
+        XCTAssertThrowsError(try PDFTools.writeNew(document, to: url))
+        XCTAssertThrowsError(try PDFTools.write(document, over: slot))
+        XCTAssertEqual(try Data(contentsOf: url), existing)
+    }
+}

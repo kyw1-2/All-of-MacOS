@@ -270,6 +270,7 @@ final class MacMagicSystemToolService {
     /// result says so, and nothing is written when none could be read.
     @discardableResult
     func combinePDFs(urls: [URL], to destination: URL) throws -> [String] {
+        let slot = AOMFileSlot(destination)
         let merged = PDFDocument()
         var index = 0
         var skipped: [String] = []
@@ -285,7 +286,7 @@ final class MacMagicSystemToolService {
             }
         }
         guard merged.pageCount > 0 else { throw SystemToolError.invalidInput("None of the PDFs could be read (\(skipped.joined(separator: ", ")))") }
-        guard merged.write(to: destination) else { throw CocoaError(.fileWriteUnknown) }
+        try PDFTools.write(merged, over: slot) { PDFDocument(url: $0)?.pageCount == index }
         return skipped
     }
 
