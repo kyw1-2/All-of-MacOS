@@ -11,6 +11,20 @@ final class AOM92RecordingTests: XCTestCase {
         return url
     }
 
+    func testDamagedRecordingLogIsKeptBeforeTheNextEvent() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let log = folder.appendingPathComponent(RecordingEventLog.fileName)
+        let broken = Data([255, 254, 128])
+        try broken.write(to: log)
+        RecordingEventLog.append("{}", to: log)
+        XCTAssertEqual(try Data(contentsOf: log), Data("{}\n".utf8))
+        let siblings = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        let kept = try XCTUnwrap(siblings.first { $0.lastPathComponent.contains(".unreadable-") })
+        XCTAssertEqual(try Data(contentsOf: kept), broken)
+    }
+
     func testRecordingCleanupFollowsTheOpenMovieNotItsName() throws {
         let url = movie(), manager = FileManager.default
         defer { try? manager.removeItem(at: url) }
