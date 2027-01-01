@@ -77,10 +77,32 @@ enum ShortcutConflicts {
     /// request (the launch check and Paste starting) must not stack another.
     @MainActor private(set) static var isAsking = false
 
+    @MainActor private static var lookup: Task<Void, Never>?
+
     @MainActor
     static func resolveIfNeeded() {
-        guard !isAsking, !PresetManager.isRunningTests, !PresetManager.isUIPreview,
-              let conflict = clipboardHistoryConflict() else { return }
+        guard !isAsking, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        lookup?.cancel()
+        guard let shortcut = ClipboardShortcuts.shared.shortcut(for: .history) else { return }
+        lookup = Task {
+            guard !Task.isCancelled else { return }
+            let conflict = await readConflict(for: shortcut)
+            guard !Task.isCancelled else { return }
+            lookup = nil
+            guard let conflict, !isAsking, ClipboardShortcuts.shared.shortcut(for: .history) == shortcut,
+                  NSRunningApplication.runningApplications(withBundleIdentifier: conflict.bundleID)
+                    .contains(where: { !$0.isTerminated }) else { return }
+            ask(conflict)
+        }
+    }
+
+    static func readConflict(for shortcut: KeyboardShortcut,
+                             read: @escaping @Sendable (KeyboardShortcut) -> Conflict? = { clipboardHistoryConflict(shortcut: $0) }) async -> Conflict? {
+        await Task.detached(priority: .utility) { read(shortcut) }.value
+    }
+
+    @MainActor
+    private static func ask(_ conflict: Conflict) {
         let key = "AOMShortcutConflictDismissed_\(conflict.bundleID)_\(conflict.shortcut.displayString)"
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         let alert = NSAlert()

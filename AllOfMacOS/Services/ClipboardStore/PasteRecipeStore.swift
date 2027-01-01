@@ -36,6 +36,8 @@ final class PasteRecipeStore: ObservableObject {
 
     private var checked: [UUID: (recipe: PasteRecipe, problem: PasteRecipeError?)] = [:]
 
+    var checkedCount: Int { checked.count }
+
     /// What keeps a recipe from being used, worked out once for as long as it
     /// stays as it is: its patterns were compiled for every clip's menu.
     func problem(in recipe: PasteRecipe) -> PasteRecipeError? {
@@ -49,6 +51,7 @@ final class PasteRecipeStore: ObservableObject {
         guard let fileURL, FileManager.default.fileExists(atPath: fileURL.path) else { return }
         do {
             library = try JSONDecoder().decode(PasteRecipeLibrary.self, from: Data(contentsOf: fileURL))
+            checked = [:]
         } catch {
             // A damaged file is kept for the person to look at, never overwritten silently.
             isUnread = true
@@ -83,12 +86,14 @@ final class PasteRecipeStore: ObservableObject {
     /// Saves a new or edited recipe (built-ins can't be changed; they are duplicated first).
     func upsert(_ recipe: PasteRecipe) {
         guard !recipe.isBuiltIn else { return }
+        checked[recipe.id] = nil
         if let index = library.recipes.firstIndex(where: { $0.id == recipe.id }) { library.recipes[index] = recipe }
         else { library.recipes.append(recipe) }
         save()
     }
 
     func delete(_ id: UUID) {
+        checked[id] = nil
         library.deleteRecipe(id)
         save()
     }
@@ -114,6 +119,7 @@ final class PasteRecipeStore: ObservableObject {
 
     /// For tests and previews.
     func replaceLibrary(_ library: PasteRecipeLibrary) {
+        checked = [:]
         self.library = library
         save()
     }

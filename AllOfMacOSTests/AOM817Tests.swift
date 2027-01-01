@@ -230,6 +230,24 @@ final class AOM817Tests: XCTestCase {
         XCTAssertEqual(back.all.count, 8, "the seven built-ins are always there")
     }
 
+    func testDiscardedRecipePatternsLeaveTheValidationCache() {
+        let store = PasteRecipeStore(fileURL: nil)
+        var recipe = PasteRecipe(name: "Trim", steps: [PasteRecipeStep(.trimWhitespace)])
+        store.upsert(recipe)
+        XCTAssertNil(store.problem(in: recipe))
+        XCTAssertEqual(store.checkedCount, 1)
+        recipe.steps = [PasteRecipeStep(.uppercase)]
+        store.upsert(recipe)
+        XCTAssertEqual(store.checkedCount, 0)
+        XCTAssertNil(store.problem(in: recipe))
+        store.delete(recipe.id)
+        XCTAssertEqual(store.checkedCount, 0)
+        store.upsert(recipe)
+        XCTAssertNil(store.problem(in: recipe))
+        store.replaceLibrary(PasteRecipeLibrary())
+        XCTAssertEqual(store.checkedCount, 0)
+    }
+
     func testAutoRecipeSkipsImagesAndPasteOnce() {
         let store = PasteRecipeStore(fileURL: nil)
         let recipe = PasteRecipe(name: "Upper", steps: [PasteRecipeStep(.uppercase)])

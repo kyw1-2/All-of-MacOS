@@ -216,6 +216,14 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
     /// it was cancelled. The newest
     /// 5,000 items are compared (embedding is cached per item).
     func rank(_ query: String, in entries: [ClipboardEntry]) -> [ClipboardEntry]? {
+        rank(query, in: entries, queryVector: { language, text in
+            guard let model = self.embedding(for: language) else { return nil }
+            return model.vector(for: text).map(Self.unit)
+        }, cancelled: { Task.isCancelled })
+    }
+
+    func rank(_ query: String, in entries: [ClipboardEntry],
+              queryVector: (NLLanguage, String) -> [Float]?, cancelled: () -> Bool) -> [ClipboardEntry]? {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2 else { return entries }
         lock.lock()
@@ -224,12 +232,19 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
         let compared = entries.prefix(Self.compared)
         // 9.3.1: a Mac without a model for the language, as for Korean, found
         // nothing at all, not even the words as they were typed.
-        guard let model = embedding(for: language), let wanted = model.vector(for: trimmed).map(Self.unit) else {
+        guard let wanted = queryVector(language, trimmed) else {
             return Self.byWords(trimmed, in: compared)
+        }
+        defer {
+            // A cancelled search may already have indexed a different set of clips.
+            if vectors.count > Self.cachedLimit {
+                let live = Set(compared.map(\.id))
+                vectors = vectors.filter { live.contains($0.key) }
+            }
         }
         var scored: [(ClipboardEntry, Double)] = []
         for (offset, entry) in compared.enumerated() {
-            if offset % 64 == 0, Task.isCancelled { return nil }
+            if offset % 64 == 0, cancelled() { return nil }
             let lexical = Self.matchesWords(entry, trimmed)
             guard let item = vector(for: entry), item.language == language else {
                 if lexical { scored.append((entry, Self.blended(cosine: 0, lexical: true))) }
@@ -238,11 +253,6 @@ final class ClipboardMeaningIndex: @unchecked Sendable {
             let score = Self.blended(cosine: Self.similarity(wanted, item.vector), lexical: lexical)
             // An item far from it in meaning still counts when it has the words.
             if lexical || score >= Self.threshold { scored.append((entry, score)) }
-        }
-        // Vectors of items no longer compared go once the cache passes its limit.
-        if vectors.count > Self.cachedLimit {
-            let live = Set(compared.map(\.id))
-            vectors = vectors.filter { live.contains($0.key) }
         }
         return scored.sorted { $0.1 > $1.1 }.map(\.0)
     }

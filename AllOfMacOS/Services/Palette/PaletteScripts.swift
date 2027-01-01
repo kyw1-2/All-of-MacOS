@@ -155,8 +155,9 @@ enum PaletteScripts {
 
     /// Pure: how to start a script — itself when executable, else the
     /// interpreter its first line names, else zsh.
-    static func invocation(for url: URL, firstLine: String, isExecutable: Bool) -> (executable: URL, arguments: [String]) {
+    static func invocation(for url: URL, firstLine readLine: @autoclosure () -> String, isExecutable: Bool) -> (executable: URL, arguments: [String]) {
         if isExecutable { return (url, []) }
+        let firstLine = readLine()
         if firstLine.hasPrefix("#!") {
             let parts = firstLine.dropFirst(2).split(separator: " ").map(String.init)
             if let interpreter = parts.first, interpreter.hasPrefix("/") {
@@ -196,9 +197,11 @@ enum PaletteScripts {
 
     /// Runs a script in its folder with Homebrew on the PATH.
     static func command(for script: PaletteScript, argument: String?) -> StreamingCommand {
-        let firstLine = (try? String(contentsOf: script.url, encoding: .utf8))?.split(separator: "\n").first.map(String.init) ?? ""
-        let start = invocation(for: script.url, firstLine: firstLine,
-                               isExecutable: FileManager.default.isExecutableFile(atPath: script.url.path))
+        let start = invocation(
+            for: script.url,
+            firstLine: (try? String(contentsOf: script.url, encoding: .utf8))?.split(separator: "\n").first.map(String.init) ?? "",
+            isExecutable: FileManager.default.isExecutableFile(atPath: script.url.path)
+        )
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
         environment["AOM_SCRIPT_COMMAND"] = "1"

@@ -128,6 +128,21 @@ final class AOM94AutomationRunsTests: XCTestCase {
         XCTAssertNil(runs.matchesEditor(run, actions: [first, second]))
     }
 
+    func testEditorSnapshotExpiresWithItsLastRecordedRun() {
+        let history = AutomationRuns(file: nil)
+        let trigger = UUID(), action = step(.showHUD)
+        let run = AutomationRun(trigger: trigger, outcome: .ran, steps: [.init(id: action.id, outcome: .ran)])
+        history.add(run, steps: [action])
+        for i in 1..<AutomationRuns.kept {
+            history.add(AutomationRun(trigger: trigger, app: "Other \(i)", outcome: .otherApp))
+        }
+        XCTAssertEqual(history.matchesEditor(run, actions: [action]), true)
+        history.add(AutomationRun(trigger: trigger, app: "Last", outcome: .otherApp))
+        XCTAssertFalse(history.runs(of: trigger).contains { $0.id == run.id })
+        XCTAssertNil(history.matchesEditor(run, actions: [action]))
+        XCTAssertEqual(history.runs(of: trigger).count, AutomationRuns.kept)
+    }
+
     func testTheSameMissIsCountedNotListed() {
         let runs = AutomationRuns(file: nil), id = UUID()
         for _ in 0..<4 { runs.add(AutomationRun(trigger: id, app: "Safari", outcome: .otherApp, note: "Finder")) }

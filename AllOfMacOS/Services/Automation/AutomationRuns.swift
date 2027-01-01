@@ -205,6 +205,10 @@ final class AutomationRuns {
             lastSteps[run.trigger] = known
             lastRecorded[run.trigger] = list.last?.id
             recordedOrder[run.trigger] = ActionTree.rows(steps).map(\.id)
+        } else if let id = lastRecorded[run.trigger], !list.contains(where: { $0.id == id }) {
+            lastSteps[run.trigger] = nil
+            lastRecorded[run.trigger] = nil
+            recordedOrder[run.trigger] = nil
         }
         changed.send(run.trigger)
         // An app where it doesn't run isn't worth a write of its own.

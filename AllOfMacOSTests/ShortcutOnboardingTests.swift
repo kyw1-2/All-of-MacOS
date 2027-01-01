@@ -9,6 +9,16 @@ import XCTest
 final class ShortcutOnboardingTests: XCTestCase {
     private let busy = GlobalHotKeyManager.Status.failed(OSStatus(eventHotKeyExistsErr))
 
+    @MainActor
+    func testLaunchConflictPreferenceReadLeavesMainThread() async {
+        let shortcut = ShortcutConflicts.alternativeHistoryShortcut
+        let found = await ShortcutConflicts.readConflict(for: shortcut) { key in
+            XCTAssertFalse(Thread.isMainThread)
+            return .init(appName: "Example", bundleID: "test.example", shortcut: key)
+        }
+        XCTAssertEqual(found?.shortcut, shortcut)
+    }
+
     func testReturnAfterReleasingSystemKeyStillRequiresAnExplicitRetry() {
         var review = LauncherShortcutReview(saved: .optionSpace, registration: .active,
                                             attempt: (.commandSpace, busy))

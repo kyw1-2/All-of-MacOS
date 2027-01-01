@@ -20,6 +20,19 @@ final class AOM92TimeReportTests: XCTestCase {
         XCTAssertEqual(tracker.unreadDays(7), 0)
     }
 
+    func testDaysReadAfterHiddenReportExpiryAreReleasedAgain() async {
+        let tracker = TimeTracker.shared
+        defer { tracker.reportShows(true) }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        tracker.reportShows(false, keeping: 0.05)
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertGreaterThan(tracker.unreadDays(7, now: now), 0)
+        await tracker.readPastDays(7, now: now)
+        XCTAssertEqual(tracker.unreadDays(7, now: now), 0, "available for export")
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertGreaterThan(tracker.unreadDays(7, now: now), 0)
+    }
+
     // MARK: Re-review 13-1
 
     private let start = Date(timeIntervalSince1970: 1_800_000_000)

@@ -616,7 +616,11 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// the version seen — recorded once per version, not once per pass.
     private var reviewed: [String: Date] = [:]
     /// What was read of the folders, for the next pass.
-    let readings = FolderRuleReadings()
+    private(set) var readings = FolderRuleReadings()
+
+    func discardReadings() {
+        readings = FolderRuleReadings()
+    }
     /// A run that failed is tried again after this long, if nothing happens
     /// in the folder before.
     static let retryDelay: TimeInterval = 300
