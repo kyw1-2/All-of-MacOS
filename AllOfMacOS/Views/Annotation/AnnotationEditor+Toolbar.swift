@@ -46,7 +46,7 @@ extension AnnotationEditorView {
                     }
                 }
                 .padding(AOMSpace.x0_5)
-                .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .background(AOMColor.track, in: Capsule())
                 .padding(.vertical, AOMSpace.x0_5)
                 .background(NativeScrollChrome(.hidden))
             }.scrollIndicators(.never)
@@ -70,8 +70,8 @@ extension AnnotationEditorView {
             Image(systemName: "hand.draw")
                 .font(AOMFont.body.weight(.semibold))
                 .frame(width: AOMFeatureSize.barButtonWidth, height: AOMFeatureSize.barControlHeight)
-                .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .background(AOMColor.track, in: Capsule())
+                .contentShape(Capsule())
                 .onDrag { dragProvider() }
                 .help("Drag the edited image to another app")
                 .accessibilityLabel("Drag image to another app")
@@ -84,7 +84,7 @@ extension AnnotationEditorView {
                         .padding(.leading, AOMSpace.x3).padding(.trailing, AOMSpace.x1 + AOMSpace.x0_5)
                         .frame(height: AOMFeatureSize.barControlHeight)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(AnnotationBarPressStyle())
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(exportInFlight)
                 .help(exportInFlight ? "Saving…" : "Save to the export location (⌘S)")
@@ -110,7 +110,7 @@ extension AnnotationEditorView {
                 .help("Save options")
                 .accessibilityLabel("Save options")
             }
-            .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .background(AOMColor.track, in: Capsule())
             if historyEdit != nil {
                 Button("Update History") { applyToHistory(closeWhenDone: false) }
                     .buttonStyle(AOMSoftButtonStyle()).controlSize(.large).fixedSize()
@@ -121,9 +121,9 @@ extension AnnotationEditorView {
                 Text("Done").font(AOMFont.headline)
                     .foregroundStyle(AOMColor.onAccent(AOMColor.accent))
                     .padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
-                    .background(AOMColor.accent, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                    .background(AOMColor.accent, in: Capsule())
             }
-            .buttonStyle(.plain).fixedSize()
+            .buttonStyle(AnnotationBarPressStyle()).fixedSize()
             .disabled(exportInFlight)
             .help(historyEdit != nil ? "Update clipboard history and close" : "Save changes and close")
             .accessibilityLabel("Done")
@@ -614,9 +614,9 @@ extension AnnotationEditorView {
                 .foregroundStyle(active ? AOMColor.onAccent(AOMColor.accent) : AOMColor.text)
                 .frame(width: AOMFeatureSize.barButtonWidth, height: AOMFeatureSize.barControlHeight)
                 // The same quiet track as the tool group, so every bar button reads as one.
-                .background(active ? AOMColor.accent : AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-        }.buttonStyle(.plain).help(help)
+                .background(active ? AOMColor.accent : AOMColor.track, in: Capsule())
+                .contentShape(Capsule())
+        }.buttonStyle(AnnotationBarPressStyle()).help(help)
             // VoiceOver reads the name, not the shortcut glyphs of the tooltip.
             .accessibilityLabel(Self.spokenLabel(help))
             .accessibilityAddTraits(.aomSelected(active))
@@ -842,11 +842,11 @@ extension AnnotationEditorView {
             Image(systemName: item.symbol)
                 .font(AOMFont.section)
                 .frame(width: AnnotationBarMetrics.toolWidth, height: AOMIcon.hitArea + 1)
-                .background(active ? AOMColor.accent : Color.clear, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .background(active ? AOMColor.accent : Color.clear, in: Capsule())
                 .foregroundStyle(active ? AOMColor.onAccent(AOMColor.accent) : AOMColor.text)
-                .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AnnotationBarPressStyle())
         .help(item.help)
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(.aomSelected(active))
@@ -865,7 +865,7 @@ extension AnnotationEditorView {
                     .frame(width: AOMFeatureSize.barPickerNarrow - AOMSpace.x5, height: AOMSize.rowSingle)
             }
             .menuStyle(.borderlessButton).fixedSize().padding(.horizontal, AOMSpace.x2)
-            .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            .background(AOMColor.track, in: Capsule())
             .help("Zoom").accessibilityLabel("Zoom")
             if cropMode {
                 Toggle("Snap to edges", isOn: $snapToEdges).toggleStyle(.checkbox).font(AOMFont.callout)
@@ -882,7 +882,7 @@ extension AnnotationEditorView {
             if !cropMode {
                 AnnotationShareButton(render: { renderedImage() }, scale: scale)
                     .frame(width: AOMFeatureSize.barButtonWidth, height: AOMFeatureSize.barControlHeight)
-                    .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                    .background(AOMColor.track, in: Capsule())
             }
         }
         // macOS 26 rounds windows more: keep the end controls clear of the
@@ -920,17 +920,19 @@ extension AnnotationEditorView {
             Text("\(document.croppedImage.width) × \(document.croppedImage.height) px")
                 .monospacedDigit()
                 .padding(.horizontal, AOMSpace.x3).frame(height: AOMFeatureSize.barControlHeight)
-                .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .background(AOMColor.track, in: Capsule())
             Spacer()
-            Button("Cancel") { selectTool(.move) }.buttonStyle(.plain)
-                .padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
-                .background(AOMColor.track, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+            Button { selectTool(.move) } label: {
+                Text("Cancel").padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
+                    .background(AOMColor.track, in: Capsule())
+                    .contentShape(Capsule())
+            }.buttonStyle(AnnotationBarPressStyle())
                 .keyboardShortcut(.escape, modifiers: [])
             Button { if let cropRect { applyCrop(cropRect) } } label: {
                 Text("Crop").foregroundStyle(AOMColor.onAccent(AOMColor.accent)).fontWeight(.semibold)
                     .padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
-                    .background(AOMColor.accent, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-            }.buttonStyle(.plain).keyboardShortcut(.return, modifiers: [])
+                    .background(AOMColor.accent, in: Capsule())
+            }.buttonStyle(AnnotationBarPressStyle()).keyboardShortcut(.return, modifiers: [])
                 .disabled(cropRect == nil || (cropRect?.width ?? 0) < 1 || (cropRect?.height ?? 0) < 1)
         }.font(AOMFont.body).padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowDetail)
             .background(NativeScrollChrome(.hidden))
@@ -962,5 +964,18 @@ extension AnnotationEditorView {
         let bounds = pictureBounds
         let clipped = rect.standardized.intersection(bounds)
         return clipped.isNull ? bounds : clipped
+    }
+}
+
+/// The editor's bars draw their own fills; the press is the one every button has.
+private struct AnnotationBarPressStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(isEnabled ? (configuration.isPressed ? AOMDim.pressed : 1) : AOMDim.off)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? AOMMotion.pressScale : 1)
+            .animation(reduceMotion || configuration.isPressed ? nil : AOMMotion.pressSpring, value: configuration.isPressed)
     }
 }
