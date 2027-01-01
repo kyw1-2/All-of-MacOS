@@ -119,7 +119,7 @@ public struct RemoteSyncLocalRoot: Sendable {
     public func file(_ relativePath: String, mayBeMissing: Bool = false) throws -> URL {
         try checkSelection()
         guard let relativePath = RemotePath.syncRelativePath(relativePath) else { throw Failure.unsafePath }
-        let parts = relativePath.split(separator: "/")
+        let parts = RemotePath.pieces(relativePath.utf8)
         var url = folder
         for (index, part) in parts.enumerated() {
             let isParent = index < parts.count - 1
@@ -135,7 +135,7 @@ public struct RemoteSyncLocalRoot: Sendable {
         }
         let resolved = url.resolvingSymlinksInPath().standardizedFileURL
         let prefix = folder.path.hasSuffix("/") ? folder.path : folder.path + "/"
-        guard resolved.path == url.standardizedFileURL.path, resolved.path.hasPrefix(prefix),
+        guard resolved.path == url.standardizedFileURL.path, resolved.path.utf8.starts(with: prefix.utf8),
               resolved.path != folder.path else { throw Failure.unsafePath }
         return resolved
     }
@@ -191,7 +191,7 @@ public struct RemoteSyncLocalRoot: Sendable {
                                reviewedVersion: FileVersion?) throws -> FileSyncPlanner.Entry {
         try checkDownloadDestination(relativePath, expected: expected, reviewedVersion: reviewedVersion)
         guard let relative = RemotePath.syncRelativePath(relativePath) else { throw Failure.unsafePath }
-        let parts = relative.split(separator: "/").map(String.init)
+        let parts = RemotePath.pieces(relative.utf8)
         guard let leaf = parts.last else { throw Failure.unsafePath }
 
         let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
@@ -249,13 +249,12 @@ public struct RemoteSyncLocalRoot: Sendable {
             // which nobody else can make then; one made meanwhile stays.
             let held = openat(directory, leaf, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW, 0o600)
             guard held >= 0 else { throw errno == EEXIST ? Failure.fileChanged : POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-            _ = Darwin.close(held)
-            var there = stat()
-            guard fstatat(directory, leaf, &there, AT_SYMLINK_NOFOLLOW) == 0, there.st_size == 0 else { throw Failure.fileChanged }
+            defer { _ = Darwin.close(held) }
+            guard Self.ownsReservation(held, in: directory, name: leaf) else { throw Failure.fileChanged }
             statusCode = renameat(AT_FDCWD, stagedFile.path, directory, leaf)
             if statusCode != 0 {
                 let code = errno
-                _ = unlinkat(directory, leaf, 0)
+                if Self.ownsReservation(held, in: directory, name: leaf) { _ = unlinkat(directory, leaf, 0) }
                 errno = code
             }
         }
@@ -263,6 +262,13 @@ public struct RemoteSyncLocalRoot: Sendable {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         return landed
+    }
+
+    static func ownsReservation(_ held: Int32, in directory: Int32, name: String) -> Bool {
+        var reserved = stat(), current = stat()
+        return fstat(held, &reserved) == 0 && reserved.st_size == 0 &&
+            fstatat(directory, name, &current, AT_SYMLINK_NOFOLLOW) == 0 &&
+            FileVersion(current) == FileVersion(reserved)
     }
 }
 
@@ -341,7 +347,7 @@ extension RemoteSyncLocalRoot {
 
         init(_ path: String) throws {
             guard let relative = RemotePath.syncRelativePath(path), includesInPreview(relative) else { throw Failure.unsafePath }
-            let parts = relative.split(separator: "/").map(String.init)
+            let parts = RemotePath.pieces(relative.utf8)
             guard let last = parts.last else { throw Failure.unsafePath }
             directories = Array(parts.dropLast())
             leaf = last

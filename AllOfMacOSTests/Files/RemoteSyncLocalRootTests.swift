@@ -289,3 +289,36 @@ final class RemoteSyncLocalRootTests: XCTestCase {
     private enum TestTrashFailure: Error { case unavailable }
 
 }
+
+extension RemoteSyncLocalRootTests {
+    func testCombiningMarkCannotHideALocalSyncParent() throws {
+        try withFolders { folder, sibling in
+            let root = try RemoteSyncLocalRoot(folder)
+            let file = sibling.appendingPathComponent("stage")
+            try Data([5]).write(to: file)
+            let path = "nested/\u{301}note"
+            try root.commitDownload(file, relativePath: path, expected: nil, reviewedVersion: nil)
+            XCTAssertEqual(try Data(contentsOf: root.file(path)), Data([5]))
+            let link = folder.appendingPathComponent("alias")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.appendingPathComponent("nested"))
+            XCTAssertThrowsError(try root.file("alias/\u{301}note"))
+        }
+    }
+}
+
+extension RemoteSyncLocalRootTests {
+    func testEmptyReplacementIsNotTheSyncReservation() throws {
+        try withFolders { folder, _ in
+            let directory = open(folder.path, O_RDONLY | O_DIRECTORY)
+            XCTAssertGreaterThanOrEqual(directory, 0)
+            defer { close(directory) }
+            let url = folder.appendingPathComponent("reserved")
+            let held = open(url.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+            XCTAssertGreaterThanOrEqual(held, 0)
+            defer { close(held) }
+            XCTAssertTrue(RemoteSyncLocalRoot.ownsReservation(held, in: directory, name: "reserved"))
+            try Data().write(to: url, options: .atomic)
+            XCTAssertFalse(RemoteSyncLocalRoot.ownsReservation(held, in: directory, name: "reserved"))
+        }
+    }
+}
