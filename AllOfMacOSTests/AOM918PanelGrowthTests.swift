@@ -1,4 +1,5 @@
 import AppKit
+@testable import AOMCore
 @testable import AllOfMacOS
 import SwiftUI
 import XCTest
@@ -49,6 +50,9 @@ final class AOM918PanelGrowthTests: XCTestCase {
     }
 
     private struct Step { let window: CGFloat, bar: CGRect, tile: CGRect, foot: CGRect, hasScroller: Bool, takesRoom: Bool }
+
+    override func setUp() async throws { AOMStatusPanelController.moves = { true } }
+    override func tearDown() async throws { AOMStatusPanelController.moves = { !AOMMotion.systemReduceMotion } }
 
     private func turn(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
@@ -112,6 +116,7 @@ final class AOM918PanelGrowthTests: XCTestCase {
             XCTAssertEqual(step.window - step.foot.maxY, first.window - first.foot.maxY, accuracy: 1, "the foot goes with the window's edge")
         }
         XCTAssertTrue(zip(steps, steps.dropFirst()).allSatisfy { $1.window >= $0.window - 0.5 }, "it only grows")
+        XCTAssertGreaterThan(Set(steps.map { Int($0.window) }).count, 3, "it grows before the eyes, not at once")
     }
 
     func testAListUnfoldsWithoutAScrollBarAndInOnePiece() throws {

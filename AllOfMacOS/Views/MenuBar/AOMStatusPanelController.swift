@@ -235,7 +235,7 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         // 7.55: the panel grows and shrinks under its top edge, like Control
         // Center's modules (it jumped); Reduce Motion keeps the jump.
         // 9.18: nor does it move while it opens: what came late is simply there.
-        guard panel.isVisible, !settling, !AOMMotion.systemReduceMotion else {
+        guard panel.isVisible, !settling, Self.moves() else {
             panel.setFrame(frame, display: true)
             return own
         }
@@ -248,11 +248,13 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
     }
 
     static let resizeSeconds: TimeInterval = 0.2
+    /// Whether the window eases to a new height. The tests' machines reduce motion.
+    static var moves: () -> Bool = { !AOMMotion.systemReduceMotion }
 
     /// What a press in the panel unfolds or folds goes with the window: the
     /// tiles under it move as the window's edge does, in one piece (9.18).
     static func unfold(_ change: () -> Void) {
-        withAnimation(AOMMotion.systemReduceMotion ? nil : .easeOut(duration: resizeSeconds), change)
+        withAnimation(moves() ? .easeOut(duration: resizeSeconds) : nil, change)
     }
 
     /// True once when the panel was just closed by a press on the icon: the
