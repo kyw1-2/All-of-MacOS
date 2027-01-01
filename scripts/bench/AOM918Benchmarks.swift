@@ -27,6 +27,16 @@ final class AOM918Benchmarks: XCTestCase {
         print("BENCH \(label) n=\(values.count) p50=\(at(0.5)) p95=\(at(0.95)) max=\(at(1))")
     }
 
+    /// What the process holds, in megabytes, as Activity Monitor counts it.
+    private func held() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let read = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return read == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+    }
+
     private func turn(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
     func testAMachine() {
@@ -88,6 +98,19 @@ final class AOM918Benchmarks: XCTestCase {
         for _ in 0..<3 {
             for tab in AOMMainTab.allCases { let took = go(to: tab); round.append((took.answer, took.whole, took.busy)) }
         }
+        turn(2)
+        report("page-round held-MB", [held()])
+        // The window taken away and shown again, as from the menu bar.
+        var back: [Double] = []
+        for _ in 0..<8 {
+            window.orderOut(nil)
+            turn(0.3)
+            let start = busy()
+            window.orderFrontRegardless()
+            for _ in 0..<6 { settle() }
+            back.append(busy() - start)
+        }
+        report("window-again busy", back)
         report("page-round answer", round.map(\.0)); report("page-round whole", round.map(\.1)); report("page-round busy", round.map(\.2))
         window.contentView = nil
         window.close()
