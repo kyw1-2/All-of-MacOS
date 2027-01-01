@@ -1635,7 +1635,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         applyStatusTitle(to: button, live: live, tokens: tokens, pinned: pinnedText, spokenReading: StatsReadout.shared.value?.spoken)
     }
 
-    /// A pinned reading moves every 2 seconds, and only it. 9.2 (re-review
+    /// A pinned reading moves every few seconds, and only it. 9.2 (re-review
     /// 04-20): the recording, the meeting, Focus, the tokens and the dates
     /// were asked again with each one.
     @MainActor private func updateStatusReading() {
@@ -1644,7 +1644,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             return
         }
         let reading = StatsReadout.shared.value
-        guard StatsReadout.isWorthDrawing(reading, over: statusReading.shown, held: statusReading.held) else {
+        guard StatsReadout.isWorthDrawing(reading, over: statusReading.shown, held: statusReading.held, every: statusClock.needs.every) else {
             statusReading.held += 1
             return
         }

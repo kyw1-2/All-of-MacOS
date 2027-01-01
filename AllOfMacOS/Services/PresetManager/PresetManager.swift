@@ -177,7 +177,7 @@ class PresetManager {
             "AOMSuppressMouseDuringDrawing",
             "launchAtLogin",
             "showMenuBarIcon",
-            AOMMenuBarStatus.pinnedKey, AOMMenuBarStatus.showsLiveKey, AOMMenuBarStatus.previousKey,
+            AOMMenuBarStatus.pinnedKey, AOMMenuBarStatus.showsLiveKey, AOMMenuBarStatus.previousKey, AOMMenuBarStatus.Pace.key,
             // 8.18: menu bar tokens and pinned D-days, the Live Strip, agent
             // alerts and the Focus plan.
             "AOMMenuBarTokens.v1", DDayPin.storageKey, "AOMLiveStrip.enabled", "AOMIsland.enabled", "AOMIsland.separateHUD", "AOMTheme9", "AOMContextManual", "AOMAgentAlerts.enabled",

@@ -3,7 +3,7 @@ import Combine
 import Foundation
 
 /// 9.0 (survey 11-2): when the words beside AOM's icon have to be read again.
-/// A pinned system reading ticks every two seconds. A volume or a battery
+/// A pinned system reading ticks as often as the person chose. A volume or a battery
 /// percentage comes with its change, and a count of minutes at the moment it
 /// moves; a timer used to rebuild the whole title every 20 seconds for each.
 /// While the screen is locked or off nothing is read (9.2, re-review 05-16).
@@ -12,6 +12,8 @@ final class MenuBarStatusClock {
     /// What the title shows now that moves on its own.
     struct Needs: Equatable {
         var stats = false
+        /// How long a system reading stands.
+        var every: TimeInterval = 2
         var volume = false
         var battery = false
         /// The next moment a count of minutes changes.
@@ -46,7 +48,7 @@ final class MenuBarStatusClock {
 
     private func apply(_ next: Needs) {
         guard next != needs else { return }
-        if next.stats != needs.stats || next.next != needs.next { schedule(next) }
+        if next.stats != needs.stats || next.every != needs.every || next.next != needs.next { schedule(next) }
         if next.volume != needs.volume {
             volume?.stop()
             volume = next.volume ? AudioLevelListener(.output) : nil
@@ -76,7 +78,10 @@ final class MenuBarStatusClock {
         timer = nil
         guard screenInUse else { return }
         if next.stats {
-            start(Timer(timeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick(true) } }, tolerance: 0.4)
+            // The first one soon: a share of the processor needs two looks.
+            start(Timer(fire: Date().addingTimeInterval(min(Self.firstAfter, next.every)), interval: next.every, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick(true) }
+            }, tolerance: next.every / 5)
         } else if let date = next.next {
             start(Timer(fire: date, interval: 0, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -89,6 +94,8 @@ final class MenuBarStatusClock {
             }, tolerance: 1)
         }
     }
+
+    private static let firstAfter: TimeInterval = 2
 
     private func start(_ timer: Timer, tolerance: TimeInterval) {
         timer.tolerance = tolerance
