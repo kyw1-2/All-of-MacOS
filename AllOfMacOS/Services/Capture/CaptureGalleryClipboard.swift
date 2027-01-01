@@ -58,7 +58,7 @@ struct CaptureGalleryClipboard {
             // One decoded capture must fit the history's default 192 MiB budget.
             guard remaining > 0, entry.pixelWidth > 0, entry.pixelHeight > 0,
                   entry.pixelWidth <= (192 * 1_024 * 1_024 / 4) / entry.pixelHeight else { throw tooLarge }
-            let image = await entry.loadImage()
+            let image = try await entry.readImage()
             guard image.width == entry.pixelWidth, image.height == entry.pixelHeight else {
                 throw CaptureError.captureFailed("A selected image is unavailable. Nothing was copied.")
             }

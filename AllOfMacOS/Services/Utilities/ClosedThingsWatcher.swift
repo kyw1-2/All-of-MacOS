@@ -11,15 +11,30 @@ final class ClosedThingsWatcher: ObservableObject {
     static let shared = ClosedThingsWatcher()
     @Published private(set) var closed = ClosedThings()
 
+    final class PendingRead: Sendable {
+        private let waiting = AOMLocked(false)
+
+        func schedule() -> Bool {
+            waiting.withValue { pending in
+                guard !pending else { return false }
+                pending = true
+                return true
+            }
+        }
+
+        func begin() { waiting.value = false }
+    }
+
     /// One app that was in front, and its windows that were.
-    private final class Ear {
+    /// What changes of it is `queue`'s own.
+    private final class Ear: @unchecked Sendable {
         let pid: pid_t
         let app: ClosedThings.App
         let element: AXUIElement
         let observer: AXObserver
         /// `queue`'s own.
         var windows: [Window] = []
-        var isLooking = false
+        let read = PendingRead()
 
         init?(_ running: NSRunningApplication, app: ClosedThings.App, heard: AXObserverCallback) {
             var made: AXObserver?
@@ -66,7 +81,7 @@ final class ClosedThingsWatcher: ObservableObject {
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         observers = []
         ears = [:]
-        if !closed.things.isEmpty { closed.clear() }
+        forgetAll()
     }
 
     private static func describe(_ app: NSRunningApplication) -> ClosedThings.App? {
@@ -79,9 +94,9 @@ final class ClosedThingsWatcher: ObservableObject {
     private func listen(to running: NSRunningApplication) {
         guard AXIsProcessTrusted(), let app = Self.describe(running) else { return }
         if let ear = ears[running.processIdentifier] { look(ear); return }
-        guard let ear = Ear(running, app: app, heard: { _, element, name, _ in
+        guard let ear = Ear(running, app: app, heard: { observer, element, name, _ in
             let name = name as String
-            MainActor.assumeIsolated { ClosedThingsWatcher.shared.heard(name, from: element) }
+            MainActor.assumeIsolated { ClosedThingsWatcher.shared.heard(name, from: element, observer: observer) }
         }) else { return }
         ears[ear.pid] = ear
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(ear.observer), .commonModes)
@@ -92,10 +107,11 @@ final class ClosedThingsWatcher: ObservableObject {
         look(ear)
     }
 
-    private func heard(_ name: String, from element: AXUIElement) {
+    private func heard(_ name: String, from element: AXUIElement, observer: AXObserver) {
         var pid: pid_t = 0
-        guard AXUIElementGetPid(element, &pid) == .success, let ear = ears[pid] else { return }
+        guard AXUIElementGetPid(element, &pid) == .success, let ear = ears[pid], ear.observer === observer else { return }
         guard name == kAXUIElementDestroyedNotification else { look(ear); return }
+        let revision = generation
         queue.async {
             guard let index = ear.windows.firstIndex(where: { CFEqual($0.element, element) }) else { return }
             let window = ear.windows.remove(at: index)
@@ -104,7 +120,7 @@ final class ClosedThingsWatcher: ObservableObject {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard EverydaySettings.reopens else { return }
-                    ClosedThingsWatcher.shared.closed.closed(document, in: ear.app, at: time)
+                    ClosedThingsWatcher.shared.update(ifCurrent: revision) { $0.closed(document, in: ear.app, at: time) }
                 }
             }
         }
@@ -113,11 +129,10 @@ final class ClosedThingsWatcher: ObservableObject {
     /// The window in front, and the file it shows now: a Finder window goes to
     /// another folder, a document is saved under another name.
     private func look(_ ear: Ear) {
-        queue.asyncAfter(deadline: .now() + 0.2) {
-            guard !ear.isLooking else { return }
-            ear.isLooking = true
-            // News that come while it is asked are about what it is asked for.
-            defer { ear.isLooking = false }
+        guard ear.read.schedule() else { return }
+        queue.asyncAfter(deadline: .now() + 0.2) { [weak ear] in
+            guard let ear else { return }
+            ear.read.begin()
             guard let element = AOMAX.element(ear.element, kAXFocusedWindowAttribute) else { return }
             AXUIElementSetMessagingTimeout(element, Self.patience)
             let document = AOMAX.string(element, kAXDocumentAttribute).flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
@@ -128,10 +143,21 @@ final class ClosedThingsWatcher: ObservableObject {
                     AXObserverAddNotification(ear.observer, element, name as CFString, nil)
                 }
                 ear.windows.append(Window(element: element, document: document))
-                if ear.windows.count > 60 { ear.windows.removeFirst() }
+                if ear.windows.count > 60 {
+                    let oldest = ear.windows.removeFirst()
+                    for name in [kAXUIElementDestroyedNotification, kAXTitleChangedNotification] {
+                        AXObserverRemoveNotification(ear.observer, oldest.element, name as CFString)
+                    }
+                }
             }
             guard let document else { return }
-            DispatchQueue.main.async { MainActor.assumeIsolated { ClosedThingsWatcher.shared.isOpen(document) } }
+            DispatchQueue.main.async { [weak ear] in
+                MainActor.assumeIsolated {
+                    let watcher = ClosedThingsWatcher.shared
+                    guard let ear, watcher.ears[ear.pid] === ear else { return }
+                    watcher.isOpen(document)
+                }
+            }
         }
     }
 
@@ -144,6 +170,7 @@ final class ClosedThingsWatcher: ObservableObject {
         let ear = ears.removeValue(forKey: running.processIdentifier)
         guard let app = ear?.app ?? Self.describe(running) else { return }
         let time = Date()
+        let revision = generation
         // After what its windows said on their way out.
         queue.async {
             let open = ear?.windows.compactMap(\.document) ?? []
@@ -152,8 +179,10 @@ final class ClosedThingsWatcher: ObservableObject {
                     let watcher = ClosedThingsWatcher.shared
                     guard EverydaySettings.reopens else { return }
                     // A window whose app was gone before it could say so.
-                    for document in open { watcher.closed.closed(document, in: app, at: time) }
-                    watcher.closed.quit(app, at: time)
+                    watcher.update(ifCurrent: revision) { closed in
+                        for document in open { closed.closed(document, in: app, at: time) }
+                        closed.quit(app, at: time)
+                    }
                 }
             }
         }
@@ -207,7 +236,17 @@ final class ClosedThingsWatcher: ObservableObject {
     }
     private var opening = Set<UUID>()
 
-    func forgetAll() { closed.clear() }
+    private(set) var generation = 0
+
+    func update(ifCurrent revision: Int, _ change: (inout ClosedThings) -> Void) {
+        guard revision == generation else { return }
+        change(&closed)
+    }
+
+    func forgetAll() {
+        generation &+= 1
+        if !closed.things.isEmpty { closed.clear() }
+    }
 
     // MARK: Preview
 

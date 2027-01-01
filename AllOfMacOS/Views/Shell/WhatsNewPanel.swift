@@ -29,6 +29,16 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.17
+        Item(version: "9.17.0", symbol: "lock.doc", title: "Nothing Written Over",
+             detail: "Notes, folder rules and histories that can’t be read are kept as they are, never replaced by an empty one.",
+             note: "Fixed"),
+        Item(version: "9.17.0", symbol: "macwindow.on.rectangle", title: "Windows Find Their Way Back",
+             detail: "The place of a stashed window is written down before it moves, and kept until the window is back.",
+             note: "Fixed"),
+        Item(version: "9.17.0", symbol: "photo.on.rectangle", title: "Captures Stay",
+             detail: "One just taken or edited is still there after a crash, and saving a video never replaces a file that came meanwhile.",
+             note: "Fixed"),
         // 9.16
         Item(version: "9.16.0", symbol: "gauge.with.dots.needle.67percent", title: "Every Account’s Usage",
              detail: "Press the rings in the menu bar panel: all your Claude Code and Codex accounts, with Add Account and Sign In in the same list.",

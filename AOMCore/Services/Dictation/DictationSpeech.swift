@@ -21,6 +21,17 @@ public enum DictationError: LocalizedError {
     }
 }
 
+enum DictationTap {
+    static func frames(prepared: AVAudioFormat, current: AVAudioFormat) throws -> AVAudioFrameCount {
+        guard current.isEqual(prepared) else { throw DictationError.inputChanged }
+        guard current.channelCount > 0,
+              let frames = AVAudioFrameCount(exactly: (current.sampleRate / 50).rounded(.down)), frames > 0 else {
+            throw DictationError.noInput
+        }
+        return frames
+    }
+}
+
 @MainActor
 public final class LegacyDictationSpeech: DictationSpeechSession {
     private let recognizer: SFSpeechRecognizer
@@ -45,7 +56,8 @@ public final class LegacyDictationSpeech: DictationSpeechSession {
 
     public func start(input: AVAudioInputNode, format: AVAudioFormat) async throws {
         let request = request
-        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate / 50), format: format) { buffer, _ in
+        let frames = try DictationTap.frames(prepared: format, current: input.outputFormat(forBus: 0))
+        input.installTap(onBus: 0, bufferSize: frames, format: format) { buffer, _ in
             request.append(buffer)
         }
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
@@ -111,7 +123,9 @@ public final class AnalyzerDictationSpeech: DictationSpeechSession {
         try await analyzer.start(inputSequence: stream)
         try Task.checkCancellation()
         let outputFormat = analyzerFormat
-        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate / 50), format: format) { buffer, _ in
+        // The input may have changed during start, before its notification arrives.
+        let frames = try DictationTap.frames(prepared: format, current: input.outputFormat(forBus: 0))
+        input.installTap(onBus: 0, bufferSize: frames, format: format) { buffer, _ in
             let capacity = AVAudioFrameCount(ceil(Double(buffer.frameLength) * outputFormat.sampleRate / format.sampleRate)) + 32
             guard let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else { return }
             var supplied = false

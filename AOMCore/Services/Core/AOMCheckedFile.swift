@@ -57,11 +57,32 @@ public enum AOMCheckedFile {
         }
     }
 
+    /// Only an absent directory entry is a first run. fileExists also reports
+    /// false for an inaccessible path or a link whose target is unavailable.
+    public static func readIfPresent(_ url: URL) throws -> Data? {
+        do { return try Data(contentsOf: url) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            var info = stat()
+            guard lstat(url.path, &info) != 0, errno == ENOENT else { throw error }
+            return nil
+        }
+    }
+
+    /// A regular file in place of the directory prevents even the first save.
+    /// Retry only after checking for an existing history at the repaired path.
+    public static func parentIsRegularFile(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.deletingLastPathComponent().path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFREG
+    }
+
     public static func load<T>(_ url: URL, owner: String, now: Date = Date(), decode: (Data) throws -> T) -> Loaded<T> {
         let files = FileManager.default
         let name = url.lastPathComponent
-        guard files.fileExists(atPath: url.path) else { return .missing }
-        guard let data = try? Data(contentsOf: url) else {
+        let data: Data
+        do {
+            guard let bytes = try readIfPresent(url) else { return .missing }
+            data = bytes
+        } catch {
             return .blocked(url, "\(name) is there but couldn't be read, so \(owner) won't save over it. Check its permissions, then reopen All of MacOS.")
         }
         if let value = try? decode(data) { return .loaded(value) }

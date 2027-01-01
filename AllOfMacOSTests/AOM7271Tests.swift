@@ -1,4 +1,5 @@
 import AppKit
+import ScreenCaptureKit
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -96,6 +97,18 @@ final class AOM7271Tests: XCTestCase {
     }
 
     // MARK: Deadlines and processes
+
+    func testStalledRecordingContentQueryReturnsBeforeRecordingStarts() async {
+        do {
+            _ = try await ScreenCaptureService.recordingContent(seconds: 0.02) {
+                try await Task.sleep(nanoseconds: 5_000_000_000)
+                throw CaptureError.noDisplays
+            }
+            XCTFail("No display query completed")
+        } catch CaptureError.captureFailed(let detail) {
+            XCTAssertTrue(detail.contains("did not respond"))
+        } catch { XCTFail("Unexpected error: \(error)") }
+    }
 
     func testDeadlineAnswersACancelThatCameFirst() async {
         let task = Task { () -> Bool in

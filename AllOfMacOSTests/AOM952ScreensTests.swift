@@ -5,6 +5,26 @@ import XCTest
 
 /// 9.5.2: what the screens say in low windows and while a thing is only kept.
 final class AOM952ScreensTests: XCTestCase {
+    @MainActor
+    func testDeskRejectsLateWallpaperAfterChangeOrClose() throws {
+        let desk = AOMDesk()
+        let one = URL(fileURLWithPath: "/one"), two = URL(fileURLWithPath: "/two")
+        let image = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
+                                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        XCTAssertEqual(desk.requestWallpapers([1: one, 2: two]).count, 2)
+        desk.receiveWallpaper(image, for: 1, from: one)
+        XCTAssertNotNil(desk.wallpapers[1])
+        XCTAssertEqual(desk.requestWallpapers([2: one]), [2: one])
+        desk.receiveWallpaper(image, for: 2, from: two)
+        XCTAssertTrue(desk.wallpapers.isEmpty)
+        desk.receiveWallpaper(image, for: 2, from: one)
+        XCTAssertNotNil(desk.wallpapers[2])
+        desk.follow(false)
+        desk.receiveWallpaper(image, for: 2, from: one)
+        XCTAssertTrue(desk.wallpapers.isEmpty)
+        XCTAssertEqual(desk.requestWallpapers([2: one]), [2: one])
+    }
+
     func testFocusMinutesAreIndependentOfTheRunTotal() {
         let now = Date()
         let recap = AOMRecap.make(runs: Array(repeating: now, count: 30), focus: [(now, 30)],

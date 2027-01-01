@@ -190,8 +190,16 @@ final class SettingsChangeLog: ObservableObject {
         guard !loaded, let file else { return }
         loaded = true
         let result = AOMCheckedFile.load(file, owner: "Settings History") { try JSONDecoder().decode([SettingsChange].self, from: $0) }
-        if let kept = result.value { changes = kept }
+        if let kept = result.value {
+            changes = changes.isEmpty ? kept : Self.adding(Array(changes.reversed()), to: kept)
+        }
         if let problem = result.problem("Settings History"), problem.blocksSaving {
+            // A file in place of the directory is a retryable write failure.
+            // Re-read before the next edit in case the repaired folder has history.
+            if AOMCheckedFile.parentIsRegularFile(file) {
+                loaded = false
+                return
+            }
             blocked = true
             saveProblem = problem.detail
             reportFailure(problem.detail)
@@ -204,7 +212,8 @@ final class SettingsChangeLog: ObservableObject {
 
     private func save() {
         guard !blocked else { return }
-        let changes = changes, file = file
+        // Never write a snapshot taken before we could check the destination.
+        let changes = changes, file = loaded ? self.file : nil
         // 9.6.2: in their order; a slow one came back over a cleared list.
         Self.writing.async { [weak self] in
             let problem: String?

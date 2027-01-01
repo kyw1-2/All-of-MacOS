@@ -49,7 +49,11 @@ final class CaptureCoordinator {
     private var closedFromHistory: Set<UUID> = []
     private var historyChanges: AnyCancellable?
 
-    var canRestoreQuickAccess: Bool { !recentlyClosed.isEmpty }
+    var canRestoreQuickAccess: Bool { recentlyClosed.contains(where: Self.canRestore) }
+
+    // With history disabled a card was never listed. Only a retired card
+    // was explicitly removed or expired while the overlay was open.
+    nonisolated static func canRestore(_ entry: CaptureHistoryEntry) -> Bool { !entry.isRetired }
 
     /// 9.3.1: what is removed from the history is gone from here too. It could
     /// be brought back as a card, and its picture stayed in memory and in its
@@ -62,6 +66,7 @@ final class CaptureCoordinator {
     }
 
     private func noteClosed(_ entry: CaptureHistoryEntry) {
+        guard Self.canRestore(entry) else { return }
         let present = Set(CaptureHistory.shared.entries.map(\.id))
         if present.contains(entry.id) { closedFromHistory.insert(entry.id) }
         recentlyClosed.append(entry)
@@ -86,6 +91,7 @@ final class CaptureCoordinator {
     }
 
     func restoreRecentlyClosedOverlay() {
+        forgetRemoved()
         guard let restored = recentlyClosed.popLast() else {
             GestureHUD.shared.show(title: "Nothing to Restore", detail: "No recently closed captures.")
             return

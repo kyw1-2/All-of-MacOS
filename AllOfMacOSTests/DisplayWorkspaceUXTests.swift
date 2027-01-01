@@ -122,6 +122,21 @@ final class DisplayWorkspaceUXTests: XCTestCase {
         }
     }
 
+    func testEndingBrightnessFollowingWithdrawsQueuedDDCAndItsCachedTarget() {
+        let controls = MonitorControls(bus: TwoPortBus(secondLevel: 50))
+        let cancelled = expectation(description: "automatic brightness cancelled without sending")
+        controls.reset(displays: [1]) {
+            let session = MonitorControls.BrightnessSession()
+            XCTAssertTrue(controls.request(1, .brightness, 0.8, verifyOutput: nil, session: session) { result in
+                XCTAssertEqual(result, .cancelled)
+                cancelled.fulfill()
+            })
+            session.end()
+            XCTAssertEqual(controls.level(1, .brightness), 0.25)
+        }
+        wait(for: [cancelled], timeout: 4)
+    }
+
     func testAReadyDoesNotTurnPendingBIntoSoftwareOrDiscardItsDraft() {
         for level: UInt16 in [50, 70] {
             let bus = TwoPortBus(secondLevel: level)

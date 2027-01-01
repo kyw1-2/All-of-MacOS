@@ -11,7 +11,15 @@ public enum AOMStudioSourceLink {
     public static func url(for movie: URL) -> URL { movie.appendingPathExtension("aom-source.json") }
     public static func write(presentation: URL, source: URL) throws {
         guard presentation.deletingLastPathComponent() == source.deletingLastPathComponent(), presentation != source else { throw CocoaError(.fileWriteInvalidFileName) }
-        try JSONEncoder().encode(source.lastPathComponent).write(to: url(for: presentation), options: .atomic)
+        let target = url(for: presentation)
+        let staged = AOMFileSlot(target).staged()
+        defer { try? FileManager.default.removeItem(at: staged) }
+        try JSONEncoder().encode(source.lastPathComponent).write(to: staged, options: .withoutOverwriting)
+        do { try AOMFileSlot.nameNew(staged.path, target.path) }
+        catch let error as POSIXError where error.code == .EEXIST {
+            // The recording service also confirms the link after rendering.
+            guard !AOMPathPolicy.isSymlink(target), resolve(presentation) == source else { throw error }
+        }
     }
     public static func resolve(_ movie: URL) -> URL {
         guard let handle = try? FileHandle(forReadingFrom: url(for: movie)) else { return movie }

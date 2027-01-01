@@ -54,6 +54,7 @@ final class MatchBrightness: AOMExtraService {
     private var sent: [String: Double] = [:]
     private var refused: [String: Int] = [:]
     private var writes: [String: UUID] = [:]
+    private var session = MonitorControls.BrightnessSession()
     private var displays: NSObjectProtocol?
     private var screen: AnyCancellable?
     private var pending: DispatchWorkItem?
@@ -88,6 +89,8 @@ final class MatchBrightness: AOMExtraService {
         news?.end()
         news = nil
         source = nil
+        session.end()
+        session = MonitorControls.BrightnessSession()
         writes = [:]
         sent = [:]
         refused = [:]
@@ -95,6 +98,8 @@ final class MatchBrightness: AOMExtraService {
     }
 
     func settingsChanged() {
+        session.end()
+        session = MonitorControls.BrightnessSession()
         writes = [:]
         sent = [:]
         follow()
@@ -149,7 +154,7 @@ final class MatchBrightness: AOMExtraService {
             sent[monitor.id] = level
             let request = UUID()
             writes[monitor.id] = request
-            DisplayControlService.setCombinedBrightness(monitor.displayID, Float(level)) { [weak self] done in
+            DisplayControlService.setCombinedBrightness(monitor.displayID, Float(level), session: session) { [weak self] done in
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.answered(monitor, request, done) } }
             }
         }

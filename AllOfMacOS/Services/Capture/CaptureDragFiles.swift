@@ -17,11 +17,7 @@ final class CaptureDragFiles {
     static let shared = CaptureDragFiles()
 
     private struct Key: Hashable { let id: UUID; let revision: Int }
-    private var ready: [Key: URL] = [:]
     private var pending: Set<Key> = []
-    /// 7.35 (P1-06): captures removed from the history; a write still in
-    /// flight for one of them is thrown away when it finishes.
-    private var removedIDs: Set<UUID> = []
     let directory: URL
     private let writeFile: (CaptureResult, URL) async throws -> URL
 
@@ -38,7 +34,7 @@ final class CaptureDragFiles {
 
     /// True when the entry needs a drag file of its own (unsaved screenshot).
     static func needsDragFile(_ entry: CaptureHistoryEntry) -> Bool {
-        entry.kind != .videoRecording && entry.currentCaptureURL == nil
+        !entry.isRetired && entry.kind != .videoRecording && entry.currentCaptureURL == nil
     }
 
     /// 7.27: the drag files of captures that left the history go at once
@@ -46,8 +42,6 @@ final class CaptureDragFiles {
     func purge<S: Sequence>(_ ids: S) where S.Element == UUID {
         let removed = Set(ids)
         guard !removed.isEmpty else { return }
-        removedIDs.formUnion(removed)
-        for (key, _) in ready where removed.contains(key.id) { ready[key] = nil }
         // The capture's whole folder, ready or still being written.
         for id in removed { try? FileManager.default.removeItem(at: folder(for: id)) }
     }
@@ -58,22 +52,23 @@ final class CaptureDragFiles {
 
     /// A ready drag file for the entry's current pixels, if one exists.
     func readyFile(for entry: CaptureHistoryEntry) -> URL? {
-        let key = Key(id: entry.id, revision: entry.imageRevision)
-        guard let url = ready[key], FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return url
+        guard !entry.isRetired, let file = entry.preparedDragFile, file.revision == entry.imageRevision,
+              FileManager.default.fileExists(atPath: file.url.path) else { return nil }
+        return file.url
     }
 
     /// Starts writing a drag file in the background; idempotent per revision.
-    func prefetch(_ entry: CaptureHistoryEntry) {
-        guard Self.needsDragFile(entry), !removedIDs.contains(entry.id) else { return }
+    @discardableResult
+    func prefetch(_ entry: CaptureHistoryEntry) -> Task<Void, Never>? {
+        guard Self.needsDragFile(entry) else { return nil }
         let key = Key(id: entry.id, revision: entry.imageRevision)
-        guard readyFile(for: entry) == nil, !pending.contains(key) else { return }
+        guard readyFile(for: entry) == nil, !pending.contains(key) else { return nil }
         pending.insert(key)
         let folder = directory.appendingPathComponent(entry.id.uuidString, isDirectory: true)
             .appendingPathComponent(String(key.revision), isDirectory: true)
-        Task { @MainActor in
+        return Task { @MainActor in
             defer { pending.remove(key) }
-            guard let image = try? await entry.readImage(), entry.imageRevision == key.revision else { return }
+            guard let image = try? await entry.readImage(), !entry.isRetired, entry.imageRevision == key.revision else { return }
             let result = CaptureResult(image: image, globalRect: CGRect(origin: .zero, size: entry.pointSize),
                                        scale: entry.scale, kind: entry.kind,
                                        windowTitle: entry.windowTitle, capturedAt: entry.capturedAt)
@@ -82,7 +77,7 @@ final class CaptureDragFiles {
                 let url = try await writeFile(result, folder)
                 // 7.35 (P1-06): the capture was removed while this was
                 // written; nothing of it stays behind.
-                guard !removedIDs.contains(key.id) else {
+                guard !entry.isRetired else {
                     try? FileManager.default.removeItem(at: self.folder(for: key.id))
                     return
                 }
@@ -93,11 +88,10 @@ final class CaptureDragFiles {
                     return
                 }
                 // Drop files written for an older revision of the same capture.
-                for (old, file) in ready where old.id == key.id && old != key {
-                    try? FileManager.default.removeItem(at: file)
-                    ready[old] = nil
+                if let old = entry.preparedDragFile, old.revision != key.revision, old.url != url {
+                    try? FileManager.default.removeItem(at: old.url)
                 }
-                ready[key] = url
+                entry.preparedDragFile = (key.revision, url)
             } catch {
                 // The synchronous fallback reports any real failure at drag time.
             }

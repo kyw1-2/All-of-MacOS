@@ -25,17 +25,26 @@ final class FinderPictures {
     /// A clipboard of nothing but a picture is no use in a name or a search,
     /// so the Finder is asked only when there are words too.
     private func takes() -> Bool {
+        let revision = NSPasteboard.general.changeCount
         guard let types = Self.types(), PastedPicture.choice(of: types) != nil,
               !PastedPicture.hasWords(types) || !FinderInFront.isTyping() else { return false }
         // The key waits for this answer, and a large picture takes a moment to read.
-        DispatchQueue.main.async { FinderPictures.shared.paste() }
+        DispatchQueue.main.async { FinderPictures.shared.paste(at: revision) }
         return true
     }
 
-    private func paste() {
-        let board = NSPasteboard.general
-        guard let (type, fileExtension) = PastedPicture.choice(of: board.types?.map(\.rawValue) ?? []),
-              let data = board.data(forType: .init(type)) else { return }
+    static func picture(on board: NSPasteboard, at revision: Int) -> (type: String, fileExtension: String, data: Data)? {
+        guard board.changeCount == revision,
+              let (type, fileExtension) = PastedPicture.choice(of: board.types?.map(\.rawValue) ?? []),
+              let data = board.data(forType: .init(type)), board.changeCount == revision else { return nil }
+        return (type, fileExtension, data)
+    }
+
+    private func paste(at revision: Int) {
+        guard let (type, fileExtension, data) = Self.picture(on: .general, at: revision) else {
+            GestureHUD.shared.show(title: "Picture not saved", detail: "Check the clipboard and paste again.", icon: "exclamationmark.triangle")
+            return
+        }
         let time = Date()
         Task.detached(priority: .userInitiated) {
             let shown = FinderInFront.folder()

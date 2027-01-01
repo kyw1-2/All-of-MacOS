@@ -608,7 +608,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// Writes `memory` during a long pass, so that AOM quitting in the middle of
     /// one doesn't have its files handled again.
     var keep: (@Sendable () -> Void)?
-    private var keptAt = ProcessInfo.processInfo.systemUptime
+    var keptAt = ProcessInfo.processInfo.systemUptime
     static let keepsEvery: TimeInterval = 5
     private var stability = FolderRuleStability()
     private var limiter = FolderRuleRateLimiter()
@@ -771,6 +771,12 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     }
                     if rule.needsApproval, !input.granted.contains(key) {
                         output.approvals.append(FolderRuleApprovalRequest(key: key, ruleID: rule.id, folderID: folder.id, info: info, rule: rule))
+                        break
+                    }
+                    // A checkpoint can fail mid-pass, before the engine sees
+                    // the write error. Leave later grants and files untouched.
+                    guard !isUnsaved else {
+                        output.recheck(folder.id, after: Self.retryDelay)
                         break
                     }
                     guard runsThisPass < Self.maxRunsPerPass, limiter.allows(rule.id, now: now) else {

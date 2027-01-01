@@ -1,3 +1,20 @@
+## [9.17.0] - 2027-01-01 — Nothing written over
+
+- **What can't be read is kept.** Notes, folder rules and their activity, recent folders, rest and settings history, display presets, the recording log and the last sync comparison are no longer replaced by an empty file when the disk, a permission or a broken link gets in the way. A damaged file is set aside under a name of its own, and one from a newer AOM is left alone.
+- **Quitting** saves the last edit of a chat and of a note, also when the disk was full a moment before. Windows of other workspaces return before AOM ends, without holding up the Mac.
+- **Stashed windows**: the place is written down before the window slides and kept until it is back. One that couldn't return keeps its strip instead of being forgotten.
+- **Pinned windows** can be parked again after their saved places were damaged.
+- **Captures**: one just taken or edited is still in the history after a crash before the list was saved, and one you removed doesn't come back. A capture that can't be read says so instead of copying nothing or opening an empty table. Removed ones no longer return to Quick Access.
+- **Save As** for a capture or a video replaces only the file you chose. One that got the same name while it was written is left alone, and AOM says so.
+- **Recording**: discarding a take removes only the files it made itself. While it is paused, pointer sampling and drawing rest. Mixing the sound of a long take never replaces a movie that changed meanwhile. Desktop icons come back after a crash even when the note about them is damaged, and Focus is turned off again at the next launch if it failed the first time, three times at most.
+- **Screens that don't answer** no longer hold up a recording or a window pick: after 20 seconds AOM says so.
+- **Brightness** that follows the built-in display stops at once when you turn it off, without one last change.
+- **Dictation** checks the microphone once more right before it listens. One that changed just then is told, and nothing crashes.
+- **Finder**: ⌘V saves the picture that was on the clipboard when you pressed it, never one copied just after.
+- **Folder Rules** can't move a folder into itself through a link, and stop before the next file when what was done can't be saved.
+- **Reopen what you closed**: a list you cleared stays clear, and a window that changes its title often is asked once.
+- **Lighter**: the first window comes before the notes, the rest history and the Services list are read. Clipboard search lets go of its text one minute after the last search, wallpapers of the window desk go when it closes, and a burst of new connections is counted in one pass.
+
 ## [9.16.0] - 2027-01-01 — Every press answers
 
 - **Agent usage, every account**: press the rings in the menu bar panel and the list of all accounts opens right there, the one with the least left first, with a bar for each limit and when it begins anew. Refresh, Sign In and Add Account are in the same list, so nothing of it needs Settings.

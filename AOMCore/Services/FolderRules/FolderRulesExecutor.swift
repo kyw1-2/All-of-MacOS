@@ -65,6 +65,7 @@ public struct FolderRuleStepRecord: Codable, Equatable, Sendable {
     public var summary: String
     public var undo: FolderRuleUndo?
     public var undone = false
+    private(set) var lostUndo = false
 
     public init(action: FolderRuleActionKind, result: Result, summary: String, undo: FolderRuleUndo? = nil) {
         self.action = action
@@ -80,7 +81,8 @@ public struct FolderRuleStepRecord: Codable, Equatable, Sendable {
         action = try c.decode(FolderRuleActionKind.self, forKey: .action)
         result = (try? c.decodeIfPresent(Result.self, forKey: .result)) ?? .done
         summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
-        undo = try? c.decodeIfPresent(FolderRuleUndo.self, forKey: .undo)
+        do { undo = try c.decodeIfPresent(FolderRuleUndo.self, forKey: .undo) }
+        catch { lostUndo = true }
         undone = try c.decodeIfPresent(Bool.self, forKey: .undone) ?? false
     }
 
@@ -347,6 +349,21 @@ public struct FolderRuleExecutor {
         let source = item.standardizedFileURL
         if destination.path == source.path || destination.path.hasPrefix(source.path + "/") {
             throw FolderRuleFailure("“\(item.lastPathComponent)” can't go into itself.")
+        }
+        if context.info.isDirectory, let identity = FolderRulesSafety.identity(source) {
+            // A generated subfolder may not exist yet. Check its real ancestors
+            // before creating anything or staging a copy inside the source.
+            var ancestor = destination
+            while ancestor.path != "/", !FolderRulesSafety.exists(ancestor.path) {
+                ancestor.deleteLastPathComponent()
+            }
+            ancestor = ancestor.resolvingSymlinksInPath()
+            while ancestor.path != "/" {
+                if FolderRulesSafety.identity(ancestor) == identity {
+                    throw FolderRuleFailure("“\(item.lastPathComponent)” can't go into itself.")
+                }
+                ancestor.deleteLastPathComponent()
+            }
         }
         // 9.3.1: a link to the folder is that folder: the item is there, and was
         // given a number beside itself.

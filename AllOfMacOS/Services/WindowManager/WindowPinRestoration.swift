@@ -16,27 +16,38 @@ enum WindowPinRestoration {
     }
     static let key = "AOMParkedWindowRecoveryV1"
 
-    static func entries(in defaults: UserDefaults) -> [Entry] {
-        guard let data = defaults.data(forKey: key), data.count < 1_000_000,
-              let entries = try? JSONDecoder().decode([Entry].self, from: data) else { return [] }
-        return entries
+    private static let byteLimit = 1_000_000
+
+    static func entries(in defaults: UserDefaults) -> [Entry]? {
+        guard let value = defaults.object(forKey: key) else { return [] }
+        guard let data = value as? Data, data.count < byteLimit else { return nil }
+        return try? JSONDecoder().decode([Entry].self, from: data)
     }
 
     static func remember(_ pin: LivePinnedWindow, frame: CGRect, defaults: UserDefaults) -> Bool {
         guard let app = NSRunningApplication(processIdentifier: pin.target.pid), let date = app.launchDate else { return false }
-        var entries = entries(in: defaults).filter { $0.windowID != pin.id }
+        var entries = entries(in: defaults) ?? setAside(in: defaults)
+        entries.removeAll { $0.windowID == pin.id }
         entries.append(Entry(windowID: pin.id, pid: pin.target.pid, bundleID: pin.bundleID, launchDate: date, frame: frame, parkedFrame: nil))
-        guard let data = try? JSONEncoder().encode(entries) else { return false }
+        guard let data = try? JSONEncoder().encode(entries), data.count < byteLimit else { return false }
         defaults.set(data, forKey: key)
         // This small journal must reach disk before the source leaves the desktop.
         return defaults.synchronize()
     }
 
+    /// A journal that can't be read can't bring a window back either, and no
+    /// window could be parked again while it stood there. Its bytes are kept
+    /// under another name.
+    static func setAside(in defaults: UserDefaults) -> [Entry] {
+        defaults.set(defaults.object(forKey: key), forKey: key + ".unreadable")
+        return []
+    }
+
     static func recordParkedFrame(_ frame: CGRect, id: CGWindowID, defaults: UserDefaults) -> Bool {
-        var entries = entries(in: defaults)
-        guard let index = entries.firstIndex(where: { $0.windowID == id }) else { return false }
+        guard var entries = entries(in: defaults),
+              let index = entries.firstIndex(where: { $0.windowID == id }) else { return false }
         entries[index].parkedFrame = frame
-        guard let data = try? JSONEncoder().encode(entries) else { return false }
+        guard let data = try? JSONEncoder().encode(entries), data.count < byteLimit else { return false }
         defaults.set(data, forKey: key)
         return defaults.synchronize()
     }
@@ -56,9 +67,10 @@ enum WindowPinRestoration {
     }
 
     static func forget(_ id: CGWindowID, defaults: UserDefaults) {
-        let remaining = entries(in: defaults).filter { $0.windowID != id }
+        guard let entries = entries(in: defaults), entries.contains(where: { $0.windowID == id }) else { return }
+        let remaining = entries.filter { $0.windowID != id }
         if remaining.isEmpty { defaults.removeObject(forKey: key) }
-        else if let data = try? JSONEncoder().encode(remaining) { defaults.set(data, forKey: key) }
+        else if let data = try? JSONEncoder().encode(remaining), data.count < byteLimit { defaults.set(data, forKey: key) }
     }
 
     static func move(_ target: WindowManager.Target, to point: CGPoint) -> Bool {
@@ -80,8 +92,7 @@ enum WindowPinRestoration {
 
     static func recover(defaults: UserDefaults = .standard) {
         guard !PresetManager.isRunningTests, !PresetManager.isUIPreview, AXIsProcessTrusted() else { return }
-        let entries = entries(in: defaults)
-        guard !entries.isEmpty,
+        guard let entries = entries(in: defaults), !entries.isEmpty,
               let list = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] else { return }
         for entry in entries {
             guard let app = NSRunningApplication(processIdentifier: entry.pid),

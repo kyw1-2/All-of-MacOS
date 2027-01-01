@@ -62,6 +62,7 @@ final class AOMDesk: ObservableObject {
             picturing?.cancel()
             // The pictures of the person's windows go when the page does.
             pictures = [:]
+            _ = requestWallpapers([:])
             SwitcherThumbnailCache.shared.closed()
             return
         }
@@ -86,6 +87,7 @@ final class AOMDesk: ObservableObject {
     }
 
     func look() {
+        guard isFollowing else { return }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         if PresetManager.isUIPreview { return showSample() }
 #endif
@@ -113,14 +115,29 @@ final class AOMDesk: ObservableObject {
         if next != displays { displays = next }
         let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier)
         if dock != Array(running.prefix(Self.dockLimit)) { dock = Array(running.prefix(Self.dockLimit)) }
+        var urls: [Int: URL] = [:]
         for (screen, display) in zip(screens, next) {
-            guard let url = NSWorkspace.shared.desktopImageURL(for: screen), wallpaperURLs[display.id] != url else { continue }
-            wallpaperURLs[display.id] = url
+            urls[display.id] = NSWorkspace.shared.desktopImageURL(for: screen)
+        }
+        for (id, url) in requestWallpapers(urls) {
             Task { [weak self] in
                 let image = await Task.detached(priority: .utility) { Self.picture(url, pixels: 1_400) }.value
-                self?.wallpapers[display.id] = image
+                self?.receiveWallpaper(image, for: id, from: url)
             }
         }
+    }
+
+    func requestWallpapers(_ urls: [Int: URL]) -> [Int: URL] {
+        guard urls != wallpaperURLs else { return [:] }
+        let changed = urls.filter { wallpaperURLs[$0.key] != $0.value }
+        wallpapers = wallpapers.filter { urls[$0.key] != nil && changed[$0.key] == nil }
+        wallpaperURLs = urls
+        return changed
+    }
+
+    func receiveWallpaper(_ image: CGImage?, for id: Int, from url: URL) {
+        guard wallpaperURLs[id] == url else { return }
+        wallpapers[id] = image
     }
 
     /// No larger than it is drawn. A folder that changes its picture or a
@@ -172,7 +189,7 @@ final class AOMDesk: ObservableObject {
         pictures = Dictionary(uniqueKeysWithValues: Set(wanted).compactMap { id in SwitcherThumbnailCache.shared.image(for: id).map { (id, $0) } })
         picturing?.cancel()
         picturing = Task { [weak self] in
-            guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) else { return }
+            guard let content = try? await ScreenCaptureService.visibleWindowContent() else { return }
             let byID = Dictionary(content.windows.map { ($0.windowID, $0) }) { first, _ in first }
             // The front ones first: they are what is seen.
             for id in wanted.reversed().prefix(16) {

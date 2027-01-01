@@ -43,6 +43,34 @@ final class CapturePartialIndexTests: XCTestCase {
         try check(Fixture(folder: root, png: try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))))
     }
 
+    func testMissingSinglePixelCannotReplaceClipboardInStepsOrGallery() async throws {
+        let entry = CaptureHistoryEntry(id: UUID(), kind: .area, capturedAt: Date(), windowTitle: nil,
+                                        fileURL: nil, pointSize: CGSize(width: 1, height: 1), scale: 1,
+                                        pixelWidth: 1, pixelHeight: 1,
+                                        cacheURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        do {
+            _ = try await PictureSteps.sources(for: [entry, entry])
+            XCTFail("Steps used the placeholder")
+        } catch CaptureError.unreadable {}
+        do {
+            _ = try await CaptureGalleryClipboard([entry]).prepare()
+            XCTFail("Gallery used the placeholder")
+        } catch CaptureError.unreadable {}
+    }
+
+    func testCopyTableRejectsTheMissingPicturePlaceholder() async {
+        let entry = CaptureHistoryEntry(id: UUID(), kind: .area, capturedAt: Date(), windowTitle: nil,
+                                        fileURL: nil, pointSize: CGSize(width: 2, height: 2), scale: 1,
+                                        pixelWidth: 2, pixelHeight: 2,
+                                        cacheURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let previous = CaptureActions.output
+        defer { CaptureActions.output = previous }
+        var reason: String?
+        CaptureActions.output.notify = { _, detail in reason = detail }
+        await CaptureActions.openTable(entry) { _ in XCTFail("Started table recognition without a picture") }
+        XCTAssertEqual(reason, CaptureError.unreadable.localizedDescription)
+    }
+
     func testPendingRecordsSurviveReopensAndRemovalOfAnAvailableRow() throws {
         try withFixture { f in
             let removed = UUID(), held = UUID(), kept = UUID(), absent = UUID()
@@ -148,6 +176,59 @@ final class CapturePartialIndexTests: XCTestCase {
         }
     }
 
+    /// 9.17: a capture removed while the index couldn't be written stays removed.
+    func testARemovedCaptureDoesNotComeBackAfterAFailedIndex() throws {
+        try withFixture { f in
+            let id = UUID()
+            try f.seed([id])
+            try f.png.write(to: f.image(id))
+            let history = CaptureHistory(directory: f.folder)
+            CaptureHistory.drainPendingWritesForQuit()
+            let original = try Data(contentsOf: f.manifest)
+            try FileManager.default.removeItem(at: f.manifest)
+            try FileManager.default.createDirectory(at: f.manifest, withIntermediateDirectories: false)
+            let image = try XCTUnwrap(history.entries.first).image
+            let added = history.add(CaptureResult(image: image, globalRect: CGRect(x: 0, y: 0, width: 2, height: 2), scale: 1, kind: .area), url: nil)
+            CaptureHistory.drainPendingWritesForQuit()
+            history.remove(added)
+            CaptureHistory.drainPendingWritesForQuit()
+            try FileManager.default.removeItem(at: f.manifest)
+            try original.write(to: f.manifest)
+            XCTAssertEqual(CaptureHistory(directory: f.folder).entries.map(\.id), [id])
+            CaptureHistory.drainPendingWritesForQuit()
+        }
+    }
+
+    func testFailedIndexDoesNotOrphanANewCaptureOrRelinkAnEdit() throws {
+        try withFixture { f in
+            let id = UUID()
+            try f.seed([id])
+            try f.png.write(to: f.image(id))
+            let history = CaptureHistory(directory: f.folder)
+            CaptureHistory.drainPendingWritesForQuit()
+            let original = try Data(contentsOf: f.manifest)
+            try FileManager.default.removeItem(at: f.manifest)
+            try FileManager.default.createDirectory(at: f.manifest, withIntermediateDirectories: false)
+            let edited = try XCTUnwrap(history.entries.first)
+            XCTAssertNotNil(edited.fileURL)
+            let image = edited.image
+            XCTAssertTrue(history.replaceImage(of: edited, with: image, scale: 2))
+            let added = history.add(CaptureResult(image: image, globalRect: CGRect(x: 0, y: 0, width: 2, height: 2), scale: 1, kind: .area), url: nil)
+            CaptureHistory.drainPendingWritesForQuit()
+            try FileManager.default.removeItem(at: f.manifest)
+            try original.write(to: f.manifest)
+            let reopened = CaptureHistory(directory: f.folder)
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertEqual(reopened.entries.map(\.id), [added.id, id])
+            XCTAssertNil(reopened.entries.last?.fileURL)
+            XCTAssertEqual(reopened.entries.last?.scale, 2)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: f.image(added.id).path))
+            reopened.removeAll()
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertTrue(CaptureHistory(directory: f.folder).entries.isEmpty)
+        }
+    }
+
     func testFailedClearKeepsPixelsUntilAnIndexRetryCommits() throws {
         try withFixture { f in
             let id = UUID()
@@ -167,6 +248,36 @@ final class CapturePartialIndexTests: XCTestCase {
             CaptureHistory.drainPendingWritesForQuit()
             XCTAssertTrue(try f.rows().isEmpty)
             XCTAssertFalse(FileManager.default.fileExists(atPath: f.image(id).path))
+        }
+    }
+
+    func testRetiredPreviewCannotRestartDragPreparation() throws {
+        try withFixture { f in
+            let id = UUID()
+            try f.seed([id])
+            try f.png.write(to: f.image(id))
+            let history = CaptureHistory(directory: f.folder)
+            let preview = try XCTUnwrap(history.entries.first)
+            XCTAssertTrue(CaptureDragFiles.needsDragFile(preview))
+            history.remove(preview)
+            XCTAssertFalse(CaptureDragFiles.needsDragFile(preview))
+            XCTAssertEqual(preview.image.width, 2)
+        }
+    }
+
+    func testClosingAnOverlayAfterHistoryRemovalCannotRestoreIt() throws {
+        try withFixture { f in
+            let id = UUID()
+            try f.seed([id])
+            try f.png.write(to: f.image(id))
+            let history = CaptureHistory(directory: f.folder)
+            let open = try XCTUnwrap(history.entries.first)
+            let detached = CaptureHistoryEntry(image: open.image, kind: .area, capturedAt: Date(), windowTitle: nil,
+                                               fileURL: nil, pointSize: open.pointSize, scale: 1)
+            XCTAssertTrue(CaptureCoordinator.canRestore(open))
+            history.removeFromHistory([id])
+            XCTAssertFalse(CaptureCoordinator.canRestore(open))
+            XCTAssertTrue(CaptureCoordinator.canRestore(detached))
         }
     }
 

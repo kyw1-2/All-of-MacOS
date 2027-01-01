@@ -42,6 +42,9 @@ final class RecordingPipeline: @unchecked Sendable {
 
     private struct State {
         var accepts = true
+        var timer: DispatchSourceTimer?
+        var fps = 1
+        var interval: TimeInterval { pausedAt == nil ? 1 / Double(fps) : 1 }
         var pausedAt: CMTime?
         /// How long the take was paused until now.
         var paused = CMTime.zero
@@ -73,7 +76,6 @@ final class RecordingPipeline: @unchecked Sendable {
     private let size: CGSize
     private let clock: @Sendable () -> CMTime
     private let news: @MainActor (News) -> Void
-    private var timer: DispatchSourceTimer?
 
     // On `drawing` only.
     private lazy var context = CIContext(options: [.cacheIntermediates: false])
@@ -144,14 +146,27 @@ final class RecordingPipeline: @unchecked Sendable {
     // MARK: The take
 
     func start(framesPerSecond: Int) {
-        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: drawing)
-        timer.schedule(deadline: .now(), repeating: 1 / Double(max(1, framesPerSecond)), leeway: .milliseconds(1))
-        timer.setEventHandler { [weak self] in self?.draw() }
-        self.timer = timer
-        timer.resume()
+        state.withValue {
+            guard $0.accepts, $0.timer == nil else { return }
+            $0.fps = max(1, framesPerSecond)
+            let timer = DispatchSource.makeTimerSource(flags: .strict, queue: drawing)
+            timer.schedule(deadline: .now(), repeating: $0.interval, leeway: .milliseconds(1))
+            timer.setEventHandler { [weak self] in self?.draw() }
+            $0.timer = timer
+            timer.resume()
+        }
     }
 
-    func pause() { state.withValue { if $0.pausedAt == nil { $0.pausedAt = clock() } } }
+    var tickInterval: TimeInterval? { state.withValue { $0.timer == nil ? nil : $0.interval } }
+
+    func pause() {
+        state.withValue {
+            guard $0.accepts, $0.pausedAt == nil else { return }
+            $0.pausedAt = clock()
+            // The writer can still fail while finishing a fragment.
+            $0.timer?.schedule(deadline: .now() + 1, repeating: $0.interval, leeway: .milliseconds(100))
+        }
+    }
 
     func resume() {
         let now = clock()
@@ -161,6 +176,7 @@ final class RecordingPipeline: @unchecked Sendable {
             $0.pausedAt = nil
             $0.soundAfter = now
             $0.waitingUntil = CMTimeAdd(now, Self.resumePatience)
+            $0.timer?.schedule(deadline: .now(), repeating: $0.interval, leeway: .milliseconds(1))
         }
     }
 
@@ -179,13 +195,17 @@ final class RecordingPipeline: @unchecked Sendable {
     var thumbnail: CGImage? { state.value.thumbnail }
 
     /// Nothing more is taken from here on.
-    func close() { state.withValue { $0.accepts = false } }
+    func close() {
+        state.withValue {
+            $0.accepts = false
+            $0.timer?.cancel()
+            $0.timer = nil
+        }
+    }
 
     /// After it, nothing is on its way into the movie any more.
     func finish() async {
         close()
-        timer?.cancel()
-        timer = nil
         for queue in [drawing, soundQueue] {
             await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in queue.async { done.resume() } }
         }

@@ -6,7 +6,27 @@ import AppKit
 /// is where text stays.
 @MainActor
 public final class ScratchpadStore: ObservableObject {
-    public static let shared = ScratchpadStore()
+    // Installing the failure HUD at launch and flushing at quit must not open
+    // (or quarantine) notes that were never used in this session.
+    @MainActor final class Access {
+        private(set) var opened: ScratchpadStore?
+        var onFailure: (@MainActor (Error) -> Void)? {
+            didSet { opened?.onSaveFailure = onFailure }
+        }
+
+        func open(fileURL: URL? = nil) -> ScratchpadStore {
+            if let opened { return opened }
+            let store = ScratchpadStore(fileURL: fileURL)
+            store.onSaveFailure = onFailure
+            opened = store
+            return store
+        }
+    }
+
+    private static let access = Access()
+    public static var shared: ScratchpadStore { access.open() }
+    public static func reportSaveFailures(_ report: @escaping @MainActor (Error) -> Void) { access.onFailure = report }
+    public static func saveIfOpened() { access.opened?.saveNow() }
 
     public struct Note: Codable, Identifiable, Equatable {
         public var id: UUID
@@ -48,7 +68,8 @@ public final class ScratchpadStore: ObservableObject {
     private var isBlocked = false
 
     public init(fileURL: URL? = nil) {
-        writer = AOMLatestWriter(url: fileURL ?? AOMSupportDirectory.file("Scratchpad/notes.json"))
+        writer = AOMLatestWriter(url: fileURL ?? AOMSupportDirectory.resolve("Scratchpad", preview: AOMUIPreview.directory)
+            .appendingPathComponent("notes.json"))
         load()
         selection = notes.first?.id
         writer.onFailure = { [weak self] error in
@@ -165,17 +186,28 @@ public final class ScratchpadStore: ObservableObject {
     // MARK: Persistence
 
     private func load() {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        let data: Data
+        do {
+            guard let bytes = try AOMCheckedFile.readIfPresent(fileURL) else { return }
+            data = bytes
+        } catch {
+            // A temporary read error isn't evidence that the notes are corrupt.
+            unavailable(kept: nil)
+            return
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let data = try? Data(contentsOf: fileURL), let decoded = try? decoder.decode([Note].self, from: data) {
+        if let decoded = try? decoder.decode([Note].self, from: data) {
             notes = decoded
             return
         }
         // 9.3.1: a file that couldn't be read at all counted as no file, and
         // the next note replaced every one in it; a damaged one was set aside
         // without a word. Now neither is written over, and a note says so.
-        let kept = AOMAtomicFileStore.quarantine(fileURL)
+        unavailable(kept: AOMAtomicFileStore.quarantine(fileURL))
+    }
+
+    private func unavailable(kept: URL?) {
         isBlocked = kept == nil
         notes = [Note(id: UUID(), text: Self.unreadableText(file: fileURL, kept: kept), color: "pink", pinned: false, modified: Date())]
     }
@@ -209,6 +241,10 @@ public final class ScratchpadStore: ObservableObject {
     public func save() {
         guard let pending = saveWork else { return }
         pending.cancel(); saveWork = nil; firstUnsaved = nil
+        writeNotes()
+    }
+
+    private func writeNotes() {
         guard !isBlocked else { return }
         writer.write { [notes] in
             let encoder = JSONEncoder()
@@ -221,7 +257,12 @@ public final class ScratchpadStore: ObservableObject {
     /// The same, and back only when they are on the disk (at quit).
     public func saveNow() {
         save()
-        writer.flush()
+        // The last autosave may have run out of space. No more typing is
+        // required to save the current notes if space has since returned.
+        if !writer.flush() {
+            writeNotes()
+            writer.flush()
+        }
     }
 }
 

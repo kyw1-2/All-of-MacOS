@@ -209,6 +209,7 @@ public final class FolderRulesEngine: ObservableObject {
 
     private enum Records { case unread, reading, read }
     private var records = Records.unread
+    private var activitySaveBlocked = false
     /// Folders of a pass that came before the records: nil for all, empty for none.
     private var foldersWaiting: Set<UUID>? = []
 
@@ -230,11 +231,15 @@ public final class FolderRulesEngine: ObservableObject {
         }
     }
 
-    private func recordsAreRead(_ lines: [FolderRuleActivity], memoryProblem problem: String?) {
+    private func recordsAreRead(_ lines: [FolderRuleActivity]?, memoryProblem problem: String?) {
         records = .read
+        activitySaveBlocked = lines == nil
+        if activitySaveBlocked {
+            message = FolderRulesMessage(text: "Couldn't read or keep activity.json. New activity won't be saved until you reopen AOM.", tone: .danger)
+        }
         if memoryProblem != problem { memoryProblem = problem }
         let added = activity
-        if !lines.isEmpty { activity = FolderRulesStore.trimmed(added + lines, now: runner.environment.now()) }
+        if let lines, !lines.isEmpty { activity = FolderRulesStore.trimmed(added + lines, now: runner.environment.now()) }
         if !added.isEmpty { saveActivity() }
         refreshStatus()
         let folders = foldersWaiting
@@ -1246,9 +1251,16 @@ public final class FolderRulesEngine: ObservableObject {
     private func saveActivity() {
         // The lines of earlier runs aren't here yet: saved together with them.
         guard records == .read else { readRecords(); return }
+        guard !activitySaveBlocked else { return }
         let snapshot = activity
         let store = self.store
-        saveQueue.async { try? store.save(activity: snapshot) }
+        saveQueue.async { [weak self] in
+            do { try store.save(activity: snapshot) }
+            catch {
+                let text = "Couldn't save folder activity: \(error.localizedDescription)"
+                AOMMain.async { self?.message = FolderRulesMessage(text: text, tone: .danger) }
+            }
+        }
     }
 
     // MARK: Status

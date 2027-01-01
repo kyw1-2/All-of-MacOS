@@ -9,6 +9,26 @@ final class ClosedThingsTests: XCTestCase {
     private let start = Date(timeIntervalSinceReferenceDate: 1000)
     private func file(_ name: String) -> URL { URL(fileURLWithPath: "/tmp/\(name)") }
 
+    @MainActor
+    func testClearRejectsWindowAndQuitNoticesAlreadyInFlight() {
+        let watcher = ClosedThingsWatcher()
+        let earlier = watcher.generation
+        watcher.forgetAll()
+        watcher.update(ifCurrent: earlier) { $0.closed(file("old"), in: pages, at: start) }
+        watcher.update(ifCurrent: earlier) { $0.quit(pages, at: start) }
+        XCTAssertTrue(watcher.closed.things.isEmpty)
+        watcher.update(ifCurrent: watcher.generation) { $0.closed(file("new"), in: pages, at: start) }
+        XCTAssertEqual(watcher.closed.things.first?.documents, [file("new")])
+    }
+
+    func testWindowTitleBurstLeavesOnlyOneReadWaiting() {
+        let read = ClosedThingsWatcher.PendingRead()
+        XCTAssertTrue(read.schedule())
+        for _ in 0..<1000 { XCTAssertFalse(read.schedule()) }
+        read.begin()
+        XCTAssertTrue(read.schedule())
+    }
+
     func testTheLastOneComesFirstAndGoesOnce() {
         var closed = ClosedThings()
         closed.closed(file("a"), in: pages, at: start)

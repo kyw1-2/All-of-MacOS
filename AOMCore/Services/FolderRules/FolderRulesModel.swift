@@ -37,11 +37,14 @@ public struct FolderRulesConfig: Codable, Equatable, Sendable {
         cloudFiles = (try? c.decodeIfPresent(FolderRuleCloudPolicy.self, forKey: .cloudFiles)) ?? .download
         // Element by element (Codex audit F02): one malformed rule used to
         // empty the whole list, and the next save wrote that empty list.
-        let folderList = (try? c.decodeIfPresent(LossyArray<FolderRuleFolder>.self, forKey: .folders)) ?? LossyArray()
-        let ruleList = (try? c.decodeIfPresent(LossyArray<FolderRule>.self, forKey: .rules)) ?? LossyArray()
-        folders = folderList.elements
-        rules = ruleList.elements
-        decodeLosses = folderList.dropped + ruleList.dropped + rules.filter(\.isDamaged).count
+        let folderList = try? c.decode(LossyArray<FolderRuleFolder>.self, forKey: .folders)
+        let ruleList = try? c.decode(LossyArray<FolderRule>.self, forKey: .rules)
+        folders = folderList?.elements ?? []
+        rules = ruleList?.elements ?? []
+        // Missing legacy lists start empty; present but malformed lists need a copy too.
+        decodeLosses = folderList?.dropped ?? (c.contains(.folders) ? 1 : 0)
+        decodeLosses += ruleList?.dropped ?? (c.contains(.rules) ? 1 : 0)
+        decodeLosses += rules.filter(\.isDamaged).count
     }
 
     public func rules(in folderID: UUID) -> [FolderRule] { rules.filter { $0.folderID == folderID } }

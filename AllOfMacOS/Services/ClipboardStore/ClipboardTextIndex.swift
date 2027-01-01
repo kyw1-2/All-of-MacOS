@@ -92,18 +92,23 @@ final class ClipboardTextIndex: @unchecked Sendable {
         return asked == revision
     }
 
-    /// With the lock held. One look a minute, and only while something is kept.
-    private func watch() {
+    static func remainingLifetime(used: TimeInterval, now: TimeInterval) -> TimeInterval {
+        max(0, used + keptFor - now)
+    }
+
+    /// With the lock held. Only one pending check, even while typing.
+    private func watch(after delay: TimeInterval = ClipboardTextIndex.keptFor) {
         guard !isWatched else { return }
         isWatched = true
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.keptFor) { [weak self] in self?.letGo() }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) { [weak self] in self?.letGo() }
     }
 
     private func letGo() {
         lock.lock()
         defer { lock.unlock() }
         isWatched = false
-        if ProcessInfo.processInfo.systemUptime - used < Self.keptFor { return watch() }
+        let remaining = Self.remainingLifetime(used: used, now: ProcessInfo.processInfo.systemUptime)
+        if remaining > 0 { return watch(after: remaining) }
         ready = [:]
         asked = nil
     }

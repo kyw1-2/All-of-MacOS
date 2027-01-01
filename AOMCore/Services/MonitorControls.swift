@@ -35,14 +35,25 @@ public final class MonitorControls {
     }
     public enum WriteResult { case applied, failed, cancelled }
 
+    /// Only the automatic follower owns a session. Stopping it must not
+    /// withdraw an unrelated slider or preset request for the same screen.
+    public final class BrightnessSession: Sendable {
+        private let ended = AOMLocked(false)
+        public init() {}
+        public func end() { ended.value = true }
+        var isEnded: Bool { ended.value }
+    }
+
     private final class Pending {
         let target: UInt16
         let completion: ((WriteResult) -> Void)?
 
         let verifyOutput: (() -> Bool)?
         let outputRevision: UInt64
+        let session: BrightnessSession?
 
-        init(target: UInt16, verifyOutput: (() -> Bool)?, outputRevision: UInt64, completion: ((WriteResult) -> Void)?) {
+        init(target: UInt16, verifyOutput: (() -> Bool)?, outputRevision: UInt64, session: BrightnessSession?, completion: ((WriteResult) -> Void)?) {
+            self.session = session
             self.verifyOutput = verifyOutput
             self.outputRevision = outputRevision
             self.target = target
@@ -168,7 +179,8 @@ public final class MonitorControls {
     private func cachedLevel(_ id: CGDirectDisplayID, _ feature: MonitorVCP) -> Float? {
         guard let control = controls[Key(id: id, feature: feature)] else { return nil }
         guard control.reading.maximum > 0 else { return nil }
-        return Float(control.pending?.target ?? control.reading.current) / Float(control.reading.maximum)
+        let pending = control.pending?.session?.isEnded == true ? nil : control.pending
+        return Float(pending?.target ?? control.reading.current) / Float(control.reading.maximum)
     }
 
     public func rawValue(_ id: CGDirectDisplayID, _ feature: MonitorVCP) -> UInt16? {
@@ -210,26 +222,27 @@ public final class MonitorControls {
     /// controls (including a monitor's own slider) do not follow the default.
     @discardableResult
     public func request(_ id: CGDirectDisplayID, _ feature: MonitorVCP, _ level: Float,
-                        verifyOutput: (() -> Bool)?, completion: ((WriteResult) -> Void)?) -> Bool {
+                        verifyOutput: (() -> Bool)?, session: BrightnessSession? = nil, completion: ((WriteResult) -> Void)?) -> Bool {
         guard level.isFinite, feature != .inputSource, feature != .mute,
+              session == nil || feature == .brightness,
               verifyOutput == nil || feature == .volume else { return false }
         lock.lock()
         let target = controls[Key(id: id, feature: feature)]?.reading.scaled(level)
         lock.unlock()
         guard let target else { return false }
-        return requestTarget(id, feature, target, verifyOutput: verifyOutput, completion: completion)
+        return requestTarget(id, feature, target, verifyOutput: verifyOutput, session: session, completion: completion)
     }
 
     @discardableResult
     private func requestTarget(_ id: CGDirectDisplayID, _ feature: MonitorVCP, _ target: UInt16,
-                               verifyOutput: (() -> Bool)? = nil, completion: ((WriteResult) -> Void)?) -> Bool {
+                               verifyOutput: (() -> Bool)? = nil, session: BrightnessSession? = nil, completion: ((WriteResult) -> Void)?) -> Bool {
         let key = Key(id: id, feature: feature)
         lock.lock(); defer { lock.unlock() }
-        guard var control = controls[key] else { return false }
+        guard session?.isEnded != true, var control = controls[key] else { return false }
         let schedule = control.pending == nil
         control.pending?.cancel()
         control.pending = Pending(target: target, verifyOutput: verifyOutput, outputRevision: outputRevision,
-                                  completion: completion)
+                                  session: session, completion: completion)
         controls[key] = control
         if schedule { enqueue(key, generation, control.queue) }
         return true
@@ -243,6 +256,12 @@ public final class MonitorControls {
         lock.lock()
         guard generation == revision, let control = controls[key], let pending = control.pending else {
             lock.unlock(); return
+        }
+        if pending.session?.isEnded == true {
+            controls[key]?.pending = nil
+            lock.unlock()
+            pending.cancel()
+            return
         }
         controls[key]?.inFlight = pending
         lock.unlock()

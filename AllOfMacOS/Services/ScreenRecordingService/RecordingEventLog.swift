@@ -37,12 +37,23 @@ enum RecordingEventLog {
         queue.async { append(String(decoding: line, as: UTF8.self), to: target) }
     }
 
-    private static func append(_ line: String, to target: URL) {
+    static func append(_ line: String, to target: URL) {
         let folder = target.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])
-        var lines = ((try? String(contentsOf: target, encoding: .utf8)) ?? "")
-            .split(separator: "\n").map(String.init)
+        guard !AOMPathPolicy.isSymlink(target) else {
+            recordingEventLogger.error("Recording event log is a link. Nothing written.")
+            return
+        }
+        let previous = AOMCheckedFile.load(target, owner: "Recording") { bytes -> String in
+            guard let text = String(data: bytes, encoding: .utf8) else { throw CocoaError(.fileReadCorruptFile) }
+            return text
+        }
+        if case .blocked(_, let reason) = previous {
+            recordingEventLogger.error("Recording event log not written: \(reason, privacy: .public)")
+            return
+        }
+        var lines = (previous.value ?? "").split(separator: "\n").map(String.init)
         lines.append(line)
         if lines.count > maximumLines { lines.removeFirst(lines.count - maximumLines) }
         do {

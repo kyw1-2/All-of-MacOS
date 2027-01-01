@@ -29,9 +29,10 @@ enum RecordingSystemState {
         }
     }
 
-    /// nil when there is no journal; an unreadable one reads as empty.
+    /// An empty dictionary is a real journal (Finder had no explicit setting).
+    /// Damage is not evidence for removing that preference.
     static func read(_ url: URL) -> [String: String]? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+        return try? JSONDecoder().decode([String: String].self, from: data)
     }
 }

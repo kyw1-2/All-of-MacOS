@@ -7,6 +7,20 @@ import XCTest
 final class FinderPicturesTests: XCTestCase {
     private func choice(_ types: String...) -> String? { PastedPicture.choice(of: types).map { "\($0.type) .\($0.fileExtension)" } }
 
+    @MainActor
+    func testPasteCannotSaveAPictureCopiedAfterTheKeyPress() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        XCTAssertTrue(board.setData(Data([1]), forType: .png))
+        let pressed = board.changeCount
+        XCTAssertEqual(FinderPictures.picture(on: board, at: pressed)?.data, Data([1]))
+        board.clearContents()
+        XCTAssertTrue(board.setData(Data([2]), forType: .png))
+        XCTAssertNil(FinderPictures.picture(on: board, at: pressed))
+        XCTAssertEqual(FinderPictures.picture(on: board, at: board.changeCount)?.data, Data([2]))
+    }
+
     func testWhichOfTheClipboardIsWritten() {
         XCTAssertEqual(choice("public.tiff", "public.png"), "public.png .png")
         XCTAssertEqual(choice("public.html", "public.jpeg", "public.tiff"), "public.jpeg .jpg")

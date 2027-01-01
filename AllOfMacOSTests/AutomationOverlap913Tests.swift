@@ -4,6 +4,24 @@ import XCTest
 
 @MainActor
 final class AutomationOverlap913Tests: XCTestCase {
+    func testLateRepliesCannotResumeACancelledMiddleStep() throws {
+        let steps = (0..<3).map { _ in TriggerAction(actionType: .playPause) }
+        var started: [UUID] = [], finished: [Bool] = []
+        var pending: ((Bool) -> Void)?
+        let runner = ActionSequenceRunner(perform: { action, reply in
+            started.append(action.id)
+            if started.count == 2 { pending = reply } else { reply(true) }
+        })
+        runner.run(steps, isChecked: true) { finished.append($0) }
+        let reply = try XCTUnwrap(pending)
+        runner.cancel()
+        reply(true)
+        reply(false)
+        XCTAssertTrue(runner.wasCancelled)
+        XCTAssertEqual(started, [steps[0].id, steps[1].id])
+        XCTAssertEqual(finished, [false])
+    }
+
     func testCancellingLongWaitReleasesRunnerImmediately() {
         var wait = TriggerAction(actionType: .wait)
         wait.parameters.waitMs = 60_000

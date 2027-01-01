@@ -53,6 +53,63 @@ final class AOM931Read26Tests: XCTestCase {
 
     // MARK: A run that failed goes on where it stopped
 
+    func testMoveThroughLinkIntoSourceLeavesNoPatternFolder() throws {
+        let source = try folder("probe"), child = try folder("probe/child")
+        let alias = root.appendingPathComponent("Alias", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: child)
+        var move = FolderRuleAction.move(to: alias.path)
+        move.subfolderPattern = "unexpected"
+        let executor = FolderRuleExecutor(environment: environment())
+        XCTAssertThrowsError(try executor.perform(move, item: source,
+            info: .init(url: source, isDirectory: true), counter: 1, interactive: false)) { error in
+            XCTAssertTrue(error is FolderRuleFailure)
+        }
+        XCTAssertEqual(try names(in: child), [])
+    }
+
+    func testDeniedMoveResumesOnceFromSavedCopyAfterRestart() throws {
+        let inbox = try folder("Inbox"), copies = try folder("Copies"), away = try folder("Away")
+        let watched = FolderRuleFolder(path: inbox.path)
+        let source = try file("probe.txt", in: inbox, "mine")
+        let rule = rule(watched, [.init(kind: .copy, folderPath: copies.path), .move(to: away.path)])
+        let first = FolderRulesRunner(environment: environment())
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: away.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: away.path) }
+        XCTAssertEqual(pass(first, watched, [rule]).runs.map(\.outcome.failed), [true])
+        XCTAssertEqual(try names(in: copies), ["probe.txt"])
+        XCTAssertEqual(try names(in: away), [])
+        let saved = try JSONEncoder().encode(first.memory)
+        let resumed = FolderRulesRunner(environment: environment())
+        resumed.adopt(try JSONDecoder().decode(FolderRuleMemory.self, from: saved))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: away.path)
+        XCTAssertEqual(pass(resumed, watched, [rule]).runs.map(\.outcome.failed), [false])
+        XCTAssertTrue(pass(resumed, watched, [rule]).runs.isEmpty)
+        XCTAssertEqual(try names(in: copies), [])
+        XCTAssertEqual(try names(in: away), ["probe.txt"])
+        XCTAssertEqual(try Data(contentsOf: source), Data("mine".utf8))
+        XCTAssertEqual(try Data(contentsOf: away.appendingPathComponent("probe.txt")), Data("mine".utf8))
+    }
+
+    func testRestartedUndoRejectsAReplacementAndKeepsBothOccupants() throws {
+        let inbox = try folder("Inbox"), away = try folder("Away"), watched = FolderRuleFolder(path: inbox.path)
+        try file("probe.txt", in: inbox, "mine")
+        let rule = rule(watched, [.move(to: away.path)])
+        let runner = FolderRulesRunner(environment: environment())
+        let steps = try XCTUnwrap(pass(runner, watched, [rule]).runs.first).outcome.steps
+        let saved = try JSONEncoder().encode(steps)
+        let parked = away.appendingPathComponent("parked")
+        try FileManager.default.moveItem(at: away.appendingPathComponent("probe.txt"), to: parked)
+        let replacement = try file("probe.txt", in: away, "replacement")
+        let occupied = try file("probe.txt", in: inbox, "occupied")
+        let resumed = FolderRulesRunner(environment: environment())
+        let result = resumed.undo(try JSONDecoder().decode([FolderRuleStepRecord].self, from: saved), of: rule)
+        XCTAssertNotNil(result.failure)
+        XCTAssertEqual(try names(in: inbox), ["probe.txt"])
+        XCTAssertEqual(try Data(contentsOf: parked), Data("mine".utf8))
+        XCTAssertEqual(try Data(contentsOf: replacement), Data("replacement".utf8))
+        XCTAssertEqual(try Data(contentsOf: occupied), Data("occupied".utf8))
+    }
+
     func testAFileIsRenamedOnceThoughItsMoveFails() throws {
         let inbox = try folder("Inbox"), watched = FolderRuleFolder(path: inbox.path), drive = root.appendingPathComponent("Drive", isDirectory: true)
         try file("probe.txt", in: inbox)
@@ -286,6 +343,28 @@ final class AOM931Read26Tests: XCTestCase {
     }
 
     // MARK: The list of handled files
+
+    func testFailedCheckpointStopsLaterCopiesUntilMemoryIsSaved() throws {
+        let inbox = try folder("Inbox"), copies = try folder("Copies"), watched = FolderRuleFolder(path: inbox.path)
+        try file("probe A.txt", in: inbox)
+        try file("probe B.txt", in: inbox)
+        let rule = rule(watched, [.init(kind: .copy, folderPath: copies.path)])
+        let blocked = try file("Store", in: root)
+        let store = FolderRulesStore(directory: blocked)
+        let runner = FolderRulesRunner(environment: environment())
+        runner.keptAt = ProcessInfo.processInfo.systemUptime - FolderRulesRunner.keepsEvery
+        runner.keep = { [unowned runner] in FolderRulesEngine.writeMemory(runner, store) }
+        let first = pass(runner, watched, [rule])
+        XCTAssertTrue(runner.isUnsaved)
+        XCTAssertEqual(first.runs.count, 1)
+        XCTAssertNotNil(first.rechecks[watched.id])
+        XCTAssertEqual(try names(in: copies).count, 1)
+        try FileManager.default.removeItem(at: blocked)
+        XCTAssertNil(FolderRulesEngine.writeMemory(runner, store))
+        let resumed = FolderRulesRunner(environment: environment(), memory: store.loadMemoryReport().memory)
+        XCTAssertEqual(pass(resumed, watched, [rule]).runs.count, 1)
+        XCTAssertEqual(try names(in: copies), ["probe A.txt", "probe B.txt"])
+    }
 
     func testADamagedListIsKeptOnceAndNotWrittenOver() throws {
         let store = FolderRulesStore(directory: root), damaged = Data("not json".utf8)

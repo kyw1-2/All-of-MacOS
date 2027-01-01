@@ -160,6 +160,7 @@ final class CaptureHistoryEntry: Identifiable {
     /// an older edit as current.
     private var cacheGeneration = 0
     private(set) var imageRevision = 0
+    @MainActor var preparedDragFile: (revision: Int, url: URL)?
     /// The decoded bitmap, or nil once the memory policy has evicted it. It is
     /// lazily re-read from `cacheURL`, which keeps full fidelity on demand.
     private var residentImage: CGImage?
@@ -173,6 +174,7 @@ final class CaptureHistoryEntry: Identifiable {
     private var managedCacheURL: URL?
     /// Set only for removed entries. The gate owns paths, never pixel buffers.
     private var retirement: CaptureCacheRetirements?
+    var isRetired: Bool { retirement != nil }
     /// Called after a lazy rehydration so the owning history can re-apply its
     /// byte budget. Set by `CaptureHistory`; nil for detached entries.
     var onResidencyChange: (() -> Void)?
@@ -434,6 +436,12 @@ private let captureHistoryIOQueue = DispatchQueue(
 fileprivate final class CaptureCacheRetirements: @unchecked Sendable {
     private var committed: Set<UUID>?
     private var waiting: [UUID: URL] = [:]
+    private var receipts: Set<URL> = []
+
+    func track(_ receipt: URL) {
+        dispatchPrecondition(condition: .onQueue(captureHistoryIOQueue))
+        receipts.insert(receipt)
+    }
 
     func released(_ id: UUID, at url: URL) {
         captureHistoryIOQueue.async { [self] in
@@ -448,6 +456,8 @@ fileprivate final class CaptureCacheRetirements: @unchecked Sendable {
     func didCommit(_ ids: Set<UUID>) {
         dispatchPrecondition(condition: .onQueue(captureHistoryIOQueue))
         committed = ids
+        for receipt in receipts where !AOMPathPolicy.isSymlink(receipt.deletingLastPathComponent()) { _ = unlink(receipt.path) }
+        receipts.removeAll()
         for (id, url) in waiting where !ids.contains(id) {
             _ = unlink(url.path)
             waiting[id] = nil
@@ -496,6 +506,49 @@ final class CaptureHistory: ObservableObject {
         var isPinned: Bool? = nil
     }
 
+    private static func record(_ entry: CaptureHistoryEntry) -> Record {
+        Record(id: entry.id, kind: entry.kind, capturedAt: entry.capturedAt,
+               windowTitle: entry.windowTitle, externalFilePath: entry.fileURL?.path,
+               externalFileID: entry.fileIdentity, scale: Double(entry.scale),
+               width: Double(entry.pointSize.width), height: Double(entry.pointSize.height),
+               isPinned: entry.isPinned)
+    }
+
+    // Publish before renaming the PNG. A failed index write must not turn a new
+    // capture into an orphan, or reconnect edited pixels to the pre-edit file.
+    private struct Receipt: Codable {
+        let record: Record
+        let identity: String
+    }
+
+    private var pendingFolder: URL { directory.appendingPathComponent("Pending", isDirectory: true) }
+
+    private func pendingRecords() -> [Record] {
+        guard !AOMPathPolicy.isSymlink(pendingFolder),
+              let files = try? FileManager.default.contentsOfDirectory(at: pendingFolder, includingPropertiesForKeys: nil) else { return [] }
+        return files.compactMap { file -> Record? in
+            guard file.pathExtension == "json", CaptureHistoryEntry.facts(file.path)?.isRegularFile == true,
+                  let data = try? Data(contentsOf: file), let receipt = try? JSONDecoder().decode(Receipt.self, from: data),
+                  file.lastPathComponent == receipt.record.id.uuidString + ".json",
+                  let facts = CaptureHistoryEntry.facts(imageURL(for: receipt.record.id).path), facts.isRegularFile,
+                  facts.identity == receipt.identity, let source = CGImageSourceCreateWithURL(imageURL(for: receipt.record.id) as CFURL, nil),
+                  CGImageSourceGetCount(source) > 0 else { return nil }
+            captureHistoryIOQueue.async { [retirements] in retirements.track(file) }
+            return receipt.record
+        }.sorted { $0.capturedAt > $1.capturedAt }
+    }
+
+    /// A capture that was removed doesn't come back from its receipt when the
+    /// index couldn't be written: it did at the next launch, and as soon as an
+    /// index that couldn't be read was read again (9.17).
+    private func dropReceipts(_ ids: Set<UUID>) {
+        let folder = pendingFolder
+        captureHistoryIOQueue.async {
+            guard !AOMPathPolicy.isSymlink(folder) else { return }
+            for id in ids { _ = unlink(folder.appendingPathComponent(id.uuidString + ".json").path) }
+        }
+    }
+
     /// 9.2: 64 MB of decoded captures, one 5K screen or a few smaller ones
     /// (7.27: 192 MB); lists have small pictures of their own, and the rest
     /// are read back from their PNGs when shown.
@@ -532,7 +585,7 @@ final class CaptureHistory: ObservableObject {
     /// 7.27: managed PNGs the manifest no longer lists (left by a crash
     /// between a removal and its file deletion) are deleted at launch.
     private func removeOrphanedImages(keeping known: Set<UUID>) {
-        let directory = directory
+        let directory = directory, pending = pendingFolder
         captureHistoryIOQueue.async {
             let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
             guard let listed = try? FileManager.default.contentsOfDirectory(at: directory,
@@ -544,6 +597,7 @@ final class CaptureHistory: ObservableObject {
             for file in listed where file.pathExtension == "png" {
                 let name = file.deletingPathExtension().lastPathComponent
                 guard let id = UUID(uuidString: name), id.uuidString == name, !known.contains(id),
+                      !FileManager.default.fileExists(atPath: pending.appendingPathComponent(name + ".json").path),
                       let facts = try? file.resourceValues(forKeys: keys),
                       facts.isRegularFile == true, facts.isSymbolicLink != true else { continue }
                 try? FileManager.default.removeItem(at: file)
@@ -604,15 +658,21 @@ final class CaptureHistory: ObservableObject {
     private func load() -> Set<UUID>? {
         captureHistoryIOQueue.sync {}
         let data: Data
-        do { data = try Data(contentsOf: manifestURL) } catch {
+        do {
+            guard let bytes = try AOMCheckedFile.readIfPresent(manifestURL) else {
+                let pending = pendingRecords()
+                if !pending.isEmpty { _ = load(from: try JSONEncoder().encode(pending), includingPending: false) }
+                return nil
+            }
+            data = bytes
+        } catch {
             // 7.35 (P1-05): an index that exists but can't be read right now
             // (a disk or permission hiccup) is not an empty history: writes
             // wait, and each save first tries to read it again and merge.
-            if FileManager.default.fileExists(atPath: manifestURL.path) {
-                manifestWritesBlocked = true
-                manifestUnreadable = true
-                GestureLog.shared.logFromAnyThread("Capture history: the index couldn't be read (\(error.localizedDescription)); saving waits until it can.", level: .error)
-            }
+            manifestWritesBlocked = true
+            manifestUnreadable = true
+            directoryObstructed = AOMCheckedFile.parentIsRegularFile(manifestURL)
+            GestureLog.shared.logFromAnyThread("Capture history: the index couldn't be read (\(error.localizedDescription)); saving waits until it can.", level: .error)
             return nil
         }
         return load(from: data)
@@ -621,25 +681,40 @@ final class CaptureHistory: ObservableObject {
     /// 7.35 (P1-05): reads the index that couldn't be read at launch; the
     /// captures made since are kept, after the older ones are back.
     func retryUnreadableIndex() {
-        guard manifestUnreadable, let data = try? Data(contentsOf: manifestURL) else { return }
-        let newer = entries
-        entries = []
+        guard manifestUnreadable else { return }
+        let data: Data?
+        do { data = try AOMCheckedFile.readIfPresent(manifestURL) }
+        catch { return }
+        // A repaired directory can be empty, or contain an index to merge.
+        // Never infer that an originally unreadable index was empty.
+        guard data != nil || directoryObstructed else { return }
+        directoryObstructed = false
         manifestUnreadable = false
         manifestWritesBlocked = false
-        _ = load(from: data)
-        let older = Set(entries.map(\.id))
-        entries = (newer.filter { !older.contains($0.id) } + entries).sorted { $0.capturedAt > $1.capturedAt }
-        persistIndex()
+        guard let data else { persistIndex(); return }
+        let newer = entries
+        entries = []
+        _ = load(from: data, retrying: true)
+        // Rebuilding from PNGs also finds the new captures, but cannot recover
+        // their kind, external file or pin. Publish only the merged snapshot.
+        let live = Set(newer.map(\.id))
+        entries = (newer + entries.filter { !live.contains($0.id) }).sorted { $0.capturedAt > $1.capturedAt }
+        trim()
     }
 
-    private func load(from data: Data) -> Set<UUID>? {
-        guard let records = try? JSONDecoder().decode([Record].self, from: data) else {
+    private func load(from data: Data, retrying: Bool = false, includingPending: Bool = true) -> Set<UUID>? {
+        guard var records = try? JSONDecoder().decode([Record].self, from: data) else {
             // 3.3.1 archive hardening: an unreadable manifest used to load as an
             // empty history, and the next capture overwrote it — every earlier
             // entry, pins included, was gone although its PNG was still here.
             // Keep the bytes under a new name, then rebuild from the cache.
             recoverFromUnreadableManifest(data)
+            if !retrying { persistIndex() }
             return nil
+        }
+        if includingPending {
+            let pending = pendingRecords()
+            if !pending.isEmpty { records = (pending + records).sorted { $0.capturedAt > $1.capturedAt } }
         }
         // The file name is always derived from the validated UUID and stays in
         // our managed folder, even if manifest text was corrupted. Only the PNG
@@ -681,7 +756,7 @@ final class CaptureHistory: ObservableObject {
             partialIndex = CapturePartialIndex(original: data, visible: Set(entries.map(\.id)),
                                                count: seenIDs.count - entries.count)
         }
-        trim(persistIfUnchanged: partialIndex == nil)
+        if !retrying { trim(persistIfUnchanged: partialIndex == nil) }
         // Include referenced IDs even if a PNG could not be opened at launch.
         return seenIDs
     }
@@ -730,7 +805,6 @@ final class CaptureHistory: ObservableObject {
         entries = rebuilt.sorted { $0.capturedAt > $1.capturedAt }
         let rebuiltCount = entries.count
         historyLog.notice("Rebuilt \(rebuiltCount) entries from the cache (kept pinned); unreadable manifest kept as \(preserved.lastPathComponent, privacy: .public)")
-        persistIndex()
     }
 
     /// Set when an unreadable manifest could not be preserved: the history
@@ -738,6 +812,7 @@ final class CaptureHistory: ObservableObject {
     private var manifestWritesBlocked = false
     /// 7.35 (P1-05): the index exists but couldn't be read yet.
     private var manifestUnreadable = false
+    private var directoryObstructed = false
     /// Why the last write of the index failed, nil when it didn't. Told when
     /// that changes: each write was told, and drew the page and Today again.
     @Published private(set) var indexError: String?
@@ -766,12 +841,7 @@ final class CaptureHistory: ObservableObject {
         if manifestUnreadable { retryUnreadableIndex(); return }
         guard !manifestWritesBlocked else { return }
         let records = entries.map { entry in
-            let record = Record(id: entry.id, kind: entry.kind, capturedAt: entry.capturedAt,
-                                windowTitle: entry.windowTitle, externalFilePath: entry.fileURL?.path,
-                                externalFileID: entry.fileIdentity, scale: Double(entry.scale),
-                                width: Double(entry.pointSize.width), height: Double(entry.pointSize.height),
-                                isPinned: entry.isPinned)
-            return (record: record, committed: entry.hasCommittedCache)
+            (record: Self.record(entry), committed: entry.hasCommittedCache)
         }
         let directory = directory, manifestURL = manifestURL, partial = partialIndex, retirements = retirements
         captureHistoryIOQueue.async { [weak self] in
@@ -804,17 +874,24 @@ final class CaptureHistory: ObservableObject {
 
     private func cacheImage(_ image: CGImage, id: UUID) {
         let directory = directory, url = imageURL(for: id)
-        let generation = entries.first(where: { $0.id == id })?.beginCacheWrite() ?? 0
-        captureHistoryIOQueue.async { [weak self] in
+        guard let entry = entries.first(where: { $0.id == id }) else { return }
+        let generation = entry.beginCacheWrite(), record = Self.record(entry), pending = pendingFolder
+        captureHistoryIOQueue.async { [weak self, retirements] in
             var wrote = false
             // 9.6.2: beside the picture that is there, which stays whole until
             // the new one is; an edit on a full disk left half of either.
             let staged = directory.appendingPathComponent(".\(id.uuidString)-\(generation).partial")
             do {
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                guard !AOMPathPolicy.isSymlink(pending) else { throw CocoaError(.fileWriteNoPermission) }
+                try FileManager.default.createDirectory(at: pending, withIntermediateDirectories: true)
                 if let destination = CGImageDestinationCreateWithURL(staged as CFURL, UTType.png.identifier as CFString, 1, nil) {
                     CGImageDestinationAddImage(destination, image, nil)
-                    wrote = CGImageDestinationFinalize(destination) && rename(staged.path, url.path) == 0
+                    if CGImageDestinationFinalize(destination), let facts = CaptureHistoryEntry.facts(staged.path), facts.isRegularFile {
+                        let receipt = pending.appendingPathComponent(id.uuidString + ".json")
+                        try JSONEncoder().encode(Receipt(record: record, identity: facts.identity)).write(to: receipt, options: .atomic)
+                        retirements.track(receipt)
+                        wrote = rename(staged.path, url.path) == 0
+                    }
                 }
             } catch {
                 historyLog.error("Couldn't save history cache: \(error.localizedDescription, privacy: .public)")
@@ -956,6 +1033,7 @@ final class CaptureHistory: ObservableObject {
         removed.forEach { $0.retireManagedCache(using: retirements) }
         entries.removeAll { ids.contains($0.id) }
         CaptureDragFiles.shared.purge(Set(removed.map(\.id)))
+        dropReceipts(Set(removed.map(\.id)))
         persistIndex()
     }
 
@@ -974,6 +1052,7 @@ final class CaptureHistory: ObservableObject {
         removed.forEach { $0.retireManagedCache(using: retirements) }
         entries.removeAll()
         CaptureDragFiles.shared.purge(Set(removed.map(\.id)))
+        dropReceipts(Set(removed.map(\.id)))
         persistIndex()
     }
 
@@ -1017,6 +1096,7 @@ final class CaptureHistory: ObservableObject {
             discarded.forEach { $0.retireManagedCache(using: retirements) }
             entries.removeAll { removedIDs.contains($0.id) }
             CaptureDragFiles.shared.purge(removedIDs)
+            dropReceipts(removedIDs)
         }
         enforceResidentBudget()
         if persistIfUnchanged || !removedIDs.isEmpty { persistIndex() }
