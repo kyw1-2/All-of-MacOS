@@ -463,7 +463,7 @@ struct HomebrewSheet: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                    AOMSegmented("List", selection: Binding(get: { model.tab }, set: { tab in
+                    AOMSegmented("List", selection: Binding(get: { model.tab }, after: { tab in
                         model.prepare(tab, refresh: true)
                     })) {
                         ForEach(HomebrewModel.Tab.allCases) { tab in Text(tabTitle(tab)).tag(tab) }

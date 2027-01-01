@@ -123,7 +123,7 @@ struct BatteryCareSection: View {
             HStack(spacing: AOMSpace.x2) {
                 Text("Charge limit").font(AOMFont.callout.weight(.medium))
                 AOMSegmented("Charge limit", selection: Binding(get: { model.nativeLimit ?? 0 },
-                                                                 set: { model.setLimit($0 == 0 ? nil : $0) }), fills: true) {
+                                                                 after: { model.setLimit($0 == 0 ? nil : $0) }), fills: true) {
                     Text("Off").tag(0)
                     ForEach(Self.limits, id: \.self) { Text("\($0)%").tag($0) }
                 }

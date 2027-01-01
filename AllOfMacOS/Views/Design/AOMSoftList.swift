@@ -70,26 +70,10 @@ private struct AOMListHighlightOff: NSViewRepresentable {
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); apply() }
         override func layout() { super.layout(); apply() }
 
-        private var isWaiting = false
-
-        /// 9.16: this is called in the middle of SwiftUI's own update. A table
-        /// changed there selects its rows again, and SwiftUI wrote the selection
-        /// back while it was drawing: "Publishing changes from within view
-        /// updates is not allowed", six times for one visit to Folder Rules. It
-        /// is changed on the next turn, before anybody sees it.
         func apply() {
-            guard window != nil, !isWaiting else { return }
+            guard window != nil else { return }
             if table?.window == nil { table = nearestTable() }
-            guard let table, table.selectionHighlightStyle != .none || table.floatsGroupRows else { return }
-            isWaiting = true
-            DispatchQueue.main.async { [weak self] in
-                self?.isWaiting = false
-                self?.change()
-            }
-        }
-
-        private func change() {
-            guard window != nil, let table else { return }
+            guard let table else { return }
             if table.selectionHighlightStyle != .none { table.selectionHighlightStyle = .none }
             // A header that stays at the top is a grey strip with a hard line,
             // across the round corners of the card the list is in.

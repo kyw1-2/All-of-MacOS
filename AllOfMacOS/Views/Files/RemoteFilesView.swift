@@ -92,7 +92,7 @@ struct RemoteFilesView: View {
     private var panes: some View {
         HSplitView {
             VStack(alignment: .leading, spacing: 0) {
-                List(selection: Binding(get: { model.selected }, set: { model.open($0) })) {
+                List(selection: Binding(get: { model.selected }, after: { model.open($0) })) {
                     Section("Connections") {
                         ForEach(model.connections) { connection in
                             Label(connection.name, systemImage: connection.kind == .s3 ? "cloud" : "server.rack")

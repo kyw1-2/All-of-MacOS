@@ -279,7 +279,7 @@ struct ArchiveToolView: View {
                             ? "Files keep the archive's download mark, so Gatekeeper still checks them. Entries that would land outside the folder, and links that lead out of it, are left out and named."
                             : "ZIP can carry an AES-256 password; 7z and tar.xz have none here. The archive is readable by you alone when it has a password.",
                         helpTopic: "Archives", showsStatus: isOpening && (model.listing || model.message != nil), job: model.job) {
-            AOMSegmented("Mode", selection: $model.mode) {
+            AOMSegmented("Mode", selection: .after(model, \.mode)) {
                 Text("Open").tag(ArchiveToolModel.Mode.open)
                 Text("Create").tag(ArchiveToolModel.Mode.create)
             }

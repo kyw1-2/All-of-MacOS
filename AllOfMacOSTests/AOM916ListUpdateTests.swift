@@ -16,7 +16,7 @@ final class AOM916ListUpdateTests: XCTestCase {
         @ObservedObject var model: Model
 
         var body: some View {
-            List(selection: $model.selection) {
+            List(selection: .after(model, \.selection)) {
                 ForEach(0..<4) { section in
                     Section("Folder \(section)") { ForEach(0..<5) { row in Text("Rule \(row)").tag(section * 5 + row) } }
                 }
@@ -31,7 +31,7 @@ final class AOM916ListUpdateTests: XCTestCase {
         @ObservedObject var model: Model
 
         var body: some View {
-            AOMSegmented("List", selection: $model.selection) { ForEach(0..<4) { Text("Tab \($0)").tag(Optional($0)) } }.labelsHidden()
+            AOMSegmented("List", selection: .after(model, \.selection)) { ForEach(0..<4) { Text("Tab \($0)").tag(Optional($0)) } }.labelsHidden()
         }
     }
 
@@ -92,6 +92,18 @@ final class AOM916ListUpdateTests: XCTestCase {
             XCTAssertEqual(list.selectionHighlightStyle, .none, "AOM draws the selected row itself")
             XCTAssertFalse(list.floatsGroupRows)
             XCTAssertEqual(model.selection, 3, "what was selected stays selected")
+            list.selectRowIndexes([2], byExtendingSelection: false)
+            try await Task.sleep(nanoseconds: 120_000_000)
+            XCTAssertEqual(model.selection, 1, "a press picks a row")
+            XCTAssertEqual(list.selectedRow, 2)
+            // As when the page comes back: the same table takes its look anew.
+            list.floatsGroupRows = true
+            list.superview?.superview?.superview?.needsLayout = true
+            window.contentView?.layoutSubtreeIfNeeded()
+            list.floatsGroupRows = false
+            try await Task.sleep(nanoseconds: 120_000_000)
+            model.selection = 3
+            try await Task.sleep(nanoseconds: 80_000_000)
         }
         let count = try warnings(since: before)
         print("PROBE list-update-warnings \(count)")

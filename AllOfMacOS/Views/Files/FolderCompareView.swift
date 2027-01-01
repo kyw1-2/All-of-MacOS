@@ -241,7 +241,7 @@ struct FolderCompareView: View {
             }
             if let comparison = model.comparison {
                 HStack(spacing: AOMSpace.x3) {
-                    AOMSegmented("Show", selection: $model.filter, FolderCompareModel.Filter.allCases) { Text($0.title).tag($0) }
+                    AOMSegmented("Show", selection: .after(model, \.filter), FolderCompareModel.Filter.allCases) { Text($0.title).tag($0) }
                     .fixedSize()
                     Text(model.counts).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                     Spacer()
@@ -327,7 +327,7 @@ struct FolderCompareView: View {
 
     private func footer(_ comparison: FolderCompare.Comparison) -> some View {
         HStack(spacing: AOMSpace.x3) {
-            AOMSegmented("Copy", selection: $model.direction, FolderCompare.Direction.allCases) { Text($0.title).tag($0) }
+            AOMSegmented("Copy", selection: .after(model, \.direction), FolderCompare.Direction.allCases) { Text($0.title).tag($0) }
                 .fixedSize()
                 .disabled(model.isBusy)
             Text(comparison.ignoresCase ? "Names matched without case" : "Names matched with case")

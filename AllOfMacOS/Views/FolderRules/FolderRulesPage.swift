@@ -387,7 +387,7 @@ struct FolderRulesListColumn: View {
                     .disabled(FolderRulesPageSamples.enabled)
             }
         }, rows: {
-            List(selection: $model.selection) {
+            List(selection: .after(model, \.selection)) {
                 ForEach(model.config.folders) { folder in
                     let rules = model.rules(in: folder.id)
                     folderRow(folder, rules: rules)

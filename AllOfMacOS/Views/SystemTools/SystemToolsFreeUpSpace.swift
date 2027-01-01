@@ -23,7 +23,7 @@ struct FreeUpSpaceSheet: View {
                     .aomPrimaryButton()
             }
             HStack(alignment: .top, spacing: AOMSpace.x3) {
-                List(selection: Binding(get: { model.cleanupScan }, set: { model.selectCleanup($0 ?? model.cleanupScan) })) {
+                List(selection: Binding(get: { model.cleanupScan }, after: { model.selectCleanup($0 ?? model.cleanupScan) })) {
                     ForEach(SystemToolsModel.CleanupScan.allCases) { scan in
                         Label(scan.title, systemImage: scan.symbol).tag(scan)
                             .aomRowPlate(model.cleanupScan == scan)

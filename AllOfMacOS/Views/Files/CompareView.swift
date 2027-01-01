@@ -62,7 +62,7 @@ struct CompareView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            AOMSegmented("Compare", selection: $model.kind, CompareKind.allCases) { Text($0.title).tag($0) }
+            AOMSegmented("Compare", selection: .after(model, \.kind), CompareKind.allCases) { Text($0.title).tag($0) }
                 .labelsHidden()
                 .fixedSize()
                 .padding(.vertical, AOMSpace.x2)
