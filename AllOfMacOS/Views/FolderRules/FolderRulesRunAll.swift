@@ -346,7 +346,8 @@ struct FolderRulesRunAllSheet: View {
 
     private func line(_ name: String, _ place: String, _ words: String, tone: AOMTone) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-            Image(systemName: tone == .neutral ? "circle" : tone.symbol).foregroundStyle(tone.color).accessibilityHidden(true)
+            Image(systemName: tone == .neutral ? "circle" : tone.symbol).foregroundStyle(tone.color)
+                .frame(width: AOMFeatureSize.chipIcon).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(verbatim: name).aomText(AOMFont.headline, AOMColor.text).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)

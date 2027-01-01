@@ -30,14 +30,14 @@ struct NewAutomationStageBar: View {
                 if item != .input {
                     Image(systemName: "chevron.right").aomText(AOMFont.caption, AOMColor.textSecondary).accessibilityHidden(true)
                 }
-                Button { go(item) } label: {
-                    Text("\(item.rawValue + 1). \(item.title)")
-                        .aomText(AOMFont.callout.weight(item == stage ? .semibold : .regular), item == stage ? AOMColor.text : AOMColor.textGuide)
-                        .frame(minHeight: AOMIcon.hitArea)
-                        .contentShape(Rectangle())
+                let name = Text("\(item.rawValue + 1). \(item.title)")
+                    .aomText(AOMFont.callout.weight(item == stage ? .semibold : .regular), item == stage ? AOMColor.text : AOMColor.textGuide)
+                    .frame(minHeight: AOMIcon.hitArea)
+                Group {
+                    if item.rawValue < stage.rawValue {
+                        Button { go(item) } label: { name.contentShape(Rectangle()) }.buttonStyle(AOMPressStyle())
+                    } else { name }
                 }
-                .buttonStyle(AOMPressStyle())
-                .disabled(item.rawValue >= stage.rawValue)
                 .accessibilityLabel("Step \(item.rawValue + 1) of \(NewAutomationStage.allCases.count), \(item.title)")
                 .accessibilityAddTraits(.aomSelected(item == stage))
             }

@@ -113,7 +113,7 @@ enum UIPreviewSamples {
             draft.actions = [TriggerAction(actionType: .maximizeWindow)]
             let stage: NewAutomationStage = key.hasSuffix("action") ? .action : key.hasSuffix("review") ? .review : .input
             sheet(AddTriggerSheet(keyboardMonitor: state.keyboardMonitor, category: .keyboard, stage: stage, reviewing: stage == .input ? nil : draft)
-                .environmentObject(state), 720, 560)
+                .environmentObject(state).aomButtonDefaults(), 720, 560)
         case "steps":
             let steps = [ActionType.openURL, .moveWindowLeft, .showHUD].map { TriggerAction(actionType: $0) }
             sheet(AOMStepReview(request: .init(automation: .init(preset: UUID(), trigger: UUID()), step: steps[2].id, actions: steps,

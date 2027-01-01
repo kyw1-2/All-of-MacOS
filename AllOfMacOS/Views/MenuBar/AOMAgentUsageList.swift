@@ -32,10 +32,10 @@ struct AOMAgentUsageList: View {
                 Button("Done", action: close).keyboardShortcut(.cancelAction)
             }
             ForEach(AOMAgentUsage.ranked(cells)) { cell in
-                Divider()
+                AOMDivider()
                 AOMAgentUsageListRow(cell: cell, isOpen: selected == cell.id) { selected = selected == cell.id ? nil : cell.id }
             }
-            Divider()
+            AOMDivider()
             AOMAddAccountLine {
                 Button(action: open) {
                     Image(systemName: "gearshape").frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea).contentShape(Rectangle())
@@ -178,7 +178,7 @@ struct AOMAddAccountMenu: View {
             ForEach(CodingAgent.allCases.filter(\.takesAccounts), id: \.self) { agent in
                 Button("Add \(agent.shortName) Account") { accounts.add(agent) }.disabled(!accounts.canAdd(agent))
             }
-            Divider()
+            AOMDivider()
             Text(AOMAddAccount.others)
             Button("Manage Accounts…") { AOMSettingsLink.open(AOMSettingsLink.agentAccounts) }
         } label: {

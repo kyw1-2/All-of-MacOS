@@ -98,7 +98,7 @@ struct AOMAgentUsageLine: View {
             }
             // A child popover can take key away from the nonactivating panel.
             if isListed {
-                Divider()
+                AOMDivider()
                 AOMAgentUsageList(cells: cells, selected: $selected, refresh: refresh, close: dismiss, open: open)
                     .padding(.horizontal, AOMSpace.x2)
                     // "Refreshing…", a problem or a further limit makes it taller while it is open.
@@ -204,7 +204,7 @@ struct AOMUsageDetails: View {
             AOMUsageProblem(cell: cell)
             AOMUsageReadings(cell: cell)
             AOMUsageSetUp(cell: cell)
-            Divider()
+            AOMDivider()
             HStack {
                 AOMUsageRefresh(cell: cell)
                 Spacer()
@@ -233,7 +233,7 @@ struct AOMUsageReadings: View {
     var body: some View {
         ForEach(cell.readings) { limit in
             let isNow = !limit.isOver(at: cell.now) && !limit.isStale(at: cell.now)
-            if limit.id == cell.readings.first?.id || limit.group != previousGroup(of: limit) { Divider() }
+            if limit.id == cell.readings.first?.id || limit.group != previousGroup(of: limit) { AOMDivider() }
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 HStack {
                     Text([limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst)
