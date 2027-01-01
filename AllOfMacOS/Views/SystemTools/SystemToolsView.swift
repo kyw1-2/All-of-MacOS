@@ -389,7 +389,8 @@ struct SystemToolsView: View {
 
     private func toggleGrid(_ tools: [SystemToolInfo]) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            AOMModuleGrid(minimum: Self.moduleMinimum) {
+            // 9.16: wider than the others, for the switch beside the name.
+            AOMModuleGrid {
                 ForEach(tools) { info in
                     SystemToggleTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
                                      isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },
