@@ -167,6 +167,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         let session = generation
         present = Set(CodingAgent.allCases.filter { $0 != .harness && Self.isHere($0) })
         AgentAccounts.shared.start()
+        AgentAccounts.shared.watchCodex { [weak self] in self?.codexOwnerChanged() }
         try? FileManager.default.createDirectory(at: AgentLimitsCommand.file.deletingLastPathComponent(), withIntermediateDirectories: true)
         ClaudeAppLink.begin()
         claudeInstalled = ClaudeAppLink.isConnected()
@@ -283,7 +284,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         }
         let prior = limits
         // Codex's records of before it changed its account tell of the other one.
-        let since = AgentAccounts.shared.inCodex?.inCodexSince ?? .distantPast
+        let since = AgentAccounts.shared.externalSince ?? AgentAccounts.shared.inCodex?.inCodexSince ?? .distantPast
         let levels = batch.levels.filter { $0.agent != .codex || $0.seen >= since }
         if !levels.isEmpty { found(levels) }
         if before != present && prior == limits { changed() }
@@ -366,6 +367,19 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         changed()
         sourceChanged(.codex)
         if let leaving { AgentAccounts.shared.ask(ifOlderThan: 0, [leaving.id]) }
+    }
+
+    private func codexOwnerChanged() {
+        guard isOn else { return }
+        let current = Set(AgentAccounts.shared.added.map(\.id))
+        for limit in limits where limit.agent == .codex && !current.contains(limit.account ?? "") {
+            (paces[limit.id], dismissed[limit.id]) = (nil, nil)
+        }
+        limits.removeAll { $0.agent == .codex && !current.contains($0.account ?? "") }
+        troubles[.codex] = nil
+        waitForRenewal()
+        sourceChanged(.codex)
+        changed()
     }
 
     func retitle(_ account: AgentAccount) {

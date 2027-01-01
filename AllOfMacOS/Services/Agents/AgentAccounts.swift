@@ -38,6 +38,13 @@ final class AgentAccounts: ObservableObject {
     private var calledOff: Set<String> = []
     private var asked: [String: Date] = [:]
     private var identified: Set<CodingAgent> = []
+    private var codexWatcher: ResilientFileWatcher?
+    private var ownerChanged: (@MainActor () -> Void)?
+    private var ownerRevision = 0
+    private var lastLogin: CodexLogin?
+    private var readLogin = false
+    private(set) var externalSince: Date?
+    @Published private var alsoCurrent: Set<String> = []
     private var isConnecting: Set<String> = []
     private var isRunning = false
     private var generation = 0
@@ -63,10 +70,10 @@ final class AgentAccounts: ObservableObject {
     #endif
 
     /// Those beside the one the agent itself works with.
-    var added: [AgentAccount] { all.filter { $0.inCodexSince == nil } }
+    var added: [AgentAccount] { all.filter { $0.inCodexSince == nil && !alsoCurrent.contains($0.id) } }
     func accounts(of agent: CodingAgent) -> [AgentAccount] { added.filter { $0.agent == agent } }
     /// The one of these Codex itself works with, once it was ever changed.
-    var inCodex: AgentAccount? { all.first { $0.agent == .codex && $0.inCodexSince != nil } }
+    var inCodex: AgentAccount? { all.first { $0.agent == .codex && $0.inCodexSince != nil } ?? all.first { alsoCurrent.contains($0.id) } }
     /// What the agents' own rows are called, where that isn't the agent's name.
     var titles: [CodingAgent: String] { inCodex.map { [.codex: $0.title] } ?? [:] }
     var isAsking: Bool { states.values.contains(where: \.isAsking) }
@@ -91,6 +98,13 @@ final class AgentAccounts: ObservableObject {
     func stop() {
         guard isRunning else { return }
         (isRunning, generation) = (false, generation + 1)
+        codexWatcher?.stop()
+        codexWatcher = nil
+        ownerChanged = nil
+        ownerRevision += 1
+        (readLogin, lastLogin, alsoCurrent, externalSince) = (false, nil, [], nil)
+        identified.removeAll()
+        owners.removeAll()
         for run in runs.values { run.stop() }
         runs.removeAll()
         let unfinished = all.filter { state(of: $0.id).isNew }.map(\.id)
@@ -215,13 +229,79 @@ final class AgentAccounts: ObservableObject {
         }
     }
 
-    /// Once there are two, which is which: asked once while AOM runs.
+    func watchCodex(onChange: @escaping @MainActor () -> Void) {
+        ownerChanged = onChange
+        refreshCodex()
+    }
+
+    private func refreshCodex() {
+        guard isRunning, ownerChanged != nil, held.isEmpty else { return }
+        let accounts = all.filter { $0.agent == .codex && !state(of: $0.id).isNew }
+        guard !accounts.isEmpty else {
+            codexWatcher?.stop()
+            codexWatcher = nil
+            ownerRevision += 1
+            return
+        }
+        if codexWatcher == nil {
+            codexWatcher = ResilientFileWatcher(path: codexHome.appendingPathComponent("auth.json").path) { [weak self] in
+                MainActor.assumeIsolated { self?.refreshCodex() }
+            }
+            codexWatcher?.start()
+        }
+        identified.insert(.codex)
+        ownerRevision += 1
+        let revision = ownerRevision, exchange = exchange
+        queue.async { [weak self] in
+            let result = try? exchange.current(among: accounts)
+            AOMMain.async {
+                guard let self, self.ownerRevision == revision, self.held.isEmpty else { return }
+                guard let (login, matches) = result else {
+                    // An unsupported store or a partial write is not proof of sign-out.
+                    self.identified.remove(.codex)
+                    self.identifyAgents()
+                    return
+                }
+                let wasKnown = self.readLogin
+                let changed = wasKnown ? self.lastLogin != login :
+                    !matches.isEmpty || self.inCodex?.email?.lowercased() != login?.email?.lowercased()
+                let prior = self.alsoCurrent
+                self.readLogin = true
+                self.lastLogin = login
+                self.identified.insert(.codex)
+                if let index = self.all.firstIndex(where: { $0.agent == .codex && $0.inCodexSince != nil }),
+                   login == nil || !matches.isEmpty || (wasKnown && changed) || (self.all[index].email != nil && login?.email != nil &&
+                    self.all[index].email?.lowercased() != login?.email?.lowercased()) {
+                    self.all[index].inCodexSince = nil
+                    self.save()
+                }
+                if prior != matches { self.alsoCurrent = matches }
+                self.owners[.codex] = login?.email ?? self.inCodex?.email
+                guard changed || prior != matches else { return }
+                self.externalSince = Date()
+                for id in prior.subtracting(matches) {
+                    self.asked[id] = nil
+                    if self.state(of: id).problem?.hasPrefix("The same account as Codex on this Mac.") == true {
+                        self.change(id) { $0.problem = nil }
+                    }
+                }
+                self.ownerChanged?()
+                self.askAdded(ifOlderThan: 0, Set(self.accounts(of: .codex).map(\.id)))
+            }
+        }
+    }
+
+    /// The agent command also works with sign-ins kept outside the usual file.
     private func identifyAgents() {
         for agent in Set(all.map(\.agent)) where identified.insert(agent).inserted {
             let commands = commands(agent).filter(FileManager.default.isExecutableFile), environment = Self.agentsOwn(environment(), agent), session = generation
+            let revision = ownerRevision
             queue.async { [weak self] in
                 let email = Self.who(agent, commands, environment)
-                AOMMain.async { if let self, self.generation == session { self.heardOwner(email, of: agent) } }
+                AOMMain.async {
+                    guard let self, self.generation == session, agent != .codex || self.ownerRevision == revision else { return }
+                    self.heardOwner(email, of: agent)
+                }
             }
         }
     }
@@ -229,6 +309,12 @@ final class AgentAccounts: ObservableObject {
     /// Somebody may have signed in to another one in Codex itself since. Then
     /// the one AOM brought there is out, and its row says so with Sign In.
     private func heardOwner(_ email: String?, of agent: CodingAgent) {
+        if agent == .codex, let email, !alsoCurrent.isEmpty, let prior = owners[agent], prior.lowercased() != email.lowercased() {
+            alsoCurrent = []
+            readLogin = false
+            externalSince = Date()
+            ownerChanged?()
+        }
         owners[agent] = email ?? (agent == .codex ? inCodex?.email : nil)
         guard agent == .codex, held.isEmpty, let email, let known = inCodex?.email, known.lowercased() != email.lowercased(),
               let index = all.firstIndex(where: { $0.inCodexSince != nil }) else { return }
@@ -258,7 +344,14 @@ final class AgentAccounts: ObservableObject {
     /// Asks the added accounts what is left, but not one that was asked less than `age` ago.
     func ask(ifOlderThan age: TimeInterval = 120, _ ids: Set<String>? = nil) {
         guard isRunning else { return }
+        if ownerChanged != nil && (age == 0 || codexWatcher == nil) {
+            refreshCodex()
+        }
         if !all.isEmpty { identifyAgents() }
+        askAdded(ifOlderThan: age, ids)
+    }
+
+    private func askAdded(ifOlderThan age: TimeInterval, _ ids: Set<String>?) {
         let environment = environment(), now = Date(), session = generation
         for account in added where !held.contains(account.id) && (ids?.contains(account.id) ?? true) {
             let state = state(of: account.id)
@@ -291,6 +384,10 @@ final class AgentAccounts: ObservableObject {
 
     private func heard(_ answer: AgentAnswer, _ id: String) {
         guard let account = all.first(where: { $0.id == id }) else { return }
+        if alsoCurrent.contains(id) || account.inCodexSince != nil {
+            change(id) { $0.isAsking = false }
+            return
+        }
         asked[id] = Date()
         let isFirst = isConnecting.remove(id) != nil
         switch answer {
@@ -323,8 +420,10 @@ final class AgentAccounts: ObservableObject {
     /// Codex closed. The one that leaves becomes an account here, one press away.
     func exchange(_ id: String) async throws {
         guard let arriving = all.first(where: { $0.id == id && $0.agent == .codex && $0.inCodexSince == nil }), held.isEmpty else { throw CodexExchangeTrouble.signedOut }
+        guard !alsoCurrent.contains(id) else { throw CodexExchangeTrouble.same }
+        ownerRevision += 1
         held = [id]
-        defer { held = [] }
+        defer { held = []; refreshCodex() }
         let exchange = exchange, accounts = all
         var leaving: AgentAccount?, isNew = false
         switch try await onQueue({ Result { try exchange.place(for: id, among: accounts) } }).get() {
@@ -362,6 +461,10 @@ final class AgentAccounts: ObservableObject {
     }
 
     private func changedPlaces(arriving: String, leaving: String?, at now: Date) {
+        alsoCurrent = []
+        readLogin = false
+        lastLogin = nil
+        externalSince = nil
         for index in all.indices where all[index].agent == .codex { all[index].inCodexSince = all[index].id == arriving ? now : nil }
         for id in [arriving, leaving].compactMap({ $0 }) { (states[id], asked[id]) = (nil, nil) }
         owners[.codex] = all.first { $0.id == arriving }?.email
@@ -412,6 +515,7 @@ final class AgentAccounts: ObservableObject {
         isConnecting.remove(id)
         save()
         AgentLimitsMonitor.shared.forget(account: id)
+        if account.agent == .codex { refreshCodex() }
         let folders = folders, folder = folders.folder(of: id), command = commands(account.agent).first(where: FileManager.default.isExecutableFile)
         let environment = environment()
         queue.async {

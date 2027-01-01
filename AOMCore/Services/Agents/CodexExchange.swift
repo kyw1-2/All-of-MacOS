@@ -88,6 +88,20 @@ public struct CodexExchange: Sendable {
     var live: URL { home.appendingPathComponent(Self.fileName) }
     private func kept(_ id: String) -> URL? { folders.folder(of: id)?.appendingPathComponent(Self.fileName) }
 
+    /// Compare identities without moving a sign-in or treating a shared email as a workspace ID.
+    public func current(among accounts: [AgentAccount]) throws -> (CodexLogin?, Set<String>) {
+        try checkWhereCodexKeepsIt()
+        guard let data = try read(live) else { return (nil, []) }
+        let owner = try CodexLogin(data)
+        var matches = Set<String>()
+        for account in accounts where account.agent == .codex && account.inCodexSince == nil {
+            guard let file = kept(account.id), let bytes = try? read(file),
+                  let saved = try? CodexLogin(bytes), saved.isSame(as: owner) else { continue }
+            matches.insert(account.id)
+        }
+        return (owner, matches)
+    }
+
     // MARK: What is under way
 
     /// Written before the first change and taken away after the last, so an
