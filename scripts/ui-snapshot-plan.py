@@ -316,8 +316,9 @@ FIXTURES = {
     # Record says what it is missing beside its button.
     "capture-step": page(4, "Capture", SIZES[1], "capture.tiles", dict(count=6, step="Microphone is off"),
         "--aom-preview-recording-step"),
-    # Today's two lists in both widths, and with every card turned on.
-    "today-lists": page(1, "Today", SIZES[1], "today.board", dict(live=False, rows=6, shown=4)),
+    # Today's two lists in both widths, and with every card turned on. How many rows are
+    # still ahead depends on the hour the picture is taken, so the wide one counts them all.
+    "today-lists": page(1, "Today", SIZES[1], "today.board", dict(live=False, rows=6)),
     "today-narrow": page(1, "Today", SIZES[0], "today.board", dict(live=False, shown=4)),
     "today-cards": page(1, "Today", SIZES[1], "today.sky", dict(weather=True), "--aom-preview-today-cards",
         "--aom-preview-scroll-bottom"),
