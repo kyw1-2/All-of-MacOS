@@ -138,7 +138,9 @@ final class AOMPanelSystemReader: ObservableObject {
 
     nonisolated static let count = 4
     /// `ps` averages over about a minute: more often tells nothing new.
-    private static let every = 5.0
+    /// 9.18 (AOM-PERF-06): after each failure in a row it waits twice as long,
+    /// up to a minute; a `ps` that can't run was started again every 5 s. Pure.
+    nonisolated static func wait(after failures: Int) -> Double { min(60, 5 * pow(2, Double(min(max(0, failures), 4)))) }
 
     func follow(_ viewer: String, _ on: Bool) {
         if on { viewers.insert(viewer) } else { viewers.remove(viewer) }
@@ -153,14 +155,15 @@ final class AOMPanelSystemReader: ObservableObject {
         let bluetooth = BluetoothBatteries.shared
         if BluetoothBatteries.isStale(bluetooth.lastRead, maxAge: 300) { bluetooth.refresh(reason: .periodic) }
         loop = Task { [weak self] in
-            var round = 0
+            var round = 0, failures = 0
             while !Task.isCancelled {
                 if round.isMultiple(of: 2) { HardwareCareModel.shared.read([.sensors, .battery]) }
                 round += 1
                 let next = await Task.detached(priority: .utility) { Self.read() }.value
                 guard let self, !Task.isCancelled else { return }
+                failures = next == nil ? failures + 1 : 0
                 if let next, busy != next { busy = next }
-                do { try await Task.sleep(for: .seconds(Self.every), tolerance: .seconds(1)) } catch { return }
+                do { try await Task.sleep(for: .seconds(Self.wait(after: failures)), tolerance: .seconds(1)) } catch { return }
             }
         }
     }
@@ -205,8 +208,8 @@ struct AOMPanelSystemMore: View {
             AOMPanelFacts { open(.battery) }
             if !devices.isEmpty { devicesTile(devices) }
         }
-        .onChange(of: busy.count) { _, _ in DispatchQueue.main.async(execute: resized) }
-        .onChange(of: devices.count) { _, _ in DispatchQueue.main.async(execute: resized) }
+        .onChange(of: busy.count) { _, _ in resized() }
+        .onChange(of: devices.count) { _, _ in resized() }
         .aomTileReads("Panel system") { AOMPanelSystemReader.shared.follow($0, true) } end: { AOMPanelSystemReader.shared.follow($0, false) }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("menu.system", ["busy": busy.count, "devices": devices.count])
@@ -250,7 +253,7 @@ struct AOMPanelSystemMore: View {
         HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
             Group {
                 if app.isApp {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.id)).resizable()
+                    Image(nsImage: AOMIconCache.file(app.id)).resizable()
                 } else {
                     Image(systemName: "gearshape").aomText(AOMFont.section, AOMColor.textGuide)
                 }

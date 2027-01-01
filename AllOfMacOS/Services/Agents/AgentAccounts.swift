@@ -6,7 +6,8 @@ import AppKit
 /// in the browser, and the figures appear once somebody signed in there. The
 /// command keeps each sign-in in a folder of AOM's own, so the account the
 /// agent works with on this Mac stays as it is, and so does `~/.codex` and
-/// `~/.claude`.
+/// `~/.claude`. 9.18: until somebody has Codex work with another one
+/// (`CodexSwitch`); then the two sign-ins change places.
 @MainActor
 final class AgentAccounts: ObservableObject {
     static let shared = AgentAccounts()
@@ -28,6 +29,7 @@ final class AgentAccounts: ObservableObject {
     @Published private(set) var owners: [CodingAgent: String] = [:]
 
     private let folders: AgentAccountFolders
+    private let codexHome: URL
     private let commands: @Sendable (CodingAgent) -> [String]
     private let environment: @MainActor () -> [String: String]
     /// One after the other, with the agents' own questions.
@@ -39,11 +41,14 @@ final class AgentAccounts: ObservableObject {
     private var isConnecting: Set<String> = []
     private var isRunning = false
     private var generation = 0
+    /// Their sign-ins are changing places: nobody asks, signs in or removes them.
+    private var held: Set<String> = []
 
-    init(folders: AgentAccountFolders = AgentAccountFolders(), queue: DispatchQueue = AgentLimitsMonitor.askQueue,
+    init(folders: AgentAccountFolders = AgentAccountFolders(),
+         codexHome: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex", isDirectory: true), queue: DispatchQueue = AgentLimitsMonitor.askQueue,
          environment: @escaping @MainActor () -> [String: String] = { PaletteAgentSession.environment },
          commands: @escaping @Sendable (CodingAgent) -> [String] = { AgentLimitsMonitor.commands(of: $0) }) {
-        (self.folders, self.queue, self.environment, self.commands) = (folders, queue, environment, commands)
+        (self.folders, self.codexHome, self.queue, self.environment, self.commands) = (folders, codexHome, queue, environment, commands)
         all = folders.read()
     }
 
@@ -57,7 +62,13 @@ final class AgentAccounts: ObservableObject {
     }
     #endif
 
-    func accounts(of agent: CodingAgent) -> [AgentAccount] { all.filter { $0.agent == agent } }
+    /// Those beside the one the agent itself works with.
+    var added: [AgentAccount] { all.filter { $0.inCodexSince == nil } }
+    func accounts(of agent: CodingAgent) -> [AgentAccount] { added.filter { $0.agent == agent } }
+    /// The one of these Codex itself works with, once it was ever changed.
+    var inCodex: AgentAccount? { all.first { $0.agent == .codex && $0.inCodexSince != nil } }
+    /// What the agents' own rows are called, where that isn't the agent's name.
+    var titles: [CodingAgent: String] { inCodex.map { [.codex: $0.title] } ?? [:] }
     var isAsking: Bool { states.values.contains(where: \.isAsking) }
 
     private func change(_ id: String, _ edit: (inout State) -> Void) {
@@ -72,6 +83,8 @@ final class AgentAccounts: ObservableObject {
     func start() {
         guard !isRunning else { return }
         isRunning = true
+        putRight()
+        guard !exchange.isUnderWay else { return }
         for id in folders.unfinished(all) { try? folders.remove(id) }
     }
 
@@ -107,7 +120,7 @@ final class AgentAccounts: ObservableObject {
 
     /// Opens the page, or opens it again.
     func signIn(_ id: String) {
-        guard let account = all.first(where: { $0.id == id }), !PresetManager.isUIPreview else { return }
+        guard let account = all.first(where: { $0.id == id }), !held.contains(id), !PresetManager.isUIPreview else { return }
         if let step = state(of: id).step {
             if case .browser(let page?) = step { NSWorkspace.shared.open(page) }
             return
@@ -168,8 +181,14 @@ final class AgentAccounts: ObservableObject {
         try? folders.remove(id)
     }
 
-    private func save() {
-        do { try folders.write(all.filter { !state(of: $0.id).isNew }) } catch { AOMApp.log("agents").error("accounts not saved: \(error.localizedDescription, privacy: .public)") }
+    @discardableResult private func save() -> Bool {
+        do {
+            try folders.write(all.filter { !state(of: $0.id).isNew })
+            return true
+        } catch {
+            AOMApp.log("agents").error("accounts not saved: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
     }
 
     // MARK: Who it is
@@ -202,9 +221,19 @@ final class AgentAccounts: ObservableObject {
             let commands = commands(agent).filter(FileManager.default.isExecutableFile), environment = Self.agentsOwn(environment(), agent), session = generation
             queue.async { [weak self] in
                 let email = Self.who(agent, commands, environment)
-                AOMMain.async { if let self, self.generation == session { self.owners[agent] = email } }
+                AOMMain.async { if let self, self.generation == session { self.heardOwner(email, of: agent) } }
             }
         }
+    }
+
+    /// Somebody may have signed in to another one in Codex itself since. Then
+    /// the one AOM brought there is out, and its row says so with Sign In.
+    private func heardOwner(_ email: String?, of agent: CodingAgent) {
+        owners[agent] = email ?? (agent == .codex ? inCodex?.email : nil)
+        guard agent == .codex, held.isEmpty, let email, let known = inCodex?.email, known.lowercased() != email.lowercased(),
+              let index = all.firstIndex(where: { $0.inCodexSince != nil }) else { return }
+        all[index].inCodexSince = nil
+        save()
     }
 
     /// As the agent's own limits are asked for.
@@ -231,7 +260,7 @@ final class AgentAccounts: ObservableObject {
         guard isRunning else { return }
         if !all.isEmpty { identifyAgents() }
         let environment = environment(), now = Date(), session = generation
-        for account in all where ids?.contains(account.id) ?? true {
+        for account in added where !held.contains(account.id) && (ids?.contains(account.id) ?? true) {
             let state = state(of: account.id)
             guard !state.isNew, !state.isAsking, state.step == nil, let folder = folders.folder(of: account.id),
                   now.timeIntervalSince(asked[account.id] ?? .distantPast) >= AgentLimitsMonitor.retryDelay(age: age, trouble: state.trouble) else { continue }
@@ -276,6 +305,93 @@ final class AgentAccounts: ObservableObject {
         }
     }
 
+    // MARK: Codex works with another one
+
+    private var exchange: CodexExchange { CodexExchange(home: codexHome, folders: folders) }
+
+    /// Whether somebody is signed in to it still, asked of Codex's command.
+    func isSignedOut(_ id: String) async -> Bool {
+        guard let account = all.first(where: { $0.id == id }), let folder = folders.folder(of: id) else { return true }
+        let commands = commands(account.agent).filter(FileManager.default.isExecutableFile)
+        let own = AgentSignIn.environment(environment(), for: account, folder: folder)
+        let answer = await onQueue { Self.question(account.agent, commands, own, folder: folder) }
+        heard(answer, id)
+        return answer == .trouble(.signedOut)
+    }
+
+    /// Changes the places of Codex's own sign-in and this account's, with
+    /// Codex closed. The one that leaves becomes an account here, one press away.
+    func exchange(_ id: String) async throws {
+        guard let arriving = all.first(where: { $0.id == id && $0.agent == .codex && $0.inCodexSince == nil }), held.isEmpty else { throw CodexExchangeTrouble.signedOut }
+        held = [id]
+        defer { held = [] }
+        let exchange = exchange, accounts = all
+        var leaving: AgentAccount?, isNew = false
+        switch try await onQueue({ Result { try exchange.place(for: id, among: accounts) } }).get() {
+        case .nobody: break
+        case .known(let known): leaving = all.first { $0.id == known }
+        case .new(let email):
+            leaving = AgentAccount(id: AgentAccountFolders.newID(among: all.map(\.id)), agent: .codex, name: AgentAccount.firstName(among: all), email: email)
+            isNew = true
+        }
+        if let leaving { held.insert(leaving.id) }
+        // In the list before its sign-in is in the folder: a folder nobody knows
+        // goes on the next start. Until they have changed places it is the one in use.
+        if isNew, var new = leaving {
+            new.inCodexSince = Date()
+            all.append(new)
+            guard save() else {
+                all.removeAll { $0.id == new.id }
+                throw CodexExchangeTrouble.notWritten
+            }
+        }
+        do {
+            let (to, new) = (leaving?.id, isNew)
+            try await onQueue { Result { try exchange.run(arriving: id, leaving: to, isNew: new) } }.get()
+        } catch {
+            // Broken off halfway, both stay for the next start to look at.
+            if isNew, let leaving, error as? CodexExchangeTrouble != .brokenOff {
+                all.removeAll { $0.id == leaving.id }
+                save()
+                try? folders.remove(leaving.id)
+            }
+            throw error
+        }
+        changedPlaces(arriving: id, leaving: leaving?.id, at: Date())
+        AgentLimitsMonitor.shared.exchanged(arriving: arriving, leaving: leaving)
+    }
+
+    private func changedPlaces(arriving: String, leaving: String?, at now: Date) {
+        for index in all.indices where all[index].agent == .codex { all[index].inCodexSince = all[index].id == arriving ? now : nil }
+        for id in [arriving, leaving].compactMap({ $0 }) { (states[id], asked[id]) = (nil, nil) }
+        owners[.codex] = all.first { $0.id == arriving }?.email
+        // Asked again by the next question, of Codex itself.
+        identified.remove(.codex)
+        // Only once the list says the same as the files.
+        if save() { exchange.finish() }
+    }
+
+    /// AOM, or the Mac, ended in the middle of it the last time.
+    private func putRight() {
+        let exchange = exchange
+        switch exchange.recover() {
+        case .nothing, .later: return
+        case .moved(let arriving, let leaving): changedPlaces(arriving: arriving, leaving: leaving, at: Date())
+        case .stayed(let made):
+            if let made {
+                all.removeAll { $0.id == made }
+                try? folders.remove(made)
+            }
+            if save() { exchange.finish() }
+        case .unclear: exchange.finish()
+        }
+        AOMApp.log("agents").notice("a change of Codex’s account was broken off and has been put right")
+    }
+
+    private func onQueue<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
+        await withCheckedContinuation { done in queue.async { done.resume(returning: work()) } }
+    }
+
     // MARK: Its name, and taking it away
 
     func rename(_ id: String, _ text: String) {
@@ -288,7 +404,7 @@ final class AgentAccounts: ObservableObject {
     /// The command ends its sign-in first, in this account's folder; then the
     /// folder goes. What the agent itself is signed in to isn't touched.
     func remove(_ id: String) {
-        guard let account = all.first(where: { $0.id == id }) else { return }
+        guard let account = all.first(where: { $0.id == id }), !held.contains(id) else { return }
         let run = runs.removeValue(forKey: id), wasNew = state(of: id).isNew
         run?.stop()
         all.removeAll { $0.id == id }

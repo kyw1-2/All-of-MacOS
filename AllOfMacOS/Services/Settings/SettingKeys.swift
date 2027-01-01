@@ -31,7 +31,8 @@ enum SettingKeys {
         "appRestWay": [.text(AppRest.wayKey, AppRest.Way.slow.rawValue, AppRest.Way.allCases.map { ($0.title, $0.rawValue) })],
         "appRestDelay": [.number(AppRest.delayKey, Double(AppRest.usualDelay))],
         // Menu Bar
-        "showMenuBarIcon": [.flag("showMenuBarIcon", true), .text(AOMMenuBarStatus.pinnedKey, AOMMenuBarStatus.Pinned.none.rawValue), .flag(MenuBarWeather.combinedKey)],
+        "showMenuBarIcon": [.flag("showMenuBarIcon", true), .text(AOMMenuBarStatus.pinnedKey, AOMMenuBarStatus.Pinned.none.rawValue),
+                            .number(AOMMenuBarStatus.Pace.key, Double(AOMMenuBarStatus.Pace.usual.rawValue)), .flag(MenuBarWeather.combinedKey)],
         "menuBarBackground": [.flag(MenuBarBackdrop.enabledKey, true), .text(MenuBarBackdrop.strengthKey, "medium")],
         "panelCalendar": [.flag(PanelCalendar.enabledKey), .any(PanelCalendar.clocksKey)],
         "sensors": [.text(SensorHistory.menuKey, SensorMenuMetric.off.rawValue), .flag(SensorHistory.alertsKey),
@@ -85,6 +86,7 @@ enum SettingKeys {
         "shortcutsUsed": "counts; each key is changed in Shortcuts",
         "launcherFavorites": "your own list, kept by a reset too",
         "moduleSettings": "links to the tools' settings",
+        "ownLoad": "a reading; the switches beside it are the Modules ones",
         "linkRules": "your own list, kept by a reset too",
         "keyRemaps": "your own list, kept by a reset too",
         "captureDetail": "opens Capture Options",

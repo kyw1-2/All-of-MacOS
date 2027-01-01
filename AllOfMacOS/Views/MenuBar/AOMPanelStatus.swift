@@ -248,7 +248,7 @@ struct AOMPanelStatusCard: View {
                     .padding(.horizontal, AOMSpace.x2)
             }
         }
-        .onChange(of: refusal) { _, _ in DispatchQueue.main.async(execute: resized) }
+        .onChange(of: refusal) { _, _ in resized() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Status")
         // Never in tests or snapshots (they show `AOMPanelStatus.sample`).

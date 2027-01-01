@@ -111,8 +111,24 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         return max(0, top - visible.minY - screenGaps).rounded(.down)
     }
 
-    func show<Content: View>(_ content: Content, under button: NSStatusBarButton) {
+    /// 9.18: how high each page is once it stands. What it shows comes in over
+    /// its first moments (the agents, this Mac, the weather), and the window
+    /// grew and shrank with each: it opens as high as it was the last time.
+    private var heights: [AOMPanelPage: CGFloat] = [:]
+    /// The page it opened with, until another one is chosen in it.
+    var page: AOMPanelPage?
+    /// Until when the window only grows, by `systemUptime`.
+    private var settlesAt: TimeInterval = 0
+    static let settleSeconds: TimeInterval = 0.4
+
+    /// Pure: the height to open with.
+    static func openingHeight(_ fitting: CGFloat, last: CGFloat?, limit: CGFloat) -> CGFloat {
+        min(max(fitting, last ?? 0), limit)
+    }
+
+    func show<Content: View>(_ content: Content, under button: NSStatusBarButton, page: AOMPanelPage? = nil) {
         close()
+        self.page = page
         // The last panel's target must not survive a show from AOM itself.
         destination = nil
         if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
@@ -133,7 +149,8 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         let hosting = NSHostingView(rootView: content)
         var size = hosting.fittingSize
         // The window grows to the content; only past the screen's bottom does the content scroll.
-        size.height = min(size.height, heightLimit)
+        size.height = Self.openingHeight(size.height, last: page.flatMap { heights[$0] }, limit: heightLimit)
+        settlesAt = ProcessInfo.processInfo.systemUptime + Self.settleSeconds
         let panel = AOMStatusPanelWindow(contentRect: NSRect(origin: .zero, size: size),
                                          styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
                                          backing: .buffered, defer: false)
@@ -149,6 +166,13 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         panel.setFrame(Self.frame(size: size, under: anchor, visible: iconBounds), display: true)
         AOMHUDWindow.present(panel, makeKey: true)
         self.panel = panel
+        // Less may have come in than the last time; then it takes its own height.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settleSeconds) { [weak self, weak panel] in
+            guard let self, let panel, self.panel === panel else { return }
+            settlesAt = 0
+            let height = fitToContent()
+            if let page = self.page { heights[page] = height }
+        }
         // The icon reads as pressed while its panel is open. After this
         // click's own mouse-up, which would clear it again.
         self.button = button
@@ -177,29 +201,61 @@ final class AOMStatusPanelController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// Grows or shrinks with its content (a session row appearing).
-    func fitToContent() {
-        guard let panel, let hosting = panel.contentView else { return }
+    private var fitIsDue = false
+
+    /// A part of the panel came, went or changed its height. 9.18: once in a
+    /// frame the whole panel is measured. Each of up to a dozen parts had it
+    /// measured again, and the window set moving again, as the panel opened.
+    func contentMayHaveChanged() {
+        guard panel != nil, !fitIsDue else { return }
+        fitIsDue = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.frameSeconds) { [weak self] in
+            guard let self else { return }
+            fitIsDue = false
+            fitToContent()
+        }
+    }
+
+    static let frameSeconds: TimeInterval = 1.0 / 60
+
+    /// Grows or shrinks with its content (a session row appearing). Tells how
+    /// high the content is.
+    @discardableResult
+    func fitToContent() -> CGFloat? {
+        guard let panel, let hosting = panel.contentView else { return nil }
         var size = hosting.fittingSize
         size.height = min(size.height, heightLimit)
+        let own = size.height
+        let settling = ProcessInfo.processInfo.systemUptime < settlesAt
+        if settling { size.height = max(size.height, panel.frame.height) }
         // fittingSize can return the full 360 pt even on a 300 pt screen.
         // Clamp the SwiftUI content and the window on every resize, not just show.
         let frame = Self.frame(size: size, under: anchor, visible: iconBounds)
-        guard abs(frame.height - panel.frame.height) > 0.5 || abs(frame.width - panel.frame.width) > 0.5 else { return }
+        guard abs(frame.height - panel.frame.height) > 0.5 || abs(frame.width - panel.frame.width) > 0.5 else { return own }
         // 7.55: the panel grows and shrinks under its top edge, like Control
         // Center's modules (it jumped); Reduce Motion keeps the jump.
-        guard panel.isVisible, !AOMMotion.systemReduceMotion else {
+        // 9.18: nor does it move while it opens: what came late is simply there.
+        guard panel.isVisible, !settling, Self.moves() else {
             panel.setFrame(frame, display: true)
-            return
+            return own
         }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Self.resizeSeconds
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().setFrame(frame, display: true)
         }
+        return own
     }
 
     static let resizeSeconds: TimeInterval = 0.2
+    /// Whether the window eases to a new height. The tests' machines reduce motion.
+    static var moves: () -> Bool = { !AOMMotion.systemReduceMotion }
+
+    /// What a press in the panel unfolds or folds goes with the window: the
+    /// tiles under it move as the window's edge does, in one piece (9.18).
+    static func unfold(_ change: () -> Void) {
+        withAnimation(moves() ? .easeOut(duration: resizeSeconds) : nil, change)
+    }
 
     /// True once when the panel was just closed by a press on the icon: the
     /// click that follows is that same press, so it closes, not reopens.

@@ -177,7 +177,7 @@ class PresetManager {
             "AOMSuppressMouseDuringDrawing",
             "launchAtLogin",
             "showMenuBarIcon",
-            AOMMenuBarStatus.pinnedKey, AOMMenuBarStatus.showsLiveKey, AOMMenuBarStatus.previousKey,
+            AOMMenuBarStatus.pinnedKey, AOMMenuBarStatus.showsLiveKey, AOMMenuBarStatus.previousKey, AOMMenuBarStatus.Pace.key,
             // 8.18: menu bar tokens and pinned D-days, the Live Strip, agent
             // alerts and the Focus plan.
             "AOMMenuBarTokens.v1", DDayPin.storageKey, "AOMLiveStrip.enabled", "AOMIsland.enabled", "AOMIsland.separateHUD", "AOMTheme9", "AOMContextManual", "AOMAgentAlerts.enabled",
@@ -370,7 +370,7 @@ class PresetManager {
             // 3.4.0
             "AOMClipboardListWidth": "window layout", "AOMClipboardItemsWidth": "window layout", "AOMFolderRulesListWidth": "window layout",
             "AOMFolderRulesInspector": "window layout", "AOMTextActionsListWidth": "window layout",
-            "AOMSidebarCollapsed": "window layout", "AOMLastPage": "window layout",
+            "AOMSidebarCollapsed": "window layout", "AOMSidebarMoreOpen": "window layout", "AOMLastPage": "window layout",
             "AOMAudioMixerShowsOutputEffects": "window layout",
             "AOMSystemToolsRecent": "usage history",
             AppInputSourcesSettings.memoryKey: "usage history (the input source each app used last)",

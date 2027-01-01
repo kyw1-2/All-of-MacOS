@@ -14,6 +14,7 @@ struct AOMSystemStatsSettings: View {
     @AppStorage("showMenuBarIcon") private var iconVisible = true
     @AppStorage(AOMMenuBarStatus.pinnedKey) private var rawPin = Pin.none.rawValue
     @AppStorage(AOMMenuBarStatus.previousKey) private var rawPrevious = Pin.none.rawValue
+    @AppStorage(AOMMenuBarStatus.Pace.key) private var rawPace = AOMMenuBarStatus.Pace.usual.rawValue
     @AppStorage(MenuBarWeather.combinedKey) private var weather = false
     @ObservedObject private var stats = StatsReadout.shared
 
@@ -61,7 +62,7 @@ struct AOMSystemStatsSettings: View {
 
     @ViewBuilder private var rows: some View {
         AOMSettingRow("Menu bar reading", detail: explanation, symbol: "gauge.with.dots.needle.50percent",
-                      help: "Updates every two seconds while the icon is visible. Running sessions stay beside the reading.") {
+                      help: "Read while the icon is visible. Running sessions stay beside the reading.") {
             AOMPopUp("Menu bar reading", selection: selection) {
                 Text("Off").tag(Pin.none)
                 ForEach(Pin.allCases.filter(\.isStat)) { pin in
@@ -70,6 +71,18 @@ struct AOMSystemStatsSettings: View {
             }
             .labelsHidden().fixedSize()
             .disabled(previewValue != nil)
+        }
+        if current.isStat {
+            // Activity Monitor › View › Update Frequency has the same words.
+            AOMSettingRow("Update frequency", detail: "Each update has macOS draw the icon again. Less often is lighter.", symbol: "clock.arrow.circlepath") {
+                AOMPopUp("Update frequency", selection: Binding(get: { AOMMenuBarStatus.Pace(rawValue: rawPace) ?? .usual }, set: {
+                    rawPace = $0.rawValue
+                    AOMMenuBarStatus.changed()
+                })) {
+                    ForEach(AOMMenuBarStatus.Pace.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
         }
         if !iconVisible && previewValue == nil {
             AOMSettingRow("AOM icon is hidden", detail: current.isStat ? "Show the icon to start monitoring." : "Show the icon to display a reading.", symbol: "menubar.rectangle") {

@@ -93,6 +93,27 @@ enum AOMMenuBarStatus {
         }
     }
 
+    /// 9.18: how often a system reading is taken, in Activity Monitor's words
+    /// and with its usual pace. Every reading has macOS draw the whole status
+    /// item again, on each display; until now it was every two seconds.
+    enum Pace: Int, CaseIterable, Identifiable {
+        case often = 2, normally = 5, rarely = 10
+
+        static let key = "AOMMenuBarReadingPace"
+        static let usual = Pace.normally
+        static var chosen: Pace { Pace(rawValue: UserDefaults.standard.integer(forKey: key)) ?? usual }
+
+        var id: Int { rawValue }
+        var seconds: TimeInterval { TimeInterval(rawValue) }
+        var title: String {
+            switch self {
+            case .often: "Often (2 sec)"
+            case .normally: "Normally (5 sec)"
+            case .rarely: "Rarely (10 sec)"
+            }
+        }
+    }
+
     static let previousKey = "AOMBeforeSystemStats"
     static let pinnedKey = "AOMMenuBarPinnedValue"
     static let showsLiveKey = "AOMMenuBarShowsLiveStatus"
@@ -171,9 +192,11 @@ enum AOMMenuBarStatus {
     /// What of the title moves on its own. A recording's minutes, the shelf's
     /// count and the weather post their own changes; nothing runs while AOM is
     /// idle with nothing pinned.
-    static func needs(live: Live?, pinned: Pinned, countdowns: [Date], now: Date) -> MenuBarStatusClock.Needs {
-        MenuBarStatusClock.Needs(stats: pinned.isStat, volume: pinned == .volume, battery: pinned == .battery,
-                                 next: pinned.isStat ? nil : MenuBarStatusClock.nextMinute(after: now, towards: countdowns))
+    static func needs(live: Live?, pinned: Pinned, countdowns: [Date], now: Date, pace: Pace = .chosen) -> MenuBarStatusClock.Needs {
+        var needs = MenuBarStatusClock.Needs(stats: pinned.isStat, volume: pinned == .volume, battery: pinned == .battery,
+                                             next: pinned.isStat ? nil : MenuBarStatusClock.nextMinute(after: now, towards: countdowns))
+        if pinned.isStat { needs.every = pace.seconds }
+        return needs
     }
 
     /// The dates the shown minutes run down to.

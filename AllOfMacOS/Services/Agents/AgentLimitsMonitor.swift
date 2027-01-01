@@ -282,7 +282,10 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             claudeReceived = claudeInstalled && received
         }
         let prior = limits
-        if !batch.levels.isEmpty { found(batch.levels) }
+        // Codex's records of before it changed its account tell of the other one.
+        let since = AgentAccounts.shared.inCodex?.inCodexSince ?? .distantPast
+        let levels = batch.levels.filter { $0.agent != .codex || $0.seen >= since }
+        if !levels.isEmpty { found(levels) }
         if before != present && prior == limits { changed() }
     }
 
@@ -346,6 +349,23 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         limits.removeAll { $0.account == id }
         waitForRenewal()
         changed()
+    }
+
+    /// Codex works with another account now. Its figures are Codex's own at
+    /// once, and both are asked again.
+    func exchanged(arriving: AgentAccount, leaving: AgentAccount?) {
+        guard isOn else { return }
+        func renamed<Value>(_ kept: [String: Value]) -> [String: Value] { AgentLimits.exchanged(kept, arriving: arriving.id, leaving: leaving?.id) }
+        limits = AgentLimits.exchanged(limits, arriving: arriving, leaving: leaving)
+        (paces, dismissed) = (renamed(paces), renamed(dismissed))
+        if let told = UserDefaults.standard.decoded([String: AgentLimits.Told].self, forKey: Self.toldKey) {
+            UserDefaults.standard.setEncoded(renamed(told), forKey: Self.toldKey)
+        }
+        troubles[.codex] = nil
+        waitForRenewal()
+        changed()
+        sourceChanged(.codex)
+        if let leaving { AgentAccounts.shared.ask(ifOlderThan: 0, [leaving.id]) }
     }
 
     func retitle(_ account: AgentAccount) {
@@ -614,8 +634,8 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
 
     func cells(now: Date) -> [AOMAgentUsage.Cell] {
         let accounts = AgentAccounts.shared
-        return AOMAgentUsage.cells(limits, troubles: troubles, present: present, steps: AgentSetUp.shared.steps, asking: asking, now: now)
-            + (isOn ? AOMAgentUsage.cells(of: accounts.all, limits, states: accounts.states, now: now) : [])
+        return AOMAgentUsage.cells(limits, troubles: troubles, present: present, steps: AgentSetUp.shared.steps, asking: asking, titles: accounts.titles, now: now)
+            + (isOn ? AOMAgentUsage.cells(of: accounts.added, limits, states: accounts.states, now: now) : [])
     }
 
     /// Something is being read now.
@@ -706,11 +726,11 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         let item = NSMenuItem(title: "Agent Limits", action: nil, keyEquivalent: "")
         item.image = NSImage(systemSymbolName: AOMExtra.agentLimits.symbol, accessibilityDescription: nil)
         let menu = NSMenu(title: "Agent Limits")
-        let owners = CodingAgent.allCases.map { (agent: $0, account: nil as AgentAccount?) } + AgentAccounts.shared.all.map { ($0.agent, $0) }
+        let owners = CodingAgent.allCases.map { (agent: $0, account: nil as AgentAccount?) } + AgentAccounts.shared.added.map { ($0.agent, $0) }
         for (agent, account) in owners {
             let own = limits.filter { $0.agent == agent && $0.account == account?.id }
             guard !own.isEmpty else { continue }
-            menu.addItem(.sectionHeader(title: account?.title ?? agent.name))
+            menu.addItem(.sectionHeader(title: account?.title ?? AgentAccounts.shared.titles[agent] ?? agent.name))
             for limit in own {
                 let title = [limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst, words = Self.words(limit, now: now) + (Self.age(limit, now: now).map { ", " + $0 } ?? "")
                 let row = NSMenuItem(title: title, action: nil, keyEquivalent: "")

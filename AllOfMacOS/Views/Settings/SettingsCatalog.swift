@@ -82,7 +82,7 @@ enum SettingsCatalog {
         "launchAtLogin": "Startup", "shortcutsUsed": "Startup",
         "appearance": "Theme", "theme": "Theme", "accentColor": "Theme",
         "translucentWindow": "Glass", "translucentLevel": "Glass",
-        "contexts": "Contexts", "modules": "On and off", "moduleSettings": "Settings for each tool",
+        "contexts": "Contexts", "ownLoad": "Right now", "modules": "On and off", "moduleSettings": "Settings for each tool",
         "launcherTheme": "Launcher", "launcherInput": "Launcher", "launcherOpacity": "Launcher", "launcherMaterial": "Launcher",
         "launcherFavorites": "Launcher",
         "hud": "Feedback", "hudPosition": "Feedback", "hudSize": "Feedback", "hudScreen": "Feedback",
@@ -194,6 +194,8 @@ enum SettingsCatalog {
             item("launcherOpacity", .general, "Launcher opacity", "How much of the theme color lies over the blurred desktop", ["투명도", "불투명도", "opacity", "transparency", "런처", "launcher", "blur", "블러"], made(HubSliderRow(icon: "square.lefthalf.filled", tint: .indigo, title: "Launcher opacity", subtitle: "Lower shows more of the desktop behind", key: AOMLauncherAppearance.opacityKey, fallback: AOMLauncherAppearance.defaultOpacity, range: AOMLauncherAppearance.opacityRange, step: 0.02, percent: true))),
             item("launcherMaterial", .general, "Launcher material", "Frosted blur or Liquid Glass", ["glass", "liquid glass", "frosted", "blur", "유리", "블러", "런처", "launcher"], made(HubChoiceRow(icon: "drop.halffull", tint: .indigo, title: "Launcher material", subtitle: Self.launcherMaterialNote, key: AOMLauncherAppearance.materialKey, fallback: AOMLauncherMaterial.frosted.rawValue, options: AOMLauncherMaterial.allCases.map { ($0.title, $0.rawValue) }))),
         ] + feedbackItems() + [
+            // 9.18 (AOM-UX-05): what AOM itself asks of the Mac.
+            item("ownLoad", .modules, "What AOM is doing", "Its share of this Mac and which parts work now", AOMOwnLoadRows.keywords, made(AOMOwnLoadRows())),
             // 7.3: module switches.
             item("modules", .modules, "Modules", "Turn off the parts of AOM you don't use", ["module", "모듈", "끄기", "켜기", "off", "on", "files", "folder rules", "text actions", "focus", "mic", "input source", "ruler", "click hints", "성능", "performance"], made(AOMModuleSwitchesRows())),
             item("moduleSettings", .modules, "Tool settings", "Open the settings of each tool", AOMModuleSettingsLinks.keywords, made(AOMModuleSettingsLinks())),

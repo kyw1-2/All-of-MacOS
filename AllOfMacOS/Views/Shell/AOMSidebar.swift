@@ -46,6 +46,11 @@ struct AOMSidebar: View, Equatable {
     @AppStorage(AOMSidebarDensity.railKey) private var rail = false
     /// 9.4: tiles that show what the tool last held, and a value beside them.
     @AppStorage(AOMSidebarContent.key) private var showsContent = true
+    /// 9.18: the pages that stand in the sidebar, the others under More Pages;
+    /// or all of them, in their five groups.
+    @AppStorage(AOMSidebarFirstPages.key) private var firstRaw = ""
+    @AppStorage(AOMSidebarFirstPages.allKey) private var showsAllPages = false
+    @AppStorage(AOMSidebarFirstPages.moreKey) private var moreOpen = false
 
     /// The system's own sidebar header: a quiet semibold word, no capitals.
     private func sectionHeader(_ title: String) -> some View {
@@ -63,7 +68,12 @@ struct AOMSidebar: View, Equatable {
 
     /// The page may have been chosen by its key, the launcher or a link.
     private func openGroup(of tab: AOMMainTab) {
-        guard !AOMSidebarFavorites.decode(favoritesRaw).contains(tab), let group = AOMFeatureGroup.allCases.first(where: { $0.tabs.contains(tab) }) else { return }
+        guard !AOMSidebarFavorites.decode(favoritesRaw).contains(tab) else { return }
+        guard showsAllPages else {
+            if !moreOpen, !AOMSidebarFirstPages(raw: firstRaw).contains(tab) { moreOpen = true }
+            return
+        }
+        guard let group = AOMFeatureGroup.allCases.first(where: { $0.tabs.contains(tab) }) else { return }
         var folding = AOMSidebarFolding(raw: collapsedRaw)
         folding.set(group, open: true)
         if folding.raw != collapsedRaw { collapsedRaw = folding.raw }
@@ -73,11 +83,14 @@ struct AOMSidebar: View, Equatable {
     /// shows one only under the pointer. Folded, it says how many pages are in
     /// it, or which one is on screen.
     private func groupHeader(_ section: AOMSidebarRoutes.Group) -> some View {
-        let open = isOpen(section.id)
-        let held = open ? nil : section.tabs.contains(selected) ? selected.title : "\(section.tabs.count)"
-        return Button { fold(section.id) } label: {
+        foldingHeader(section.id.title, of: section.tabs, open: isOpen(section.id), pages: "the pages of \(section.id.title)") { fold(section.id) }
+    }
+
+    private func foldingHeader(_ title: String, of tabs: [AOMMainTab], open: Bool, pages: String, fold: @escaping () -> Void) -> some View {
+        let held = open ? nil : tabs.contains(selected) ? selected.title : "\(tabs.count)"
+        return Button(action: fold) {
             HStack(spacing: AOMSpace.x1) {
-                sectionHeader(section.id.title)
+                sectionHeader(title)
                 if let held { Text(held).font(AOMFont.caption.monospacedDigit()).foregroundStyle(.aomGuide).lineLimit(1) }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(AOMFont.badge.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
@@ -88,9 +101,46 @@ struct AOMSidebar: View, Equatable {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(open ? "Hide the pages of \(section.id.title)" : "Show the pages of \(section.id.title)")
-        .accessibilityLabel(section.id.title)
-        .accessibilityValue(open ? "Expanded" : "Collapsed, \(section.tabs.count) pages")
+        .help(open ? "Hide \(pages)" : "Show \(pages)")
+        .accessibilityLabel(title)
+        .accessibilityValue(open ? "Expanded" : "Collapsed, \(tabs.count) pages")
+    }
+
+    /// 9.18 (AOM-UX-01; HIG Sidebars: group with disclosure controls, let
+    /// people choose what is in it): the pages used least, folded until asked
+    /// for. A page opened by its key, the launcher, a link or a search opens them.
+    @ViewBuilder
+    private func moreSection(_ tabs: [AOMMainTab], pinned: [AOMMainTab], short: Bool) -> some View {
+        let fold = { withAnimation(AOMMotion.panelCurve) { moreOpen.toggle() } }
+        if rail {
+            Section {
+                Button(action: fold) {
+                    Label(moreOpen ? "Fewer Pages" : "More Pages", systemImage: moreOpen ? "chevron.up" : "ellipsis")
+                        .foregroundStyle(AOMColor.textGuide)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(moreOpen ? "Hide the other pages" : "Show \(tabs.count) more pages")
+                .accessibilityLabel("More Pages")
+                .accessibilityValue(moreOpen ? "Expanded" : "Collapsed, \(tabs.count) pages")
+                if moreOpen { ForEach(tabs) { tab in navigationItem(tab, pinned: pinned, short: short) } }
+            }
+        } else {
+            Section {
+                if moreOpen { ForEach(tabs) { tab in navigationItem(tab, pinned: pinned, short: short) } }
+            } header: {
+                foldingHeader("More Pages", of: tabs, open: moreOpen, pages: "the other pages", fold: fold)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                    .background {
+                        // The minimum-size check measures what stands last.
+                        if !moreOpen, AOMPreviewSection.enabled {
+                            AOMPreviewSection(name: "sidebar.last", facts: ["selected": false])
+                                .allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
+#endif
+            }
+        }
     }
 
     @ViewBuilder
@@ -137,10 +187,16 @@ struct AOMSidebar: View, Equatable {
     private func sidebar(short: Bool) -> some View {
         let routes = AOMSidebarRoutes(raw: favoritesRaw, showsActivity: showsActivity, selected: selected)
         let pinned = routes.favorites
+        let places = routes.places(first: AOMSidebarFirstPages(raw: firstRaw))
         // 9.0-d: Now (Today, Recap) first, then Favorites, then Make,
-        // Arrange, Run and Machine, each foldable.
+        // Arrange, Run and Machine, each foldable. 9.18: unless all pages are
+        // asked for, Today, Favorites, the first pages and More Pages.
         return List(selection: selection) {
-            ForEach(routes.sections.filter { $0.id == .now }) { section in groupSection(section, pinned: pinned, short: short) }
+            if showsAllPages {
+                ForEach(routes.sections.filter { $0.id == .now }) { section in groupSection(section, pinned: pinned, short: short) }
+            } else {
+                Section { ForEach(pinned.isEmpty ? places.first : [.home]) { tab in navigationItem(tab, pinned: pinned, short: short) } }
+            }
             if !pinned.isEmpty {
                 Section {
                     ForEach(pinned) { tab in navigationItem(tab, pinned: pinned, short: short) }
@@ -150,7 +206,15 @@ struct AOMSidebar: View, Equatable {
                         }
                 } header: { if !rail { sectionHeader("Favorites") } }
             }
-            ForEach(routes.sections.filter { $0.id != .now }) { section in groupSection(section, pinned: pinned, short: short) }
+            if showsAllPages {
+                ForEach(routes.sections.filter { $0.id != .now }) { section in groupSection(section, pinned: pinned, short: short) }
+            } else {
+                let others = places.first.filter { $0 != .home }
+                if !pinned.isEmpty, !others.isEmpty {
+                    Section { ForEach(others) { tab in navigationItem(tab, pinned: pinned, short: short) } }
+                }
+                if !places.more.isEmpty { moreSection(places.more, pinned: pinned, short: short) }
+            }
         }
         // 9.0 (second pass; HIG Sidebars, WWDC25 310 "remove these visual
         // effect views"): no background of AOM's own. The flat wash of the
@@ -196,7 +260,8 @@ struct AOMSidebar: View, Equatable {
         .accessibilityElement(children: .contain)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("sidebar.groups", ["groups": routes.sections.map(\.id.rawValue), "rail": rail,
-                                              "collapsed": collapsedRaw])
+                                              "collapsed": collapsedRaw, "all": showsAllPages,
+                                              "first": places.first.map(\.rawValue), "moreOpen": moreOpen])
 #endif
     }
 
@@ -226,7 +291,10 @@ struct AOMSidebar: View, Equatable {
     /// Favorites, the icon rail and the setup guide: rarely used, so behind
     /// one button instead of three.
     private func moreMenu(_ pinned: [AOMMainTab]) -> some View {
-        AOMIconMenu(label: "Sidebar Options", help: "Favorites, icon sidebar, sidebar content and the setup guide") {
+        AOMIconMenu(label: "Sidebar Options", help: "The pages shown, favorites, icon sidebar, sidebar content and the setup guide") {
+            Toggle("Show All Pages in Sidebar", isOn: $showsAllPages)
+            Menu("Pages Above More") { firstPageChoices }.disabled(showsAllPages)
+            Divider()
             Menu("Favorites (\(pinned.count) of \(AOMSidebarFavorites.limit))") { favoriteChoices(pinned) }
             Button("Icon Sidebar") { withAnimation(AOMMotion.panelCurve) { rail.toggle() } }
             Toggle("Show Content in Sidebar", isOn: $showsContent)
@@ -265,6 +333,28 @@ struct AOMSidebar: View, Equatable {
                 }
             }
         }
+    }
+
+    /// Which pages stand over More Pages. Today always does.
+    @ViewBuilder
+    private var firstPageChoices: some View {
+        ForEach(AOMMainTab.displayOrder.filter { $0 != .home }) { tab in
+            Toggle(tab.title, isOn: isFirst(tab))
+        }
+        Divider()
+        Button("Use the Usual Pages") { firstRaw = "" }.disabled(firstRaw.isEmpty)
+    }
+
+    private func isFirst(_ tab: AOMMainTab) -> Binding<Bool> {
+        Binding(get: { AOMSidebarFirstPages(raw: firstRaw).contains(tab) }, set: { first in
+            var pages = AOMSidebarFirstPages(raw: firstRaw)
+            pages.set(tab, first: first)
+            withAnimation(AOMMotion.panelCurve) {
+                firstRaw = pages.raw
+                // Its row goes where it can still be seen.
+                if !first, tab == selected { moreOpen = true }
+            }
+        })
     }
 
     @ViewBuilder
@@ -332,6 +422,7 @@ struct AOMSidebar: View, Equatable {
         }
         if tab != .home {
             Divider()
+            if !showsAllPages, !pinned.contains(tab) { Toggle("Keep Above More Pages", isOn: isFirst(tab)) }
             if let index = pinned.firstIndex(of: tab) {
                 Button("Remove from Favorites") {
                     favoritesRaw = AOMSidebarFavorites.updating(favoritesRaw, tab: tab, pinned: false)
@@ -408,6 +499,37 @@ struct AOMSidebarFolding: Equatable {
     }
 }
 
+/// Pure: the pages that stand in the sidebar by themselves; the others are
+/// under More Pages (9.18). Every page keeps its key, and its place in the
+/// View menu, the launcher and All Tools. Today is always one of them.
+struct AOMSidebarFirstPages: Equatable {
+    static let key = "AOMSidebarFirstPages"
+    static let allKey = "AOMSidebarShowsAllPages"
+    static let moreKey = "AOMSidebarMoreOpen"
+
+    /// What most people open AOM's window for.
+    static let usual: Set<AOMMainTab> = [.home, .capture, .clipboard, .snapping, .menuBar, .gestures, .audio]
+
+    private var chosen: Set<AOMMainTab>
+
+    /// The pages' raw values, comma-separated, as they are stored; empty: the usual ones.
+    init(raw: String) {
+        let pages = raw.split(separator: ",").compactMap { AOMMainTab(rawValue: String($0)) }
+        chosen = pages.isEmpty ? Self.usual : Set(pages).union([.home])
+    }
+
+    var raw: String {
+        chosen == Self.usual ? "" : AOMMainTab.displayOrder.filter(chosen.contains).map(\.rawValue).joined(separator: ",")
+    }
+
+    func contains(_ tab: AOMMainTab) -> Bool { chosen.contains(tab) }
+
+    mutating func set(_ tab: AOMMainTab, first: Bool) {
+        guard tab != .home else { return }
+        if first { chosen.insert(tab) } else { chosen.remove(tab) }
+    }
+}
+
 /// 9.0-d: the icon rail draws each row's glyph alone, centred.
 private struct AOMSidebarRailLabels: ViewModifier {
     let rail: Bool
@@ -476,6 +598,12 @@ struct AOMSidebarRoutes {
             }
             return tabs.isEmpty ? nil : Group(id: group, tabs: tabs)
         }
+    }
+
+    /// The same pages without their groups: those that come first, and the rest.
+    func places(first pages: AOMSidebarFirstPages) -> (first: [AOMMainTab], more: [AOMMainTab]) {
+        let all = sections.flatMap(\.tabs)
+        return (all.filter(pages.contains), all.filter { !pages.contains($0) })
     }
 }
 

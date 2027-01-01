@@ -3,7 +3,8 @@ import Foundation
 /// 9.16: one more account of an agent, beside the one its command is signed in
 /// to on this Mac. Each has a folder of its own that the agent's command keeps
 /// the sign-in in, as both makers describe it (`CLAUDE_CONFIG_DIR`,
-/// `CODEX_HOME`). AOM knows its name and its folder, never a token.
+/// `CODEX_HOME`). AOM knows its name and its folder. 9.18: one of Codex's can
+/// change places with the account Codex itself works with (`CodexExchange`).
 public struct AgentAccount: Codable, Equatable, Identifiable, Sendable {
     /// Eight letters of the time it was added, which is the name of its folder
     /// and the order of the accounts.
@@ -12,9 +13,12 @@ public struct AgentAccount: Codable, Equatable, Identifiable, Sendable {
     public var name: String
     /// Who is signed in, as the command itself says it.
     public var email: String?
+    /// 9.18: since when Codex itself works with this one. Its folder is empty
+    /// then: the sign-in is in `~/.codex`, and there is no second copy of it.
+    public var inCodexSince: Date?
 
-    public init(id: String, agent: CodingAgent, name: String, email: String? = nil) {
-        (self.id, self.agent, self.name, self.email) = (id, agent, name, email)
+    public init(id: String, agent: CodingAgent, name: String, email: String? = nil, inCodexSince: Date? = nil) {
+        (self.id, self.agent, self.name, self.email, self.inCodexSince) = (id, agent, name, email, inCodexSince)
     }
 
     /// "Codex 2" as it is, "Work" as "Codex · Work": beside no icon a name
@@ -29,6 +33,11 @@ public struct AgentAccount: Codable, Equatable, Identifiable, Sendable {
     public static func freeName(for agent: CodingAgent, among all: [AgentAccount]) -> String {
         let taken = Set(all.filter { $0.agent == agent }.map { $0.name.lowercased() })
         return (2...).lazy.map { "\(agent.shortName) \($0)" }.first { !taken.contains($0.lowercased()) } ?? agent.shortName
+    }
+
+    /// The account Codex came with, once another one takes its place.
+    public static func firstName(among all: [AgentAccount]) -> String {
+        all.contains { $0.agent == .codex && $0.name.lowercased() == "codex 1" } ? freeName(for: .codex, among: all) : "Codex 1"
     }
 
     /// What a person typed, or nil when there is nothing to call it.

@@ -146,7 +146,7 @@ struct AOMPanelClipsCard: View {
     }
 
     /// The panel is as tall as its page, so it follows the rows.
-    private func resized() { DispatchQueue.main.async { actions.resized() } }
+    private func resized() { actions.resized() }
 
     private func problem(_ state: AOMPanelClipboardState) -> some View {
         HStack(spacing: AOMSpace.x2) {

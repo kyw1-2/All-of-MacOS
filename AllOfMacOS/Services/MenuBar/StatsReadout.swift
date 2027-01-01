@@ -71,7 +71,7 @@ final class StatsReadout: ObservableObject {
         let now = Date()
         let elapsed = last.map { now.timeIntervalSince($0) }
         last = now
-        let continuous = elapsed.map { (0.1...6).contains($0) } ?? false
+        let continuous = elapsed.map { (0.1...Self.longest).contains($0) } ?? false
         let needsBaseline = !continuous && pin != .memory
         if waiting != needsBaseline { waiting = needsBaseline }
         if pin == .network {
@@ -94,13 +94,17 @@ final class StatsReadout: ObservableObject {
         if value != next { value = next }
     }
 
+    /// Readings further apart than this tell of no share between them: the Mac
+    /// slept, or nobody asked. Three of the slowest pace.
+    static let longest: TimeInterval = 30
+
     /// 9.10: macOS draws the whole status item again, twice, for each new
     /// title: most of what AOM used at rest went into a percentage that
     /// moved by a point. One that moved by less than three waits, ten
     /// seconds at most; the panel and Settings follow every reading.
-    static func isWorthDrawing(_ next: Value?, over shown: Value?, held: Int) -> Bool {
+    static func isWorthDrawing(_ next: Value?, over shown: Value?, held: Int, every: TimeInterval = 2) -> Bool {
         guard next != shown else { return false }
-        guard held < 4, let next, let shown, next.readings.map(\.id) == shown.readings.map(\.id) else { return true }
+        guard TimeInterval(held + 1) * every < 10, let next, let shown, next.readings.map(\.id) == shown.readings.map(\.id) else { return true }
         return zip(next.readings, shown.readings).contains { new, old in
             guard new.value.hasSuffix("%"), let now = Int(new.value.dropLast()), let then = Int(old.value.dropLast()) else {
                 return new.value != old.value
@@ -139,7 +143,7 @@ final class StatsReadout: ObservableObject {
     }
 
     static func network(from old: Counters, to new: Counters, elapsed: Double) -> Value? {
-        guard (0.1...6).contains(elapsed), !old.isEmpty, old.keys == new.keys else { return nil }
+        guard (0.1...longest).contains(elapsed), !old.isEmpty, old.keys == new.keys else { return nil }
         // A reset needs another baseline. Keep genuine 32-bit wraps.
         func valid(_ before: UInt32, _ after: UInt32) -> Bool {
             after >= before || (before > UInt32.max / 4 * 3 && after < UInt32.max / 4)

@@ -22,7 +22,9 @@ struct AOMMenuBarPanelActions {
     /// 6.5: the launcher bar at the top of the panel.
     /// 7.31: with the panel's search text, when there is one.
     var openLauncher: (String) -> Void = { query in MainActor.assumeIsolated { AOMLauncherController.shared.show(query: query) } }
-    /// 6.8: the panel's height changed (a session row came or went).
+    /// 6.8: the panel's height may have changed (a session row came or went).
+    /// 9.18: say it as often as it happens, from a view's update too: the
+    /// window is measured once for all of them, when they are done.
     var resized: () -> Void = {}
 }
 
@@ -209,10 +211,10 @@ struct AOMMenuBarPanel: View {
         .onAppear { HardwareCareModel.shared.refreshBattery() }
         // 9.3.1: each row that comes or goes, not only the first and the last:
         // muting the mic during Keep Awake pushed the page's foot out of sight.
-        .onChange(of: liveSessions.map(\.id)) { _, _ in DispatchQueue.main.async { actions.resized() } }
+        .onChange(of: liveSessions.map(\.id)) { _, _ in actions.resized() }
         // 7.40: the paused line comes and goes with the master switch.
-        .onChange(of: model.engineOn) { _, _ in DispatchQueue.main.async { actions.resized() } }
-        .onChange(of: model.clipboardIsEmpty) { _, _ in DispatchQueue.main.async { actions.resized() } }
+        .onChange(of: model.engineOn) { _, _ in actions.resized() }
+        .onChange(of: model.clipboardIsEmpty) { _, _ in actions.resized() }
         // 7.30: only while something counts down or records (the timer used
         // to wake every 5 s with the panel open, and was rebuilt per redraw).
         // 7.42.2: each second while recording, so the clock under Stop and Save reads true.

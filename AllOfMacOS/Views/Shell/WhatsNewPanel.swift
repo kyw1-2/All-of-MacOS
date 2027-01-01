@@ -29,6 +29,25 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.18
+        Item(version: "9.18.0", symbol: "menubar.rectangle", title: "The Panel Opens at Its Size",
+             detail: "It no longer grows step by step while it fills in, and unfolding the Codex or Claude list brings no scroll bar.",
+             note: "Faster"),
+        Item(version: "9.18.0", symbol: "hare", title: "Pages Come Back at Once",
+             detail: "Going back to a page you had open no longer draws every other open page with it.",
+             note: "Faster"),
+        Item(version: "9.18.0", symbol: "sidebar.left", title: "Seven Pages First",
+             detail: "The other six are under More Pages, with the keys they had. View › Show All Pages in Sidebar brings every page back.",
+             note: "New default"),
+        Item(version: "9.18.0", symbol: "gauge.with.dots.needle.50percent", title: "A Calmer Reading",
+             detail: "Processor, memory and network in the menu bar are read every 5 seconds. Settings › Menu Bar has 2 and 10 seconds too.",
+             note: "New default"),
+        Item(version: "9.18.0", symbol: "person.2", title: "Another Codex Account in One Press",
+             detail: "Use in Codex, in the menu bar panel’s list of accounts. The account that was there is kept.",
+             note: "New"),
+        Item(version: "9.18.0", symbol: "waveform.path.ecg", title: "What AOM Is Doing",
+             detail: "Settings › Modules shows AOM’s own use of the Mac, and which parts work now, each with its switch.",
+             note: "New"),
         // 9.17
         Item(version: "9.17.0", symbol: "lock.doc", title: "Nothing Written Over",
              detail: "Notes, folder rules and histories that can’t be read are kept as they are, never replaced by an empty one.",

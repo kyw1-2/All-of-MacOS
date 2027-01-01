@@ -5,6 +5,13 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.18 — one account in use
+
+Sources: `docs/AOM-9.18-Codex-Accounts.md`.
+
+- **Of several, the one in use has a check mark and the others the press that changes it** ("Use in Codex"), on the same line of their rows. No alert before it: the one that leaves is one press away.
+- **A change that has to close another app waits for that app's work** and says what it waits for, with Cancel beside it. It says why when it came to nothing, in its row, and never ends a program itself.
+
 ## 9.16.0 — what is so, and where you are
 
 Sources: `docs/AOM-9.16.0-UI-References.md`.
@@ -237,7 +244,12 @@ words as well.
 
 **Surfaces.**
 - *Sidebar*: the system's own list and glass (`List(.sidebar)`) with an icon tile per page and a soft plate in the
-  page's colour behind the selected one (`aomSoftSelection`, `aomRowPlate`), its title semibold, five groups — Now, Make, Arrange, Run, Machine — and a full-width Search field on top.
+  page's colour behind the selected one (`aomSoftSelection`, `aomRowPlate`), its title semibold, and a full-width Search field on top.
+  9.18: seven pages stand first — Today, Capture, Clipboard, Window Tiling, Menu Bar, Automation, Audio — and the other
+  six are under *More Pages*, folded (HIG Sidebars: disclosure controls keep the height manageable, and people choose
+  what is in it). Sidebar Options › Pages Above More and a row's own menu change which; View › Show All Pages in
+  Sidebar brings back the five groups (Now, Make, Arrange, Run, Machine). A page under More keeps its key, its place in
+  the View menu and every way to it, and opening it that way opens More.
   One footer row holds the "AOM is on" switch, the context, More and Settings; nothing critical sits there alone.
   9.4: a tile shows what its tool holds where that is one thing (`AOMSidebarTile`: the date, a
   copied colour or picture, the ring of a Focus round), and a row's end says one value (`AOMSidebarValue`: captures
@@ -563,7 +575,12 @@ actions, not a tile; Warmth and On-Screen Feedback are found by the panel's sear
 hand alone); the controls to add stand under what they are about (`AOMTileGroup`); Undo, Default Controls and Done
 share one row, and the first two are always in it. A tile that can't be used says why on its second line ("No access",
 "macOS 14.2"), on the smallest too. A right-click on any tile or meter begins with "Open Settings for …". What a tile
-reads goes through `aomTileReads` and nothing else: it begins as the tile is seen and ends with the panel.
+reads goes through `aomTileReads` and nothing else: it begins a tenth of a second after the tile is seen, once the page
+is drawn (9.18), and ends with the panel. The panel opens as high as that page was when it last came to rest, and asks
+for a new height once a frame at most: whoever changes the height calls `resized()`, never a turn later by itself.
+What unfolds in a page does so in `AOMStatusPanelController.unfold`, in the time the window takes to grow. Until the
+window is as high as its page, the page keeps its place and its width and has no bar (`AOMPanelScroll`); only one
+higher than the screen scrolls, and its bar lies over the margin: nothing in the panel is ever set narrower for a bar.
 
 ## Design rules
 
@@ -781,7 +798,8 @@ Retired in 9.0 (sources in `docs/AOM-9.0-UI-References.md`):
 - **The Hub archetype** (a greeting, the launcher field, three quick actions; until 8.18): Today's board — the
   day's ribbon and what comes next (Flighty; Things 3's Today with its calendar timeline).
 - **Thirteen pages in one flat list** (until 8.18): five groups whose titles fold (Reeder's folding sidebar; Bear
-  2's pinned sidebar).
+  2's pinned sidebar). Since 9.18 the groups are a choice: thirteen rows and five headings were still thirteen rows
+  to read before the one you wanted.
 - **The Live Strip** (8.18): it became the island, which also carries the HUDs.
 - **The launcher's scope menu** (7.67–8.18) and **⌘1–⌘9 to run a row**: scopes are chips on ⌘0–⌘5, so running a
   numbered row moved to ⌃1–⌃9 and, since those are macOS's keys to switch desktops, to ⌥1–⌥9 in 9.2.

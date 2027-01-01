@@ -201,26 +201,10 @@ final class SharedOutputRenderer {
             output.bus.add(id: id, render: render)
             return SourceToken(id: id, uid: uid, deviceID: device.id, bus: output.bus, isAirPlay: true)
         }
-        if let preparation = preparations[uid] {
-            // Nothing is started twice: the rest of it is waited for, but not
-            // for longer than a start can take.
-            let passed = DispatchSemaphore(value: 0)
-            Self.engineQueue.async { passed.signal() }
-            if passed.wait(timeout: .now() + 2) == .success { finish(preparation) }
-        }
-        if let existing = graphs[uid], existing.deviceID != device.id {
-            // A reconnected device may reuse its UID with a different object ID.
-            // The caller first moves/removes its old sources; never overwrite
-            // them. The old object is gone, so fading ones do not count.
-            guard existing.bus.hasNoLiveSources else { return nil }
-            graphs.removeValue(forKey: uid)
-            Self.engineQueue.async { existing.engine.stop() }
-        }
-        if graphs[uid] == nil {
-            guard let graph = makeGraph(uid: uid, device: device) else { return nil }
-            graphs[uid] = graph
-        }
-        guard let graph = graphs[uid], graph.failure == nil, graph.engine.isRunning else { return nil }
+        // 9.18: `prepareLocal` has started it. What was still starting was
+        // waited for here for up to two seconds, and what wasn't was started
+        // here, both with the main thread standing still.
+        guard let graph = graphs[uid], graph.deviceID == device.id, graph.failure == nil, graph.engine.isRunning else { return nil }
         let id = UUID()
         graph.bus.add(id: id, render: render)
         return SourceToken(id: id, uid: uid, deviceID: device.id, bus: graph.bus)
@@ -246,18 +230,45 @@ final class SharedOutputRenderer {
         init(device: AudioOutputDevice, bus: AppAudioRenderBus) { self.device = device; self.bus = bus }
     }
 
+    /// Outputs that didn't start, and when.
+    private var failures: [String: (deviceID: AudioDeviceID, at: TimeInterval)] = [:]
+    /// One that didn't start is said to have failed for this long, so that
+    /// whoever waited for it learns that; then a new try may be made.
+    nonisolated static let failureLasts: TimeInterval = 5
+
+    /// The last start of this output failed just now.
+    func hasFailed(_ device: AudioOutputDevice, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        guard preparations[device.uid] == nil, let failure = failures[device.uid], failure.deviceID == device.id else { return false }
+        return now - failure.at < Self.failureLasts
+    }
+
+    /// 9.18: whether `prepareLocal` comes before `addSource` for this output.
+    /// Not for one that runs, nor for one that failed just now: `addSource`
+    /// refuses that one at once.
+    func needsStart(_ device: AudioOutputDevice, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        if let graph = graphs[device.uid], graph.deviceID == device.id || !graph.bus.hasNoLiveSources { return false }
+        return !hasFailed(device, now: now)
+    }
+
     /// Starts a local output off the main thread, so that `addSource` finds
     /// it running. `ready` comes on the main thread, whether it started or
-    /// not: `addSource` says why it can't.
+    /// not: `addSource` refuses one that didn't.
     func prepareLocal(device: AudioOutputDevice, ready: (@MainActor () -> Void)? = nil) {
         let uid = device.uid
         if let preparation = preparations[uid] {
             if let ready { preparation.ready.append(ready) }
             return
         }
-        guard graphs[uid] == nil else {
-            if let ready { AOMMain.async(ready) }
-            return
+        if let existing = graphs[uid] {
+            // A reconnected device may reuse its UID with a different object
+            // ID. The caller first moves its old sources; they are never
+            // written over. The old object is gone, so fading ones do not count.
+            guard existing.deviceID != device.id, existing.bus.hasNoLiveSources else {
+                if let ready { AOMMain.async(ready) }
+                return
+            }
+            graphs.removeValue(forKey: uid)
+            Self.engineQueue.async { existing.engine.stop() }
         }
         let preparation = Preparation(device: device, bus: makeBus())
         if let ready { preparation.ready.append(ready) }
@@ -273,14 +284,14 @@ final class SharedOutputRenderer {
         let uid = preparation.device.uid
         guard preparations[uid] === preparation else { return }
         preparations[uid] = nil
-        if let started = preparation.started {
-            if graphs[uid] == nil, started.engine.isRunning {
-                let graph = adopt(started, bus: preparation.bus, uid: uid, device: preparation.device)
-                graphs[uid] = graph
-                retireIfIdle(graph, uid: uid)
-            } else {
-                Self.engineQueue.async { started.engine.stop() }
-            }
+        failures[uid] = nil
+        if let started = preparation.started, graphs[uid] == nil, started.engine.isRunning {
+            let graph = adopt(started, bus: preparation.bus, uid: uid, device: preparation.device)
+            graphs[uid] = graph
+            retireIfIdle(graph, uid: uid)
+        } else {
+            if let started = preparation.started { Self.engineQueue.async { started.engine.stop() } }
+            failures[uid] = (preparation.device.id, ProcessInfo.processInfo.systemUptime)
         }
         for ready in preparation.ready { AOMMain.async(ready) }
     }
@@ -291,11 +302,6 @@ final class SharedOutputRenderer {
         bus.setBoostPreset(masterBoostPreset)
         bus.setEffect(makeMasterEffect())
         return bus
-    }
-
-    private func makeGraph(uid: String, device: AudioOutputDevice) -> DeviceGraph? {
-        let bus = makeBus()
-        return Self.startEngine(device: device, bus: bus).map { adopt($0, bus: bus, uid: uid, device: device) }
     }
 
     /// Any thread.
@@ -504,6 +510,7 @@ final class SharedOutputRenderer {
         // One still being started is stopped behind that.
         for preparation in preparations.values { Self.engineQueue.async { preparation.started?.engine.stop() } }
         preparations.removeAll()
+        failures.removeAll()
         for graph in graphs.values { graph.engine.stop(); graph.bus.removeAll() }
         graphs.removeAll()
         return stopped

@@ -92,7 +92,7 @@ struct AppUpdateRow: View {
 
     var body: some View {
         HStack(spacing: AOMSpace.x3) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: row.app.url.path)).resizable().frame(width: 32, height: 32).accessibilityHidden(true)
+            Image(nsImage: AOMIconCache.file(row.app.url.path)).resizable().frame(width: 32, height: 32).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 Text(row.app.name).aomText(AOMFont.headline, AOMColor.text).lineLimit(1).truncationMode(.middle)
                 Text(words).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide).lineLimit(1).truncationMode(.middle)

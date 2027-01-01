@@ -34,7 +34,7 @@ struct AOMAgentUsageCard: View {
             resized()
             if !isPreview { monitor.askAll() }
         }
-        .onChange(of: cells.map { [$0.id] + $0.lines.map { String($0.id) } }) { _, _ in DispatchQueue.main.async(execute: resized) }
+        .onChange(of: cells.map { [$0.id] + $0.lines.map { String($0.id) } }) { _, _ in resized() }
     }
 
     private func open() {
@@ -57,12 +57,12 @@ struct AOMAgentUsageLine: View {
 
     private func dismiss() {
         let previous = selected ?? Self.more
-        (isListed, selected) = (false, nil)
+        AOMStatusPanelController.unfold { (isListed, selected) = (false, nil) }
         DispatchQueue.main.async { ringFocus = previous }
     }
 
     private func press(_ id: String?) {
-        if isListed, selected == id { dismiss() } else { (isListed, selected) = (true, id) }
+        if isListed, selected == id { dismiss() } else { AOMStatusPanelController.unfold { (isListed, selected) = (true, id) } }
     }
 
     private func isOpen(_ id: String?) -> Bool { isListed && selected == id }
@@ -101,8 +101,9 @@ struct AOMAgentUsageLine: View {
                 AOMDivider()
                 AOMAgentUsageList(cells: cells, selected: $selected, refresh: refresh, close: dismiss, open: open)
                     .padding(.horizontal, AOMSpace.x2)
+                    .transition(.opacity)
                     // "Refreshing…", a problem or a further limit makes it taller while it is open.
-                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in DispatchQueue.main.async(execute: resized) }
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in resized() }
             }
         }
         #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -115,13 +116,13 @@ struct AOMAgentUsageLine: View {
         // Opened from elsewhere: the tile on Tools.
         .onAppear { if AOMAgentUsageList.takeWish() { isListed = true } }
         .onReceive(NotificationCenter.default.publisher(for: AOMAgentUsageList.wished)) { _ in
-            if AOMAgentUsageList.takeWish() { (isListed, selected) = (true, nil) }
+            if AOMAgentUsageList.takeWish() { AOMStatusPanelController.unfold { (isListed, selected) = (true, nil) } }
         }
         .onChange(of: isListed) { _, _ in
             holdEscape()
-            DispatchQueue.main.async(execute: resized)
+            resized()
         }
-        .onChange(of: selected) { _, _ in DispatchQueue.main.async(execute: resized) }
+        .onChange(of: selected) { _, _ in resized() }
         .onChange(of: cells.map(\.id)) { _, ids in
             if let selected, !ids.contains(selected) { self.selected = nil }
         }
@@ -176,11 +177,16 @@ struct AOMAgentUsageButton<Style: ButtonStyle, Content: View>: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(cell.signsIn ? "Opens its sign-in in your browser" : "Show usage details and refresh options")
             .aomPopover(isPresented: $showing) {
-                AOMUsageDetails(cell: cell, close: { showing = false }, open: open)
+                // 9.18 (AOM-UX-04): Done and Esc give the keys back to the
+                // button. A click somewhere else took them there, and they
+                // jumped back.
+                AOMUsageDetails(cell: cell, close: {
+                    showing = false
+                    DispatchQueue.main.async { focused = true }
+                }, open: open)
                     .padding(AOMSpace.x4)
                     .frame(width: AOMSize.menuPanelWidth)
             }
-            .onChange(of: showing) { _, visible in if !visible { focused = true } }
     }
 }
 
@@ -204,6 +210,7 @@ struct AOMUsageDetails: View {
             AOMUsageProblem(cell: cell)
             AOMUsageReadings(cell: cell)
             AOMUsageSetUp(cell: cell)
+            AOMCodexUseLine(cell: cell)
             AOMDivider()
             HStack {
                 AOMUsageRefresh(cell: cell)
@@ -367,6 +374,8 @@ enum AOMAgentUsage {
         let agent: CodingAgent
         /// 9.16: nil is the one the agent works with on this Mac.
         var account: AgentAccount? = nil
+        /// 9.18: what the account Codex works with is called, once there was another.
+        var ownTitle: String? = nil
         /// Of the limit with the least left, as in the menu bar. nil: nobody
         /// told it lately, and the ring is dotted.
         let percent: Int?
@@ -384,7 +393,7 @@ enum AOMAgentUsage {
 
         /// Its word is the action: nothing to read first, one press.
         var signsIn: Bool { canSetUp && trouble == .signedOut }
-        var title: String { account?.title ?? agent.name }
+        var title: String { account?.title ?? ownTitle ?? agent.name }
         @MainActor var email: String? { account?.email ?? (account == nil ? AgentAccounts.shared.owners[agent] : nil) }
 
         @MainActor func signIn() {
@@ -425,12 +434,12 @@ enum AOMAgentUsage {
     /// One for each agent. Where it counts its models apart, the fullest
     /// stands for each length; the others are in the help.
     static func cells(_ limits: [AgentLimit], troubles: [CodingAgent: AgentTrouble], present: Set<CodingAgent>,
-                      steps: [CodingAgent: AgentSetUp.Step] = [:], asking: Set<CodingAgent> = [], now: Date) -> [Cell] {
+                      steps: [CodingAgent: AgentSetUp.Step] = [:], asking: Set<CodingAgent> = [], titles: [CodingAgent: String] = [:], now: Date) -> [Cell] {
         CodingAgent.allCases.compactMap { agent in
             let own = limits.filter { $0.agent == agent && $0.account == nil }
             guard !own.isEmpty || present.contains(agent) else { return nil }
             let trouble = troubles[agent], step = steps[agent]
-            return cell(agent, nil, own, trouble: trouble, step: step, busy: asking.contains(agent), problem: nil,
+            return cell(agent, nil, title: titles[agent], own, trouble: trouble, step: step, busy: asking.contains(agent), problem: nil,
                         canSetUp: step == nil && AgentSetUp.title(trouble, of: agent) != nil, now: now)
         }
     }
@@ -446,9 +455,9 @@ enum AOMAgentUsage {
         }
     }
 
-    private static func cell(_ agent: CodingAgent, _ account: AgentAccount?, _ own: [AgentLimit], trouble: AgentTrouble?, step: AgentSetUp.Step?,
+    private static func cell(_ agent: CodingAgent, _ account: AgentAccount?, title ownTitle: String? = nil, _ own: [AgentLimit], trouble: AgentTrouble?, step: AgentSetUp.Step?,
                              busy: Bool, problem: String?, canSetUp: Bool, now: Date) -> Cell {
-        let title = account?.title ?? agent.name
+        let title = account?.title ?? ownTitle ?? agent.name
         let known = own.map { limit in
             let name = [limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst
             return [name + ": " + AgentLimitsMonitor.words(limit, now: now), AgentLimitsMonitor.age(limit, now: now)].compactMap { $0 }.joined(separator: ", ")
@@ -459,7 +468,7 @@ enum AOMAgentUsage {
             let why = step.map(AgentSetUp.words) ?? problem ?? trouble.map { AgentLimitsMonitor.words($0, of: agent) }
                 ?? (busy ? "Checking usage…" : reason(own, now: now))
             let fallback = busy ? "Asking…" : word(own, now: now)
-            return Cell(agent: agent, account: account, percent: nil, lines: [], word: step.map(word) ?? trouble.map(word) ?? fallback,
+            return Cell(agent: agent, account: account, ownTitle: ownTitle, percent: nil, lines: [], word: step.map(word) ?? trouble.map(word) ?? fallback,
                         canSetUp: canSetUp && trouble != nil,
                         help: ([title, why] + known).joined(separator: "\n"), readings: own, trouble: trouble, reason: why, now: now)
         }
@@ -468,7 +477,7 @@ enum AOMAgentUsage {
             guard let shown = AgentLimits.tightest(these, at: now) ?? these.first else { return nil }
             return Line(id: minutes, title: shown.short, percent: shown.isOver(at: now) ? nil : shown.percent, isLead: lead.minutes == minutes)
         }
-        return Cell(agent: agent, account: account, percent: lead.percent, lines: lines, word: nil, canSetUp: false, help: ([title] + known).joined(separator: "\n"),
+        return Cell(agent: agent, account: account, ownTitle: ownTitle, percent: lead.percent, lines: lines, word: nil, canSetUp: false, help: ([title] + known).joined(separator: "\n"),
                     readings: own, trouble: trouble,
                     reason: busy ? "Refreshing…" : problem ?? (trouble == .missing ? "From local activity" : trouble.map { AgentLimitsMonitor.words($0, of: agent) }), now: now)
     }
@@ -634,6 +643,9 @@ struct AOMAgentUsageRow: View {
 struct AOMAgentMark: View {
     let agent: CodingAgent
     @MainActor static var icons: [CodingAgent: NSImage] = [:]
+    /// When an agent's app was last looked for in vain. 9.18: the menu bar's
+    /// title asked macOS for it again with every reading.
+    @MainActor private static var missed: [CodingAgent: TimeInterval] = [:]
 
     var body: some View {
         if let icon = Self.icon(agent) {
@@ -645,7 +657,12 @@ struct AOMAgentMark: View {
 
     @MainActor static func icon(_ agent: CodingAgent) -> NSImage? {
         if let known = icons[agent] { return known }
-        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: agent.appID) else { return nil }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = missed[agent], now - last < 600 { return nil }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: agent.appID) else {
+            missed[agent] = now
+            return nil
+        }
         let icon = NSWorkspace.shared.icon(forFile: app.path)
         icons[agent] = icon
         return icon
