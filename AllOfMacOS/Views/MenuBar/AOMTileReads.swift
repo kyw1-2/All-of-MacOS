@@ -8,6 +8,11 @@ import SwiftUI
 final class AOMTileReads {
     static let shared = AOMTileReads()
     private var ends: [String: () -> Void] = [:]
+    /// Tiles that have come, and whose readings haven't begun.
+    private var waiting: [String: Task<Void, Never>] = [:]
+    /// 9.18 (AOM-UX-03): the page is drawn first. What a reading found went
+    /// into the page while it was still being laid out.
+    static let settles: Duration = .milliseconds(100)
 
     /// The readings that run now.
     var names: [String] { ends.keys.sorted() }
@@ -18,10 +23,26 @@ final class AOMTileReads {
         start()
     }
 
-    func end(_ name: String) { ends.removeValue(forKey: name)?() }
+    /// Begins once the page has settled, unless its tile is gone by then.
+    func beginSoon(_ name: String, _ start: @escaping @MainActor () -> Void, end: @escaping () -> Void) {
+        guard ends[name] == nil, waiting[name] == nil else { return }
+        waiting[name] = Task { [weak self] in
+            try? await Task.sleep(for: Self.settles)
+            guard !Task.isCancelled, let self else { return }
+            waiting[name] = nil
+            begin(name, start, end: end)
+        }
+    }
+
+    func end(_ name: String) {
+        waiting.removeValue(forKey: name)?.cancel()
+        ends.removeValue(forKey: name)?()
+    }
 
     /// The panel has closed.
     func endAll() {
+        waiting.values.forEach { $0.cancel() }
+        waiting = [:]
         let all = ends.values
         ends = [:]
         all.forEach { $0() }
@@ -46,7 +67,7 @@ private struct AOMTileReading: ViewModifier {
         content
             .onAppear {
                 let name = "\(name) \(id)"
-                AOMTileReads.shared.begin(name) { start(name) } end: { end(name) }
+                AOMTileReads.shared.beginSoon(name) { start(name) } end: { end(name) }
             }
             .onDisappear { AOMTileReads.shared.end("\(name) \(id)") }
     }

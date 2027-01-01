@@ -22,12 +22,33 @@ final class PinnedWindowCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
     let videoLayer = AVSampleBufferDisplayLayer()
     private let makeStream: (SCStreamConfiguration, PinnedWindowCapture) throws -> any WindowPinCaptureStream
-    private var stream: (any WindowPinCaptureStream)?
+    private var stream: (any WindowPinCaptureStream)? { didSet { admit() } }
     private var applied: Configuration?
-    private(set) var desired: Configuration?
+    private(set) var desired: Configuration? { didSet { admit() } }
     private var worker: Task<Void, Never>?
-    private(set) var isClosed = false
-    private(set) var hasFrame = false
+    private(set) var isClosed = false { didSet { admit() } }
+    private(set) var hasFrame = false { didSet { if oldValue != hasFrame, !hasFrame { intake.withValue { $0.hasFrame = false } } } }
+
+    /// 9.18: the pictures go to the layer on a queue of their own. They came on
+    /// the main thread, up to sixty times a second for each pinned window,
+    /// with every key, click and panel waiting behind them, and were late
+    /// themselves whenever AOM was busy.
+    nonisolated private static let frames = DispatchQueue(label: "com.kyw.allofmacos.pinned-window.frames", qos: .userInteractive)
+
+    /// What that queue goes by: the stream whose pictures are wanted now.
+    private struct Intake {
+        let renderer: AVSampleBufferVideoRenderer
+        var stream: ObjectIdentifier?
+        var hasFrame = false
+    }
+    nonisolated private let intake: AOMLocked<Intake>
+
+    /// Once this has returned no picture of a stream that isn't wanted comes on
+    /// the layer any more.
+    private func admit() {
+        let wanted = isClosed || desired == nil ? nil : stream.map { ObjectIdentifier($0) }
+        intake.withValue { if $0.stream != wanted { ($0.stream, $0.hasFrame) = (wanted, false) } }
+    }
     private(set) var failure: Error?
     var onFrame: (() -> Void)?
     var onFailure: ((Error) -> Void)?
@@ -39,9 +60,10 @@ final class PinnedWindowCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     init(filter: SCContentFilter) {
         makeStream = { configuration, owner in
             let stream = SCStream(filter: filter, configuration: configuration, delegate: owner)
-            try stream.addStreamOutput(owner, type: .screen, sampleHandlerQueue: .main)
+            try stream.addStreamOutput(owner, type: .screen, sampleHandlerQueue: PinnedWindowCapture.frames)
             return stream
         }
+        intake = AOMLocked(Intake(renderer: videoLayer.sampleBufferRenderer))
         super.init()
         videoLayer.videoGravity = .resizeAspect
         videoLayer.backgroundColor = NSColor.clear.cgColor
@@ -144,13 +166,20 @@ final class PinnedWindowCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 as? [[SCStreamFrameInfo: Any]],
               let status = attachments.first?[.status] as? Int,
               status == SCFrameStatus.complete.rawValue else { return }
-        // The stream explicitly delivers on .main; no unbounded Task per frame.
-        MainActor.assumeIsolated {
-            guard self.stream === stream, desired != nil, !isClosed else { return }
-            if videoLayer.status == .failed { videoLayer.flush() }
-            guard videoLayer.isReadyForMoreMediaData else { return }
-            videoLayer.enqueue(sampleBuffer)
-            if !hasFrame { hasFrame = true; onFrame?() }
+        // On `frames`; the main thread hears of the first one alone.
+        let isFirst = intake.withValue { intake in
+            guard intake.stream == ObjectIdentifier(stream) else { return false }
+            if intake.renderer.status == .failed { intake.renderer.flush() }
+            guard intake.renderer.isReadyForMoreMediaData else { return false }
+            intake.renderer.enqueue(sampleBuffer)
+            defer { intake.hasFrame = true }
+            return !intake.hasFrame
+        }
+        guard isFirst else { return }
+        AOMMain.async { [weak self] in
+            guard let self, self.stream === stream, desired != nil, !isClosed, !hasFrame else { return }
+            hasFrame = true
+            onFrame?()
         }
     }
 

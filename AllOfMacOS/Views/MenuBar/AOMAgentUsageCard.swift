@@ -176,11 +176,16 @@ struct AOMAgentUsageButton<Style: ButtonStyle, Content: View>: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(cell.signsIn ? "Opens its sign-in in your browser" : "Show usage details and refresh options")
             .aomPopover(isPresented: $showing) {
-                AOMUsageDetails(cell: cell, close: { showing = false }, open: open)
+                // 9.18 (AOM-UX-04): Done and Esc give the keys back to the
+                // button. A click somewhere else took them there, and they
+                // jumped back.
+                AOMUsageDetails(cell: cell, close: {
+                    showing = false
+                    DispatchQueue.main.async { focused = true }
+                }, open: open)
                     .padding(AOMSpace.x4)
                     .frame(width: AOMSize.menuPanelWidth)
             }
-            .onChange(of: showing) { _, visible in if !visible { focused = true } }
     }
 }
 

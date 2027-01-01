@@ -601,23 +601,29 @@ enum MenuBarPresets {
         return update { upserting(Preset(name: trimmed, sections: MenuBarSectionStore.all), into: $0) }
     }
 
+    /// False, here and below, when what is stored can't be read: then nothing
+    /// is changed (9.18: and the page says so). An applied preset is taken
+    /// off first, so that none stays applied that isn't there any more.
     @MainActor
-    static func delete(_ name: String) {
-        guard update({ list in list.filter { $0.name != name } }) else { return }
-        if applied == name { removeApplied() }
+    @discardableResult
+    static func delete(_ name: String) -> Bool {
+        guard read(.standard) != nil, applied != name || removeApplied() else { return false }
+        return update { list in list.filter { $0.name != name } }
     }
 
     /// 7.40.2: Undo for Delete Preset: the preset comes back, applied again
     /// when it was the applied one.
     @MainActor
-    static func restore(_ preset: Preset, wasApplied: Bool) {
-        guard update({ upserting(preset, into: $0) }) else { return }
-        if wasApplied { apply(preset.name) }
+    @discardableResult
+    static func restore(_ preset: Preset, wasApplied: Bool) -> Bool {
+        guard update({ upserting(preset, into: $0) }) else { return false }
+        return !wasApplied || apply(preset.name)
     }
 
     @MainActor
-    static func apply(_ name: String) {
-        guard let preset = all.first(where: { $0.name == name }) else { return }
+    @discardableResult
+    static func apply(_ name: String) -> Bool {
+        guard let preset = all.first(where: { $0.name == name }) else { return false }
         if applied == nil, let data = try? JSONEncoder().encode(MenuBarSectionStore.all) {
             UserDefaults.standard.set(data, forKey: baseKey)
         }
@@ -625,19 +631,22 @@ enum MenuBarPresets {
         UserDefaults.standard.set(name, forKey: appliedKey)
         MenuBarLayoutModel.shared.reloadSections()
         MenuBarHider.shared.reapply()
+        return true
     }
 
     @MainActor
-    static func removeApplied() {
-        guard applied != nil else { return }
+    @discardableResult
+    static func removeApplied() -> Bool {
+        guard applied != nil else { return true }
         if let object = UserDefaults.standard.object(forKey: baseKey) {
             guard let data = object as? Data,
-                  let base = try? JSONDecoder().decode([String: MenuBarSection].self, from: data) else { return }
+                  let base = try? JSONDecoder().decode([String: MenuBarSection].self, from: data) else { return false }
             MenuBarSectionStore.replaceAll(base)
         }
         UserDefaults.standard.removeObject(forKey: appliedKey)
         UserDefaults.standard.removeObject(forKey: baseKey)
         MenuBarLayoutModel.shared.reloadSections()
         MenuBarHider.shared.reapply()
+        return true
     }
 }

@@ -32,6 +32,8 @@ final class AppAudioEngine {
         var sampleRate: Double = 48000
         var outputSampleRate: Double = 48000
         var sourceToken: SharedOutputRenderer.SourceToken?
+        /// The output that is being started for this app to go over to.
+        var movingTo: AudioDeviceID?
         var transport: AppAudioTransport?
         /// The output is an AirPlay receiver (either path).
         var isAirPlay = false
@@ -967,6 +969,10 @@ final class AppAudioEngine {
                     MainActor.assumeIsolated { SharedOutputRenderer.shared.isAttached(token) }
                 } ?? false)
                 if !attached || session.outputUID != uid || session.sourceToken?.deviceID != device.id {
+                    if !snapshot.isAirPlay(device), MainActor.assumeIsolated({ SharedOutputRenderer.shared.needsStart(device) }) {
+                        moveOnceStarted(session, to: device)
+                        continue
+                    }
                     guard moveOutput(session, device: device, isAirPlay: snapshot.isAirPlay(device)) else {
                         errors[app.pid] = "Couldn't move audio to \(device.name). Previous output retained; use Reconnect to retry."
                         // If the previous object vanished, retaining its mute
@@ -1125,6 +1131,30 @@ final class AppAudioEngine {
                     return
                 }
                 self.wake(session)
+            }
+        }
+    }
+
+    /// 9.18 (PERF-05): an app goes over to an output that doesn't run yet when
+    /// it does, and plays on where it is meanwhile. The output was started on
+    /// the main thread, and a headset can take a second over that.
+    private func moveOnceStarted(_ session: Session, to device: AudioOutputDevice) {
+        guard session.movingTo != device.id else { return }
+        session.movingTo = device.id
+        MainActor.assumeIsolated {
+            SharedOutputRenderer.shared.prepareLocal(device: device) { [weak self, weak session] in
+                guard let self, let session, session.movingTo == device.id else { return }
+                session.movingTo = nil
+                guard self.sessions[session.pid] === session else { return }
+                let snapshot = self.controlSnapshot
+                if !session.isResting, snapshot.targetOutputUID(for: session.bundleID) == device.uid,
+                   snapshot.device(uid: device.uid)?.id == device.id,
+                   snapshot.knownTransport(of: device) != nil, !snapshot.isAirPlay(device),
+                   self.moveOutput(session, device: device, isAirPlay: false) {
+                    session.box.takeUnretainedValue().deviceGain = snapshot.softwareGain(uid: device.uid)
+                }
+                // It says so where the app couldn't be moved.
+                self.scheduleSync()
             }
         }
     }
@@ -1380,15 +1410,73 @@ final class AppAudioEngine {
         LocalAudioCapture.queue.async { [weak self] in
             let made = Result { try LocalAudioCapture.make(pid: pid, bundleID: bundleID, processIDs: ids, isAirPlay: isAirPlay) }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.attaching[pid] == ticket else {
-                    // Stopped, switched off or asleep meanwhile.
+                guard let self else {
                     if case .success(let capture) = made { capture.discard() }
                     return
                 }
-                self.attaching[pid] = nil
-                self.captureMade(made, pid: pid, bundleID: bundleID, ids: ids, isAirPlay: isAirPlay)
+                self.captureArrived(made, ticket: ticket, pid: pid, bundleID: bundleID, ids: ids, isAirPlay: isAirPlay)
             }
         }
+    }
+
+    /// A capture on its way to its output: whoever takes it, or gives it up.
+    private final class WaitingCapture {
+        private var capture: LocalAudioCapture?
+        init(_ capture: LocalAudioCapture) { self.capture = capture }
+        func take() -> LocalAudioCapture? {
+            defer { capture = nil }
+            return capture
+        }
+    }
+
+    /// The app makes no sound while its capture waits for an output. After
+    /// this it plays by itself until the output runs.
+    static let longestSilentWait: TimeInterval = 2
+
+    /// 9.18 (PERF-05): the capture is often there before its output runs. The
+    /// main thread waited for that, for up to two seconds with a headset that
+    /// takes its time; every key, click and gesture AOM looks at waited too.
+    private func captureArrived(_ made: Result<LocalAudioCapture, Error>, ticket: UUID, pid: pid_t, bundleID: String,
+                                ids: [AudioObjectID], isAirPlay: Bool) {
+        guard attaching[pid] == ticket else {
+            // Stopped, switched off or asleep meanwhile.
+            if case .success(let capture) = made { capture.discard() }
+            return
+        }
+        let target = controlSnapshot.targetOutputUID(for: bundleID).flatMap { controlSnapshot.device(uid: $0) }
+        guard case .success(let capture) = made, !isAirPlay, let device = target, !controlSnapshot.isAirPlay(device),
+              MainActor.assumeIsolated({ SharedOutputRenderer.shared.needsStart(device) }) else {
+            attaching[pid] = nil
+            captureMade(made, pid: pid, bundleID: bundleID, ids: ids, isAirPlay: isAirPlay)
+            return
+        }
+        let waiting = WaitingCapture(capture)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestSilentWait) { waiting.take()?.discard() }
+        MainActor.assumeIsolated {
+            SharedOutputRenderer.shared.prepareLocal(device: device) { [weak self] in
+                let capture = waiting.take()
+                guard let self, self.attaching[pid] == ticket else {
+                    capture?.discard()
+                    return
+                }
+                if let capture {
+                    self.captureArrived(.success(capture), ticket: ticket, pid: pid, bundleID: bundleID, ids: ids, isAirPlay: isAirPlay)
+                    return
+                }
+                self.attaching[pid] = nil
+                if SharedOutputRenderer.shared.hasFailed(device) {
+                    self.errors[pid] = Self.cannotPlay(through: device)
+                    self.settle(nil, pid: pid, bundleID: bundleID, ids: ids, snapshot: self.controlSnapshot, direct: false)
+                    NotificationCenter.default.post(name: .aomAudioAppsChanged, object: nil)
+                } else {
+                    self.scheduleSync()
+                }
+            }
+        }
+    }
+
+    private static func cannotPlay(through device: AudioOutputDevice) -> String {
+        "Can't play through \(device.name). Choose another output or reconnect it."
     }
 
     private func captureMade(_ made: Result<LocalAudioCapture, Error>, pid: pid_t, bundleID: String, ids: [AudioObjectID], isAirPlay: Bool) {
@@ -1540,7 +1628,7 @@ final class AppAudioEngine {
         guard let source = MainActor.assumeIsolated({ SharedOutputRenderer.shared.addSource(
             device: device, isAirPlay: isAirPlay,
             render: { transport.render(frames: $0, output: $1, mixer: mixer, allowWaiting: isAirPlay) }) }) else {
-            errors[pid] = "Can't play through \(device.name). Choose another output or reconnect it."
+            errors[pid] = Self.cannotPlay(through: device)
             return nil
         }
         let session = Session(pid: pid, bundleID: bundleID, tapID: capture.tapID, aggregateID: capture.aggregateID,
