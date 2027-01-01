@@ -92,11 +92,16 @@ public enum AOMArchive {
 
     // MARK: Pure
 
+    // POSIX separators are bytes, even before a combining character.
+    static func pathParts(_ path: String) -> [String] {
+        path.utf8.split(separator: 47).map { String(decoding: $0, as: UTF8.self) }
+    }
+
     /// A safe relative path for an entry, or nil: no absolute path, no `..`
     /// component, no NUL, nothing empty after cleaning.
     public static func safeRelativePath(_ path: String) -> String? {
-        guard !path.contains("\0"), !path.hasPrefix("/"), !path.hasPrefix("~") else { return nil }
-        let parts = path.split(separator: "/", omittingEmptySubsequences: true).filter { $0 != "." }
+        guard !path.contains("\0"), path.utf8.first != 47, !path.hasPrefix("~") else { return nil }
+        let parts = pathParts(path).filter { $0 != "." }
         guard !parts.isEmpty, !parts.contains("..") else { return nil }
         return parts.joined(separator: "/")
     }
@@ -106,8 +111,8 @@ public enum AOMArchive {
     /// `..` only at its start: after another link's name it would go up from
     /// wherever that link leads, which the names alone don't show.
     public static func linkStaysInside(_ target: String, from parts: [String]) -> Bool {
-        guard !target.isEmpty, !target.contains("\0"), !target.hasPrefix("/") else { return false }
-        let steps = target.split(separator: "/").filter { $0 != "." }
+        guard !target.isEmpty, !target.contains("\0"), target.utf8.first != 47 else { return false }
+        let steps = pathParts(target).filter { $0 != "." }
         let up = steps.prefix { $0 == ".." }.count
         return up <= parts.count && !steps.dropFirst(up).contains("..")
     }
@@ -295,7 +300,7 @@ public enum AOMArchive {
             guard target.path.hasPrefix(root.path + "/") else {
                 result.skipped.append(AOMJobFailure(path, "outside the folder")); archive_read_data_skip(reader); continue
             }
-            let parts = relative.split(separator: "/").map(String.init)
+            let parts = pathParts(relative)
             // 7.29.2: a tar or cpio hard link carries no data of its own;
             // written as a plain file it came out empty. It becomes a copy of
             // the file it names when that one was unpacked here, else it's

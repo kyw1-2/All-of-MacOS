@@ -171,7 +171,7 @@ public enum ZipArchive {
     /// Pure: a stored path's parts, or nil when it would climb out ("..")
     /// or is empty. A leading "/" is dropped (the path stays inside).
     public static func safeComponents(_ path: String) -> [String]? {
-        let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init).filter { $0 != "." }
+        let parts = AOMArchive.pathParts(path).filter { $0 != "." }
         guard !parts.isEmpty, !parts.contains(".."), !parts.contains(where: { $0.contains("\0") }) else { return nil }
         return parts
     }

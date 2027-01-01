@@ -26,3 +26,14 @@ extension AOM920ArchiveTests {
         XCTAssertEqual(try Data(contentsOf: url), bytes)
     }
 }
+
+extension AOM920ArchiveTests {
+    func testCombiningMarkCannotConcealAPathSeparator() {
+        let path = String(decoding: [46, 46, 47, 0xcc, 0x81, 120], as: UTF8.self)
+        XCTAssertNil(AOMArchive.safeRelativePath(path))
+        XCTAssertNil(ZipArchive.safeComponents(path))
+        XCTAssertFalse(AOMArchive.linkStaysInside(path, from: []))
+        XCTAssertFalse(AOMArchive.linkStaysInside("/\u{301}x", from: ["folder"]))
+        XCTAssertEqual(ZipArchive.safeComponents("한/\u{301}x"), ["한", "\u{301}x"])
+    }
+}
