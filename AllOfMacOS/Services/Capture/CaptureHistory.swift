@@ -604,15 +604,16 @@ final class CaptureHistory: ObservableObject {
     private func load() -> Set<UUID>? {
         captureHistoryIOQueue.sync {}
         let data: Data
-        do { data = try Data(contentsOf: manifestURL) } catch {
+        do {
+            guard let bytes = try AOMCheckedFile.readIfPresent(manifestURL) else { return nil }
+            data = bytes
+        } catch {
             // 7.35 (P1-05): an index that exists but can't be read right now
             // (a disk or permission hiccup) is not an empty history: writes
             // wait, and each save first tries to read it again and merge.
-            if FileManager.default.fileExists(atPath: manifestURL.path) {
-                manifestWritesBlocked = true
-                manifestUnreadable = true
-                GestureLog.shared.logFromAnyThread("Capture history: the index couldn't be read (\(error.localizedDescription)); saving waits until it can.", level: .error)
-            }
+            manifestWritesBlocked = true
+            manifestUnreadable = true
+            GestureLog.shared.logFromAnyThread("Capture history: the index couldn't be read (\(error.localizedDescription)); saving waits until it can.", level: .error)
             return nil
         }
         return load(from: data)
@@ -626,19 +627,22 @@ final class CaptureHistory: ObservableObject {
         entries = []
         manifestUnreadable = false
         manifestWritesBlocked = false
-        _ = load(from: data)
-        let older = Set(entries.map(\.id))
-        entries = (newer.filter { !older.contains($0.id) } + entries).sorted { $0.capturedAt > $1.capturedAt }
-        persistIndex()
+        _ = load(from: data, retrying: true)
+        // Rebuilding from PNGs also finds the new captures, but cannot recover
+        // their kind, external file or pin. Publish only the merged snapshot.
+        let live = Set(newer.map(\.id))
+        entries = (newer + entries.filter { !live.contains($0.id) }).sorted { $0.capturedAt > $1.capturedAt }
+        trim()
     }
 
-    private func load(from data: Data) -> Set<UUID>? {
+    private func load(from data: Data, retrying: Bool = false) -> Set<UUID>? {
         guard let records = try? JSONDecoder().decode([Record].self, from: data) else {
             // 3.3.1 archive hardening: an unreadable manifest used to load as an
             // empty history, and the next capture overwrote it — every earlier
             // entry, pins included, was gone although its PNG was still here.
             // Keep the bytes under a new name, then rebuild from the cache.
             recoverFromUnreadableManifest(data)
+            if !retrying { persistIndex() }
             return nil
         }
         // The file name is always derived from the validated UUID and stays in
@@ -681,7 +685,7 @@ final class CaptureHistory: ObservableObject {
             partialIndex = CapturePartialIndex(original: data, visible: Set(entries.map(\.id)),
                                                count: seenIDs.count - entries.count)
         }
-        trim(persistIfUnchanged: partialIndex == nil)
+        if !retrying { trim(persistIfUnchanged: partialIndex == nil) }
         // Include referenced IDs even if a PNG could not be opened at launch.
         return seenIDs
     }
@@ -730,7 +734,6 @@ final class CaptureHistory: ObservableObject {
         entries = rebuilt.sorted { $0.capturedAt > $1.capturedAt }
         let rebuiltCount = entries.count
         historyLog.notice("Rebuilt \(rebuiltCount) entries from the cache (kept pinned); unreadable manifest kept as \(preserved.lastPathComponent, privacy: .public)")
-        persistIndex()
     }
 
     /// Set when an unreadable manifest could not be preserved: the history
