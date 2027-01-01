@@ -38,7 +38,7 @@ struct FocusIdleAppsSection: View {
                                        isPaused: idle.isPaused, isResting: idle.isResting, canHear: !FocusSystemProbes.isAudioCheckUnsupported)
             AOMStateRow(state) {
                 if !idle.moduleOn {
-                    Button("Turn On Focus") { _ = AOMModuleSwitches.shared.set(.focus, on: true) }
+                    Button("Turn On Focus") { AOMModuleSwitches.shared.set(.focus, on: true) }
                 } else if state.kind == .paused, TriggerSuppression.shared.isPaused {
                     Button("Resume AOM") { TriggerSuppression.shared.resume() }
                 }
