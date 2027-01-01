@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Top-level navigation hubs for All of MacOS.
-public enum AOMMainTab: String, CaseIterable, Identifiable {
+public enum AOMMainTab: String, CaseIterable, Identifiable, Sendable {
     case home = "Home"
     case gestures = "Gestures & Automation"
     case snapping = "Window Snapping"

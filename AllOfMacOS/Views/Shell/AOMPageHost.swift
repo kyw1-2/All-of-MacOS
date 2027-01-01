@@ -332,17 +332,25 @@ private struct AOMActivityReader<Inner: ViewModifier>: ViewModifier {
 private struct AOMPageToolbar<Items: ToolbarContent>: ViewModifier {
     let items: Items
     @ObservedObject var activity: AOMPageActivity
+    /// 9.18 (AOM-PERF-02): a press in the sidebar shows the page, and a frame
+    /// later the toolbar changes, once for the page that left and the one that
+    /// came. In the same step the toolbar was taken apart and made again before
+    /// the page could be seen, and that took longer than the page itself.
+    @State private var shown = false
 
     func body(content: Content) -> some View {
         content
             .aomButtonDefaults()
             .toolbar {
-                if activity.isActive { items }
+                if shown { items }
             }
             // Toolbar items take the styles set round the page, and the soft
             // button's fill would sit inside the system's own glass capsule.
             .buttonStyle(.automatic)
             .menuStyle(.automatic)
+            .onChange(of: activity.isActive, initial: true) { _, now in
+                AOMNavigation.afterFrame { shown = now }
+            }
     }
 }
 
