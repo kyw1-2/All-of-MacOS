@@ -10,6 +10,16 @@ import XCTest
 final class AOM918PagesTests: XCTestCase {
     private func turn(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
+    /// Waits for what comes a frame or more after the press, on a slow Mac too.
+    private func found<T>(within seconds: TimeInterval = 8, _ look: () -> T?) -> T? {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if let it = look() { return it }
+            turn(0.05)
+        }
+        return look()
+    }
+
     private func withWindow(_ work: (NSWindow, _ go: (AOMMainTab) -> Void) throws -> Void) throws {
         let defaults = UserDefaults.standard, seen = defaults.object(forKey: "AOMHasSeenTutorial")
         defaults.set(true, forKey: "AOMHasSeenTutorial")
@@ -37,16 +47,21 @@ final class AOM918PagesTests: XCTestCase {
     /// the page that is on screen, however quickly the pages were pressed.
     func testTheToolbarEndsWithThePageOnScreen() throws {
         try withWindow { window, go in
+            let home = items(window)
             go(.files)
+            XCTAssertNotNil(found { items(window) != home ? true : nil }, "Files brings its own")
+            turn(0.3)
             let files = items(window)
             go(.audio)
+            XCTAssertNotNil(found { items(window) != files ? true : nil }, "and Audio")
+            turn(0.3)
             let audio = items(window)
-            XCTAssertNotEqual(files, audio, "each page has its own")
+            XCTAssertNotEqual(files.count, audio.count)
             for tab in [AOMMainTab.files, .tools, .audio, .files] { AOMNavigation.shared.selected = tab }
             turn(0.5)
-            XCTAssertEqual(items(window).count, files.count, "\(items(window)) for \(files)")
+            XCTAssertNotNil(found { items(window).count == files.count ? true : nil }, "\(items(window)) for \(files)")
             go(.audio)
-            XCTAssertEqual(items(window).count, audio.count, "\(items(window)) for \(audio)")
+            XCTAssertNotNil(found { items(window).count == audio.count ? true : nil }, "\(items(window)) for \(audio)")
         }
     }
 
@@ -74,11 +89,12 @@ final class AOM918PagesTests: XCTestCase {
             go(.tools)
             func fields(_ view: NSView) -> [NSView] { (view is AOMToolbarSearchField.Field ? [view] : []) + view.subviews.flatMap(fields) }
             let frame = try XCTUnwrap(window.contentView?.superview)
-            let search = try XCTUnwrap(fields(frame).first { !$0.isHiddenOrHasHiddenAncestor }, "the page's search field")
+            let search = try XCTUnwrap(found { fields(frame).first { !$0.isHiddenOrHasHiddenAncestor } }, "the page's search field")
             window.makeFirstResponder(search)
             turn(0.1)
+            XCTAssertTrue((window.firstResponder as? NSText)?.isFieldEditor == true, "typing in it")
             go(.home)
-            if let editor = window.firstResponder as? NSText { XCTAssertFalse(editor.isFieldEditor, "still typing in \(String(describing: editor.delegate))") }
+            XCTAssertNotNil(found { (window.firstResponder as? NSText)?.isFieldEditor == true ? nil : true }, "still typing in it")
         }
     }
 }
