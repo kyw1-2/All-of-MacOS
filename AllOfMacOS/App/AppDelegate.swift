@@ -803,8 +803,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         return false
     }
 
+    private var restoringWorkspaces = false
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        MainActor.assumeIsolated { AOMQuitQuestion.reply() }
+        MainActor.assumeIsolated {
+            guard !restoringWorkspaces else { return .terminateLater }
+            let reply = AOMQuitQuestion.reply()
+            guard reply == .terminateNow else { return reply }
+            restoringWorkspaces = Workspaces.shared.deferQuit {
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return restoringWorkspaces ? .terminateLater : .terminateNow
+        }
     }
 
     /// A software dim lives in the display's gamma table, which outlives the

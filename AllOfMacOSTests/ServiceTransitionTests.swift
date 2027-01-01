@@ -127,6 +127,27 @@ final class ServiceTransitionTests: XCTestCase {
         XCTAssertNil(Workspaces.takeParkedWindow(pid: getpid(), parked: corner, from: &windows))
     }
 
+    @MainActor
+    func testQuitRestoresOffMainInPIDOrderAndKeepsOnlyFailures() async {
+        let items = [1, 2, 1, 2].map { pid in
+            let target = WindowManager.Target(window: AXUIElementCreateApplication(getpid()), pid: pid_t(pid))
+            return Workspaces.Item(target: target, bundleID: "a", appName: "A", home: .zero, parked: .zero)
+        }
+        let writes = AOMLocked([Int]())
+        let done = expectation(description: "restored")
+        Workspaces.restore(items, on: DispatchQueue(label: "restore", attributes: .concurrent)) { index in
+            XCTAssertFalse(Thread.isMainThread)
+            writes.withValue { $0.append(index) }
+            return index == 0 || index == 3
+        } completion: { failed in
+            XCTAssertEqual(failed.map(\.id), [items[1].id, items[2].id])
+            XCTAssertEqual(writes.value.filter { $0.isMultiple(of: 2) }, [0, 2])
+            XCTAssertEqual(writes.value.filter { !$0.isMultiple(of: 2) }, [1, 3])
+            done.fulfill()
+        }
+        await fulfillment(of: [done], timeout: 3)
+    }
+
     func testWorkspaceReparkKeepsUnmovedWindowsAndActualLanding() {
         let target = WindowManager.Target(window: AXUIElementCreateApplication(getpid()), pid: getpid())
         let old = CGRect(x: 999, y: 799, width: 400, height: 300)

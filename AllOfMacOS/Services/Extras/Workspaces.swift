@@ -55,6 +55,7 @@ final class Workspaces: ObservableObject, AOMExtraService {
     /// The window that had the keys as each one was left.
     private var last: [Int: WindowManager.Target] = [:]
     private var isOn = false
+    private var quitting = false
     private var isMoving = false
     /// Counts the times it was turned off: what a move from before one brings is dropped.
     private var epoch = 0
@@ -77,7 +78,7 @@ final class Workspaces: ObservableObject, AOMExtraService {
     // MARK: On and off
 
     func start() {
-        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview, !isOn else { return }
+        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview, !isOn, !quitting else { return }
         isOn = true
         recover()
         displays = WindowManager.shared.screens().map(\.frame)
@@ -105,6 +106,13 @@ final class Workspaces: ObservableObject, AOMExtraService {
 
     func stop() {
         guard isOn else { return }
+        disconnect()
+        // An ordinary switch-off must finish before the next start.
+        queue.sync(flags: .barrier) {}
+        finishStop(failed: away.values.joined().filter { !Self.write(Self.home(of: $0).origin, to: $0.target.window, within: 0.3) })
+    }
+
+    private func disconnect() {
         isOn = false
         epoch &+= 1
         observers.forEach { $0.0.removeObserver($0.1) }
@@ -113,12 +121,53 @@ final class Workspaces: ObservableObject, AOMExtraService {
         needsRepark = false
         AOMDigitHotKeys.workspaces.unregister()
         keys = nil
-        // After a move under way.
-        queue.sync(flags: .barrier) {}
-        // 9.6.2: one that doesn't go back stays written down for the next start.
-        owed += away.values.joined().filter { !Self.write(Self.home(of: $0).origin, to: $0.target.window, within: 0.3) }.map(Saved.init)
+    }
+
+    private func finishStop(failed: [Item]) {
+        owed += failed.map(Saved.init)
         (current, away, last, next, isMoving, refusedKeys) = (1, [:], [:], nil, false, 0)
         save()
+    }
+
+    /// Only after the quit question. AppKit runs a modal loop for terminateLater.
+    func deferQuit(untilRestored done: @escaping @MainActor () -> Void) -> Bool {
+        quitting = true
+        guard isOn else { return false }
+        disconnect()
+        let items = Array(away.values.joined())
+        guard !items.isEmpty else { return false }
+        save()
+        queue.async(flags: .barrier) { [self] in
+            Self.onQuitLoop {
+                let screens = WindowManager.shared.screens()
+                let destinations = items.map { Self.home(of: $0, screens: screens).origin }
+                Self.restore(items, on: self.queue) { i in
+                    Self.write(destinations[i], to: items[i].target.window, within: 0.3)
+                } completion: { failed in
+                    self.finishStop(failed: failed)
+                    done()
+                }
+            }
+        }
+        return true
+    }
+
+    nonisolated private static func onQuitLoop(_ body: @escaping @MainActor () -> Void) {
+        RunLoop.main.perform(inModes: [.default, .modalPanel]) { MainActor.assumeIsolated { body() } }
+    }
+
+    static func restore(_ items: [Item], on queue: DispatchQueue, write: @escaping @Sendable (Int) -> Bool,
+                        completion: @escaping @MainActor ([Item]) -> Void) {
+        let group = DispatchGroup(), failed = AOMLocked(Set<Int>())
+        for batch in Dictionary(grouping: items.indices, by: { items[$0].target.pid }).values {
+            queue.async(group: group) {
+                for i in batch where !write(i) { failed.withValue { _ = $0.insert(i) } }
+            }
+        }
+        group.notify(queue: queue) {
+            let indices = failed.value.sorted()
+            Self.onQuitLoop { completion(indices.map { items[$0] }) }
+        }
     }
 
     func settingsChanged() {
@@ -371,7 +420,10 @@ final class Workspaces: ObservableObject, AOMExtraService {
 
     /// Where it was; on a display that is gone, the middle of the first one.
     private static func home(of item: Item) -> CGRect {
-        let screens = WindowManager.shared.screens()
+        home(of: item, screens: WindowManager.shared.screens())
+    }
+
+    private static func home(of item: Item, screens: [(frame: CGRect, visible: CGRect)]) -> CGRect {
         guard !screens.contains(where: { $0.frame.intersects(item.home.insetBy(dx: 40, dy: 40)) }), let first = screens.first?.visible else { return item.home }
         return WindowGeometry.moved(item.home, into: first, maximize: false)
     }
