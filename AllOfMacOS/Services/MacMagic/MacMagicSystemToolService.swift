@@ -541,7 +541,7 @@ final class MacMagicSystemToolService {
         let count = getfsstat(nil, 0, MNT_NOWAIT)
         guard count > 0 else { return [] }
         // A few more, for a disk that comes between the two calls.
-        var disks = [statfs](repeating: statfs(), count: Int(count) + 8)
+        var disks: [statfs] = Array(repeating: .init(), count: Int(count) + 8)
         let found = getfsstat(&disks, Int32(disks.count * MemoryLayout<statfs>.stride), MNT_NOWAIT)
         return disks.prefix(Int(max(0, found))).map { disk in
             withUnsafeBytes(of: disk.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
