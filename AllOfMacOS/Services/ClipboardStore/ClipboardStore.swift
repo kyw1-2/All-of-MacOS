@@ -288,6 +288,17 @@ final class ClipboardStore: ObservableObject {
         self.lastChangeCount = self.pasteboard.changeCount
         if let data = self.defaults.data(forKey: Self.settingsKey), let settings = try? JSONDecoder().decode(Settings.self, from: data) {
             self.settings = settings.bounded
+        } else if self.defaults.object(forKey: Self.settingsKey) != nil {
+            StoredPreference.preserve(Self.settingsKey, in: self.defaults)
+            // Unknown app exclusions must not start capture. Keep the archive up to the supported
+            // maximum, still honoring each clip's own expiration.
+            var safe = Settings()
+            safe.enabled = false
+            safe.retentionDays = 0
+            safe.maxEntries = 10_000
+            safe.maxBytes = 1_024 * 1_024 * 1_024
+            self.settings = safe
+            lastError = "Clipboard settings couldn't be read. Recording is off. Check excluded apps and history limits before turning it on."
         } else { self.settings = Settings() }
         loadingTask = Task { [weak self] in await self?.loadFromDisk() }
         if !self.isolated { observePresence() }

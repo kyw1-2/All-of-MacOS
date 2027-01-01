@@ -69,9 +69,10 @@ public enum AOMWorldClock {
             break
         }
         var minute = 0
-        if text.hasSuffix("반") { minute = 30; text.removeLast() }
+        if text.hasSuffix("반") { guard text.hasSuffix("시반") else { return nil }; minute = 30; text.removeLast() }
         if text.hasSuffix("분"), let at = text.firstIndex(of: "시") {
-            guard let value = Int(text[text.index(after: at)..<text.index(before: text.endIndex)]) else { return nil }
+            let digits = text[text.index(after: at)..<text.index(before: text.endIndex)]
+            guard digits.allSatisfy(\.isNumber), let value = Int(digits) else { return nil }
             minute = value
             text = String(text[..<text.index(after: at)])
         }
@@ -81,6 +82,7 @@ public enum AOMWorldClock {
               var hour = Int(parts[0]) else { return nil }
         if parts.count == 2 { guard parts[1].count == 2, let value = Int(parts[1]) else { return nil }; minute = value }
         else if offset == 0, minute == 0, !raw.contains("시") { return nil }   // a bare number is not a time
+        guard offset == 0 || (1...12).contains(hour) else { return nil }
         if offset == 12, hour < 12 { hour += 12 } else if offset == -1, hour == 12 { hour = 0 }
         guard (0...23).contains(hour), (0...59).contains(minute) else { return nil }
         return (hour, minute)
@@ -123,7 +125,9 @@ public enum AOMWorldClock {
         guard let time else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = source
-        guard let date = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: now) else { return nil }
+        guard let date = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: now),
+              calendar.isDate(date, inSameDayAs: now), calendar.component(.hour, from: date) == time.hour,
+              calendar.component(.minute, from: date) == time.minute else { return nil }
         let shown = format(date, in: target, locale: locale, withDay: true)
         let asked = format(date, in: source, locale: locale, withDay: false)
         return AOMWorldAnswer(title: shown.time, subtitle: "\(asked.time) \(place(source)) → \(place(target)) · \(shown.day)",
@@ -195,11 +199,13 @@ public enum AOMDateMath {
             weekday = true
         }
         if let range = days(between: query, today: today, calendar: calendar, locale: locale) { return range }
+        var full = Date.FormatStyle(date: .complete, time: .omitted, locale: locale)
+        full.timeZone = calendar.timeZone
+        full.calendar = calendar
         if let found = offset(query), let date = calendar.date(byAdding: found.1, value: found.0, to: today) {
             let (count, unit) = found
-            let style = Date.FormatStyle(date: .complete, time: .omitted, locale: locale)
             let unitName = unit == .day ? "day" : unit == .weekOfYear ? "week" : unit == .month ? "month" : "year"
-            return AOMWorldAnswer(title: date.formatted(style),
+            return AOMWorldAnswer(title: date.formatted(full),
                                   subtitle: "\(abs(count)) \(unitName)\(abs(count) == 1 ? "" : "s") \(count < 0 ? "before" : "from") today",
                                   copy: isoDay(date, calendar: calendar), kind: .date)
         }
@@ -209,7 +215,7 @@ public enum AOMDateMath {
             : AOMKoreanDays.day(query, today: today, calendar: calendar) {
             let days = calendar.dateComponents([.day], from: today, to: date).day ?? 0
             let distance = days == 0 ? "Today" : "\(abs(days)) day\(abs(days) == 1 ? "" : "s") \(days < 0 ? "ago" : "from today")"
-            return AOMWorldAnswer(title: date.formatted(Date.FormatStyle(date: .complete, time: .omitted, locale: locale)),
+            return AOMWorldAnswer(title: date.formatted(full),
                                   subtitle: distance, copy: isoDay(date, calendar: calendar), kind: .date)
         }
         var target: String?
@@ -222,7 +228,9 @@ public enum AOMDateMath {
         if target == nil, let named = AOMKoreanQuestion.countedDay(query) { (target, past) = named }
         guard let target, let date = day(target, today: today, calendar: calendar, past: past) else { return nil }
         let days = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: date)).day ?? 0
-        let style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale).weekday(.abbreviated)
+        var style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale).weekday(.abbreviated)
+        style.timeZone = calendar.timeZone
+        style.calendar = calendar
         let title = days == 0 ? "Today" : "\(abs(days)) day\(abs(days) == 1 ? "" : "s")\(days < 0 ? " ago" : "")"
         let dday = days == 0 ? "D-Day" : days > 0 ? "D-\(days)" : "D+\(-days)"
         return AOMWorldAnswer(title: title, subtitle: "\(date.formatted(style)) · \(dday)", copy: String(abs(days)), kind: .date)
@@ -253,10 +261,12 @@ public enum AOMDateMath {
     private static func days(between query: String, today: Date, calendar: Calendar, locale: Locale) -> AOMWorldAnswer? {
         guard let asked = query.wholeMatch(of: #/(.+?)(?:부터|에서) ?(.+?)까지(?: ?(?:는|은))?(?: ?(?:며칠|몇 ?일)(?:이야|이지|이에요|인가요?)?)?/#),
               let first = day(String(asked.1), today: today, calendar: calendar),
-              let last = day(String(asked.2), today: first, calendar: calendar) else { return nil }
+              let last = day(String(asked.2), today: AOMKoreanDays.relativeToToday(String(asked.2)) ? today : first, calendar: calendar) else { return nil }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: last)).day ?? 0
         guard days > 0 else { return nil }
-        let style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale).weekday(.abbreviated)
+        var style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale).weekday(.abbreviated)
+        style.timeZone = calendar.timeZone
+        style.calendar = calendar
         return AOMWorldAnswer(title: "\(days) day\(days == 1 ? "" : "s")",
                               subtitle: "\(first.formatted(style)) → \(last.formatted(style)) · \(days + 1) with both days",
                               copy: String(days), kind: .date)
@@ -330,8 +340,13 @@ public enum AOMDateMath {
         }
         if let date = AOMKoreanDays.day(text, today: today, calendar: calendar, past: past) { return date }
         let numbers = text.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
-        let korean = text.contains("월")
-        if korean || text.allSatisfy({ $0.isNumber || "/.-년월일 ".contains($0) }) {
+        if text.contains("월") {
+            guard let match = text.wholeMatch(of: #/(?:(\d{4})년 *)?(\d{1,2}) *월 *(\d{1,2}) *일?/#),
+                  let month = Int(match.2), let number = Int(match.3) else { return nil }
+            if let year = match.1.flatMap({ Int($0) }) { return dated(year, month, number) }
+            return nearest(month, number)
+        }
+        if text.allSatisfy({ $0.isNumber || "/.-년월일 ".contains($0) }) {
             switch numbers.count {
             case 2:
                 let (month, day) = monthAndDay(numbers[0], numbers[1])
@@ -388,7 +403,7 @@ public enum AOMCurrency {
             query = query.replacing(#/ 돈/#, with: "돈")
                 .replacing(#/(?:은|는|이|가)? ?얼마(?:야|지|죠|예요|에요|인가요?|일까)?$/#, with: "")
                 .replacing(#/(?:은|는|이|가|을|를)? 몇 ?/#, with: " ")
-                .replacing(#/(원|엔|달러|유로|위안|돈)(?:이야|이지|이에요|예요|인가요?)$/#, with: { String($0.1) })
+                .replacing(#/(원|엔|달러|유로|위안|돈)(?:이야|야|이지|이에요|예요|인가요?)$/#, with: { String($0.1) })
         }
         func request(_ left: String, _ target: String?) -> Request? {
             guard let found = money(left, known: known), found.1 != target else { return nil }
@@ -402,7 +417,9 @@ public enum AOMCurrency {
         if let last = query.last, "은는을를".contains(last), let found = request(String(query.dropLast()), nil) { return found }
         if let space = query.lastIndex(of: " ") {
             var tail = String(query[query.index(after: space)...])
-            for particle in ["으로", "로"] where tail.hasSuffix(particle) { tail.removeLast(particle.count); break }
+            if code(tail, known: known) == nil {
+                for particle in ["으로", "로"] where tail.hasSuffix(particle) { tail.removeLast(particle.count); break }
+            }
             if let target = code(tail, known: known), let found = request(String(query[..<space]).replacing(#/(?:은|는|을|를)$/#, with: ""), target) { return found }
         }
         return request(query, nil)
@@ -474,8 +491,9 @@ public enum AOMCurrency {
 
     /// `rates`: units per euro (the ECB's reference rates), EUR included.
     public static func convert(_ request: Request, to code: String, rates: [String: Double]) -> Double? {
-        guard let from = rates[request.from], let to = rates[code], from > 0 else { return nil }
-        return request.amount / from * to
+        guard let from = rates[request.from], let to = rates[code], from.isFinite, from > 0, to.isFinite, to > 0 else { return nil }
+        let result = request.amount / from * to
+        return result.isFinite ? result : nil
     }
 
     /// The ECB's daily reference rates (eurofxref-daily.xml): code → rate, EUR = 1.

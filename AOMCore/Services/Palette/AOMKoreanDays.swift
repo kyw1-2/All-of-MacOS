@@ -73,6 +73,12 @@ public enum AOMKoreanDays {
         return past ? dates.last { $0 <= today } : dates.first { $0 >= calendar.startOfDay(for: today) }
     }
 
+    static func relativeToToday(_ text: String) -> Bool {
+        let name = text.filter { !$0.isWhitespace }
+        return relative[name] != nil || weeks.contains { name.hasPrefix($0.name) }
+            || months.contains { name.hasPrefix($0.name) } || ["월말", "말일", "연말", "올해말", "올해말일"].contains(name)
+    }
+
     /// Days from today to "금요일" or "다음주금요일".
     private static func weekday(_ name: String, today: Date, calendar: Calendar, past: Bool) -> Int? {
         let week = weeks.first { name.hasPrefix($0.name) }

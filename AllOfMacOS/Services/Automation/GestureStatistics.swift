@@ -110,6 +110,8 @@ class GestureStatistics: ObservableObject {
     /// rewrote the whole defaults plist through cfprefsd on every save).
     /// Other defaults suites (tests) keep using defaults.
     private let fileURL: URL?
+    private var blocksSaving = false
+    private(set) var saveFailed = false
 
     init(defaults: UserDefaults?, fileURL: URL? = nil) {
         self.defaults = defaults
@@ -151,9 +153,9 @@ class GestureStatistics: ObservableObject {
     private func aggregate(_ event: GestureEvent) {
         var entry = summary[event.gesture] ?? GestureStatEntry(gesture: event.gesture, totalCount: 0, firedCount: 0)
         if event.fired {
-            entry.firedCount += 1
+            if entry.firedCount < Int.max { entry.firedCount += 1 }
             entry.lastFired = max(entry.lastFired ?? .distantPast, event.timestamp)
-        } else { entry.totalCount += 1 }
+        } else if entry.totalCount < Int.max { entry.totalCount += 1 }
         entry.lastDetected = max(entry.lastDetected ?? .distantPast, event.timestamp)
         summary[event.gesture] = entry
     }
@@ -181,12 +183,12 @@ class GestureStatistics: ObservableObject {
     /// written with the next one that is, or at quit: every two-finger tap to
     /// open a menu wrote the file (9.2, re-review 07-7).
     func recordDetection(_ gesture: String, triggerID: UUID? = nil, isBound: Bool = true) {
-        totalGestures += 1
+        if totalGestures < Int.max { totalGestures += 1 }
         record(gesture, fired: false, triggerID: triggerID, isWorthAWrite: isBound)
     }
 
     func recordFire(_ gesture: String, triggerID: UUID? = nil) {
-        totalFired += 1
+        if totalFired < Int.max { totalFired += 1 }
         record(gesture, fired: true, triggerID: triggerID)
     }
 
@@ -251,7 +253,7 @@ class GestureStatistics: ObservableObject {
     var hasSaveScheduled: Bool { scheduledSave != nil }
 
     private func scheduleSave() {
-        guard defaults != nil, scheduledSave == nil else { return }
+        guard !blocksSaving, defaults != nil, scheduledSave == nil else { return }
         // Throttle, rather than restarting a debounce on every gesture: sustained
         // input still reaches storage.
         let work = DispatchWorkItem { [weak self] in
@@ -273,9 +275,18 @@ class GestureStatistics: ObservableObject {
         let file = fileURL
         let generation = writeGeneration.next()
         let latest = writeGeneration
-        ioQueue.async {
+        ioQueue.async { [weak self] in
             guard latest.isCurrent(generation), let data = try? JSONEncoder().encode(snapshot) else { return }
-            if let file { try? AOMAtomicFileStore.write(data, to: file) } else { defaults.set(data, forKey: key) }
+            if let file {
+                let failed = (try? AOMAtomicFileStore.write(data, to: file)) == nil
+                AOMMain.async { [weak self] in
+                    guard let self, latest.isCurrent(generation), saveFailed != failed else { return }
+                    saveFailed = failed
+                    if failed && self === Self.shared {
+                        GestureHUD.shared.show(title: "Statistics Not Saved", detail: "Check available space and permissions.", kind: .failure)
+                    }
+                }
+            } else { defaults.set(data, forKey: key) }
         }
     }
 
@@ -288,14 +299,14 @@ class GestureStatistics: ObservableObject {
     func flushPendingWrites() {
         scheduledSave?.cancel()
         scheduledSave = nil
-        guard let defaults else { return }
+        guard !blocksSaving, let defaults else { return }
         _ = writeGeneration.next()
         guard let data = try? JSONEncoder().encode(currentSnapshot) else { return }
         if let fileURL {
             // 7.27: a file write posts no notification, so waiting for the
             // queue cannot deadlock here; it also means an older write still
             // queued can never land after this one.
-            ioQueue.sync { try? AOMAtomicFileStore.write(data, to: fileURL) }
+            saveFailed = ioQueue.sync { (try? AOMAtomicFileStore.write(data, to: fileURL)) == nil }
         } else {
             defaults.set(data, forKey: snapshotKey)
         }
@@ -305,8 +316,24 @@ class GestureStatistics: ObservableObject {
         guard let defaults else { return }
         // The app keeps its snapshot in a file; tests without one use defaults.
         // 7.58: the pre-file and pre-v2 statistics are no longer read.
-        let stored = fileURL.map { try? Data(contentsOf: $0) } ?? defaults.data(forKey: snapshotKey)
-        guard let data = stored, let saved = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
+        let saved: Snapshot
+        if let fileURL {
+            let result = AOMCheckedFile.load(fileURL, owner: "Gesture Statistics") { data in
+                let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
+                guard snapshot.total >= 0, snapshot.fired >= 0,
+                      snapshot.summary.values.allSatisfy({ $0.totalCount >= 0 && $0.firedCount >= 0 })
+                else { throw CocoaError(.fileReadCorruptFile) }
+                return snapshot
+            }
+            blocksSaving = result.problem("Gesture Statistics")?.blocksSaving == true
+            saveFailed = blocksSaving
+            guard let value = result.value else { return }
+            saved = value
+        } else {
+            guard let data = defaults.data(forKey: snapshotKey),
+                  let value = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
+            saved = value
+        }
         totalGestures = saved.total
         totalFired = saved.fired
         sessionStart = saved.start

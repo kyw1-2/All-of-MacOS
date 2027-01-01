@@ -36,7 +36,7 @@ final class CopyRuleStore: ObservableObject {
     deinit { if let changes { NotificationCenter.default.removeObserver(changes) } }
 
     private static func saved(in defaults: UserDefaults) -> [CopyRule] {
-        defaults.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode([CopyRule].self, from: $0) } ?? []
+        StoredPreference.read([CopyRule].self, key: defaultsKey, in: defaults) ?? []
     }
 
     func save(_ next: [CopyRule]) {

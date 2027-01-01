@@ -112,6 +112,17 @@ final class KoreanSumTests: XCTestCase {
         }
     }
 
+    func testScaleCannotBeDroppedOrHideMoreArithmetic() {
+        for bad in ["시속 100 + 2", "섭씨 10킬로", "화씨 30미터", "시속 20도", "30도는 화씨로 몇 도 + 10", "10킬로를 파운드로 몇 미터"] {
+            XCTAssertNil(answer(bad), bad)
+        }
+        XCTAssertEqual(answer("섭씨 -40도"), "-40 °F")
+        XCTAssertEqual(answer("30도는 화씨로 몇 도인가요?"), "86 °F")
+        XCTAssertEqual(answer("2만 5천 - 3만"), "-5000")
+        XCTAssertEqual(answer("10 km in mi"), "6.21371 mi")
+        XCTAssertNil(answer(String(repeating: "9", count: 300) + "억 + 1"))
+    }
+
     func testWordsAreNotSums() {
         for text in ["섭씨", "3층 회의실로", "몇 시", "5분 뒤로", "2일 여행", "회의는 3시", "시속 100", "서울로 3", "3도 화상", "10킬로를 분으로"] { XCTAssertNil(answer(text), text) }
 
@@ -149,6 +160,32 @@ final class KoreanDayTests: XCTestCase {
         XCTAssertEqual(AOMDateMath.pinnableDay("추석까지", now: now, calendar: calendar)?.name, "추석")
     }
 
+    func testTwoRelativeDatesShareTodayAndKeepTheCalendarZone() throws {
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 12, day: 31)))
+        func answer(_ text: String) -> AOMWorldAnswer? {
+            AOMDateMath.answer(text, now: now, calendar: calendar, locale: Locale(identifier: "en_US"))
+        }
+        XCTAssertEqual(answer("내일부터 모레까지")?.copy, "1")
+        XCTAssertEqual(answer("다음 주 월요일부터 다음 주 금요일까지")?.copy, "4")
+        XCTAssertEqual(answer("12월 31일부터 1월 2일까지")?.copy, "2")
+        XCTAssertEqual(answer("다다음 달 말일")?.copy, "2028-02-29")
+        XCTAssertEqual(answer("in 1 day")?.copy, "2028-01-01")
+        XCTAssertTrue(try XCTUnwrap(answer("내일")).title.contains("2028"))
+        XCTAssertNil(answer("13월 2일까지"))
+        XCTAssertNil(answer("2027년 2월 29일은 무슨 요일"))
+        XCTAssertNil(answer("999999999999999999999999년 2월 3일까지"))
+    }
+
+    func testCurrencyNameEndingInRoIsNotAParticle() {
+        let codes: Set<String> = ["KRW", "USD", "EUR"]
+        for query in ["10만원 유로", "10만원 유로로", "10만원은 몇 유로야", "10만원은 몇 유로", "100000 KRW to EUR"] {
+            XCTAssertEqual(AOMCurrency.parse(query, known: codes), .init(amount: 100000, from: "KRW", to: "EUR"), query)
+        }
+        XCTAssertNil(AOMCurrency.convert(.init(amount: .greatestFiniteMagnitude, from: "USD", to: "KRW"),
+                                         to: "KRW", rates: ["USD": 1, "KRW": 2]))
+        XCTAssertNil(AOMCurrency.parse("-10만원", known: codes))
+    }
+
     func testDaysAskedInKorean() {
         let now = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 9))!
         for (text, copy) in [("두 달 뒤", "2027-03-01"), ("일주일 뒤", "2027-01-08"), ("보름 전", "2026-12-17"), ("5월 5일은 무슨 요일이야?", "2027-05-05"),
@@ -161,6 +198,20 @@ final class KoreanDayTests: XCTestCase {
         }
         XCTAssertEqual(AOMDateMath.pinnableDay("추석 며칠 남았지", now: now, calendar: calendar)?.name, "추석")
         XCTAssertEqual(AOMWeekdayAnswer.answer("5영업일 뒤", now: now, calendar: calendar)?.copy, "2027-01-08")
+    }
+
+    func testWorldClockDoesNotNormalizeImpossibleTimes() throws {
+        let seoul = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 15)))
+        func answer(_ text: String) -> String? { AOMWorldClock.answer(text, now: now, here: seoul)?.copy }
+        XCTAssertEqual(answer("서울 오전 12시 뉴욕"), "10:00")
+        XCTAssertEqual(answer("서울 오후 12시 뉴욕"), "22:00")
+        XCTAssertEqual(answer("3pm in tokyo"), "15:00")
+        for input in ["서울 오전 15시 뉴욕", "서울 오후 0시 뉴욕", "서울 3시-1분 뉴욕", "서울 3시30분반 뉴욕"] {
+            XCTAssertNil(answer(input), input)
+        }
+        let gap = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 3, day: 14, hour: 20)))
+        XCTAssertNil(AOMWorldClock.answer("뉴욕 02:30 서울", now: gap, here: seoul))
     }
 
     func testTimesAndMoneyAskedInKorean() {
@@ -199,7 +250,7 @@ final class OtherLayoutSearchTests: XCTestCase {
         func found(_ query: String) -> [String] {
             let items = PaletteSystemSettings.all.map { page in
                 var item = QuickCommandPalette.PaletteItem(id: page.id, title: page.title, subtitle: "macOS · \(page.korean)", icon: page.symbol,
-                                                           section: .navigation, primary: PaletteAction(title: "Open") {})
+                                                           section: .navigation, primary: QuickCommandPalette.PaletteAction(title: "Open") {})
                 item.keywords = page.keywords(besideAnother: query.contains(" "))
                 return item
             }

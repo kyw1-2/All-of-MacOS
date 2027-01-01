@@ -50,6 +50,10 @@ final class ItemLinks: ObservableObject {
     private var relatedTo: URL?
 
     private let fileURL: URL
+    private var blocked: String?
+    var reportFailure: (String) -> Void = { detail in
+        GestureHUD.shared.show(title: "Links Not Saved", detail: detail, icon: "link", kind: .failure)
+    }
 
     init(fileURL: URL? = nil) {
         self.fileURL = fileURL ?? AOMSupportDirectory.file("Links/links.json")
@@ -145,10 +149,9 @@ final class ItemLinks: ObservableObject {
             guard let item = await Self.currentItem() else { return }
             if let marked, Date().timeIntervalSince(marked.at) < Self.markLifetime,
                Self.key(string: marked.item.url) != Self.key(string: item.url) {
-                library = Self.linking(library, marked.item, item)
+                guard save(Self.linking(library, marked.item, item)) else { return }
                 self.marked = nil
                 refreshRelated()
-                guard save() else { return }
                 GestureHUD.shared.show(title: "Linked", detail: "\(marked.item.title) ↔ \(item.title)", icon: "link")
             } else {
                 marked = (item, Date())
@@ -227,20 +230,20 @@ final class ItemLinks: ObservableObject {
     }
 
     func unlink(_ a: UUID, _ b: UUID) {
-        library = Self.unlinking(library, a, b)
-        refreshRelated()
-        save()
+        if save(Self.unlinking(library, a, b)) { refreshRelated() }
     }
 
     func item(_ id: UUID) -> Item? { library.items.first { $0.id == id } }
 
     private func refresh(_ item: Item, to url: URL) {
         guard let index = library.items.firstIndex(where: { $0.id == item.id }) else { return }
-        library.items[index].url = url.absoluteString
-        library.items[index].bookmark = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+        var next = library
+        next.items[index].url = url.absoluteString
+        do { next.items[index].bookmark = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) }
+        catch { reportFailure(error.localizedDescription); return }
+        guard save(next) else { return }
         if let relatedTo, Self.key(relatedTo) == Self.key(string: item.url) { self.relatedTo = url }
         refreshRelated()
-        save()
     }
 
     /// The front app's current item, as "Copy Link to Current Item" reads it.
@@ -268,27 +271,26 @@ final class ItemLinks: ObservableObject {
     // MARK: Persistence
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else { return }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let decoded = try? decoder.decode(Library.self, from: data) {
-            library = decoded
-        } else {
-            AOMAtomicFileStore.quarantine(fileURL)
-        }
+        let loaded = AOMCheckedFile.load(fileURL, owner: "Linked Items") { try decoder.decode(Library.self, from: $0) }
+        if let value = loaded.value { library = value }
+        if let problem = loaded.problem("Linked Items"), problem.blocksSaving { blocked = problem.detail }
     }
 
     /// False, and said, when the links could not be written.
     @discardableResult
-    private func save() -> Bool {
+    private func save(_ next: Library) -> Bool {
+        if let blocked { reportFailure(blocked); return false }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
         do {
-            try AOMAtomicFileStore.write(try encoder.encode(library), to: fileURL)
+            try AOMAtomicFileStore.write(try encoder.encode(next), to: fileURL)
+            library = next
             return true
         } catch {
-            GestureHUD.shared.show(title: "Links Not Saved", detail: error.localizedDescription, icon: "link", kind: .failure)
+            reportFailure(error.localizedDescription)
             return false
         }
     }

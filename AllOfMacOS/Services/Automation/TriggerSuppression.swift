@@ -233,11 +233,7 @@ final class TriggerSuppression: ObservableObject {
     }
 
     private static func storedSettings(in defaults: UserDefaults) -> TriggerSuppressionSettings {
-        guard let data = defaults.data(forKey: settingsKey),
-              let stored = try? JSONDecoder().decode(TriggerSuppressionSettings.self, from: data) else {
-            return TriggerSuppressionSettings()
-        }
-        return stored
+        StoredPreference.read(TriggerSuppressionSettings.self, key: settingsKey, in: defaults) ?? TriggerSuppressionSettings()
     }
 
     /// Takes the settings the defaults hold now, without writing them back.

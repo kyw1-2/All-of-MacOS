@@ -14,8 +14,7 @@ final class SmartPinboardRuleStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.defaultsKey),
-           let saved = try? JSONDecoder().decode([SmartPinboardRule].self, from: data) {
+        if let saved = StoredPreference.read([SmartPinboardRule].self, key: Self.defaultsKey, in: defaults) {
             rules = saved
         } else {
             rules = []

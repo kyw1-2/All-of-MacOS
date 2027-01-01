@@ -104,6 +104,11 @@ enum PaletteScripts {
     /// still checks it afresh (`isTrusted(_:fresh: true)`).
     private nonisolated(unsafe) static var fingerprintCache: [String: (stamp: String, print: String)] = [:]
     private static let cacheLock = NSLock()
+    static let cacheLimit = 512
+    static var cachedPathCount: Int {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        return fingerprintCache.count
+    }
 
     /// Inode, size and modification time in nanoseconds, from stat(2) — URL
     /// resource values are cached on the URL and would miss an edit.
@@ -119,7 +124,12 @@ enum PaletteScripts {
         if let hit = fingerprintCache[url.path], hit.stamp == stamp { cacheLock.unlock(); return hit.print }
         cacheLock.unlock()
         guard let print = fingerprint(url) else { return nil }
-        cacheLock.lock(); fingerprintCache[url.path] = (stamp, print); cacheLock.unlock()
+        cacheLock.lock()
+        if fingerprintCache.count >= cacheLimit, fingerprintCache[url.path] == nil, let path = fingerprintCache.keys.first {
+            fingerprintCache.removeValue(forKey: path)
+        }
+        fingerprintCache[url.path] = (stamp, print)
+        cacheLock.unlock()
         return print
     }
 

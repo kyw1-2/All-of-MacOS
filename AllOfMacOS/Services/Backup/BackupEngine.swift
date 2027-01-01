@@ -748,8 +748,7 @@ final class BackupModel: ObservableObject {
     private var mountObserver: NSObjectProtocol?
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key),
-           let saved = try? JSONDecoder().decode([BackupSet].self, from: data) { sets = saved }
+        if let saved = StoredPreference.read([BackupSet].self, key: Self.key, in: UserDefaults.standard) { sets = saved }
     }
 
     func present() { isPresented = true }

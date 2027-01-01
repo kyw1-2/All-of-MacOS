@@ -314,9 +314,12 @@ final class AutomationRuns {
                 AOMMain.async { [weak self] in self?.becomeReady() }
                 return
             }
-            let (found, lines) = Self.read(data)
-            if lines > found.values.reduce(0, { $0 + $1.count }) * 2 + 200 {
-                try? Self.lines(found.values.flatMap { $0 }).write(to: file, options: .atomic)
+            let (found, lines, unknown) = Self.decoded(data)
+            if lines - unknown.count > found.values.reduce(0, { $0 + $1.count }) * 2 + 200 {
+                var compact = Self.lines(found.values.flatMap { $0 })
+                for line in unknown { compact.append(line); compact.append(10) }
+                do { try compact.write(to: file, options: .atomic) }
+                catch { GestureLog.shared.logFromAnyThread("Automation history could not be compacted.", level: .error) }
             }
             AOMMain.async { [weak self] in
                 guard let self, epoch == self.epoch else { return }
@@ -331,15 +334,21 @@ final class AutomationRuns {
     }
 
     nonisolated static func read(_ data: Data) -> (runs: [UUID: [AutomationRun]], lines: Int) {
+        let result = decoded(data)
+        return (result.runs, result.lines)
+    }
+
+    nonisolated private static func decoded(_ data: Data) -> (runs: [UUID: [AutomationRun]], lines: Int, unknown: [Data]) {
         let decoder = JSONDecoder(), lines = data.split(separator: 10)
+        var unknown: [Data] = []
         var order: [UUID] = [], byID: [UUID: AutomationRun] = [:]
         for line in lines {
             // A line that was cut off (the Mac lost power) is left out.
-            guard let run = try? decoder.decode(AutomationRun.self, from: line) else { continue }
+            guard let run = try? decoder.decode(AutomationRun.self, from: line) else { unknown.append(line); continue }
             if byID.updateValue(run, forKey: run.id) == nil { order.append(run.id) }
         }
         let all = Dictionary(grouping: order.compactMap { byID[$0] }, by: \.trigger)
-        return (all.mapValues { Array($0.suffix(kept)) }, lines.count)
+        return (all.mapValues { Array($0.suffix(kept)) }, lines.count, unknown)
     }
 
     nonisolated static func lines(_ runs: [AutomationRun]) -> Data {

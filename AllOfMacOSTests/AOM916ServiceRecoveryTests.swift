@@ -1,3 +1,4 @@
+import AOMCore
 import CoreBluetooth
 import XCTest
 @testable import AllOfMacOS

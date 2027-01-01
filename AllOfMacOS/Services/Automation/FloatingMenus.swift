@@ -68,7 +68,11 @@ final class FloatingMenuStore: ObservableObject {
            let decoded = try? JSONDecoder().decode([FloatingMenuDefinition].self, from: data) {
             var ids = Set<UUID>()
             menus = Array(decoded.filter { (try? $0.validate()) != nil && ids.insert($0.id).inserted }.prefix(100))
-        } else { menus = [] }
+            if menus.count != decoded.count { StoredPreference.preserve(key, in: defaults) }
+        } else {
+            menus = []
+            StoredPreference.preserve(key, in: defaults)
+        }
     }
     /// Names compare trimmed and case-insensitively, as `find` does.
     static func sameName(_ a: String, _ b: String) -> Bool {
@@ -90,7 +94,12 @@ final class FloatingMenuStore: ObservableObject {
         guard data.count <= 4_194_304 else { throw FloatingMenuDefinition.MenuError.invalid }
         defaults.set(data, forKey: key); menus = next
     }
-    func remove(_ id: UUID) { menus.removeAll { $0.id == id }; defaults.set(try? JSONEncoder().encode(menus), forKey: key) }
+    func remove(_ id: UUID) {
+        let next = menus.filter { $0.id != id }
+        guard next.count != menus.count, let data = try? JSONEncoder().encode(next) else { return }
+        defaults.set(data, forKey: key)
+        menus = next
+    }
     /// 9.3 (U5): back where it was, unless another has taken its name since.
     @discardableResult func restore(_ menu: FloatingMenuDefinition, at index: Int) -> Bool {
         guard !menus.contains(where: { $0.id == menu.id || Self.sameName($0.name, menu.name) }) else { return false }

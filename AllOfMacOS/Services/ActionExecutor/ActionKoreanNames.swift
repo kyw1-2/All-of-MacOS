@@ -282,11 +282,15 @@ extension ActionType {
         }
     }
 
+    private static let joinedNames = Dictionary(uniqueKeysWithValues: allCases.map {
+        ($0, $0.koreanName.replacingOccurrences(of: " ", with: ""))
+    })
+
     /// Whether a Korean word is in the name, with or without its spaces
     /// ("창왼쪽"). Never for an English word: that is the action's own name.
     func isCalled(_ word: String) -> Bool {
         guard word.unicodeScalars.contains(where: { $0.value >= 0x3131 && $0.value <= 0xD7A3 }) else { return false }
         return koreanName.localizedStandardContains(word)
-            || koreanName.replacingOccurrences(of: " ", with: "").localizedStandardContains(word)
+            || Self.joinedNames[self]?.localizedStandardContains(word) == true
     }
 }

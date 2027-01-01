@@ -139,6 +139,52 @@ final class AOM94SettingsChangedTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "AOMCaptureFormat"))
     }
 
+    func testUnreadablePreferencesSurviveEditsWithoutDuplicatingRecoveryCopies() throws {
+        let (defaults, _) = defaults()
+        let bad = Data("[".utf8)
+        let keys = [CopyRuleStore.defaultsKey, SmartPinboardRuleStore.defaultsKey,
+                    PaletteFolderFavorites.key, PaletteHotkeyStore.key]
+        for key in keys { defaults.set(bad, forKey: key) }
+        _ = PaletteHotkeyStore(defaults: defaults)
+        let rules = CopyRuleStore(defaults: defaults)
+        _ = CopyRuleStore(defaults: defaults)
+        let boards = SmartPinboardRuleStore(defaults: defaults)
+        let favorites = PaletteFolderFavorites(defaults: defaults)
+        rules.save([])
+        boards.setRules([], for: UUID())
+        favorites.add(URL(fileURLWithPath: "/Synthetic"), query: "example")
+        for key in keys {
+            XCTAssertEqual(defaults.data(forKey: key + ".unreadable"), bad)
+            XCTAssertNil(defaults.object(forKey: key + ".unreadable.2"))
+        }
+        XCTAssertEqual(PaletteFolderFavorites(defaults: defaults).items.count, 1)
+        defaults.set(Data("[]".utf8), forKey: "valid")
+        XCTAssertEqual(StoredPreference.read([Int].self, key: "valid", in: defaults), [])
+        XCTAssertNil(defaults.object(forKey: "valid.unreadable"))
+    }
+
+    func testSettingsHistoryPreservesDamageAndMergesEarlyChanges() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("changes.json")
+        let old = change("a", 1, 2, 0)
+        try JSONEncoder().encode([old]).write(to: url)
+        let early = SettingsChangeLog(file: url)
+        early.note([change("b", 2, 3, 1)])
+        early.finishWrites()
+        XCTAssertEqual(early.changes.map(\.key), ["b", "a"])
+        let broken = Data("[{".utf8)
+        try broken.write(to: url)
+        let log = SettingsChangeLog(file: url)
+        log.note([old])
+        log.finishWrites()
+        let saved = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        let aside = try XCTUnwrap(saved.first { $0.lastPathComponent.contains("unreadable") })
+        XCTAssertEqual(try Data(contentsOf: aside), broken)
+        XCTAssertEqual(try JSONDecoder().decode([SettingsChange].self, from: Data(contentsOf: url)).map(\.key), ["a"])
+    }
+
     func testChangeHistoryReportsFailedSaveAndClearUntilRecovery() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

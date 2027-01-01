@@ -306,8 +306,7 @@ final class TimeTracker: ObservableObject {
     private var lastSave = Date.distantPast
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Key.projects),
-           let saved = try? JSONDecoder().decode([TimeProject].self, from: data) { projects = saved }
+        if let saved = StoredPreference.read([TimeProject].self, key: Key.projects, in: UserDefaults.standard) { projects = saved }
         if let raw = UserDefaults.standard.dictionary(forKey: Key.categories) as? [String: String] {
             categories = raw.compactMapValues(TimeCategory.init(rawValue:))
         }
@@ -607,9 +606,21 @@ final class TimeTracker: ObservableObject {
 
     /// Removes the day records in `folder` older than the day `oldest`.
     nonisolated static func prune(_ folder: URL, before oldest: String) {
+        let fd = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
         guard let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
         for file in files where file.hasSuffix(".json") && isDayRecord(file) && String(file.prefix(10)) < oldest {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
+            if file.count != 15 {
+                let extra = file.dropFirst(15).dropLast(5)
+                guard let prefix = [".unreadable-", ".recovered-"].first(where: { extra.hasPrefix($0) }),
+                      UUID(uuidString: String(extra.dropFirst(prefix.count))) != nil else { continue }
+            }
+            var info = stat()
+            guard fstatat(fd, file, &info, AT_SYMLINK_NOFOLLOW) == 0, (info.st_mode & S_IFMT) == S_IFREG else { continue }
+            if unlinkat(fd, file, 0) != 0 && errno != ENOENT {
+                GestureLog.shared.logFromAnyThread("Time tracking: could not prune an expired record.", level: .error)
+            }
         }
     }
 

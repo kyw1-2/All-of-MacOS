@@ -229,7 +229,7 @@ final class SystemTriggerMonitor {
         }, uniquingKeysWith: { first, _ in first }), now: Date())
         if !hasReadSeen {
             hasReadSeen = true
-            schedule.seen = defaults.data(forKey: Self.seenKey).flatMap { try? JSONDecoder().decode([UUID: ScheduleMemory.Seen].self, from: $0) } ?? [:]
+            schedule.seen = StoredPreference.read([UUID: ScheduleMemory.Seen].self, key: Self.seenKey, in: defaults) ?? [:]
             savedSeen = schedule.seen
         }
         schedule.follow(late: Dictionary(entries.filter(\.runsLate).map { ($0.id, $0.kind) }, uniquingKeysWith: { first, _ in first }), now: Date())

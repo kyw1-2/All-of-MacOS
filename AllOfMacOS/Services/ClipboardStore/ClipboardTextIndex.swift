@@ -62,7 +62,7 @@ final class ClipboardTextIndex: @unchecked Sendable {
     }
 
     /// Also stops when the history has changed since: the next one is on its way.
-    func make(_ entries: [ClipboardEntry], revision: Int? = nil) {
+    func make(_ entries: [ClipboardEntry], revision: Int? = nil, byteLimit: Int = ClipboardTextIndex.most) {
         lock.lock()
         let before = ready
         lock.unlock()
@@ -71,8 +71,9 @@ final class ClipboardTextIndex: @unchecked Sendable {
         for entry in entries {
             if let revision, !isAsked(revision) { return }
             let length = (entry.text?.utf8.count ?? 0) + (entry.recognizedText?.utf8.count ?? 0)
-            guard length <= Self.longest, total + length <= Self.most else { continue }
+            guard length <= Self.longest, total + length <= byteLimit else { continue }
             let words = before[entry.id].flatMap { $0.are(of: entry) ? $0 : nil } ?? Words(entry)
+            guard words.bytes.count <= Self.longest, total + words.bytes.count <= byteLimit else { continue }
             made[entry.id] = words
             total += words.bytes.count
         }

@@ -553,7 +553,7 @@ final class PaletteFolderFavorites: ObservableObject {
 
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults ?? ((PresetManager.isRunningTests || PresetManager.isUIPreview) ? nil : .standard)
-        if let data = self.defaults?.data(forKey: Self.key), let saved = try? JSONDecoder().decode([PaletteFolderFavorite].self, from: data) {
+        if let saved = StoredPreference.read([PaletteFolderFavorite].self, key: Self.key, in: self.defaults) {
             items = saved
         }
     }

@@ -30,10 +30,14 @@ public enum QuickEntryParser {
 
         /// Removes the first match of `pattern` and returns its groups ("" for
         /// a group that took no part).
-        func take(_ pattern: String) -> [String]? {
+        func take(_ pattern: String, beforeEnd: Bool = false) -> [String]? {
             guard let regex = AOMRegexCache.regex(pattern, options: [.caseInsensitive]) else { return nil }
             let range = NSRange(text.startIndex..., in: text)
             guard let match = regex.firstMatch(in: text, range: range), let whole = Range(match.range, in: text) else { return nil }
+            if beforeEnd {
+                let prefix = text[..<whole.lowerBound].trimmingCharacters(in: .whitespaces)
+                if prefix.hasSuffix("부터") || prefix.last.map({ "-–~".contains($0) }) == true { return nil }
+            }
             var groups: [String] = []
             for index in 1..<max(1, match.numberOfRanges) {
                 let r = match.range(at: index)
@@ -45,7 +49,7 @@ public enum QuickEntryParser {
 
         // "30분 뒤 전화", "2시간 반 뒤에 회의", "call mom in 20 minutes".
         var wait: Int?
-        if let g = take(#"(?<![가-힣\d.])(?:(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분|\s*(반))?|(\d{1,3})\s*분)\s*(?:뒤|후)에?(?=\s)"#) {
+        if let g = take(#"(?<![가-힣\d.−-])(?:(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분|\s*(반))?|(\d{1,3})\s*분)\s*(?:뒤|후)에?(?=\s)"#) {
             wait = (Int(g[0]) ?? 0) * 60 + (g[2].isEmpty ? Int(g[1]) ?? 0 : 30) + (Int(g[3]) ?? 0)
         } else if let g = take(#"\bin\s+(\d{1,3})\s*(?:(m|mins?|minutes?)|h|hrs?|hours?)(?=\s)"#) {
             wait = (Int(g[0]) ?? 0) * (g[1].isEmpty ? 60 : 1)
@@ -55,15 +59,17 @@ public enum QuickEntryParser {
         // "3시부터 2시간 회의", "3시 회의 90분 동안": how long it is.
         var lasting: TimeInterval?
         if let g = take(#"(?<=부터)\s*(?:(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분|\s*(반)(?=\s))?|(\d{1,3})\s*분)(?:\s*동안|간)?(?=\s)"#)
-            ?? take(#"(?<![가-힣\d.])(?:(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분|\s*(반))?|(\d{1,3})\s*분)\s*동안(?=\s)"#) {
+            ?? take(#"(?<![가-힣\d.−-])(?:(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분|\s*(반))?|(\d{1,3})\s*분)\s*동안(?=\s)"#) {
             let minutes = (Int(g[0]) ?? 0) * 60 + (g[2].isEmpty ? Int(g[1]) ?? 0 : 30) + (Int(g[3]) ?? 0)
             if minutes > 0 { lasting = TimeInterval(minutes * 60) }
         }
 
+        var year: Int?
         var monthDay: (month: Int, day: Int)?
         var dayOffset: Int?
         /// `weeks` ahead: 1 for "다음 주", 2 for "다다음 주", 0 for the next one there is.
         var weekday: (value: Int, weeks: Int)?
+        var thisWeek = false
         var hour: Int?
         var minute = 0
         var meridiem: Meridiem?
@@ -73,13 +79,18 @@ public enum QuickEntryParser {
         var tonight = false
         /// 9.16: "3시~5시", "3시부터 5시까지", "14:00-15:30": the end as it was said.
         var end: (hour: Int, minute: Int, meridiem: Meridiem?)?
+        var endOn24HourClock = false
         var dayOfMonth: Int?
         var monthOffset: Int?
         /// "다음 달 5일", "이번 달 말일", "월말까지": no day is the last one.
         var inMonth: (ahead: Int, day: Int?)?
 
-        if let g = take(#"(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:에|날)?"#) {
-            monthDay = (Int(g[0]) ?? 0, Int(g[1]) ?? 0)
+        if let g = take(#"(?<![\d−-])(?:(\d+)\s*년\s*)?(\d+)\s*월\s*(\d+)\s*일(?:에|날)?"#) {
+            if !g[0].isEmpty {
+                guard g[0].count == 4, let stated = Int(g[0]), stated > 0 else { return nil }
+                year = stated
+            }
+            monthDay = (Int(g[1]) ?? 0, Int(g[2]) ?? 0)
         } else if let g = take(#"(?<![\d/.])(\d{1,2})/(\d{1,2})(?![\d/.])"#) {
             monthDay = (Int(g[0]) ?? 0, Int(g[1]) ?? 0)
         }
@@ -95,7 +106,7 @@ public enum QuickEntryParser {
             } else if let g = take(#"\b(today|tonight|tomorrow)\b"#) {
                 dayOffset = g[0].lowercased() == "tomorrow" ? 1 : 0
                 if g[0].lowercased() == "tonight" { tonight = true; meridiem = .pm; midnightWord = true; hour = 20 }
-            } else if let g = take(#"(?<![가-힣\d])(?:(\d{1,3})\s*(일|주일|주|달|개월)|(이틀|사흘|나흘|일주일|열흘|보름|한\s*달|두\s*달))\s*(?:뒤|후)(?:에)?(?=\s)"#) {
+            } else if let g = take(#"(?<![가-힣\d−-])(?:(\d{1,3})\s*(일|주일|주|달|개월)|(이틀|사흘|나흘|일주일|열흘|보름|한\s*달|두\s*달))\s*(?:뒤|후)(?:에)?(?=\s)"#) {
                 // 9.16: "2주 뒤 점검", "사흘 뒤에 반납".
                 let count = Int(g[0]) ?? 0
                 switch g[1] {
@@ -107,7 +118,7 @@ public enum QuickEntryParser {
                     dayOffset = ["이틀": 2, "사흘": 3, "나흘": 4, "일주일": 7, "열흘": 10, "보름": 15][word]
                     if dayOffset == nil { monthOffset = word == "두달" ? 2 : 1 }
                 }
-            } else if let g = take(#"(?<![가-힣\d/.])(?<!박\s)(\d{1,2})\s*일(?:에|날)?(?=\s|\()(?!\s*(?:동안|간|연속|차|치|뒤|후|전|정도|만에)(?:\s|에))"#) {
+            } else if let g = take(#"(?<![가-힣\d/.−-])(?<!박\s)(\d{1,2})\s*일(?:에|날)?(?=\s|\()(?!\s*(?:동안|간|연속|차|치|뒤|후|전|정도|만에)(?:\s|에))"#) {
                 // 9.16: "25일 치과": the next 25th.
                 dayOfMonth = Int(g[0])
             }
@@ -119,6 +130,7 @@ public enum QuickEntryParser {
         if monthDay == nil, dayOffset == nil, monthOffset == nil, dayOfMonth == nil, inMonth == nil {
             let korean = ["일": 1, "월": 2, "화": 3, "수": 4, "목": 5, "금": 6, "토": 7]
             if let g = take(#"(다다음\s*주|다음\s*주|담주|이번\s*주)?\s*(월|화|수|목|금|토|일)(?:요일|욜)(?:에|날)?"#) {
+                thisWeek = g[0].hasPrefix("이번")
                 weekday = (korean[g[1]] ?? 2, g[0].hasPrefix("다다") ? 2 : (g[0].hasPrefix("다") || g[0].hasPrefix("담") ? 1 : 0))
             } else if let g = take(#"\b(?:on\s+)?(next\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b"#) {
                 let names = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
@@ -127,7 +139,7 @@ public enum QuickEntryParser {
         }
 
         // 7.61 (line audit W18): a whole word, so "밤하늘" or "아침밥" stays in the title.
-        if let g = take(#"(?<![가-힣])(오전|오후|아침|저녁|밤|새벽|낮)(?=에?(?:\s|$|\d))"#) {
+        if let g = take(#"(?<![가-힣])(오전|오후|아침|저녁|밤|새벽|낮)(?=에?(?:\s|$|\d))"#, beforeEnd: true) {
             meridiem = ["오전", "아침", "새벽"].contains(g[0]) ? .am : .pm
             if g[0] == "낮" { meridiem = .pm }
             midnightWord = g[0] == "밤"
@@ -145,7 +157,7 @@ public enum QuickEntryParser {
         // or a series), and in "3시 반납" the 반 belongs to the title.
         if end != nil {
             // Read above.
-        } else if let g = take(#"(\d{1,2})\s*시(?!간|즌|리즈)(?:\s*(\d{1,2})\s*분|(반|\s+반(?=(?:에|부터|까지|쯤|경)?(?:\s|$))))?(?:에|부터|까지)?"#) {
+        } else if let g = take(#"(?<![\d−-])(\d{1,2})\s*시(?!간|즌|리즈)(?:\s*(\d{1,2})\s*분|(반|\s+반(?=(?:에|부터|까지|쯤|경)?(?:\s|$))))?(?:에|부터|까지)?"#) {
             hour = Int(g[0]); minute = g[2].isEmpty ? (Int(g[1]) ?? 0) : 30; koreanHour = true
         } else if let g = take(#"(?<![\d:])(\d{1,2}):(\d{2})\s*(am|pm|a\.m\.|p\.m\.)?(?![\d:])"#) {
             hour = Int(g[0]); minute = Int(g[1]) ?? 0
@@ -160,11 +172,12 @@ public enum QuickEntryParser {
 
         if hour != nil, end == nil {
             func half(_ word: String) -> Meridiem? { word.isEmpty ? nil : ["오전", "아침", "새벽", "am"].contains(word.lowercased()) ? .am : .pm }
-            if let g = take(#"(?:[-–~]\s*(오전|오후|저녁|밤|새벽)?\s*(\d{1,2})\s*시(?!간|즌|리즈)(?:\s*(\d{1,2})\s*분|\s*(반)(?=\s|까지))?(?:까지)?)(?=\s)"#)
-                ?? take(#"(?:(오전|오후|저녁|밤|새벽)\s*)?(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분|\s*(반))?\s*까지(?=\s)"#) {
-                end = (Int(g[1]) ?? -1, g[3].isEmpty ? (Int(g[2]) ?? 0) : 30, half(g[0]))
+            if let g = take(#"(?:[-–~]\s*(오전|오후|아침|저녁|밤|새벽|낮)?\s*(\d{1,2})\s*시(?!간|즌|리즈)(?:\s*(\d{1,2})\s*분|\s*(반)(?=\s|까지))?(?:까지)?)(?=\s)"#)
+                ?? take(#"(?:(오전|오후|아침|저녁|밤|새벽|낮)\s*)?(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분|\s*(반))?\s*까지(?=\s)"#) {
+                end = (Int(g[1]) ?? -1, g[3].isEmpty ? (Int(g[2]) ?? 0) : 30, g[0] == "밤" && g[1] == "12" ? .am : half(g[0]))
             } else if let g = take(#"(?:[-–~]|\bto\b|\buntil\b)\s*(\d{1,2}):(\d{2})\s*(am|pm)?(?=\s)"#) {
                 end = (Int(g[0]) ?? -1, Int(g[1]) ?? 0, half(g[2]))
+                endOn24HourClock = g[2].isEmpty && (g[0].hasPrefix("0") || (hour ?? 0) > 12 && meridiem == nil)
             }
         }
 
@@ -199,6 +212,7 @@ public enum QuickEntryParser {
         if let monthDay {
             guard (1...12).contains(monthDay.month), (1...31).contains(monthDay.day) else { return nil }
             var parts = calendar.dateComponents([.year], from: now)
+            if let year { parts.year = year }
             parts.month = monthDay.month; parts.day = monthDay.day
             guard let thisYear = calendar.date(from: parts), let yesterday = calendar.date(byAdding: .day, value: -1, to: today) else { return nil }
             // 7.27: a day the month doesn't have ("2월 31일") was rolled into
@@ -207,7 +221,7 @@ public enum QuickEntryParser {
                 let read = calendar.dateComponents([.month, .day], from: date)
                 return read.month == monthDay.month && read.day == monthDay.day
             }
-            if thisYear < yesterday {
+            if year == nil, thisYear < yesterday {
                 var next = parts
                 next.year = (parts.year ?? 0) + 1
                 guard let nextYear = calendar.date(from: next), exists(nextYear) else { return nil }
@@ -241,7 +255,7 @@ public enum QuickEntryParser {
             day = found
         } else if let weekday {
             let current = calendar.component(.weekday, from: today)
-            if weekday.weeks > 0 {
+            if thisWeek || weekday.weeks > 0 {
                 // Monday-based weeks: "다음 주 수요일" on a Tuesday is eight days on.
                 let sinceMonday = (current + 5) % 7
                 guard let nextMonday = calendar.date(byAdding: .day, value: 7 * weekday.weeks - sinceMonday, to: today),
@@ -281,23 +295,31 @@ public enum QuickEntryParser {
         }
         var sentence = QuickEntrySentence(title: title, date: date, hasTime: true)
         if let lasting { sentence.duration = lasting }
-        if let end, let seconds = length(from: resolved * 60 + minute, to: end.hour, end.minute, end.meridiem) { sentence.duration = seconds }
+        if let end {
+            guard let endMinute = finishMinute(from: resolved * 60 + minute, to: end.hour, end.minute, end.meridiem, explicitClock: endOn24HourClock),
+                  let finish = calendar.date(byAdding: .day, value: endMinute / 1440, to: date) else { return nil }
+            let clock = endMinute % 1440
+            guard let until = calendar.date(bySettingHour: clock / 60, minute: clock % 60, second: 0, of: finish),
+                  calendar.component(.hour, from: until) == clock / 60, until > date else { return nil }
+            sentence.duration = until.timeIntervalSince(date)
+        }
         return sentence
     }
 
     /// From a start in minutes of the day to an end as it was said. Unmarked,
     /// the end is the first such time after the start: "9시~6시" ends at 18:00,
     /// "밤 11시~1시" the next day.
-    private static func length(from start: Int, to hour: Int, _ minute: Int, _ meridiem: Meridiem?) -> TimeInterval? {
-        guard (0...24).contains(hour), (0...59).contains(minute) else { return nil }
+    private static func finishMinute(from start: Int, to hour: Int, _ minute: Int, _ meridiem: Meridiem?, explicitClock: Bool) -> Int? {
+        guard (0...24).contains(hour), (0...59).contains(minute), hour != 24 || minute == 0,
+              meridiem == nil || (1...12).contains(hour) else { return nil }
         let said: [Int]
         switch meridiem {
         case .am?: said = [hour % 12]
         case .pm?: said = [hour > 12 ? hour : hour % 12 + 12]
-        case nil: said = hour <= 12 ? [hour, hour + 12] : [hour]
+        case nil: said = !explicitClock && (1...12).contains(hour) ? [hour, hour + 12] : [hour]
         }
         let ends = (said + said.map { $0 + 24 }).map { $0 * 60 + minute }
-        return ends.filter { $0 > start }.min().map { TimeInterval(($0 - start) * 60) }
+        return ends.filter { $0 > start }.min()
     }
 
     /// "Tomorrow 15:00", "Fri 28 Nov" — the preview line.
