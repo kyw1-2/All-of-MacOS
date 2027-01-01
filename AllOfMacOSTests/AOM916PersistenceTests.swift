@@ -164,4 +164,28 @@ final class AOM916PersistenceTests: XCTestCase {
         center.post(name: NSApplication.willTerminateNotification, object: nil)
         XCTAssertEqual(try Data(contentsOf: file), Data("[]".utf8))
     }
+
+    func testUnreadableSyncStateNeverFallsBackToAnOlderDeletionBaseline() throws {
+        let root = try folder(), connection = UUID(), key = "sync-v2:ab"
+        let store = RemoteSyncBaselines(folder: root)
+        let entry = FileSyncPlanner.Entry(size: 4, modified: Date(timeIntervalSinceReferenceDate: 100))
+        let old = ["one": FileSyncPlanner.Baseline(local: entry, remote: entry)]
+        let earlier = root.appendingPathComponent("Earlier/ab.json")
+        let current = root.appendingPathComponent(connection.uuidString + "/ab.json")
+        try AOMAtomicFileStore.write(JSONEncoder().encode(old), to: earlier)
+        XCTAssertEqual(store.load(key, connection: connection), old)
+        try FileManager.default.createDirectory(at: current.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: current.path, withDestinationPath: "unavailable")
+        XCTAssertTrue(store.load(key, connection: connection).isEmpty)
+        store.save([:], key, connection: connection)
+        XCTAssertTrue(AOMPathPolicy.isSymlink(current))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: earlier.path))
+        try FileManager.default.removeItem(at: current)
+        let damaged = Data("{".utf8)
+        try damaged.write(to: current)
+        store.save([:], key, connection: connection)
+        let copy = try XCTUnwrap(FileManager.default.subpathsOfDirectory(atPath: root.path).first { $0.contains("ab.json.unreadable-") })
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(copy)), damaged)
+        XCTAssertTrue(store.load(key, connection: connection).isEmpty)
+    }
 }

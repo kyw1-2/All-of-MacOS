@@ -21,18 +21,38 @@ public struct RemoteSyncBaselines: Sendable {
     /// `key`: `RemoteFilesModel.SyncContext.baselineKey`.
     public func load(_ key: String, connection: UUID) -> Baseline {
         for file in [file(key, connection), file(key, nil)] {
-            if let data = try? Data(contentsOf: file) {
-                return (try? JSONDecoder().decode(Baseline.self, from: data)) ?? [:]
+            do {
+                guard let data = try AOMCheckedFile.readIfPresent(file) else { continue }
+                return try JSONDecoder().decode(Baseline.self, from: data)
+            } catch {
+                // An older baseline can turn a missing remote file into a local deletion.
+                GestureLog.shared.logFromAnyThread("Files: couldn't read the last sync comparison", level: .error)
+                return [:]
             }
         }
         return [:]
     }
 
     public func save(_ baseline: Baseline, _ key: String, connection: UUID, now: Date = Date()) {
-        guard let data = try? JSONEncoder().encode(baseline), removed.withValue({ removed in
-            !removed.contains(connection) && (try? AOMAtomicFileStore.write(data, to: file(key, connection))) != nil
+        let current = file(key, connection), earlier = file(key, nil)
+        guard removed.withValue({ removed in
+            guard !removed.contains(connection) else { return false }
+            do {
+                // Keep damaged bytes in place until a separate copy exists. Moving
+                // them first would expose the older baseline on a failed write.
+                for url in [current, earlier] {
+                    guard let data = try AOMCheckedFile.readIfPresent(url),
+                          (try? JSONDecoder().decode(Baseline.self, from: data)) == nil else { continue }
+                    try data.write(to: url.appendingPathExtension("unreadable-\(UUID().uuidString)"), options: .withoutOverwriting)
+                }
+                try AOMAtomicFileStore.write(JSONEncoder().encode(baseline), to: current)
+                try? FileManager.default.removeItem(at: earlier)
+                return true
+            } catch {
+                GestureLog.shared.logFromAnyThread("Files: couldn't save the last sync comparison", level: .error)
+                return false
+            }
         }) else { return }
-        try? FileManager.default.removeItem(at: file(key, nil))
         dropOld(now: now)
     }
 
