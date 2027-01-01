@@ -392,10 +392,9 @@ public enum PDFTools {
         let rotation = normalizedRotation(Int(ref.rotationAngle))
         let upright = rotation == 90 || rotation == 270 ? CGSize(width: box.height, height: box.width) : box.size
         let scale = CGFloat(dpi) / 72
-        let width = max(1, Int((upright.width * scale).rounded())), height = max(1, Int((upright.height * scale).rounded()))
-        // 7.27: 100 MP at most (400 MB of pixels was a single 1.6 GB bitmap),
-        // multiplied in 64 bits so a huge page size cannot overflow.
-        guard Int64(width) * Int64(height) <= 100_000_000,
+        guard let size = rasterSize(upright, scale: scale) else { return nil }
+        let (width, height) = size
+        guard
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
@@ -407,6 +406,15 @@ public enum PDFTools {
         context.concatenate(ref.getDrawingTransform(.cropBox, rect: target, rotate: 0, preserveAspectRatio: true))
         context.drawPDFPage(ref)
         return context.makeImage()
+    }
+
+    static func rasterSize(_ size: CGSize, scale: CGFloat) -> (Int, Int)? {
+        guard size.width > 0, size.height > 0, scale > 0,
+              let w = Int(exactly: (size.width * scale).rounded()),
+              let h = Int(exactly: (size.height * scale).rounded()) else { return nil }
+        let width = max(1, w), height = max(1, h)
+        guard width <= 100_000_000 / height else { return nil }
+        return (width, height)
     }
 
     // MARK: Words on scans (9.5)
