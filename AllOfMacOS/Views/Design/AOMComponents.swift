@@ -85,28 +85,48 @@ struct AOMPage<Content: View>: View {
     }
 
     var body: some View {
-        ScrollView {
-            // Lazy: a page builds only the sections on screen, so opening it
-            // no longer creates every switch, pop-up and chart below the fold.
-            LazyVStack(alignment: .leading, spacing: spacing) { content }
-                // 8.4 (design-8.4 R1): pages default to regular controls;
-                // inspectors, list rows and logs keep their own small size.
-                .controlSize(.regular)
-                .frame(maxWidth: maxWidth ?? pageTab?.archetype.maxWidth ?? AOMSize.contentMaxWidth, alignment: .leading)
-                .padding(.horizontal, AOMSpace.pageMargin)
-                .padding(.top, AOMSpace.pageTop)
-                .padding(.bottom, AOMSpace.pageMargin)
-                .frame(maxWidth: .infinity)
-        }
-        // Created without scrollers, so AOMScrollChromePolicy has nothing
-        // to change (its change re-laid out the whole page a second later).
-        .scrollIndicators(.automatic)
-        .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
+        // The page's own width, whether a bar stands beside it or not.
+        GeometryReader { room in
+            ScrollView {
+                // Lazy: a page builds only the sections on screen, so opening it
+                // no longer creates every switch, pop-up and chart below the fold.
+                LazyVStack(alignment: .leading, spacing: spacing) { content }
+                    // 8.4 (design-8.4 R1): pages default to regular controls;
+                    // inspectors, list rows and logs keep their own small size.
+                    .controlSize(.regular)
+                    .frame(maxWidth: maxWidth ?? pageTab?.archetype.maxWidth ?? AOMSize.contentMaxWidth, alignment: .leading)
+                    .padding(.horizontal, AOMSpace.pageMargin)
+                    .padding(.top, AOMSpace.pageTop)
+                    .padding(.bottom, AOMSpace.pageMargin)
+                    .aomSteadyWidth(in: room.size.width)
+            }
+            // Created without scrollers, so AOMScrollChromePolicy has nothing
+            // to change (its change re-laid out the whole page a second later).
+            .scrollIndicators(.automatic)
+            .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
-        .modifier(AOMPreviewSectionInView())
+            .modifier(AOMPreviewSectionInView())
 #endif
-        .aomScrollEdge()
+            .aomScrollEdge()
+        }
         .aomPageGround()
+    }
+}
+
+extension View {
+    /// The content of a scroll view `width` wide, in its middle and as wide
+    /// with a scroll bar as without one. 9.19: macOS's wide bar (a mouse, or
+    /// "Show scroll bars: Always") takes its room from the content. A page
+    /// about as high as its window got the bar, became narrower, and its lazy
+    /// column guessed its height anew, too low: the bar went, the page became
+    /// wider and too high again. That went on without an end, behind other
+    /// pages too, and every press in the window waited for it. With "Always"
+    /// the bar has its room from the start; otherwise it lies over the margin
+    /// until `AOMScrollChromePolicy` makes it thin.
+    func aomSteadyWidth(in width: CGFloat, alwaysShown: Bool = AOMScrollBars.alwaysShown) -> some View {
+        frame(maxWidth: .infinity)
+            .frame(width: max(0, width - (alwaysShown ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0)))
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 }
 
