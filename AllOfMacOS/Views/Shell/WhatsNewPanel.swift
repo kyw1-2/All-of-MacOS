@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.19
+        Item(version: "9.19.0", symbol: "scroll", title: "Pages Keep Their Width",
+             detail: "With scroll bars that always show, going from page to page no longer waits after the Menu Bar page was open.",
+             note: "Fixed"),
+        Item(version: "9.19.0", symbol: "moon.zzz", title: "Quiet When Nobody Is There",
+             detail: "While the screen is locked AOM looks for less, and it waits for fewer files when it starts.",
+             note: "Improved"),
         // 9.18
         Item(version: "9.18.0", symbol: "menubar.rectangle", title: "The Panel Opens at Its Size",
              detail: "It no longer grows step by step while it fills in, and unfolding the Codex or Claude list brings no scroll bar.",

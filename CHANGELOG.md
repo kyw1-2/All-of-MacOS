@@ -1,3 +1,11 @@
+## [9.19.0] - 2027-01-02 — Quiet when nobody is there
+
+- **Page to page with scroll bars that always show** (System Settings › Appearance): after the Menu Bar page was opened, each of the next presses in the sidebar took about a second. The bar took its width from the page, the page became shorter, the bar went and the page grew again, over and over, behind other pages too. A page now keeps its width, with a bar or without one.
+- **Starting AOM** waits for less: the day's time record and the history of changed settings are read beside the part that answers keys and clicks. What is counted or changed meanwhile is kept and added in order.
+- **While the screen is locked or the Mac sleeps**, AOM no longer looks for changed permissions, new connections in an open Connections window, or the app in front for shortcuts over password fields. It looks again at once when you are back.
+- **Folder Rules**: a watched folder that is a link, or lies behind one, is resolved beside the part that answers keys and clicks, so a slow disk no longer holds AOM up.
+- **Fewer files written**: opening the recent captures no longer writes their list anew when nothing changed, and a timer is saved only when it changed.
+
 ## [9.18.0] - 2027-01-01 — Lighter to the touch
 
 - **The menu bar panel opens at its size.** It opened small and grew step by step while its tiles filled in. It now opens as high as that page was last time, asks for a new height once a frame at most, and starts its live readings when the page is drawn.
