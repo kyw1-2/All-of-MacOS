@@ -142,6 +142,23 @@ final class CodexAuditFolderRulesTests: XCTestCase {
 }
 
 final class CodexAuditMiscTests: XCTestCase {
+    func testInvalidMenuRowsArePreservedBeforeSavingTheRest() throws {
+        let suite = "Menus." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "AOMFloatingMenusV1"
+        var invalid = FloatingMenuDefinition()
+        invalid.columns = 0
+        let good = FloatingMenuDefinition()
+        let original = try JSONEncoder().encode([invalid, good])
+        defaults.set(original, forKey: key)
+        let store = FloatingMenuStore(defaults: defaults)
+        XCTAssertEqual(store.menus.map(\.id), [good.id])
+        store.remove(good.id)
+        XCTAssertEqual(defaults.data(forKey: key + ".unreadable"), original)
+        XCTAssertTrue(FloatingMenuStore(defaults: defaults).menus.isEmpty)
+    }
+
     /// F09: a second menu with the same name is refused, and a name two old
     /// menus share finds neither.
     func testMenuNamesAreUnique() throws {
