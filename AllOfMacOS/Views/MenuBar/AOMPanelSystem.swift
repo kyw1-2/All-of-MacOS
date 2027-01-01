@@ -250,7 +250,7 @@ struct AOMPanelSystemMore: View {
         HStack(spacing: AOMSpace.x2 + AOMSpace.x0_5) {
             Group {
                 if app.isApp {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.id)).resizable()
+                    Image(nsImage: AOMIconCache.file(app.id)).resizable()
                 } else {
                     Image(systemName: "gearshape").aomText(AOMFont.section, AOMColor.textGuide)
                 }

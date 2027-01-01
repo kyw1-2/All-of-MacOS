@@ -637,6 +637,9 @@ struct AOMAgentUsageRow: View {
 struct AOMAgentMark: View {
     let agent: CodingAgent
     @MainActor static var icons: [CodingAgent: NSImage] = [:]
+    /// When an agent's app was last looked for in vain. 9.18: the menu bar's
+    /// title asked macOS for it again with every reading.
+    @MainActor private static var missed: [CodingAgent: TimeInterval] = [:]
 
     var body: some View {
         if let icon = Self.icon(agent) {
@@ -648,7 +651,12 @@ struct AOMAgentMark: View {
 
     @MainActor static func icon(_ agent: CodingAgent) -> NSImage? {
         if let known = icons[agent] { return known }
-        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: agent.appID) else { return nil }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = missed[agent], now - last < 600 { return nil }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: agent.appID) else {
+            missed[agent] = now
+            return nil
+        }
         let icon = NSWorkspace.shared.icon(forFile: app.path)
         icons[agent] = icon
         return icon
