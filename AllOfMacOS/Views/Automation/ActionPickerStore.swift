@@ -57,15 +57,20 @@ enum ActionSearch {
             for word in words {
                 if name.hasPrefix(word) { score += 100 }
                 else if name.split(separator: " ").contains(where: { $0.hasPrefix(word) }) { score += 80 }
-                else if name.contains(word) { score += 60 }
+                else if type.koreanName.split(separator: " ").contains(where: { $0.hasPrefix(word) }) { score += 80 }
+                else if name.contains(word) || type.isCalled(word) { score += 60 }
                 else if rest.contains(word) { score += 20 }
                 else { return nil }
             }
             return (type, score)
         }
-        // Stable for equal scores: keep catalog order.
+        // Equal scores keep catalog order; in Korean the plainest name comes
+        // first ("화면 녹화" is Record Screen, not Pause Screen Recording).
+        let korean = scored.contains { type, _ in words.contains { type.isCalled($0) } }
         return scored.enumerated().sorted { a, b in
-            a.element.1 != b.element.1 ? a.element.1 > b.element.1 : a.offset < b.offset
+            if a.element.1 != b.element.1 { return a.element.1 > b.element.1 }
+            let lengths = korean ? (a.element.0.koreanName.count, b.element.0.koreanName.count) : (0, 0)
+            return lengths.0 != lengths.1 ? lengths.0 < lengths.1 : a.offset < b.offset
         }.map(\.element.0)
     }
 }

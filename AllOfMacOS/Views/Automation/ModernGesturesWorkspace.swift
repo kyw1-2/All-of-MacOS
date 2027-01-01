@@ -121,7 +121,7 @@ struct ModernGesturesWorkspace: View {
                       trigger.requiredModifiers == nil ? "" : trigger.modifierLabel]
         func contains(_ actions: [TriggerAction], word: String) -> Bool {
             for action in actions {
-                if action.displayName.localizedStandardContains(word) || (!action.isRetired && action.actionType.rawValue.localizedStandardContains(word)) { return true }
+                if action.displayName.localizedStandardContains(word) || (!action.isRetired && (action.actionType.rawValue.localizedStandardContains(word) || action.actionType.isCalled(word))) { return true }
                 if let children = action.parameters.children, contains(children, word: word) { return true }
                 if let children = action.parameters.elseChildren, contains(children, word: word) { return true }
             }

@@ -201,6 +201,17 @@ final class AOM931Read10Tests: XCTestCase {
         XCTAssertNil(BrowseActionsSheet.neighbour(of: nil, in: [], by: 1))
     }
 
+    /// 9.16: every action is found by its Korean name too, spaces or not.
+    func testActionsAreFoundInKorean() {
+        for (query, action): (String, ActionType) in [("창 왼쪽 절반", .snapWindowLeft), ("창왼쪽절반", .snapWindowLeft), ("휴지통", .emptyTrash),
+                                                      ("다크 모드", .toggleDarkMode), ("한영 전환", .switchInputSource), ("화면 녹화", .recordScreen), ("음소거", .muteVolume),
+                                                      ("empty trash", .emptyTrash)] {
+            XCTAssertEqual(ActionSearch.results(for: query).first, action, query)
+        }
+        XCTAssertFalse(ActionType.allCases.contains { $0.koreanName.isEmpty })
+        XCTAssertFalse(ActionType.emptyTrash.isCalled("trash"), "an English word is the action's own name")
+    }
+
     func testScrollingGoesTheWayTheStepSays() {
         func sum(_ direction: String) -> [Int32] {
             let steps = ScrollPlan.steps(direction: direction, amount: 10, durationMs: 100) ?? []

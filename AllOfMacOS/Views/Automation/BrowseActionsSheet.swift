@@ -59,7 +59,7 @@ struct BrowseActionsSheet: View {
     private var visible: [ActionType] {
         let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         func matches(_ type: ActionType) -> Bool {
-            words.allSatisfy { type.searchText.localizedStandardContains($0) }
+            words.allSatisfy { type.searchText.localizedStandardContains($0) || type.isCalled($0) }
         }
         switch section {
         case .quick:
