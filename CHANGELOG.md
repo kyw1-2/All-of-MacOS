@@ -1,3 +1,17 @@
+## [9.18.0] - 2027-01-01 — Lighter to the touch
+
+- **The menu bar panel opens at its size.** It opened small and grew step by step while its tiles filled in. It now opens as high as that page was last time, asks for a new height once a frame at most, and starts its live readings when the page is drawn.
+- **No scroll bar when something unfolds in the panel.** Pressing Codex, a day of the calendar or a running job made the page taller than the window for a moment, and with a mouse connected macOS put a scroll bar beside it: it took its width from the tiles, their lines broke anew and the bar stayed. The panel now grows with what unfolds and the tiles keep their width. A page higher than the screen still scrolls, with a bar that lies over the page's edge.
+- **Menu bar reading**: processor, memory and network are read every 5 seconds instead of 2, since macOS draws the whole icon again each time, on every display. Settings › Menu Bar › System Stats has Often (2 sec), Normally (5 sec) and Rarely (10 sec).
+- **Sidebar**: Today, Capture, Clipboard, Window Tiling, Menu Bar, Automation and Audio stand first; the other six pages are under More Pages. Their keys, links and searches open them as before. Sidebar Options › Pages Above More picks which pages stand first, and View › Show All Pages in Sidebar brings the five groups back.
+- **Another Codex account in one press**: the list of accounts in the menu bar panel has Use in Codex. AOM quits Codex, puts the account's sign-in in its place, keeps the one that was there, and opens Codex again. It never switches by itself.
+- **Sound**: an output that takes its time to start, such as a Bluetooth headset, no longer holds up keys, clicks and gestures. An app plays on where it is until its new output runs.
+- **Pinned windows**: the live picture no longer goes through the part of AOM that answers keys and clicks.
+- **What AOM is doing** (Settings › Modules, or Window › What AOM Is Doing…): how much of the processor and memory AOM uses now, which of its parts work, wait or are off, when each last did something, and a switch for each.
+- **Menu bar presets and rules** that can't be saved, applied or deleted say so in place, with Try Again, and what you typed stays. Some of them said nothing.
+- **The keys stay where you are**: the arrow keys go on through the panel's pages, and a closed usage window no longer takes the keys back from where you clicked.
+- **Lighter**: app icons in the panel and in App Updates are read once, an agent without its app is looked for every ten minutes instead of with every reading, and the list of busy apps waits longer when macOS can't give it.
+
 ## [9.17.0] - 2027-01-01 — Nothing written over
 
 - **What can't be read is kept.** Notes, folder rules and their activity, recent folders, rest and settings history, display presets, the recording log and the last sync comparison are no longer replaced by an empty file when the disk, a permission or a broken link gets in the way. A damaged file is set aside under a name of its own, and one from a newer AOM is left alone.
