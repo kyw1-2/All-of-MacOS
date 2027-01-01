@@ -330,7 +330,7 @@ public enum CodexRecords {
             let data = read + tail
             let last = marks.compactMap { mark, isStart in data.range(of: mark, options: .backwards).map { ($0.lowerBound, isStart) } }.max { $0.0 < $1.0 }
             if let last { return last.1 }
-            tail = Data(read.prefix(64))
+            tail = Data(data.prefix(64))
             end = start
         }
         return false

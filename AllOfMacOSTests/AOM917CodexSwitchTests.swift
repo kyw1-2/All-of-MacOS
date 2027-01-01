@@ -48,7 +48,8 @@ final class AOM917CodexSwitchTests: XCTestCase {
         let all = try XCTUnwrap(manager.enumerator(at: root, includingPropertiesForKeys: nil, options: []))
         for case let url as URL in all {
             guard let data = try? Data(contentsOf: url), let who = (try? CodexLogin(data))?.email else { continue }
-            found[who, default: []].append(String(url.path.dropFirst(root.path.count)))
+            // The enumerator says /private/var where the folder was /var.
+            found[who, default: []].append(url.path.components(separatedBy: root.lastPathComponent).last ?? url.path)
         }
         return found
     }
