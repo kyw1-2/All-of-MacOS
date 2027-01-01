@@ -33,10 +33,15 @@ final class ActionSequenceRunner {
     }
     private var delayedStep: (() -> Void)?
     private var delay: DispatchWorkItem?
+    private var pendingDebounce: (id: UUID, token: UInt64)?
 
     func cancel() {
         guard !cancelled else { return }
         cancelled = true
+        if let pendingDebounce {
+            ActionFlowState.finishDebounce(pendingDebounce.id, token: pendingDebounce.token)
+            self.pendingDebounce = nil
+        }
         delay?.cancel()
         delay = nil
         delayedStep = nil
@@ -154,9 +159,12 @@ final class ActionSequenceRunner {
         } else if action.actionType == .debounce {
             ActionExecutor.onActionExecuted?(action)
             // Only the newest run with this action's id continues; older ones stop.
+            guard !cancelled else { return }
             let token = ActionFlowState.beginDebounce(action.id)
+            pendingDebounce = (action.id, token)
             later(action.parameters.waitMs ?? 500) {
-                self.superseded = !ActionFlowState.isLatestDebounce(action.id, token: token)
+                self.pendingDebounce = nil
+                self.superseded = !ActionFlowState.finishDebounce(action.id, token: token)
                 done(!self.superseded)
             }
         } else {

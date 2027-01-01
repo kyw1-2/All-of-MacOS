@@ -19,6 +19,23 @@ final class AutomationOverlap913Tests: XCTestCase {
         XCTAssertNil(retained)
     }
 
+    func testFinishedAndCancelledDebouncesReleaseOnlyTheirOwnToken() {
+        var wait = TriggerAction(actionType: .debounce)
+        wait.parameters.waitMs = 60_000
+        let first = ActionSequenceRunner(perform: { _, _ in XCTFail() })
+        let second = ActionSequenceRunner(perform: { _, _ in XCTFail() })
+        first.run([wait], isChecked: true) { XCTAssertFalse($0) }
+        second.run([wait], isChecked: true) { XCTAssertFalse($0) }
+        first.cancel()
+        XCTAssertTrue(ActionFlowState.hasDebounce(wait.id))
+        second.cancel()
+        XCTAssertFalse(ActionFlowState.hasDebounce(wait.id))
+        wait.parameters.waitMs = 0
+        let immediate = ActionSequenceRunner(perform: { _, _ in XCTFail() })
+        immediate.run([wait], isChecked: true) { XCTAssertTrue($0) }
+        XCTAssertFalse(ActionFlowState.hasDebounce(wait.id))
+    }
+
     func testSupersededDebounceCannotContinueThroughAGroupOrRepeat() async {
         var wait = TriggerAction(actionType: .debounce)
         wait.parameters.waitMs = 25

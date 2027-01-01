@@ -46,9 +46,17 @@ enum ActionFlowState {
         counter += 1; debounces[id] = counter
         return counter
     }
-    static func isLatestDebounce(_ id: UUID, token: UInt64) -> Bool {
+    static func hasDebounce(_ id: UUID) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        return debounces[id] == token
+        return debounces[id] != nil
+    }
+
+    @discardableResult
+    static func finishDebounce(_ id: UUID, token: UInt64) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard debounces[id] == token else { return false }
+        debounces.removeValue(forKey: id)
+        return true
     }
 }
 
