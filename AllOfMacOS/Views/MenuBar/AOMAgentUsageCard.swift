@@ -70,19 +70,21 @@ struct AOMAgentUsageLine: View {
     var body: some View {
         let agents = cells.filter { $0.account == nil }, added = cells.filter { $0.account != nil }
         let places = agents.count + (added.isEmpty ? 0 : 1)
+        // Five side by side have room for "5h" and "7d" once, at the left.
+        let named = places > 4 ? agents.first { $0.word == nil }?.id : nil
         VStack(spacing: AOMSpace.x2) {
             HStack(spacing: 0) {
                 ForEach(agents) { cell in
                     AOMAgentUsageButton(cell: cell, style: AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale),
                                         open: open, disclose: { press(cell.id) }) {
-                        ring(AOMAgentRingCell(cell: cell, isNarrow: places > 2), isOpen: isOpen(cell.id), places: places)
+                        ring(AOMAgentRingCell(cell: cell, isNarrow: places > 2, hasTitles: named == nil || named == cell.id), isOpen: isOpen(cell.id), places: places)
                     }
                     .accessibilityAddTraits(.aomIf(isOpen(cell.id), .isSelected))
                     .focused($ringFocus, equals: cell.id)
                 }
                 if let tightest = AOMAgentUsage.ranked(added).first {
                     Button { press(nil) } label: {
-                        ring(AOMAgentRingCell(cell: tightest, isNarrow: places > 2, more: added.count), isOpen: isOpen(nil), places: places)
+                        ring(AOMAgentRingCell(cell: tightest, isNarrow: places > 2, hasTitles: places < 3, more: added.count), isOpen: isOpen(nil), places: places)
                     }
                     .buttonStyle(AOMPanelPressStyle(scale: AOMMenuBarPanelStyle.tilePressScale))
                     .help(added.map(\.help).joined(separator: "\n\n"))
@@ -548,6 +550,8 @@ enum AOMAgentUsage {
 struct AOMAgentRingCell: View {
     let cell: AOMAgentUsage.Cell
     var isNarrow = false
+    /// Without them the lines are the neighbours' own: five hours over seven days.
+    var hasTitles = true
     /// How many added accounts it stands for, by the one with the least left.
     var more: Int?
 
@@ -573,12 +577,11 @@ struct AOMAgentRingCell: View {
                 if let word = cell.word { Text(word == "Set Up" ? "Details…" : word).aomText(AOMFont.caption.weight(cell.canSetUp ? .semibold : .regular), cell.canSetUp ? AOMColor.accent : AOMColor.textGuide) }
                 ForEach(cell.fixedLines) { line in
                     HStack(spacing: AOMSpace.x1) {
-                        // Under "+2" the lines are the neighbours' own: five hours over seven days.
-                        if more == nil || !isNarrow { Text(line.title).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide) }
+                        if hasTitles { Text(line.title).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide) }
                         // 9.5.8: the column is as wide as its widest value, in type as heavy as
                         // it gets. A width in points cut "100%" to "10…".
                         // 9.13: "Used up" is the widest, where a limit is spent.
-                        ZStack(alignment: .trailing) {
+                        ZStack(alignment: hasTitles ? .trailing : .center) {
                             Text("Used up").font(AOMFont.caption.weight(.semibold).monospacedDigit()).hidden()
                             Text(line.figure)
                                 .aomText(AOMFont.caption.weight(line.isLead ? .semibold : .regular).monospacedDigit(), line.isTight ? AOMColor.warningText : AOMColor.text)

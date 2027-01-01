@@ -223,8 +223,9 @@ final class AOM916AgentAccountsTests: XCTestCase {
         func own<V: View>(_ view: V) -> CGFloat { NSHostingView(rootView: view).fittingSize.width }
         let agents = cells.filter { $0.account == nil }
         XCTAssertEqual(size(AOMAgentUsageLine(cells: cells, open: {}, refresh: {})).height, size(AOMAgentUsageLine(cells: agents, open: {}, refresh: {})).height, accuracy: 0.5)
-        let rings = agents.map { own(AOMAgentRingCell(cell: $0, isNarrow: true)) }.reduce(0, +) + own(AOMAgentRingCell(cell: cells[4], isNarrow: true, more: 2))
-        XCTAssertLessThanOrEqual(rings, room - AOMSpace.x1 * 2)
+        let rings = agents.enumerated().map { own(AOMAgentRingCell(cell: $0.element, isNarrow: true, hasTitles: $0.offset == 0)) }.reduce(0, +)
+            + own(AOMAgentRingCell(cell: cells[4], isNarrow: true, hasTitles: false, more: 2))
+        XCTAssertLessThanOrEqual(rings + AOMSpace.x2 * 4, room - AOMSpace.x1 * 2, "with air between the figures of two neighbours")
         for cell in cells {
             XCTAssertLessThanOrEqual(own(AOMAgentUsageListRow(cell: cell, isOpen: false, press: {}).frame(maxWidth: room - AOMSpace.x3 * 2)), room - AOMSpace.x3 * 2 + 0.5, cell.title)
         }
