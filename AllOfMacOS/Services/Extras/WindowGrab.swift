@@ -63,6 +63,9 @@ final class WindowGrab: AOMExtraService {
     }
 
     private let monitors = EventMonitorBag()
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var valid = AOMLocked(true)
+    private var pendingDrop = false
     private var tap: WindowGrabTap?
     /// Found by the last press; carried once it moves.
     private var found: (target: WindowManager.Target, frame: CGRect)?
@@ -71,6 +74,22 @@ final class WindowGrab: AOMExtraService {
 
     func start() {
         settingsChanged()
+        guard observers.isEmpty else { return }
+        for (center, name) in [(NotificationCenter.default, PermissionWatchdog.accessibilityLost),
+                               (.default, PermissionWatchdog.accessibilityRecovered),
+                               (.default, NSApplication.didChangeScreenParametersNotification),
+                               (NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification)] {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.resetInput() }
+            }
+            observers.append((center, token))
+        }
+        resetInput()
+    }
+
+    private func resetInput() {
+        interrupt()
+        guard !observers.isEmpty, AXIsProcessTrusted() else { return }
         let hear: (NSEvent) -> Void = { [weak self] event in
             let flags = event.modifierFlags
             MainActor.assumeIsolated { self?.modifiersChanged(flags) }
@@ -85,8 +104,17 @@ final class WindowGrab: AOMExtraService {
     }
 
     func stop() {
+        for (center, token) in observers { center.removeObserver(token) }
+        observers.removeAll()
+        interrupt()
+    }
+
+    private func interrupt() {
+        valid.value = false
+        valid = AOMLocked(true)
         monitors.removeAll()
         endTap()
+        if pendingDrop { AppState.current?.snapZoneMonitor.letGoOfCarried(); pendingDrop = false }
         letGo()
     }
 
@@ -158,7 +186,10 @@ final class WindowGrab: AOMExtraService {
         // A window of one size only still moves.
         let verb = resizes && !Self.isSettable(window, kAXSizeAttribute) ? .move : verb
         carried = Carried(target: found.target, start: start, verb: verb, pointer: point,
-                          sender: WindowPlaceSender { WindowDragController.put(window, at: $0, from: start, resizes: verb == .resize) })
+                          sender: WindowPlaceSender { [valid] frame in
+                              guard valid.value else { return }
+                              WindowDragController.put(window, at: frame, from: start, resizes: verb == .resize)
+                          })
         self.found = nil
         if options.raises, NSWorkspace.shared.frontmostApplication?.processIdentifier != found.target.pid {
             AXUIElementPerformAction(window, kAXRaiseAction as CFString)
@@ -183,9 +214,12 @@ final class WindowGrab: AOMExtraService {
         carried.sender.send(carried.frame(at: point))
         let moved = carried.verb == .move
         // The last place is on its way; the zones ask where the window is.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+        pendingDrop = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self, valid] in
             MainActor.assumeIsolated {
                 AXUIElementSetMessagingTimeout(carried.target.window, 0)
+                guard let self, valid.value else { return }
+                self.pendingDrop = false
                 let zones = AppState.current?.snapZoneMonitor
                 if moved, zones?.dropCarried(optionHeld: NSEvent.modifierFlags.contains(.option)) == true { return }
                 zones?.letGoOfCarried()
