@@ -245,6 +245,17 @@ final class ScreenCaptureService {
         }
     }
 
+    static func recordingContent(seconds: Double = 20,
+                                 read: @escaping () async throws -> SCShareableContent = { try await SCShareableContent.current }) async throws -> SCShareableContent {
+        try await withDeadline(seconds: seconds, read)
+    }
+
+    static func visibleWindowContent() async throws -> SCShareableContent {
+        try await withDeadline(seconds: 20) {
+            try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        }
+    }
+
     /// The displays, for a caller that has to choose one first.
     func displays() async throws -> [SCDisplay] {
         try await Self.withDeadline(seconds: 20) { [self] in try await displayContent().displays }

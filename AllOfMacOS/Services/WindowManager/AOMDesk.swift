@@ -189,7 +189,7 @@ final class AOMDesk: ObservableObject {
         pictures = Dictionary(uniqueKeysWithValues: Set(wanted).compactMap { id in SwitcherThumbnailCache.shared.image(for: id).map { (id, $0) } })
         picturing?.cancel()
         picturing = Task { [weak self] in
-            guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) else { return }
+            guard let content = try? await ScreenCaptureService.visibleWindowContent() else { return }
             let byID = Dictionary(content.windows.map { ($0.windowID, $0) }) { first, _ in first }
             // The front ones first: they are what is seen.
             for id in wanted.reversed().prefix(16) {

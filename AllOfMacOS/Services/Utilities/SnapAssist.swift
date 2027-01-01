@@ -194,7 +194,7 @@ final class SnapAssist: ObservableObject {
         let wanted = cards.filter { !SwitcherThumbnailCache.shared.isFresh($0.id) }
         guard !wanted.isEmpty else { return }
         pictures = Task {
-            guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) else { return }
+            guard let content = try? await ScreenCaptureService.visibleWindowContent() else { return }
             let windows = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { first, _ in first })
             for card in wanted {
                 guard !Task.isCancelled, let window = windows[card.id] else { continue }

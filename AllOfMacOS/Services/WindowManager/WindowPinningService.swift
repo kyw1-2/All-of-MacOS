@@ -92,7 +92,7 @@ final class WindowPinningService: NSObject, ObservableObject {
 
     func availableWindows() async throws -> [SCWindow] {
         try requirePermissions()
-        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        let content = try await ScreenCaptureService.visibleWindowContent()
         return content.windows.filter {
             options.allows(bundleID: $0.owningApplication?.bundleIdentifier ?? "", title: $0.title ?? "",
                            ownPID: ProcessInfo.processInfo.processIdentifier, pid: $0.owningApplication?.processID ?? 0,

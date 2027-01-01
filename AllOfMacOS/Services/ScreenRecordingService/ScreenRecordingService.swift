@@ -147,14 +147,17 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
 
     func recordFullscreenUnderPointer(completion: ((Bool) -> Void)? = nil) {
         guard !isRecording, !isStarting, isFree(), !SelectionOverlayController.isActive, isReady() else { completion?(false); return }
+        isStarting = true
         Task {
             do {
-                let content = try await SCShareableContent.current
+                let content = try await ScreenCaptureService.recordingContent()
+                isStarting = false
                 guard let display = ScreenCaptureService.displayUnderPointer(in: content.displays)
                         ?? content.displays.first else { throw CaptureError.noDisplays }
                 try await startRecording(globalRect: display.frame)
                 completion?(isRecording)
             } catch {
+                isStarting = false
                 GestureHUD.shared.show(title: "Recording Failed", detail: error.localizedDescription, kind: .failure)
                 completion?(false)
             }
@@ -221,7 +224,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         if CaptureSettings.recordingCameraOverlay && CaptureSettings.recordingCameraBubble {
             RecordingCameraBubble.shared.show(recording: globalRect)
         }
-        let content = try await SCShareableContent.current
+        let content = try await ScreenCaptureService.recordingContent()
         let processID = ProcessInfo.processInfo.processIdentifier
         let ownApp = content.applications.first { $0.processID == processID }
         let displays = content.displays.filter { !$0.frame.intersection(globalRect).isEmpty }
