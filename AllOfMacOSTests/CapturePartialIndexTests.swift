@@ -127,6 +127,29 @@ final class CapturePartialIndexTests: XCTestCase {
         }
     }
 
+    func testUnchangedShelfRetentionDoesNotReplaceTheIndex() throws {
+        try withFixture { f in
+            let id = UUID()
+            try f.seed([id])
+            try f.png.write(to: f.image(id))
+            let history = CaptureHistory(directory: f.folder)
+            CaptureHistory.drainPendingWritesForQuit()
+            let entry = try XCTUnwrap(history.entries.first)
+            XCTAssertTrue(entry.isPinned)
+            let marker = Date(timeIntervalSince1970: 1_600_000_000)
+            try FileManager.default.setAttributes([.modificationDate: marker], ofItemAtPath: f.manifest.path)
+            history.applyRetention()
+            CaptureHistory.drainPendingWritesForQuit()
+            let stamp = try f.manifest.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            XCTAssertEqual(stamp, marker)
+            let copy = f.folder.appendingPathComponent("new.png")
+            try f.png.write(to: copy)
+            history.attachFile(copy, to: id)
+            CaptureHistory.drainPendingWritesForQuit()
+            XCTAssertEqual(try f.rows().first?["externalFilePath"] as? String, copy.path)
+        }
+    }
+
     func testTemporarilyAbsentCommittedImageIsNotLostOnNextWrite() throws {
         try withFixture { f in
             let id = UUID()

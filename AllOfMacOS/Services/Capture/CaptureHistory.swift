@@ -1065,7 +1065,7 @@ final class CaptureHistory: ObservableObject {
         }
         set {
             UserDefaults.standard.set(max(0, newValue), forKey: CaptureSettings.PreferenceKey.historyRetentionDays)
-            trim()
+            applyRetention()
             objectWillChange.send()
         }
     }
@@ -1077,7 +1077,12 @@ final class CaptureHistory: ObservableObject {
         trim()
     }
 
-    func applyRetention() { trim() }
+    func applyRetention() {
+        // Opening the shelf is not an edit. Retry incomplete writes, and
+        // always publish an actual change in membership from trim().
+        trim(persistIfUnchanged: manifestUnreadable || indexError != nil || partialIndex != nil ||
+             entries.contains { !$0.hasCommittedCache || $0.isUnwritten })
+    }
 
     private func trim(persistIfUnchanged: Bool = true) {
         let capacity = max(0, CaptureSettings.historyCapacity)
