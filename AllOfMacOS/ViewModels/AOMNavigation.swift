@@ -58,7 +58,7 @@ final class AOMNavigation: ObservableObject {
     }
 
     /// Once what was changed so far has been drawn.
-    private static func afterFrame(_ work: @escaping @MainActor () -> Void) {
+    static func afterFrame(_ work: @escaping @MainActor () -> Void) {
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, Int.max) { _, _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { work() } }
         }
