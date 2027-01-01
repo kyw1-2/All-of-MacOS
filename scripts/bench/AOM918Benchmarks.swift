@@ -49,9 +49,10 @@ final class AOM918Benchmarks: XCTestCase {
         XCTAssertGreaterThan(sum, 0)
     }
 
-    /// One press in the sidebar: the first visits, going to and fro between two
-    /// pages, and round all of them, where a page may have been let go.
-    func testGoingFromPageToPage() {
+    private typealias Took = (answer: Double, whole: Double, busy: Double)
+
+    /// The main window with a way to press a page and see how long it takes.
+    private func withWindow(_ work: (NSWindow, _ go: (AOMMainTab) -> Took) -> Void) {
         let seen = UserDefaults.standard.object(forKey: "AOMHasSeenTutorial")
         UserDefaults.standard.set(true, forKey: "AOMHasSeenTutorial")
         defer { UserDefaults.standard.set(seen, forKey: "AOMHasSeenTutorial") }
@@ -67,8 +68,9 @@ final class AOM918Benchmarks: XCTestCase {
             CATransaction.flush()
             turn(0.001)
         }
+        for _ in 0..<20 { settle() }
         /// Until the press shows something, and until the page stands whole.
-        func go(to tab: AOMMainTab) -> (answer: Double, whole: Double, busy: Double) {
+        work(window) { tab in
             let start = wall(), worked = busy()
             state.selectedMainTab = tab
             settle()
@@ -78,42 +80,58 @@ final class AOM918Benchmarks: XCTestCase {
             turn(0.25)
             return (answer, whole, busy() - worked)
         }
-        for _ in 0..<20 { settle() }
-        var first: [(Double, Double, Double)] = []
-        for tab in AOMMainTab.allCases {
-            let took = go(to: tab)
-            first.append((took.answer, took.whole, took.busy))
-            print("PAGE first \(tab) answer=\(Int(took.answer)) whole=\(Int(took.whole)) busy=\(Int(took.busy))")
-        }
-        report("page-first answer", first.map(\.0)); report("page-first whole", first.map(\.1)); report("page-first busy", first.map(\.2))
-        var fro: [(Double, Double, Double)] = []
-        for pair in [(AOMMainTab.home, AOMMainTab.clipboard), (.capture, .audio), (.tools, .menuBar)] {
-            _ = go(to: pair.0); _ = go(to: pair.1)
-            for _ in 0..<4 {
-                for tab in [pair.0, pair.1] { let took = go(to: tab); fro.append((took.answer, took.whole, took.busy)) }
-            }
-        }
-        report("page-to-and-fro answer", fro.map(\.0)); report("page-to-and-fro whole", fro.map(\.1)); report("page-to-and-fro busy", fro.map(\.2))
-        var round: [(Double, Double, Double)] = []
-        for _ in 0..<3 {
-            for tab in AOMMainTab.allCases { let took = go(to: tab); round.append((took.answer, took.whole, took.busy)) }
-        }
-        turn(2)
-        report("page-round held-MB", [held()])
-        // The window taken away and shown again, as from the menu bar.
-        var back: [Double] = []
-        for _ in 0..<8 {
-            window.orderOut(nil)
-            turn(0.3)
-            let start = busy()
-            window.orderFrontRegardless()
-            for _ in 0..<6 { settle() }
-            back.append(busy() - start)
-        }
-        report("window-again busy", back)
-        report("page-round answer", round.map(\.0)); report("page-round whole", round.map(\.1)); report("page-round busy", round.map(\.2))
         window.contentView = nil
         window.close()
+    }
+
+    private func report(_ label: String, _ values: [Took]) {
+        report("\(label) answer", values.map(\.answer)); report("\(label) whole", values.map(\.whole)); report("\(label) busy", values.map(\.busy))
+    }
+
+    /// One press in the sidebar: the first visits, and round all of them, where
+    /// a page may have been let go.
+    func testGoingFromPageToPage() {
+        withWindow { window, go in
+            var first: [Took] = []
+            for tab in AOMMainTab.allCases {
+                let took = go(tab)
+                first.append(took)
+                print("PAGE first \(tab) answer=\(Int(took.answer)) whole=\(Int(took.whole)) busy=\(Int(took.busy))")
+            }
+            report("page-first", first)
+            var round: [Took] = []
+            for _ in 0..<2 { for tab in AOMMainTab.allCases { round.append(go(tab)) } }
+            report("page-round", round)
+            turn(2)
+            report("page-round held-MB", [held()])
+            // The window taken away and shown again, as from the menu bar.
+            var back: [Double] = []
+            for _ in 0..<6 {
+                window.orderOut(nil)
+                turn(0.3)
+                let start = busy()
+                window.orderFrontRegardless()
+                window.contentView?.layoutSubtreeIfNeeded(); window.displayIfNeeded(); CATransaction.flush(); turn(0.05)
+                back.append(busy() - start)
+            }
+            report("window-again busy", back)
+        }
+    }
+
+    /// To and fro between two pages that are both kept.
+    func testGoingToAndFro() {
+        withWindow { _, go in
+            var all: [Took] = []
+            for pair in [(AOMMainTab.home, AOMMainTab.clipboard), (.capture, .audio), (.snapping, .menuBar)] {
+                _ = go(pair.0); _ = go(pair.1)
+                var mine: [Took] = []
+                for _ in 0..<4 { for tab in [pair.0, pair.1] { mine.append(go(tab)) } }
+                let sorted = mine.map(\.busy).sorted()
+                print("PAGE fro \(pair.0)-\(pair.1) busy=\(Int(sorted[sorted.count / 2])) answer=\(Int(mine.map(\.answer).sorted()[mine.count / 2]))")
+                all += mine
+            }
+            report("page-to-and-fro", all)
+        }
     }
 
     /// A click on AOM's icon: until the panel is on the screen, and all the main
