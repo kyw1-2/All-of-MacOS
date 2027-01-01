@@ -538,6 +538,17 @@ final class CaptureHistory: ObservableObject {
         }.sorted { $0.capturedAt > $1.capturedAt }
     }
 
+    /// A capture that was removed doesn't come back from its receipt when the
+    /// index couldn't be written: it did at the next launch, and as soon as an
+    /// index that couldn't be read was read again (9.17).
+    private func dropReceipts(_ ids: Set<UUID>) {
+        let folder = pendingFolder
+        captureHistoryIOQueue.async {
+            guard !AOMPathPolicy.isSymlink(folder) else { return }
+            for id in ids { _ = unlink(folder.appendingPathComponent(id.uuidString + ".json").path) }
+        }
+    }
+
     /// 9.2: 64 MB of decoded captures, one 5K screen or a few smaller ones
     /// (7.27: 192 MB); lists have small pictures of their own, and the rest
     /// are read back from their PNGs when shown.
@@ -1022,6 +1033,7 @@ final class CaptureHistory: ObservableObject {
         removed.forEach { $0.retireManagedCache(using: retirements) }
         entries.removeAll { ids.contains($0.id) }
         CaptureDragFiles.shared.purge(Set(removed.map(\.id)))
+        dropReceipts(Set(removed.map(\.id)))
         persistIndex()
     }
 
@@ -1040,6 +1052,7 @@ final class CaptureHistory: ObservableObject {
         removed.forEach { $0.retireManagedCache(using: retirements) }
         entries.removeAll()
         CaptureDragFiles.shared.purge(Set(removed.map(\.id)))
+        dropReceipts(Set(removed.map(\.id)))
         persistIndex()
     }
 
@@ -1083,6 +1096,7 @@ final class CaptureHistory: ObservableObject {
             discarded.forEach { $0.retireManagedCache(using: retirements) }
             entries.removeAll { removedIDs.contains($0.id) }
             CaptureDragFiles.shared.purge(removedIDs)
+            dropReceipts(removedIDs)
         }
         enforceResidentBudget()
         if persistIfUnchanged || !removedIDs.isEmpty { persistIndex() }
