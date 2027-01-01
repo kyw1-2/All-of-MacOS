@@ -1,50 +1,62 @@
-# 9.18.0: what was measured
+# 9.18.0 measured against 9.17.0
 
-`scripts/bench/AOM918Benchmarks.swift`, on GitHub runners (macOS 27.0.1, Apple M1 virtual, no Accessibility
-permission). Times are of the main thread, in milliseconds: *shows* is from the press until something new is on screen,
-*whole* until the page stands, *works* what the main thread did meanwhile and in the quarter of a second after it.
+`scripts/bench/AOM918Benchmarks.swift` in both versions' tests, on one GitHub runner (macOS 27.0.1, Apple M1 virtual,
+no Accessibility permission). Whole-module release builds, in the order before, after, after, before, twice. A third
+round was planned and cut off by the job's time limit, so there are four runs of each version. 9.17.0 is `edd33200`; the
+9.18 side is the released code but for `AOMMainTab: Sendable`, texts and tests.
 
-## 9.17.0, release build
+Times are of the main thread, in milliseconds: *shows* is from the press until something new is on screen, *whole* until
+the page stands, *works* what the main thread did meanwhile and in the quarter of a second after it. Each cell is the
+middle of the four runs' medians; the slowest presses are the middle of their 95th percentiles.
 
-Whole-module release build, the middle of six runs' medians and of their 95th percentiles.
-
-| What | shows | whole | works |
+| What | 9.17.0 | 9.18.0 | Reading |
 | --- | --- | --- | --- |
-| A page's first visit, 13 pages | 76 / 325 | 377 / 646 | 465 / 726 |
-| To and fro between two open pages | 439 / 736 | 913 / 1333 | 1225 / 1615 |
-| A round through all pages | 89 / 282 | 417 / 849 | 482 / 988 |
-| Menu bar panel, Now | 65 / 105 | | 75 / 163 |
-| Menu bar panel, System | 60 / 87 | | 66 / 93 |
-| Menu bar panel, Tools | 104 / 139 | | 109 / 702 |
+| Back to an open page, shows | 209 | 80 | faster in every run (197 to 322 against 67 to 112) |
+| Back to an open page, whole | 266 | 248 | no difference beyond the runs |
+| Back to an open page, works | 329 | 329 | the same |
+| A page's first visit, shows | 88 | 52 | faster in every run |
+| A page's first visit, whole | 689 | 523 | faster in every run (606 to 860 against 494 to 569) |
+| A round through all 13 pages, shows | 117 | 57 | faster in every run |
+| A round through all 13 pages, whole | 627 | 484 | faster, the runs touch (587 to 698 against 419 to 597) |
+| **The same round, slowest presses, whole** | **1580** | **1989** | **slower in every run** (1337 to 1642 against 1718 to 2115) |
+| The window shown again, works | 11 | 22 | slower by about 11, under one frame |
+| Menu bar panel, Now / System / Tools, shows | 86 / 80 / 138 | 86 / 88 / 135 | no difference beyond the runs |
+| The words beside the icon made | 6.2 | 5.9 | no difference beyond the runs |
 
-Going back to a page that was still open took longer than building one. That was the stutter, and the audit didn't
-name it. 9.18.0 beside it, in the same build on the same machine, was still running when 9.18.0 was released.
+## What is left
+
+After the Menu Bar page is opened for the first time, the next presses take 1.3 to 2.6 seconds each until that page is
+let go (seen press by press in debug builds). 9.17.0 has it too. Seven pages stay open instead of five, so it lasts
+about two presses longer in 9.18.0, which fits the slower slowest presses above. The cause isn't found. It was only seen
+on a runner, which has no Accessibility permission; whether it happens on a Mac that gave it is not known.
 
 ## Where a press between two open pages went
 
-Debug builds with one thing changed at a time, medians of 24 presses. Only numbers of one run can be compared: the
-machines differ by half.
+Debug builds with one thing changed at a time, medians of 24 presses. Only numbers of one run can be compared.
 
 | Run | What | shows | works |
 | --- | --- | --- | --- |
-| 1 | 9.17.0's page host | | 670, 688 |
-| 1 | the same without the pages' toolbars | | 180, 159 |
-| 2 | pages compared by which one they are (`AOMKeptPage`), seven kept | 246 | 393 |
-| 2 | and the toolbar a turn of the run loop later | 154 | 280 |
-| 2 | and the toolbar's items hidden instead of taken out | 182 | 356 |
-| 2 | without toolbars | 77 | 83 |
-| 3 | pages compared by which one they are, seven kept | 148, 103 | 272, 202 |
-| 3 | and the toolbar a turn of the run loop later | 173, 100 | 293, 187 |
-| 3 | and the toolbar a frame later (released) | 70, 90 | 298, 323 |
+| 1 | 9.17.0's page host | 470, 512 | 670, 688 |
+| 1 | pages compared by which one they are (`AOMKeptPage`) | 545 | 670, 512 |
+| 1 | without the pages' toolbars | 208 | 180, 159 |
+| 2 | `AOMKeptPage`, seven kept | 148, 103 | 272, 202 |
+| 2 | and the toolbar a turn of the run loop later | 173, 100 | 293, 187 |
+| 2 | and the toolbar a frame later (released) | 70, 90 | 298, 323 |
 
-- Half of the work of a press is AppKit laying out the toolbar for new items. It can't be made smaller from here, so it
-  comes after the page: the page shows as soon as it would without a toolbar, and the work as a whole stays what it is.
-- Hidden items were dropped: a hidden page's search kept the keyboard.
+- The toolbar was the larger part, not the other pages being drawn up again: comparing pages by which one they are
+  shows no clear gain by itself.
+- The toolbar's work is AppKit laying out new items. It now comes after the page, so the page shows sooner and the work
+  as a whole stays what it was.
+- Hiding the items instead of taking them out was tried and dropped: a hidden page's search kept the keyboard.
+
+An earlier run (9.17.0 alone) gave 439 / 913 / 1225 for going back to an open page. It went there after visiting all 13
+pages, so it held the slow stretch above and can't be set beside the table.
 
 ## On the Mac
 
-9.17.0 used 3.6 % of one core over 105 minutes of ordinary use on a MacBook Air (`ps`, January 1, 2027). Nothing was
-sampled on it: `sample` stops AOM's threads for a moment each time, which can be heard.
+With nobody at the Mac, 9.17.0 used 0.70 % of one core over 43 minutes and 9.18.0 0.42 % over the 59 minutes after its
+install (`ps`, January 1, 2027, one stretch each). Nothing was sampled: `sample` stops AOM's threads for a moment each
+time, which can be heard.
 
 ## Not measured
 
