@@ -66,7 +66,7 @@ final class ClosedThingsWatcher: ObservableObject {
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         observers = []
         ears = [:]
-        if !closed.things.isEmpty { closed.clear() }
+        forgetAll()
     }
 
     private static func describe(_ app: NSRunningApplication) -> ClosedThings.App? {
@@ -79,9 +79,9 @@ final class ClosedThingsWatcher: ObservableObject {
     private func listen(to running: NSRunningApplication) {
         guard AXIsProcessTrusted(), let app = Self.describe(running) else { return }
         if let ear = ears[running.processIdentifier] { look(ear); return }
-        guard let ear = Ear(running, app: app, heard: { _, element, name, _ in
+        guard let ear = Ear(running, app: app, heard: { observer, element, name, _ in
             let name = name as String
-            MainActor.assumeIsolated { ClosedThingsWatcher.shared.heard(name, from: element) }
+            MainActor.assumeIsolated { ClosedThingsWatcher.shared.heard(name, from: element, observer: observer) }
         }) else { return }
         ears[ear.pid] = ear
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(ear.observer), .commonModes)
@@ -92,10 +92,11 @@ final class ClosedThingsWatcher: ObservableObject {
         look(ear)
     }
 
-    private func heard(_ name: String, from element: AXUIElement) {
+    private func heard(_ name: String, from element: AXUIElement, observer: AXObserver) {
         var pid: pid_t = 0
-        guard AXUIElementGetPid(element, &pid) == .success, let ear = ears[pid] else { return }
+        guard AXUIElementGetPid(element, &pid) == .success, let ear = ears[pid], ear.observer === observer else { return }
         guard name == kAXUIElementDestroyedNotification else { look(ear); return }
+        let revision = generation
         queue.async {
             guard let index = ear.windows.firstIndex(where: { CFEqual($0.element, element) }) else { return }
             let window = ear.windows.remove(at: index)
@@ -104,7 +105,7 @@ final class ClosedThingsWatcher: ObservableObject {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard EverydaySettings.reopens else { return }
-                    ClosedThingsWatcher.shared.closed.closed(document, in: ear.app, at: time)
+                    ClosedThingsWatcher.shared.update(ifCurrent: revision) { $0.closed(document, in: ear.app, at: time) }
                 }
             }
         }
@@ -144,6 +145,7 @@ final class ClosedThingsWatcher: ObservableObject {
         let ear = ears.removeValue(forKey: running.processIdentifier)
         guard let app = ear?.app ?? Self.describe(running) else { return }
         let time = Date()
+        let revision = generation
         // After what its windows said on their way out.
         queue.async {
             let open = ear?.windows.compactMap(\.document) ?? []
@@ -152,8 +154,10 @@ final class ClosedThingsWatcher: ObservableObject {
                     let watcher = ClosedThingsWatcher.shared
                     guard EverydaySettings.reopens else { return }
                     // A window whose app was gone before it could say so.
-                    for document in open { watcher.closed.closed(document, in: app, at: time) }
-                    watcher.closed.quit(app, at: time)
+                    watcher.update(ifCurrent: revision) { closed in
+                        for document in open { closed.closed(document, in: app, at: time) }
+                        closed.quit(app, at: time)
+                    }
                 }
             }
         }
@@ -207,7 +211,17 @@ final class ClosedThingsWatcher: ObservableObject {
     }
     private var opening = Set<UUID>()
 
-    func forgetAll() { closed.clear() }
+    private(set) var generation = 0
+
+    func update(ifCurrent revision: Int, _ change: (inout ClosedThings) -> Void) {
+        guard revision == generation else { return }
+        change(&closed)
+    }
+
+    func forgetAll() {
+        generation &+= 1
+        if !closed.things.isEmpty { closed.clear() }
+    }
 
     // MARK: Preview
 
