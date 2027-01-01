@@ -431,6 +431,11 @@ final class RemoteFilesModel: ObservableObject {
 
     // MARK: Delete
 
+    /// A folder's date changes with what is done in it, this app's own work included.
+    static func isStill(_ item: RemoteItem, _ now: RemoteItem) -> Bool {
+        item.isFolder ? now.isFolder : now == item
+    }
+
     /// 7.40.1: the confirmed row on the server and folder it was confirmed
     /// for, and only while they are still the ones on screen; otherwise
     /// nothing is deleted. It used the server selected when Delete was
@@ -447,12 +452,11 @@ final class RemoteFilesModel: ObservableObject {
         task("Delete \(item.name) from \(location.connection.name)", AOMJobProgress("Deleting"), with: location.connection,
              stopped: item.isFolder ? "Stopped. Some of the folder may be gone already" : "Stopped. The file may be gone already") { [self] job, client in
             defer { changed(location.connection, location.folder) }
+            // What was agreed to is what goes. A list the server cut short, or
+            // another entry with a name that can't be used, doesn't stop it.
             let listing = try await client.listDirectory(location.folder)
-            let matches = listing.items.filter { $0.path == item.path }
-            guard listing.complete, listing.skippedUnsafeCount == 0, matches.count == 1,
-                  matches[0] == item, matches[0].path.utf8.elementsEqual(item.path.utf8) else {
-                throw RemoteSync.RemoteChange.changed
-            }
+            let there = listing.items.first { $0.path.utf8.elementsEqual(item.path.utf8) }
+            guard there.map({ Self.isStill(item, $0) }) ?? !listing.complete else { throw RemoteTransfer.Outdated.changed }
             try Task.checkCancellation()
             if item.isFolder { try await client.deleteFolder(item.path) } else { try await client.delete(item.path) }
             return AOMJobEnd(.done, "Deleted from the server")

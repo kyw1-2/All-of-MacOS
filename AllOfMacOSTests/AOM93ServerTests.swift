@@ -433,6 +433,18 @@ final class AOM93ServerTests: XCTestCase {
         XCTAssertEqual(remaining, ["/note": "new"])
     }
 
+    @MainActor func testAFolderIsStillItAfterItsDateChanges() {
+        let old = RemoteItem(path: "/a", name: "a", isFolder: true, size: 0, modified: Date(timeIntervalSince1970: 1))
+        var now = old
+        now.modified = Date(timeIntervalSince1970: 2)
+        XCTAssertTrue(RemoteFilesModel.isStill(old, now))
+        var file = old
+        file.isFolder = false
+        XCTAssertFalse(RemoteFilesModel.isStill(old, file))
+        now.isFolder = false
+        XCTAssertFalse(RemoteFilesModel.isStill(file, now))
+    }
+
     @MainActor func testADeletionIsATaskOfThePlaceItWasAskedFor() async throws {
         let server = Server(["/Photos/1.jpg": "1", "/Photos/2.jpg": "2", "/a.txt": "a"]), nas = connection("NAS")
         let model = RemoteFilesModel([nas]) { _ in server }

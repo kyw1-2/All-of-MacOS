@@ -65,6 +65,16 @@ final class RemoteMeter: Sendable {
 /// What the tasks with a server have in common.
 enum RemoteTransfer {
     /// Three tries with 1 s and 2 s between them, where another may help.
+    enum Outdated: LocalizedError, Equatable {
+        case changed, short
+        var errorDescription: String? {
+            switch self {
+            case .changed: "It changed on the server since it was listed, so it was left as it is. Check it and delete it again."
+            case .short: "Less arrived than the server listed, so nothing was saved. Refresh the folder and download it again."
+            }
+        }
+    }
+
     static func retrying(_ body: () async throws -> Void) async throws {
         try await retrying(untilStopped: { false }, body)
     }
@@ -132,7 +142,8 @@ enum RemoteTransfer {
         let temporary = stage.appendingPathComponent(url.lastPathComponent)
         try await client.download(path, to: temporary, moved: moved)
         try Task.checkCancellation()
-        if expectedBytes > 0, size(temporary) != expectedBytes { throw RemoteSync.RemoteChange.changed }
+        // More than was listed is a file that grew (a log), or one behind a link.
+        if size(temporary) < expectedBytes { throw Outdated.short }
         guard let slot else {
             let target = AOMPathPolicy.uniqueURL(url)
             try files.moveItem(at: temporary, to: target)
