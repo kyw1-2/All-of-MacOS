@@ -1,4 +1,5 @@
 import Compression
+import Darwin
 import Foundation
 import zlib
 
@@ -373,14 +374,20 @@ public enum ZipArchive {
     private static func write(_ entry: Entry, from handle: FileHandle, toFolder folder: URL, name: String, root: URL,
                               parentIdentity: String?, isCancelled: () -> Bool, wrote: (Int64) -> Void) throws -> URL {
         let temporary = folder.appendingPathComponent(".aom-unzip-\(UUID().uuidString)")
-        guard FileManager.default.createFile(atPath: temporary.path, contents: nil),
-              let output = try? FileHandle(forWritingTo: temporary) else {
-            throw Failure.unsupported("the folder can't be written to")
+        let fd = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o666)
+        guard fd >= 0 else { throw Failure.unsupported("the folder can't be written to") }
+        let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var opened = stat()
+        guard fstat(fd, &opened) == 0 else { throw Failure.outside(name) }
+        func ownsTemporary() -> Bool {
+            var current = stat()
+            return lstat(temporary.path, &current) == 0 &&
+                current.st_dev == opened.st_dev && current.st_ino == opened.st_ino
         }
         var committed = false
         defer {
+            if !committed, ownsTemporary() { _ = unlink(temporary.path) }
             try? output.close()
-            if !committed { try? FileManager.default.removeItem(at: temporary) }
         }
         try unpack(entry, from: handle, isCancelled: isCancelled) { bytes in
             if let reason = AOMFileBytes.write(bytes, to: output.fileDescriptor) { throw Failure.unsupported(reason) }
@@ -393,6 +400,7 @@ public enum ZipArchive {
             // For everyone who may read it.
             fchmod(output.fileDescriptor, status.st_mode & 0o777 | (status.st_mode & 0o444) >> 2)
         }
+        guard ownsTemporary() else { throw Failure.outside(name) }
         try output.close()
         if let modified = entry.modified {
             try? FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: temporary.path)
@@ -402,6 +410,7 @@ public enum ZipArchive {
         guard resolvesInside(folder, root), let identity, let parentIdentity, identity == parentIdentity else { throw Failure.outside(name) }
         // Progress for the last block can itself trigger Stop.
         if isCancelled() { throw CancellationError() }
+        guard ownsTemporary() else { throw Failure.outside(name) }
         let final = try commitExclusive(temporary, in: folder, name: name)
         committed = true
         return final
