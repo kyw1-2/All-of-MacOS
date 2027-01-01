@@ -170,12 +170,6 @@ final class SecureInputHotKeys {
             return owner.receive(hotKey.id, isDown: GetEventKind(event) == UInt32(kEventHotKeyPressed))
         }, types.count, &types, Unmanaged.passUnretained(self).toOpaque(), &handler)
         guard status == noErr else { return }
-        // An app switch refreshes at once; the timer now only notices
-        // secure input turning on inside the same app (a password field
-        // taking focus), so it runs at 2 Hz instead of 4 Hz. The timer
-        // keeps the front PID the notification gave: reading
-        // `frontmostApplication.processIdentifier` twice a second was a
-        // synchronous LaunchServices round trip each time.
         // 9.2: and not while the screen is off or locked, where a hot key may
         // never act.
         MainActor.assumeIsolated { screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] in self?.watch($0) } }
@@ -191,6 +185,12 @@ final class SecureInputHotKeys {
             steadySince = nil
             return
         }
+        // An app switch refreshes at once; the timer now only notices
+        // secure input turning on inside the same app (a password field
+        // taking focus), so it runs at 2 Hz instead of 4 Hz. The timer
+        // keeps the front PID the notification gave: reading
+        // `frontmostApplication.processIdentifier` twice a second was a
+        // synchronous LaunchServices round trip each time.
         activation = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
                 guard let self, self.timer != nil else { return }

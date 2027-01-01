@@ -239,6 +239,28 @@ final class AOM92FilesTests: XCTestCase {
         current.stop()
     }
 
+    /// 9.19: with the real streams. A folder that is a link is heard under its
+    /// own name, also when it is watched a moment after another one.
+    @MainActor func testALinkedFolderIsHeardUnderItsOwnName() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let real = root.appendingPathComponent("real"), link = root.appendingPathComponent("link")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let heard = expectation(description: "the link's change")
+        heard.assertForOverFulfill = false
+        let watcher = FolderRulesWatcher()
+        watcher.onChange = { changes in
+            XCTAssertEqual(Array(changes.keys), [link.path])
+            heard.fulfill()
+        }
+        for _ in 0..<20 { watcher.watch([real.path]); watcher.watch([link.path]) }
+        try Data("a".utf8).write(to: real.appendingPathComponent("a.txt"))
+        await fulfillment(of: [heard], timeout: 30)
+        watcher.stop()
+        XCTAssertEqual(watcher.paths, [])
+    }
+
     func testAChangeInASubfolderMattersOnlyToARuleThatLooksThere() {
         typealias Folder = FolderRulesWatcher.Folder
         let plain = Folder(watched: "/Users/me/Downloads", real: "/Users/me/Downloads")

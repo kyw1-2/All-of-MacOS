@@ -74,8 +74,12 @@ public final class FolderRulesWatcher {
     }
 
     public func stop() {
-        registration?.stop()
-        registration = nil
+        if let old = registration {
+            old.stop()
+            // A callback may be starting on its queue as the stream lets go of it.
+            old.queue.async { withExtendedLifetime(old) {} }
+            registration = nil
+        }
         guard let stream else { return }
         FSEventStreamStop(stream)
         FSEventStreamInvalidate(stream)
