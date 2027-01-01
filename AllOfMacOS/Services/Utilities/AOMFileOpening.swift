@@ -9,6 +9,17 @@ enum AOMFileOpening {
         GestureHUD.shared.show(title: "Couldn't Open", detail: detail, kind: .failure)
     }
 
+    /// 9.16: an app removed since the list was read did nothing at all. What
+    /// keeps one that is there from starting, macOS says itself.
+    @MainActor static func launch(_ app: URL) {
+        guard FileManager.default.fileExists(atPath: app.path) else {
+            GestureHUD.shared.show(title: "Couldn't Open",
+                                   detail: "“\(app.deletingPathExtension().lastPathComponent)” was moved or deleted.", kind: .failure)
+            return
+        }
+        NSWorkspace.shared.openApplication(at: app, configuration: .init())
+    }
+
     /// Selects in Finder what is still there. Finder does nothing for the rest.
     @MainActor static func show(_ files: [URL]) {
         let here = files.filter { FileManager.default.fileExists(atPath: $0.path) }

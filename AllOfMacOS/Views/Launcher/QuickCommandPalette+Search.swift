@@ -1235,7 +1235,7 @@ extension QuickCommandPalette {
         var item = PaletteItem(id: "app.\(app.url.path)", title: app.name, subtitle: app.url.deletingLastPathComponent().path,
                            icon: "app", section: .applications,
                            primary: PaletteAction(title: "Open", symbol: "arrow.up.forward.app", opensOnHangulCommit: true) {
-                               close(); NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
+                               close(); AOMFileOpening.launch(app.url)
                            },
                            secondaries: secondaries, accessory: isRunning ? "Running" : nil,
                            iconPath: app.url.path, secondaryLimit: .max)
