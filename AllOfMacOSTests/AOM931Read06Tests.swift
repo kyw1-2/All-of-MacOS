@@ -48,6 +48,30 @@ final class AOM931Read06Tests: XCTestCase {
     // MARK: Linked Items
 
     @MainActor
+    func testLinkedItemsCannotReplaceAnUnreadableLibraryAfterPermissionsReturn() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("links.json")
+        try fm.createDirectory(at: file, withIntermediateDirectories: true)
+        let store = ItemLinks(fileURL: file)
+        var failures = 0
+        store.reportFailure = { _ in failures += 1 }
+        try fm.removeItem(at: file)
+        let original = Data(#"{"items":[],"links":[]}"#.utf8)
+        try original.write(to: file)
+        store.unlink(UUID(), UUID())
+        XCTAssertEqual(failures, 1)
+        XCTAssertEqual(try Data(contentsOf: file), original)
+        let broken = Data("{".utf8)
+        try broken.write(to: file)
+        let clean = ItemLinks(fileURL: file)
+        clean.unlink(UUID(), UUID())
+        let kept = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(kept.first { $0.lastPathComponent.contains("unreadable") })), broken)
+    }
+
+    @MainActor
     func testUnlinkingTwoItemsKeepsBothInTheListOfAThird() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("AOM931Read06-\(UUID().uuidString)/links.json")
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
