@@ -4,7 +4,7 @@
 - **More than one account** of Claude Code and Codex, each with a name of its own. Add Account opens the sign-in in your browser; the figures appear once you signed in. Each sign-in stays in a folder of AOM's own with the agent's command, so the account you work with, `~/.codex` and `~/.claude` stay as they are. AOM sees no password and no token. Antigravity keeps one sign-in for the whole Mac.
 - **Usage shows by itself** when Claude Code, Codex or Antigravity is on this Mac. Switched off in Settings › AI, it stays off. A sign-in that was canceled or didn't finish says what to do next in its row.
 - **Audio** says where an effect works: on this device, on one app, or not at all and why. Every effect that is on but does nothing now says so.
-- **Folder Rules**: Run All first shows what each rule would do, and afterwards what was done, skipped and failed, with the reasons. It can be stopped.
+- **Folder Rules**: Run All first shows what each rule would do, and afterwards what was done, skipped and failed, with the reasons. Cancel the list and no file changes.
 - **On and working** are two things on every page now: a feature that is on but waits for a permission, a device or an app says what it waits for.
 - **Finding your way**: the sidebar's pages say what is in them, a search says what it covers, and All Tools is sorted by what you want to do.
 - **Captures** say where they are kept and which have no file yet, with Save and Remove for all of those at once.
