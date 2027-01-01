@@ -71,3 +71,73 @@ extension AOM920ArchiveTests {
         XCTAssertEqual(try Data(contentsOf: target), Data([9]))
     }
 }
+
+extension AOM920ArchiveTests {
+    func testSelectiveZipNeverPublishesOrDeletesASubstitutedTemporary() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        let input = root.appendingPathComponent("input"), zip = root.appendingPathComponent("test.zip")
+        try Data(repeating: 7, count: 4096).write(to: input)
+        try AOMArchive.create([input], format: .zip, to: zip)
+        let entries = try ZipArchive.entries(of: zip)
+        let out = root.appendingPathComponent("out")
+        try fm.createDirectory(at: out, withIntermediateDirectories: false)
+        var replaced: URL?
+        let result = ZipArchive.extract(entries, from: zip, into: out, report: { _ in
+            guard replaced == nil else { return }
+            do {
+                let files = try fm.contentsOfDirectory(at: out, includingPropertiesForKeys: nil)
+                if let partial = files.first(where: { $0.lastPathComponent.hasPrefix(".aom-unzip-") }) {
+                    try Data([9]).write(to: partial, options: .atomic)
+                    replaced = partial
+                }
+            } catch { XCTFail(error.localizedDescription) }
+        })
+        XCTAssertTrue(result.written.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(replaced)), Data([9]))
+    }
+}
+
+extension AOM920ArchiveTests {
+    func testCPIOBackfillCountsBytesAndProtectsAChangedPlaceholder() throws {
+        var bytes = Data()
+        func append(_ name: String, _ payload: [UInt8]) {
+            let fields = [1, 0o100644, 0, 0, 2, 0, payload.count, 0, 0, 0, 0, name.utf8.count + 1, 0]
+            bytes.append(contentsOf: "070701".utf8)
+            for field in fields { bytes.append(contentsOf: String(format: "%08x", field).utf8) }
+            bytes.append(contentsOf: name.utf8)
+            bytes.append(0)
+            while !bytes.count.isMultiple(of: 4) { bytes.append(0) }
+            bytes.append(contentsOf: payload)
+            while !bytes.count.isMultiple(of: 4) { bytes.append(0) }
+        }
+        append("first", [])
+        append("second", [1, 2, 3, 4])
+        append("TRAILER!!!", [])
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        let cpio = root.appendingPathComponent("links.cpio")
+        try bytes.write(to: cpio)
+        XCTAssertThrowsError(try AOMArchive.extract(cpio, to: root.appendingPathComponent("small"), freeSpace: { _ in 6 })) {
+            XCTAssertEqual($0 as? AOMArchive.Failure, .noRoom("small"))
+        }
+        let out = root.appendingPathComponent("out")
+        let first = out.appendingPathComponent("first")
+        var changed = false
+        let result = AOMArchive.unpack(cpio, to: out) { _ in
+            guard !changed, fm.fileExists(atPath: first.path) else { return }
+            do {
+                try Data().write(to: first, options: .atomic)
+                changed = true
+            } catch { XCTFail(error.localizedDescription) }
+        }
+        XCTAssertTrue(changed)
+        XCTAssertEqual(result.skipped.count, 1)
+        XCTAssertEqual(try Data(contentsOf: first), Data())
+        XCTAssertEqual(try Data(contentsOf: out.appendingPathComponent("second")), Data([1, 2, 3, 4]))
+    }
+}

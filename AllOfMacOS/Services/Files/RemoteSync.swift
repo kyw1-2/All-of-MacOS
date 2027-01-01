@@ -231,12 +231,10 @@ enum RemoteSync {
             try Task.checkCancellation()
             // A successful GET or sftp exit is not evidence that this is the
             // full object in the review. WebDAV can omit the length entirely.
-            if review.context.connection.kind != .webdav {
-                guard let reviewed = review.sides.remote[path], let arrived = FileTools.fingerprint(temporary),
-                      arrived.size == reviewed.size else { throw RemoteChange.changed }
-            }
+            guard let reviewed = review.sides.remote[path], let arrived = FileTools.fingerprint(temporary),
+                  arrived.size == reviewed.size || (review.context.connection.kind == .webdav && reviewed.size == 0)
+            else { throw RemoteChange.changed }
             if expected != nil {
-                guard let reviewed = review.sides.remote[path] else { throw RemoteChange.changed }
                 try await checkRemote(remote, expected: reviewed, client: client)
                 try Task.checkCancellation()
             }

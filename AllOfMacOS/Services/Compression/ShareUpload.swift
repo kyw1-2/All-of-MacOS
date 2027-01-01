@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Darwin
 import UniformTypeIdentifiers
 
 /// Automatic uploads also depend on the folder and link policy, which can
@@ -150,14 +151,35 @@ final class ClipboardImageOptimizer {
     /// Says when the next one is old enough; nil when none is left.
     @discardableResult
     nonisolated static func pruneOriginals(now: Date = Date(), in directory: URL = originals) -> Date? {
-        let manager = FileManager.default
-        let entries = (try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        return entries.compactMap { entry in
-            guard let date = try? entry.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
-            if now.timeIntervalSince(date) < originalsLifetime { return date.addingTimeInterval(originalsLifetime) }
-            try? manager.removeItem(at: entry)
-            return nil
-        }.min()
+        let flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW
+        let parent = open(directory.deletingLastPathComponent().path, flags)
+        guard parent >= 0 else { return nil }
+        defer { close(parent) }
+        let root = openat(parent, directory.lastPathComponent, flags)
+        guard root >= 0 else { return nil }
+        guard let stream = fdopendir(root) else { close(root); return nil }
+        defer { closedir(stream) }
+        var home = stat(), folder = stat()
+        guard fstat(parent, &home) == 0, fstat(root, &folder) == 0, home.st_dev == folder.st_dev else { return nil }
+        var next: Date?
+        while let entry = readdir(stream) {
+            let length = Int(entry.pointee.d_namlen)
+            let name = withUnsafePointer(to: &entry.pointee.d_name) {
+                $0.withMemoryRebound(to: CChar.self, capacity: length + 1) { String(validatingUTF8: $0) }
+            }
+            var file = stat()
+            guard let name, fstatat(root, name, &file, AT_SYMLINK_NOFOLLOW) == 0,
+                  file.st_mode & S_IFMT == S_IFREG, file.st_dev == folder.st_dev, file.st_ino == entry.pointee.d_ino else { continue }
+            let modified = file.st_mtimespec
+            let date = Date(timeIntervalSince1970: Double(modified.tv_sec) + Double(modified.tv_nsec) / 1e9)
+            let expiry = date.addingTimeInterval(originalsLifetime)
+            if expiry > now {
+                next = min(next ?? expiry, expiry)
+            } else {
+                _ = unlinkat(root, name, 0)
+            }
+        }
+        return next
     }
 
     private nonisolated static let isPruning = AOMLocked(false)

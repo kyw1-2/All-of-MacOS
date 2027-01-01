@@ -430,7 +430,11 @@ public final class FilesTransferQueue: ObservableObject {
             if job.move, !replaces, try rename(job.source, destination) { return (.done, destination, nil) }
             if job.move, replaces { isMoved = try rename(job.source, staging) }
             if !isMoved {
-                if job.move { original = FolderCompare.treeSignature(job.source, isCancelled: isCancelled) }
+                if job.move {
+                    original = FolderCompare.treeSignature(job.source, check: .original, isCancelled: isCancelled)
+                    if isCancelled() { throw CancellationError() }
+                    guard original != nil else { return (.failed("The source could not be fully checked."), nil, nil) }
+                }
                 try AOMFileCopy.item(at: job.source, to: staging, isCancelled: isCancelled, copied: copied)
             }
         } catch is CancellationError {
@@ -440,6 +444,9 @@ public final class FilesTransferQueue: ObservableObject {
         }
         if isCancelled() { return (.stopped, nil, unstage(staging, move: isMoved, source: job.source)) }
         let prepared = job.move && !isMoved ? AOMFileSlot(staging).stamp : nil
+        let preparedTree = prepared == nil ? nil : FolderCompare.treeSignature(staging, check: .copy, isCancelled: isCancelled)
+        if isCancelled() { return (.stopped, nil, unstage(staging, move: isMoved, source: job.source)) }
+        if job.move && !isMoved && preparedTree == nil { return failed("The copy could not be fully checked.") }
         if replaces {
             // 7.53.7 (A19): preparing a large item takes time. The item
             // that goes to the Trash must still be the one reviewed.
@@ -460,8 +467,10 @@ public final class FilesTransferQueue: ObservableObject {
         // Moved to another disk: it was copied, and the original goes now, if it
         // is still what was copied.
         if job.move, !isMoved {
-            let current = FolderCompare.treeSignature(job.source, isCancelled: isCancelled)
-            guard let prepared, let published = AOMFileSlot(destination).stamp, published.isCopy(prepared) else {
+            let current = FolderCompare.treeSignature(job.source, check: .original, isCancelled: isCancelled)
+            let published = FolderCompare.treeSignature(destination, check: .copy, isCancelled: isCancelled)
+            if isCancelled() { return (.stopped, destination, nil) }
+            guard let prepared, AOMFileSlot(destination).stamp?.isCopy(prepared) == true, let preparedTree, published == preparedTree else {
                 return (.failed("The copy changed or disappeared. The original was kept."), nil, nil)
             }
             if isCancelled() { return (.stopped, destination, nil) }

@@ -63,6 +63,23 @@ final class ShareCompressionTests: XCTestCase {
         XCTAssertFalse(ClipboardImageOptimizer.isPlainImage(["public.png", "org.nspasteboard.ConcealedType"]))
     }
 
+    func testOriginalsPruningSkipsLinkedRootsAndDirectories() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let directory = root.appendingPathComponent("Originals")
+        let other = root.appendingPathComponent("Other")
+        let document = other.appendingPathComponent("old.png")
+        try fm.createDirectory(at: other, withIntermediateDirectories: true)
+        try Data([9]).write(to: document)
+        try fm.createSymbolicLink(at: directory, withDestinationURL: other)
+        let later = Date().addingTimeInterval(8 * 86_400)
+        ClipboardImageOptimizer.pruneOriginals(now: later, in: directory)
+        XCTAssertEqual(try Data(contentsOf: document), Data([9]))
+        ClipboardImageOptimizer.pruneOriginals(now: later, in: root)
+        XCTAssertEqual(try Data(contentsOf: document), Data([9]))
+    }
+
     func testCompressedOriginalsArePrunedAfterSevenDays() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

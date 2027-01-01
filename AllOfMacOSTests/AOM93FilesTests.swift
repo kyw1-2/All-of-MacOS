@@ -619,4 +619,42 @@ extension AOM93FilesTests {
         XCTAssertFalse(AOMFileSlot.Stamp(device: 1, file: 11, size: 5, seconds: 102, nanoseconds: 0).isCopy(before))
         XCTAssertFalse(AOMFileSlot.Stamp(device: 1, file: 10, size: 4, seconds: 100, nanoseconds: 7).isCopy(before))
     }
+
+    func testMoveKeepsFolderIfOnlyANestedPublishedFileIsLost() throws {
+        let (from, to) = try panes([], [])
+        let album = from.appendingPathComponent("Album", isDirectory: true)
+        let fm = FileManager.default
+        try fm.createDirectory(at: album.appendingPathComponent("사진"), withIntermediateDirectories: true)
+        let child = "사진/note"
+        try Data([7]).write(to: album.appendingPathComponent(child))
+        let job = try XCTUnwrap(FilesTransferQueue.batch([album], to: to, move: true, choice: nil).first)
+        let result = FilesTransferQueue.transfer(job, rename: { staged, final in
+            if staged.path == album.path { return false }
+            try fm.moveItem(at: staged, to: final)
+            try fm.removeItem(at: final.appendingPathComponent(child))
+            return true
+        })
+        guard case .failed = result.outcome else { return XCTFail("Missing child") }
+        XCTAssertEqual(try Data(contentsOf: album.appendingPathComponent(child)), Data([7]))
+    }
+}
+
+extension AOM93FilesTests {
+    func testACopysTreeIsKnownByNamesAndSizesAndTheOriginalsByMore() throws {
+        let (from, _) = try panes([], [])
+        let album = from.appendingPathComponent("Album", isDirectory: true), fm = FileManager.default
+        try fm.createDirectory(at: album.appendingPathComponent("사진"), withIntermediateDirectories: true)
+        let note = album.appendingPathComponent("사진/note")
+        try Data([7]).write(to: note)
+        func tree(_ check: FolderCompare.TreeCheck) -> FolderCompare.TreeSignature? {
+            FolderCompare.treeSignature(album, check: check, isCancelled: { false })
+        }
+        let original = try XCTUnwrap(tree(.original)), copy = try XCTUnwrap(tree(.copy))
+        try fm.removeItem(at: note)
+        try Data([8]).write(to: note)
+        XCTAssertNotEqual(tree(.original), original)
+        XCTAssertEqual(tree(.copy), copy)
+        try Data([8, 9]).write(to: note)
+        XCTAssertNotEqual(tree(.copy), copy)
+    }
 }

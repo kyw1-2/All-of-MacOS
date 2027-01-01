@@ -338,3 +338,28 @@ extension AOM94HangulTests {
         XCTAssertThrowsError(try HangulCompoundFile(Data(extraCycle)))
     }
 }
+
+extension AOM94HangulTests {
+    func testHangulSectionLimitsAndFalseRecordLength() throws {
+        for marks: UInt32 in [0, 1] {
+            let url = try hwp(section: Self.paragraph(0, Self.wide(String(repeating: "가", count: 500))), marks: marks)
+            let reader = try HangulHWP(Data(contentsOf: url))
+            XCTAssertThrowsError(try reader.document(limit: 128)) {
+                XCTAssertEqual($0 as? HangulDocument.Failure, .tooLarge)
+            }
+        }
+        XCTAssertThrowsError(try HangulRecords([0x42, 0, 0xf0, 0xff, 255, 255, 255, 255], document: HangulDocument()))
+    }
+
+    func testDuplicateSectionNumbersCannotReplayTheFirstSection() throws {
+        let url = folder.appendingPathComponent("duplicate.hwpx")
+        try Data(Self.zip([("Contents/section0.xml", Self.xml), ("Contents/section00.xml", "<other/>")])).write(to: url)
+        let xml = try HangulHWPX(url)
+        XCTAssertThrowsError(try xml.document())
+        let head = Array("HWP Document File".utf8) + [UInt8](repeating: 0, count: 239)
+        let body = Self.paragraph(0, Self.wide("가"))
+        let bytes = Self.compound([("FileHeader", head), ("BodyText/Section0", body), ("BodyText/Section00", body)])
+        let binary = try HangulHWP(Data(bytes))
+        XCTAssertThrowsError(try binary.document())
+    }
+}

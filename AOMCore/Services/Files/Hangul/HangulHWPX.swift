@@ -17,6 +17,10 @@ struct HangulHWPX {
 
     private func data(_ path: String, limit: Int) throws -> Data? {
         guard let entry = entries.first(where: { $0.path == path }) else { return nil }
+        return try data(entry, limit: limit)
+    }
+
+    private func data(_ entry: ZipArchive.Entry, limit: Int) throws -> Data {
         do { return try ZipArchive.data(of: entry, in: url, limit: Int64(limit)) } catch ZipArchive.Failure.tooLarge { throw HangulDocument.Failure.tooLarge } catch is ZipArchive.Failure {
             throw HangulDocument.Failure.damaged
         }
@@ -30,14 +34,18 @@ struct HangulHWPX {
 
     func document() throws -> HangulDocument {
         let (head, tail) = ("Contents/section", ".xml")
-        let sections = entries.compactMap { entry -> Int? in
-            guard entry.path.hasPrefix(head), entry.path.hasSuffix(tail) else { return nil }
-            return Int(entry.path.dropFirst(head.count).dropLast(tail.count))
-        }.sorted()
+        let sections = entries.compactMap { entry -> (Int, ZipArchive.Entry)? in
+            guard entry.path.hasPrefix(head), entry.path.hasSuffix(tail),
+                  let index = Int(entry.path.dropFirst(head.count).dropLast(tail.count)) else { return nil }
+            return (index, entry)
+        }.sorted { $0.0 < $1.0 }
         guard !sections.isEmpty else { throw HangulDocument.Failure.damaged }
         var document = HangulDocument(), left = HangulDocument.maxUnpacked
-        for section in sections {
-            guard let xml = try data("\(head)\(section)\(tail)", limit: left) else { continue }
+        var previous: Int?
+        for (index, entry) in sections {
+            guard index != previous else { throw HangulDocument.Failure.damaged }
+            previous = index
+            let xml = try data(entry, limit: left)
             left -= xml.count
             document = try HangulXML(document).read(xml)
         }

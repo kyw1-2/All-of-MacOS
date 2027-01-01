@@ -58,6 +58,8 @@ final class AOM93ServerTests: XCTestCase {
         var texts: [String: String] { files.mapValues { String(decoding: $0.data, as: UTF8.self) } }
         func put(_ path: String, _ text: String, _ date: Date) { files[path] = (Data(text.utf8), date) }
         func hold(_ names: String...) { held.formUnion(names) }
+        private var shortResponses = Set<String>()
+        func truncate(_ path: String) { shortResponses.insert(path) }
         func letGo() { held = [] }
         /// One answer for each time it is asked for that name.
         func refuse(_ name: String, _ answers: RemoteError...) { refusals[name] = answers }
@@ -92,6 +94,7 @@ final class AOM93ServerTests: XCTestCase {
             try half.write(to: local)
             moved(Int64(half.count))
             try await enter("download", path)
+            if shortResponses.contains(path) { return }
             try file.data.write(to: local)
             try FileManager.default.setAttributes([.modificationDate: file.date], ofItemAtPath: local.path)
             moved(Int64(file.data.count))
@@ -608,6 +611,20 @@ final class AOM93ServerTests: XCTestCase {
         XCTAssertTrue(result.outcome.done.isEmpty)
         XCTAssertEqual(result.outcome.failures.map { $0.item.path }.sorted(), ["back.txt", "edit.txt"])
         for file in files { XCTAssertEqual(text(file), file.lastPathComponent) }
+    }
+
+    @MainActor func testShortSuccessfulWebDAVDownloadPreservesLocalEdit() async throws {
+        let server = Server(["/edit.txt": "complete"])
+        let local = try folder("Local")
+        let original = try papers(["edit.txt"], in: local)[0]
+        let context = RemoteSync.Context(connection: connection("NAS"), remoteFolder: "/", localFolder: local,
+                                         direction: .download, policy: .remote)
+        let line = AOMJobLine()
+        let review = try await RemoteSync.compare(context, client: server, line: line)
+        await server.truncate("/edit.txt")
+        let run = await RemoteSync.run([.download("edit.txt")], of: review, client: server, line: line)
+        XCTAssertEqual(run.outcome.failures.map { $0.item.path }, ["edit.txt"])
+        XCTAssertEqual(text(original), "edit.txt")
     }
 
     @MainActor func testChangedDownloadDoesNotReplaceTheReviewedCopyOrStopTheNextFile() async throws {
