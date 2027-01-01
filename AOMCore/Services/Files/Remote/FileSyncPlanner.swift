@@ -180,8 +180,15 @@ public enum FileSyncPlanner {
                 }
                 switch (l, r) {
                 case let (l?, r?):
-                    if matches(l, r, since: base) { plan.unchanged += 1; continue }
                     let localChanged = changed(l, since: base?.local), remoteChanged = changed(r, since: base?.remote)
+                    // Both edits fit the server's clock precision. Remembering
+                    // them as equal could later authorize deleting either one.
+                    if base != nil, localChanged, remoteChanged, l != r, same(l, r) {
+                        if policy == .newer { plan.conflicts.append(path) }
+                        else { resolve(path, l, r, policy: policy, into: &plan) }
+                        continue
+                    }
+                    if matches(l, r, since: base) { plan.unchanged += 1; continue }
                     if localChanged && !remoteChanged { plan.operations.append(.upload(path)) }
                     else if remoteChanged && !localChanged { plan.operations.append(.download(path)) }
                     else { resolve(path, l, r, policy: policy, into: &plan) }

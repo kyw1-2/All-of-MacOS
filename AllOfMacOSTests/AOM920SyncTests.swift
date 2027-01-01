@@ -37,3 +37,27 @@ extension AOM920SyncTests {
                                                    done: ["x"], landed: ["x": here], after: [:]).isEmpty)
     }
 }
+
+extension AOM920SyncTests {
+    func testConcurrentEditsWithinOneMinuteDoNotAuthorizeLaterDeletion() {
+        func version(_ seconds: Double) -> FileSyncPlanner.Entry {
+            .init(size: 5, modified: Date(timeIntervalSince1970: seconds))
+        }
+        let old = ["a": FileSyncPlanner.Baseline(local: version(1), remote: version(21))]
+        let here = ["a": version(45)], there = ["a": version(50)]
+        for policy in [FileSyncPlanner.ConflictPolicy.skip, .newer] {
+            let plan = FileSyncPlanner.plan(local: here, remote: there, baseline: old, direction: .twoWay, policy: policy)
+            XCTAssertEqual(plan.conflicts, ["a"])
+            XCTAssertTrue(plan.operations.isEmpty)
+            let next = FileSyncPlanner.nextBaseline(old: old, plan: plan, local: here, remote: there, complete: true,
+                                                    done: [], landed: [:], after: there)
+            XCTAssertEqual(next, old)
+            let retry = FileSyncPlanner.plan(local: here, remote: [:], baseline: next, direction: .twoWay, policy: policy)
+            XCTAssertEqual(retry.operations, [.upload("a")])
+        }
+        for policy in [FileSyncPlanner.ConflictPolicy.local, .remote] {
+            let plan = FileSyncPlanner.plan(local: here, remote: there, baseline: old, direction: .twoWay, policy: policy)
+            XCTAssertEqual(plan.operations, [policy == .local ? .upload("a") : .download("a")])
+        }
+    }
+}
