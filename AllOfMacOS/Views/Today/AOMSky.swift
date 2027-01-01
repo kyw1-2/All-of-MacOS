@@ -62,7 +62,7 @@ struct AOMSkyConditions: View {
                 .fixedSize()
                 .contentShape(Rectangle())
             }
-            .buttonStyle(LauncherChipPressStyle())
+            .buttonStyle(AOMPressStyle())
             .aomPopover(isPresented: $showsForecast, arrowEdge: .bottom) {
                 WeatherMenuCard(city: weather.city, reading: weather.current, problem: weather.problem)
             }
@@ -85,7 +85,7 @@ struct AOMSkyConditions: View {
                     .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(LauncherChipPressStyle())
+            .buttonStyle(AOMPressStyle())
             .help("Choose a city. Only its name and place are sent, to Open-Meteo.")
             .fixedSize()
         }

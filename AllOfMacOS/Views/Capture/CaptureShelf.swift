@@ -677,7 +677,7 @@ struct CaptureShelfView: View {
             .foregroundStyle(isOn ? AOMColor.text : AOMColor.textGuide)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AOMPressStyle())
         .fixedSize()
         .help(filter.rawValue)
         .accessibilityLabel(filter.rawValue)

@@ -1050,7 +1050,7 @@ struct MenuBarItemSettingsList: View {
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(LauncherChipPressStyle()).foregroundStyle(AOMColor.textSecondary)
+                .buttonStyle(AOMPressStyle()).foregroundStyle(AOMColor.textSecondary)
                 .accessibilityLabel(expanded ? "Collapse \(app.name)" : "Expand \(app.name)")
                 AppIconView(bundle: app.bundle)
                 VStack(alignment: .leading, spacing: 1) {

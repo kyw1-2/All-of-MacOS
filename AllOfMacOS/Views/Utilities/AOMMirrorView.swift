@@ -289,7 +289,7 @@ struct AOMMirrorView: View {
             Button { mirror.checkMicrophone() } label: {
                 Label(mirror.checksMicrophone ? "Mic On" : "Check Mic", systemImage: mirror.checksMicrophone ? "mic.fill" : "mic")
             }
-            .buttonStyle(LauncherChipPressStyle())
+            .buttonStyle(AOMPressStyle())
             if mirror.checksMicrophone { AOMMirrorMeter(level: mirror.level) }
         }
         .font(AOMFont.headline)

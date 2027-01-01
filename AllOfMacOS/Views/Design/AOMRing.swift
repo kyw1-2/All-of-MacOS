@@ -91,7 +91,7 @@ struct AOMCardOpenButton: View {
                 .background(AOMColor.sunken, in: Circle())
                 .contentShape(Circle())
         }
-        .buttonStyle(LauncherChipPressStyle())
+        .buttonStyle(AOMPressStyle())
         .help(label)
         .accessibilityLabel(label)
     }
@@ -210,7 +210,7 @@ struct AOMChoiceChips<Value: Hashable>: View {
                         .background(chosen ? AOMColor.accent : AOMColor.sunken, in: Capsule())
                         .contentShape(Capsule())
                 }
-                .buttonStyle(LauncherChipPressStyle())
+                .buttonStyle(AOMPressStyle())
                 .accessibilityLabel("\(title) \(label(value))")
                 .accessibilityAddTraits(.aomSelected(chosen, base: .isButton))
             }

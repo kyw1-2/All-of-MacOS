@@ -78,9 +78,8 @@ struct AOMDayPicker: View {
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AOMPressStyle())
         .disabled(past)
-        .opacity(past ? AOMDim.off : 1)
         .accessibilityLabel(Text(day, format: .dateTime.weekday(.wide).month(.wide).day()))
         .accessibilityAddTraits(.aomSelected(chosen))
     }

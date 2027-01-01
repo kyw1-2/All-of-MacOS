@@ -59,7 +59,7 @@ struct AOMTodayFocusCard: View {
                         .background(AOMColor.sunken, in: Capsule())
                         .contentShape(Capsule())
                 }
-                .buttonStyle(LauncherChipPressStyle())
+                .buttonStyle(AOMPressStyle())
                 .help("Starts one round of \(minutes) minutes")
                 .accessibilityLabel("Start one round of \(minutes) minutes")
             }
@@ -206,7 +206,7 @@ struct AOMTodayRecentCard: View {
                     .frame(width: AOMSize.recentThumb.width, alignment: .leading)
             }
         }
-        .buttonStyle(LauncherChipPressStyle())
+        .buttonStyle(AOMPressStyle())
         .help("Edit \(capture.displayName)")
         .accessibilityLabel("Edit capture \(capture.displayName)")
     }

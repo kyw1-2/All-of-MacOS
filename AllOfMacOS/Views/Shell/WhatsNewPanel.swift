@@ -894,7 +894,7 @@ private struct WhatsNewView: View {
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(LauncherChipPressStyle())
+                .buttonStyle(AOMPressStyle())
                 .keyboardShortcut(.cancelAction)
                 .help("Close")
                 .accessibilityLabel("Close What's New")

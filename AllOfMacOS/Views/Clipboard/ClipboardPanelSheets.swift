@@ -47,7 +47,7 @@ struct ClipboardEditorSheet: View {
                                     newBoardColor == name ? AOMColor.text : Color.clear,
                                     lineWidth: AOMFeatureSize.swatchRing))
                         }
-                        .buttonStyle(LauncherChipPressStyle())
+                        .buttonStyle(AOMPressStyle())
                         .accessibilityLabel("\(name) Pinboard")
                         .accessibilityAddTraits(.aomSelected(newBoardColor == name))
                     }

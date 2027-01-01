@@ -84,7 +84,7 @@ extension AnnotationEditorView {
                         .padding(.leading, AOMSpace.x3).padding(.trailing, AOMSpace.x1 + AOMSpace.x0_5)
                         .frame(height: AOMFeatureSize.barControlHeight)
                 }
-                .buttonStyle(AnnotationBarPressStyle())
+                .buttonStyle(AOMPressStyle())
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(exportInFlight)
                 .help(exportInFlight ? "Saving…" : "Save to the export location (⌘S)")
@@ -123,7 +123,7 @@ extension AnnotationEditorView {
                     .padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
                     .background(AOMColor.accent, in: Capsule())
             }
-            .buttonStyle(AnnotationBarPressStyle()).fixedSize()
+            .buttonStyle(AOMPressStyle()).fixedSize()
             .disabled(exportInFlight)
             .help(historyEdit != nil ? "Update clipboard history and close" : "Save changes and close")
             .accessibilityLabel("Done")
@@ -616,7 +616,7 @@ extension AnnotationEditorView {
                 // The same quiet track as the tool group, so every bar button reads as one.
                 .background(active ? AOMColor.accent : AOMColor.track, in: Capsule())
                 .contentShape(Capsule())
-        }.buttonStyle(AnnotationBarPressStyle()).help(help)
+        }.buttonStyle(AOMPressStyle()).help(help)
             // VoiceOver reads the name, not the shortcut glyphs of the tooltip.
             .accessibilityLabel(Self.spokenLabel(help))
             .accessibilityAddTraits(.aomSelected(active))
@@ -846,7 +846,7 @@ extension AnnotationEditorView {
                 .foregroundStyle(active ? AOMColor.onAccent(AOMColor.accent) : AOMColor.text)
                 .contentShape(Capsule())
         }
-        .buttonStyle(AnnotationBarPressStyle())
+        .buttonStyle(AOMPressStyle())
         .help(item.help)
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(.aomSelected(active))
@@ -926,13 +926,13 @@ extension AnnotationEditorView {
                 Text("Cancel").padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
                     .background(AOMColor.track, in: Capsule())
                     .contentShape(Capsule())
-            }.buttonStyle(AnnotationBarPressStyle())
+            }.buttonStyle(AOMPressStyle())
                 .keyboardShortcut(.escape, modifiers: [])
             Button { if let cropRect { applyCrop(cropRect) } } label: {
                 Text("Crop").foregroundStyle(AOMColor.onAccent(AOMColor.accent)).fontWeight(.semibold)
                     .padding(.horizontal, AOMSpace.x4).frame(height: AOMFeatureSize.barControlHeight)
                     .background(AOMColor.accent, in: Capsule())
-            }.buttonStyle(AnnotationBarPressStyle()).keyboardShortcut(.return, modifiers: [])
+            }.buttonStyle(AOMPressStyle()).keyboardShortcut(.return, modifiers: [])
                 .disabled(cropRect == nil || (cropRect?.width ?? 0) < 1 || (cropRect?.height ?? 0) < 1)
         }.font(AOMFont.body).padding(.horizontal, AOMSpace.x3).frame(height: AOMSize.rowDetail)
             .background(NativeScrollChrome(.hidden))
@@ -964,18 +964,5 @@ extension AnnotationEditorView {
         let bounds = pictureBounds
         let clipped = rect.standardized.intersection(bounds)
         return clipped.isNull ? bounds : clipped
-    }
-}
-
-/// The editor's bars draw their own fills; the press is the one every button has.
-private struct AnnotationBarPressStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(isEnabled ? (configuration.isPressed ? AOMDim.pressed : 1) : AOMDim.off)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? AOMMotion.pressScale : 1)
-            .animation(reduceMotion || configuration.isPressed ? nil : AOMMotion.pressSpring, value: configuration.isPressed)
     }
 }

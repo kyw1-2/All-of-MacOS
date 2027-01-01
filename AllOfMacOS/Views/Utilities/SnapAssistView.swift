@@ -71,7 +71,7 @@ private struct SnapAssistCard: View {
                         in: RoundedRectangle(cornerRadius: AOMRadius.card, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(LauncherChipPressStyle())
+        .buttonStyle(AOMPressStyle())
         .onHover { isHovered = $0 }
         .accessibilityLabel("\(card.title.isEmpty ? card.appName : card.title), \(card.appName)")
     }

@@ -231,7 +231,7 @@ struct AOMColorStudioView: View {
                                         .strokeBorder(color.hex == current.hex ? AOMColor.text : AOMColor.hairline, lineWidth: color.hex == current.hex ? 2 : 0.5)
                                 }
                         }
-                        .buttonStyle(LauncherChipPressStyle())
+                        .buttonStyle(AOMPressStyle())
                         .help(color.hex)
                         .accessibilityLabel(color.hex)
                         .accessibilityAddTraits(.aomSelected(color.hex == current.hex, base: .isButton))

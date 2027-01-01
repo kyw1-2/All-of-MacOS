@@ -170,7 +170,7 @@ private struct AOMMadeTile<Face: View>: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(LauncherChipPressStyle())
+        .buttonStyle(AOMPressStyle())
         .help(help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(time), \(help)")

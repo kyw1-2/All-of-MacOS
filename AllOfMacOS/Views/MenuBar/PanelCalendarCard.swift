@@ -177,7 +177,7 @@ struct PanelCalendarCard: View {
             Button { if isToday { onOpenSchedule() } else { picked = isPicked ? nil : day } } label: {
                 cell.frame(maxWidth: .infinity).contentShape(Rectangle())
             }
-            .buttonStyle(LauncherChipPressStyle())
+            .buttonStyle(AOMPressStyle())
             .help(isToday ? "Open Today" : "")
             .accessibilityLabel(name)
             .accessibilityAddTraits(isPicked ? .isSelected : [])

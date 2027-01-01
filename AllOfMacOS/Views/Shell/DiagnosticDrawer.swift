@@ -33,7 +33,7 @@ struct DiagnosticDrawerView: View {
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(LauncherChipPressStyle())
+                .buttonStyle(AOMPressStyle())
                 .help("Detach into floating window")
                 .accessibilityLabel("Detach into floating window")
 
@@ -48,7 +48,7 @@ struct DiagnosticDrawerView: View {
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(LauncherChipPressStyle())
+                .buttonStyle(AOMPressStyle())
                 .help(AOMDiagnosticsNames.close)
                 .accessibilityLabel(AOMDiagnosticsNames.close)
             }

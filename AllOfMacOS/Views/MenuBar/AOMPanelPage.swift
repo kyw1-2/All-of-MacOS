@@ -907,7 +907,7 @@ struct AOMTileView: View {
                 .background(AOMTint.ink.tile, in: Circle())
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AOMPressStyle())
         .help(label)
         .accessibilityLabel(label)
     }

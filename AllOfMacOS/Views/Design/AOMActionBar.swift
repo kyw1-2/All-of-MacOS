@@ -498,7 +498,7 @@ struct AOMBarButton: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AOMPressStyle())
         .keyboardShortcut(key)
         .accessibilityLabel(title)
         .help(keys.map { "\(title)  \($0)" } ?? title)

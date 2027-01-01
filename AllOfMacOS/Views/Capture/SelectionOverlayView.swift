@@ -738,10 +738,10 @@ private struct AllInOneToolbar: View {
             .foregroundStyle(locked ? Color.white : Color.primary)
             .padding(.horizontal, 7).frame(height: 26)
             .background(locked ? Color.accentColor : AOMFill.dark(state.ratioMenuOpen ? .pressed : .rest),
-                        in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
+                        in: Capsule(style: .continuous))
+            .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AOMPressStyle())
         .padding(.leading, 4)
         .help("Aspect ratio (⌘R): \(state.aspectRatio.menuTitle)")
         .accessibilityLabel("Aspect ratio")
@@ -871,7 +871,7 @@ private struct ToolbarIconButton: View {
                             in: Capsule(style: .continuous))
                 .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AOMPressStyle())
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(label)

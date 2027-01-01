@@ -229,7 +229,7 @@ struct ClipboardStackView: View {
             Button { state.editStack(.remove, at: index, expected: order) } label: {
                 Image(systemName: "minus.circle").foregroundStyle(AOMColor.textSecondary)
                     .frame(width: AOMIcon.row + AOMSpace.x1, height: AOMIcon.row + AOMSpace.x1).contentShape(Rectangle())
-            }.buttonStyle(LauncherChipPressStyle()).help("Remove from Stack").accessibilityLabel("Remove item \(ordinal + 1) from Stack")
+            }.buttonStyle(AOMPressStyle()).help("Remove from Stack").accessibilityLabel("Remove item \(ordinal + 1) from Stack")
         }
         .padding(.horizontal, AOMSpace.x2).frame(height: AOMSize.rowDouble)
         .contentShape(Rectangle())

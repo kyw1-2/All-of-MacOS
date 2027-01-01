@@ -42,7 +42,7 @@ struct ScreenRecordingBarView: View {
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(LauncherChipPressStyle())
+            .buttonStyle(AOMPressStyle())
             .help("Restart — discard this take and record the same area again")
             .accessibilityLabel("Restart recording")
             Button { service.togglePause() } label: {
@@ -53,7 +53,7 @@ struct ScreenRecordingBarView: View {
                     .contentTransition(.symbolEffect(.replace))
                     .aomAnimation(.quick, value: service.isPaused)
             }
-            .buttonStyle(LauncherChipPressStyle())
+            .buttonStyle(AOMPressStyle())
             .help(service.isPaused ? "Resume Recording" : "Pause Recording")
             .accessibilityLabel(service.isPaused ? "Resume Recording" : "Pause Recording")
 
@@ -71,7 +71,7 @@ struct ScreenRecordingBarView: View {
                 .padding(.vertical, 4.5)
                 .background(AOMColor.recording, in: Capsule())
             }
-            .buttonStyle(LauncherChipPressStyle())
+            .buttonStyle(AOMPressStyle())
             .help("Stop and Save Recording")
 
             // Cancel button. 7.40.1: the first click asks ("Discard?") and a
@@ -104,7 +104,7 @@ struct ScreenRecordingBarView: View {
                         .background(AOMColor.chromeHover, in: Circle())
                 }
             }
-            .buttonStyle(LauncherChipPressStyle())
+            .buttonStyle(AOMPressStyle())
             .help(confirmingDiscard ? "Click again to discard the recording" : "Discard Recording")
             .accessibilityLabel(confirmingDiscard ? "Confirm Discard Recording" : "Discard Recording")
             .onChange(of: service.isRecording) { _, recording in if !recording { confirmingDiscard = false } }

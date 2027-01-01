@@ -214,7 +214,7 @@ struct AOMCardLink: View {
             .background(hovering ? AOMColor.track : .clear, in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AOMPressStyle())
         .onHover { hovering = $0 }
         .aomAnimation(.quick, value: hovering)
         .help(title)

@@ -20,7 +20,7 @@ struct AOMContextSwitcher: View {
         Group {
             if rail {
                 Button { store.choose(next(after: current)) } label: { dot(current) }
-                    .buttonStyle(LauncherChipPressStyle())
+                    .buttonStyle(AOMPressStyle())
                     .help("\(current.title) · \(stateWord). Click for the next context")
             } else {
                 Menu {

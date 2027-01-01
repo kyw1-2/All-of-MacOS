@@ -375,19 +375,15 @@ struct ModernWindowSnappingView: View {
                         .font(AOMFont.callout)
                         .padding(.horizontal, AOMSpace.x3)
                         .frame(height: AOMButtonMetrics.height(.large))
-                        .background(current ? AOMColor.chromeSelection : AOMColor.surface, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
-                        .overlay(alignment: .topTrailing) {
-                            if current {
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(AOMColor.text)
-                                    .padding(AOMSpace.x1).accessibilityHidden(true)
-                            }
-                        }
-                        .contentShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                        .background(current ? AOMColor.chromeSelection : AOMColor.surface, in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .buttonStyle(LauncherChipPressStyle())
+                    .buttonStyle(AOMPressStyle())
                     .accessibilityLabel("\(collection.rawValue), \(collection.layouts.count) zones")
                     .accessibilityAddTraits(.aomSelected(current, base: .isButton))
-                    .disabled(target.selectedID == nil || current)
+                    .disabled(target.selectedID == nil)
+                    // The one in use keeps its full colour; there is nothing to press.
+                    .allowsHitTesting(!current)
                     .help(current ? "Current zone set" : "Add missing zones or review a replacement")
                 }
             }

@@ -55,7 +55,7 @@ struct AOMKeyRecorder: View {
                         well(Text("Record Shortcut").aomText(AOMFont.callout.weight(.medium), AOMColor.text), active: false)
                     }
                 }
-                .buttonStyle(LauncherChipPressStyle())
+                .buttonStyle(AOMPressStyle())
                 .help(isRecording ? "Press the new shortcut, or Escape to cancel" : "Click to record a new shortcut")
                 .accessibilityLabel(isRecording ? "Stop recording" : "Shortcut for \(key.title)")
                 .accessibilityValue(shortcut?.displayString ?? "None")

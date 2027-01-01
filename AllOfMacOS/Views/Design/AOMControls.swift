@@ -78,6 +78,19 @@ extension MenuStyle where Self == AOMSoftMenuStyle {
     static var aomSoft: AOMSoftMenuStyle { AOMSoftMenuStyle() }
 }
 
+/// For a button whose label draws its own fill: only the press every button has.
+struct AOMPressStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(isEnabled ? (configuration.isPressed ? AOMDim.pressed : 1) : AOMDim.off)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? AOMMotion.pressScale : 1)
+            .animation(reduceMotion || configuration.isPressed ? nil : AOMMotion.pressSpring, value: configuration.isPressed)
+    }
+}
+
 /// A page's one main action.
 struct AOMPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

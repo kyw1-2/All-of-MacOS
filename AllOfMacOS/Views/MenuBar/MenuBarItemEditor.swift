@@ -81,7 +81,7 @@ struct MenuBarItemAliasEditor: View {
                             .background(symbol == choice ? AOMColor.accent.opacity(0.22) : .clear,
                                         in: RoundedRectangle(cornerRadius: AOMRadius.well, style: .continuous))
                     }
-                    .buttonStyle(LauncherChipPressStyle())
+                    .buttonStyle(AOMPressStyle())
                     .help(choice)
                     .accessibilityLabel(choice)
                     .accessibilityAddTraits(.aomSelected(symbol == choice))

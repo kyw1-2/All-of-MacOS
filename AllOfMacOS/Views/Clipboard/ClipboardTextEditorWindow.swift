@@ -296,10 +296,9 @@ private struct ClipboardRichTextEditor: View {
             Image(systemName: symbol).font(AOMFont.callout.weight(active ? .semibold : .regular))
                 .foregroundStyle(active ? AOMColor.accent : AOMColor.text)
                 .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                .background(active ? AOMColor.accent.opacity(0.13) : .clear,
-                            in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
+                .background(active ? AOMColor.accent.opacity(0.13) : .clear, in: Circle())
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain).help(title).accessibilityLabel(title).accessibilityAddTraits(.aomSelected(active))
+        }.buttonStyle(AOMPressStyle()).help(title).accessibilityLabel(title).accessibilityAddTraits(.aomSelected(active))
     }
     private func cancel() {
         if model.hasChanges { discardRequested = true } else { dismiss() }

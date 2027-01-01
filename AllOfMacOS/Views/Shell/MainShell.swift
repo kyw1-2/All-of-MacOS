@@ -485,7 +485,7 @@ struct AOMSidebarLauncher: View {
             .background(AOMFill.page(hovering ? .raised : .rest), in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(LauncherChipPressStyle())
+        .buttonStyle(AOMPressStyle())
         .onHover { hovering = $0 }
         .aomAnimation(.hover, value: hovering)
         .help("Search apps, commands and settings (\(keys))")

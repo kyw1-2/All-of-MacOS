@@ -166,7 +166,7 @@ struct CheatSheetView: View {
                 .frame(width: AOMSize.themeSlider)
             Button(action: close) { Image(systemName: "xmark").font(AOMFont.callout.weight(.bold)).foregroundStyle(AOMColor.textGuide)
                 .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea).background(AOMColor.sunken, in: Circle()) }
-                .buttonStyle(LauncherChipPressStyle())
+                .buttonStyle(AOMPressStyle())
                 .keyboardShortcut(.cancelAction)
                 .help("Close (Esc)")
                 .accessibilityLabel("Close")

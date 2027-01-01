@@ -144,7 +144,7 @@ struct LauncherScopeChip: View {
             }
             .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(LauncherChipPressStyle())
+        .buttonStyle(AOMPressStyle())
         .focusable(false)
         .onHover { hovering = $0 }
         .aomAnimation(.hover, value: hovering)
@@ -152,15 +152,5 @@ struct LauncherScopeChip: View {
         .accessibilityLabel(scope.rawValue)
         .accessibilityValue(chosen ? "Chosen" : "")
         .accessibilityAddTraits(chosen ? .isSelected : [])
-    }
-}
-
-/// The DESIGN.md press dip (0.97 on the hover curve).
-struct LauncherChipPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? AOMMotion.pressScale : 1)
-            .animation(reduceMotion ? nil : AOMMotion.hoverCurve, value: configuration.isPressed)
     }
 }

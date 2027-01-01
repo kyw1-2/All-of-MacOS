@@ -130,7 +130,7 @@ struct BrowseActionsSheet: View {
                         .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(LauncherChipPressStyle())
+                .buttonStyle(AOMPressStyle())
                 .help("Close without adding")
                 .accessibilityLabel("Close")
             }

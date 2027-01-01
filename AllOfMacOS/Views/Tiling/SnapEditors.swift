@@ -284,7 +284,7 @@ struct CustomSnapZonesEditor: View {
             .background(selected ? AOMTone.info.wash(increasedContrast: false) : AOMColor.raised, in: shape)
             .contentShape(shape)
         }
-        .buttonStyle(LauncherChipPressStyle())
+        .buttonStyle(AOMPressStyle())
         .help(zone.name)
         .accessibilityLabel("\(zone.name.isEmpty ? "Unnamed zone" : zone.name), \(zone.isEnabled ? "on" : "off")")
         .accessibilityAddTraits(.aomSelected(selected))
@@ -347,7 +347,7 @@ struct CustomSnapZonesEditor: View {
                         .background(AOMColor.sunken, in: tile)
                         .contentShape(tile)
                     }
-                    .buttonStyle(LauncherChipPressStyle())
+                    .buttonStyle(AOMPressStyle())
                     .help("Add a \(layout.rawValue) zone")
                 }
             }
@@ -389,7 +389,7 @@ private struct AOMZoneKindPicker: View {
                     .background(kind == each ? AOMColor.raised : .clear, in: RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(LauncherChipPressStyle())
+                .buttonStyle(AOMPressStyle())
                 .help(help(each))
                 .accessibilityAddTraits(.aomSelected(kind == each, base: .isButton))
             }
