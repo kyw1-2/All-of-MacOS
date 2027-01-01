@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 
 /// 7.28 (DeepSeek roadmap-16 §2.1, Little Snitch, unsigned form): which
 /// process talks to which address, from `nettop -L 1 -n -x -J state`
@@ -53,6 +54,8 @@ final class ConnectionMap: ObservableObject {
     @Published private(set) var foundNone = false
 
     private var viewTimer: Timer?
+    private var screenUse: AnyCancellable?
+    var pollingView: Bool { viewTimer != nil }
     private var watchTimer: Timer?
     private var reading = false
     private var known: Set<String>?
@@ -62,7 +65,16 @@ final class ConnectionMap: ObservableObject {
     // MARK: Lifecycle
 
     /// The window's 3 s refresh, while the window can be seen.
-    func startViewing() {
+    func startViewing() { startViewing(following: .shared) }
+
+    func startViewing(following screen: AOMScreenUse) {
+        guard screenUse == nil else { return }
+        screenUse = screen.$isInUse.removeDuplicates().sink { [weak self] inUse in
+            if inUse { self?.resumeView() } else { self?.pauseView() }
+        }
+    }
+
+    private func resumeView() {
         guard viewTimer == nil else { return }
         refresh()
         let timer = Timer(timeInterval: 3, repeats: true) { _ in MainActor.assumeIsolated { ConnectionMap.shared.refresh() } }
@@ -71,7 +83,12 @@ final class ConnectionMap: ObservableObject {
         viewTimer = timer
     }
 
-    func stopViewing() { viewTimer?.invalidate(); viewTimer = nil }
+    private func pauseView() { viewTimer?.invalidate(); viewTimer = nil }
+
+    func stopViewing() {
+        screenUse = nil
+        pauseView()
+    }
 
     /// The window is closed: it opens on a new reading, not on this one.
     func endViewing() {

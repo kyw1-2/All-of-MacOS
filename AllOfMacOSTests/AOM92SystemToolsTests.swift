@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import XCTest
 @testable import AllOfMacOS
@@ -43,6 +44,25 @@ final class AOM92SystemToolsTests: XCTestCase {
         XCTAssertTrue(batch.events.allSatisfy { $0.pid == 7 && $0.started == 42 })
     }
 
+    @MainActor func testConnectionViewStopsPollingWhileLockedOrAsleep() {
+        let workspace = NotificationCenter(), session = NotificationCenter()
+        let screen = AOMScreenUse(workspace: workspace, session: session)
+        let map = ConnectionMap()
+        map.startViewing(following: screen)
+        XCTAssertTrue(map.pollingView)
+        workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
+        XCTAssertFalse(map.pollingView)
+        session.post(name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+        workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+        XCTAssertFalse(map.pollingView)
+        session.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        XCTAssertTrue(map.pollingView)
+        map.stopViewing()
+        session.post(name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+        session.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        XCTAssertFalse(map.pollingView)
+    }
+
     /// 11-14: the list of connections is published for an open window only, and once.
     @MainActor func testConnectionsArePublishedForAnOpenWindow() {
         let map = ConnectionMap()
@@ -52,7 +72,7 @@ final class AOM92SystemToolsTests: XCTestCase {
         map.take([row])
         XCTAssertTrue(map.processes.isEmpty)
         XCTAssertEqual(changes, 0)
-        map.startViewing()
+        map.startViewing(following: AOMScreenUse(workspace: NotificationCenter(), session: NotificationCenter()))
         defer { map.stopViewing() }
         map.take([row])
         map.take([row])
