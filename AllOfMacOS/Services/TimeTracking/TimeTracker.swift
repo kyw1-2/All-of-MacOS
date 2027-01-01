@@ -538,6 +538,8 @@ final class TimeTracker: ObservableObject {
         // front in the meantime dropped them too, and the report stayed empty.)
         guard asked == erasures else { return }
         for (day, segments) in read where pastDays[day] == nil && day != ledgerDay { pastDays[day] = segments }
+        // An export or slow read can finish after the hidden report released its days.
+        if let delay = hiddenRetention, pastDaysRelease == nil { reportShows(false, keeping: delay) }
     }
 
     /// How many of the last `days` days are still to be read: a sum without
@@ -550,16 +552,23 @@ final class TimeTracker: ObservableObject {
     /// moment and wants its figures whole (9.2; it read up to 89 files again
     /// each time). One nobody has looked at for ten minutes lets its days go.
     func reportShows(_ visible: Bool, keeping seconds: TimeInterval = 600) {
+        hiddenRetention = visible ? nil : seconds
         pastDaysRelease?.cancel()
         pastDaysRelease = nil
         // 9.3.1: also when there is none yet: days still being read as the page
         // is left were never let go.
         guard !visible else { return }
-        let release = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.pastDays = [:] } }
+        let release = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.pastDaysRelease = nil
+                self?.pastDays = [:]
+            }
+        }
         pastDaysRelease = release
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: release)
     }
 
+    private var hiddenRetention: TimeInterval?
     private var pastDaysRelease: DispatchWorkItem?
 
     /// Bumped by Erase (P1-13) and when another app comes to the front: a
