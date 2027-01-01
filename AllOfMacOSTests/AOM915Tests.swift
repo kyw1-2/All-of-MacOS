@@ -250,7 +250,7 @@ final class OtherLayoutSearchTests: XCTestCase {
         func found(_ query: String) -> [String] {
             let items = PaletteSystemSettings.all.map { page in
                 var item = QuickCommandPalette.PaletteItem(id: page.id, title: page.title, subtitle: "macOS · \(page.korean)", icon: page.symbol,
-                                                           section: .navigation, primary: PaletteAction(title: "Open") {})
+                                                           section: .navigation, primary: QuickCommandPalette.PaletteAction(title: "Open") {})
                 item.keywords = page.keywords(besideAnother: query.contains(" "))
                 return item
             }
