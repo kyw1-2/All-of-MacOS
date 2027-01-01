@@ -31,6 +31,35 @@ final class SystemToolsSurfaceTests: XCTestCase {
         }
     }
 
+    /// 9.16
+    func testToolsCommandsAndStepsAreFoundInKorean() {
+        func tools(_ term: String) -> [SystemToolID] {
+            SystemToolsProjection(available: SystemToolCatalog.all.filter { !$0.retired }, favorites: [], selected: nil, term: term)
+                .groups.flatMap(\.tools).map(\.id)
+        }
+        XCTAssertTrue(tools("다크 모드").contains(.darkMode))
+        XCTAssertTrue(tools("다크모드").contains(.darkMode))
+        XCTAssertTrue(tools("ekzmahem").contains(.darkMode), "the keys of 다크모드")
+        XCTAssertTrue(tools("앱 삭제").contains(.uninstall))
+        XCTAssertTrue(tools("독 재시작").contains(.restartDock))
+        XCTAssertTrue(tools("dns 초기화").contains(.dns))
+        XCTAssertTrue(tools("없는 도구").isEmpty)
+        XCTAssertFalse(SystemToolCatalog.all.contains { $0.korean.isEmpty })
+
+        let library = AOMMenuEditorLibrary([
+            AOMMenuCommand(id: "qa.recordScreen", title: "Record Screen", symbol: "record.circle", category: "Capture") {},
+            AOMMenuCommand(id: "qa.captureArea", title: "Capture Area", symbol: "viewfinder", category: "Capture") {},
+            AOMMenuCommand(id: "focus.awake", title: "Keep Awake", symbol: "cup.and.saucer", category: "Focus") {},
+        ])
+        XCTAssertEqual(library.matching("녹화").flatMap(\.commands).map(\.id), ["qa.recordScreen"])
+        XCTAssertEqual(library.matching("캡처").flatMap(\.commands).count, 2, "the whole category")
+        XCTAssertEqual(library.matching("잠자기").flatMap(\.commands).map(\.id), ["focus.awake"])
+
+        XCTAssertTrue(KoreanWords.have(PasteRecipeOperation.uniqueLines.korean, "중복 줄"))
+        XCTAssertTrue(PaletteApplications.isCalled("Google Chrome", "크롬"))
+        XCTAssertFalse(PaletteApplications.isCalled("Safari", "크롬"))
+    }
+
     func testCategoriesSurviveSearchAndPinsButDoNotAdvertiseUnavailableTools() {
         let available = SystemToolCatalog.all.filter { $0.id == .darkMode || $0.id == .resolution }
         let empty = SystemToolsProjection(available: available, favorites: [.darkMode], selected: nil, term: "no such tool")

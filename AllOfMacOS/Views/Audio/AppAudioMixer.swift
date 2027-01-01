@@ -430,8 +430,8 @@ final class AppAudioMixerService: NSObject, ObservableObject, NSWindowDelegate {
     nonisolated static func partitionHidden(_ apps: [AppAudioState], hidden: Set<String>, query: String)
         -> (shown: [AppAudioState], hidden: [AppAudioState]) {
         if !query.isEmpty {
-            return (apps.filter {
-                $0.name.localizedCaseInsensitiveContains(query) || $0.bundleID.localizedCaseInsensitiveContains(query)
+            return (HangulLayoutConverter.found(query) { query in
+                apps.filter { PaletteApplications.isCalled($0.name, id: $0.bundleID, query) }
             }, [])
         }
         guard !hidden.isEmpty else { return (apps, []) }

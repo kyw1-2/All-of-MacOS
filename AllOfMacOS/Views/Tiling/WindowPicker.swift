@@ -98,9 +98,11 @@ private struct WindowPickerView: View {
     private var filtered: [SCWindow] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return windows }
-        return windows.filter { window in
-            (window.title ?? "").localizedCaseInsensitiveContains(query) ||
-            (window.owningApplication?.applicationName ?? "").localizedCaseInsensitiveContains(query)
+        return HangulLayoutConverter.found(query) { query in
+            windows.filter { window in
+                (window.title ?? "").localizedCaseInsensitiveContains(query) ||
+                PaletteApplications.isCalled(window.owningApplication?.applicationName ?? "", query)
+            }
         }
     }
 

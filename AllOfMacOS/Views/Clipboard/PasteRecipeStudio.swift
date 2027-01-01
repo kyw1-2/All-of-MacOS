@@ -234,8 +234,10 @@ struct PasteRecipeStudio: View {
 
     private func stepLibrary(_ recipe: Binding<PasteRecipe>) -> some View {
         let term = librarySearch.trimmingCharacters(in: .whitespaces).lowercased()
-        let steps = PasteRecipeOperation.library.filter {
-            term.isEmpty || $0.title.lowercased().contains(term) || $0.help.lowercased().contains(term)
+        let steps = HangulLayoutConverter.found(term) { term in
+            PasteRecipeOperation.library.filter {
+                term.isEmpty || $0.title.lowercased().contains(term) || $0.help.lowercased().contains(term) || KoreanWords.have("\($0.title), \($0.korean)", term)
+            }
         }
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Text("Add a Step").font(AOMFont.headline)

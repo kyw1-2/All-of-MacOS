@@ -172,6 +172,36 @@ enum AOMMenuCommandCatalog {
         }
     }
 
+    /// 9.16: for "Find a command"; scenes and menu bar items have the names people gave them.
+    nonisolated static let korean: [String: String] = [
+        "qa.captureArea": "영역 캡처, 캡쳐, 화면 일부", "qa.captureWindow": "창 캡처, 캡쳐", "qa.recordScreen": "화면 녹화, 녹화 중지",
+        "qa.copyText": "화면 글자 복사, 텍스트 추출, 글자 인식", "qa.clipboardHistory": "클립보드 기록, 복사한 것",
+        "qa.measureScreen": "화면 자, 길이 재기, 측정", "qa.dropShelf": "파일 선반, 드롭 선반", "qa.muteMicrophone": "마이크 끄기, 음소거",
+        "qa.windowSwitcher": "창 전환, 창 목록",
+        "aom.launcher": "런처 열기, 검색창", "aom.window": "앱 창 열기, 메인 창", "aom.settings": "설정, 환경설정",
+        "aom.engine": "자동화 켜기, 끄기", "aom.hud": "화면 알림, 화면 표시", "aom.cheatSheet": "단축키 안내, 커닝 페이퍼",
+        "clip.stack": "붙여넣기 묶음, 차례로 붙여넣기", "clip.pause": "클립보드 수집 멈추기, 복사 기록 일시 정지",
+        "focus.awake": "잠자기 방지, 깨어 있기", "win.snap": "끌어서 창 배치, 창 스냅",
+        "bar.shelf": "메뉴 막대 선반, 메뉴바 아이콘", "bar.strip": "메뉴 막대 줄, 메뉴바 아이콘", "bar.revealAll": "숨긴 아이콘 모두 보기, 아이콘 숨기기 설정",
+        "audio.engine": "앱별 음량, 앱 소리 조절", "audio.mixer": "떠 있는 믹서, 앱별 음량",
+    ]
+
+    nonisolated static func korean(category: String) -> String {
+        switch category {
+        case "Capture": "캡처, 캡쳐, 화면 기록"
+        case "Clipboard": "클립보드"
+        case "Files": "파일"
+        case "Focus": "집중"
+        case "Audio": "소리, 오디오"
+        case "Windows": "창 배치, 창 관리"
+        case "Automation": "자동화"
+        case "Menu Bar": "메뉴 막대, 메뉴바"
+        case "Scenes": "장면"
+        case "Menu bar items": "메뉴 막대 항목, 메뉴바 항목"
+        default: ""
+        }
+    }
+
     static func index(panel: AOMMenuBarPanelModel? = nil, editing: Bool = false, only: Set<String>? = nil) -> [String: AOMMenuCommand] {
         Dictionary(all(panel: panel, editing: editing, only: only).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }

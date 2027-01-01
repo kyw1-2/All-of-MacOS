@@ -35,6 +35,9 @@ struct SystemToolsProjection {
 
     init(available: [SystemToolInfo], favorites: [SystemToolID], selected: SystemToolGroup?, term: String) {
         let searching = !term.isEmpty
+        // 9.16: "ekzmahem" is "다크모드" with the other input source on.
+        var term = term
+        if searching, !available.contains(where: { $0.matches(term) }), let other = HangulLayoutConverter.otherLayout(term) { term = other }
         let wanted = Set(favorites)
         var matches: [SystemToolID: SystemToolInfo] = [:]
         var buckets: [SystemToolGroup: [SystemToolInfo]] = [:]

@@ -11,8 +11,10 @@ struct TextActionsAppList: View {
 
     var body: some View {
         let needle = filter.trimmingCharacters(in: .whitespacesAndNewlines)
-        let apps = bundleIDs.map { (id: $0, name: AOMAppDisplayName.name($0)) }
-            .filter { needle.isEmpty || $0.id.localizedCaseInsensitiveContains(needle) || $0.name.localizedCaseInsensitiveContains(needle) }
+        let all = bundleIDs.map { (id: $0, name: AOMAppDisplayName.name($0)) }
+        let apps = needle.isEmpty ? all : HangulLayoutConverter.found(needle) { needle in
+            all.filter { PaletteApplications.isCalled($0.name, id: $0.id, needle) }
+        }
         if !bundleIDs.isEmpty || !needle.isEmpty {
             TextField("Filter excluded apps", text: $filter)
                 .textFieldStyle(.roundedBorder)

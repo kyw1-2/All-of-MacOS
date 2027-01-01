@@ -172,10 +172,14 @@ struct AOMMenuEditorLibrary {
     func matching(_ search: String) -> [Section] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return sections }
-        return sections.compactMap { group in
-            if group.id.localizedStandardContains(query) { return group }
-            let found = group.commands.filter { $0.title.localizedStandardContains(query) }
-            return found.isEmpty ? nil : Section(id: group.id, commands: found)
+        return HangulLayoutConverter.found(query) { query in
+            sections.compactMap { group in
+                if group.id.localizedStandardContains(query) || KoreanWords.have(AOMMenuCommandCatalog.korean(category: group.id), query) { return group }
+                let found = group.commands.filter {
+                    $0.title.localizedStandardContains(query) || KoreanWords.have("\($0.title), \(AOMMenuCommandCatalog.korean[$0.id] ?? "")", query)
+                }
+                return found.isEmpty ? nil : Section(id: group.id, commands: found)
+            }
         }
     }
 }

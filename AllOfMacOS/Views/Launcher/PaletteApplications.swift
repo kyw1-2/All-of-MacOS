@@ -140,6 +140,12 @@ enum PaletteApplications {
         return listed ?? PaletteAppNames.others(name)
     }
 
+    /// A list of apps filtered by a name: English, Korean ("크롬"), or its identifier.
+    static func isCalled(_ name: String, id: String = "", _ query: String) -> Bool {
+        if name.localizedCaseInsensitiveContains(query) || id.localizedCaseInsensitiveContains(query) { return true }
+        return PaletteAppNames.isKorean(query) && others(named: name).contains { $0.localizedCaseInsensitiveContains(query) }
+    }
+
     /// Opening the launcher: a snapshot older than a minute is read again
     /// in the background (an app installed meanwhile shows up).
     static func prewarm(now: Date = Date()) {

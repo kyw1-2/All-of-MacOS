@@ -184,6 +184,7 @@ public struct SystemToolInfo: Identifiable {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return true }
         return ([title, group.name, help] + keywords).contains { $0.localizedCaseInsensitiveContains(needle) }
+            || KoreanWords.have("\(title), \(korean)", needle) || KoreanWords.have(group.korean, needle)
     }
 }
 

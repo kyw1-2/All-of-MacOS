@@ -1048,8 +1048,10 @@ struct MenuBarItemSettingsList: View {
     private var filtered: [(bundle: String, name: String, items: [MenuBarLayoutItem])] {
         let query = filter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !query.isEmpty else { return model.apps }
-        return model.apps.filter { app in
-            app.name.lowercased().contains(query) || app.items.contains { $0.item.displayName.lowercased().contains(query) }
+        return HangulLayoutConverter.found(query) { query in
+            model.apps.filter { app in
+                PaletteApplications.isCalled(app.name, query) || app.items.contains { $0.item.displayName.lowercased().contains(query) }
+            }
         }
     }
 

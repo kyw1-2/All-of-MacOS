@@ -22,11 +22,13 @@ enum AudioDeviceGroup: CaseIterable, Hashable {
     }
 
     static func matching(_ query: String) -> [Self] {
-        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !terms.isEmpty else { return allCases }
-        return allCases.filter { group in
-            let names = group.keywords
-            return terms.allSatisfy { names.localizedStandardContains($0) }
+        guard query.contains(where: { !$0.isWhitespace }) else { return allCases }
+        return HangulLayoutConverter.found(query) { query in
+            let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+            return allCases.filter { group in
+                let names = group.keywords
+                return terms.allSatisfy { names.localizedStandardContains($0) }
+            }
         }
     }
 }

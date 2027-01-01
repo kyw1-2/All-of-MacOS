@@ -31,7 +31,7 @@ struct ConnectionsView: View {
         let needle = self.needle.lowercased()
         guard !needle.isEmpty else { return Self.sorted(map.processes, by: sort) }
         return Self.sorted(map.processes.filter { process in
-            process.name.lowercased().contains(needle) || process.connections.contains { $0.remoteHost.contains(needle) || $0.remotePort == needle }
+            PaletteApplications.isCalled(process.name, needle) || process.connections.contains { $0.remoteHost.contains(needle) || $0.remotePort == needle }
         }, by: sort)
     }
 
