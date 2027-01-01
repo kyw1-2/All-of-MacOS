@@ -311,7 +311,13 @@ public final class FolderRulesEngine: ObservableObject {
     /// Watches and sweeps only while active: no stream and no timer otherwise.
     private func updateActivity() {
         guard started else { refreshStatus(); return }
-        if isActive {
+        let active = isActive
+        if !active || !Set(watcher.paths).isSubset(of: watchedFolders.map(\.path)) {
+            // After any pass already queued. No sweep will evict a stopped folder.
+            let runner = self.runner
+            runner.queue.async { runner.discardReadings() }
+        }
+        if active {
             readRecords()
             let deep = Set(activeRules.filter(\.looksIntoSubfolders).map(\.folderID))
             watcher.watch(watchedFolders.map(\.path), deep: Set(watchedFolders.filter { deep.contains($0.id) }.map(\.path)))

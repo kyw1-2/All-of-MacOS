@@ -763,6 +763,25 @@ final class AOM92FilesTests: XCTestCase {
         XCTAssertTrue(isDone())
     }
 
+    @MainActor func testStoppingFolderRulesReleasesReadingsButKeepsHandledItems() throws {
+        let (watched, rule) = try rulesFolder(["other.txt"])
+        let engine = try rulesEngine(FolderRulesConfig(isEnabled: true, folders: [watched], rules: [rule]))
+        engine.start()
+        let runner = engine.runner
+        var memory = FolderRuleMemory()
+        memory.markHandled("handled", signature: "sample", now: Date())
+        try runner.queue.sync {
+            runner.adopt(memory)
+            _ = try runner.readings.list(watched.url, includeSubfolders: false).get()
+        }
+        weak var previous: FolderRuleReadings? = runner.queue.sync { runner.readings }
+        XCTAssertNotNil(previous)
+        engine.moduleOn = false
+        let after = runner.queue.sync { runner.memory }
+        XCTAssertNil(previous)
+        XCTAssertEqual(after, memory)
+    }
+
     /// 10-27: a look at a folder where nothing happened draws nothing anew.
     @MainActor func testAQuietFolderRuleRunPublishesNothing() async throws {
         let (watched, rule) = try rulesFolder(["other.txt"])
