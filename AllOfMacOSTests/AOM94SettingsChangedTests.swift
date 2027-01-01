@@ -163,6 +163,29 @@ final class AOM94SettingsChangedTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "valid.unreadable"))
     }
 
+    func testSettingsPreloadCannotUndoAnEarlyEditOrClear() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("changes.json")
+        let old = try JSONEncoder().encode([change("a", 1, 2, 0)])
+        for action in ["open", "edit", "clear"] {
+            try old.write(to: file)
+            let history = SettingsChangeLog(file: file)
+            let pending = try XCTUnwrap(history.preload { _ in
+                XCTAssertFalse(Thread.isMainThread)
+                return old
+            })
+            if action == "edit" { history.note([change("b", 3, 4, 1)]) }
+            if action == "clear" { history.clear() }
+            await pending.value
+            history.finishWrites()
+            let keys = action == "open" ? ["a"] : action == "edit" ? ["b", "a"] : []
+            XCTAssertEqual(history.changes.map(\.key), keys)
+            XCTAssertEqual(try JSONDecoder().decode([SettingsChange].self, from: Data(contentsOf: file)).map(\.key), keys)
+        }
+    }
+
     func testSettingsHistoryPreservesDamageAndMergesEarlyChanges() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

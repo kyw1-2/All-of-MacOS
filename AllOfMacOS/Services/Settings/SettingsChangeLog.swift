@@ -86,7 +86,7 @@ final class SettingsChangeLog: ObservableObject {
     /// From here on. `name`: what an automation is called.
     func start(name: @escaping @MainActor (UUID) -> String?) {
         guard watching.isEmpty, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
-        DispatchQueue.main.async { [weak self] in self?.loadIfNeeded() }
+        preload()
         known = SettingDefaults.saved()
         let center = NotificationCenter.default
         watching = [
@@ -186,7 +186,33 @@ final class SettingsChangeLog: ObservableObject {
     private var loaded = false
     private var blocked = false
 
+    // Speculative reads must never move a damaged file: an early edit or
+    // clear still owns the checked read and may already have saved a new one.
+    private var preloadID: UUID?
+
+    @discardableResult
+    func preload(read: @escaping @Sendable (URL) throws -> Data? = { try AOMCheckedFile.readIfPresent($0) }) -> Task<Void, Never>? {
+        guard !loaded, preloadID == nil, let file else { return nil }
+        let id = UUID()
+        preloadID = id
+        let pending = Task.detached(priority: .utility) { () -> [SettingsChange]? in
+            do {
+                guard let data = try read(file) else { return [] }
+                return try JSONDecoder().decode([SettingsChange].self, from: data)
+            } catch { return nil }
+        }
+        return Task { [weak self] in
+            let kept = await pending.value
+            guard let self, preloadID == id else { return }
+            preloadID = nil
+            guard let kept else { loadIfNeeded(); return }
+            loaded = true
+            if !kept.isEmpty { changes = kept }
+        }
+    }
+
     private func loadIfNeeded() {
+        preloadID = nil
         guard !loaded, let file else { return }
         loaded = true
         let result = AOMCheckedFile.load(file, owner: "Settings History") { try JSONDecoder().decode([SettingsChange].self, from: $0) }
