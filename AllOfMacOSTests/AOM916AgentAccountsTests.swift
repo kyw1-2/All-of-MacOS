@@ -219,7 +219,9 @@ final class AOM916AgentAccountsTests: XCTestCase {
         for cell in cells {
             XCTAssertLessThanOrEqual(own(AOMAgentUsageListRow(cell: cell, isOpen: false, press: {}).frame(maxWidth: room - AOMSpace.x3 * 2)), room - AOMSpace.x3 * 2 + 0.5, cell.title)
         }
-        XCTAssertLessThanOrEqual(own(AOMAddAccountLine { Button("Settings…") {} }.controlSize(.small)), room - AOMSpace.x3 * 2)
+        let list = AOMAgentUsageList(cells: cells, selected: .constant(nil), refresh: {}, close: {}, open: {})
+        XCTAssertLessThanOrEqual(own(list.frame(maxWidth: room - AOMSpace.x3 * 2)), room - AOMSpace.x3 * 2 + 0.5)
+        XCTAssertLessThanOrEqual(own(AOMAddAccountLine { Color.clear.frame(width: AOMIcon.hitArea) }.controlSize(.small)), room - AOMSpace.x3 * 2)
     }
 
     func testTheTileDoesItInPlace() {

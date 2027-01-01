@@ -573,7 +573,8 @@ struct AOMAgentRingCell: View {
                 if let word = cell.word { Text(word == "Set Up" ? "Details…" : word).aomText(AOMFont.caption.weight(cell.canSetUp ? .semibold : .regular), cell.canSetUp ? AOMColor.accent : AOMColor.textGuide) }
                 ForEach(cell.fixedLines) { line in
                     HStack(spacing: AOMSpace.x1) {
-                        Text(line.title).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
+                        // Under "+2" the lines are the neighbours' own: five hours over seven days.
+                        if more == nil || !isNarrow { Text(line.title).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide) }
                         // 9.5.8: the column is as wide as its widest value, in type as heavy as
                         // it gets. A width in points cut "100%" to "10…".
                         // 9.13: "Used up" is the widest, where a limit is spent.

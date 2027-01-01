@@ -36,7 +36,14 @@ struct AOMAgentUsageList: View {
                 AOMAgentUsageListRow(cell: cell, isOpen: selected == cell.id) { selected = selected == cell.id ? nil : cell.id }
             }
             Divider()
-            AOMAddAccountLine { Button("Settings…", action: open) }
+            AOMAddAccountLine {
+                Button(action: open) {
+                    Image(systemName: "gearshape").frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea).contentShape(Rectangle())
+                }
+                .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
+                .help("Names, removing and switching off: Settings › AI")
+                .accessibilityLabel("Agent Limits Settings")
+            }
         }
         .controlSize(.small)
     }
