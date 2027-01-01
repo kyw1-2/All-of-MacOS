@@ -390,3 +390,20 @@ final class AOM723Tests: XCTestCase {
         XCTAssertFalse(reopened.records.contains { $0.id == chats[19].id })
     }
 }
+
+extension AOM723Tests {
+    func testConvertedVideoKeepsAChangedDestination() async throws {
+        let movie = try await makeMovie("clip.mov")
+        let destination = try touch("result.mp4", "old")
+        let slot = AOMFileSlot(destination)
+        let replacement = Data("another movie".utf8)
+        try replacement.write(to: destination, options: .atomic)
+        do {
+            try await MacMagicSystemToolService.shared.convertVideo(url: movie, over: slot, preset: AVAssetExportPresetHighestQuality)
+            XCTFail("Replaced a different video")
+        } catch let error as AOMFileSlot.Failure {
+            XCTAssertEqual(error, .changed("result.mp4"))
+        }
+        XCTAssertEqual(try Data(contentsOf: destination), replacement)
+    }
+}

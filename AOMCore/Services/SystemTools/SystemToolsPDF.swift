@@ -140,11 +140,16 @@ public enum PDFTools {
     /// with nothing left of either.
     public static func write(_ document: PDFDocument, to url: URL, options: [PDFDocumentWriteOption: Any] = [:],
                              check: (URL) -> Bool = { _ in true }) throws {
+        try write(document, over: AOMFileSlot(url), options: options, check: check)
+    }
+
+    public static func write(_ document: PDFDocument, over slot: AOMFileSlot, options: [PDFDocumentWriteOption: Any] = [:],
+                             check: (URL) -> Bool = { _ in true }) throws {
+        let url = slot.url
         let files = FileManager.default
         func put(_ place: URL) -> Bool {
             (options.isEmpty ? document.write(to: place) : document.write(to: place, withOptions: options)) && check(place)
         }
-        let slot = AOMFileSlot(url)
         guard let staging = try? files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url.deletingLastPathComponent(), create: true) else {
             throw Failure.notWritten(url.lastPathComponent)
         }
@@ -171,13 +176,20 @@ public enum PDFTools {
 
     // MARK: Split, extract, remove, rotate, reorder
 
+    // Split names are suggested automatically. No replacement was approved.
+    static func writeNew(_ document: PDFDocument, to output: URL) throws {
+        let slot = AOMFileSlot(output)
+        guard slot.stamp == nil else { throw Failure.notWritten(output.lastPathComponent) }
+        try write(document, over: slot)
+    }
+
     /// One file per page ("Report - Page 3.pdf") into `folder`.
     public static func splitIntoPages(_ url: URL, into folder: URL) throws -> [URL] {
         let source = try open(url)
         let base = url.deletingPathExtension().lastPathComponent
         return try (1...max(1, source.pageCount)).map { page in
             let output = freeURL(in: folder, base: "\(base) - Page \(page)")
-            try write(try document(with: [page], from: source), to: output)
+            try writeNew(try document(with: [page], from: source), to: output)
             return output
         }
     }
@@ -189,33 +201,36 @@ public enum PDFTools {
         let base = url.deletingPathExtension().lastPathComponent
         return try groups.map { pages in
             let output = freeURL(in: folder, base: "\(base) (pages \(PageRanges.describe(pages)))")
-            try write(try document(with: pages, from: source), to: output)
+            try writeNew(try document(with: pages, from: source), to: output)
             return output
         }
     }
 
     /// The pages written, in that order, as a new PDF.
     public static func extract(_ url: URL, pages text: String, to output: URL) throws -> Int {
+        let slot = AOMFileSlot(output)
         let source = try open(url)
         let pages = try PageRanges.pages(text, pageCount: source.pageCount)
         let result = try document(with: pages, from: source)
-        try write(result, to: output)
+        try write(result, over: slot)
         return result.pageCount
     }
 
     /// Every page except those written.
     public static func remove(_ url: URL, pages text: String, to output: URL) throws -> Int {
+        let slot = AOMFileSlot(output)
         let source = try open(url)
         let removed = Set(try PageRanges.set(text, pageCount: source.pageCount))
         let kept = (1...max(1, source.pageCount)).filter { !removed.contains($0) }
         let result = try document(with: kept, from: source)
-        try write(result, to: output)
+        try write(result, over: slot)
         return result.pageCount
     }
 
     /// Rotates the pages written (empty: every page) by `degrees`
     /// (90, -90 or 180) on top of their current rotation.
     public static func rotate(_ url: URL, pages text: String, degrees: Int, to output: URL) throws -> Int {
+        let slot = AOMFileSlot(output)
         let source = try open(url)
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         let chosen = trimmed.isEmpty ? Array(1...max(1, source.pageCount)) : try PageRanges.set(trimmed, pageCount: source.pageCount)
@@ -224,7 +239,7 @@ public enum PDFTools {
             guard let target = result.page(at: page - 1) else { continue }
             target.rotation = normalizedRotation(target.rotation + degrees)
         }
-        try write(result, to: output)
+        try write(result, over: slot)
         return chosen.count
     }
 
@@ -232,9 +247,10 @@ public enum PDFTools {
 
     /// Pages in the order written, then the rest in their original order.
     public static func reorder(_ url: URL, order text: String, to output: URL) throws -> [Int] {
+        let slot = AOMFileSlot(output)
         let source = try open(url)
         let order = try PageRanges.reorder(text, pageCount: source.pageCount)
-        try write(try document(with: order, from: source), to: output)
+        try write(try document(with: order, from: source), over: slot)
         return order
     }
 
@@ -469,8 +485,9 @@ public enum PDFTools {
     /// A copy that asks for `password` to open (the same password also
     /// guards printing and editing changes).
     public static func protect(_ url: URL, password: String, to output: URL) throws {
+        let slot = AOMFileSlot(output)
         let document = try open(url)
-        try write(document, to: output, options: [.userPasswordOption: password, .ownerPasswordOption: password]) { written in
+        try write(document, over: slot, options: [.userPasswordOption: password, .ownerPasswordOption: password]) { written in
             guard let copy = PDFDocument(url: written) else { return false }
             return copy.isEncrypted && copy.isLocked && copy.unlock(withPassword: password)
         }
@@ -478,13 +495,14 @@ public enum PDFTools {
 
     /// A copy without the password, once `password` opens it.
     public static func unprotect(_ url: URL, password: String, to output: URL) throws {
+        let slot = AOMFileSlot(output)
         guard let document = PDFDocument(url: url) else { throw Failure.unreadable(url.lastPathComponent) }
         guard document.isEncrypted else { throw Failure.notEncrypted(url.lastPathComponent) }
         guard document.unlock(withPassword: password) else { throw Failure.wrongPassword }
         // Copying the pages into a new document drops the encryption
         // dictionary; writing the unlocked original could keep it.
         let plain = try self.document(with: Array(1...max(1, document.pageCount)), from: document)
-        try write(plain, to: output) { written in PDFDocument(url: written).map { !$0.isEncrypted } ?? false }
+        try write(plain, over: slot) { written in PDFDocument(url: written).map { !$0.isEncrypted } ?? false }
     }
 
     // MARK: Page numbers
@@ -513,6 +531,7 @@ public enum PDFTools {
     /// annotation is marked NoRotate so it stays upright; a viewer that
     /// ignores that flag draws it sideways in the same place.
     public static func addPageNumbers(_ url: URL, position: NumberPosition, style: NumberStyle, to output: URL) throws -> Int {
+        let slot = AOMFileSlot(output)
         let document = try open(url)
         let total = document.pageCount
         guard total > 0 else { throw Failure.empty }
@@ -540,7 +559,7 @@ public enum PDFTools {
             annotation.setValue("AOM page number", forAnnotationKey: .name)
             page.addAnnotation(annotation)
         }
-        try write(document, to: output)
+        try write(document, over: slot)
         return total
     }
 

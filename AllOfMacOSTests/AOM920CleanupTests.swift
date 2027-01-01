@@ -1,3 +1,4 @@
+@testable import AllOfMacOS
 import XCTest
 @testable import AOMCore
 
@@ -23,5 +24,32 @@ final class AOM920CleanupTests: XCTestCase {
         let old = CleanupTools.orphanedFiles(library: library, now: Date().addingTimeInterval(10 * 86400), installed: installed.contains)
         XCTAssertEqual(Set(old.map(\.url.lastPathComponent)),
                        ["com.vendor.Editor.plist", "group.com.vendor.Editor", "AB12345678.com.vendor.Editor"])
+    }
+}
+
+extension AOM920CleanupTests {
+    func testEmptyTrashRefusesLinkedRootAndOnlyUnlinksNestedLinks() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let documents = root.appendingPathComponent("Documents")
+        let trash = root.appendingPathComponent("Trash")
+        let note = documents.appendingPathComponent("자료")
+        try fm.createDirectory(at: documents, withIntermediateDirectories: true)
+        try Data([1]).write(to: note)
+        try fm.createSymbolicLink(at: trash, withDestinationURL: documents)
+        let service = MacMagicSystemToolService.shared
+        do {
+            _ = try await service.forceEmptyTrash(at: trash)
+            XCTFail("Followed a link at the Trash root")
+        } catch SystemToolError.trashNotReadable {}
+        XCTAssertEqual(try Data(contentsOf: note), Data([1]))
+        try fm.removeItem(at: trash)
+        let nested = trash.appendingPathComponent("sub")
+        try fm.createDirectory(at: nested, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: nested.appendingPathComponent("alias"), withDestinationURL: documents)
+        let result = try await service.forceEmptyTrash(at: trash)
+        XCTAssertEqual(result.deleted, 1)
+        XCTAssertEqual(try Data(contentsOf: note), Data([1]))
     }
 }

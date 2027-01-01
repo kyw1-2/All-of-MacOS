@@ -1,5 +1,6 @@
 import AOMCore
 import Foundation
+import Darwin
 import AppKit
 import PDFKit
 import CoreImage
@@ -269,6 +270,7 @@ final class MacMagicSystemToolService {
     /// result says so, and nothing is written when none could be read.
     @discardableResult
     func combinePDFs(urls: [URL], to destination: URL) throws -> [String] {
+        let slot = AOMFileSlot(destination)
         let merged = PDFDocument()
         var index = 0
         var skipped: [String] = []
@@ -284,7 +286,7 @@ final class MacMagicSystemToolService {
             }
         }
         guard merged.pageCount > 0 else { throw SystemToolError.invalidInput("None of the PDFs could be read (\(skipped.joined(separator: ", ")))") }
-        guard merged.write(to: destination) else { throw CocoaError(.fileWriteUnknown) }
+        try PDFTools.write(merged, over: slot) { PDFDocument(url: $0)?.pageCount == index }
         return skipped
     }
 
@@ -460,6 +462,11 @@ final class MacMagicSystemToolService {
     /// failed or partial export leaves nothing behind (and an existing file
     /// the save panel agreed to replace is replaced, not left as it was).
     func convertVideo(url: URL, to destination: URL, preset: String = AVAssetExportPresetHighestQuality) async throws {
+        try await convertVideo(url: url, over: AOMFileSlot(destination), preset: preset)
+    }
+
+    func convertVideo(url: URL, over slot: AOMFileSlot, preset: String) async throws {
+        let destination = slot.url
         let asset = AVURLAsset(url: url)
         guard let session = AVAssetExportSession(asset: asset, presetName: preset) else {
             throw CocoaError(.fileReadUnknown)
@@ -471,11 +478,8 @@ final class MacMagicSystemToolService {
         let temporary = staging.appendingPathComponent(destination.lastPathComponent)
         try await session.export(to: temporary, as: .mp4)
         try await Self.checkConvertedVideo(temporary)
-        if files.fileExists(atPath: destination.path) {
-            _ = try files.replaceItemAt(destination, withItemAt: temporary)
-        } else {
-            try files.moveItem(at: temporary, to: destination)
-        }
+        try Task.checkCancellation()
+        try slot.publish(temporary)
     }
 
     /// A finished export is a non-empty file with a video track.
@@ -508,25 +512,88 @@ final class MacMagicSystemToolService {
     /// a run that deleted nothing. `trash` is injectable for tests.
     func forceEmptyTrash(at trash: URL? = nil) async throws -> TrashResult {
         let trashURL = trash ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
-        let items: [URL]
-        do {
-            items = try FileManager.default.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: nil)
-        } catch let error as CocoaError where error.code == .fileReadNoPermission {
-            // ~/.Trash is privacy-protected; reading it needs Full Disk Access.
-            throw SystemToolError.trashNotReadable
-        }
+        let parent = open(trashURL.deletingLastPathComponent().path, Self.trashFlags)
+        guard parent >= 0 else { throw SystemToolError.trashNotReadable }
+        defer { close(parent) }
+        var home = stat()
+        let root = openat(parent, trashURL.lastPathComponent, Self.trashFlags)
+        guard root >= 0 else { throw SystemToolError.trashNotReadable }
+        defer { close(root) }
+        var info = stat()
+        guard fstat(parent, &home) == 0, fstat(root, &info) == 0, home.st_dev == info.st_dev,
+              let names = try? Self.trashNames(root) else { throw SystemToolError.trashNotReadable }
         var result = TrashResult()
-        for item in items {
+        for (name, inode) in names {
+            try Task.checkCancellation()
             do {
-                try FileManager.default.removeItem(at: item)
+                try Self.removeTrashed(name, inode: inode, in: root, device: info.st_dev, depth: 0)
                 // 9.3.1: Finder's own notes are no item of anybody's: an empty
                 // Trash was "emptied (1 item)".
-                if item.lastPathComponent != ".DS_Store" { result.deleted += 1 }
+                if name != ".DS_Store" { result.deleted += 1 }
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
-                result.failures.append("\(item.lastPathComponent): \(Self.reason(error))")
+                result.failures.append("\(name): \(Self.reason(error))")
             }
         }
         return result
+    }
+
+    private static let trashFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+
+    private static func trashNames(_ directory: Int32) throws -> [(String, ino_t)] {
+        let copy = dup(directory)
+        guard copy >= 0 else { throw POSIXError(.EMFILE) }
+        guard let stream = fdopendir(copy) else {
+            close(copy)
+            throw POSIXError(.EIO)
+        }
+        defer { closedir(stream) }
+        var names: [(String, ino_t)] = []
+        while true {
+            errno = 0
+            guard let entry = readdir(stream) else {
+                guard errno == 0 else { throw POSIXError(.EIO) }
+                return names
+            }
+            let length = Int(entry.pointee.d_namlen)
+            let name = withUnsafePointer(to: &entry.pointee.d_name) {
+                $0.withMemoryRebound(to: CChar.self, capacity: length + 1) { String(validatingUTF8: $0) }
+            }
+            guard let name else { throw POSIXError(.EILSEQ) }
+            if name != ".", name != ".." { names.append((name, entry.pointee.d_ino)) }
+        }
+    }
+
+    // Never descend through a substituted link or onto a volume mounted in Trash.
+    private static func removeTrashed(_ name: String, inode: ino_t, in parent: Int32, device: dev_t, depth: Int) throws {
+        try Task.checkCancellation()
+        guard depth < 256 else { throw POSIXError(.ENAMETOOLONG) }
+        var item = stat()
+        guard fstatat(parent, name, &item, AT_SYMLINK_NOFOLLOW) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        guard item.st_dev == device else { throw POSIXError(.EXDEV) }
+        guard item.st_ino == inode else { throw POSIXError(.ESTALE) }
+        let directory = item.st_mode & S_IFMT == S_IFDIR
+        if directory {
+            let child = openat(parent, name, trashFlags)
+            guard child >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            defer { close(child) }
+            var opened = stat()
+            guard fstat(child, &opened) == 0, opened.st_dev == device, opened.st_ino == item.st_ino else {
+                throw POSIXError(.ESTALE)
+            }
+            for (leaf, id) in try trashNames(child) {
+                try removeTrashed(leaf, inode: id, in: child, device: device, depth: depth + 1)
+            }
+        }
+        var current = stat()
+        guard fstatat(parent, name, &current, AT_SYMLINK_NOFOLLOW) == 0,
+              current.st_dev == device, current.st_ino == item.st_ino else { throw POSIXError(.ESTALE) }
+        guard unlinkat(parent, name, directory ? AT_REMOVEDIR : 0) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 
     /// The POSIX reason behind a file error ("Operation not permitted"),
