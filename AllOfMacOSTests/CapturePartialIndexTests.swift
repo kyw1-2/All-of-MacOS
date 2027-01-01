@@ -43,6 +43,21 @@ final class CapturePartialIndexTests: XCTestCase {
         try check(Fixture(folder: root, png: try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))))
     }
 
+    func testMissingSinglePixelCannotReplaceClipboardInStepsOrGallery() async throws {
+        let entry = CaptureHistoryEntry(id: UUID(), kind: .area, capturedAt: Date(), windowTitle: nil,
+                                        fileURL: nil, pointSize: CGSize(width: 1, height: 1), scale: 1,
+                                        pixelWidth: 1, pixelHeight: 1,
+                                        cacheURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        do {
+            _ = try await PictureSteps.sources(for: [entry, entry])
+            XCTFail("Steps used the placeholder")
+        } catch CaptureError.unreadable {}
+        do {
+            _ = try await CaptureGalleryClipboard([entry]).prepare()
+            XCTFail("Gallery used the placeholder")
+        } catch CaptureError.unreadable {}
+    }
+
     func testPendingRecordsSurviveReopensAndRemovalOfAnAvailableRow() throws {
         try withFixture { f in
             let removed = UUID(), held = UUID(), kept = UUID(), absent = UUID()
