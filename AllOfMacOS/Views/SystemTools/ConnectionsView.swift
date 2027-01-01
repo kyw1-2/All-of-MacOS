@@ -30,9 +30,15 @@ struct ConnectionsView: View {
     private var shown: [ConnectionMap.ProcessRow] {
         let needle = self.needle.lowercased()
         guard !needle.isEmpty else { return Self.sorted(map.processes, by: sort) }
-        return Self.sorted(map.processes.filter { process in
-            PaletteApplications.isCalled(process.name, needle) || process.connections.contains { $0.remoteHost.contains(needle) || $0.remotePort == needle }
-        }, by: sort)
+        // 9.16: word by word, the app in one and its address or port in another ("chrome 443").
+        let found = HangulLayoutConverter.found(needle) { text in
+            map.processes.filter { process in
+                if PaletteApplications.isCalled(process.name, text) { return true }
+                let rest = text.split(whereSeparator: \.isWhitespace).map(String.init).filter { !PaletteApplications.isCalled(process.name, $0) }
+                return process.connections.contains { one in rest.allSatisfy { one.remoteHost.contains($0) || one.remotePort == $0 } }
+            }
+        }
+        return Self.sorted(found, by: sort)
     }
 
     var body: some View {
