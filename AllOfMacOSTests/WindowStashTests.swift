@@ -32,6 +32,25 @@ final class WindowStashTests: XCTestCase {
         XCTAssertEqual(pending.map { $0.original }, [saved[0].original, saved[2].original])
     }
 
+    @MainActor
+    func testStashRecordsTheHomeBeforeTheFirstSlide() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let stash = WindowStash(defaults: defaults)
+        let target = WindowManager.Target(window: AXUIElementCreateApplication(getpid()), pid: getpid())
+        let home = CGRect(x: 80, y: 60, width: 600, height: 400)
+        let hidden = WindowStashPlan.hidden(home, on: mac, side: .left)
+        stash.beginSlide(.init(target: target, appName: "Demo", bundleID: "demo", title: "", original: home,
+                               side: .left, display: mac, hidden: hidden, shown: home, closes: nil))
+        XCTAssertTrue(stash.holds(target))
+        XCTAssertTrue(stash.items.isEmpty)
+        let bytes = try XCTUnwrap(defaults.data(forKey: "AOMStashedWindows"))
+        let records = try JSONDecoder().decode([WindowStash.Saved].self, from: bytes)
+        XCTAssertEqual(records.map { $0.original }, [home])
+        XCTAssertEqual(records.map { $0.hidden }, [hidden])
+    }
+
     private let mac = CGRect(x: 0, y: 0, width: 1440, height: 900)
     private let television = CGRect(x: 1440, y: -100, width: 1920, height: 1080)
 

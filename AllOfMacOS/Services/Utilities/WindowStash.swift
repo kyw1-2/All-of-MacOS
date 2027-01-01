@@ -39,7 +39,7 @@ final class WindowStash: ObservableObject {
     private var owed: [Saved] = []
     private var failedReturns: [Saved] = []
     private var unreadable: Any?
-    private var returning: [UUID: Item] = [:]
+    private var inTransit: [UUID: Item] = [:]
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
@@ -58,7 +58,7 @@ final class WindowStash: ObservableObject {
             GestureHUD.shared.show(title: "No window to stash", detail: "Bring one to the front first", icon: "sidebar.squares.right")
             return
         }
-        guard !returning.values.contains(where: { Self.same($0.target, target) }) else { return }
+        guard !inTransit.values.contains(where: { Self.same($0.target, target) }) else { return }
         if let item = items.first(where: { Self.same($0.target, target) }) { takeBack(item.id); return }
         stash(target, frame)
     }
@@ -66,7 +66,14 @@ final class WindowStash: ObservableObject {
     private static func same(_ a: WindowManager.Target, _ b: WindowManager.Target) -> Bool { a.pid == b.pid && CFEqual(a.window, b.window) }
 
     /// It waits at an edge now.
-    func holds(_ target: WindowManager.Target) -> Bool { items.contains { Self.same($0.target, target) } }
+    func holds(_ target: WindowManager.Target) -> Bool {
+        items.contains { Self.same($0.target, target) } || inTransit.values.contains { Self.same($0.target, target) }
+    }
+
+    func beginSlide(_ item: Item) {
+        inTransit[item.id] = item
+        save()
+    }
 
     private func stash(_ target: WindowManager.Target, _ frame: CGRect) {
         let app = NSRunningApplication(processIdentifier: target.pid), name = app?.localizedName ?? "The window"
@@ -79,17 +86,26 @@ final class WindowStash: ObservableObject {
         let others = screens.indices.filter { $0 != index }.map { screens[$0].frame }
         guard let side = WindowStashPlan.side(for: frame, on: display, others: others) else { return refuse("There is a display on both sides") }
         let hidden = WindowStashPlan.hidden(frame, on: display, side: side)
+        let closes = WindowNews(of: target.window, pid: target.pid, onlyWhenItCloses: true) { WindowStash.shared.closed(target) }
+        let pending = Item(target: target, appName: name, bundleID: bundleID, title: AOMAX.string(target.window, kAXTitleAttribute) ?? "",
+                           original: frame, side: side, display: display, hidden: hidden,
+                           shown: WindowStashPlan.shown(frame, in: screens[index].visible, side: side), closes: closes)
+        beginSlide(pending)
+        watchChanges()
         move(target, from: frame, to: hidden) { [weak self] landed in
-            guard let self else { return }
+            guard let self, var item = self.inTransit[pending.id] else { return }
             // Some apps keep their windows on the display.
             guard let landed, abs(landed.minX - hidden.minX) < 24 else {
-                self.move(target, from: landed ?? hidden, to: frame) { _ in }
+                self.move(target, from: landed ?? hidden, to: frame) { [weak self] restored in
+                    guard let self, self.inTransit.removeValue(forKey: pending.id) != nil else { return }
+                    if restored == nil { self.failedReturns.append(Self.record(pending)) }
+                    self.changed()
+                }
                 return refuse("The app keeps its window on the display")
             }
-            let closes = WindowNews(of: target.window, pid: target.pid, onlyWhenItCloses: true) { WindowStash.shared.closed(target) }
-            self.items.append(Item(target: target, appName: name, bundleID: bundleID, title: AOMAX.string(target.window, kAXTitleAttribute) ?? "",
-                                   original: frame, side: side, display: display, hidden: landed,
-                                   shown: WindowStashPlan.shown(frame, in: screens[index].visible, side: side), closes: closes))
+            self.inTransit[pending.id] = nil
+            item.hidden = landed
+            self.items.append(item)
             self.changed()
             self.giveKeysToTheNext(after: target.pid)
             GestureHUD.shared.show(title: "\(name) stashed", detail: "Rest the pointer at the \(side.rawValue) edge to see it", icon: "sidebar.squares.\(side.rawValue)")
@@ -112,7 +128,7 @@ final class WindowStash: ObservableObject {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         let item = items.remove(at: index)
         if out?.id == id { endOut() }
-        returning[id] = item
+        inTransit[id] = item
         changed()
         let destination = Self.home(of: item).origin
         queue.async {
@@ -120,9 +136,9 @@ final class WindowStash: ObservableObject {
             let restored = Self.write(destination, to: item.target.window)
             AXUIElementSetMessagingTimeout(item.target.window, 0)
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.returning.removeValue(forKey: id) != nil else { return }
+                guard let self, self.inTransit.removeValue(forKey: id) != nil else { return }
                 if restored {
-                    self.save()
+                    self.changed()
                     Self.raise(item)
                 } else {
                     self.items.append(item)
@@ -134,8 +150,8 @@ final class WindowStash: ObservableObject {
 
     /// At once and for all: quit, sleep, another arrangement of displays, turned off.
     func takeBackAll() {
-        guard !items.isEmpty || !returning.isEmpty else { return }
-        let all = items + Array(returning.values)
+        guard !items.isEmpty || !inTransit.isEmpty else { return }
+        let all = items + Array(inTransit.values)
         endOut()
         // Keep the recovery record until all the position writes have returned.
         queue.sync {}
@@ -146,7 +162,7 @@ final class WindowStash: ObservableObject {
             }
             AXUIElementSetMessagingTimeout(item.target.window, 0)
         }
-        returning = [:]
+        inTransit = [:]
         items = []
         changed()
     }
@@ -159,9 +175,9 @@ final class WindowStash: ObservableObject {
     }
 
     private func closed(_ target: WindowManager.Target) {
-        if let id = returning.first(where: { Self.same($0.value.target, target) })?.key {
-            returning[id] = nil
-            save()
+        if let id = inTransit.first(where: { Self.same($0.value.target, target) })?.key {
+            inTransit[id] = nil
+            changed()
         }
         guard let item = items.first(where: { Self.same($0.target, target) }) else { return }
         if out?.id == item.id { endOut() }
@@ -290,7 +306,11 @@ final class WindowStash: ObservableObject {
             AOMRestZones.shared.set(edges.contains(side.rawValue) ? zone(side) : nil, for: "stash.\(side.rawValue)")
         }
         save()
-        guard !items.isEmpty else {
+        watchChanges()
+    }
+
+    private func watchChanges() {
+        guard !items.isEmpty || !inTransit.isEmpty else {
             observers.forEach { $0.removeObserver($1) }
             observers = []
             return
@@ -308,7 +328,7 @@ final class WindowStash: ObservableObject {
         }
         on(workspace, NSWorkspace.didTerminateApplicationNotification) { stash, note in
             guard let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier else { return }
-            for item in stash.items where item.target.pid == pid { stash.closed(item.target) }
+            for item in stash.items + Array(stash.inTransit.values) where item.target.pid == pid { stash.closed(item.target) }
         }
         on(workspace, NSWorkspace.willSleepNotification) { stash, _ in stash.takeBackAll() }
         on(.default, NSApplication.didChangeScreenParametersNotification) { stash, _ in
@@ -378,7 +398,7 @@ final class WindowStash: ObservableObject {
     }
 
     private func save() {
-        let saved = (items + Array(returning.values)).map(Self.record) + owed + failedReturns
+        let saved = (items + Array(inTransit.values)).map(Self.record) + owed + failedReturns
         if let unreadable {
             guard !saved.isEmpty else { return }
             defaults.set(unreadable, forKey: Self.savedKey + ".unreadable." + UUID().uuidString)
