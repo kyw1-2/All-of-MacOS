@@ -289,6 +289,52 @@ final class AOM918CodexSwitchTests: XCTestCase {
         XCTAssertTrue(isSo(), what)
     }
 
+    func testExternalLoginRefreshesOwnerWithoutMovingEitherSignIn() async throws {
+        let work = AgentAccount(id: second, agent: .codex, name: "Work", email: "work@example.com")
+        let original = try login("work"), renewed = try login("work", renewed: 1)
+        try signIn(second, original)
+        try login("me").write(to: live)
+        let accounts = try accounts([work])
+        accounts.start()
+        defer { accounts.stop() }
+        var changes = 0
+        accounts.watchCodex { changes += 1 }
+        try await until("first owner") { accounts.owners[.codex] == "me@example.com" }
+        let initial = changes
+        try renewed.write(to: live, options: .atomic)
+        try await until("replacement observed without Refresh") { accounts.inCodex?.id == self.second }
+        XCTAssertEqual(changes, initial + 1)
+        XCTAssertEqual(accounts.titles[.codex], "Codex · Work")
+        XCTAssertTrue(accounts.accounts(of: .codex).isEmpty)
+        XCTAssertEqual(folders.read(), [work])
+        XCTAssertEqual(try Data(contentsOf: live), renewed)
+        XCTAssertEqual(try Data(contentsOf: file(second)), original)
+        let stage = Stage(), change = CodexSwitch(accounts: accounts, mac: stage.mac)
+        change.use(second)
+        XCTAssertNil(change.target)
+        XCTAssertTrue(stage.log.isEmpty)
+
+        try login("work", renewed: 2).write(to: live, options: .atomic)
+        accounts.ask(ifOlderThan: 0)
+        try await Task.sleep(nanoseconds: 800_000_000)
+        XCTAssertEqual(changes, initial + 1, "rotation alone is not a change of owner")
+        try login("work", renewed: 0, ["tokens": try otherWorkspace()]).write(to: live, options: .atomic)
+        accounts.ask(ifOlderThan: 0)
+        try await until("same address, another workspace") { accounts.added == [work] && changes == initial + 2 }
+        XCTAssertNil(accounts.inCodex)
+        try manager.removeItem(at: live)
+        try await until("signed out") { accounts.owners[.codex] == nil }
+        XCTAssertEqual(accounts.added, [work])
+        XCTAssertEqual(try Data(contentsOf: file(second)), original)
+    }
+
+    private func otherWorkspace() throws -> [String: Any] {
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: login("work")) as? [String: Any])
+        var parts = try XCTUnwrap(json["tokens"] as? [String: Any])
+        parts["account_id"] = "another-space"
+        return parts
+    }
+
     func testOnePressClosesChangesAndOpens() async throws {
         try login("me").write(to: live)
         try signIn(second, try login("work"))
