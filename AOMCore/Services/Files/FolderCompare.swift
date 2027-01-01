@@ -282,13 +282,24 @@ public enum FolderCompare {
     /// Nil when stopped. 9.2 (re-review 10-23): asked every 256 items; Stop
     /// waited for the end of a folder that is on one side only. The way to an
     /// item's folder is resolved once for all that are in it.
-    static func treeSignature(_ folder: URL, isCancelled: () -> Bool) -> TreeSignature? {
+    static func treeSignature(_ folder: URL, forMove: Bool = false, isCancelled: () -> Bool) -> TreeSignature? {
         var signature = TreeSignature(identity: FileTools.anyIdentity(folder))
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
         let device = volume(folder)
+        var incomplete = false
+        if forMove {
+            var root = stat()
+            guard signature.identity != nil, !device.isEmpty, lstat(folder.path, &root) == 0 else { return nil }
+            guard root.st_mode & S_IFMT == S_IFDIR else { return signature }
+            guard volume(folder.deletingLastPathComponent().resolvingSymlinksInPath()) == device else { return nil }
+        }
         let base = folder.resolvingSymlinksInPath().standardizedFileURL.path + "/"
         guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys), options: [],
-                                                              errorHandler: { _, _ in signature.digest &+= 0x9E37_79B9; return true }) else { return signature }
+                                                              errorHandler: { _, _ in
+            incomplete = true
+            signature.digest &+= 0x9E37_79B9
+            return !forMove
+        }) else { return forMove ? nil : signature }
         var parent: (url: URL, path: String)?
         var ended = false
         while !ended {
@@ -296,8 +307,12 @@ public enum FolderCompare {
             autoreleasepool {
                 for _ in 0..<256 {
                     guard let url = enumerator.nextObject() as? URL else { ended = true; return }
-                    guard let values = try? url.resourceValues(forKeys: keys) else { continue }
-                    if values.isDirectory == true, values.isSymbolicLink != true, volume(url) != device { enumerator.skipDescendants(); continue }
+                    guard let values = try? url.resourceValues(forKeys: keys) else { incomplete = true; continue }
+                    if values.isDirectory == true, values.isSymbolicLink != true, volume(url) != device {
+                        incomplete = true
+                        enumerator.skipDescendants()
+                        continue
+                    }
                     // The parent resolved, the item's own name kept (a link isn't followed).
                     let above = url.deletingLastPathComponent()
                     if parent?.url != above { parent = (above, above.resolvingSymlinksInPath().standardizedFileURL.path + "/") }
@@ -306,6 +321,11 @@ public enum FolderCompare {
                     let modified = values.contentModificationDate?.timeIntervalSince1970 ?? 0
                     var line = "\(relative)|\(values.isDirectory == true ? "d" : values.isSymbolicLink == true ? "l" : "f")|\(values.fileSize ?? 0)|\(modified)"
                     if values.isSymbolicLink == true { line += "|" + ((try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) ?? "?") }
+                    if forMove {
+                        var item = stat()
+                        guard lstat(url.path, &item) == 0 else { incomplete = true; continue }
+                        line += "|\(item.st_ino)|\(item.st_ctimespec.tv_sec).\(item.st_ctimespec.tv_nsec)"
+                    }
                     signature.digest ^= fnv1a(line)
                     if values.isRegularFile == true {
                         signature.files += 1
@@ -315,7 +335,7 @@ public enum FolderCompare {
                 }
             }
         }
-        return signature
+        return forMove && incomplete ? nil : signature
     }
 
     /// Pure: FNV-1a over the UTF-8 bytes.

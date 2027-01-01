@@ -609,3 +609,23 @@ extension AOM93FilesTests {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }
 }
+
+extension AOM93FilesTests {
+    func testMoveKeepsFolderIfOnlyANestedPublishedFileIsLost() throws {
+        let (from, to) = try panes([], [])
+        let album = from.appendingPathComponent("Album", isDirectory: true)
+        let fm = FileManager.default
+        try fm.createDirectory(at: album.appendingPathComponent("사진"), withIntermediateDirectories: true)
+        let child = "사진/note"
+        try Data([7]).write(to: album.appendingPathComponent(child))
+        let job = try XCTUnwrap(FilesTransferQueue.batch([album], to: to, move: true, choice: nil).first)
+        let result = FilesTransferQueue.transfer(job, rename: { staged, final in
+            if staged.path == album.path { return false }
+            try fm.moveItem(at: staged, to: final)
+            try fm.removeItem(at: final.appendingPathComponent(child))
+            return true
+        })
+        guard case .failed = result.outcome else { return XCTFail("Missing child") }
+        XCTAssertEqual(try Data(contentsOf: album.appendingPathComponent(child)), Data([7]))
+    }
+}
