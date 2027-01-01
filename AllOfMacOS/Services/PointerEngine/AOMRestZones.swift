@@ -24,7 +24,7 @@ final class AOMRestZones {
     private var zones: [String: Zone] = [:]
     private var areas: [(id: String, rect: CGRect)] = []
     private var monitors: [Any] = []
-    private var displays: NSObjectProtocol?
+    private var displays: AnyCancellable?
     private var screen: AnyCancellable?
     /// Where the pointer is. After it opened something it has to leave first.
     private var inside: String?
@@ -52,16 +52,17 @@ final class AOMRestZones {
             return event
         }
         monitors = [everywhere, here].compactMap { $0 }
-        displays = NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.measure() }
-        }
+        displays = NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification))
+            .sink { [weak self] _ in
+                self?.leave()
+                self?.measure()
+            }
     }
 
     private func stop() {
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
-        if let displays { NotificationCenter.default.removeObserver(displays) }
         displays = nil
         areas = []
         leave()
