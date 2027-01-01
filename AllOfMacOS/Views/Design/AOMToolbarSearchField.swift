@@ -41,7 +41,7 @@ struct AOMPageSearchField: View {
             .padding(.horizontal, AOMSpace.x2)
             .frame(height: AOMButtonMetrics.height(.regular))
             .background(AOMColor.controlFill(scheme), in: Capsule())
-            .overlay { if focused { Capsule().aomInnerLine(focusVisibility.keyboardDriven ? AOMColor.focusRing : AOMColor.strongLine, width: 1.5) } }
+            .overlay { if focused { Capsule().aomInnerLine(focusVisibility.keyboardDriven ? AOMColor.focusRing : AOMColor.strongLine.opacity(0.6), width: focusVisibility.keyboardDriven ? 1.5 : 1) } }
     }
 }
 
@@ -69,7 +69,7 @@ private struct AOMSearchBox: ViewModifier {
         .padding(.trailing, text.isEmpty ? AOMSpace.x3 : AOMSpace.x1)
         .frame(height: AOMButtonMetrics.height(controlSize))
         .background(AOMColor.controlFill(scheme), in: Capsule())
-        .overlay { if focused { Capsule().aomInnerLine(focusVisibility.keyboardDriven ? AOMColor.focusRing : AOMColor.strongLine, width: 1.5) } }
+        .overlay { if focused { Capsule().aomInnerLine(focusVisibility.keyboardDriven ? AOMColor.focusRing : AOMColor.strongLine.opacity(0.6), width: focusVisibility.keyboardDriven ? 1.5 : 1) } }
         .contentShape(Capsule())
         .simultaneousGesture(TapGesture().onEnded { focused = true })
     }
