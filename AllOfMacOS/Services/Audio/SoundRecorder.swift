@@ -30,7 +30,7 @@ final class SoundRecorder: ObservableObject {
     /// How much sound is in the file; it begins with the first sound.
     var seconds: Int {
         guard #available(macOS 14.2, *), let file = file as? SoundFile else { return 0 }
-        return Int(file.seconds)
+        return Int(exactly: file.seconds.rounded(.down)) ?? 0
     }
 
     func isRecording(_ bundleID: String) -> Bool {
@@ -154,8 +154,15 @@ enum SoundRecordingInput {
         return min(first.mDataByteSize, second.mDataByteSize) / 4
     }
 
-    static func needsReformat(rate: UInt64, layout: UInt64, next: AudioStreamBasicDescription) -> Bool {
-        UInt64(next.mSampleRate) != rate || Self.layout(next) != layout
+    static func needsReformat(rate: Double, layout: UInt64, next: AudioStreamBasicDescription) -> Bool {
+        next.mSampleRate != rate || Self.layout(next) != layout
+    }
+
+    static func rescaledFrames(_ count: UInt64, from old: Double, to new: Double) -> UInt64? {
+        guard old >= 1, old.isFinite, new >= 1, new.isFinite,
+              let scaled = UInt64(exactly: (Double(count) / old * new).rounded()) else { return nil }
+        // end() removes a take with zero frames. A rate change cannot empty it.
+        return count == 0 ? 0 : max(1, scaled)
     }
 
     static func follow(_ now: [AudioObjectID], members: inout [AudioObjectID], write: ([AudioObjectID]) -> Bool) {
@@ -188,7 +195,7 @@ private final class SoundFile: @unchecked Sendable {
     private let loudest = AudioAtomicCounter()
     /// Not 0 once a piece couldn’t be written.
     private let broken = AudioAtomicCounter()
-    private let rate = AudioAtomicCounter()
+    private let rateBits = AudioAtomicCounter()
     private let layout = AudioAtomicCounter()
 
     private var members: [AudioObjectID] = []
@@ -208,8 +215,8 @@ private final class SoundFile: @unchecked Sendable {
     }
 
     var seconds: Double {
-        let rate = rate.load()
-        return rate == 0 ? 0 : Double(frames.load()) / Double(rate)
+        let rate = Double(bitPattern: rateBits.load())
+        return rate == 0 ? 0 : Double(frames.load()) / rate
     }
 
     /// Looks again at who plays for the app.
@@ -270,10 +277,10 @@ private final class SoundFile: @unchecked Sendable {
         ]
         guard AudioHardwareCreateAggregateDevice(parts as CFDictionary, &device) == noErr, device != kAudioObjectUnknown,
               var format = AppAudioEngine.property(tap, selector: kAudioTapPropertyFormat, as: AudioStreamBasicDescription.self),
-              AppAudioEngine.supports(format), SoundRecordingInput.layout(format) != 0 else { return fail("The sound comes in a form that can’t be recorded.") }
+              AppAudioEngine.supports(format), format.mSampleRate >= 1, SoundRecordingInput.layout(format) != 0 else { return fail("The sound comes in a form that can’t be recorded.") }
         guard let file = create(url, for: &format) else { return fail("The file couldn’t be made in \(url.deletingLastPathComponent().lastPathComponent).") }
         self.file = file
-        rate.store(UInt64(format.mSampleRate))
+        rateBits.store(format.mSampleRate.bitPattern)
         layout.store(SoundRecordingInput.layout(format))
         let (frames, loudest, broken, layout) = (frames, loudest, broken, layout)
         guard AudioDeviceCreateIOProcIDWithBlock(&proc, device, nil, { _, input, _, _, _ in
@@ -282,7 +289,9 @@ private final class SoundFile: @unchecked Sendable {
             // Made for this thread: it is written elsewhere.
             guard broken.load() == 0 else { return }
             guard ExtAudioFileWriteAsync(file, count, input) == noErr else { return broken.store(1) }
-            frames.store(frames.load() + UInt64(count))
+            let (total, overflow) = frames.load().addingReportingOverflow(UInt64(count))
+            guard !overflow else { broken.store(1); return }
+            frames.store(total)
             guard loudest.load() == 0 else { return }
             // Each channel may have a buffer of its own.
             for buffer in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)) {
@@ -297,17 +306,20 @@ private final class SoundFile: @unchecked Sendable {
 
     /// Another output may bring another rate: the file goes on in its own.
     private func reformat() {
+        let oldRate = Double(bitPattern: rateBits.load())
         guard !isOver, let file, let proc, var format = AppAudioEngine.property(tap, selector: kAudioTapPropertyFormat, as: AudioStreamBasicDescription.self),
               AppAudioEngine.supports(format),
-              SoundRecordingInput.needsReformat(rate: rate.load(), layout: layout.load(), next: format) else { return }
+              SoundRecordingInput.needsReformat(rate: oldRate, layout: layout.load(), next: format) else { return }
         let next = SoundRecordingInput.layout(format)
         guard next != 0, AudioDeviceStop(device, proc) == noErr else {
             return fail("The recording format changed.")
         }
-        let newRate = UInt64(format.mSampleRate)
-        if newRate != rate.load() {
-            frames.store(UInt64(seconds * format.mSampleRate))
-            rate.store(newRate)
+        if format.mSampleRate != oldRate {
+            guard let scaled = SoundRecordingInput.rescaledFrames(frames.load(), from: oldRate, to: format.mSampleRate) else {
+                return fail("The recording format changed.")
+            }
+            frames.store(scaled)
+            rateBits.store(format.mSampleRate.bitPattern)
         }
         layout.store(next)
         guard ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat, UInt32(MemoryLayout.size(ofValue: format)), &format) == noErr,

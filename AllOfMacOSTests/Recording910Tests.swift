@@ -38,6 +38,18 @@ final class Recording910Tests: XCTestCase {
         XCTAssertTrue(SoundRecordingInput.needsReformat(rate: 44100, layout: layout, next: format(planar: true)))
     }
 
+    func testReformatKeepsFractionalRatesAndNeverEmptiesATake() {
+        var next = format(planar: true)
+        next.mSampleRate = 48000.25
+        let layout = SoundRecordingInput.layout(next)
+        XCTAssertTrue(SoundRecordingInput.needsReformat(rate: 48000, layout: layout, next: next))
+        XCTAssertFalse(SoundRecordingInput.needsReformat(rate: 48000.25, layout: layout, next: next))
+        XCTAssertNil(SoundRecordingInput.rescaledFrames(48000, from: 48000, to: .greatestFiniteMagnitude))
+        XCTAssertEqual(SoundRecordingInput.rescaledFrames(1, from: 192000, to: 44100), 1)
+        XCTAssertEqual(SoundRecordingInput.rescaledFrames(0, from: 192000, to: 44100), 0)
+        XCTAssertEqual(SoundRecordingInput.rescaledFrames(48000, from: 48000, to: 44100), 44100)
+    }
+
     func testRefusedHelperReplacementIsRetriedAtNextNotice() {
         var members: [AudioObjectID] = [1]
         var writes = 0
