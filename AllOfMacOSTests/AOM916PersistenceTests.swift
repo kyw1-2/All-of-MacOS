@@ -20,4 +20,21 @@ final class AOM916PersistenceTests: XCTestCase {
         XCTAssertEqual(loaded.problem("History")?.blocksSaving, true)
         XCTAssertTrue(AOMPathPolicy.isSymlink(file))
     }
+
+    func testQuitKeepsDamagedRestHistoryAndClosesLegacyRest() throws {
+        let root = try folder(), file = root.appendingPathComponent("rest.json")
+        let broken = Data("{\"rests\":[".utf8)
+        try broken.write(to: file)
+        let logger = AOMRestLogger(url: file)
+        logger.start()
+        logger.stop()
+        let kept = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: root.path).first { $0.hasPrefix("rest.unreadable-") })
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(kept)), broken)
+        try Data(#"{"rests":[],"since":100}"#.utf8).write(to: file)
+        let now = Date(timeIntervalSinceReferenceDate: 160)
+        logger.start(now: now)
+        logger.stop(now: now + 1)
+        XCTAssertEqual(logger.log.rests, [DateInterval(start: now - 60, duration: 60)])
+        XCTAssertEqual(try JSONDecoder().decode(AOMRestLog.self, from: Data(contentsOf: file)), logger.log)
+    }
 }

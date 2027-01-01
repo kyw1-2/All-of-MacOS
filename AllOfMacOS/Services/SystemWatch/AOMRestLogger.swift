@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import os
 
 /// Keeps `AOMRestLog`: one short write as the Mac falls asleep or wakes, and
 /// as AOM quits or starts. Nothing in between.
@@ -12,6 +13,7 @@ final class AOMRestLogger {
     /// Told apart by Recap, which draws the week again when it changes.
     private(set) var revision = 0
     private var observers: [NSObjectProtocol] = []
+    private var savesBlocked = false
 
     init(url: URL) {
         self.url = url
@@ -19,7 +21,10 @@ final class AOMRestLogger {
 
     func start(now: Date = Date()) {
         guard observers.isEmpty, !PresetManager.isUIPreview else { return }
-        if let data = try? Data(contentsOf: url), let kept = try? JSONDecoder().decode(AOMRestLog.self, from: data) { log = kept }
+        let restored = AOMCheckedFile.load(url, owner: "Recap") { try JSONDecoder().decode(AOMRestLog.self, from: $0) }
+        savesBlocked = restored.problem("Rest history")?.blocksSaving == true
+        if savesBlocked { AOMApp.log("recap").error("Rest history is unreadable; leaving it untouched") }
+        if let kept = restored.value { log = kept }
         change { $0.end(now) }
         let center = NSWorkspace.shared.notificationCenter
         observers = [
@@ -45,7 +50,10 @@ final class AOMRestLogger {
         work(&log)
         guard log != before else { return }
         revision += 1
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(log) { try? data.write(to: url, options: .atomic) }
+        guard !savesBlocked else { return }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(log).write(to: url, options: .atomic)
+        } catch { AOMApp.log("recap").error("Couldn't save rest history: \(error.localizedDescription)") }
     }
 }
