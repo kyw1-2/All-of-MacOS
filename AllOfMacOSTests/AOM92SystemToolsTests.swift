@@ -25,6 +25,24 @@ final class AOM92SystemToolsTests: XCTestCase {
         XCTAssertEqual(result(15, "", timedOut: true), .failed("Stopped after an hour without an answer."))
     }
 
+    @MainActor func testConnectionBurstKeepsFirstProcessOrderAndFullAlertCount() {
+        let sockets = (0..<10_000).map {
+            ConnectionMap.Connection(proto: "tcp4", local: "here", remoteHost: "example.invalid",
+                                     remotePort: String($0 + 1), state: "")
+        }
+        let rows = [
+            ConnectionMap.ProcessRow(name: "A", pid: 7, connections: sockets, started: 42),
+            ConnectionMap.ProcessRow(name: "A", pid: 8, connections: sockets),
+            ConnectionMap.ProcessRow(name: "B", pid: 9, connections: [sockets[1]])
+        ]
+        var fresh = ConnectionMap.pairs(rows)
+        fresh.remove(ConnectionMap.pairKey("A", sockets[0]))
+        let batch = ConnectionMap.newEvents(rows, fresh: fresh)
+        XCTAssertEqual(batch.count, 10_000)
+        XCTAssertEqual(batch.events.map(\.remote), (2...201).map { "example.invalid:\($0)" })
+        XCTAssertTrue(batch.events.allSatisfy { $0.pid == 7 && $0.started == 42 })
+    }
+
     /// 11-14: the list of connections is published for an open window only, and once.
     @MainActor func testConnectionsArePublishedForAnOpenWindow() {
         let map = ConnectionMap()

@@ -148,23 +148,33 @@ final class ConnectionMap: ObservableObject {
         let fresh = pairs.subtracting(known)
         self.known = Self.remembered(known, adding: pairs)
         guard !fresh.isEmpty else { return }
-        var added: [Event] = []
-        for process in processes {
-            for connection in process.connections where fresh.contains(Self.pairKey(process.name, connection)) {
-                let remote = "\(connection.remoteHost):\(connection.remotePort)"
-                if added.contains(where: { $0.process == process.name && $0.remote == remote }) { continue }
-                added.append(Event(date: Date(), process: process.name, pid: process.pid, started: process.started,
-                                   remote: "\(connection.remoteHost):\(connection.remotePort)"))
-            }
-        }
-        events = Array((added + events).prefix(200))
-        if let first = added.first {
-            let more = added.count > 1 ? " and \(added.count - 1) more" : ""
+        let batch = Self.newEvents(processes, fresh: fresh)
+        events = Array((batch.events + events).prefix(Self.eventLimit))
+        if let first = batch.events.first {
+            let more = batch.count > 1 ? " and \(batch.count - 1) more" : ""
             // 9.3.1: an alert that was switched on is no completion, which the
             // default feedback leaves out: it never showed.
             GestureHUD.shared.show(title: "New connection", detail: "\(first.process) → \(first.remote)\(more)",
                                    icon: "point.3.connected.trianglepath.dotted", kind: .explicit)
         }
+    }
+
+    private static let eventLimit = 200
+
+    static func newEvents(_ processes: [ProcessRow], fresh: Set<String>) -> (events: [Event], count: Int) {
+        struct Destination: Hashable { let process: String; let remote: String }
+        var seen = Set<Destination>()
+        var added: [Event] = []
+        for process in processes {
+            for connection in process.connections where fresh.contains(pairKey(process.name, connection)) {
+                let remote = "\(connection.remoteHost):\(connection.remotePort)"
+                guard seen.insert(Destination(process: process.name, remote: remote)).inserted,
+                      added.count < eventLimit else { continue }
+                added.append(Event(date: Date(), process: process.name, pid: process.pid,
+                                   started: process.started, remote: remote))
+            }
+        }
+        return (added, seen.count)
     }
 
     func clearEvents() { events.removeAll() }
