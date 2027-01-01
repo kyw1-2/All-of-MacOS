@@ -6,6 +6,17 @@ import XCTest
 
 @MainActor
 final class AOM916LaunchRecoveryTests: XCTestCase {
+    func testFirstSubscriberAfterUserSwitchWaitsForThisSession() {
+        let workspace = NotificationCenter(), session = NotificationCenter()
+        let use = AOMScreenUse(workspace: workspace, session: session, onConsole: false)
+        XCTAssertFalse(use.isInUse)
+        workspace.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        session.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        XCTAssertFalse(use.isInUse)
+        workspace.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        XCTAssertTrue(use.isInUse)
+    }
+
     func testDictationTapRequiresTheFormatAfterAnalyzerStartup() throws {
         let prepared = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
         XCTAssertEqual(try DictationTap.frames(prepared: prepared, current: prepared), 960)
