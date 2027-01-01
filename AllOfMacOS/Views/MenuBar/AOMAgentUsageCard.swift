@@ -57,12 +57,12 @@ struct AOMAgentUsageLine: View {
 
     private func dismiss() {
         let previous = selected ?? Self.more
-        (isListed, selected) = (false, nil)
+        AOMStatusPanelController.unfold { (isListed, selected) = (false, nil) }
         DispatchQueue.main.async { ringFocus = previous }
     }
 
     private func press(_ id: String?) {
-        if isListed, selected == id { dismiss() } else { (isListed, selected) = (true, id) }
+        if isListed, selected == id { dismiss() } else { AOMStatusPanelController.unfold { (isListed, selected) = (true, id) } }
     }
 
     private func isOpen(_ id: String?) -> Bool { isListed && selected == id }
@@ -101,6 +101,7 @@ struct AOMAgentUsageLine: View {
                 AOMDivider()
                 AOMAgentUsageList(cells: cells, selected: $selected, refresh: refresh, close: dismiss, open: open)
                     .padding(.horizontal, AOMSpace.x2)
+                    .transition(.opacity)
                     // "Refreshing…", a problem or a further limit makes it taller while it is open.
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in resized() }
             }
@@ -176,11 +177,16 @@ struct AOMAgentUsageButton<Style: ButtonStyle, Content: View>: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(cell.signsIn ? "Opens its sign-in in your browser" : "Show usage details and refresh options")
             .aomPopover(isPresented: $showing) {
-                AOMUsageDetails(cell: cell, close: { showing = false }, open: open)
+                // 9.18 (AOM-UX-04): Done and Esc give the keys back to the
+                // button. A click somewhere else took them there, and they
+                // jumped back.
+                AOMUsageDetails(cell: cell, close: {
+                    showing = false
+                    DispatchQueue.main.async { focused = true }
+                }, open: open)
                     .padding(AOMSpace.x4)
                     .frame(width: AOMSize.menuPanelWidth)
             }
-            .onChange(of: showing) { _, visible in if !visible { focused = true } }
     }
 }
 

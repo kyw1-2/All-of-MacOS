@@ -33,7 +33,9 @@ struct AOMAgentUsageList: View {
             }
             ForEach(AOMAgentUsage.ranked(cells)) { cell in
                 AOMDivider()
-                AOMAgentUsageListRow(cell: cell, isOpen: selected == cell.id) { selected = selected == cell.id ? nil : cell.id }
+                AOMAgentUsageListRow(cell: cell, isOpen: selected == cell.id) {
+                    AOMStatusPanelController.unfold { selected = selected == cell.id ? nil : cell.id }
+                }
             }
             AOMDivider()
             AOMAddAccountLine {

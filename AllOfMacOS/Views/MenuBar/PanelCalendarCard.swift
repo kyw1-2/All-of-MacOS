@@ -174,7 +174,7 @@ struct PanelCalendarCard: View {
             }
             let name = Text(day, format: .dateTime.month(.wide).day()) + Text(hasEvents ? ", has events" : "")
             // Today has a page of its own to open; another day says its times here.
-            Button { if isToday { onOpenSchedule() } else { picked = isPicked ? nil : day } } label: {
+            Button { if isToday { onOpenSchedule() } else { AOMStatusPanelController.unfold { picked = isPicked ? nil : day } } } label: {
                 cell.frame(maxWidth: .infinity).contentShape(Rectangle())
             }
             .buttonStyle(AOMPressStyle())

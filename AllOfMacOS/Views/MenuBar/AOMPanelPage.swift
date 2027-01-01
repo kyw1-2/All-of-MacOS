@@ -21,7 +21,7 @@ struct AOMPanelPagesView: View {
     var body: some View {
         AOMPanelColumn(limit: heightLimit) {
             pages
-            ScrollView {
+            AOMPanelScroll {
                 VStack(alignment: .leading, spacing: AOMSpace.x3) {
                     ForEach(sessions) { session in AOMPanelSessionRow(session: session) }
                     AOMPanelJobs(resized: actions.resized)
@@ -32,12 +32,7 @@ struct AOMPanelPagesView: View {
                         AOMToolsPage(model: model, actions: actions, commands: quickActions, sessionIDs: Set(sessions.map(\.id)))
                     }
                 }
-                // 9.15: room inside the clip for what stands over a tile's
-                // corner; taken back outside, so nothing moves.
-                .padding(AOMSpace.x2)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .padding(-AOMSpace.x2)
             footer
         }
         .padding(AOMSpace.x3)
@@ -142,7 +137,7 @@ private struct AOMPanelSessionRow: View {
 
 /// The field the panel opens with. 9.2 (re-review 04-19): it keeps its own
 /// text; each letter worked out the day's board and ribbon again.
-private struct AOMPanelEntryField: View {
+struct AOMPanelEntryField: View {
     let submit: (String) -> Void
     @State private var entry = ""
     @FocusState private var isFocused: Bool
@@ -175,8 +170,16 @@ private struct AOMPanelEntryField: View {
         .padding(.horizontal, AOMSpace.x3)
         .frame(height: AOMMenuBarPanelStyle.fieldHeight)
         .aomPanelTile(radius: AOMMenuBarPanelStyle.fieldHeight / 2)
-        .onAppear { DispatchQueue.main.async { isFocused = true } }
+        .onAppear {
+            guard Self.takesFocus(opening: AOMStatusPanelController.shared.page != nil, byKey: NSApp.currentEvent?.type == .keyDown) else { return }
+            DispatchQueue.main.async { isFocused = true }
+        }
     }
+
+    /// Pure: whether the field takes the keys as it comes. 9.18 (AOM-UX-04):
+    /// not from someone who goes through the pages with the arrow keys; the
+    /// field took the next arrow from the page switch.
+    static func takesFocus(opening: Bool, byKey: Bool) -> Bool { opening || !byKey }
 }
 
 struct AOMNowPage: View {

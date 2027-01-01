@@ -5,6 +5,8 @@ import AppKit
 /// icon in a small ring of the agent's colour, that fills clockwise from the
 /// top. The figures are in the tooltip and in the panel.
 enum AOMAgentRings {
+    private static let allowance = String(repeating: "0", count: MenuBarTokenLine.budget)
+
     /// Stands in the title where the rings go.
     static let mark = "\u{FFFC}"
 
@@ -12,15 +14,26 @@ enum AOMAgentRings {
         CGFloat(count) * AOMSize.menuRing + CGFloat(max(0, count - 1)) * AOMSize.menuRingGap
     }
 
+    /// 9.18 (AOM-PERF-01): how wide words are in the menu bar's font. The
+    /// allowance and every word beside the icon were set in type again with
+    /// each reading; they are the same few all day.
+    @MainActor private static var widths: (font: NSFont, points: [String: CGFloat])?
+
+    @MainActor static func points(_ text: String, in font: NSFont) -> CGFloat {
+        if let widths, widths.font == font, let known = widths.points[text] { return known }
+        let width = (text as NSString).size(withAttributes: [.font: font]).width
+        if widths?.font != font || (widths?.points.count ?? 0) > 300 { widths = (font, [:]) }
+        widths?.points[text] = width
+        return width
+    }
+
     /// Keep the existing 34-character allowance, expressed in font points when
     /// the title includes an attachment. A ring is wider than its placeholder.
     @MainActor static func compose(live: String?, tokens: [(MenuBarToken, String)], pinned: String?,
                                    count: Int, font: NSFont) -> (text: String, folded: [MenuBarToken]) {
         guard count > 0 else { return MenuBarTokenLine.compose(live: live, tokens: tokens, pinned: pinned) }
-        func points(_ text: String) -> CGFloat {
-            (text as NSString).size(withAttributes: [.font: font]).width
-        }
-        let budget = Int(points(String(repeating: "0", count: MenuBarTokenLine.budget)))
+        func points(_ text: String) -> CGFloat { Self.points(text, in: font) }
+        let budget = Int(points(allowance))
         return MenuBarTokenLine.compose(live: live, tokens: tokens, pinned: pinned, budget: budget) { text in
             let parts = text.components(separatedBy: mark)
             let letters = parts.reduce(CGFloat.zero) { $0 + points($1) }
