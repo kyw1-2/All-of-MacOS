@@ -344,6 +344,28 @@ final class AOM931Read26Tests: XCTestCase {
 
     // MARK: The list of handled files
 
+    func testFailedCheckpointStopsLaterCopiesUntilMemoryIsSaved() throws {
+        let inbox = try folder("Inbox"), copies = try folder("Copies"), watched = FolderRuleFolder(path: inbox.path)
+        try file("probe A.txt", in: inbox)
+        try file("probe B.txt", in: inbox)
+        let rule = rule(watched, [.init(kind: .copy, folderPath: copies.path)])
+        let blocked = try file("Store", in: root)
+        let store = FolderRulesStore(directory: blocked)
+        let runner = FolderRulesRunner(environment: environment())
+        runner.keptAt = ProcessInfo.processInfo.systemUptime - FolderRulesRunner.keepsEvery
+        runner.keep = { [unowned runner] in FolderRulesEngine.writeMemory(runner, store) }
+        let first = pass(runner, watched, [rule])
+        XCTAssertTrue(runner.isUnsaved)
+        XCTAssertEqual(first.runs.count, 1)
+        XCTAssertNotNil(first.rechecks[watched.id])
+        XCTAssertEqual(try names(in: copies).count, 1)
+        try FileManager.default.removeItem(at: blocked)
+        XCTAssertNil(FolderRulesEngine.writeMemory(runner, store))
+        let resumed = FolderRulesRunner(environment: environment(), memory: store.loadMemoryReport().memory)
+        XCTAssertEqual(pass(resumed, watched, [rule]).runs.count, 1)
+        XCTAssertEqual(try names(in: copies), ["probe A.txt", "probe B.txt"])
+    }
+
     func testADamagedListIsKeptOnceAndNotWrittenOver() throws {
         let store = FolderRulesStore(directory: root), damaged = Data("not json".utf8)
         try damaged.write(to: store.stateURL)
