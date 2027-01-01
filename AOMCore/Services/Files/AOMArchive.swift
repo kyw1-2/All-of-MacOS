@@ -134,12 +134,13 @@ public enum AOMArchive {
     /// `createDirectory(withIntermediateDirectories:)` walks through it.
     /// Folders made here get the archive's download mark.
     public static func makeFolders(_ parts: [String], in root: URL, mark: Data?, known: inout Set<String>) -> URL? {
+        guard let selected = ZipArchive.directoryIdentity(root) else { return nil }
         var folder = root
         for part in parts {
             folder.appendPathComponent(part, isDirectory: true)
             var status = stat()
             if lstat(folder.path, &status) == 0 {
-                guard (status.st_mode & S_IFMT) == S_IFDIR else { return nil }
+                guard (status.st_mode & S_IFMT) == S_IFDIR, status.st_dev == selected.device else { return nil }
             } else {
                 guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)) != nil else { return nil }
                 AOMQuarantine.apply(mark, to: folder)
@@ -257,6 +258,9 @@ public enum AOMArchive {
         }
         let root = folder.standardizedFileURL
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        guard let selected = ZipArchive.directoryIdentity(folder), selected == ZipArchive.directoryIdentity(root) else {
+            throw Failure.write("The extraction folder is not a regular directory.")
+        }
         // S1: the mark a browser or Mail put on the archive.
         let mark = AOMQuarantine.mark(of: url)
         // S3: headers can understate sizes, so the bytes written are counted.
@@ -288,6 +292,7 @@ public enum AOMArchive {
             let type = Int32(archive_entry_filetype(header)) & 0o170000
             if type != AOM_AE_IFDIR { number += 1 }
             say(path)
+            guard selected == ZipArchive.directoryIdentity(root) else { throw Failure.write("The extraction folder changed.") }
             guard let relative = safeRelativePath(path) else {
                 result.skipped.append(AOMJobFailure(path, "outside the folder")); archive_read_data_skip(reader); continue
             }
@@ -406,6 +411,8 @@ public enum AOMArchive {
             result.written.append(unique)
         }
         for link in links {
+            if isCancelled() { throw Failure.cancelled }
+            guard selected == ZipArchive.directoryIdentity(root) else { throw Failure.write("The extraction folder changed.") }
             guard let place = destination(for: link.target, parts: link.parts, root: root, mark: mark, known: &knownFolders,
                                           path: link.path, skipped: &result.skipped) else { continue }
             if symlink(link.leadsTo, place.path) == 0 { result.written.append(place) } else {

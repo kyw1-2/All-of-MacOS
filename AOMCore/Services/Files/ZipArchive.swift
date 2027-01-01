@@ -236,6 +236,10 @@ public enum ZipArchive {
         // download mark, as Archive Utility's and ditto's do, so Gatekeeper
         // still checks a package or disk image that was inside.
         let mark = AOMQuarantine.mark(of: archive)
+        guard let selected = directoryIdentity(folder), selected == directoryIdentity(root) else {
+            outcome.refusal = "The destination is not a regular folder."
+            return outcome
+        }
         var tally = AOMJobTally(bytes: total, items: files.count)
         for (number, entry) in files.enumerated() {
             if isCancelled() { outcome.cancelled = true; break }
@@ -251,6 +255,7 @@ public enum ZipArchive {
             }
             let parts = keepFolders ? components : [components[components.count - 1]]
             do {
+                guard selected == directoryIdentity(root) else { throw Failure.outside(entry.name) }
                 let parent = try makeFolders(parts.dropLast(), in: root, mark: mark)
                 let parentIdentity = AOMFileIdentity.any(parent).map { $0.split(separator: ":").prefix(3).joined(separator: ":") }
                 let written = try write(entry, from: handle, toFolder: parent, name: parts[parts.count - 1], root: root,
@@ -267,9 +272,21 @@ public enum ZipArchive {
         return outcome
     }
 
+    struct DirectoryIdentity: Equatable {
+        let device: dev_t
+        let inode: ino_t
+    }
+
+    static func directoryIdentity(_ folder: URL) -> DirectoryIdentity? {
+        var info = stat()
+        guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        return DirectoryIdentity(device: info.st_dev, inode: info.st_ino)
+    }
+
     /// Creates the folders on the way (keeping ones already there) and
     /// checks each stays inside `root`.
     private static func makeFolders(_ parts: ArraySlice<String>, in root: URL, mark: Data? = nil) throws -> URL {
+        guard let selected = directoryIdentity(root) else { throw Failure.outside(root.lastPathComponent) }
         var folder = root
         for part in parts {
             folder.appendPathComponent(part, isDirectory: true)
@@ -283,7 +300,7 @@ public enum ZipArchive {
                 AOMQuarantine.apply(mark, to: folder)
             }
             // A folder already there may be a link to somewhere else.
-            guard resolvesInside(folder, root) else { throw Failure.outside(part) }
+            guard directoryIdentity(folder)?.device == selected.device, resolvesInside(folder, root) else { throw Failure.outside(part) }
         }
         return folder
     }

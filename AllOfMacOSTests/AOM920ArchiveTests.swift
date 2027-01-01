@@ -166,3 +166,22 @@ extension AOM920ArchiveTests {
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(changed)), Data([9]))
     }
 }
+
+extension AOM920ArchiveTests {
+    func testBothExtractorsRefuseALinkAtTheChosenRoot() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let other = root.appendingPathComponent("other")
+        let link = root.appendingPathComponent("out")
+        try fm.createDirectory(at: other, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: link, withDestinationURL: other)
+        let input = root.appendingPathComponent("input"), zip = root.appendingPathComponent("test.zip")
+        try Data([1]).write(to: input)
+        try AOMArchive.create([input], format: .zip, to: zip)
+        let entries = try ZipArchive.entries(of: zip)
+        XCTAssertNotNil(ZipArchive.extract(entries, from: zip, into: link).refusal)
+        XCTAssertThrowsError(try AOMArchive.extract(zip, to: link))
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: other.path), [])
+    }
+}
