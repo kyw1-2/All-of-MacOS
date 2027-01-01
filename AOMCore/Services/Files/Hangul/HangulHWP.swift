@@ -23,14 +23,20 @@ struct HangulHWP {
         return String(decoding: stride(from: 0, to: bytes.count - bytes.count % 2, by: 2).map { bytes.le16($0) }, as: UTF16.self)
     }
 
-    func document() throws -> HangulDocument {
+    func document(limit: Int = HangulDocument.maxUnpacked) throws -> HangulDocument {
         let folder = "BodyText/Section"
-        let sections = file.paths.compactMap { $0.hasPrefix(folder) ? Int($0.dropFirst(folder.count)) : nil }.sorted()
+        let sections = file.paths.compactMap { path -> (Int, String)? in
+            guard path.hasPrefix(folder), let index = Int(path.dropFirst(folder.count)) else { return nil }
+            return (index, path)
+        }.sorted { $0.0 < $1.0 }
         guard !sections.isEmpty else { throw HangulDocument.Failure.damaged }
-        var document = HangulDocument(), left = HangulDocument.maxUnpacked
-        for section in sections {
-            var bytes = try file.file("\(folder)\(section)") ?? []
+        var document = HangulDocument(), left = limit
+        var previous: Int?
+        for (index, path) in sections {
+            guard index != previous, var bytes = try file.file(path) else { throw HangulDocument.Failure.damaged }
+            previous = index
             if isPacked { bytes = [UInt8](try HangulUnpack.inflate(Data(bytes), limit: left)) }
+            guard bytes.count <= left else { throw HangulDocument.Failure.tooLarge }
             left -= bytes.count
             var reader = try HangulRecords(bytes, document: document)
             let blocks = try reader.list(0..<reader.records.count, depth: 0)
