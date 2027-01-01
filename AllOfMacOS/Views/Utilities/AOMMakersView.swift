@@ -122,16 +122,33 @@ struct AOMTimersSection: View {
     var body: some View {
         AOMSection("Timers", detail: timers.isEmpty ? nil : "\(timers.count) running",
                    help: "Type “timer 10 tea” in the launcher from anywhere. A timer keeps its time through sleep and rings after AOM restarts.") {
-            HStack(spacing: AOMSpace.x2) {
-                ForEach([3, 5, 10, 15, 30, 60], id: \.self) { minutes in
-                    Button("\(minutes) min") { start(minutes) }.controlSize(.large)
+            // 9.16: a length alone didn't say whether a press chose it or began it.
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                Text("A press starts one at once. It only rings: no app is hidden, and a focus session goes on beside it.")
+                    .aomText(AOMFont.callout, AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AOMSpace.x2) { starts; Spacer(minLength: 0); name }
+                    VStack(alignment: .leading, spacing: AOMSpace.x2) { HStack(spacing: AOMSpace.x2) { starts }; name }
                 }
-                Spacer(minLength: 0)
-                TextField("Name", text: $label).textFieldStyle(.roundedBorder).frame(width: AOMSpace.x12 * 3)
             }
             .padding(AOMSpace.x3)
             ForEach(timers) { timer in AOMTimerRow(timer: timer) }
         }
+    }
+
+    private var starts: some View {
+        ForEach([3, 5, 10, 15, 30, 60], id: \.self) { minutes in
+            Button { start(minutes) } label: { Label("\(minutes) min", systemImage: "play.fill") }
+                .controlSize(.large)
+                .help("Starts a \(minutes) minute timer now")
+                .accessibilityLabel("Start a \(minutes) minute timer")
+        }
+        .fixedSize()
+    }
+
+    private var name: some View {
+        TextField("Name for the next one", text: $label).textFieldStyle(.roundedBorder).frame(width: AOMSpace.x12 * 3.5)
+            .accessibilityLabel("Name for the next timer")
     }
 
     private func start(_ minutes: Int) {

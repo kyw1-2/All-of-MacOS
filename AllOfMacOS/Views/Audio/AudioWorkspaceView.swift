@@ -480,7 +480,6 @@ struct AudioWorkspaceView: View {
             if matches.contains(.output) {
                 AOMSection(service.soundEnabled ? "Output Effects" : "Saved Effects · System balance stays live") {
                     OutputBoostRow()
-                        .disabled(!service.soundEnabled)
                     OutputEffectsPanel()
                 }
             }

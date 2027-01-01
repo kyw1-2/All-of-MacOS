@@ -38,6 +38,76 @@ public struct FolderRulesMessage: Equatable {
     public var tone: Tone
 }
 
+/// 9.16: what came of one Run All, file by file, for the window that asked.
+public struct FolderRulesRunReport: Equatable, Identifiable {
+    public struct Line: Equatable, Identifiable {
+        public let id = UUID()
+        public var file: String
+        public var rule: String
+        public var folder: String
+        public var reason: String
+
+        public init(file: String, rule: String, folder: String, reason: String) {
+            self.file = file
+            self.rule = rule
+            self.folder = folder
+            self.reason = reason
+        }
+    }
+
+    public let id = UUID()
+    public var finished: Date
+    public var folders: Int
+    public var done: Int
+    public var failed: [Line]
+    public var skipped: [Line]
+    /// Questions that wait for an OK on the page.
+    public var waiting: Int
+    /// Something in a folder is still being written.
+    public var isChanging: Bool
+    /// Rules the loop guard turned off in this run.
+    public var stopped: [Line]
+    /// Folders that couldn't be read: nothing was done there.
+    public var unread: [Line]
+
+    public init(finished: Date, folders: Int, done: Int, failed: [Line] = [], skipped: [Line] = [], waiting: Int = 0,
+                isChanging: Bool = false, stopped: [Line] = [], unread: [Line] = []) {
+        self.finished = finished
+        self.folders = folders
+        self.done = done
+        self.failed = failed
+        self.skipped = skipped
+        self.waiting = waiting
+        self.isChanging = isChanging
+        self.stopped = stopped
+        self.unread = unread
+    }
+
+    public init(_ output: FolderRulePassOutput, config: FolderRulesConfig, waiting: Int, now: Date) {
+        var done = 0, failed: [Line] = [], skipped: [Line] = []
+        for run in output.runs {
+            func line(_ reason: String) -> Line { Line(file: run.fileName, rule: run.ruleName, folder: run.folderName, reason: reason) }
+            if run.outcome.failed {
+                failed.append(line(run.outcome.failure ?? "It didn’t say why."))
+            } else if run.outcome.steps.allSatisfy({ $0.result == .skipped }) {
+                skipped.append(line(run.outcome.steps.first?.summary ?? "Nothing had to change."))
+            } else {
+                done += 1
+            }
+        }
+        let stopped = output.stoppedRules.compactMap { id, reason -> Line? in
+            guard let rule = config.rules.first(where: { $0.id == id }) else { return nil }
+            return Line(file: "", rule: rule.name, folder: config.folder(rule.folderID)?.name ?? "", reason: reason)
+        }
+        let unread = output.folderStates.compactMap { id, state -> Line? in
+            guard let problem = state.problem, let folder = config.folder(id) else { return nil }
+            return Line(file: "", rule: "", folder: folder.name, reason: problem)
+        }
+        self.init(finished: now, folders: output.folderStates.count, done: done, failed: failed, skipped: skipped,
+                  waiting: waiting, isChanging: !output.rechecks.isEmpty, stopped: stopped, unread: unread)
+    }
+}
+
 /// Folder Rules' coordinator: the rules, the watcher and sweep, the runs,
 /// approvals, the activity log with Undo, and the Workspace status. All
 /// file work happens on the runner's queue; this class stays on main.
@@ -71,6 +141,8 @@ public final class FolderRulesEngine: ObservableObject {
     /// The disk image a manual install is working on.
     @Published private(set) var installing: String?
     @Published public var message: FolderRulesMessage?
+    /// 9.16: what the last Run All did.
+    @Published public private(set) var runReport: FolderRulesRunReport?
     /// 7.23 (Hazel): the last pass's cloud-only files, by name.
     @Published public private(set) var cloudSkipped: [String] = []
     @Published public private(set) var cloudDownloading: [String] = []
@@ -440,6 +512,7 @@ public final class FolderRulesEngine: ObservableObject {
         if wasPass, saysResult {
             saysResult = false
             let ran = output.runs.filter { !$0.outcome.steps.allSatisfy { $0.result == .skipped } }
+            runReport = FolderRulesRunReport(output, config: config, waiting: waitingCount, now: runner.environment.now())
             message = Self.resultMessage(folders: output.folderStates.count, ran: ran.count,
                                          failed: output.runs.filter(\.outcome.failed).count, waiting: waitingCount,
                                          isChanging: !output.rechecks.isEmpty)

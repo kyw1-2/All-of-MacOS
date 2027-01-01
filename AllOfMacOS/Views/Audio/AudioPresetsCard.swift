@@ -232,10 +232,13 @@ struct HeadphoneEQCard: View {
     /// shows any output's curve, and only the playing output's is in use.
     private var appliedStatus: String {
         let name = devices.first(where: { $0.uid == deviceUID })?.name ?? "this output"
-        return Self.appliedStatus(curve: assigned, output: name, playing: !deviceUID.isEmpty && deviceUID == playingUID)
+        return Self.appliedStatus(curve: assigned, output: name, playing: !deviceUID.isEmpty && deviceUID == playingUID,
+                                  mixing: AppAudioMixerService.shared.soundEnabled)
     }
 
-    nonisolated static func appliedStatus(curve: String, output: String, playing: Bool) -> String {
+    nonisolated static func appliedStatus(curve: String, output: String, playing: Bool, mixing: Bool = true) -> String {
+        // 9.16: with mixing off it said that the curve was in use.
+        if !curve.isEmpty, !mixing { return "“\(curve)” is kept for \(output). It is heard once app mixing is on" }
         switch (curve.isEmpty, playing) {
         case (true, true): return "No curve in use — \(output) is the output now"
         case (true, false): return "No curve for \(output)"

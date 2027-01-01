@@ -139,6 +139,8 @@ enum AudioRouteState: String {
         let route: String = switch self {
         case .native: airPlay ? "AirPlay by macOS" : "System Output"
         case .applied: "System Output · Mixing"
+        // 9.16: what it means for who listens, with the reason right under it.
+        case .overloaded: "System Output · May Crackle"
         default: "System Output · \(rawValue)"
         }
         return muted ? "\(route) · Muted" : route

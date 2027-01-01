@@ -111,6 +111,9 @@ final class FocusIdleAppsController: ObservableObject {
     /// The feature is on and at least one rule can act.
     /// 7.3: the Focus module switch.
     var moduleOn = true
+    /// For the line under the switch.
+    var isPaused: Bool { system.isAOMPaused }
+    var isResting: Bool { isActive && (away || clock() < actionsAllowedAfter) }
     var shouldRun: Bool { moduleOn && settings.settings.idleAppsEnabled && rules.contains { $0.isEnabled && $0.hidesOrQuits } }
 
     // MARK: Lifecycle

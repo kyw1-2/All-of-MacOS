@@ -33,6 +33,16 @@ struct FocusIdleAppsSection: View {
                    footer: "Never touched: Finder, All of MacOS, the app in front, and apps playing or recording audio. Nothing is hidden or quit in the first \(Int(FocusIdleAppsController.wakeGrace / 60)) minutes after the Mac wakes.") {
             AOMToggleRow("Hide or quit idle apps", detail: Self.automationDetail(rules, options: options, moduleOn: idle.moduleOn),
                          symbol: "moon.zzz", isOn: $settings.settings.idleAppsEnabled)
+            // 9.16: the switch is what was chosen; this is what it does now.
+            let state = Self.workState(rules, options: options, moduleOn: idle.moduleOn, isWatching: idle.isActive,
+                                       isPaused: idle.isPaused, isResting: idle.isResting, canHear: !FocusSystemProbes.isAudioCheckUnsupported)
+            AOMWorkRow(state) {
+                if !idle.moduleOn {
+                    Button("Turn On Focus") { _ = AOMModuleSwitches.shared.set(.focus, on: true) }
+                } else if state.kind == .paused, TriggerSuppression.shared.isPaused {
+                    Button("Resume AOM") { TriggerSuppression.shared.resume() }
+                }
+            }
             if FocusSystemProbes.isAudioCheckUnsupported {
                 AOMSettingRow("Idle rules need macOS 14.2 or later", symbol: "info.circle",
                               help: "This version doesn't report which apps are playing or recording audio, so Focus leaves them open.") {
@@ -87,6 +97,24 @@ struct FocusIdleAppsSection: View {
 
     static func hasQuitRule(in rules: [FocusIdleRule]) -> Bool {
         rules.contains { $0.isEnabled && $0.mayQuit }
+    }
+
+    /// What the feature does now. Pure: no rule and a switch that is on is
+    /// "Nothing Chosen", not "On".
+    static func workState(_ rules: [FocusIdleRule], options: FocusSettings, moduleOn: Bool, isWatching: Bool,
+                          isPaused: Bool, isResting: Bool, canHear: Bool) -> AOMWorkState {
+        guard moduleOn else { return .init(.off, "Focus is off. Your rules are kept.") }
+        guard options.idleAppsEnabled else { return .init(.off, rules.isEmpty ? "No app is hidden or quit." : "Your rules are kept. No app is hidden or quit.") }
+        guard canHear else { return .init(.unsupported, "This macOS doesn’t say which apps play or record, so all are left open.") }
+        guard !rules.isEmpty else { return .init(.noTarget, "There is no rule yet, so no app is hidden or quit. Add an app below.") }
+        let on = rules.filter(\.isEnabled)
+        guard !on.isEmpty else { return .init(.noTarget, "Every rule below is off.") }
+        let acting = on.filter { $0.hideAfterMinutes != nil || $0.quitAfterMinutes != nil || ($0.quitsUnderMemoryPressure && options.memoryPressureEnabled) }
+        guard !acting.isEmpty else { return .init(.noTarget, "No rule has a timer. Choose when an app hides or quits.") }
+        if isPaused { return .init(.paused, "AOM is paused, so apps are left open.") }
+        guard isWatching else { return .init(.unknown, "It isn’t watching. Turn it off and on again.") }
+        if isResting { return .init(.waiting, "It starts \(Int(FocusIdleAppsController.wakeGrace / 60)) minutes after the Mac wakes.") }
+        return .init(.working, "Watching \(acting.count == 1 ? "1 app" : "\(acting.count) apps").")
     }
 
     static func automationDetail(_ rules: [FocusIdleRule], options: FocusSettings, moduleOn: Bool) -> String {

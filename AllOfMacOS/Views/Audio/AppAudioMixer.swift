@@ -1268,6 +1268,7 @@ struct EQSection: View {
 /// that column and the status lines up under the switch.
 struct AirPlayProcessingControls: View {
     @EnvironmentObject private var updates: AudioMixerSurface
+    @EnvironmentObject private var outputs: AudioWorkspaceOutputs
     private var service: AppAudioMixerService { updates.service }
     /// The Audio page's label column; nil in the mixer panel.
     var labelWidth: CGFloat?
@@ -1318,24 +1319,30 @@ struct AirPlayProcessingControls: View {
         }
     }
 
+    /// 9.16: one of a few states with its reason. "On" stood over a HomePod
+    /// that played without it.
     private var status: some View {
-        Group {
-            if !service.soundEnabled {
-                Text("Audio processing off — settings saved")
-            } else if service.airPlayPreparing {
-                Label("Connecting; the current audio continues", systemImage: "airplay.audio")
-            } else if service.airPlayProcessingActive {
-                Label(service.stableAirPlayDynamics && usesQueuedAirPlay
-                      ? "App volume and EQ → HomePod; output-wide Magic Boost bypassed for stability"
-                      : "App volume, EQ and each app's boost → HomePod", systemImage: "airplay.audio")
-            } else {
-                Text(service.airPlayProcessingEnabled
-                     ? "Apply app volume, EQ and boost to Mac audio sent to HomePod. Buffered playback adds latency."
-                     : (UserDefaults.standard.string(forKey: "AOMAudioAirPlaySafetyReason")
-                        ?? "Direct playback: effects and app volume are bypassed on AirPlay."))
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            AOMWorkLine(state: AudioEffectReach.homePod(
+                isOn: service.airPlayProcessingEnabled, mixing: service.soundEnabled, preparing: service.airPlayPreparing,
+                active: service.airPlayProcessingActive, recovering: service.airPlayRecovering,
+                playsToAirPlay: outputs.directory.currentIsAirPlay))
+            if let note {
+                Text(note).aomText(AOMFont.callout, AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .aomText(AOMFont.caption, AOMColor.textGuide)
-        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var note: String? {
+        guard service.soundEnabled else { return nil }
+        if service.airPlayProcessingActive {
+            return service.stableAirPlayDynamics && usesQueuedAirPlay
+                ? "App volume and EQ reach the HomePod. Magic Boost for the output is left out so that it plays steadily."
+                : "App volume, EQ and each app’s boost reach the HomePod."
+        }
+        guard !service.airPlayProcessingEnabled else {
+            return "App volume, EQ and boost for what plays on a HomePod. It plays a little later than without."
+        }
+        return UserDefaults.standard.string(forKey: "AOMAudioAirPlaySafetyReason")
     }
 }

@@ -406,6 +406,9 @@ public struct FolderRuleChange: Equatable, Sendable {
     public var name: String?
     public var place: String?
     public var others: [String] = []
+    /// 9.16: where the item itself ends up, when that is another place or
+    /// name; nil for the Trash and for what stays as it is.
+    public var target: URL?
 
     public init(name: String? = nil, place: String? = nil, others: [String] = []) {
         self.name = name
@@ -527,6 +530,8 @@ public enum FolderRulePlanDescriber {
             }
             if action.kind.endsChain { break }
         }
+        let end = simulated.url.deletingLastPathComponent().appendingPathComponent(simulated.name)
+        if change.place != "the Trash", end.standardizedFileURL.path != info.url.standardizedFileURL.path { change.target = end }
         return (lines, change)
     }
 

@@ -25,25 +25,27 @@ struct OutputBoostRow: View {
     private var service: AppAudioMixerService { updates.service }
 
     var body: some View {
-        HStack(spacing: AOMSpace.x3) {
-            HStack(spacing: AOMSpace.x2) {
-                DeviceGlyph(symbol: "hifispeaker")
-                DeviceTitle("Output")
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            HStack(spacing: AOMSpace.x3) {
+                HStack(spacing: AOMSpace.x2) {
+                    DeviceGlyph(symbol: "hifispeaker")
+                    DeviceTitle("Output")
+                }
+                Spacer(minLength: AOMSpace.x2)
+                MagicBoostButton(isOn: service.allAppsBoostEnabled, label: "Magic Boost for the output") {
+                    service.allAppsBoostEnabled.toggle()
+                }
+                .disabled(!service.isSupported || !service.soundEnabled)
+                AudioBoostPresetPicker(bundleID: nil, style: .menu)
+                    .disabled(!service.isSupported || !service.soundEnabled || !service.allAppsBoostEnabled)
             }
-            // 9.3.1: the button lit while the HomePod that plays runs each
-            // app's own boost and not this one.
-            if service.airPlayProcessingActive, AirPlayDirectStream.isEnabled() {
-                Text("Not for the HomePod playing now. There, turn on Magic Boost for each app.")
-                    .aomText(AOMFont.caption, AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
+            // 9.16: what becomes of it now. The button lit while the HomePod
+            // that plays runs each app's own boost and not this one.
+            HStack(spacing: AOMSpace.x3) {
+                PanelLabel("Magic Boost")
+                AudioEffectReachLine(effect: .magicBoost, isOn: service.allAppsBoostEnabled)
             }
-            Spacer(minLength: AOMSpace.x2)
-            MagicBoostButton(isOn: service.allAppsBoostEnabled, label: "Magic Boost for the output") {
-                service.allAppsBoostEnabled.toggle()
-            }
-            .disabled(!service.isSupported)
-            AudioBoostPresetPicker(bundleID: nil, style: .menu)
-                .disabled(!service.isSupported || !service.allAppsBoostEnabled)
+            .padding(.leading, AOMSpace.rowSymbolInset - AOMSpace.rowInset)
         }
         .audioRowPadding()
     }
@@ -84,6 +86,8 @@ struct OutputEffectsPanel: View {
     @State private var balance: Float = 0
     @State private var canAdjustBalance = false
     @State private var showEQ = false
+    /// What an effect does now stands under its control, not its name.
+    private let stateInset = AudioRowMetrics.panelLabelWidth + AOMSpace.x3
 
     var body: some View {
         let output = outputs.directory.current
@@ -103,6 +107,7 @@ struct OutputEffectsPanel: View {
                 Spacer(minLength: 0)
             }
             .disabled(!service.soundEnabled)
+            AudioEffectReachLine(effect: .equalizer, isOn: service.eqEnabled).padding(.leading, stateInset)
             HStack(spacing: AOMSpace.x3) {
                 PanelLabel("System balance")
                 HStack(spacing: AOMSpace.x1) {
@@ -126,8 +131,10 @@ struct OutputEffectsPanel: View {
                     .disabled(!canAdjustBalance || gesture.active || balance == 0)
                 Spacer(minLength: 0)
             }
+            if let state = AudioEffectReach.balance(output: output.map(outputs.directory.name), adjustable: canAdjustBalance), !PresetManager.isUIPreview {
+                AOMWorkLine(state: state).padding(.leading, stateInset)
+            }
             AirPlayProcessingControls(labelWidth: AudioRowMetrics.panelLabelWidth)
-                .disabled(!service.soundEnabled)
         }
         .padding(.leading, AOMSpace.rowSymbolInset)
         .padding(.trailing, AOMSpace.rowInset)
@@ -400,5 +407,10 @@ enum AudioSystemSettings {
         if let url = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    static func openActivityMonitor() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.ActivityMonitor") else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: .init())
     }
 }

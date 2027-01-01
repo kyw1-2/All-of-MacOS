@@ -112,7 +112,7 @@ struct FolderRulesPage: View {
                 if FolderRulesPageSamples.enabled {
                     AOMPageHeader("Folder Rules", subtitle: "\(model.config.rules.count) sample rules · Read-only · No folders watched")
                 } else {
-                    FolderRulesHeader(engine: engine)
+                    FolderRulesHeader(engine: engine) { model.selection = .activity }
                     FolderRulesNotices(model: model, engine: engine)
                 }
             }
@@ -217,7 +217,9 @@ struct FolderRulesPage: View {
 /// "Folder Rules is on", the status line, Run Now and the master switch.
 struct FolderRulesHeader: View {
     @ObservedObject var engine: FolderRulesEngine
+    let showActivity: () -> Void
     @ObservedObject private var modules = AOMModuleSwitches.shared
+    @State private var reviewsAll = false
 
     var body: some View {
         // 7.40.2: the module switch (Settings › Modules) stops the engine too.
@@ -229,10 +231,15 @@ struct FolderRulesHeader: View {
                       status: moduleOn ? (status ?? AOMStatus(on ? "On" : "Off", tone: on ? .success : .neutral))
                                        : AOMStatus("Module Off", tone: .neutral),
                       help: "Folder Rules watches the folders on the left. Each new or changed item goes to the first rule that matches it, and that rule's actions run in order. Moves, renames and the Trash can be undone from the activity.") {
-            Button("Run All", systemImage: "play") { engine.runNow(saysResult: true) }
+            // 9.16: every rule that is on, not the one in the editor. It says
+            // which folders and how many items before anything changes.
+            Button("Run All Rules…", systemImage: "play") { reviewsAll = true }
                 .disabled(!canRun)
                 .help(runHelp)
                 .accessibilityHint(runHelp)
+                .aomSheet(isPresented: $reviewsAll) {
+                    FolderRulesRunAllSheet(model: FolderRulesRunAllModel(engine: engine), showActivity: showActivity) { reviewsAll = false }
+                }
             Toggle("Folder Rules", isOn: Binding(get: { engine.config.isEnabled }, set: { engine.setMasterEnabled($0) }))
                 .labelsHidden()
                 .toggleStyle(.switch)
@@ -248,7 +255,7 @@ struct FolderRulesHeader: View {
         if !moduleOn || !engine.moduleOn { return "Enable Folder Rules in Settings › Modules first" }
         if !engine.config.isEnabled { return "Turn on Folder Rules first" }
         if !engine.gateIsOpen() { return "Resume AOM to run folder rules" }
-        return available ? "Check watched folders now" : "Turn on a complete rule first"
+        return available ? "Shows what every rule that is on would do, then runs them" : "Turn on a complete rule first"
     }
 
     private var status: AOMStatus? {
@@ -287,7 +294,7 @@ struct FolderRulesNotices: View {
         }
         ForEach(deniedFolders) { folder in
             AOMNotice(.warning, "macOS doesn't let All of MacOS read \(folder.name)",
-                      detail: "Allow it in System Settings › Privacy & Security › Files and Folders, then choose Run All.") {
+                      detail: "Allow it in System Settings › Privacy & Security › Files and Folders, then choose Run All Rules.") {
                 Button("Open Privacy Settings") { FolderRulesPrivacy.openFilesAndFolders() }
             }
         }

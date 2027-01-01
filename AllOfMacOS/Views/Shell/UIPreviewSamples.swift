@@ -91,6 +91,18 @@ enum UIPreviewSamples {
                                   rows: [("December.pdf", "Move to Invoices"), ("Receipt.pdf", "Rename to Receipt 2.pdf → Move to Invoices"),
                                          ("서울 출장 정산서.pdf", "Move to Invoices")],
                                   blocked: false, cancel: {}, confirm: {}), 540, 410)
+        case "run-all", "run-all-done":
+            // 9.16: the list Run All opens, and what it says when it is done.
+            let config = FolderRulesPageSamples.config
+            let rows = config.rules.map { FolderRulesRunAllRow($0, folder: config.folder($0.folderID), preview: FolderRulesPageSamples.preview($0)) }
+            let plan = FolderRulesRunAllPlan(rows: rows, read: Date(), exists: { $0.lastPathComponent.hasPrefix("November") })
+            let report = FolderRulesRunReport(finished: Date(), folders: 2, done: 2,
+                                              failed: [.init(file: "서울 출장 정산서 최종 수정본 2026-12-31.pdf", rule: "File invoices", folder: "Inbox",
+                                                             reason: "The disk is full.")],
+                                              skipped: [.init(file: "Resources.zip", rule: "Collect archives", folder: "Downloads", reason: "It is there already.")],
+                                              waiting: 1)
+            sheet(FolderRulesRunAllSheet(model: FolderRulesRunAllModel(showing: plan, phase: key == "run-all" ? .ready : .finished(report), engine: .shared),
+                                         showActivity: {}, close: {}), 560, 440)
         case "steps":
             let steps = [ActionType.openURL, .moveWindowLeft, .showHUD].map { TriggerAction(actionType: $0) }
             sheet(AOMStepReview(request: .init(automation: .init(preset: UUID(), trigger: UUID()), step: steps[2].id, actions: steps,

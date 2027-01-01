@@ -48,6 +48,21 @@ struct AudioMasterLine: View {
                 AOMNotice(.warning, "Audio needs attention", detail: error) {
                     Button("Reconnect") { service.reconnectAll() }
                 }
+            } else if let current = directory.current, overloads(current) {
+                // 9.16: the warning stands with the output it is about, with
+                // what was measured and a way to look again.
+                let causes = AudioSystemLoad.current()
+                AOMNotice(.warning, "\(directory.name(current)) May Crackle", detail: AudioEffectReach.overload(causes)) {
+                    Button("Look Again") { service.refresh(); refresh() }
+                        .help("Reads the output and the Mac’s load again")
+                    if causes.contains(where: { if case .memory = $0 { true } else { false } }) {
+                        Button("Free Memory…") { AudioSystemSettings.openActivityMonitor() }
+                            .help("Opens Activity Monitor, where the apps that use the most memory stand first")
+                            .disabled(PresetManager.isUIPreview)
+                    } else {
+                        Button("Sound Settings…") { AudioSystemSettings.openSound() }.disabled(PresetManager.isUIPreview)
+                    }
+                }
             } else if service.soundEnabled && service.airPlayRecovering {
                 AOMNotice(info: "Reconnecting HomePod", detail: "Playback continues natively until the receiver answers again.")
             } else if let changedOutput {
@@ -155,6 +170,10 @@ struct AudioMasterLine: View {
                 }
                 Spacer(minLength: 0)
             }
+    }
+
+    private func overloads(_ current: AudioOutputDevice) -> Bool {
+        service.soundEnabled && AudioRouteState.system(uid: current.uid, issue: false, switching: switching != nil, apps: service.apps) == .overloaded
     }
 
     private func stepVolume(_ step: Double, device: AudioOutputDevice) -> some View {

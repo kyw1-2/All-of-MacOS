@@ -39,6 +39,12 @@ struct AudioUnitEffectCard: View {
             case .section:
                 AOMSection("Audio Unit Effect", help: Self.help, footer: message) {
                     AOMSettingRow("Effect", symbol: "waveform.path.ecg") { controls }
+                    if !selection.isEmpty {
+                        AudioEffectReachLine(effect: .audioUnit, isOn: true)
+                            .padding(.leading, AOMSpace.rowSymbolInset)
+                            .padding(.trailing, AOMSpace.rowInset)
+                            .padding(.bottom, AOMSpace.x3)
+                    }
                 }
             case .panel:
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {

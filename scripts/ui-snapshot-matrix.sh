@@ -510,7 +510,7 @@ for mode in ${SNAPSHOT_MODES:-light dark}; do
   fi
   if wants parts; then
     MIN_WINDOWS=2 shot "parts-${mode}" --aom-preview-parts --aom-preview-activate
-    for name in agy folder layout rewrite steps; do
+    for name in agy folder layout rewrite run-all run-all-done steps; do
       MIN_WINDOWS=2 shot "review-$name-$mode" "--aom-preview-review-$name" --aom-preview-tab 1 --aom-preview-activate
     done
     MIN_WINDOWS=2 shot "expanded-usage-$mode" --aom-preview-menubar-panel --aom-preview-menubar-sample --aom-preview-journey --aom-preview-expanded-usage --aom-preview-activate
