@@ -9,7 +9,8 @@ extension QuickCommandPalette {
         case .needsAccess: "This needs Full Disk Access for All of MacOS (System Settings › Privacy & Security). Until then Spotlight looks."
         case .making: "The list of names is being made. Until then Spotlight looks."
         case .failed: "The list of names couldn’t be made. Spotlight looks instead."
-        case .ready where FileNames.shared.closed > 0: "\(FileNames.shared.closed) folders are closed to All of MacOS and aren’t in the list."
+        case .ready where FileNames.shared.closed > 0: FileNames.shared.closed == 1 ? "1 folder is closed to All of MacOS and isn’t in the list."
+            : "\(FileNames.shared.closed) folders are closed to All of MacOS and aren’t in the list."
         case .ready, .off: nil
         }
     }

@@ -352,7 +352,7 @@ struct CleanupReviewContent: View {
                             .help("Move the checked items to the Trash (⌘↩)")
                     }
                 } else {
-                    Text("\(review.candidates.count) items").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
+                    Text("\(review.candidates.count) item\(review.candidates.count == 1 ? "" : "s")").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
                     Spacer()
                     Button("Done", action: onCancel).keyboardShortcut(.defaultAction).aomPrimaryButton()
                 }

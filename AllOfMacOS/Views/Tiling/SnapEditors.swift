@@ -364,7 +364,7 @@ struct CustomSnapZonesEditor: View {
             // 9.3.1: Save was dimmed for it, and only the zone itself said why.
             AOMEditorNote(zone.name.isEmpty ? "A zone has no name. Give it one to save." : "“\(zone.name.prefix(24))”: \(problem)", tone: .warning)
         } else if enabled {
-            AOMEditorNote("\(zones.count) zones, \(zones.filter(\.isEnabled).count) on · Changes apply when you save.")
+            AOMEditorNote("\(zones.count == 1 ? "1 zone" : "\(zones.count) zones"), \(zones.filter(\.isEnabled).count) on · Changes apply when you save.")
         } else {
             AOMEditorNote("Drag to Snap stays off after you save; the zones are kept.", tone: .warning)
         }
@@ -589,7 +589,7 @@ struct SnapProfilesEditor: View {
                         HStack(spacing: AOMSpace.x2) {
                             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                                 Text(profile.name).font(AOMFont.headline).lineLimit(2).help(profile.name)
-                                Text("\(displayCount(profile.displayIDs.count)) · \(profile.zones.count) zones")
+                                Text("\(displayCount(profile.displayIDs.count)) · \(profile.zones.count == 1 ? "1 zone" : "\(profile.zones.count) zones")")
                                     .aomText(AOMFont.caption, AOMColor.textGuide)
                             }
                             Spacer()

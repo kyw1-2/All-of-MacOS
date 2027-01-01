@@ -156,7 +156,7 @@ private struct BackupSetEditor: View {
                 AOMPicker("Copy", selection: $set.mode, BackupSet.Mode.allCases) { Text($0.title).tag($0) }
                 AOMPicker("Run", selection: $set.schedule, BackupSet.Schedule.allCases) { Text($0.title).tag($0) }
                 if set.mode == .mirror {
-                    Stepper("Keep SafetyNet \(set.safetyNetDays) days", value: $set.safetyNetDays, in: 1...90)
+                    Stepper("Keep SafetyNet \(set.safetyNetDays) day\(set.safetyNetDays == 1 ? "" : "s")", value: $set.safetyNetDays, in: 1...90)
                 }
             }
             if let problem, !set.source.isEmpty, !set.destination.isEmpty {

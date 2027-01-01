@@ -250,7 +250,7 @@ final class ClipboardPanelController {
                         pendingStackPastes[index].order = advanced
                     }
                     ClipboardAudioFeedback.paste()
-                    state.status = state.stack.isEmpty ? "Stack finished." : "\(state.stack.count) items remaining — press ⌘V."
+                    state.status = state.stack.isEmpty ? "Stack finished." : "\(ClipWords.items(state.stack.count)) remaining — press ⌘V."
                     // Consumers retrieve pasteboard data after processing their
                     // event. Serialize rapid repeats instead of replacing it
                     // immediately after posting the first key pair.
@@ -615,7 +615,7 @@ final class ClipboardPanelController {
     func enqueueSelection() {
         state.queueSelection(state.selectedIDs(in: store))
         showStack(startCollecting: false)
-        state.status = "\(state.stack.count) items queued. Choose Paste Next or enable ⌘V in Paste Stack."
+        state.status = "\(ClipWords.items(state.stack.count)) queued. Choose Paste Next or enable ⌘V in Paste Stack."
     }
 
     /// 9.3.1: the shelf goes before its item is pasted, and Paste Next runs
