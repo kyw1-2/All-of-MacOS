@@ -160,6 +160,7 @@ final class CaptureHistoryEntry: Identifiable {
     /// an older edit as current.
     private var cacheGeneration = 0
     private(set) var imageRevision = 0
+    @MainActor var preparedDragFile: (revision: Int, url: URL)?
     /// The decoded bitmap, or nil once the memory policy has evicted it. It is
     /// lazily re-read from `cacheURL`, which keeps full fidelity on demand.
     private var residentImage: CGImage?

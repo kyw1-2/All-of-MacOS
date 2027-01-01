@@ -110,6 +110,25 @@ final class CaptureSelectionStripTests: XCTestCase {
         XCTAssertEqual(search.scans, 2, "repeat failures must not force a scan per render")
     }
 
+    func testPreparedDragBelongsOnlyToItsLivePreview() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let drag = CaptureDragFiles(directory: folder) { _, destination in
+            let file = destination.appendingPathComponent("test.png")
+            try Data([1]).write(to: file)
+            return file
+        }
+        let id = UUID()
+        var first: CaptureHistoryEntry? = try sample(id: id)
+        weak var owner: CaptureHistoryEntry? = first
+        let task = try XCTUnwrap(drag.prefetch(try XCTUnwrap(first)))
+        await task.value
+        XCTAssertNotNil(drag.readyFile(for: try XCTUnwrap(first)))
+        first = nil
+        XCTAssertNil(owner)
+        XCTAssertNil(drag.readyFile(for: try sample(id: id)))
+    }
+
     func testChangedFileNeverReplacesArchivedPixelsInCopyShareOrDrag() async throws {
         let file = try fixtureFile("Notes.png")
         let entry = try sample(file: file)
