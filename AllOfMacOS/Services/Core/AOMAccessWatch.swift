@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import Foundation
 
 /// AOM's own accesses while a part of the window shows them. 9.2 (re-review
@@ -8,7 +9,7 @@ import Foundation
 /// that can be seen.
 @MainActor
 final class AOMAccessWatch: ObservableObject {
-    static let shared = AOMAccessWatch()
+    static let shared = AOMAccessWatch(screen: .shared)
 
     struct Entry: Equatable, Sendable {
         let permission: AOMPermission
@@ -26,10 +27,13 @@ final class AOMAccessWatch: ObservableObject {
     nonisolated static let interval: TimeInterval = 5
     private let interval: TimeInterval
     private let ask: @Sendable () -> [Entry]
+    private let screen: AOMScreenUse
+    private var screenUse: AnyCancellable?
     private var followers = 0
     private var clock: Task<Void, Never>?
 
-    init(interval: TimeInterval = AOMAccessWatch.interval, ask: @escaping @Sendable () -> [Entry] = AOMAccessWatch.askSystem) {
+    init(screen: AOMScreenUse, interval: TimeInterval = AOMAccessWatch.interval, ask: @escaping @Sendable () -> [Entry] = AOMAccessWatch.askSystem) {
+        self.screen = screen
         self.interval = interval
         self.ask = ask
     }
@@ -42,11 +46,20 @@ final class AOMAccessWatch: ObservableObject {
     /// awaits it in its `aomVisibleTask`.
     func follow() async {
         followers += 1
-        if clock == nil { start() }
+        if followers == 1 {
+            screenUse = screen.$isInUse.removeDuplicates().sink { [weak self] active in
+                if active { self?.start() } else { self?.stop() }
+            }
+        }
         // A cancelled sleep ends at once.
         while !Task.isCancelled { try? await Task.sleep(for: .seconds(86_400)) }
         followers -= 1
-        if followers == 0 { clock?.cancel(); clock = nil }
+        if followers == 0 { screenUse = nil; stop() }
+    }
+
+    private func stop() {
+        clock?.cancel()
+        clock = nil
     }
 
     private func take(_ found: [Entry]) {

@@ -52,10 +52,36 @@ final class AOM92ShellTests: XCTestCase {
         XCTAssertEqual(model.shortcut, usual)
     }
 
+    func testAccessChecksPauseUntilAnActiveScreenHasFollowers() async throws {
+        let session = NotificationCenter()
+        let screen = AOMScreenUse(workspace: NotificationCenter(), session: session, locked: true)
+        let asked = AOMLocked(0)
+        let watch = AOMAccessWatch(screen: screen, interval: 0.05) {
+            asked.withValue { $0 += 1 }
+            return []
+        }
+        let follower = Task { await watch.follow() }
+        defer { follower.cancel() }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(asked.value, 0)
+        session.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        for _ in 0..<100 where asked.value == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertGreaterThan(asked.value, 0)
+        session.post(name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+        follower.cancel()
+        await follower.value
+        try await Task.sleep(for: .milliseconds(100))
+        let count = asked.value
+        session.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(asked.value, count)
+    }
+
     /// 15-18: the parts of a window that show AOM's accesses ask macOS once together.
     func testTheAccessesAreAskedForOnceForEveryPartOfTheWindow() async throws {
         let asked = AOMLocked(0), allowed = AOMLocked(false)
-        let watch = AOMAccessWatch(interval: 0.05) {
+        let screen = AOMScreenUse(workspace: NotificationCenter(), session: NotificationCenter())
+        let watch = AOMAccessWatch(screen: screen, interval: 0.05) {
             asked.withValue { $0 += 1 }
             return [.init(permission: .accessibility, status: allowed.value ? .granted : .denied),
                     .init(permission: .microphone, status: .notDetermined)]
