@@ -173,7 +173,16 @@ public enum AOMCalcLexer {
                 }
                 switch korean(word, after: tokens, scale: &scale) {
                 case .words(let words): words.forEach(push)
-                case .whole: index = chars.count
+                case .whole:
+                    let tail = (word + String(chars[index...])).filter { !$0.isWhitespace }
+                    guard case .word(let target)? = tokens.last?.kind else { throw AOMCalcError.syntax }
+                    let question = tail.replacing(#/(?:이야|야|이지|지|죠|이에요|예요|에요|인가요?|일까)$/#, with: "")
+                    let degrees = target == "°F" || target == "°C"
+                    let unit = AOMCalculatorUnits.lookup(target)
+                    guard question == "얼마" || degrees && question == "몇도"
+                        || question.hasPrefix("몇") && unit != nil && AOMCalculatorUnits.lookup(String(question.dropFirst()))?.id == unit?.id
+                    else { throw AOMCalcError.syntax }
+                    index = chars.count
                 case .other: push(.word(word))
                 }
                 continue
@@ -181,6 +190,7 @@ public enum AOMCalcLexer {
             // Anything else (; $ ` @ quotes, control characters …) is not a sum.
             throw AOMCalcError.syntax
         }
+        guard scale == nil else { throw AOMCalcError.syntax }
         tokens.append(AOMCalcToken(kind: .end, spaceBefore: space))
         return tokens
     }
@@ -205,7 +215,7 @@ public enum AOMCalcLexer {
     private static func korean(_ word: String, after tokens: [AOMCalcToken], scale: inout String?) -> KoreanWord {
         let hangul = word.unicodeScalars.first.map { (0xAC00...0xD7A3).contains($0.value) } ?? false
         guard hangul || scale != nil else { return .other }
-        if let name = scales[word] { scale = name; return .words([]) }
+        if scale == nil, let name = scales[word] { scale = name; return .words([]) }
         let asked = tokens.contains { $0.kind == .word("to") }
         if asked, word.hasPrefix("몇") || word.hasPrefix("얼마") { return .whole }
         if word == "몇" { return .words([.word("to")]) }
@@ -213,12 +223,13 @@ public enum AOMCalcLexer {
         let before = scale
         func unit(_ name: Substring) -> String? {
             let name = String(name)
+            if let before, let speed = speeds[before] { return speed[name] }
             if name == "도" {
                 if let before, before.hasPrefix("°") { return before }
                 let trigonometry = tokens.contains { ["sin", "cos", "tan"].map(AOMCalcToken.Kind.word).contains($0.kind) }
                 return trigonometry ? "°" : "°C"
             }
-            if let before, let speed = speeds[before] { return speed[name] }
+            if before != nil { return nil }
             if let degrees = scales[name], degrees.hasPrefix("°") { return degrees }
             return AOMCalculatorUnits.lookup(name) == nil ? nil : name
         }

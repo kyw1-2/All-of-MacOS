@@ -112,6 +112,17 @@ final class KoreanSumTests: XCTestCase {
         }
     }
 
+    func testScaleCannotBeDroppedOrHideMoreArithmetic() {
+        for bad in ["시속 100 + 2", "섭씨 10킬로", "화씨 30미터", "시속 20도", "30도는 화씨로 몇 도 + 10", "10킬로를 파운드로 몇 미터"] {
+            XCTAssertNil(answer(bad), bad)
+        }
+        XCTAssertEqual(answer("섭씨 -40도"), "-40 °F")
+        XCTAssertEqual(answer("30도는 화씨로 몇 도인가요?"), "86 °F")
+        XCTAssertEqual(answer("2만 5천 - 3만"), "-5000")
+        XCTAssertEqual(answer("10 km in mi"), "6.21371 mi")
+        XCTAssertNil(answer(String(repeating: "9", count: 300) + "억 + 1"))
+    }
+
     func testWordsAreNotSums() {
         for text in ["섭씨", "3층 회의실로", "몇 시", "5분 뒤로", "2일 여행", "회의는 3시", "시속 100", "서울로 3", "3도 화상", "10킬로를 분으로"] { XCTAssertNil(answer(text), text) }
 
