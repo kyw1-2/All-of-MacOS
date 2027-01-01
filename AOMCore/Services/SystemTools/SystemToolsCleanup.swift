@@ -421,11 +421,18 @@ public enum CleanupTools {
                 guard seen.insert(url.standardizedFileURL.path).inserted else { continue }
                 // An app group can still be in use by another app from the same team.
                 // Keep it available for manual review without asserting ownership.
-                let match = location.path == "Group Containers" ? LeftoverMatcher.MatchKind.name : kind
+                let match = isSharedLocation(location.path, entry: entry) ? LeftoverMatcher.MatchKind.name : kind
                 found.append((CleanupCandidate(url: url, size: allocatedSize(url), note: location.label), match))
             }
         }
         return (found, unreadable)
+    }
+
+    private static func isSharedLocation(_ folder: String, entry: String) -> Bool {
+        if folder == "Group Containers" { return true }
+        guard folder == "Application Scripts" else { return false }
+        let prefix = entry.prefix { $0 != "." }
+        return prefix.lowercased() == "group" || (prefix.count == 10 && prefix.allSatisfy { $0.isUppercase || $0.isNumber })
     }
 
     /// Whether an entry is another installed app's, whose ID only begins with
@@ -434,7 +441,10 @@ public enum CleanupTools {
     /// Trash, and IntelliJ those of its Community edition. A helper inside an
     /// app's bundle is no app of its own, and neither is one in the Trash.
     static func belongsToAnotherApp(_ entry: String, than bundleID: String, installedPath: (String) -> String?) -> Bool {
-        guard let id = bundleIDCandidate(in: entry), id.lowercased().hasPrefix(bundleID.lowercased() + ".") else { return false }
+        // The orphan scanner's list of common domain roots does not limit
+        // the identifiers of installed applications.
+        let id = bundleIDCandidate(in: entry) ?? entry
+        guard id.lowercased().hasPrefix(bundleID.lowercased() + ".") else { return false }
         let own = bundleID.split(separator: ".").count
         var parts = id.split(separator: ".")
         while parts.count > own {
