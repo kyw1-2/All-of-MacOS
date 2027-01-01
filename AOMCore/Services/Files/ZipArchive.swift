@@ -84,7 +84,7 @@ public enum ZipArchive {
         // ZIP64: the locator sits just before the end record.
         if eocd >= 20, le32(tail, eocd - 20) == 0x0706_4b50 {
             let recordOffset = try int64(le64(tail, eocd - 20 + 8))
-            guard recordOffset >= 0, recordOffset + 56 <= length else { throw Failure.damaged("the ZIP64 end record points past the end") }
+            guard recordOffset >= 0, recordOffset <= length - 56 else { throw Failure.damaged("the ZIP64 end record points past the end") }
             try handle.seek(toOffset: UInt64(recordOffset))
             let record = [UInt8](try handle.read(upToCount: 56) ?? Data())
             guard record.count >= 56, le32(record, 0) == 0x0606_4b50 else { throw Failure.damaged("the ZIP64 end record is missing") }
