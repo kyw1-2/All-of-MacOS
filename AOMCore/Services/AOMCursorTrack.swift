@@ -75,12 +75,17 @@ public struct AOMCursorTrack: Codable, Sendable {
         return track
     }
 
-    public func write(for movie: URL) throws {
+    public func write(for movie: URL, replacingExisting: Bool = true) throws {
         guard movie.isFileURL else { throw CocoaError(.fileWriteInvalidFileName) }
         guard isValid else { throw Failure.invalid }
         let data = try JSONEncoder().encode(self)
         guard data.count <= Self.maximumBytes else { throw Failure.tooLarge(bytes: data.count) }
-        try data.write(to: Self.sidecarURL(for: movie), options: .atomic)
+        let url = Self.sidecarURL(for: movie)
+        if replacingExisting { try data.write(to: url, options: .atomic); return }
+        let staged = AOMFileSlot(url).staged()
+        try data.write(to: staged, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: staged) }
+        try AOMFileSlot.nameNew(staged.path, url.path)
     }
 
     /// Smooth three local samples before interpolating a pair. Constraining to

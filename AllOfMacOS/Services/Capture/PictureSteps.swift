@@ -34,16 +34,21 @@ enum PictureSteps {
     /// Oldest first: that is the order they were done in.
     static func copy(captures: [CaptureHistoryEntry]) {
         let captures = captures.filter { $0.kind != .videoRecording }.sorted { $0.capturedAt < $1.capturedAt }
-        copy(captures.count) {
-            var sources: [CaptureStepSheet.Source] = [], left = memory
-            for capture in captures {
-                if let file = capture.currentCaptureURL { sources.append(.file(file)); continue }
-                left -= capture.pixelWidth * capture.pixelHeight * 4
-                guard left >= 0 else { throw CaptureError.captureFailed("Copy fewer captures at a time, or save them first.") }
-                sources.append(.image(await capture.loadImage()))
+        copy(captures.count) { try await sources(for: captures) }
+    }
+
+    static func sources(for captures: [CaptureHistoryEntry]) async throws -> [CaptureStepSheet.Source] {
+        var sources: [CaptureStepSheet.Source] = [], left = memory
+        for capture in captures {
+            try Task.checkCancellation()
+            if let file = capture.currentCaptureURL { sources.append(.file(file)); continue }
+            guard capture.pixelHeight > 0, capture.pixelWidth > 0, capture.pixelWidth <= left / 4 / capture.pixelHeight else {
+                throw CaptureError.captureFailed("Copy fewer captures at a time, or save them first.")
             }
-            return sources
+            left -= capture.pixelWidth * capture.pixelHeight * 4
+            sources.append(.image(try await capture.readImage()))
         }
+        return sources
     }
 
     private static func copy(_ count: Int, _ sources: @escaping @MainActor () async throws -> [CaptureStepSheet.Source]) {

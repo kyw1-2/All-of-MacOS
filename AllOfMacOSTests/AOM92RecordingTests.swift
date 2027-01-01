@@ -11,6 +11,25 @@ final class AOM92RecordingTests: XCTestCase {
         return url
     }
 
+    func testLateCursorFilesAreNeitherOverwrittenNorRemoved() throws {
+        let movie = movie(), journal = AOMCursorJournal(movie: movie)
+        let log = AOMCursorJournal.url(for: movie), final = AOMCursorTrack.sidecarURL(for: movie)
+        defer { try? FileManager.default.removeItem(at: final) }
+        let external = Data("other file".utf8), track = AOMCursorTrack(points: [])
+        try external.write(to: log)
+        XCTAssertThrowsError(try journal.add(track))
+        journal.removeOwnedFile()
+        XCTAssertEqual(try Data(contentsOf: log), external)
+        try FileManager.default.removeItem(at: log)
+        try journal.add(track)
+        try external.write(to: log, options: .atomic)
+        journal.removeOwnedFile()
+        XCTAssertEqual(try Data(contentsOf: log), external)
+        try external.write(to: final)
+        XCTAssertThrowsError(try track.write(for: movie, replacingExisting: false))
+        XCTAssertEqual(try Data(contentsOf: final), external)
+    }
+
     func testAJournalIsReadBackAsOneTrack() throws {
         let movie = movie(), journal = AOMCursorJournal(movie: movie)
         XCTAssertNil(AOMCursorJournal.read(for: movie))
@@ -112,13 +131,16 @@ final class AOM92RecordingTests: XCTestCase {
         try await record(30)
         let before = try XCTUnwrap(pipeline.time())
         pipeline.pause()
+        XCTAssertEqual(pipeline.tickInterval, 1, "only check for writer failure")
         XCTAssertNil(pipeline.time())
         try await Task.sleep(nanoseconds: 700_000_000)
         pipeline.resume()
+        XCTAssertEqual(pipeline.tickInterval, 1.0 / 30)
         try await record(20)
         let length = try XCTUnwrap(pipeline.time())
         XCTAssertGreaterThan(length, before)
         await pipeline.finish()
+        XCTAssertNil(pipeline.tickInterval)
         XCTAssertTrue(pipeline.hasPictures)
         XCTAssertEqual(pipeline.thumbnail?.width, 320)
         video.markAsFinished(); audio.markAsFinished()

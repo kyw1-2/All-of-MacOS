@@ -187,6 +187,25 @@ final class AOM962Tests: XCTestCase {
         XCTAssertEqual(AOMStudioClip.outputTime(of: 1, clips: clips, near: 5), 6, "the one that plays now")
     }
 
+    func testMovieNamesAvoidUnrelatedTracksAndSourceLinks() throws {
+        let folder = try folder(), source = folder.appendingPathComponent("Film.mp4")
+        try Data("film".utf8).write(to: source)
+        func next() -> URL { RecordingExportService.outputURL(for: source, suffix: "Recovered", extension: "mp4") }
+        let first = next()
+        try Data([1]).write(to: AOMCursorTrack.sidecarURL(for: first))
+        let second = next()
+        XCTAssertNotEqual(first, second)
+        let link = AOMStudioSourceLink.url(for: second)
+        try Data([2]).write(to: link)
+        XCTAssertNotEqual(next(), second)
+        XCTAssertThrowsError(try AOMStudioSourceLink.write(presentation: second, source: source))
+        XCTAssertEqual(try Data(contentsOf: link), Data([2]))
+        let third = next()
+        try AOMStudioSourceLink.write(presentation: third, source: source)
+        try AOMStudioSourceLink.write(presentation: third, source: source)
+        XCTAssertEqual(AOMStudioSourceLink.resolve(third), source)
+    }
+
     func testAnExportTakesTheFirstFreeName() throws {
         let folder = try folder(), source = folder.appendingPathComponent("Film.mp4")
         try Data("film".utf8).write(to: source)

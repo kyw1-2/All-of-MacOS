@@ -63,6 +63,27 @@ final class AOM931Read20Tests: XCTestCase {
         XCTAssertEqual(movie.residentByteCost, 32 * 20 * 4)
     }
 
+    func testRebuildingALateManifestKeepsNewRecordingMetadata() throws {
+        let root = try folder(), manifest = root.appendingPathComponent("history-v1.json")
+        try FileManager.default.createDirectory(at: manifest, withIntermediateDirectories: false)
+        let history = CaptureHistory(directory: root)
+        let movie = root.appendingPathComponent("test.mov")
+        let entry = history.add(CaptureResult(image: try picture(16, 10), globalRect: CGRect(x: 0, y: 0, width: 160, height: 100),
+                                              scale: 2, kind: .videoRecording), url: movie)
+        CaptureHistory.drainPendingWritesForQuit()
+        try FileManager.default.removeItem(at: manifest)
+        let damaged = Data("[{".utf8)
+        try damaged.write(to: manifest)
+        history.retryUnreadableIndex()
+        XCTAssertTrue(history.entries.first === entry)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(history.preservedManifestURL)), damaged)
+        let reopened = CaptureHistory(directory: root)
+        XCTAssertEqual(reopened.entries.map(\.id), [entry.id])
+        XCTAssertEqual(reopened.entries.first?.kind, .videoRecording)
+        XCTAssertEqual(reopened.entries.first?.fileURL?.path, movie.path)
+        XCTAssertEqual(reopened.entries.first?.isPinned, false)
+    }
+
     func testACaptureRecordedWithAnotherSizeCanBeReadAfterAStart() async throws {
         let entry = try stored(.scrolling, recorded: CGSize(width: 40, height: 30), scale: 2, pixels: (80, 400), in: folder())
         XCTAssertEqual(entry.pixelSize, CGSize(width: 80, height: 400))

@@ -250,7 +250,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             // 8.10 (analysis report P1-4): SIGTERM quits through applicationWillTerminate.
             MainActor.assumeIsolated { AOMTerminationSignals.install() }
             MainActor.assumeIsolated {
-                ScratchpadStore.shared.onSaveFailure = { error in
+                ScratchpadStore.reportSaveFailures { error in
                     GestureHUD.shared.show(title: "Notes Not Saved", detail: error.localizedDescription, kind: .failure)
                 }
             }
@@ -262,10 +262,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 DictationController.shared.refreshShortcut()
                 SensorHistory.shared.refresh()
                 ClipboardImageOptimizer.shared.refresh()
-                Task.detached(priority: .utility) {
-                    DictationHistory.prune()
-                    RemoteSyncBaselines.shared.takeOver(from: .standard)
-                }
                 // 7.28: each starts only when its setting is on.
                 WindowDimmer.shared.start()
                 ScratchpadController.shared.refreshEdgeTrigger()
@@ -438,7 +434,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { MainActor.assumeIsolated { WhatsNew.presentIfUpdated() } }
             }
             NSApp.servicesProvider = self
-            NSUpdateDynamicServices()
             Task { @MainActor in ScreenRecordingService.shared.offerInterruptedRecordingRecovery() }
             // A clipboard manager launched later can take the shelf shortcut.
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification,
@@ -497,6 +492,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             }
             // 9.2: from here on AOM comes forward without its main window.
             MainActor.assumeIsolated { AOMStandIn.shared.install() }
+            // The provider is already live. Refresh the Services list and do
+            // housekeeping after the icon and first window (also for hidden launches).
+            if !PresetManager.isUIPreview {
+                NSUpdateDynamicServices()
+                if !PresetManager.isRunningTests {
+                    MainActor.assumeIsolated { AOMRestLogger.shared.finishStart() }
+                    Task.detached(priority: .utility) {
+                        DictationHistory.prune()
+                        RemoteSyncBaselines.shared.takeOver(from: .standard)
+                    }
+                }
+            }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
             // Isolated previews can be reviewed as the active app, so window
             // chrome, selection and glass render in their key-window state.
@@ -796,8 +803,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         return false
     }
 
+    private var restoringWorkspaces = false
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        MainActor.assumeIsolated { AOMQuitQuestion.reply() }
+        MainActor.assumeIsolated {
+            guard !restoringWorkspaces else { return .terminateLater }
+            let reply = AOMQuitQuestion.reply()
+            guard reply == .terminateNow else { return reply }
+            restoringWorkspaces = Workspaces.shared.deferQuit {
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return restoringWorkspaces ? .terminateLater : .terminateNow
+        }
     }
 
     /// A software dim lives in the display's gamma table, which outlives the
@@ -808,7 +825,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         MainActor.assumeIsolated { AOMExtras.shared.end() }
         MainActor.assumeIsolated { TimeTracker.shared.save(); AOMRestLogger.shared.stop() }
         MainActor.assumeIsolated { GlobalHotKeyManager.shared.stop(); DictationController.shared.stop(); SensorHistory.shared.stop(); ClipboardImageOptimizer.shared.stop() }
-        MainActor.assumeIsolated { WindowDimmer.shared.stop(); MenuBarBackdrop.shared.stop(); ScratchpadStore.shared.saveNow(); ClipboardStore.shared.flushForQuit(); BluetoothBatteries.shared.stop() }
+        MainActor.assumeIsolated { WindowDimmer.shared.stop(); MenuBarBackdrop.shared.stop(); ScratchpadStore.saveIfOpened(); ClipboardStore.shared.flushForQuit(); BluetoothBatteries.shared.stop() }
         MainActor.assumeIsolated { CaptureCoordinator.restoreInterruptedDesktopIcons() }
         MainActor.assumeIsolated { CaptureHistory.drainPendingWritesForQuit() }
         HardwareCareModel.shared.stop()

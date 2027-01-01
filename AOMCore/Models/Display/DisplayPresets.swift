@@ -134,10 +134,10 @@ public struct DisplayPresetGallery: Codable, Equatable, Sendable {
 
     /// No file is an empty gallery; a damaged file throws and is left alone.
     public static func load(from url: URL) throws -> DisplayPresetGallery {
-        guard FileManager.default.fileExists(atPath: url.path) else { return DisplayPresetGallery() }
+        guard let data = try AOMCheckedFile.readIfPresent(url) else { return DisplayPresetGallery() }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let decoded = try decoder.decode(DisplayPresetGallery.self, from: Data(contentsOf: url))
+        let decoded = try decoder.decode(DisplayPresetGallery.self, from: data)
         guard decoded.schemaVersion == currentSchemaVersion else { throw GalleryError.unsupportedSchema(decoded.schemaVersion) }
         return decoded
     }

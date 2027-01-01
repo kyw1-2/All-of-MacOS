@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// What a recording has of its pointer, clicks and keys until now, in case it
@@ -22,8 +23,9 @@ public final class AOMCursorJournal: Sendable {
         try file.withValue { handle in
             if handle == nil {
                 let url = Self.url(for: movie)
-                guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
-                handle = try FileHandle(forWritingTo: url)
+                let fd = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+                guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
             }
             try handle?.write(contentsOf: line)
         }
@@ -52,5 +54,17 @@ public final class AOMCursorJournal: Sendable {
         return track.isValid ? track : nil
     }
 
-    public static func remove(for movie: URL) { try? FileManager.default.removeItem(at: url(for: movie)) }
+    /// A recording can run for hours after its file names were chosen.
+    public func removeOwnedFile() {
+        file.withValue { handle in
+            guard let handle else { return }
+            let path = Self.url(for: movie).path
+            var actual = stat(), opened = stat()
+            guard fstat(handle.fileDescriptor, &opened) == 0, lstat(path, &actual) == 0,
+                  actual.st_dev == opened.st_dev, actual.st_ino == opened.st_ino else { return }
+            _ = unlink(path)
+        }
+    }
+
+    public static func remove(for movie: URL) { _ = unlink(url(for: movie).path) }
 }

@@ -6,7 +6,11 @@ import Combine
 /// something every now and then follows this and stops while nobody is there.
 @MainActor
 final class AOMScreenUse: ObservableObject {
-    static let shared = AOMScreenUse(locked: ScreenLock.isLocked)
+    static let shared: AOMScreenUse = {
+        let state = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return AOMScreenUse(locked: state?["CGSSessionScreenIsLocked"] as? Bool ?? false,
+                            onConsole: state?[kCGSessionOnConsoleKey as String] as? Bool ?? true)
+    }()
 
     /// Follow it with `$isInUse`, which tells the current value at once.
     @Published private(set) var isInUse = true
@@ -18,7 +22,7 @@ final class AOMScreenUse: ObservableObject {
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
 
     init(workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
-         session: NotificationCenter = DistributedNotificationCenter.default(), locked: Bool = false) {
+         session: NotificationCenter = DistributedNotificationCenter.default(), locked: Bool = false, onConsole: Bool = true) {
         on(workspace, NSWorkspace.willSleepNotification) { $0.insert(.asleep) }
         on(workspace, NSWorkspace.didWakeNotification) { $0.remove(.asleep) }
         on(workspace, NSWorkspace.screensDidSleepNotification) { $0.insert(.displaysOff) }
@@ -28,10 +32,9 @@ final class AOMScreenUse: ObservableObject {
         on(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.remove(.otherSession) }
         on(session, Notification.Name("com.apple.screenIsLocked")) { $0.insert(.locked) }
         on(session, Notification.Name("com.apple.screenIsUnlocked")) { $0.subtract([.locked, .asleep, .displaysOff]) }
-        if locked {
-            absences.insert(.locked)
-            isInUse = false
-        }
+        if locked { absences.insert(.locked) }
+        if !onConsole { absences.insert(.otherSession) }
+        isInUse = absences.isEmpty
     }
 
     private func on(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping (inout Set<Absence>) -> Void) {

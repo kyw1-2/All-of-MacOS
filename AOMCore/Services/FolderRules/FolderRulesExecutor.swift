@@ -65,6 +65,7 @@ public struct FolderRuleStepRecord: Codable, Equatable, Sendable {
     public var summary: String
     public var undo: FolderRuleUndo?
     public var undone = false
+    private(set) var lostUndo = false
 
     public init(action: FolderRuleActionKind, result: Result, summary: String, undo: FolderRuleUndo? = nil) {
         self.action = action
@@ -80,7 +81,8 @@ public struct FolderRuleStepRecord: Codable, Equatable, Sendable {
         action = try c.decode(FolderRuleActionKind.self, forKey: .action)
         result = (try? c.decodeIfPresent(Result.self, forKey: .result)) ?? .done
         summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
-        undo = try? c.decodeIfPresent(FolderRuleUndo.self, forKey: .undo)
+        do { undo = try c.decodeIfPresent(FolderRuleUndo.self, forKey: .undo) }
+        catch { lostUndo = true }
         undone = try c.decodeIfPresent(Bool.self, forKey: .undone) ?? false
     }
 

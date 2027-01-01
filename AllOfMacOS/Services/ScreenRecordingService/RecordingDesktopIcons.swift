@@ -59,7 +59,7 @@ final class RecordingDesktopIcons {
     /// Hides the icons when they are showing. True when it changed something.
     @discardableResult
     func hide() -> Bool {
-        guard !isHidingIcons else { return false }
+        guard !isHidingIcons, !AOMPathPolicy.isSymlink(journal) else { return false }
         let current = finder.read()
         guard current ?? true else { return false }
         var entry: [String: String] = [:]
@@ -73,7 +73,8 @@ final class RecordingDesktopIcons {
 
     /// Puts back what `hide()` changed; does nothing without a journal.
     func restore() {
-        guard let entry = RecordingSystemState.read(journal) else { return }
+        guard let entry = RecordingSystemState.read(journal),
+              entry.isEmpty || entry["previous"] == "true" || entry["previous"] == "false" else { return }
         let previous = entry["previous"].map { $0 == "true" }
         let current = finder.read()
         if (current ?? true) != (previous ?? true) {

@@ -113,11 +113,15 @@ public final class FilesRecentFolderStore: ObservableObject {
     @Published private(set) var jumps: [FilesRecentJump]
     public let fileURL: URL
     private let now: () -> Date
+    private let savesBlocked: Bool
 
     public init(fileURL: URL, now: @escaping () -> Date = Date.init) {
         self.fileURL = fileURL
         self.now = now
-        self.jumps = Self.load(from: fileURL)
+        let loaded = AOMCheckedFile.load(fileURL, owner: "Recent Folders", decode: Self.decode)
+        self.jumps = loaded.value ?? []
+        savesBlocked = loaded.problem("Recent Folders")?.blocksSaving == true
+        if savesBlocked { GestureLog.shared.logFromAnyThread("Files: can't read or replace recent folders", level: .error) }
     }
 
     public func note(_ folder: URL) {
@@ -126,13 +130,17 @@ public final class FilesRecentFolderStore: ObservableObject {
     }
 
     public static func load(from url: URL) -> [FilesRecentJump] {
-        guard let data = try? Data(contentsOf: url) else { return [] }
+        (try? decode(Data(contentsOf: url))) ?? []
+    }
+
+    private static func decode(_ data: Data) throws -> [FilesRecentJump] {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([FilesRecentJump].self, from: data)) ?? []
+        return try decoder.decode([FilesRecentJump].self, from: data)
     }
 
     private func save() {
+        guard !savesBlocked else { return }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(jumps) else { return }
