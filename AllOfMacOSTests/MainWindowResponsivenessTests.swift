@@ -42,6 +42,37 @@ final class MainWindowResponsivenessTests: XCTestCase {
         XCTAssertEqual(GestureStatistics(defaults: defaults).totalFired, 2)
     }
 
+    func testStatisticsDoNotFlushOverDamagedOrUnreadableFiles() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = "Statistics.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let file = root.appendingPathComponent("stats.json")
+        let old = Data(#"{"total":5,"fired":2,"start":0,"recentEvents":[],"summary":{"tap":{"gesture":"tap","totalCount":5,"firedCount":2,"lastDetected":1}}}"#.utf8)
+        try old.write(to: file)
+        let prior = GestureStatistics(defaults: defaults, fileURL: file)
+        XCTAssertEqual(prior.totalFired, 2)
+        XCTAssertEqual(prior.lastFired("tap"), Date(timeIntervalSinceReferenceDate: 1))
+        let broken = old.dropLast()
+        try broken.write(to: file)
+        let next = GestureStatistics(defaults: defaults, fileURL: file)
+        next.recordFire("new")
+        next.flushPendingWrites()
+        let names = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        let aside = try XCTUnwrap(names.first { $0.lastPathComponent.contains("unreadable") })
+        XCTAssertEqual(try Data(contentsOf: aside), broken)
+        XCTAssertEqual(GestureStatistics(defaults: defaults, fileURL: file).totalFired, 1)
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let blocked = GestureStatistics(defaults: defaults, fileURL: file)
+        try FileManager.default.removeItem(at: file)
+        try old.write(to: file)
+        blocked.flushPendingWrites()
+        XCTAssertEqual(try Data(contentsOf: file), old)
+    }
+
     /// 07-7: a gesture nothing listens to is counted, and written with the
     /// next one that matters.
     func testAGestureNothingListensToWritesNothing() throws {
