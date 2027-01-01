@@ -18,7 +18,15 @@ final class RestingRoute910Tests: XCTestCase {
         snapshot.devices = [desk]
         snapshot.transport = [4: kAudioDeviceTransportTypeHDMI, 6: kAudioDeviceTransportTypeHDMI]
         snapshot.softwareGains = ["desk": 0]
+        var format = AudioStreamBasicDescription()
+        format.mFormatID = kAudioFormatLinearPCM
+        format.mFormatFlags = kAudioFormatFlagIsFloat
+        format.mBitsPerChannel = 32
+        format.mChannelsPerFrame = 2
+        format.mSampleRate = 44100
+        snapshot.tapFormats[session.tapID] = format
         AppAudioEngine.routeResting(session, to: desk, snapshot: snapshot)
+        XCTAssertEqual(session.sampleRate, 44100, "Adopt a rate change before the first wake packet")
         XCTAssertEqual(session.outputUID, "desk")
         XCTAssertEqual(box.deviceGain, 0, "The fast wake can start rendering before the next sweep")
         box.beginRender()
