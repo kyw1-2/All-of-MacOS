@@ -4,6 +4,13 @@ import XCTest
 
 @MainActor
 final class AOM916ServiceRecoveryTests: XCTestCase {
+    func testWindowReturnNeverPicksTheFirstOfOverlappingSiblings() {
+        let frame = CGRect(x: 40, y: 0, width: 900, height: 700)
+        XCTAssertNil(WindowReturn.uniqueMatch(pid: 17, frame: frame, among: [(17, frame), (17, frame)]))
+        XCTAssertEqual(WindowReturn.uniqueMatch(pid: 17, frame: frame, among: [(3, frame), (17, frame)]), 1)
+        XCTAssertNil(WindowReturn.uniqueMatch(pid: 17, frame: frame, among: [(17, frame.offsetBy(dx: 90, dy: 0))]))
+    }
+
     func testBluetoothDenialStopsMonitoringButNotInitialAuthorization() {
         XCTAssertTrue(BluetoothBatteries.mayMonitor(.notDetermined))
         XCTAssertFalse(BluetoothBatteries.mayMonitor(.restricted))

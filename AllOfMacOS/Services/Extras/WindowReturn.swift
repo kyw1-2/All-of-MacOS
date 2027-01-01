@@ -34,7 +34,11 @@ final class WindowReturn: AOMExtraService {
         }
         on(.default, NSApplication.didChangeScreenParametersNotification) { [weak self] in self?.displaysChange() }
         on(workspace, NSWorkspace.didActivateApplicationNotification) { [weak self] in self?.writeSoon() }
-        on(workspace, NSWorkspace.activeSpaceDidChangeNotification) { [weak self] in self?.writeSoon() }
+        on(workspace, NSWorkspace.activeSpaceDidChangeNotification) { [weak self] in
+            self?.epoch &+= 1
+            self?.writeSoon()
+        }
+        on(.default, PermissionWatchdog.accessibilityLost) { [weak self] in self?.epoch &+= 1 }
         on(workspace, NSWorkspace.screensDidWakeNotification) { [weak self] in self?.displaysChange() }
         screen = AOMScreenUse.shared.$isInUse.sink { [weak self] active in
             guard let self else { return }
@@ -137,22 +141,33 @@ final class WindowReturn: AOMExtraService {
         if now.count > 1 { writeSoon() }
     }
 
+    nonisolated static func uniqueMatch(pid: pid_t, frame: CGRect, among windows: [(pid_t, CGRect)]) -> Int? {
+        let matches = windows.indices.filter { windows[$0].0 == pid && WindowGeometry.close(windows[$0].1, frame) }
+        return matches.count == 1 ? matches.first : nil
+    }
+
     private func putBack(_ before: [WindowReturnPlan.Place]) {
         let now = Self.places()
         let moves = WindowReturnPlan.moves(before: before, pushed: pushed, now: now, displays: Set(displays))
         pushed = nil
-        guard !moves.isEmpty else { return }
+        guard !moves.isEmpty, AXIsProcessTrusted() else { return }
         let frames = Dictionary(SwitcherWindowReader.serverWindows().map { ($0.windowID, $0.frame) }, uniquingKeysWith: { first, _ in first })
         let screens = WindowManager.shared.screens(), ids = NSScreen.screens.map { DisplayTopology.identifier($0) ?? "" }
         let request = epoch
         WindowManager.shared.readWindows(holdsPlacing: false) { [weak self] windows in
-            guard let self, self.epoch == request, !self.isAsleep, !ScreenLock.isLocked,
-                  self.displays == DisplayTopology.currentIDs else { return }
-            var left = windows ?? []
+            guard let self, self.epoch == request, !self.isAsleep, !ScreenLock.isLocked, AXIsProcessTrusted(),
+                  self.displays == DisplayTopology.currentIDs, let windows else { return }
+            let live = SwitcherWindowReader.serverWindows().filter { $0.layer == 0 }
+            let serverFrames = live.map { ($0.pid, $0.frame) }
+            let appFrames = windows.map { ($0.target.pid, $0.frame) }
+            var used = Set<Int>()
             let placements = moves.compactMap { move -> (WindowManager.Target, CGRect)? in
                 guard let frame = frames[move.window], let screen = ids.firstIndex(of: move.display), screens.indices.contains(screen),
-                      let index = left.firstIndex(where: { $0.target.pid == move.pid && WindowGeometry.close($0.frame, frame) }) else { return nil }
-                return (left.remove(at: index).target, WindowGeometry.snapFrame(normalized: move.part, visible: screens[screen].visible))
+                      let row = Self.uniqueMatch(pid: move.pid, frame: frame, among: serverFrames),
+                      live[row].isOnScreen, live[row].windowID == move.window,
+                      let index = Self.uniqueMatch(pid: move.pid, frame: frame, among: appFrames),
+                      used.insert(index).inserted else { return nil }
+                return (windows[index].target, WindowGeometry.snapFrame(normalized: move.part, visible: screens[screen].visible))
             }
             guard !placements.isEmpty else { return }
             WindowManager.shared.applyPlacements(placements) { moved, _ in
