@@ -23,6 +23,7 @@ public struct FolderRuleActivity: Codable, Identifiable, Equatable, Sendable {
     var originalPath: String?
     public var finalPath: String?
     public var undone = false
+    private(set) var lostSteps = false
 
     public init(id: UUID = UUID(), date: Date, ruleID: UUID?, ruleName: String, folderName: String, fileName: String,
                 result: Result, detail: String, steps: [FolderRuleStepRecord] = [], originalPath: String? = nil,
@@ -75,7 +76,13 @@ public struct FolderRuleActivity: Codable, Identifiable, Equatable, Sendable {
         fileName = try c.decodeIfPresent(String.self, forKey: .fileName) ?? ""
         result = (try? c.decodeIfPresent(Result.self, forKey: .result)) ?? .info
         detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
-        steps = (try? c.decodeIfPresent([FolderRuleStepRecord].self, forKey: .steps)) ?? []
+        do {
+            steps = try c.decodeIfPresent([FolderRuleStepRecord].self, forKey: .steps) ?? []
+            lostSteps = steps.contains(where: \.lostUndo)
+        } catch {
+            steps = []
+            lostSteps = true
+        }
         originalPath = try c.decodeIfPresent(String.self, forKey: .originalPath)
         finalPath = try c.decodeIfPresent(String.self, forKey: .finalPath)
         undone = try c.decodeIfPresent(Bool.self, forKey: .undone) ?? false
@@ -191,12 +198,17 @@ public final class FolderRulesStore: Sendable {
         try write(Self.encoder().encode(config), to: configURL)
     }
 
-    func loadActivity() -> [FolderRuleActivity] {
-        guard let data = try? Data(contentsOf: activityURL) else { return [] }
-        if let activity = try? Self.decoder().decode([FolderRuleActivity].self, from: data) { return activity }
-        // 9.16: the next run writes over it.
-        _ = keepCopy(of: data, "activity.damaged")
-        return []
+    /// nil means that saving even one new line would lose the only copy.
+    func loadActivity() -> [FolderRuleActivity]? {
+        let data: Data
+        do {
+            guard let bytes = try AOMCheckedFile.readIfPresent(activityURL) else { return [] }
+            data = bytes
+        } catch { return nil }
+        let activity = try? Self.decoder().decode([FolderRuleActivity].self, from: data)
+        if let activity, !activity.contains(where: \.lostSteps) { return activity }
+        guard keepCopy(of: data, "activity.damaged") != nil else { return nil }
+        return activity ?? []
     }
 
     public func save(activity: [FolderRuleActivity]) throws {

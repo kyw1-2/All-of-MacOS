@@ -69,4 +69,20 @@ final class AOM916PersistenceTests: XCTestCase {
         try FileManager.default.createSymbolicLink(atPath: store.stateURL.path, withDestinationPath: "unavailable")
         XCTAssertNotNil(store.loadMemoryReport().problem)
     }
+
+    func testActivityNeedsAReadableOriginalOrACopyOfDamagedUndoSteps() throws {
+        let root = try folder(), store = FolderRulesStore(directory: root)
+        XCTAssertEqual(store.loadActivity(), [])
+        let damaged = Data(#"[{"fileName":"older","steps":[{"action":42}]},{"fileName":"legacy"}]"#.utf8)
+        try damaged.write(to: store.activityURL)
+        let lines = try XCTUnwrap(store.loadActivity())
+        XCTAssertEqual(lines.map(\.fileName), ["older", "legacy"])
+        XCTAssertEqual(lines.map(\.lostSteps), [true, false])
+        try store.save(activity: lines)
+        let copy = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: root.path).first { $0.hasPrefix("activity.damaged-") })
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(copy)), damaged)
+        try FileManager.default.removeItem(at: store.activityURL)
+        try FileManager.default.createSymbolicLink(atPath: store.activityURL.path, withDestinationPath: "unavailable")
+        XCTAssertNil(store.loadActivity())
+    }
 }
