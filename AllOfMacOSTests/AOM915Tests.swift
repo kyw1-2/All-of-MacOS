@@ -149,6 +149,22 @@ final class KoreanDayTests: XCTestCase {
         XCTAssertEqual(AOMDateMath.pinnableDay("추석까지", now: now, calendar: calendar)?.name, "추석")
     }
 
+    func testTwoRelativeDatesShareTodayAndKeepTheCalendarZone() throws {
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 12, day: 31)))
+        func answer(_ text: String) -> AOMWorldAnswer? {
+            AOMDateMath.answer(text, now: now, calendar: calendar, locale: Locale(identifier: "en_US"))
+        }
+        XCTAssertEqual(answer("내일부터 모레까지")?.copy, "1")
+        XCTAssertEqual(answer("다음 주 월요일부터 다음 주 금요일까지")?.copy, "4")
+        XCTAssertEqual(answer("12월 31일부터 1월 2일까지")?.copy, "2")
+        XCTAssertEqual(answer("다다음 달 말일")?.copy, "2028-02-29")
+        XCTAssertEqual(answer("in 1 day")?.copy, "2028-01-01")
+        XCTAssertTrue(try XCTUnwrap(answer("내일")).title.contains("2028"))
+        XCTAssertNil(answer("13월 2일까지"))
+        XCTAssertNil(answer("2027년 2월 29일은 무슨 요일"))
+        XCTAssertNil(answer("999999999999999999999999년 2월 3일까지"))
+    }
+
     func testDaysAskedInKorean() {
         let now = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 9))!
         for (text, copy) in [("두 달 뒤", "2027-03-01"), ("일주일 뒤", "2027-01-08"), ("보름 전", "2026-12-17"), ("5월 5일은 무슨 요일이야?", "2027-05-05"),
