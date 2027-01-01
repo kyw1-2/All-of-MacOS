@@ -462,6 +462,11 @@ final class MacMagicSystemToolService {
     /// failed or partial export leaves nothing behind (and an existing file
     /// the save panel agreed to replace is replaced, not left as it was).
     func convertVideo(url: URL, to destination: URL, preset: String = AVAssetExportPresetHighestQuality) async throws {
+        try await convertVideo(url: url, over: AOMFileSlot(destination), preset: preset)
+    }
+
+    func convertVideo(url: URL, over slot: AOMFileSlot, preset: String) async throws {
+        let destination = slot.url
         let asset = AVURLAsset(url: url)
         guard let session = AVAssetExportSession(asset: asset, presetName: preset) else {
             throw CocoaError(.fileReadUnknown)
@@ -473,11 +478,8 @@ final class MacMagicSystemToolService {
         let temporary = staging.appendingPathComponent(destination.lastPathComponent)
         try await session.export(to: temporary, as: .mp4)
         try await Self.checkConvertedVideo(temporary)
-        if files.fileExists(atPath: destination.path) {
-            _ = try files.replaceItemAt(destination, withItemAt: temporary)
-        } else {
-            try files.moveItem(at: temporary, to: destination)
-        }
+        try Task.checkCancellation()
+        try slot.publish(temporary)
     }
 
     /// A finished export is a non-empty file with a video track.
