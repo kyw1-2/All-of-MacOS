@@ -60,11 +60,11 @@ final class LocalServersModel: ObservableObject {
 
     func open(_ port: ListeningPort) { NSWorkspace.shared.open(LocalServer.url(port.port)) }
 
-    func copyURL(_ port: ListeningPort) {
-        let url = LocalServer.url(port.port).absoluteString
+    func copyAddress(_ port: ListeningPort, of server: LocalServer) {
+        let address = server.address(port.port)
         NSPasteboard.general.clearContents()
-        guard NSPasteboard.general.setString(url, forType: .string) else { return }
-        GestureHUD.shared.show(title: "URL Copied", detail: url)
+        guard NSPasteboard.general.setString(address, forType: .string) else { return }
+        GestureHUD.shared.show(title: server.isDatabase ? "Address Copied" : "URL Copied", detail: address)
     }
 
     /// 9.5.9: as exact as Stop; two "node"s asked the same question.

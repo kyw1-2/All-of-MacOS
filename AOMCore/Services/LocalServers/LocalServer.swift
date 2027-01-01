@@ -26,6 +26,16 @@ public struct LocalServer: Identifiable, Equatable, Sendable {
     public var startDate: Date { Date(timeIntervalSince1970: Double(started) / 1_000_000) }
     public var project: String? { folder.map { ($0 as NSString).lastPathComponent } }
 
+    /// 9.16: a database or a cache: a browser can show nothing of it, so its
+    /// address is for copying.
+    public var isDatabase: Bool {
+        let program = name.split(separator: " ").first.map { $0.lowercased() } ?? ""
+        return ["postgres", "mysqld", "mariadbd", "redis-server", "valkey-server", "memcached", "mongod"].contains(program)
+    }
+
+    /// What a program is given: "localhost:5432", or the whole URL.
+    public func address(_ port: UInt16) -> String { isDatabase ? "localhost:\(port)" : Self.url(port).absoluteString }
+
     public static func url(_ port: UInt16) -> URL { URL(string: "http://localhost:\(port)")! }
 
     /// "8 s", "12 min", "3 h 5 min", "2 d 4 h".

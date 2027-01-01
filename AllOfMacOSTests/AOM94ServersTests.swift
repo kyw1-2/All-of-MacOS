@@ -125,6 +125,17 @@ final class AOM94ServersTests: XCTestCase {
         XCTAssertFalse(LocalServer.isSystem(path: "/Applications/Xcode.app/Contents/Developer/usr/bin/python3"))
     }
 
+    /// 9.16: no browser for a database; its address instead.
+    func testADatabaseIsNotOpenedInABrowser() {
+        func server(_ name: String) -> LocalServer {
+            LocalServer(pid: 1, started: 1, name: name, ports: [], folder: nil, isSystem: false, isProtected: false)
+        }
+        XCTAssertEqual(server("postgres").address(5432), "localhost:5432")
+        XCTAssertEqual(server("redis-server").address(6379), "localhost:6379")
+        XCTAssertEqual(server("vite (node)").address(5173), "http://localhost:5173")
+        XCTAssertFalse(server("postgrest").isDatabase)
+    }
+
     func testTheTimeIsShort() {
         XCTAssertEqual([5, 61, 3600, 11_100, 86_400, 187_300].map(LocalServer.running), ["5 s", "1 min", "1 h", "3 h 5 min", "1 d", "2 d 4 h"])
         XCTAssertEqual(LocalServer.running(-3), "0 s")

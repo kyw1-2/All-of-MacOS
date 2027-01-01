@@ -65,7 +65,7 @@ struct AOMExtraAppsRow: View {
             NotificationCenter.default.post(name: .aomSettingChanged, object: nil)
         }))
         // In line with the other options of its helper.
-        .padding(.leading, AOMSpace.x5)
+        .padding(.leading, modules ? AOMSpace.x5 : AOMSpace.rowSymbolInset - AOMSpace.rowInset)
         .padding(.trailing, modules ? AOMSpace.x4 : 0)
         .padding(.vertical, modules ? AOMSpace.x3 : 0)
         .modifier(AOMAppsGround(shown: modules))

@@ -127,8 +127,13 @@ struct LocalServerRow: View {
             }
             Spacer(minLength: AOMSpace.x2)
             state
-            Button("Open") { model.open(server.ports[0]) }
-                .help("Opens \(LocalServer.url(server.ports[0].port).absoluteString) in your browser")
+            if server.isDatabase {
+                Button("Copy") { model.copyAddress(server.ports[0], of: server) }
+                    .help("Copies \(server.address(server.ports[0].port))")
+            } else {
+                Button("Open") { model.open(server.ports[0]) }
+                    .help("Opens \(server.address(server.ports[0].port)) in your browser")
+            }
             if ending == .stayed {
                 Button("Force Stop", role: .destructive) { model.forceStop(server) }
             } else {
@@ -164,9 +169,10 @@ struct LocalServerRow: View {
 
     private var actions: [AOMBarAction] {
         var list = server.ports.map { port in
-            AOMBarAction.choice(server.ports.count == 1 ? "Copy URL" : "Copy URL of \(port.port)", id: "url.\(port.port)", symbol: "link") { model.copyURL(port) }
+            let what = server.isDatabase ? "Copy Address" : "Copy URL"
+            return AOMBarAction.choice(server.ports.count == 1 ? what : "\(what) of \(port.port)", id: "url.\(port.port)", symbol: "link") { model.copyAddress(port, of: server) }
         }
-        if server.ports.count > 1 {
+        if server.ports.count > 1, !server.isDatabase {
             list += server.ports.dropFirst().map { port in .choice("Open \(port.port)", id: "open.\(port.port)", symbol: "safari") { model.open(port) } }
         }
         if let folder = server.folder {
