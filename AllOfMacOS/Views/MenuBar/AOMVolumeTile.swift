@@ -81,6 +81,7 @@ struct AOMVolumeTile: View {
                 }
                 .controlSize(.small)
                 .disabled(!reading.adjustable)
+                .help(reading.adjustable || device == nil ? "" : "Set volume on the device.")
                 .accessibilityLabel("Output volume")
                 .accessibilityValue(figure)
             }

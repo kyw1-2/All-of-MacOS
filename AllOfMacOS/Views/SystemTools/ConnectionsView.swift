@@ -56,6 +56,7 @@ struct ConnectionsView: View {
                                 Spacer()
                                 Button("Quit") { map.quit(pid: event.pid, started: event.started, name: event.process) }.controlSize(.small)
                                     .disabled(!ConnectionMap.canQuit(pid: event.pid))
+                                    .help(ConnectionMap.canQuit(pid: event.pid) ? "Asks \(event.process) to quit" : "AOM doesn't quit itself or the system from here")
                                     .accessibilityLabel("Quit \(event.process)")
                             }
                         }
