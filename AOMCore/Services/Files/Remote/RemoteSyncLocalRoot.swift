@@ -249,13 +249,12 @@ public struct RemoteSyncLocalRoot: Sendable {
             // which nobody else can make then; one made meanwhile stays.
             let held = openat(directory, leaf, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW, 0o600)
             guard held >= 0 else { throw errno == EEXIST ? Failure.fileChanged : POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-            _ = Darwin.close(held)
-            var there = stat()
-            guard fstatat(directory, leaf, &there, AT_SYMLINK_NOFOLLOW) == 0, there.st_size == 0 else { throw Failure.fileChanged }
+            defer { _ = Darwin.close(held) }
+            guard Self.ownsReservation(held, in: directory, name: leaf) else { throw Failure.fileChanged }
             statusCode = renameat(AT_FDCWD, stagedFile.path, directory, leaf)
             if statusCode != 0 {
                 let code = errno
-                _ = unlinkat(directory, leaf, 0)
+                if Self.ownsReservation(held, in: directory, name: leaf) { _ = unlinkat(directory, leaf, 0) }
                 errno = code
             }
         }
@@ -263,6 +262,13 @@ public struct RemoteSyncLocalRoot: Sendable {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         return landed
+    }
+
+    static func ownsReservation(_ held: Int32, in directory: Int32, name: String) -> Bool {
+        var reserved = stat(), current = stat()
+        return fstat(held, &reserved) == 0 && reserved.st_size == 0 &&
+            fstatat(directory, name, &current, AT_SYMLINK_NOFOLLOW) == 0 &&
+            FileVersion(current) == FileVersion(reserved)
     }
 }
 

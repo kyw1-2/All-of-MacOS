@@ -305,3 +305,20 @@ extension RemoteSyncLocalRootTests {
         }
     }
 }
+
+extension RemoteSyncLocalRootTests {
+    func testEmptyReplacementIsNotTheSyncReservation() throws {
+        try withFolders { folder, _ in
+            let directory = open(folder.path, O_RDONLY | O_DIRECTORY)
+            XCTAssertGreaterThanOrEqual(directory, 0)
+            defer { close(directory) }
+            let url = folder.appendingPathComponent("reserved")
+            let held = open(url.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+            XCTAssertGreaterThanOrEqual(held, 0)
+            defer { close(held) }
+            XCTAssertTrue(RemoteSyncLocalRoot.ownsReservation(held, in: directory, name: "reserved"))
+            try Data().write(to: url, options: .atomic)
+            XCTAssertFalse(RemoteSyncLocalRoot.ownsReservation(held, in: directory, name: "reserved"))
+        }
+    }
+}
