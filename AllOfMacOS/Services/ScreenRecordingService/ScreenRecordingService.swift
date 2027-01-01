@@ -83,7 +83,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         let formatter = AOMFormatters.date("yyyy-MM-dd 'at' HH.mm.ss")
         let stem = "Screen Recording \(formatter.string(from: date))"
         return AOMPathPolicy.uniqueURL(directory.appendingPathComponent(stem).appendingPathExtension("mp4"), separator: "-") { movie in
-            (files(of: movie) + [AOMCursorJournal.url(for: movie)]).contains {
+            (files(of: movie) + [AOMCursorJournal.url(for: movie), AOMStudioSourceLink.url(for: movie)]).contains {
                 FileManager.default.fileExists(atPath: $0.path) || AOMPathPolicy.isSymlink($0)
             }
         }

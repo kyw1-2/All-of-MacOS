@@ -27,8 +27,11 @@ public enum RecordingExportService {
     public static func outputURL(for source: URL, suffix: String, extension ext: String) -> URL {
         let stem = source.deletingPathExtension().lastPathComponent + " " + suffix
         let folder = source.deletingLastPathComponent()
-        return AOMPathPolicy.uniqueURL(folder.appendingPathComponent(stem).appendingPathExtension(ext)) {
-            FileManager.default.fileExists(atPath: $0.path) || $0 == source
+        return AOMPathPolicy.uniqueURL(folder.appendingPathComponent(stem).appendingPathExtension(ext)) { candidate in
+            if candidate == source { return true }
+            let files = ext.lowercased() == "mp4" ? [candidate, AOMStudioSourceLink.url(for: candidate),
+                AOMStudioCameraFrames.url(for: candidate), AOMCursorTrack.sidecarURL(for: candidate), AOMCursorJournal.url(for: candidate)] : [candidate]
+            return files.contains { FileManager.default.fileExists(atPath: $0.path) || AOMPathPolicy.isSymlink($0) }
         }
     }
 
@@ -284,7 +287,7 @@ public enum RecordingExportService {
         // tracks stay in it), or a pointer or camera file that couldn't be
         // copied, had it deleted again and the recovery called impossible.
         try? await mixRecordedAudio(in: target)
-        if let track = AOMCursorTrack.read(for: source) ?? AOMCursorJournal.read(for: source) { try? track.write(for: target) }
+        if let track = AOMCursorTrack.read(for: source) ?? AOMCursorJournal.read(for: source) { try? track.write(for: target, replacingExisting: false) }
         let camera = AOMStudioCameraFrames.url(for: source)
         if FileManager.default.fileExists(atPath: camera.path) {
             try? FileManager.default.copyItem(at: camera, to: AOMStudioCameraFrames.url(for: target))
