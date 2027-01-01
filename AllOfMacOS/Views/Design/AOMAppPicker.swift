@@ -107,13 +107,13 @@ struct AOMAppPicker: View {
         let marked = AOMAppCatalog.marked(cursor, in: rows, query: query)
         VStack(spacing: 0) {
             TextField("Search Apps", text: $query)
-                .textFieldStyle(.roundedBorder)
                 .focused($searches)
                 .onSubmit { if let marked { take(marked) } }
                 .onKeyPress(keys: [.upArrow, .downArrow]) { press in
                     cursor = AOMAppCatalog.next(marked, in: rows, by: press.key == .downArrow ? 1 : -1)
                     return .handled
                 }
+                .aomSearchBox($query)
                 .padding(AOMSpace.x3)
             AOMDivider()
             if shown.isEmpty, !query.aomIsBlank {

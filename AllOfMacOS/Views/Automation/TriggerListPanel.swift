@@ -337,7 +337,7 @@ struct AddTriggerSheet: View {
             Text("Gesture")
                 .aomText(AOMFont.headline, AOMColor.text)
             TextField("Search gestures", text: $gestureSearch)
-                .textFieldStyle(.roundedBorder)
+                .aomSearchBox($gestureSearch)
             // A real list: arrow keys and type-to-select move the selection,
             // Return or a double-click adds (b.4).
             ScrollViewReader { proxy in

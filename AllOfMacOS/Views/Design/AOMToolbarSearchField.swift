@@ -45,6 +45,41 @@ struct AOMPageSearchField: View {
     }
 }
 
+/// 9.16: a list's own search, in the same capsule. It dresses a `TextField`,
+/// so that Return, the arrows and the field's focus stay the list's.
+private struct AOMSearchBox: ViewModifier {
+    @Binding var text: String
+    @FocusState private var focused: Bool
+    @ObservedObject private var focusVisibility = AOMFocusVisibility.shared
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.controlSize) private var controlSize
+
+    func body(content: Content) -> some View {
+        HStack(spacing: AOMSpace.x1) {
+            Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
+            content
+                .textFieldStyle(.plain).focusEffectDisabled()
+                .font(AOMFont.body)
+                .focused($focused)
+            if !text.isEmpty {
+                AOMIconButton("xmark.circle.fill", label: "Clear search") { text = ""; focused = true }
+            }
+        }
+        .padding(.leading, AOMSpace.x3)
+        .padding(.trailing, text.isEmpty ? AOMSpace.x3 : AOMSpace.x1)
+        .frame(height: AOMButtonMetrics.height(controlSize))
+        .background(AOMColor.controlFill(scheme), in: Capsule())
+        .overlay { if focused { Capsule().aomInnerLine(focusVisibility.keyboardDriven ? AOMColor.focusRing : AOMColor.strongLine, width: 1.5) } }
+        .contentShape(Capsule())
+        .simultaneousGesture(TapGesture().onEnded { focused = true })
+    }
+}
+
+extension View {
+    /// Put it on the `TextField` after its own `onSubmit`, `onKeyPress` and `focused`.
+    func aomSearchBox(_ text: Binding<String>) -> some View { modifier(AOMSearchBox(text: text)) }
+}
+
 /// `NSSearchField` with the system search field's behaviour: it filters as
 /// you type, Edit › Find… (⌘F) focuses it through `focusRequest`, and
 /// Escape clears it and gives up focus.

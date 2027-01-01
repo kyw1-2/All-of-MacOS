@@ -1126,12 +1126,12 @@ private struct AppAudioMixerView: View {
                 Text("Applications").font(AOMFont.headline).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: AOMSpace.x2)
                 TextField("Filter", text: $filter)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                    .frame(maxWidth: 160)
                     .focused($filterFocused)
                     .onAppear { DispatchQueue.main.async { filterFocused = false } }
                     .accessibilityLabel("Filter applications")
+                    .aomSearchBox($filter)
+                    .controlSize(.small)
+                    .frame(maxWidth: 160)
                 AudioMixerScopePicker(scope: updates.binding(\.appScope))
                 AOMIconButton("plus", label: "Add App", help: "Add an app that isn't open, to set it up before it plays") { addApp() }
             }

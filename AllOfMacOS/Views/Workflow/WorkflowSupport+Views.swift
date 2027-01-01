@@ -161,10 +161,9 @@ struct CheatSheetView: View {
             }
             Spacer(minLength: AOMSpace.x3)
             TextField("Search", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.large)
-                .frame(width: AOMSize.themeSlider)
                 .focused($searching)
+                .aomSearchBox($query)
+                .frame(width: AOMSize.themeSlider)
             Button(action: close) { Image(systemName: "xmark").font(AOMFont.callout.weight(.bold)).foregroundStyle(AOMColor.textGuide)
                 .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea).background(AOMColor.sunken, in: Circle()) }
                 .buttonStyle(LauncherChipPressStyle())

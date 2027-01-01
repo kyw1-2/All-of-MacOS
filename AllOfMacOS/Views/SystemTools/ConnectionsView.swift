@@ -45,7 +45,7 @@ struct ConnectionsView: View {
         let shown = self.shown
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                TextField("Filter by app, address or port", text: $filter).textFieldStyle(.roundedBorder)
+                TextField("Filter by app, address or port", text: $filter).aomSearchBox($filter)
                 Toggle("Alert on new connections", isOn: Binding(get: { map.watches }, set: { map.setWatching($0) }))
                     .toggleStyle(.switch).controlSize(.small)
             }

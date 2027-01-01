@@ -601,7 +601,7 @@ struct HomebrewSheet: View {
             }
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 TextField("Filter installed packages", text: $installedFilter)
-                    .textFieldStyle(.roundedBorder)
+                    .aomSearchBox($installedFilter)
                 List(shown) { item in
                     AOMListRow(item.name, detail: [item.version, item.summary].filter { !$0.isEmpty }.aomMetaLine(),
                                dimmed: !item.onRequest) {

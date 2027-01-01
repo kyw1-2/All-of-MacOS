@@ -17,7 +17,7 @@ struct TextActionsAppList: View {
         }
         if !bundleIDs.isEmpty || !needle.isEmpty {
             TextField("Filter excluded apps", text: $filter)
-                .textFieldStyle(.roundedBorder)
+                .aomSearchBox($filter)
                 .padding(.horizontal, AOMSpace.rowInset)
                 .padding(.vertical, AOMSpace.x2)
         }

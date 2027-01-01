@@ -241,7 +241,7 @@ struct PasteRecipeStudio: View {
         }
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             Text("Add a Step").font(AOMFont.headline)
-            TextField("Search steps", text: $librarySearch).textFieldStyle(.roundedBorder)
+            TextField("Search steps", text: $librarySearch).aomSearchBox($librarySearch)
             List {
                 ForEach(steps) { operation in
                     Button {

@@ -360,11 +360,11 @@ struct AOMMenuEditorView: View {
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             columnTitle("Commands")
             TextField("Find a command", text: $search)
-                .textFieldStyle(.roundedBorder)
                 .focused($field, equals: .search)
                 .onSubmit { field = nil }
                 .onExitCommand { search = "" }
                 .accessibilityLabel("Search commands")
+                .aomSearchBox($search)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                     if groups.isEmpty && !search.isEmpty {
