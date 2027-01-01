@@ -61,3 +61,13 @@ extension AOM920SyncTests {
         }
     }
 }
+
+extension AOM920SyncTests {
+    @MainActor func testRemoteProgressAcceptsExtremeAdvertisedSizes() {
+        let meter = RemoteMeter("Syncing", [.max, .max], AOMJobLine())
+        meter.next("a", .max)
+        meter.moved(.max)
+        meter.next("b", .max)
+        meter.moved(.max)
+    }
+}
