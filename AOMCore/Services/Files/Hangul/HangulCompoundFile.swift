@@ -29,13 +29,13 @@ struct HangulCompoundFile {
 
         // Where the table of sectors lies: 109 in the header, the rest in a chain.
         var tables = (0..<109).map { bytes.le32(76 + 4 * $0) }
-        var more = bytes.le32(68), seen = 0
-        while Self.isSector(more), seen <= count {
+        var more = bytes.le32(68), seen = Set<UInt32>()
+        while Self.isSector(more) {
+            guard seen.insert(more).inserted else { throw HangulDocument.Failure.damaged }
             let part = try self.part(more)
             let numbers = stride(from: 0, to: sector, by: 4).map { bytes.le32(part.lowerBound + $0) }
             tables += numbers.dropLast()
             more = numbers[numbers.count - 1]
-            seen += 1
         }
         for table in tables where Self.isSector(table) {
             guard next.count <= count + sector else { throw HangulDocument.Failure.damaged }
@@ -61,10 +61,12 @@ struct HangulCompoundFile {
             found = try chain(from: stream.start, upTo: stream.size)
         } else {
             found = []
-            var at = stream.start
+            var at = stream.start, visited = Set<UInt32>()
             while Self.isSector(at), found.count < stream.size {
                 let low = Int(at) * small
-                guard low + small <= smalls.count, Int(at) < nextSmall.count else { throw HangulDocument.Failure.damaged }
+                guard low + small <= smalls.count, Int(at) < nextSmall.count, visited.insert(at).inserted else {
+                    throw HangulDocument.Failure.damaged
+                }
                 found += smalls[low..<(low + small)]
                 at = nextSmall[Int(at)]
             }
@@ -85,11 +87,11 @@ struct HangulCompoundFile {
     /// Ends at `most` bytes, so a chain that bites its tail ends as well.
     private func chain(from start: UInt32, upTo most: Int) throws -> [UInt8] {
         var found: [UInt8] = []
-        var at = start
+        var at = start, visited = Set<UInt32>()
         while Self.isSector(at), found.count < most {
             // The last sector of a file may be cut short.
             let low = (Int(at) + 1) * sector
-            guard low < bytes.count, Int(at) < next.count else { throw HangulDocument.Failure.damaged }
+            guard low < bytes.count, Int(at) < next.count, visited.insert(at).inserted else { throw HangulDocument.Failure.damaged }
             found += bytes[low..<min(bytes.count, low + sector)]
             at = next[Int(at)]
         }
@@ -111,6 +113,9 @@ struct HangulCompoundFile {
             let length = min(64, Int(directory.le16(at + 64)))
             let units = stride(from: 0, to: max(0, length - 2), by: 2).map { directory.le16(at + $0) }
             let path = folder + String(decoding: units, as: UTF16.self)
+            // A chain of nested storage entries otherwise retains every
+            // growing prefix in the pending sibling list.
+            guard path.utf8.count <= 4096 else { throw HangulDocument.Failure.tooLarge }
             waiting.append((directory.le32(at + 68), folder))
             waiting.append((directory.le32(at + 72), folder))
             switch directory[at + 66] {
