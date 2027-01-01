@@ -185,3 +185,18 @@ extension AOM920ArchiveTests {
         XCTAssertEqual(try Data(contentsOf: other.appendingPathComponent("sub/input")), Data([1]))
     }
 }
+
+extension AOM920ArchiveTests {
+    func testZipProgressRefusesImpossibleLengthWithoutFreeSpaceEstimate() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = root.appendingPathComponent("broken.zip")
+        try Data([0x50, 0x4b]).write(to: archive)
+        let entry = ZipArchive.Entry(id: 0, path: "bad", components: ["bad"], size: .max, compressedSize: 2,
+                                     method: 8, crc: 0, localHeaderOffset: 0, isDirectory: false, modified: nil, unsupported: nil)
+        let result = ZipArchive.extract([entry], from: archive, into: root, freeSpace: { _ in nil })
+        XCTAssertNotNil(result.refusal)
+        XCTAssertTrue(result.written.isEmpty)
+    }
+}

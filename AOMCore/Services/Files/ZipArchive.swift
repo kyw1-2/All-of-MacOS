@@ -219,6 +219,11 @@ public enum ZipArchive {
             outcome.refusal = "The picked files' sizes add up past what AOM can count. Nothing was extracted."
             return outcome
         }
+        // The progress tally adds a per-entry cost even with no free-space estimate.
+        guard total <= Int64.max - Int64(files.count) * AOMJobTally.item else {
+            outcome.refusal = "The picked files are too large to track. Nothing was extracted."
+            return outcome
+        }
         if let budget, total > budget {
             outcome.refusal = "The picked files unpack to \(AOMFormatters.fileSize(total)), over the \(AOMFormatters.fileSize(budget)) this can hold. Nothing was extracted."
             return outcome

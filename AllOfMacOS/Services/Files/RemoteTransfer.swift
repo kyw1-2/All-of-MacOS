@@ -18,18 +18,24 @@ final class RemoteMeter: Sendable {
     private let count: Int
     private let line: AOMJobLine
     private let state: AOMLocked<State>
+    // Only the progress weights are bounded. Keep the listed lengths for
+    // validation and leave headroom for the per-file cost and rounding.
+    private let weightLimit: Int64
 
     init(_ verb: String, _ sizes: [Int64], _ line: AOMJobLine) {
         self.verb = verb
         self.line = line
         count = sizes.count
-        state = AOMLocked(State(tally: AOMJobTally(bytes: sizes.reduce(0, +), items: sizes.count)))
+        let limit = Int64.max / 2 / Int64(max(1, sizes.count))
+        weightLimit = limit
+        let total = sizes.reduce(Int64(0)) { $0 + min(limit, max(0, $1)) }
+        state = AOMLocked(State(tally: AOMJobTally(bytes: total, items: sizes.count)))
     }
 
     /// The next file.
     func next(_ name: String, _ size: Int64) {
         say {
-            $0.tally.next(size)
+            $0.tally.next(min(weightLimit, max(0, size)))
             $0.number += 1
             ($0.name, $0.size, $0.moved) = (name, size, nil)
         }
