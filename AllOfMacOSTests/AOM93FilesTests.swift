@@ -609,3 +609,14 @@ extension AOM93FilesTests {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }
 }
+
+extension AOM93FilesTests {
+    /// 9.20: a network disk may number the file anew when it gets its name.
+    func testACopyIsKnownWhereARenameChangesItsNumber() {
+        let before = AOMFileSlot.Stamp(device: 1, file: 10, size: 5, seconds: 100, nanoseconds: 7)
+        XCTAssertTrue(AOMFileSlot.Stamp(device: 1, file: 11, size: 5, seconds: 100, nanoseconds: 7).isCopy(before))
+        XCTAssertTrue(AOMFileSlot.Stamp(device: 1, file: 10, size: 5, seconds: 102, nanoseconds: 0).isCopy(before))
+        XCTAssertFalse(AOMFileSlot.Stamp(device: 1, file: 11, size: 5, seconds: 102, nanoseconds: 0).isCopy(before))
+        XCTAssertFalse(AOMFileSlot.Stamp(device: 1, file: 10, size: 4, seconds: 100, nanoseconds: 7).isCopy(before))
+    }
+}

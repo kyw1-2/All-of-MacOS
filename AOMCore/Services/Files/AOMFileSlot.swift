@@ -22,6 +22,12 @@ public struct AOMFileSlot: Equatable, Sendable {
         let size: Int64
         let seconds: Int
         let nanoseconds: Int
+
+        /// The same item under its new name. Some network disks number a file
+        /// by its name, so a rename alone changes the number there.
+        func isCopy(_ before: Stamp) -> Bool {
+            size == before.size && (file == before.file || (seconds, nanoseconds) == (before.seconds, before.nanoseconds))
+        }
     }
 
     public let url: URL

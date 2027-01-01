@@ -461,7 +461,7 @@ public final class FilesTransferQueue: ObservableObject {
         // is still what was copied.
         if job.move, !isMoved {
             let current = FolderCompare.treeSignature(job.source, isCancelled: isCancelled)
-            guard let prepared, AOMFileSlot(destination).stamp == prepared else {
+            guard let prepared, let published = AOMFileSlot(destination).stamp, published.isCopy(prepared) else {
                 return (.failed("The copy changed or disappeared. The original was kept."), nil, nil)
             }
             if isCancelled() { return (.stopped, destination, nil) }

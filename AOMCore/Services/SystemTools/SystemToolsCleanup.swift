@@ -613,8 +613,7 @@ extension CleanupTools {
         var found: [CleanupCandidate] = []
         var seen = Set<String>()
         var verdicts: [String: Bool] = [:]
-        // A group identifier need not be the bundle ID of any of its members.
-        for location in LeftoverMatcher.locations where location.path != "Group Containers" {
+        for location in LeftoverMatcher.locations {
             let folder = library.appendingPathComponent(location.path, isDirectory: true)
             guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { continue }
             for entry in names.sorted() where !entry.hasPrefix(".") {

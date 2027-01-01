@@ -2,7 +2,7 @@ import XCTest
 @testable import AOMCore
 
 final class AOM920CleanupTests: XCTestCase {
-    func testSharedGroupsAreNeitherOwnedNorOrphaned() throws {
+    func testAnAppsGroupContainersAreListedButNotTakenForItsOwn() throws {
         let fm = FileManager.default
         let library = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? fm.removeItem(at: library) }
@@ -19,7 +19,9 @@ final class AOM920CleanupTests: XCTestCase {
                                              installedPath: { installed.contains($0) ? "/Applications/Other.app" : nil })
         XCTAssertEqual(scan.matches.filter { $0.kind == .bundleID }.map(\.candidate.url.lastPathComponent), ["com.vendor.Editor.plist"])
         XCTAssertEqual(scan.matches.filter { $0.kind == .name }.count, 2)
+        // The list of removed apps' data still has them; nothing there starts checked.
         let old = CleanupTools.orphanedFiles(library: library, now: Date().addingTimeInterval(10 * 86400), installed: installed.contains)
-        XCTAssertEqual(old.map(\.url.lastPathComponent), ["com.vendor.Editor.plist"])
+        XCTAssertEqual(Set(old.map(\.url.lastPathComponent)),
+                       ["com.vendor.Editor.plist", "group.com.vendor.Editor", "AB12345678.com.vendor.Editor"])
     }
 }
