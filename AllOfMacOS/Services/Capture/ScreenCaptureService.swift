@@ -793,13 +793,17 @@ final class ScreenCaptureService {
     /// runs, so the queue never reads mutable preferences off the UI thread.
     func writeToURLAsync(_ result: CaptureResult, to url: URL,
                          format: CaptureFormat = CaptureSettings.format) async throws {
+        let slot = AOMFileSlot(url)
         let quality = CaptureSettings.quality
         let colorProfile = CaptureSettings.colorProfile
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             Self.encodingQueue.async {
                 continuation.resume(with: Result {
                     let data = try self.encode(result, format: format, quality: quality, colorProfile: colorProfile)
-                    try data.write(to: url, options: .atomic)
+                    let staged = slot.staged()
+                    try data.write(to: staged, options: .withoutOverwriting)
+                    defer { try? FileManager.default.removeItem(at: staged) }
+                    try slot.publish(staged)
                 })
             }
         }
