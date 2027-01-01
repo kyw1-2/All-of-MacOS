@@ -87,7 +87,7 @@ struct SystemToolTile: View {
         if dropApp != nil { return "Choose App…" }
         if info.id == .bluetooth { return "Choose Device…" }
         switch info.kind {
-        case .sheet: return "Open Details"
+        case .sheet: return "Open Details…"
         case .toggle: return "Toggle"
         case .command: return "Run Now"
         }
