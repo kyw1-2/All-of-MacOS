@@ -7,13 +7,11 @@ import XCTest
 /// 9.16 (the UI/UX specification, part 13): the same work on two versions of
 /// AOM, for a before and an after on one machine. It uses only what both
 /// versions have, prints the middle and the 95th percentile, and has no
-/// threshold: a shared runner's load isn't AOM's. Runs when `AOM_BENCH` is set.
+/// threshold: a shared runner's load isn't AOM's. It isn't in the test suite,
+/// where it would stand as skipped: copy it into `AllOfMacOSTests` of both
+/// versions and run `swift test --filter AOM916Benchmarks`.
 @MainActor
 final class AOM916Benchmarks: XCTestCase {
-    override func setUp() async throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["AOM_BENCH"] != nil, "only when asked for")
-    }
-
     private func timed(_ work: () -> Void) -> Double {
         let start = DispatchTime.now().uptimeNanoseconds
         work()

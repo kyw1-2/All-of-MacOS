@@ -1,6 +1,6 @@
 # 9.16.0 measured against 9.15.1
 
-The UI/UX specification, part 13. `AllOfMacOSTests/AOM916Benchmarks.swift` on two versions, built and run on one
+The UI/UX specification, part 13. `scripts/bench/AOM916Benchmarks.swift` in both versions' tests, built and run on one
 GitHub runner (macOS 27.0.1, 26A434, Apple M1 virtual), in the order before, after, after, before, three times. Debug
 builds: the numbers compare the two versions and aren't those of the released app.
 
