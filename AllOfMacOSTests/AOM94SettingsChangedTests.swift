@@ -139,6 +139,28 @@ final class AOM94SettingsChangedTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "AOMCaptureFormat"))
     }
 
+    func testSettingsHistoryPreservesDamageAndMergesEarlyChanges() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("changes.json")
+        let old = change("a", 1, 2, 0)
+        try JSONEncoder().encode([old]).write(to: url)
+        let early = SettingsChangeLog(file: url)
+        early.note([change("b", 2, 3, 1)])
+        early.finishWrites()
+        XCTAssertEqual(early.changes.map(\.key), ["b", "a"])
+        let broken = Data("[{".utf8)
+        try broken.write(to: url)
+        let log = SettingsChangeLog(file: url)
+        log.note([old])
+        log.finishWrites()
+        let saved = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        let aside = try XCTUnwrap(saved.first { $0.lastPathComponent.contains("unreadable") })
+        XCTAssertEqual(try Data(contentsOf: aside), broken)
+        XCTAssertEqual(try JSONDecoder().decode([SettingsChange].self, from: Data(contentsOf: url)).map(\.key), ["a"])
+    }
+
     func testChangeHistoryReportsFailedSaveAndClearUntilRecovery() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -86,10 +86,17 @@ final class SettingsChangeLog: ObservableObject {
     /// From here on. `name`: what an automation is called.
     func start(name: @escaping @MainActor (UUID) -> String?) {
         guard watching.isEmpty, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
-        load()
+        DispatchQueue.main.async { [weak self] in self?.loadIfNeeded() }
         known = SettingDefaults.saved()
         let center = NotificationCenter.default
         watching = [
+            center.publisher(for: NSApplication.willTerminateNotification).sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.looking?.cancel()
+                    self?.look()
+                    self?.finishWrites()
+                }
+            },
             center.publisher(for: .aomSettingChanged).merge(with: center.publisher(for: UserDefaults.didChangeNotification))
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in MainActor.assumeIsolated { self?.lookSoon() } },
@@ -113,6 +120,7 @@ final class SettingsChangeLog: ObservableObject {
         guard looking == nil else { return }
         looking = Task { [weak self] in
             try? await Task.sleep(for: .seconds(0.6))
+            guard !Task.isCancelled else { return }
             self?.looking = nil
             self?.look()
         }
@@ -164,23 +172,38 @@ final class SettingsChangeLog: ObservableObject {
     }
 
     func note(_ new: [SettingsChange]) {
+        loadIfNeeded()
         changes = Self.adding(new, to: changes)
         save()
     }
 
     func clear() {
+        loadIfNeeded()
         changes = []
         save()
     }
 
-    private func load() {
-        guard let file, let data = try? Data(contentsOf: file), let kept = try? JSONDecoder().decode([SettingsChange].self, from: data) else { return }
-        changes = kept
+    private var loaded = false
+    private var blocked = false
+
+    private func loadIfNeeded() {
+        guard !loaded, let file else { return }
+        loaded = true
+        let result = AOMCheckedFile.load(file, owner: "Settings History") { try JSONDecoder().decode([SettingsChange].self, from: $0) }
+        if let kept = result.value { changes = kept }
+        if let problem = result.problem("Settings History"), problem.blocksSaving {
+            blocked = true
+            saveProblem = problem.detail
+            reportFailure(problem.detail)
+        }
     }
+
+    func finishWrites() { Self.writing.sync {} }
 
     private static let writing = DispatchQueue(label: "com.kyw.allofmacos.settings-changes", qos: .utility)
 
     private func save() {
+        guard !blocked else { return }
         let changes = changes, file = file
         // 9.6.2: in their order; a slow one came back over a cleared list.
         Self.writing.async { [weak self] in
