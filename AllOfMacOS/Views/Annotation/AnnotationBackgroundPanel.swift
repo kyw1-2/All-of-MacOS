@@ -364,7 +364,6 @@ struct AnnotationBackgroundPanel: View {
     /// 9.3.1: on the presets as they are saved now. Every editor's panel has
     /// the list it read when it showed, and the second one to save a preset
     /// put its own older list over the first one's.
-    @discardableResult
     /// 9.16: with Undo, as every other delete. ⌘Z stays the drawing's.
     private func delete(_ preset: AnnotationBackgroundPreset) {
         let now = AnnotationBackgroundPresetStore.load()
@@ -379,6 +378,7 @@ struct AnnotationBackgroundPanel: View {
         })
     }
 
+    @discardableResult
     private func changeStore<Result>(_ change: (inout AnnotationBackgroundPresetStore) -> Result) -> Result {
         var fresh = AnnotationBackgroundPresetStore.load()
         let result = change(&fresh)
