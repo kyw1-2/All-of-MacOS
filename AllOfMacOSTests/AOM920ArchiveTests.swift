@@ -37,3 +37,37 @@ extension AOM920ArchiveTests {
         XCTAssertEqual(ZipArchive.safeComponents("한/\u{301}x"), ["한", "\u{301}x"])
     }
 }
+
+extension AOM920ArchiveTests {
+    func testRememberedArchiveFolderCannotBecomeALink() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        var known = Set<String>()
+        let dir = try XCTUnwrap(AOMArchive.makeFolders(["docs"], in: root, mark: nil, known: &known))
+        let other = root.appendingPathComponent("other")
+        try fm.moveItem(at: dir, to: other)
+        try fm.createSymbolicLink(at: dir, withDestinationURL: other)
+        XCTAssertNil(AOMArchive.makeFolders(["docs", "sub"], in: root, mark: nil, known: &known))
+        XCTAssertFalse(fm.fileExists(atPath: other.appendingPathComponent("sub").path))
+    }
+
+    func testCancelledExtractionKeepsAReplacementAtThePartialPath() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        let input = root.appendingPathComponent("input"), zip = root.appendingPathComponent("input.zip")
+        let output = root.appendingPathComponent("out"), target = output.appendingPathComponent("input")
+        try Data(repeating: 7, count: 4096).write(to: input)
+        try AOMArchive.create([input], format: .zip, to: zip)
+        var stopped = false
+        let result = AOMArchive.unpack(zip, to: output, isCancelled: { stopped }) { _ in
+            guard !stopped, fm.fileExists(atPath: target.path) else { return }
+            do { try Data([9]).write(to: target, options: .atomic); stopped = true } catch { XCTFail(error.localizedDescription) }
+        }
+        XCTAssertEqual(result.problem, .cancelled)
+        XCTAssertEqual(try Data(contentsOf: target), Data([9]))
+    }
+}

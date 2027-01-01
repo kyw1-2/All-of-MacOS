@@ -142,7 +142,6 @@ public enum AOMArchive {
         var folder = root
         for part in parts {
             folder.appendPathComponent(part, isDirectory: true)
-            if known.contains(folder.path) { continue }
             var status = stat()
             if lstat(folder.path, &status) == 0 {
                 guard (status.st_mode & S_IFMT) == S_IFDIR else { return nil }
@@ -358,7 +357,15 @@ public enum AOMArchive {
             }
             defer { Darwin.close(descriptor) }
             /// What was written of it goes.
-            func leaving(_ failure: Failure) -> Failure { try? FileManager.default.removeItem(at: unique); return failure }
+            func ownsOutput() -> Bool {
+                var opened = stat(), current = stat()
+                return fstat(descriptor, &opened) == 0 && lstat(unique.path, &current) == 0 &&
+                    opened.st_dev == current.st_dev && opened.st_ino == current.st_ino
+            }
+            func leaving(_ failure: Failure) -> Failure {
+                if ownsOutput() { _ = unlink(unique.path) }
+                return failure
+            }
             while true {
                 if isCancelled() { throw leaving(.cancelled) }
                 let read = archive_read_data(reader, buffer, 256 * 1024)
@@ -380,6 +387,7 @@ public enum AOMArchive {
                 let modified = timespec(tv_sec: archive_entry_mtime(header), tv_nsec: archive_entry_mtime_nsec(header))
                 futimens(descriptor, [timespec(tv_sec: time(nil), tv_nsec: 0), modified])
             }
+            guard ownsOutput() else { throw Failure.write("The extracted file was moved or replaced.") }
             AOMQuarantine.apply(mark, to: unique)
             // cpio (newc) puts a hard-linked file's data on its last name; the
             // names before it came with none and were written empty.
