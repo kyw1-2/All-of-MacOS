@@ -192,4 +192,22 @@ final class AOM916PersistenceTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(copy)), damaged)
         XCTAssertTrue(store.load(key, connection: connection).isEmpty)
     }
+
+    func testForgettingAPinDoesNotEraseAnUnreadableRecoveryJournal() throws {
+        let name = "pin-recovery-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let key = WindowPinRestoration.key
+        XCTAssertEqual(WindowPinRestoration.entries(in: defaults)?.count, 0)
+        let damaged = Data("[{".utf8)
+        defaults.set(damaged, forKey: key)
+        XCTAssertNil(WindowPinRestoration.entries(in: defaults))
+        WindowPinRestoration.forget(7, defaults: defaults)
+        XCTAssertEqual(defaults.data(forKey: key), damaged)
+        let legacy = WindowPinRestoration.Entry(windowID: 7, pid: 1, bundleID: "fixture", launchDate: Date(), frame: .zero)
+        defaults.set(try JSONEncoder().encode([legacy]), forKey: key)
+        XCTAssertEqual(WindowPinRestoration.entries(in: defaults)?.first?.windowID, 7)
+        WindowPinRestoration.forget(7, defaults: defaults)
+        XCTAssertNil(defaults.object(forKey: key))
+    }
 }
