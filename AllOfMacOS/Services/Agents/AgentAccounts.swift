@@ -335,21 +335,28 @@ final class AgentAccounts: ObservableObject {
             isNew = true
         }
         if let leaving { held.insert(leaving.id) }
-        // In the list before its sign-in is in the folder: a folder nobody knows goes on the next start.
-        if isNew, let leaving {
-            guard (try? folders.write(all.filter { !state(of: $0.id).isNew } + [leaving])) != nil else { throw CodexExchangeTrouble.notWritten }
+        // In the list before its sign-in is in the folder: a folder nobody knows
+        // goes on the next start. Until they have changed places it is the one in use.
+        if isNew, var new = leaving {
+            new.inCodexSince = Date()
+            all.append(new)
+            guard save() else {
+                all.removeAll { $0.id == new.id }
+                throw CodexExchangeTrouble.notWritten
+            }
         }
         do {
             let (to, new) = (leaving?.id, isNew)
             try await onQueue { Result { try exchange.run(arriving: id, leaving: to, isNew: new) } }.get()
         } catch {
-            if isNew, let leaving {
-                if error as? CodexExchangeTrouble == .brokenOff { all.append(leaving) } else { try? folders.remove(leaving.id) }
+            // Broken off halfway, both stay for the next start to look at.
+            if isNew, let leaving, error as? CodexExchangeTrouble != .brokenOff {
+                all.removeAll { $0.id == leaving.id }
                 save()
+                try? folders.remove(leaving.id)
             }
             throw error
         }
-        if isNew, let leaving { all.append(leaving) }
         changedPlaces(arriving: id, leaving: leaving?.id, at: Date())
         AgentLimitsMonitor.shared.exchanged(arriving: arriving, leaving: leaving)
     }
