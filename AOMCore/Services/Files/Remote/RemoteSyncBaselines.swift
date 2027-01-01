@@ -23,6 +23,10 @@ public struct RemoteSyncBaselines: Sendable {
         for file in [file(key, connection), file(key, nil)] {
             do {
                 guard let data = try AOMCheckedFile.readIfPresent(file) else { continue }
+                // Pruning runs after a save. The first comparison after a long
+                // absence must already ignore an expired record.
+                guard let written = try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                      Date().timeIntervalSince(written) <= Self.retention else { return [:] }
                 return try JSONDecoder().decode(Baseline.self, from: data)
             } catch {
                 // An older baseline can turn a missing remote file into a local deletion.
