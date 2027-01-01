@@ -164,8 +164,9 @@ public enum DisplayControlService {
     /// completion to distinguish an accepted request from an applied level.
     @discardableResult
     public static func setBrightness(_ id: CGDirectDisplayID, _ value: Float,
+                              session: MonitorControls.BrightnessSession? = nil,
                               completion: ((Bool) -> Void)? = nil) -> Bool {
-        guard value.isFinite else { return false }
+        guard value.isFinite, session?.isEnded != true else { return false }
         let clamped = min(1, max(0, value))
         if let ds = displayServices, ds.canChange(id) {
             let ok = ds.set(id, clamped) == 0
@@ -173,7 +174,8 @@ public enum DisplayControlService {
             return ok
         }
         let previousDim = softwareDim(id)
-        if MonitorControls.shared.request(id, .brightness, clamped, completion: { result in
+        if MonitorControls.shared.request(id, .brightness, clamped, verifyOutput: nil, session: session, completion: { result in
+            guard session?.isEnded != true else { completion?(false); return }
             switch result {
             case .applied:
                 if softwareDim(id) == previousDim { _ = clearSoftwareDim(id) }
@@ -201,15 +203,16 @@ public enum DisplayControlService {
 
     @discardableResult
     public static func setCombinedBrightness(_ id: CGDirectDisplayID, _ value: Float,
+                                      session: MonitorControls.BrightnessSession? = nil,
                                       completion: ((Bool) -> Void)? = nil) -> Bool {
-        guard value.isFinite else { completion?(false); return false }
+        guard value.isFinite, session?.isEnded != true else { completion?(false); return false }
         guard CGDisplayIsBuiltin(id) == 0,
               MonitorControls.shared.level(id, .brightness) != nil else {
-            return setBrightness(id, value, completion: completion)
+            return setBrightness(id, value, session: session, completion: completion)
         }
         let target = MonitorCombinedBrightness.target(slider: value)
-        let accepted = MonitorControls.shared.request(id, .brightness, target.hardware) { result in
-            guard result == .applied else { completion?(false); return }
+        let accepted = MonitorControls.shared.request(id, .brightness, target.hardware, verifyOutput: nil, session: session) { result in
+            guard result == .applied, session?.isEnded != true else { completion?(false); return }
             let success = target.gain < 1
                 ? setSoftwareDim(id, target.gain)
                 : clearSoftwareDim(id)
