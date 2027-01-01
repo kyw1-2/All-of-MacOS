@@ -366,8 +366,17 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
 
     func togglePause() {
         guard isRecording, !isStopping else { return }
-        if isPaused { pipeline?.resume() } else { pipeline?.pause() }
-        isPaused.toggle()
+        if isPaused {
+            pipeline?.resume()
+            isPaused = false
+            startCursorSampling()
+            if recordsPointerPath { sampleCursor() }
+        } else {
+            pipeline?.pause()
+            isPaused = true
+            stopCursorSampling()
+            keepJournal()
+        }
     }
 
     func stopRecording() async throws -> URL? {
@@ -828,7 +837,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         lastActivityAt[kind] = time
         let mouse = NSEvent.mouseLocation
         let pointer = CGPoint(x: mouse.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - mouse.y)
-        let rect = recordingRect
+        let rect = recordingRect, take = outputURL
         activityQueue.async { [weak self] in
             let caret = kind == .typing ? AOMAX.caretRect() : nil
             let place = caret.map { CGPoint(x: $0.midX, y: $0.midY) } ?? pointer
@@ -836,8 +845,9 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
             guard (0...1).contains(x), (0...1).contains(y) else { return }
             AOMMain.async {
                 // One serial queue keeps the marks in time order.
-                guard let self, self.isRecording, (self.activityEvents.last?.time ?? 0) <= time else { return }
+                guard let self, self.isRecording, self.outputURL == take, (self.activityEvents.last?.time ?? 0) <= time else { return }
                 self.activityEvents.append(AOMActivityEvent(time: time, x: x, y: y, kind: kind))
+                if self.isPaused { self.keepJournal() }
             }
         }
     }
