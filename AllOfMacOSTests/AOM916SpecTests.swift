@@ -297,3 +297,60 @@ final class NewAutomationNoteTests: XCTestCase {
         XCTAssertNil(AOMAutomationRun.text(nil, outcome: .failed, now: now))
     }
 }
+
+// MARK: - Part 9: the windows by name
+
+@MainActor
+final class DeskWindowListTests: XCTestCase {
+    private func window(_ id: Int, _ app: String, _ title: String, x: CGFloat) -> AOMDesk.Window {
+        AOMDesk.Window(id: id, target: WindowManager.Target(window: AXUIElementCreateSystemWide(), pid: 0), bundleID: "app.\(app)", app: app,
+                       title: title, frame: CGRect(x: x, y: 0, width: 400, height: 300), windowID: nil)
+    }
+    private func groups(_ windows: [AOMDesk.Window], _ query: String = "") -> [AOMDeskWindowList.Group] {
+        AOMDeskWindowList.groups(windows, displays: [(1, "Built-in"), (2, "Desk")], query: query,
+                                 home: { $0.frame.minX < 1000 ? 1 : 2 }, place: { _ in nil })
+    }
+
+    func testWindowsStandUnderTheirDisplayTheFrontOneFirst() {
+        let found = groups([window(1, "Notes", "Plan", x: 0), window(2, "Safari", "Guide", x: 1500), window(3, "Mail", "Inbox", x: 10)])
+        XCTAssertEqual(found.map(\.display), ["Built-in", "Desk"])
+        XCTAssertEqual(found[0].rows.map(\.id), [3, 1])
+    }
+
+    func testTwoOfOneNameAreToldApart() {
+        let found = groups([window(1, "Notes", "Plan", x: 0), window(2, "Notes", "Plan", x: 20)])[0].rows
+        XCTAssertEqual(found.map(\.detail), ["Notes · 1 of 2 · 400 × 300", "Notes · 2 of 2 · 400 × 300"])
+        XCTAssertEqual(groups([window(1, "Notes", "", x: 0)])[0].rows[0].title, "Notes")
+    }
+
+    func testTheSearchReadsTitleAppAndDisplay() {
+        let all = [window(1, "Notes", "회의 메모", x: 0), window(2, "Safari", "Guide", x: 1500)]
+        XCTAssertEqual(groups(all, "메모").flatMap(\.rows).map(\.id), [1])
+        XCTAssertEqual(groups(all, "desk saf").flatMap(\.rows).map(\.id), [2])
+        XCTAssertTrue(groups(all, "nothing").isEmpty)
+    }
+
+    func testAMoveThatFailedSaysOnlyWhatTheWindowSays() {
+        XCTAssertEqual(AOMDesk.reason(app: "Notes", isFullScreen: true), "It is in full screen. Leave full screen, then try again.")
+        XCTAssertEqual(AOMDesk.reason(app: "Notes", isFixed: true), "Notes doesn’t let this window be moved.")
+        XCTAssertEqual(AOMDesk.reason(app: "Notes"), "Notes gave no reason.")
+        XCTAssertEqual(AOMDesk.reason(app: "Notes", isAllowed: false, isFullScreen: true), "AOM needs Accessibility to move windows.")
+    }
+}
+
+// MARK: - Part 10: how the menu bar was read
+
+final class MenuBarReadSummaryTests: XCTestCase {
+    private func summary(_ icons: Int, _ unread: Int, complete: Bool = true, reading: Bool = false, read: Bool = true) -> MenuBarReadSummary {
+        MenuBarReadSummary(icons: icons, unread: unread, isComplete: complete, isReading: reading, wasRead: read)
+    }
+
+    func testAPartialReadAndAWholeOneAreToldApartInWords() {
+        XCTAssertEqual(summary(18, 0).text, "All read: 18 icons")
+        XCTAssertEqual(summary(18, 2).text, "Partly read: 18 icons, 2 apps not fully checked")
+        XCTAssertEqual(summary(1, 1).text, "Partly read: 1 icon, 1 app not fully checked")
+        XCTAssertEqual(summary(4, 0, complete: false).text, "Partly read: 4 icons, some may be missing")
+        XCTAssertEqual(summary(0, 0, read: false).outcome, .never)
+        XCTAssertEqual(summary(18, 2, reading: true).outcome, .reading)
+    }
+}

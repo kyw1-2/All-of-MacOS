@@ -231,7 +231,9 @@ struct MenuBarControlPage: View {
     }
 
     private var showsReadAgain: Bool {
-        if inlineScan { return false }
+        // 9.16.0: on Layout it stands in the line under the map that says how
+        // the read went.
+        if tab == .layout && trusted { return false }
         return MenuBarReadAgain.shows(hidingOn: modules.isOn(.menuBarHider) || tab == .items, isSample: layout.isSample,
                                canRead: trusted, onMap: tab == .layout,
                                lastScanComplete: layout.lastScanComplete)

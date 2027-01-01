@@ -83,8 +83,7 @@ struct MenuBarLayoutEditor: View {
                                declined: { toast.show($0, tone: .info) }, indexedLabels: labels)
                         .onKeyPress(keys: ["z"], action: undoMapMove)
                     if let review = model.positionReview {
-                        MenuBarScanDetails(review: review, lanes: lanes, sample: model.isSample, select: jump,
-                                           reading: model.busy, retry: { model.refresh() })
+                        MenuBarScanDetails(review: review, lanes: lanes, sample: model.isSample, select: jump)
                     }
                     mapActions
                 }
@@ -335,29 +334,21 @@ struct MenuBarLayoutEditor: View {
                     .help("Allow Screen Recording to draw each icon as it looks")
             }
             presetMenu.disabled(model.mirrorReadOnly || model.busy)
-            if !model.isSample && trusted && (!hiderOn || model.lastScanComplete) {
-                Button { model.refresh() } label: {
-                    Label("Read Icons Again", systemImage: "arrow.clockwise")
-                }
-                .disabled(model.busy)
-                .help("Read the menu bar again")
-            }
         }
         .controlSize(.regular)
     }
 
     @ViewBuilder private var mapActions: some View {
-        if !model.isSample && (hiderOn || model.lastRefresh != nil) {
-            HStack(spacing: AOMSpace.x2) {
-                if let read = model.lastRefresh, !model.busy {
-                    (Text("Read ") + Text(read, style: .relative) + Text(" ago"))
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                }
-                Spacer(minLength: AOMSpace.x2)
-                revealControls
-            }
-            .controlSize(.regular)
+        // 9.16.0: what was read, what wasn't, when, and reading again, together.
+        HStack(spacing: AOMSpace.x2) {
+            MenuBarReadLine(summary: MenuBarReadSummary(icons: model.items.count, unread: model.positionReview?.gaps.count ?? 0,
+                                                        isComplete: model.lastScanComplete, isReading: model.busy,
+                                                        wasRead: model.lastRefresh != nil, isSample: model.isSample),
+                            read: model.lastRefresh, again: { model.refresh() })
+            Spacer(minLength: AOMSpace.x2)
+            revealControls
         }
+        .controlSize(.regular)
     }
 
     /// The keyboard destination and drag handle share one setting, separate
@@ -368,14 +359,20 @@ struct MenuBarLayoutEditor: View {
         let layout = wideBoard
             ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: AOMSpace.x3))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x1))
-        return layout {
-            AOMSectionTitle("Icon Placement") {
-                AOMInfoButton(Self.help, topic: "Arranging menu bar items")
-                Toggle("Names", isOn: $showNames)
-                    .toggleStyle(.checkbox)
-                    .help("Show app names and locked items beside the icons")
+        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            layout {
+                AOMSectionTitle("Icon Placement") {
+                    AOMInfoButton(Self.help, topic: "Arranging menu bar items")
+                    Toggle("Names", isOn: $showNames)
+                        .toggleStyle(.checkbox)
+                        .help("Show app names and locked items beside the icons")
+                }
+                newItemDestination
             }
-            newItemDestination
+            // 9.16.0: the way without a mouse was only in a tip.
+            Text("Drag an icon to a section. Or select it and choose Move to, or press ⌥← and ⌥→.")
+                .aomText(AOMFont.callout, AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .controlSize(.regular)
     }

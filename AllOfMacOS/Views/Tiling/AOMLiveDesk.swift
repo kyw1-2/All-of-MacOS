@@ -22,6 +22,11 @@ struct AOMLiveDesk: View {
     /// The place under the pointer, or the one the keys are on.
     @State private var pointed: CustomSnapZone.Layout?
     @FocusState private var keyed: CustomSnapZone.Layout?
+    /// 9.16.0: the list's search, the display the places are on, and what
+    /// didn't go where it was sent.
+    @State private var query = ""
+    @State private var goal: Int?
+    @State private var failure: Failure?
     @Environment(\.aomReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
 
@@ -34,6 +39,12 @@ struct AOMLiveDesk: View {
         var landing: AOMDeskGeometry.Landing?
     }
 
+    private struct Failure {
+        let window: Int
+        let text: String
+        let retry: () -> Void
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             canvas
@@ -43,10 +54,12 @@ struct AOMLiveDesk: View {
                 notice("No window to place on this Space", "Open one, or come back from another app.", button: nil) {}
             } else {
                 places
+                if desk.isRead { list }
             }
             AOMDeskLayouts(say: say, manage: manageLayouts) { desk.look() }
         }
         .aomOnPageVisibilityChange { desk.follow($0) }
+        .onChange(of: desk.chosen) { _, _ in goal = nil }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("tiling.desk", ["displays": desk.displays.count, "windows": desk.windows.count])
 #endif
@@ -67,7 +80,7 @@ struct AOMLiveDesk: View {
                     ForEach(desk.windows) { window in drawn(window, on: stage) }
                     if let held, let display = held.display, let landing = held.landing, let index = desk.displays.firstIndex(where: { $0.id == display }) {
                         plate(landing, in: placed[index].visibleFrame)
-                    } else if held == nil, let layout = keyed ?? pointed, let window = chosen, let home = desk.display(of: window),
+                    } else if held == nil, let layout = keyed ?? pointed, let window = chosen, let home = destination(of: window),
                               let index = desk.displays.firstIndex(where: { $0.id == home.id }) {
                         // Where a press of the button would put it.
                         plate(.init(name: layout.rawValue, area: Self.area(layout)), in: placed[index].visibleFrame)
@@ -187,6 +200,21 @@ struct AOMLiveDesk: View {
             .accessibilityHidden(true)
     }
 
+    // MARK: The windows by name
+
+    private var list: some View {
+        AOMDeskWindowList(groups: AOMDeskWindowList.groups(desk.windows, displays: desk.displays.map { ($0.id, $0.info.name) }, query: query,
+                                                           home: { desk.display(of: $0)?.id }, place: { place(of: $0)?.rawValue }),
+                          total: desk.windows.count, showsDisplays: desk.displays.count > 1, query: $query,
+                          chosen: $desk.chosen, place: { focused = true })
+    }
+
+    /// Where the places put the window: the display that was picked, or the one
+    /// it is on.
+    private func destination(of window: AOMDesk.Window) -> AOMDesk.Display? {
+        desk.displays.first { $0.id == goal } ?? desk.display(of: window)
+    }
+
     // MARK: The window chosen
 
     static let quick: [CustomSnapZone.Layout] = [.leftHalf, .rightHalf, .topHalf, .bottomHalf, .center, .maximize]
@@ -238,13 +266,32 @@ struct AOMLiveDesk: View {
                         buttons(window, now)
                     }
                 }
-                Text(Self.keys(displays: desk.displays.count))
-                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                HStack(spacing: AOMSpace.x3) {
+                    Text(Self.keys(displays: desk.displays.count))
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                    Spacer(minLength: AOMSpace.x2)
+                    if desk.displays.count > 1 { goalPicker(window) }
+                }
+                if let failure, failure.window == window.id {
+                    AOMNotice(.warning, "It didn’t move", detail: failure.text) {
+                        Button("Try Again", action: failure.retry)
+                        Button("Bring to Front") { desk.bringForward(window) }
+                    }
+                }
             }
             .padding(AOMSpace.x3)
             .frame(maxWidth: .infinity, alignment: .leading)
             .aomCardBackground()
         }
+    }
+
+    /// Where the places put it, by the display's name.
+    private func goalPicker(_ window: AOMDesk.Window) -> some View {
+        AOMPopUp("Place on", selection: Binding(get: { destination(of: window)?.id ?? 0 }, set: { goal = $0 })) {
+            ForEach(desk.displays) { Text($0.info.name).tag($0.id) }
+        }
+        .fixedSize()
+        .help("The display that Left, Right and the other places are on")
     }
 
     private func name(_ window: AOMDesk.Window) -> some View {
@@ -313,11 +360,16 @@ struct AOMLiveDesk: View {
     }
 
     private func place(_ window: AOMDesk.Window, _ layout: CustomSnapZone.Layout) {
-        guard let display = desk.display(of: window) else { return }
-        desk.place(window, Self.area(layout), on: display) { told(window, $0, layout.rawValue) }
+        guard let display = destination(of: window) else { return }
+        let name = desk.displays.count > 1 ? "\(layout.rawValue) on \(display.info.name)" : layout.rawValue
+        desk.place(window, Self.area(layout), on: display) { done in
+            told(window, done, name) { self.place(window, layout) }
+        }
     }
 
-    private func told(_ window: AOMDesk.Window, _ done: Bool, _ place: String?) {
+    /// `again`: sends it to the same place once more.
+    private func told(_ window: AOMDesk.Window, _ done: Bool, _ place: String?, again: (() -> Void)? = nil) {
+        failure = done ? nil : Failure(window: window.id, text: desk.reason(for: window), retry: again ?? { desk.look() })
         if done {
             say(place.map { "\(window.app): \($0)" } ?? "Moved \(window.app)", .success) { desk.undo { if !$0 { say("Couldn't put it back", .warning, nil) } } }
         } else {

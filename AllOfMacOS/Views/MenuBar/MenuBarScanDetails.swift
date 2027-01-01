@@ -7,8 +7,6 @@ struct MenuBarScanDetails: View {
     let lanes: [MenuBarSection: [MenuBarLayoutItem]]
     let sample: Bool
     let select: (MenuBarLayoutItem) -> Void
-    let reading: Bool
-    let retry: () -> Void
     @State private var expanded = false
     @State private var showGaps = false
     @State private var selectedDisplay: UInt32?
@@ -60,14 +58,8 @@ struct MenuBarScanDetails: View {
                 if expanded { readings }
             }
             if !review.gaps.isEmpty {
-                HStack(alignment: .top) {
-                    missingApps
-                    Spacer()
-                    Button(reading ? "Reading…" : "Read Icons Again", action: retry)
-                        .controlSize(.small)
-                        .disabled(reading || sample)
-                        .help("Retry without moving icons")
-                }
+                // 9.16.0: Read Again stands in the line that says how the read went.
+                missingApps
             }
         }
         .font(AOMFont.callout)
@@ -239,5 +231,70 @@ private struct MenuBarScreenReading: View {
             }
             .clipped()
         }
+    }
+}
+
+/// 9.16.0: how the last read went, in one line: how many icons, how many apps
+/// it couldn't read through, and when. A partial read and a whole one are told
+/// apart in words, and reading again is beside them.
+struct MenuBarReadSummary: Equatable {
+    enum Outcome: Equatable { case reading, never, partial, whole, sample }
+    let outcome: Outcome
+    let icons: Int
+    /// Apps, not icons: how many icons an unread app has isn't known.
+    let unread: Int
+
+    init(icons: Int, unread: Int, isComplete: Bool, isReading: Bool, wasRead: Bool, isSample: Bool = false) {
+        self.icons = icons
+        self.unread = unread
+        outcome = isSample ? .sample : isReading ? .reading : !wasRead ? .never : isComplete && unread == 0 ? .whole : .partial
+    }
+
+    private var iconWords: String { icons == 1 ? "1 icon" : "\(icons) icons" }
+
+    var text: String {
+        switch outcome {
+        case .reading: return "Reading the menu bar…"
+        case .never: return "Not read yet"
+        case .sample: return "Sample: \(iconWords)"
+        case .whole: return "All read: \(iconWords)"
+        case .partial:
+            return unread == 0 ? "Partly read: \(iconWords), some may be missing"
+                : "Partly read: \(iconWords), \(unread == 1 ? "1 app" : "\(unread) apps") not fully checked"
+        }
+    }
+
+    var symbol: String {
+        switch outcome {
+        case .reading: return "arrow.triangle.2.circlepath"
+        case .never: return "questionmark.circle"
+        case .partial: return "exclamationmark.triangle"
+        case .whole, .sample: return "checkmark.circle"
+        }
+    }
+}
+
+struct MenuBarReadLine: View {
+    let summary: MenuBarReadSummary
+    let read: Date?
+    let again: () -> Void
+
+    var body: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Image(systemName: summary.symbol)
+                .foregroundStyle(summary.outcome == .partial ? AOMColor.warningText : AOMColor.textGuide)
+                .accessibilityHidden(true)
+            Text(summary.text).aomText(AOMFont.callout, summary.outcome == .partial ? AOMColor.warningText : AOMColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let read, summary.outcome == .whole || summary.outcome == .partial {
+                (Text(read, style: .relative) + Text(" ago")).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide).lineLimit(1)
+            }
+            if summary.outcome != .sample {
+                Button("Read Icons Again", systemImage: "arrow.clockwise", action: again)
+                    .disabled(summary.outcome == .reading)
+                    .help("Read the menu bar again. No icon moves.")
+            }
+        }
+        .accessibilityElement(children: .contain)
     }
 }

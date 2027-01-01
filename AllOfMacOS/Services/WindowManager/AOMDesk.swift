@@ -235,6 +235,32 @@ final class AOMDesk: ObservableObject {
         }
     }
 
+    /// Why a window didn't go where it was sent, as far as the window itself
+    /// says; where it doesn't, that is what is said (9.16.0).
+    func reason(for window: Window) -> String {
+        let element = window.target.window
+        func value(_ attribute: String) -> (AXError, CFTypeRef?) {
+            var found: CFTypeRef?
+            return (AXUIElementCopyAttributeValue(element, attribute as CFString, &found), found)
+        }
+        guard AXIsProcessTrusted() else { return Self.reason(app: window.app, isAllowed: false) }
+        let (error, full) = value("AXFullScreen")
+        var moves = DarwinBoolean(true)
+        let asked = AXUIElementIsAttributeSettable(element, kAXPositionAttribute as CFString, &moves)
+        return Self.reason(app: window.app, isGone: error == .invalidUIElement, isFullScreen: (full as? Bool) == true,
+                           isFixed: asked == .success && !moves.boolValue, isSilent: error == .cannotComplete || asked == .cannotComplete)
+    }
+
+    nonisolated static func reason(app: String, isAllowed: Bool = true, isGone: Bool = false, isFullScreen: Bool = false,
+                                   isFixed: Bool = false, isSilent: Bool = false) -> String {
+        if !isAllowed { return "AOM needs Accessibility to move windows." }
+        if isGone { return "The window was closed." }
+        if isFullScreen { return "It is in full screen. Leave full screen, then try again." }
+        if isFixed { return "\(app) doesn’t let this window be moved." }
+        if isSilent { return "\(app) isn’t answering right now." }
+        return "\(app) gave no reason."
+    }
+
     func bringForward(_ window: Window) {
         NSRunningApplication(processIdentifier: window.target.pid)?.activate(options: [])
         AXUIElementPerformAction(window.target.window, kAXRaiseAction as CFString)
