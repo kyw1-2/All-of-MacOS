@@ -168,10 +168,15 @@ public enum ZipArchive {
         }
     }
 
+    // POSIX separators are bytes, even before a combining character.
+    static func pathParts(_ path: String) -> [String] {
+        path.utf8.split(separator: 47).map { String(decoding: $0, as: UTF8.self) }
+    }
+
     /// Pure: a stored path's parts, or nil when it would climb out ("..")
     /// or is empty. A leading "/" is dropped (the path stays inside).
     public static func safeComponents(_ path: String) -> [String]? {
-        let parts = AOMArchive.pathParts(path).filter { $0 != "." }
+        let parts = pathParts(path).filter { $0 != "." }
         guard !parts.isEmpty, !parts.contains(".."), !parts.contains(where: { $0.contains("\0") }) else { return nil }
         return parts
     }
