@@ -20,6 +20,17 @@ enum AOMFeatureGroup: String, CaseIterable, Identifiable {
         }
     }
 
+    /// What its pages are for, over them in All Tools.
+    var purpose: String {
+        switch self {
+        case .now: "What is on, next and done today"
+        case .make: "Capture, copy and work with text"
+        case .arrange: "Put windows, menu bar icons and files in place"
+        case .run: "Let something happen by itself"
+        case .machine: "Sound, network, battery and storage"
+        }
+    }
+
     var tabs: [AOMMainTab] {
         switch self {
         case .now: [.home, .insights]
@@ -151,8 +162,14 @@ struct AOMFeatureDirectory: View {
                 }
             } else {
                 if !results.isEmpty {
-                    AOMDirectoryGrid {
-                        ForEach(results) { tab in AOMDirectoryRow(tab: tab) { open(tab) } }
+                    // 9.16: by what they are for; a search is one list, best first.
+                    VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                        ForEach(query.aomIsBlank ? Self.byPurpose(results) : [(AOMFeatureGroup?.none, results)], id: \.0) { group, tabs in
+                            VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+                                if let group { AOMSectionTitle(group.title, detail: group.purpose) }
+                                AOMDirectoryGrid { ForEach(tabs) { tab in AOMDirectoryRow(tab: tab) { open(tab) } } }
+                            }
+                        }
                     }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
                     .aomPreviewSection("workspace.tools", ["count": results.count, "filtered": !query.isEmpty])
@@ -236,6 +253,14 @@ struct AOMFeatureDirectory: View {
         .buttonStyle(AOMRowButtonStyle())
         .accessibilityLabel(Self.language == .korean ? "\(copy.goal). \(route.destination) 열기" : "Open \(route.destination). \(copy.goal)")
         .accessibilityHint(Text(copy.nextStep))
+    }
+
+    /// Pure: the pages under their groups, in the sidebar's order.
+    static func byPurpose(_ tabs: [AOMMainTab]) -> [(AOMFeatureGroup?, [AOMMainTab])] {
+        AOMFeatureGroup.allCases.compactMap { group in
+            let held = group.tabs.filter(tabs.contains)
+            return held.isEmpty ? nil : (group, held)
+        }
     }
 
     private static let scopes: [AOMScopeItem<AOMDirectoryScope>] = [AOMScopeItem(id: .all, title: "All")]

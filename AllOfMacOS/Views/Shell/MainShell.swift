@@ -463,7 +463,7 @@ struct AOMSidebarLauncher: View {
                     .frame(width: AOMSpace.x8, height: AOMSpace.x8).contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Search apps, commands and settings (\(keys))")
+            .help("Searches apps, files, commands and settings on this Mac (\(keys)). A page’s own field looks only in that page.")
             .accessibilityLabel("Open the launcher")
         } else {
             full
@@ -476,7 +476,8 @@ struct AOMSidebarLauncher: View {
         Button { AOMLauncherController.shared.show() } label: {
             HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                Text("Search").foregroundStyle(.aomGuide).lineLimit(1)
+                // 9.16: this one looks everywhere; a page's own field names its list.
+                Text("Search Everything").foregroundStyle(.aomGuide).lineLimit(1)
                 Spacer(minLength: 0)
                 Text(keys).font(AOMFont.callout).foregroundStyle(.aomGuide).lineLimit(1).accessibilityHidden(true)
             }
@@ -488,7 +489,7 @@ struct AOMSidebarLauncher: View {
         .buttonStyle(AOMPressStyle())
         .onHover { hovering = $0 }
         .aomAnimation(.hover, value: hovering)
-        .help("Search apps, commands and settings (\(keys))")
+        .help("Searches apps, files, commands and settings on this Mac (\(keys)). A page’s own field looks only in that page.")
         .accessibilityLabel("Open the launcher")
         .aomCoachAnchor("shell.launcher")
         .accessibilityHint("Shortcut \(keys)")

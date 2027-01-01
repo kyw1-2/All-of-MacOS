@@ -1323,7 +1323,7 @@ struct AirPlayProcessingControls: View {
     /// that played without it.
     private var status: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            AOMWorkLine(state: AudioEffectReach.homePod(
+            AOMStateLine(state: AudioEffectReach.homePod(
                 isOn: service.airPlayProcessingEnabled, mixing: service.soundEnabled, preparing: service.airPlayPreparing,
                 active: service.airPlayProcessingActive, recovering: service.airPlayRecovering,
                 playsToAirPlay: outputs.directory.currentIsAirPlay))

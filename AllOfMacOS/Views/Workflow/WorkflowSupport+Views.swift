@@ -160,7 +160,7 @@ struct CheatSheetView: View {
                 Text("In \(app)").help(bundleID ?? app).aomText(AOMFont.callout, AOMColor.textGuide)
             }
             Spacer(minLength: AOMSpace.x3)
-            TextField("Search", text: $query)
+            TextField("Search shortcuts", text: $query)
                 .focused($searching)
                 .aomSearchBox($query)
                 .frame(width: AOMSize.themeSlider)

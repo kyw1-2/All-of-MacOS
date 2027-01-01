@@ -103,9 +103,11 @@ struct AOMHomeView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button { showsCustomize = true } label: {
-                    Label("Customize Today", systemImage: "slider.horizontal.3")
+                    Label("Customize", systemImage: "slider.horizontal.3").aomToolbarName(true)
                 }
                 .help("Choose what Today shows and the order of its quick actions")
+                .accessibilityLabel("Customize Today")
+                .aomCoachAnchor("home.customize")
             }
             ToolbarItem(placement: .primaryAction) {
                 Button(action: newAutomation) { Label("New Automation", systemImage: "plus") }
@@ -189,7 +191,7 @@ struct AOMHomeView: View {
     private func today(_ hero: WorkspaceHeroState) -> some View {
         let running = sessions
         return AOMTodaySection(fit: fit, shows: layout.shows, hasLive: stores.value.recording || !running.isEmpty,
-                               blocker: blocker(hero), fixes: fixes(hero), customizeTitle: layout.customizeTitle,
+                               blocker: blocker(hero), fixes: fixes(hero), customizeTitle: layout.customizeTitle, showsInvitation: layout.invites,
                                openPage: { appState.selectedMainTab = $0 }, newAutomation: newAutomation,
                                customize: { showsCustomize = true }, say: { toast.show($0, tone: $1) }) {
             if stores.value.recording { AOMTodayRecordingLine(stop: stopRecording) }

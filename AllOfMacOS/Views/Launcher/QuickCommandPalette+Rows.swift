@@ -51,7 +51,7 @@ extension QuickCommandPalette {
                 }
             }
             // 7.0: the prompt in launcher ink (the system placeholder is too faint over glass).
-            let rootPrompt = compact ? "Search…" : searchScope.prompt
+            let rootPrompt = compact ? "Search everything…" : searchScope.prompt
             let prompt = Text(navigation.current == .ai && !ai.messages.isEmpty ? "Ask a follow-up…"
                               : navigation.current?.placeholder ?? rootPrompt)
                 .foregroundStyle(AOMColor.textGuide)

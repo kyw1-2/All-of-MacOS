@@ -155,7 +155,7 @@ struct SystemToolsView: View {
         }
         .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { findRequest = true })
         .aomPageToolbar {
-            AOMToolbarSearchItem(text: $query, prompt: "Search Tools", focusRequest: $findRequest)
+            AOMToolbarSearchItem(text: $query, prompt: "Search System Tools", focusRequest: $findRequest)
         }
         .aomSheet(isPresented: $model.showFreeUpSpace, onDismiss: { model.leftFreeUpSpace() }) {
             FreeUpSpaceSheet(model: model)

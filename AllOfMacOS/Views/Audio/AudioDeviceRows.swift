@@ -132,7 +132,7 @@ struct OutputEffectsPanel: View {
                 Spacer(minLength: 0)
             }
             if let state = AudioEffectReach.balance(output: output.map(outputs.directory.name), adjustable: canAdjustBalance), !PresetManager.isUIPreview {
-                AOMWorkLine(state: state).padding(.leading, stateInset)
+                AOMStateLine(state: state).padding(.leading, stateInset)
             }
             AirPlayProcessingControls(labelWidth: AudioRowMetrics.panelLabelWidth)
         }

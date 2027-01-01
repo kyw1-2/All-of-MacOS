@@ -75,7 +75,7 @@ struct AOMWorkState: Equatable {
 }
 
 /// The word and the reason on one line, the reason under it where there is no room.
-struct AOMWorkLine: View {
+struct AOMStateLine: View {
     let state: AOMWorkState
 
     var body: some View {
@@ -98,7 +98,7 @@ struct AOMWorkLine: View {
 }
 
 /// The same as a row under a switch, with the step that helps at its end.
-struct AOMWorkRow<Action: View>: View {
+struct AOMStateRow<Action: View>: View {
     let state: AOMWorkState
     @ViewBuilder var action: Action
 
@@ -109,7 +109,7 @@ struct AOMWorkRow<Action: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: AOMSpace.x3) {
-            AOMWorkLine(state: state).frame(maxWidth: .infinity, alignment: .leading)
+            AOMStateLine(state: state).frame(maxWidth: .infinity, alignment: .leading)
             action
         }
         .padding(.leading, AOMSpace.rowSymbolInset)
@@ -118,6 +118,6 @@ struct AOMWorkRow<Action: View>: View {
     }
 }
 
-extension AOMWorkRow where Action == EmptyView {
+extension AOMStateRow where Action == EmptyView {
     init(_ state: AOMWorkState) { self.init(state) { EmptyView() } }
 }

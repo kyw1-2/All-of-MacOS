@@ -53,24 +53,44 @@ struct AOMSidebar: View, Equatable {
             .foregroundStyle(sidebarContrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(AOMColor.textGuide))
     }
 
-    /// The folded group that is open because one of its pages was chosen.
-    @State private var opened: AOMFeatureGroup?
+    private func isOpen(_ group: AOMFeatureGroup) -> Bool { AOMSidebarFolding(raw: collapsedRaw).isOpen(group) }
 
-    private func expanded(_ section: AOMSidebarRoutes.Group) -> Binding<Bool> {
-        Binding(get: { AOMSidebarFolding(raw: collapsedRaw, opened: opened).isOpen(section.id) },
-                set: { open in
-                    var folding = AOMSidebarFolding(raw: collapsedRaw, opened: opened)
-                    folding.set(section.id, open: open)
-                    collapsedRaw = folding.raw
-                    opened = folding.opened
-                })
+    private func fold(_ group: AOMFeatureGroup) {
+        var folding = AOMSidebarFolding(raw: collapsedRaw)
+        folding.set(group, open: !folding.isOpen(group))
+        withAnimation(AOMMotion.panelCurve) { collapsedRaw = folding.raw }
     }
 
     /// The page may have been chosen by its key, the launcher or a link.
     private func openGroup(of tab: AOMMainTab) {
-        var folding = AOMSidebarFolding(raw: collapsedRaw, opened: opened)
-        folding.show(AOMSidebarFavorites.decode(favoritesRaw).contains(tab) ? nil : AOMFeatureGroup.allCases.first { $0.tabs.contains(tab) })
-        if folding.opened != opened { opened = folding.opened }
+        guard !AOMSidebarFavorites.decode(favoritesRaw).contains(tab), let group = AOMFeatureGroup.allCases.first(where: { $0.tabs.contains(tab) }) else { return }
+        var folding = AOMSidebarFolding(raw: collapsedRaw)
+        folding.set(group, open: true)
+        if folding.raw != collapsedRaw { collapsedRaw = folding.raw }
+    }
+
+    /// 9.16: the heading is the button, with its arrow always there; macOS
+    /// shows one only under the pointer. Folded, it says how many pages are in
+    /// it, or which one is on screen.
+    private func groupHeader(_ section: AOMSidebarRoutes.Group) -> some View {
+        let open = isOpen(section.id)
+        let held = open ? nil : section.tabs.contains(selected) ? selected.title : "\(section.tabs.count)"
+        return Button { fold(section.id) } label: {
+            HStack(spacing: AOMSpace.x1) {
+                sectionHeader(section.id.title)
+                if let held { Text(held).font(AOMFont.caption.monospacedDigit()).foregroundStyle(.aomGuide).lineLimit(1) }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(AOMFont.badge.weight(.semibold)).foregroundStyle(AOMColor.textSecondary)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: AOMIcon.row)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(open ? "Hide the pages of \(section.id.title)" : "Show the pages of \(section.id.title)")
+        .accessibilityLabel(section.id.title)
+        .accessibilityValue(open ? "Expanded" : "Collapsed, \(section.tabs.count) pages")
     }
 
     @ViewBuilder
@@ -78,9 +98,9 @@ struct AOMSidebar: View, Equatable {
         if rail {
             Section { ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned, short: short) } }
         } else {
-            Section(isExpanded: expanded(section)) {
-                ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned, short: short) }
-            } header: { sectionHeader(section.id.title) }
+            Section {
+                if isOpen(section.id) { ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned, short: short) } }
+            } header: { groupHeader(section) }
         }
     }
 
@@ -370,32 +390,21 @@ struct AOMSidebar: View, Equatable {
 }
 
 /// Pure: which groups of the sidebar are folded. Choosing a page of a folded
-/// group opens the group, so its row can be seen; the person can fold it
-/// again. 9.2 (re-review 15-31): the group of the selected page stayed open
-/// whatever its button was told.
+/// group opens the group, so its row can be seen, and it stays open: until
+/// 9.16 it closed again behind the person at the next page chosen elsewhere.
+/// Only its heading folds it, also while one of its pages is on screen.
 struct AOMSidebarFolding: Equatable {
     private var folded: Set<AOMFeatureGroup>
-    /// A folded group that is open for the page chosen in it.
-    private(set) var opened: AOMFeatureGroup?
 
     /// The groups' raw values, comma-separated, as they are stored.
-    init(raw: String, opened: AOMFeatureGroup? = nil) {
-        folded = Set(raw.split(separator: ",").compactMap { AOMFeatureGroup(rawValue: String($0)) })
-        self.opened = opened
-    }
+    init(raw: String) { folded = Set(raw.split(separator: ",").compactMap { AOMFeatureGroup(rawValue: String($0)) }) }
 
     var raw: String { AOMFeatureGroup.allCases.filter(folded.contains).map(\.rawValue).joined(separator: ",") }
 
-    func isOpen(_ group: AOMFeatureGroup) -> Bool { !folded.contains(group) || opened == group }
+    func isOpen(_ group: AOMFeatureGroup) -> Bool { !folded.contains(group) }
 
     mutating func set(_ group: AOMFeatureGroup, open: Bool) {
         if open { folded.remove(group) } else { folded.insert(group) }
-        if opened == group { opened = nil }
-    }
-
-    /// The page chosen now is in `group`; nil when it is among the favorites.
-    mutating func show(_ group: AOMFeatureGroup?) {
-        opened = group.flatMap { folded.contains($0) ? $0 : nil }
     }
 }
 

@@ -36,7 +36,7 @@ struct FocusIdleAppsSection: View {
             // 9.16: the switch is what was chosen; this is what it does now.
             let state = Self.workState(rules, options: options, moduleOn: idle.moduleOn, isWatching: idle.isActive,
                                        isPaused: idle.isPaused, isResting: idle.isResting, canHear: !FocusSystemProbes.isAudioCheckUnsupported)
-            AOMWorkRow(state) {
+            AOMStateRow(state) {
                 if !idle.moduleOn {
                     Button("Turn On Focus") { _ = AOMModuleSwitches.shared.set(.focus, on: true) }
                 } else if state.kind == .paused, TriggerSuppression.shared.isPaused {

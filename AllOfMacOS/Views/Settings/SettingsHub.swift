@@ -464,7 +464,7 @@ struct SettingsHubView: View {
         }
         // The native field can be very narrow at 900 pt. Keep its prompt
         // intact; the pane title already identifies this as Settings.
-        .searchable(text: $query, placement: .sidebar, prompt: "Search")
+        .searchable(text: $query, placement: .sidebar, prompt: "Search Settings")
         .searchSuggestions {
             if !isSearching {
                 ForEach(SettingsSearch.suggestions, id: \.self) { term in

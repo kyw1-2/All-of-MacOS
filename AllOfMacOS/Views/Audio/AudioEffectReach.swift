@@ -109,7 +109,7 @@ struct AudioEffectReachLine: View {
     @EnvironmentObject private var outputs: AudioWorkspaceOutputs
 
     var body: some View {
-        AOMWorkLine(state: AudioEffectReach.state(effect, isOn: isOn, sound: .init(updates.service, outputs: outputs)))
+        AOMStateLine(state: AudioEffectReach.state(effect, isOn: isOn, sound: .init(updates.service, outputs: outputs)))
     }
 }
 

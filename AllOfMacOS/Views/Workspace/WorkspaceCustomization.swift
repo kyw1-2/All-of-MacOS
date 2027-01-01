@@ -165,8 +165,10 @@ final class AOMWorkspaceLayout: ObservableObject {
     var isDefault: Bool { state == State() }
     /// The page's last line: what there still is to add.
     var customizeTitle: String {
-        Part.allCases.contains(where: shows) ? "Customize Today…" : "Add This Mac, Quick Actions and More…"
+        invites ? "Add This Mac, Quick Actions and More…" : "Customize Today…"
     }
+    /// No card is on: the page offers them in words.
+    var invites: Bool { !Part.allCases.contains(where: shows) }
 
     func shows(_ part: Part) -> Bool { !hidden.contains(part.rawValue) }
     func shows(_ kind: WorkspaceQuickActionKind) -> Bool { !hidden.contains(kind.layoutID) }

@@ -461,7 +461,7 @@ enum AOMTodayActionGrid {
 }
 
 /// Ways to start something, one row of buttons under the Mac's instruments;
-/// a chevron at its end shows the rest.
+/// a line under it says how many there are and shows the rest.
 struct AOMTodayActions<Tiles: View>: View {
     let total: Int
     let columns: Int
@@ -472,16 +472,16 @@ struct AOMTodayActions<Tiles: View>: View {
 
     var body: some View {
         if total > 0 {
-            HStack(alignment: .top, spacing: AOMSpace.x1) {
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2 + AOMSpace.x0_5), count: columns),
                           alignment: .leading, spacing: AOMSpace.x2 + AOMSpace.x0_5) { tiles }
-                    .layoutPriority(1)
+                // 9.16: three dots at the end of the row didn't say that more
+                // actions were behind them, nor how many.
                 if let expanded {
-                    AOMIconButton(expanded.wrappedValue ? "chevron.up" : "ellipsis",
-                                  label: expanded.wrappedValue ? "Show Fewer Quick Actions" : "Show All \(total) Quick Actions") {
+                    AOMCardLink(expanded.wrappedValue ? "Show Fewer Quick Actions" : "Show All \(total) Quick Actions",
+                                symbol: expanded.wrappedValue ? "chevron.up" : "chevron.down") {
                         withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { expanded.wrappedValue.toggle() }
                     }
-                    .frame(width: AOMIcon.hitArea, height: AOMSize.actionRow)
                 }
             }
             .accessibilityElement(children: .contain)

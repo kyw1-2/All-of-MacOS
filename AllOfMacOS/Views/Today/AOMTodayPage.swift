@@ -15,6 +15,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     let fixes: [AOMTodayNote]
     /// The last line's words: which cards there still are.
     let customizeTitle: String
+    let showsInvitation: Bool
     let openPage: (AOMMainTab) -> Void
     let newAutomation: () -> Void
     let customize: () -> Void
@@ -57,8 +58,9 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
             if shows(.day) { day }
             if shows(.weather) { AOMTodayWeatherCard(now: clock) }
             folded
-            AOMCardLink(customizeTitle, symbol: nil, action: customize)
-                .aomCoachAnchor("home.customize")
+            // 9.16: Customize is one button, by the title; the invitation stands
+            // here only while no card is on.
+            if showsInvitation { AOMCardLink(customizeTitle, symbol: nil, action: customize) }
         }
         .aomObserving(observation)
         .onAppear {
