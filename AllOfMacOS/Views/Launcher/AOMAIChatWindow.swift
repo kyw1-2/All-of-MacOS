@@ -82,7 +82,7 @@ private struct AOMAIChatList: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }
                 }
             }
-            Section("Chats") {
+            Section {
                 ForEach(history.records) { record in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(record.title).lineLimit(1).help(record.title)
@@ -94,6 +94,13 @@ private struct AOMAIChatList: View {
                     .contextMenu {
                         Button("Delete Chat…", role: .destructive) { delete(record) }
                     }
+                }
+            } header: {
+                Text("Chats")
+            } footer: {
+                if history.records.count >= AOMAIChatHistory.limit - 5 {
+                    Text("The newest \(AOMAIChatHistory.limit) chats are kept.")
+                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
             }
         }

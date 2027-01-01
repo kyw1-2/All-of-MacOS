@@ -66,6 +66,9 @@ final class AOMAIChatHistory: ObservableObject {
     /// closing the launcher) doesn't bring one back (7.3 review, Codex probe).
     private var deleted: Set<UUID> = []
 
+    /// The newest chats kept; the list says so before the first one goes (9.16).
+    static let limit = 60
+
     func save(_ record: Record) {
         guard !deleted.contains(record.id) else { return }
         // 9.3.1: nothing was said since. Each chat that was only looked at was
@@ -79,7 +82,7 @@ final class AOMAIChatHistory: ObservableObject {
         }
         records.removeAll { $0.id == record.id }
         records.insert(record, at: 0)
-        if records.count > 60 { records.removeLast(records.count - 60) }
+        if records.count > Self.limit { records.removeLast(records.count - Self.limit) }
         write()
     }
 

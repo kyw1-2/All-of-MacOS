@@ -122,7 +122,12 @@ struct AnnotationBackgroundPanel: View {
                         }
                     }
                     Divider()
-                    Button("Add New Preset…") { presetName = "Preset \(store.presets.count + 1)"; namingPreset = .add }
+                    // 9.16: one more took the oldest away without a word.
+                    let isFull = store.presets.count >= AnnotationBackgroundPresetStore.limit
+                    Button(isFull ? "Add New Preset (\(AnnotationBackgroundPresetStore.limit) at Most)" : "Add New Preset…") {
+                        presetName = "Preset \(store.presets.count + 1)"; namingPreset = .add
+                    }
+                    .disabled(isFull)
                     Button("Apply Previous Settings") {
                         if let previous = store.previous { change { $0 = previous } }
                     }
